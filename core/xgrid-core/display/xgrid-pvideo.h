@@ -1,0 +1,44 @@
+/*
+ * XGrid PVIDEO overlay register decoding.
+ *
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
+
+#ifndef XGRID_PVIDEO_H
+#define XGRID_PVIDEO_H
+
+#include <stdbool.h>
+#include <stdint.h>
+
+#define XGRID_PVIDEO_OVERLAY_COUNT 2
+
+typedef struct XGridPvideoOverlayState {
+    bool enabled;
+    uint64_t base;
+    uint64_t limit;
+    uint64_t offset;
+    uint32_t pitch;
+    uint32_t format;
+    int in_width;
+    int in_height;
+    int in_s;
+    int in_t;
+    int out_x;
+    int out_y;
+    int out_width;
+    int out_height;
+    float scale_x;
+    float scale_y;
+    bool color_key_enabled;
+    uint32_t color_key;
+} XGridPvideoOverlayState;
+
+/*
+ * Decodes one of the two PVIDEO overlay register sets from the NV2A PVIDEO
+ * register file. The overlay registers use a four-byte stride per overlay
+ * while the color key register is shared.
+ */
+void xgrid_pvideo_parse_overlay(const uint32_t *regs, unsigned int index,
+                                XGridPvideoOverlayState *state);
+
+#endif

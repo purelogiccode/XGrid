@@ -540,6 +540,18 @@ core/build/tests/unit/test-xgrid-video-timing.exe
 It pins the VGA CRTC vertical-total conversion (525-line NTSC, 625-line PAL50
 and the reset value) and the 50 Hz/60 Hz vblank interval choice.
 
+The PVIDEO overlay decoder has a native test:
+
+```powershell
+ninja -C core/build tests/unit/test-xgrid-pvideo.exe
+core/build/tests/unit/test-xgrid-pvideo.exe
+```
+
+It covers both overlay register sets, the shared color key, per-overlay enable
+bits, and the input-size cap. The shader test also checks the generated
+programmable vertex-shader helper set and that the ILU tables are only emitted
+when the program uses them.
+
 The event ring has a native test:
 
 ```powershell

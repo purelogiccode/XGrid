@@ -8,6 +8,7 @@
 
 #include "../../hw/xbox/nv2a/pgraph/glsl/geom.h"
 #include "../../hw/xbox/nv2a/pgraph/glsl/vsh-ff.h"
+#include "../../hw/xbox/nv2a/pgraph/glsl/vsh-prog.h"
 #include "../../hw/xbox/nv2a/pgraph/glsl/psh.h"
 #include "../../hw/xbox/nv2a/pgraph/texture.h"
 
@@ -293,6 +294,41 @@ static void test_color_swizzles_and_material_alpha(void)
     g_free(shader);
 }
 
+static void test_programmable_exceptional_values(void)
+{
+    const uint32_t nop_tokens[] = { 0, 0, 0, 1 };
+    const uint32_t lit_tokens[] = { 0, 7u << 25, 0, (1u << 28) | 1u };
+    MString *header = mstring_new();
+    MString *body = mstring_new();
+
+    pgraph_glsl_gen_vsh_prog(0x2078, nop_tokens, 1, header, body);
+    const char *shader = mstring_get_str(header);
+    g_assert_nonnull(strstr(shader, "nv2a_mul4"));
+    g_assert_nonnull(strstr(shader, "nv2a_add4"));
+    g_assert_nonnull(strstr(shader, "nv2a_sort_key"));
+    g_assert_nonnull(strstr(shader, "nv2a_sort_keys"));
+    g_assert_nonnull(strstr(shader, "nv2a_sum4_hw"));
+    g_assert_nonnull(strstr(shader, "nv2a_reciprocal"));
+    g_assert_nonnull(strstr(shader, "_read_const"));
+    g_assert_nonnull(strstr(shader, "_NEG"));
+    g_assert_null(strstr(shader, "nv2a_exp2_frac_table"));
+    g_assert_null(strstr(shader, "nv2a_log2_mantissa_table"));
+
+    mstring_unref(header);
+    mstring_unref(body);
+
+    header = mstring_new();
+    body = mstring_new();
+    pgraph_glsl_gen_vsh_prog(0x2078, lit_tokens, 1, header, body);
+    shader = mstring_get_str(header);
+    g_assert_nonnull(strstr(shader, "nv2a_exp2_frac_table[33]"));
+    g_assert_nonnull(strstr(shader, "nv2a_log2_mantissa_table[33]"));
+    g_assert_nonnull(strstr(shader, "nv2a_lit_power_z"));
+    g_assert_nonnull(strstr(shader, "vec4 _LIT(vec4 src)"));
+    mstring_unref(header);
+    mstring_unref(body);
+}
+
 int main(int argc, char **argv)
 {
     g_test_init(&argc, &argv, NULL);
@@ -315,5 +351,7 @@ int main(int argc, char **argv)
                     test_degenerate_primitive_suppression);
     g_test_add_func("/xgrid/shaders/combiner-clamping",
                     test_combiner_output_clamping);
+    g_test_add_func("/xgrid/shaders/programmable-exceptional-values",
+                    test_programmable_exceptional_values);
     return g_test_run();
 }

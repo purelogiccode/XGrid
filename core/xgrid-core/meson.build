@@ -81,6 +81,9 @@ system_ss.add(files('display/xgrid-display.c'))
 # Guest video timing helpers shared by the NV2A vblank pacing.
 system_ss.add(files('display/xgrid-video-timing.c'))
 
+# PVIDEO overlay register decoding shared by the GL and Vulkan display paths.
+system_ss.add(files('display/xgrid-pvideo.c'))
+
 # Host audio streams for the APU monitor and USB audio capture. The QEMU mixer
 # and its device backends stay the emulated audio path.
 system_ss.add(files(

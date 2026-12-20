@@ -1260,10 +1260,16 @@ than by release. Effort is S (days), M (weeks) or L (months).
         (`#3170`), out-of-order `DRAW_ARRAYS` attribute carryover (`#3118`),
         combiner output clamping for non-R0/R1 destinations (`#3091`) and
         PVIDEO input-edge clamping (`#2434`) (`0186`).
-      - [ ] Remaining NV2A watchlist edge cases: exceptional vertex-shader
-        values (`#3184`), PVIDEO overlay 1 (`#2429`), PVIDEO `SIZE_IN`
-        `0xFFFFFFFF` teardown semantics (`#1196`), border/`CLAMP_OGL` texture
-        modes (`#1004`, `#1005`), class `0x19` clip rectangles (`#2408`) and
+      - [x] PVIDEO overlay 1 (`#2429`): per-overlay register decoding for both
+        PVIDEO buffers, the shared color key, OpenGL/Vulkan display compositing
+        for both overlays and native state tests (`0187`).
+      - [x] Exceptional vertex-shader values (`#3184`): vectorized hardware
+        MAC semantics, sign-magnitude comparisons, MIN/MAX, ARL bounds,
+        RCP/RCC/RSQ special values and the EXPP/LOGP/LIT approximation tables
+        and edge cases (`0188`).
+      - [ ] Remaining NV2A watchlist edge cases: PVIDEO `SIZE_IN` `0xFFFFFFFF`
+        teardown semantics (`#1196`), border/`CLAMP_OGL` texture modes
+        (`#1004`, `#1005`), class `0x19` clip rectangles (`#2408`) and
         fixed-function depth clipping (`#843`).
 - [ ] **APU and Chihiro audio (M-L)** - cyclic voice-list lockup, surround hangs
       and missing Chihiro effects.
@@ -1283,10 +1289,15 @@ pacing reads the guest VGA CRTC vertical total and uses a 20 ms interval for
 1080i. The selected NV2A edge fixes are the late trap interrupt guard in PFIFO,
 the provoking-vertex selection for out-of-order `DRAW_ARRAYS`, combiner output
 clamping to `[0,1]` for vertex/texture destinations, and clamp-to-edge sampling
-for PVIDEO input edges. Native tests cover the challenge table and protocol
-(`test-xgrid-dvd-auth`), the video timing helper
-(`test-xgrid-video-timing`) and the combiner clamp shader
-(`test-xgrid-shaders`).
+for PVIDEO input edges. PVIDEO overlay 1 now has its own register set and
+compositing pass in both OpenGL and Vulkan, sharing the hardware color key.
+Programmable vertex shaders now implement the hardware MAC arithmetic and
+comparison rules, ARL constant bounds, RCP/RCC/RSQ special values, and the
+EXPP/LOGP/LIT hardware approximation tables; the generated helpers are
+vectorized to keep shader link time bounded. Native tests cover the challenge
+table and protocol (`test-xgrid-dvd-auth`), the video timing helper
+(`test-xgrid-video-timing`), PVIDEO overlay decoding (`test-xgrid-pvideo`) and
+the combiner clamp and programmable shader helpers (`test-xgrid-shaders`).
 
 ### 5.5 Renderer engineering review
 
@@ -1937,9 +1948,8 @@ security work.
 - **Texture packs, core-native Chihiro GD-ROM, CPU clock control** - already
   tracked in §3.7 and §5.3-§5.4.
 - **A new core-accuracy feature** - §5.4 remains first: APU/Chihiro audio and
-  the remaining NV2A watchlist edge cases (exceptional vertex-shader values,
-  PVIDEO overlay 1, border/`CLAMP_OGL` texture modes and class `0x19` clip
-  rectangles).
+  the remaining NV2A watchlist edge cases (PVIDEO `SIZE_IN` teardown,
+  border/`CLAMP_OGL` texture modes and class `0x19` clip rectangles).
 
 ### 8.12 RPCS3 0.0.44 product and UX backlog
 

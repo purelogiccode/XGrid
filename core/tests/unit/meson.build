@@ -102,6 +102,9 @@ tests = {
   'test-xgrid-video-timing': [
     '../../xgrid-core/display/xgrid-video-timing.c',
   ],
+  'test-xgrid-pvideo': [
+    '../../xgrid-core/display/xgrid-pvideo.c',
+  ],
   'test-xgrid-settings': [
     '../../xgrid-core/settings/xgrid-settings.c',
     '../../xgrid-core/events/xgrid-events.c',
@@ -111,6 +114,7 @@ tests = {
     '../../hw/xbox/nv2a/pgraph/glsl/geom.c',
     '../../hw/xbox/nv2a/pgraph/glsl/psh.c',
     '../../hw/xbox/nv2a/pgraph/glsl/vsh-ff.c',
+    '../../hw/xbox/nv2a/pgraph/glsl/vsh-prog.c',
   ],
 }
 

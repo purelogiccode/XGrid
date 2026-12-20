@@ -23,12 +23,14 @@
 
 static void pvideo_vga_invalidate(NV2AState *d)
 {
-    int y1 = GET_MASK(d->pvideo.regs[NV_PVIDEO_POINT_OUT],
-                      NV_PVIDEO_POINT_OUT_Y);
-    int y2 = y1 + GET_MASK(d->pvideo.regs[NV_PVIDEO_SIZE_OUT],
-                           NV_PVIDEO_SIZE_OUT_HEIGHT);
-    NV2A_DPRINTF("pvideo_vga_invalidate %d %d\n", y1, y2);
-    vga_invalidate_scanlines(&d->vga, y1, y2);
+    for (int i = 0; i < 2; i++) {
+        int y1 = GET_MASK(d->pvideo.regs[NV_PVIDEO_POINT_OUT + i * 4],
+                          NV_PVIDEO_POINT_OUT_Y);
+        int y2 = y1 + GET_MASK(d->pvideo.regs[NV_PVIDEO_SIZE_OUT + i * 4],
+                               NV_PVIDEO_SIZE_OUT_HEIGHT);
+        NV2A_DPRINTF("pvideo_vga_invalidate[%d] %d %d\n", i, y1, y2);
+        vga_invalidate_scanlines(&d->vga, y1, y2);
+    }
 }
 
 uint64_t pvideo_read(void *opaque, hwaddr addr, unsigned int size)

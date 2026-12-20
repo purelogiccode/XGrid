@@ -22,6 +22,7 @@ is a patch rebase, not a re-port.
 | `media/xgrid-media.c`, `media/xgrid-media-path.c`, `media/xgrid-media-image.c`, `media/xgrid-media-worker.c`, `media/xgrid-media-fatx.c` | Media probe and browser: direct ISO/XISO/XBE/CHD/CCI/ZArchive readers, XDVDFS root/XBE identity, FATX directory listings and a one-thread worker. |
 | `media/xgrid-dvd-auth.c`, `media/xgrid-dvd-auth-core.c`, `media/xgrid-dvd-auth.h` | Xbox DVD authentication: MODE SENSE(10)/MODE SELECT(10) page `0x3e` challenge state, the synthetic Sphinx challenge table and signed READ DVD STRUCTURE security sector, and the guest kernel public-key replacement. |
 | `display/xgrid-video-timing.c`, `.h` | Guest VGA vertical-total and vblank refresh interval helpers (50 Hz for 625-line PAL50 modes, 60 Hz otherwise). |
+| `display/xgrid-pvideo.c`, `.h` | PVIDEO overlay register decoding for both overlay buffers (geometry, scale, format and the shared color key) shared by the GL and Vulkan display paths. |
 | `display/xgrid-display.c` | Presentation filter/overlay selection and the headless display sink. The core always owns the picture; the shell never presents frames. |
 | `settings/xgrid-settings.c` | Runtime settings resolver: launch argument > command > environment > TOML > default, with the effective JSON and `config` events. |
 | `input/xgrid-input.c` | Host input source: each Xbox port reads its pad record from the shell's section and feeds the input recorder/replayer. |

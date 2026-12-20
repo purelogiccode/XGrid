@@ -273,14 +273,14 @@ typedef struct PGRAPHGLState {
         GLuint display_size_loc;
         GLuint line_offset_loc;
         GLuint tex_loc;
-        GLuint pvideo_tex;
-        GLint pvideo_enable_loc;
-        GLint pvideo_tex_loc;
-        GLint pvideo_in_pos_loc;
-        GLint pvideo_pos_loc;
-        GLint pvideo_scale_loc;
-        GLint pvideo_color_key_enable_loc;
-        GLint pvideo_color_key_loc;
+        GLuint pvideo_tex[2];
+        GLint pvideo_enable_loc[2];
+        GLint pvideo_tex_loc[2];
+        GLint pvideo_in_pos_loc[2];
+        GLint pvideo_pos_loc[2];
+        GLint pvideo_scale_loc[2];
+        GLint pvideo_color_key_enable_loc[2];
+        GLint pvideo_color_key_loc[2];
         GLint palette_loc[256];
     } disp_rndr;
 

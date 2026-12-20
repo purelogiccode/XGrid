@@ -33,6 +33,7 @@ core/
 | `media/xgrid-dvd-auth.c`, `media/xgrid-dvd-auth-core.c`, `media/xgrid-dvd-auth.h` | Xbox DVD authentication: MODE SENSE(10)/MODE SELECT(10) page `0x3e` challenge state, the synthetic encrypted Sphinx challenge table and signed READ DVD STRUCTURE security sector, and the guest kernel public-key replacement. |
 | `display/xgrid-display.c` | Presentation filter/overlay selection plus the headless frame sink (Windows named section or POSIX shared memory). |
 | `display/xgrid-video-timing.c`, `.h` | Guest VGA vertical-total and vblank refresh interval helpers; 625-line PAL50 modes use a 20 ms interval, all other modes 60 Hz. |
+| `display/xgrid-pvideo.c`, `.h` | PVIDEO overlay register decoding for both overlay buffers, shared by the GL and Vulkan display compositors. |
 | `display/xgrid-frame-capture.h`, `display/xgrid-frame-sink.c`, `.h` | Renderer-neutral frame surface and async capture-lease contract; sink dispatch for present, screenshot, synchronous read, capture and poll. |
 | `ui/xemu-overlay.cc` | Core-side frame-rate and diagnostics overlay: present counters, bounded graph history, the text, graphs and rasterised RGBA panel both presenters composite. Not part of the emulated picture. |
 | `diagnostics/xgrid-renderdoc.c`, `.h` | Off-by-default RenderDoc capture policy (`XGRID_RENDERDOC_FRAMES`/`XGRID_RENDERDOC_DELAY_FRAMES`) and one finite frame-boundary schedule shared by the GL and Vulkan renderers. |
@@ -155,6 +156,16 @@ flight, selecting the last referenced vertex as the provoking element for
 out-of-order `DRAW_ARRAYS`, clamping general-combiner outputs to `[0,1]` for
 vertex/texture destinations (R0/R1 stay signed), and clamp-to-edge sampling of
 PVIDEO input edges.
+
+PVIDEO decodes both overlay register sets (the second set is four bytes after
+the first for each register) and composites overlay 0 followed by overlay 1;
+the color key register is shared, and `NV_PVIDEO_STOP` bit 0 disables both.
+Programmable vertex shaders implement the hardware exceptional-value rules in
+the generated GLSL: flush-to-zero arithmetic, saturating finite overflow,
+canonical NaN results, sign-magnitude `SLT`/`SGE`/`MIN`/`MAX`, bounded `ARL`
+constant reads, `RCP`/`RCC`/`RSQ` special values, and the 33-entry EXPP/LOGP/LIT
+approximation tables. The helper code is emitted conditionally and vectorized
+so shaders that do not use the ILU tables stay small.
 
 ## Shell cover art
 

@@ -30,6 +30,7 @@
 #include "hw/xbox/nv2a/pgraph/surface.h"
 #include "hw/xbox/nv2a/pgraph/texture.h"
 #include "hw/xbox/nv2a/pgraph/glsl/shaders.h"
+#include "xgrid-core/display/xgrid-pvideo.h"
 
 #include <vulkan/vulkan.h>
 #include <glslang/Include/glslang_c_interface.h>
@@ -239,31 +240,7 @@ typedef struct QueryReport {
     unsigned int query_count;
 } QueryReport;
 
-typedef struct PvideoState {
-    bool enabled;
-    hwaddr base;
-    hwaddr limit;
-    hwaddr offset;
-
-    int pitch;
-    int format;
-
-    int in_width;
-    int in_height;
-    int out_width;
-    int out_height;
-
-    int in_s;
-    int in_t;
-    int out_x;
-    int out_y;
-
-    float scale_x;
-    float scale_y;
-
-    bool color_key_enabled;
-    uint32_t color_key;
-} PvideoState;
+typedef XGridPvideoOverlayState PvideoState;
 
 typedef struct PGRAPHVkDisplayState {
     ShaderModuleInfo *display_frag;
@@ -290,12 +267,12 @@ typedef struct PGRAPHVkDisplayState {
     VkDeviceSize vga_buffer_size;
 
     struct {
-        PvideoState state;
-        int width, height;
-        VkImage image;
-        VkImageView image_view;
-        VmaAllocation allocation;
-        VkSampler sampler;
+        PvideoState state[2];
+        int width[2], height[2];
+        VkImage image[2];
+        VkImageView image_view[2];
+        VmaAllocation allocation[2];
+        VkSampler sampler[2];
     } pvideo;
 
     int width, height;

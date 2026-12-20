@@ -200,6 +200,28 @@ changes and still render. The full 1,057-title gallery was not re-run, so the
 published counts remain **1041 render / 16 not render**. The remaining NV2A
 watchlist items are listed in the implementation plan section 5.4.
 
+### PVIDEO overlay 1 and vertex-shader exceptional values (2026-12-20)
+
+- **PVIDEO overlay 1 (`#2429`, `0187`).** The two PVIDEO overlay register sets
+  are decoded by the shared `xgrid-pvideo` helper (the second set is four bytes
+  after the first; the color key register is shared). OpenGL and Vulkan now
+  upload and composite both overlays, with overlay 1 drawn after overlay 0;
+  `NV_PVIDEO_STOP` bit 0 clears both enable bits. The native
+  `test-xgrid-pvideo` test covers the register parsing, enable bits, shared
+  color key and input-size cap.
+- **Exceptional vertex-shader values (`#3184`, `0188`).** The generated GLSL
+  vertex shader now follows the hardware MAC rules (flush-to-zero, saturating
+  finite overflow, zero-product and canonical-NaN handling), sign-magnitude
+  `SLT`/`SGE`/`MIN`/`MAX`, bounded `ARL` constant reads, `RCP`/`RCC`/`RSQ`
+  exceptional handling, and the 33-entry EXPP/LOGP/LIT approximation tables.
+  The helpers are vectorized and the ILU tables are emitted only when the
+  shader uses EXP/LOG/LIT. `test-xgrid-shaders` checks the generated helper set
+  and conditional tables. The residual approximation is limited to the RSQ
+  rounding and sub-1/8192 relative LIT error documented upstream.
+
+Otogi (OpenGL and Vulkan) still renders its title screen after the shader
+change, with unchanged 33 ms guest frame pacing on the fixed title scene.
+
 ## Release gate
 
 Run the matrix on every core or packaging change that can affect boot,

@@ -1,0 +1,918 @@
+diff --git a/core/hw/xbox/nv2a/pgraph/gl/display.c b/core/hw/xbox/nv2a/pgraph/gl/display.c
+index c273e93d..e0bd05f4 100644
+--- a/core/hw/xbox/nv2a/pgraph/gl/display.c
++++ b/core/hw/xbox/nv2a/pgraph/gl/display.c
+@@ -24,6 +24,7 @@
+ #include "hw/xbox/nv2a/debug_gl.h"
+ #include "hw/xbox/nv2a/nv2a_int.h"
+ #include "hw/xbox/nv2a/pgraph/util.h"
++#include "xgrid-core/display/xgrid-pvideo.h"
+ #include "renderer.h"
+ 
+ #include <math.h>
+@@ -55,13 +56,20 @@ void pgraph_gl_init_display(NV2AState *d)
+     const char *fs =
+         "#version 330\n"
+         "uniform sampler2D tex;\n"
+-        "uniform bool pvideo_enable;\n"
+-        "uniform sampler2D pvideo_tex;\n"
+-        "uniform vec2 pvideo_in_pos;\n"
+-        "uniform vec4 pvideo_pos;\n"
+-        "uniform vec3 pvideo_scale;\n"
+-        "uniform bool pvideo_color_key_enable;\n"
+-        "uniform vec3 pvideo_color_key;\n"
++        "uniform bool pvideo0_enable;\n"
++        "uniform sampler2D pvideo0_tex;\n"
++        "uniform vec2 pvideo0_in_pos;\n"
++        "uniform vec4 pvideo0_pos;\n"
++        "uniform vec3 pvideo0_scale;\n"
++        "uniform bool pvideo0_color_key_enable;\n"
++        "uniform vec3 pvideo0_color_key;\n"
++        "uniform bool pvideo1_enable;\n"
++        "uniform sampler2D pvideo1_tex;\n"
++        "uniform vec2 pvideo1_in_pos;\n"
++        "uniform vec4 pvideo1_pos;\n"
++        "uniform vec3 pvideo1_scale;\n"
++        "uniform bool pvideo1_color_key_enable;\n"
++        "uniform vec3 pvideo1_color_key;\n"
+         "uniform vec2 display_size;\n"
+         "uniform float line_offset;\n"
+         "layout(location = 0) out vec4 out_Color;\n"
+@@ -82,29 +90,57 @@ void pgraph_gl_init_display(NV2AState *d)
+         "    } else {\n"
+         "        out_Color.rgba = texture(tex, texCoord);\n"
+         "    }\n"
+-        "    if (pvideo_enable) {\n"
+-        "        vec2 screenCoord = gl_FragCoord.xy - 0.5;\n"
+-        "        vec4 output_region = vec4(pvideo_pos.xy, pvideo_pos.xy + pvideo_pos.zw);\n"
++        "    vec2 screenCoord = gl_FragCoord.xy - 0.5;\n"
++        "    if (pvideo0_enable) {\n"
++        "        vec4 output_region = vec4(pvideo0_pos.xy, pvideo0_pos.xy + pvideo0_pos.zw);\n"
+         "        bvec4 clip = bvec4(lessThan(screenCoord, output_region.xy),\n"
+         "                           greaterThan(screenCoord, output_region.zw));\n"
+-        "        if (!any(clip) && (!pvideo_color_key_enable || out_Color.rgb == pvideo_color_key)) {\n"
+-        "            vec2 out_xy = (screenCoord - pvideo_pos.xy) * pvideo_scale.z;\n"
+-        "            vec2 in_st = (pvideo_in_pos + out_xy * pvideo_scale.xy) / textureSize(pvideo_tex, 0);\n"
++        "        if (!any(clip) && (!pvideo0_color_key_enable || out_Color.rgb == pvideo0_color_key)) {\n"
++        "            vec2 out_xy = (screenCoord - pvideo0_pos.xy) * pvideo0_scale.z;\n"
++        "            vec2 in_st = (pvideo0_in_pos + out_xy * pvideo0_scale.xy) / textureSize(pvideo0_tex, 0);\n"
+         "            in_st.y *= -1.0;\n"
+-        "            out_Color.rgba = texture(pvideo_tex, in_st);\n"
++        "            out_Color.rgba = texture(pvideo0_tex, in_st);\n"
++        "        }\n"
++        "    }\n"
++        "    if (pvideo1_enable) {\n"
++        "        vec4 output_region = vec4(pvideo1_pos.xy, pvideo1_pos.xy + pvideo1_pos.zw);\n"
++        "        bvec4 clip = bvec4(lessThan(screenCoord, output_region.xy),\n"
++        "                           greaterThan(screenCoord, output_region.zw));\n"
++        "        if (!any(clip) && (!pvideo1_color_key_enable || out_Color.rgb == pvideo1_color_key)) {\n"
++        "            vec2 out_xy = (screenCoord - pvideo1_pos.xy) * pvideo1_scale.z;\n"
++        "            vec2 in_st = (pvideo1_in_pos + out_xy * pvideo1_scale.xy) / textureSize(pvideo1_tex, 0);\n"
++        "            in_st.y *= -1.0;\n"
++        "            out_Color.rgba = texture(pvideo1_tex, in_st);\n"
+         "        }\n"
+         "    }\n"
+         "}\n";
+ 
+     r->disp_rndr.prog = pgraph_gl_compile_shader(vs, fs);
+     r->disp_rndr.tex_loc = glGetUniformLocation(r->disp_rndr.prog, "tex");
+-    r->disp_rndr.pvideo_enable_loc = glGetUniformLocation(r->disp_rndr.prog, "pvideo_enable");
+-    r->disp_rndr.pvideo_tex_loc = glGetUniformLocation(r->disp_rndr.prog, "pvideo_tex");
+-    r->disp_rndr.pvideo_in_pos_loc = glGetUniformLocation(r->disp_rndr.prog, "pvideo_in_pos");
+-    r->disp_rndr.pvideo_pos_loc = glGetUniformLocation(r->disp_rndr.prog, "pvideo_pos");
+-    r->disp_rndr.pvideo_scale_loc = glGetUniformLocation(r->disp_rndr.prog, "pvideo_scale");
+-    r->disp_rndr.pvideo_color_key_enable_loc = glGetUniformLocation(r->disp_rndr.prog, "pvideo_color_key_enable");
+-    r->disp_rndr.pvideo_color_key_loc = glGetUniformLocation(r->disp_rndr.prog, "pvideo_color_key");
++    for (int i = 0; i < XGRID_PVIDEO_OVERLAY_COUNT; i++) {
++        char name[64];
++        snprintf(name, sizeof(name), "pvideo%d_enable", i);
++        r->disp_rndr.pvideo_enable_loc[i] =
++            glGetUniformLocation(r->disp_rndr.prog, name);
++        snprintf(name, sizeof(name), "pvideo%d_tex", i);
++        r->disp_rndr.pvideo_tex_loc[i] =
++            glGetUniformLocation(r->disp_rndr.prog, name);
++        snprintf(name, sizeof(name), "pvideo%d_in_pos", i);
++        r->disp_rndr.pvideo_in_pos_loc[i] =
++            glGetUniformLocation(r->disp_rndr.prog, name);
++        snprintf(name, sizeof(name), "pvideo%d_pos", i);
++        r->disp_rndr.pvideo_pos_loc[i] =
++            glGetUniformLocation(r->disp_rndr.prog, name);
++        snprintf(name, sizeof(name), "pvideo%d_scale", i);
++        r->disp_rndr.pvideo_scale_loc[i] =
++            glGetUniformLocation(r->disp_rndr.prog, name);
++        snprintf(name, sizeof(name), "pvideo%d_color_key_enable", i);
++        r->disp_rndr.pvideo_color_key_enable_loc[i] =
++            glGetUniformLocation(r->disp_rndr.prog, name);
++        snprintf(name, sizeof(name), "pvideo%d_color_key", i);
++        r->disp_rndr.pvideo_color_key_loc[i] =
++            glGetUniformLocation(r->disp_rndr.prog, name);
++    }
+     r->disp_rndr.display_size_loc = glGetUniformLocation(r->disp_rndr.prog, "display_size");
+     r->disp_rndr.line_offset_loc = glGetUniformLocation(r->disp_rndr.prog, "line_offset");
+ 
+@@ -114,7 +150,7 @@ void pgraph_gl_init_display(NV2AState *d)
+     glBindBuffer(GL_ARRAY_BUFFER, r->disp_rndr.vbo);
+     glBufferData(GL_ARRAY_BUFFER, 0, NULL, GL_STATIC_DRAW);
+     glGenFramebuffers(1, &r->disp_rndr.fbo);
+-    glGenTextures(1, &r->disp_rndr.pvideo_tex);
++    glGenTextures(XGRID_PVIDEO_OVERLAY_COUNT, r->disp_rndr.pvideo_tex);
+     ASSERT_NO_GL_ERROR();
+ 
+     glo_set_current(g_nv2a_context_render);
+@@ -141,8 +177,8 @@ void pgraph_gl_finalize_display(PGRAPHState *pg)
+     glDeleteFramebuffers(1, &r->disp_rndr.fbo);
+     r->disp_rndr.fbo = 0;
+ 
+-    glDeleteTextures(1, &r->disp_rndr.pvideo_tex);
+-    r->disp_rndr.pvideo_tex = 0;
++    glDeleteTextures(XGRID_PVIDEO_OVERLAY_COUNT, r->disp_rndr.pvideo_tex);
++    memset(r->disp_rndr.pvideo_tex, 0, sizeof(r->disp_rndr.pvideo_tex));
+ 
+     glo_set_current(g_nv2a_context_render);
+ }
+@@ -166,129 +202,66 @@ static uint8_t *convert_texture_data__CR8YB8CB8YA8(const uint8_t *data,
+     return converted_data;
+ }
+ 
+-static float pvideo_calculate_scale(unsigned int din_dout,
+-                                           unsigned int output_size)
+-{
+-    float calculated_in = din_dout * (output_size - 1);
+-    calculated_in = floorf(calculated_in / (1 << 20) + 0.5f);
+-    return (calculated_in + 1.0f) / output_size;
+-}
+-
+ static void render_display_pvideo_overlay(NV2AState *d)
+ {
+     PGRAPHState *pg = &d->pgraph;
+     PGRAPHGLState *r = pg->gl_renderer_state;
+ 
+-    // FIXME: This check against PVIDEO_SIZE_IN does not match HW behavior.
+-    // Many games seem to pass this value when initializing or tearing down
+-    // PVIDEO. On its own, this generally does not result in the overlay being
+-    // hidden, however there are certain games (e.g., Ultimate Beach Soccer)
+-    // that use an unknown mechanism to hide the overlay without explicitly
+-    // stopping it.
+-    // Since the value seems to be set to 0xFFFFFFFF only in cases where the
+-    // content is not valid, it is probably good enough to treat it as an
+-    // implicit stop.
+-    bool enabled = (d->pvideo.regs[NV_PVIDEO_BUFFER] & NV_PVIDEO_BUFFER_0_USE)
+-        && d->pvideo.regs[NV_PVIDEO_SIZE_IN] != 0xFFFFFFFF;
+-    glUniform1ui(r->disp_rndr.pvideo_enable_loc, enabled);
+-    if (!enabled) {
+-        return;
+-    }
+-
+-    hwaddr base = d->pvideo.regs[NV_PVIDEO_BASE];
+-    hwaddr limit = d->pvideo.regs[NV_PVIDEO_LIMIT];
+-    hwaddr offset = d->pvideo.regs[NV_PVIDEO_OFFSET];
+-
+-    int in_width =
+-        GET_MASK(d->pvideo.regs[NV_PVIDEO_SIZE_IN], NV_PVIDEO_SIZE_IN_WIDTH);
+-    int in_height =
+-        GET_MASK(d->pvideo.regs[NV_PVIDEO_SIZE_IN], NV_PVIDEO_SIZE_IN_HEIGHT);
+-
+-    int in_s = GET_MASK(d->pvideo.regs[NV_PVIDEO_POINT_IN],
+-                        NV_PVIDEO_POINT_IN_S);
+-    int in_t = GET_MASK(d->pvideo.regs[NV_PVIDEO_POINT_IN],
+-                        NV_PVIDEO_POINT_IN_T);
+-
+-    int in_pitch =
+-        GET_MASK(d->pvideo.regs[NV_PVIDEO_FORMAT], NV_PVIDEO_FORMAT_PITCH);
+-    int in_color =
+-        GET_MASK(d->pvideo.regs[NV_PVIDEO_FORMAT], NV_PVIDEO_FORMAT_COLOR);
+-
+-    unsigned int out_width =
+-        GET_MASK(d->pvideo.regs[NV_PVIDEO_SIZE_OUT], NV_PVIDEO_SIZE_OUT_WIDTH);
+-    unsigned int out_height =
+-        GET_MASK(d->pvideo.regs[NV_PVIDEO_SIZE_OUT], NV_PVIDEO_SIZE_OUT_HEIGHT);
+-
+-    float scale_x = 1.0f;
+-    float scale_y = 1.0f;
+-    unsigned int ds_dx = d->pvideo.regs[NV_PVIDEO_DS_DX];
+-    unsigned int dt_dy = d->pvideo.regs[NV_PVIDEO_DT_DY];
+-    if (ds_dx != NV_PVIDEO_DIN_DOUT_UNITY) {
+-        scale_x = pvideo_calculate_scale(ds_dx, out_width);
+-    }
+-    if (dt_dy != NV_PVIDEO_DIN_DOUT_UNITY) {
+-        scale_y = pvideo_calculate_scale(dt_dy, out_height);
+-    }
++    for (int i = 0; i < XGRID_PVIDEO_OVERLAY_COUNT; i++) {
++        XGridPvideoOverlayState state;
++        xgrid_pvideo_parse_overlay(d->pvideo.regs, i, &state);
++        glUniform1ui(r->disp_rndr.pvideo_enable_loc[i], state.enabled);
++        if (!state.enabled) {
++            continue;
++        }
+ 
+-    // On HW, setting NV_PVIDEO_SIZE_IN larger than NV_PVIDEO_SIZE_OUT results
+-    // in them being capped to the output size, content is not scaled. This is
+-    // particularly important as NV_PVIDEO_SIZE_IN may be set to 0xFFFFFFFF
+-    // during initialization or teardown.
+-    if (in_width > out_width) {
+-        in_width = floorf((float)out_width * scale_x + 0.5f);
+-    }
+-    if (in_height > out_height) {
+-        in_height = floorf((float)out_height * scale_y + 0.5f);
++        assert(state.format == NV_PVIDEO_FORMAT_COLOR_LE_CR8YB8CB8YA8);
++        assert(state.offset + (uint64_t)state.pitch * state.in_height <=
++               state.limit);
++        hwaddr end = state.base + state.offset +
++                     (uint64_t)state.pitch * state.in_height;
++        assert(end <= memory_region_size(d->vram));
++
++        unsigned int out_x = state.out_x;
++        unsigned int out_y = state.out_y;
++        unsigned int out_width = state.out_width;
++        unsigned int out_height = state.out_height;
++        pgraph_apply_scaling_factor(pg, &out_x, &out_y);
++        pgraph_apply_scaling_factor(pg, &out_width, &out_height);
++
++        // Translate for the GL viewport origin.
++        out_y = MAX(r->gl_display_buffer_height - 1 - (int)(out_y + out_height),
++                    0);
++
++        int unit = 1 + i;
++        glActiveTexture(GL_TEXTURE0 + unit);
++        glBindTexture(GL_TEXTURE_2D, r->disp_rndr.pvideo_tex[i]);
++        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_BASE_LEVEL, 0);
++        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 0);
++        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
++        /* Hardware clamps the last input row/column at the output edge. */
++        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
++        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
++        uint8_t *tex_rgba = convert_texture_data__CR8YB8CB8YA8(
++            d->vram_ptr + state.base + state.offset, state.in_width,
++            state.in_height, state.pitch);
++        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, state.in_width,
++                     state.in_height, 0, GL_RGBA, GL_UNSIGNED_BYTE, tex_rgba);
++        g_free(tex_rgba);
++        glUniform1i(r->disp_rndr.pvideo_tex_loc[i], unit);
++        glUniform2f(r->disp_rndr.pvideo_in_pos_loc[i], state.in_s / 16.f,
++                    state.in_t / 8.f);
++        glUniform4f(r->disp_rndr.pvideo_pos_loc[i], out_x, out_y, out_width,
++                    out_height);
++        glUniform3f(r->disp_rndr.pvideo_scale_loc[i], state.scale_x,
++                    state.scale_y, 1.0f / pg->surface_scale_factor);
++        glUniform1ui(r->disp_rndr.pvideo_color_key_enable_loc[i],
++                     state.color_key_enabled);
++        glUniform3f(r->disp_rndr.pvideo_color_key_loc[i],
++                    ((state.color_key >> 16) & 0xFF) / 255.0f,
++                    ((state.color_key >> 8) & 0xFF) / 255.0f,
++                    (state.color_key & 0xFF) / 255.0f);
+     }
+-
+-    /* TODO: support other color formats */
+-    assert(in_color == NV_PVIDEO_FORMAT_COLOR_LE_CR8YB8CB8YA8);
+-
+-    unsigned int out_x =
+-        GET_MASK(d->pvideo.regs[NV_PVIDEO_POINT_OUT], NV_PVIDEO_POINT_OUT_X);
+-    unsigned int out_y =
+-        GET_MASK(d->pvideo.regs[NV_PVIDEO_POINT_OUT], NV_PVIDEO_POINT_OUT_Y);
+-
+-    unsigned int color_key_enabled =
+-        GET_MASK(d->pvideo.regs[NV_PVIDEO_FORMAT], NV_PVIDEO_FORMAT_DISPLAY);
+-    glUniform1ui(r->disp_rndr.pvideo_color_key_enable_loc,
+-                 color_key_enabled);
+-
+-    unsigned int color_key = d->pvideo.regs[NV_PVIDEO_COLOR_KEY] & 0xFFFFFF;
+-    glUniform3f(r->disp_rndr.pvideo_color_key_loc,
+-                GET_MASK(color_key, NV_PVIDEO_COLOR_KEY_RED) / 255.0,
+-                GET_MASK(color_key, NV_PVIDEO_COLOR_KEY_GREEN) / 255.0,
+-                GET_MASK(color_key, NV_PVIDEO_COLOR_KEY_BLUE) / 255.0);
+-
+-    assert(offset + in_pitch * in_height <= limit);
+-    hwaddr end = base + offset + in_pitch * in_height;
+-    assert(end <= memory_region_size(d->vram));
+-
+-    pgraph_apply_scaling_factor(pg, &out_x, &out_y);
+-    pgraph_apply_scaling_factor(pg, &out_width, &out_height);
+-
+-    // Translate for the GL viewport origin.
+-    out_y = MAX(r->gl_display_buffer_height - 1 - (int)(out_y + out_height), 0);
+-
+-    glActiveTexture(GL_TEXTURE0 + 1);
+-    glBindTexture(GL_TEXTURE_2D, r->disp_rndr.pvideo_tex);
+-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_BASE_LEVEL, 0);
+-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 0);
+-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+-    /* Hardware clamps the last input row/column at the output edge. */
+-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+-    uint8_t *tex_rgba = convert_texture_data__CR8YB8CB8YA8(
+-        d->vram_ptr + base + offset, in_width, in_height, in_pitch);
+-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, in_width, in_height, 0, GL_RGBA,
+-                 GL_UNSIGNED_BYTE, tex_rgba);
+-    g_free(tex_rgba);
+-    glUniform1i(r->disp_rndr.pvideo_tex_loc, 1);
+-    glUniform2f(r->disp_rndr.pvideo_in_pos_loc, in_s / 16.f, in_t / 8.f);
+-    glUniform4f(r->disp_rndr.pvideo_pos_loc,
+-                out_x, out_y, out_width, out_height);
+-    glUniform3f(r->disp_rndr.pvideo_scale_loc,
+-                scale_x, scale_y, 1.0f / pg->surface_scale_factor);
+ }
+ 
+ static void render_display(NV2AState *d, SurfaceBinding *surface)
+diff --git a/core/hw/xbox/nv2a/pgraph/gl/renderer.h b/core/hw/xbox/nv2a/pgraph/gl/renderer.h
+index 492036c7..c5db1daf 100644
+--- a/core/hw/xbox/nv2a/pgraph/gl/renderer.h
++++ b/core/hw/xbox/nv2a/pgraph/gl/renderer.h
+@@ -273,14 +273,14 @@ typedef struct PGRAPHGLState {
+         GLuint display_size_loc;
+         GLuint line_offset_loc;
+         GLuint tex_loc;
+-        GLuint pvideo_tex;
+-        GLint pvideo_enable_loc;
+-        GLint pvideo_tex_loc;
+-        GLint pvideo_in_pos_loc;
+-        GLint pvideo_pos_loc;
+-        GLint pvideo_scale_loc;
+-        GLint pvideo_color_key_enable_loc;
+-        GLint pvideo_color_key_loc;
++        GLuint pvideo_tex[2];
++        GLint pvideo_enable_loc[2];
++        GLint pvideo_tex_loc[2];
++        GLint pvideo_in_pos_loc[2];
++        GLint pvideo_pos_loc[2];
++        GLint pvideo_scale_loc[2];
++        GLint pvideo_color_key_enable_loc[2];
++        GLint pvideo_color_key_loc[2];
+         GLint palette_loc[256];
+     } disp_rndr;
+ 
+diff --git a/core/hw/xbox/nv2a/pgraph/vk/display.c b/core/hw/xbox/nv2a/pgraph/vk/display.c
+index 10318cae..5496906a 100644
+--- a/core/hw/xbox/nv2a/pgraph/vk/display.c
++++ b/core/hw/xbox/nv2a/pgraph/vk/display.c
+@@ -18,6 +18,7 @@
+  */
+ 
+ #include "renderer.h"
++#include "xgrid-core/display/xgrid-pvideo.h"
+ #include "ui/xemu-vk-present.h"
+ #include <math.h>
+ 
+@@ -40,44 +41,39 @@ static uint8_t *convert_texture_data__CR8YB8CB8YA8(uint8_t *data_out,
+     return data_out;
+ }
+ 
+-static float pvideo_calculate_scale(unsigned int din_dout,
+-                                    unsigned int output_size)
+-{
+-    float calculated_in = din_dout * (output_size - 1);
+-    calculated_in = floorf(calculated_in / (1 << 20) + 0.5f);
+-    return (calculated_in + 1.0f) / output_size;
+-}
+-
+-static void destroy_pvideo_image(PGRAPHState *pg)
++static void destroy_pvideo_image(PGRAPHState *pg, int index)
+ {
+     PGRAPHVkState *r = pg->vk_renderer_state;
+     PGRAPHVkDisplayState *d = &r->display;
+ 
+-    if (d->pvideo.sampler != VK_NULL_HANDLE) {
+-        vkDestroySampler(r->device, d->pvideo.sampler, NULL);
+-        d->pvideo.sampler = VK_NULL_HANDLE;
++    if (d->pvideo.sampler[index] != VK_NULL_HANDLE) {
++        vkDestroySampler(r->device, d->pvideo.sampler[index], NULL);
++        d->pvideo.sampler[index] = VK_NULL_HANDLE;
+     }
+ 
+-    if (d->pvideo.image_view != VK_NULL_HANDLE) {
+-        vkDestroyImageView(r->device, d->pvideo.image_view, NULL);
+-        d->pvideo.image_view = VK_NULL_HANDLE;
++    if (d->pvideo.image_view[index] != VK_NULL_HANDLE) {
++        vkDestroyImageView(r->device, d->pvideo.image_view[index], NULL);
++        d->pvideo.image_view[index] = VK_NULL_HANDLE;
+     }
+ 
+-    if (d->pvideo.image != VK_NULL_HANDLE) {
+-        vmaDestroyImage(r->allocator, d->pvideo.image, d->pvideo.allocation);
+-        d->pvideo.image = VK_NULL_HANDLE;
+-        d->pvideo.allocation = VK_NULL_HANDLE;
++    if (d->pvideo.image[index] != VK_NULL_HANDLE) {
++        vmaDestroyImage(r->allocator, d->pvideo.image[index],
++                        d->pvideo.allocation[index]);
++        d->pvideo.image[index] = VK_NULL_HANDLE;
++        d->pvideo.allocation[index] = VK_NULL_HANDLE;
+     }
+ }
+ 
+-static void create_pvideo_image(PGRAPHState *pg, int width, int height)
++static void create_pvideo_image(PGRAPHState *pg, int index, int width,
++                                int height)
+ {
+     PGRAPHVkState *r = pg->vk_renderer_state;
+     PGRAPHVkDisplayState *d = &r->display;
+ 
+-    if (d->pvideo.image == VK_NULL_HANDLE || d->pvideo.width != width ||
+-        d->pvideo.height != height) {
+-        destroy_pvideo_image(pg);
++    if (d->pvideo.image[index] == VK_NULL_HANDLE ||
++        d->pvideo.width[index] != width ||
++        d->pvideo.height[index] != height) {
++        destroy_pvideo_image(pg, index);
+     }
+ 
+     VkImageCreateInfo image_create_info = {
+@@ -100,12 +96,12 @@ static void create_pvideo_image(PGRAPHState *pg, int width, int height)
+         .usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE,
+     };
+     VK_CHECK(vmaCreateImage(r->allocator, &image_create_info,
+-                            &alloc_create_info, &d->pvideo.image,
+-                            &d->pvideo.allocation, NULL));
++                            &alloc_create_info, &d->pvideo.image[index],
++                            &d->pvideo.allocation[index], NULL));
+ 
+     VkImageViewCreateInfo image_view_create_info = {
+         .sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,
+-        .image = d->pvideo.image,
++        .image = d->pvideo.image[index],
+         .viewType = VK_IMAGE_VIEW_TYPE_2D,
+         .format = VK_FORMAT_R8G8B8A8_UNORM,
+         .subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT,
+@@ -115,7 +111,7 @@ static void create_pvideo_image(PGRAPHState *pg, int width, int height)
+         .subresourceRange.layerCount = image_create_info.arrayLayers,
+     };
+     VK_CHECK(vkCreateImageView(r->device, &image_view_create_info, NULL,
+-                               &d->pvideo.image_view));
++                               &d->pvideo.image_view[index]));
+ 
+     VkSamplerCreateInfo sampler_create_info = {
+         .sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO,
+@@ -128,16 +124,20 @@ static void create_pvideo_image(PGRAPHState *pg, int width, int height)
+         .mipmapMode = VK_SAMPLER_MIPMAP_MODE_NEAREST,
+     };
+     VK_CHECK(vkCreateSampler(r->device, &sampler_create_info, NULL,
+-                             &d->pvideo.sampler));
++                             &d->pvideo.sampler[index]));
++
++    d->pvideo.width[index] = width;
++    d->pvideo.height[index] = height;
+ }
+ 
+-static void upload_pvideo_image(PGRAPHState *pg, PvideoState state)
++static void upload_pvideo_image(PGRAPHState *pg, int index,
++                                const XGridPvideoOverlayState *state)
+ {
+     NV2AState *d = container_of(pg, NV2AState, pgraph);
+     PGRAPHVkState *r = pg->vk_renderer_state;
+     PGRAPHVkDisplayState *disp = &r->display;
+ 
+-    create_pvideo_image(pg, state.in_width, state.in_height);
++    create_pvideo_image(pg, index, state->in_width, state->in_height);
+ 
+     // FIXME: Dirty tracking. We don't necessarily need to upload so much.
+ 
+@@ -149,8 +149,8 @@ static void upload_pvideo_image(PGRAPHState *pg, PvideoState state)
+                           (void *)&mapped_memory_ptr));
+ 
+     convert_texture_data__CR8YB8CB8YA8(
+-        mapped_memory_ptr, d->vram_ptr + state.base + state.offset,
+-        state.in_width, state.in_height, state.pitch);
++        mapped_memory_ptr, d->vram_ptr + state->base + state->offset,
++        state->in_width, state->in_height, state->pitch);
+ 
+     vmaFlushAllocation(r->allocator,
+                        r->storage_buffers[BUFFER_STAGING_SRC].allocation, 0,
+@@ -177,7 +177,7 @@ static void upload_pvideo_image(PGRAPHState *pg, PvideoState state)
+                          &host_barrier, 0, NULL);
+ 
+     pgraph_vk_transition_image_layout(
+-        pg, cmd, disp->pvideo.image, VK_FORMAT_R8_UNORM,
++        pg, cmd, disp->pvideo.image[index], VK_FORMAT_R8_UNORM,
+         VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+ 
+     VkBufferImageCopy region = {
+@@ -189,13 +189,13 @@ static void upload_pvideo_image(PGRAPHState *pg, PvideoState state)
+         .imageSubresource.baseArrayLayer = 0,
+         .imageSubresource.layerCount = 1,
+         .imageOffset = (VkOffset3D){ 0, 0, 0 },
+-        .imageExtent = (VkExtent3D){ state.in_width, state.in_height, 1 },
++        .imageExtent = (VkExtent3D){ state->in_width, state->in_height, 1 },
+     };
+     vkCmdCopyBufferToImage(cmd, r->storage_buffers[BUFFER_STAGING_SRC].buffer,
+-                           disp->pvideo.image,
++                           disp->pvideo.image[index],
+                            VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
+ 
+-    pgraph_vk_transition_image_layout(pg, cmd, disp->pvideo.image,
++    pgraph_vk_transition_image_layout(pg, cmd, disp->pvideo.image[index],
+                                       VK_FORMAT_R8G8B8A8_UNORM,
+                                       VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+                                       VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+@@ -205,18 +205,27 @@ static void upload_pvideo_image(PGRAPHState *pg, PvideoState state)
+ static const char *display_frag_glsl =
+     "#version 450\n"
+     "layout(binding = 0) uniform sampler2D tex;\n"
+-    "layout(binding = 1) uniform sampler2D pvideo_tex;\n"
++    "layout(binding = 1) uniform sampler2D pvideo0_tex;\n"
++    "layout(binding = 2) uniform sampler2D pvideo1_tex;\n"
+     "layout(push_constant, std430) uniform PushConstants {\n"
+     "    float line_offset;\n"
++    "    float pvideo_screen_scale;\n"
+     "    vec2 display_size;\n"
+-    "    bool pvideo_enable;\n"
+-    "    vec2 pvideo_in_pos;\n"
+-    "    vec4 pvideo_pos;\n"
+-    "    vec4 pvideo_scale;\n"
+-    "    bool pvideo_color_key_enable;\n"
+-    "    vec3 pvideo_color_key;\n"
++    "    vec4 pvideo0_pos;\n"
++    "    vec4 pvideo0_scale;\n"
++    "    vec4 pvideo1_pos;\n"
++    "    vec4 pvideo1_scale;\n"
++    "    vec2 pvideo0_in_pos;\n"
++    "    vec2 pvideo1_in_pos;\n"
++    "    uint pvideo0_color_key;\n"
++    "    uint pvideo1_color_key;\n"
++    "    uint pvideo_flags;\n"
+     "};\n"
+     "layout(location = 0) out vec4 out_Color;\n"
++    "vec3 pvideo_color_key(uint packed) {\n"
++    "    return vec3(float((packed >> 16) & 0xFFu), float((packed >> 8) & 0xFFu),\n"
++    "                float(packed & 0xFFu)) / 255.0;\n"
++    "}\n"
+     "void main()\n"
+     "{\n"
+     "    vec2 tex_coord = gl_FragCoord.xy/display_size;\n"
+@@ -224,15 +233,25 @@ static const char *display_frag_glsl =
+     "    tex_coord.y = 1 + rel*(tex_coord.y - 1);\n"
+     "    tex_coord.y = 1 - tex_coord.y;\n" // GL compat
+     "    out_Color.rgba = texture(tex, tex_coord);\n"
+-    "    if (pvideo_enable) {\n"
+-    "        vec2 screen_coord = vec2(gl_FragCoord.x, display_size.y - gl_FragCoord.y) * pvideo_scale.z;\n"
+-    "        vec4 output_region = vec4(pvideo_pos.xy, pvideo_pos.xy + pvideo_pos.zw);\n"
++    "    vec2 screen_coord = vec2(gl_FragCoord.x, display_size.y - gl_FragCoord.y) * pvideo_screen_scale;\n"
++    "    if ((pvideo_flags & 1u) != 0u) {\n"
++    "        vec4 output_region = vec4(pvideo0_pos.xy, pvideo0_pos.xy + pvideo0_pos.zw);\n"
++    "        bvec4 clip = bvec4(lessThan(screen_coord, output_region.xy),\n"
++    "                           greaterThan(screen_coord, output_region.zw));\n"
++    "        if (!any(clip) && (((pvideo_flags & 2u) == 0u) || out_Color.rgb == pvideo_color_key(pvideo0_color_key))) {\n"
++    "            vec2 out_xy = screen_coord - pvideo0_pos.xy;\n"
++    "            vec2 in_st = (pvideo0_in_pos + out_xy * pvideo0_scale.xy) / textureSize(pvideo0_tex, 0);\n"
++    "            out_Color.rgba = texture(pvideo0_tex, in_st);\n"
++    "        }\n"
++    "    }\n"
++    "    if ((pvideo_flags & 4u) != 0u) {\n"
++    "        vec4 output_region = vec4(pvideo1_pos.xy, pvideo1_pos.xy + pvideo1_pos.zw);\n"
+     "        bvec4 clip = bvec4(lessThan(screen_coord, output_region.xy),\n"
+     "                           greaterThan(screen_coord, output_region.zw));\n"
+-    "        if (!any(clip) && (!pvideo_color_key_enable || out_Color.rgb == pvideo_color_key)) {\n"
+-    "            vec2 out_xy = screen_coord - pvideo_pos.xy;\n"
+-    "            vec2 in_st = (pvideo_in_pos + out_xy * pvideo_scale.xy) / textureSize(pvideo_tex, 0);\n"
+-    "            out_Color.rgba = texture(pvideo_tex, in_st);\n"
++    "        if (!any(clip) && (((pvideo_flags & 8u) == 0u) || out_Color.rgb == pvideo_color_key(pvideo1_color_key))) {\n"
++    "            vec2 out_xy = screen_coord - pvideo1_pos.xy;\n"
++    "            vec2 in_st = (pvideo1_in_pos + out_xy * pvideo1_scale.xy) / textureSize(pvideo1_tex, 0);\n"
++    "            out_Color.rgba = texture(pvideo1_tex, in_st);\n"
+     "        }\n"
+     "    }\n"
+     "}\n";
+@@ -243,7 +262,7 @@ static void create_descriptor_pool(PGRAPHState *pg)
+ 
+     VkDescriptorPoolSize pool_sizes = {
+         .type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
+-        .descriptorCount = 2,
++        .descriptorCount = 3,
+     };
+ 
+     VkDescriptorPoolCreateInfo pool_info = {
+@@ -269,7 +288,7 @@ static void create_descriptor_set_layout(PGRAPHState *pg)
+ {
+     PGRAPHVkState *r = pg->vk_renderer_state;
+ 
+-    VkDescriptorSetLayoutBinding bindings[2];
++    VkDescriptorSetLayoutBinding bindings[3];
+ 
+     for (int i = 0; i < ARRAY_SIZE(bindings); i++) {
+         bindings[i] = (VkDescriptorSetLayoutBinding){
+@@ -645,8 +664,8 @@ static void update_descriptor_set(PGRAPHState *pg, SurfaceBinding *surface)
+ {
+     PGRAPHVkState *r = pg->vk_renderer_state;
+ 
+-    VkDescriptorImageInfo image_infos[2];
+-    VkWriteDescriptorSet descriptor_writes[2];
++    VkDescriptorImageInfo image_infos[3];
++    VkWriteDescriptorSet descriptor_writes[3];
+ 
+     // Display surface
+     image_infos[0] = (VkDescriptorImageInfo){
+@@ -664,117 +683,54 @@ static void update_descriptor_set(PGRAPHState *pg, SurfaceBinding *surface)
+         .pImageInfo = &image_infos[0],
+     };
+ 
+-    // FIXME: PVIDEO Overlay
+-    if (r->display.pvideo.state.enabled) {
+-        assert(r->display.pvideo.image_view != VK_NULL_HANDLE);
+-        assert(r->display.pvideo.sampler != VK_NULL_HANDLE);
+-        image_infos[1] = (VkDescriptorImageInfo){
+-            .imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+-            .imageView = r->display.pvideo.image_view,
+-            .sampler = r->display.pvideo.sampler,
+-        };
+-    } else {
+-        image_infos[1] = (VkDescriptorImageInfo){
+-            .imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+-            .imageView = r->dummy_texture.image_view,
+-            .sampler = r->dummy_texture.sampler,
++    for (int i = 0; i < XGRID_PVIDEO_OVERLAY_COUNT; i++) {
++        int binding = 1 + i;
++        if (r->display.pvideo.state[i].enabled) {
++            assert(r->display.pvideo.image_view[i] != VK_NULL_HANDLE);
++            assert(r->display.pvideo.sampler[i] != VK_NULL_HANDLE);
++            image_infos[binding] = (VkDescriptorImageInfo){
++                .imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
++                .imageView = r->display.pvideo.image_view[i],
++                .sampler = r->display.pvideo.sampler[i],
++            };
++        } else {
++            image_infos[binding] = (VkDescriptorImageInfo){
++                .imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
++                .imageView = r->dummy_texture.image_view,
++                .sampler = r->dummy_texture.sampler,
++            };
++        }
++        descriptor_writes[binding] = (VkWriteDescriptorSet){
++            .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
++            .dstSet = r->display.descriptor_set,
++            .dstBinding = binding,
++            .dstArrayElement = 0,
++            .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
++            .descriptorCount = 1,
++            .pImageInfo = &image_infos[binding],
+         };
+     }
+-    descriptor_writes[1] = (VkWriteDescriptorSet){
+-        .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
+-        .dstSet = r->display.descriptor_set,
+-        .dstBinding = 1,
+-        .dstArrayElement = 0,
+-        .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
+-        .descriptorCount = 1,
+-        .pImageInfo = &image_infos[1],
+-    };
+ 
+     vkUpdateDescriptorSets(r->device, ARRAY_SIZE(descriptor_writes),
+                            descriptor_writes, 0, NULL);
+ }
+ 
+-static PvideoState get_pvideo_state(PGRAPHState *pg)
++static PvideoState get_pvideo_state(PGRAPHState *pg, int index)
+ {
+     NV2AState *d = container_of(pg, NV2AState, pgraph);
+     PvideoState state;
+ 
+-    // FIXME: This check against PVIDEO_SIZE_IN does not match HW behavior.
+-    // Many games seem to pass this value when initializing or tearing down
+-    // PVIDEO. On its own, this generally does not result in the overlay being
+-    // hidden, however there are certain games (e.g., Ultimate Beach Soccer)
+-    // that use an unknown mechanism to hide the overlay without explicitly
+-    // stopping it.
+-    // Since the value seems to be set to 0xFFFFFFFF only in cases where the
+-    // content is not valid, it is probably good enough to treat it as an
+-    // implicit stop.
+-    state.enabled = (d->pvideo.regs[NV_PVIDEO_BUFFER] & NV_PVIDEO_BUFFER_0_USE)
+-        && d->pvideo.regs[NV_PVIDEO_SIZE_IN] != 0xFFFFFFFF;
+-    if (!state.enabled) {
+-        return state;
+-    }
++    xgrid_pvideo_parse_overlay(d->pvideo.regs, index, &state);
+ 
+-    state.base = d->pvideo.regs[NV_PVIDEO_BASE];
+-    state.limit = d->pvideo.regs[NV_PVIDEO_LIMIT];
+-    state.offset = d->pvideo.regs[NV_PVIDEO_OFFSET];
+-
+-    state.pitch =
+-        GET_MASK(d->pvideo.regs[NV_PVIDEO_FORMAT], NV_PVIDEO_FORMAT_PITCH);
+-    state.format =
+-        GET_MASK(d->pvideo.regs[NV_PVIDEO_FORMAT], NV_PVIDEO_FORMAT_COLOR);
+-
+-    /* TODO: support other color formats */
+-    assert(state.format == NV_PVIDEO_FORMAT_COLOR_LE_CR8YB8CB8YA8);
+-
+-    state.in_width =
+-        GET_MASK(d->pvideo.regs[NV_PVIDEO_SIZE_IN], NV_PVIDEO_SIZE_IN_WIDTH);
+-    state.in_height =
+-        GET_MASK(d->pvideo.regs[NV_PVIDEO_SIZE_IN], NV_PVIDEO_SIZE_IN_HEIGHT);
+-
+-    state.out_width =
+-        GET_MASK(d->pvideo.regs[NV_PVIDEO_SIZE_OUT], NV_PVIDEO_SIZE_OUT_WIDTH);
+-    state.out_height =
+-        GET_MASK(d->pvideo.regs[NV_PVIDEO_SIZE_OUT], NV_PVIDEO_SIZE_OUT_HEIGHT);
+-
+-    state.in_s = GET_MASK(d->pvideo.regs[NV_PVIDEO_POINT_IN],
+-                        NV_PVIDEO_POINT_IN_S);
+-    state.in_t = GET_MASK(d->pvideo.regs[NV_PVIDEO_POINT_IN],
+-                        NV_PVIDEO_POINT_IN_T);
+-
+-    uint32_t ds_dx = d->pvideo.regs[NV_PVIDEO_DS_DX];
+-    uint32_t dt_dy = d->pvideo.regs[NV_PVIDEO_DT_DY];
+-    state.scale_x = ds_dx == NV_PVIDEO_DIN_DOUT_UNITY ?
+-                        1.0f :
+-                        pvideo_calculate_scale(ds_dx, state.out_width);
+-    state.scale_y = dt_dy == NV_PVIDEO_DIN_DOUT_UNITY ?
+-                        1.0f :
+-                        pvideo_calculate_scale(dt_dy, state.out_height);
+-
+-    // On HW, setting NV_PVIDEO_SIZE_IN larger than NV_PVIDEO_SIZE_OUT results
+-    // in them being capped to the output size, content is not scaled. This is
+-    // particularly important as NV_PVIDEO_SIZE_IN may be set to 0xFFFFFFFF
+-    // during initialization or teardown.
+-    if (state.in_width > state.out_width) {
+-        state.in_width = floorf((float)state.out_width * state.scale_x + 0.5f);
++    if (state.enabled) {
++        /* TODO: support other color formats */
++        assert(state.format == NV_PVIDEO_FORMAT_COLOR_LE_CR8YB8CB8YA8);
++        assert(state.offset + (uint64_t)state.pitch * state.in_height <=
++               state.limit);
++        hwaddr end = state.base + state.offset +
++                     (uint64_t)state.pitch * state.in_height;
++        assert(end <= memory_region_size(d->vram));
+     }
+-    if (state.in_height > state.out_height) {
+-        state.in_height = floorf((float)state.out_height * state.scale_y + 0.5f);
+-    }
+-
+-    state.out_x =
+-        GET_MASK(d->pvideo.regs[NV_PVIDEO_POINT_OUT], NV_PVIDEO_POINT_OUT_X);
+-    state.out_y =
+-        GET_MASK(d->pvideo.regs[NV_PVIDEO_POINT_OUT], NV_PVIDEO_POINT_OUT_Y);
+-
+-    state.color_key_enabled =
+-        GET_MASK(d->pvideo.regs[NV_PVIDEO_FORMAT], NV_PVIDEO_FORMAT_DISPLAY);
+-
+-    // Note: PVIDEO color keying ignores alpha.
+-    state.color_key = d->pvideo.regs[NV_PVIDEO_COLOR_KEY] & 0xFFFFFF;
+-
+-    assert(state.offset + state.pitch * state.in_height <= state.limit);
+-    hwaddr end = state.base + state.offset + state.pitch * state.in_height;
+-    assert(end <= memory_region_size(d->vram));
+ 
+     return state;
+ }
+@@ -796,23 +752,34 @@ static void update_uniforms(PGRAPHState *pg, SurfaceBinding *surface)
+     int line_offset_loc = uniform_index(l, "line_offset");
+     uniform1f(l, line_offset_loc, line_offset);
+ 
+-    PvideoState *pvideo = &r->display.pvideo.state;
+-    uniform1i(l, uniform_index(l, "pvideo_enable"), pvideo->enabled);
+-    if (pvideo->enabled) {
+-        uniform1i(l, uniform_index(l, "pvideo_color_key_enable"),
+-                  pvideo->color_key_enabled);
+-        uniform3f(
+-            l, uniform_index(l, "pvideo_color_key"),
+-            GET_MASK(pvideo->color_key, NV_PVIDEO_COLOR_KEY_RED) / 255.0,
+-            GET_MASK(pvideo->color_key, NV_PVIDEO_COLOR_KEY_GREEN) / 255.0,
+-            GET_MASK(pvideo->color_key, NV_PVIDEO_COLOR_KEY_BLUE) / 255.0);
+-        uniform2f(l, uniform_index(l, "pvideo_in_pos"), pvideo->in_s / 16.f,
++    uniform1f(l, uniform_index(l, "pvideo_screen_scale"),
++              1.0f / pg->surface_scale_factor);
++
++    uint32_t pvideo_flags = 0;
++    for (int i = 0; i < XGRID_PVIDEO_OVERLAY_COUNT; i++) {
++        PvideoState *pvideo = &r->display.pvideo.state[i];
++        if (!pvideo->enabled) {
++            continue;
++        }
++        pvideo_flags |= 1u << (i * 2);
++        if (pvideo->color_key_enabled) {
++            pvideo_flags |= 1u << (i * 2 + 1);
++        }
++        char name[64];
++        snprintf(name, sizeof(name), "pvideo%d_in_pos", i);
++        uniform2f(l, uniform_index(l, name), pvideo->in_s / 16.f,
+                   pvideo->in_t / 8.f);
+-        uniform4f(l, uniform_index(l, "pvideo_pos"), pvideo->out_x,
+-                  pvideo->out_y, pvideo->out_width, pvideo->out_height);
+-        uniform4f(l, uniform_index(l, "pvideo_scale"), pvideo->scale_x,
+-                  pvideo->scale_y, 1.0f / pg->surface_scale_factor, 1.0);
++        snprintf(name, sizeof(name), "pvideo%d_pos", i);
++        uniform4f(l, uniform_index(l, name), pvideo->out_x, pvideo->out_y,
++                  pvideo->out_width, pvideo->out_height);
++        snprintf(name, sizeof(name), "pvideo%d_scale", i);
++        uniform4f(l, uniform_index(l, name), pvideo->scale_x, pvideo->scale_y,
++                  1.0f, 1.0f);
++        snprintf(name, sizeof(name), "pvideo%d_color_key", i);
++        uint32_t color_key = pvideo->color_key;
++        uniform1uiv(l, uniform_index(l, name), 1, &color_key);
+     }
++    uniform1uiv(l, uniform_index(l, "pvideo_flags"), 1, &pvideo_flags);
+ }
+ 
+ static void wait_display_fence(PGRAPHState *pg)
+@@ -897,9 +864,11 @@ static void render_display(PGRAPHState *pg, SurfaceBinding *surface)
+ 
+     pgraph_vk_upload_surface_data(d, surface, !tcg_enabled());
+ 
+-    disp->pvideo.state = get_pvideo_state(pg);
+-    if (disp->pvideo.state.enabled) {
+-        upload_pvideo_image(pg, disp->pvideo.state);
++    for (int i = 0; i < XGRID_PVIDEO_OVERLAY_COUNT; i++) {
++        disp->pvideo.state[i] = get_pvideo_state(pg, i);
++        if (disp->pvideo.state[i].enabled) {
++            upload_pvideo_image(pg, i, &disp->pvideo.state[i]);
++        }
+     }
+ 
+     update_uniforms(pg, surface);
+@@ -1061,7 +1030,9 @@ void pgraph_vk_finalize_display(PGRAPHState *pg)
+         r->display.fence_pending = false;
+     }
+ 
+-    destroy_pvideo_image(pg);
++    for (int i = 0; i < XGRID_PVIDEO_OVERLAY_COUNT; i++) {
++        destroy_pvideo_image(pg, i);
++    }
+ 
+     if (r->display.image != VK_NULL_HANDLE) {
+         destroy_current_display_image(pg);
+diff --git a/core/hw/xbox/nv2a/pgraph/vk/renderer.h b/core/hw/xbox/nv2a/pgraph/vk/renderer.h
+index 55d6d598..c9a2871f 100644
+--- a/core/hw/xbox/nv2a/pgraph/vk/renderer.h
++++ b/core/hw/xbox/nv2a/pgraph/vk/renderer.h
+@@ -30,6 +30,7 @@
+ #include "hw/xbox/nv2a/pgraph/surface.h"
+ #include "hw/xbox/nv2a/pgraph/texture.h"
+ #include "hw/xbox/nv2a/pgraph/glsl/shaders.h"
++#include "xgrid-core/display/xgrid-pvideo.h"
+ 
+ #include <vulkan/vulkan.h>
+ #include <glslang/Include/glslang_c_interface.h>
+@@ -239,31 +240,7 @@ typedef struct QueryReport {
+     unsigned int query_count;
+ } QueryReport;
+ 
+-typedef struct PvideoState {
+-    bool enabled;
+-    hwaddr base;
+-    hwaddr limit;
+-    hwaddr offset;
+-
+-    int pitch;
+-    int format;
+-
+-    int in_width;
+-    int in_height;
+-    int out_width;
+-    int out_height;
+-
+-    int in_s;
+-    int in_t;
+-    int out_x;
+-    int out_y;
+-
+-    float scale_x;
+-    float scale_y;
+-
+-    bool color_key_enabled;
+-    uint32_t color_key;
+-} PvideoState;
++typedef XGridPvideoOverlayState PvideoState;
+ 
+ typedef struct PGRAPHVkDisplayState {
+     ShaderModuleInfo *display_frag;
+@@ -290,12 +267,12 @@ typedef struct PGRAPHVkDisplayState {
+     VkDeviceSize vga_buffer_size;
+ 
+     struct {
+-        PvideoState state;
+-        int width, height;
+-        VkImage image;
+-        VkImageView image_view;
+-        VmaAllocation allocation;
+-        VkSampler sampler;
++        PvideoState state[2];
++        int width[2], height[2];
++        VkImage image[2];
++        VkImageView image_view[2];
++        VmaAllocation allocation[2];
++        VkSampler sampler[2];
+     } pvideo;
+ 
+     int width, height;
+diff --git a/core/hw/xbox/nv2a/pvideo.c b/core/hw/xbox/nv2a/pvideo.c
+index d3be506e..e313e8f0 100644
+--- a/core/hw/xbox/nv2a/pvideo.c
++++ b/core/hw/xbox/nv2a/pvideo.c
+@@ -23,12 +23,14 @@
+ 
+ static void pvideo_vga_invalidate(NV2AState *d)
+ {
+-    int y1 = GET_MASK(d->pvideo.regs[NV_PVIDEO_POINT_OUT],
+-                      NV_PVIDEO_POINT_OUT_Y);
+-    int y2 = y1 + GET_MASK(d->pvideo.regs[NV_PVIDEO_SIZE_OUT],
+-                           NV_PVIDEO_SIZE_OUT_HEIGHT);
+-    NV2A_DPRINTF("pvideo_vga_invalidate %d %d\n", y1, y2);
+-    vga_invalidate_scanlines(&d->vga, y1, y2);
++    for (int i = 0; i < 2; i++) {
++        int y1 = GET_MASK(d->pvideo.regs[NV_PVIDEO_POINT_OUT + i * 4],
++                          NV_PVIDEO_POINT_OUT_Y);
++        int y2 = y1 + GET_MASK(d->pvideo.regs[NV_PVIDEO_SIZE_OUT + i * 4],
++                               NV_PVIDEO_SIZE_OUT_HEIGHT);
++        NV2A_DPRINTF("pvideo_vga_invalidate[%d] %d %d\n", i, y1, y2);
++        vga_invalidate_scanlines(&d->vga, y1, y2);
++    }
+ }
+ 
+ uint64_t pvideo_read(void *opaque, hwaddr addr, unsigned int size)
