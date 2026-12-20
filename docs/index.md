@@ -49,7 +49,7 @@ change next.
 | **Cheats** | Guest-RAM hex viewer with address jump and live refresh, 1/2/4-byte exact and changed scans over chunked reads and polling hashes, a watch list, confirmation-gated freeze toggles backed by per-title cheat files, and patch-format import/export; the game information panel discovers saved cheats |
 | **Tooling** | RAM-only guest memory read/write and a polling hash for trainers, achievement watchers and save editors through the control channel, core-side input recording and replay, and the TAS studio timeline with deterministic replay verification |
 | **Console profile** | EEPROM region, language and video standard applied without hand-editing; auto region from the disc certificate |
-| **Network play** | Two-player Xbox System Link over the user's lobby (host/join codes, direct NAT punch-through, UDP relay fallback and local DHCP/ARP bridging), a two-cabinet Chihiro link over the lobby TCP relay, and the optional **Xbox Live (Insignia)** network profile with a core NAT DNS override and connectivity test |
+| **Network play** | Two- to four-console Xbox System Link over the user's lobby (host/join codes, room slots, ready state, per-console local player counts, direct NAT punch-through, host-star UDP relay and local DHCP/ARP bridging), a two-cabinet Chihiro link over the lobby TCP relay, and the optional **Xbox Live (Insignia)** network profile with a core NAT DNS override and connectivity test |
 | **Library** | Recursive folder scan, cached startup, Xbox/Chihiro platform filter, search, filters, sorts, favorites, play time, collections, notes and flags, custom titles and covers, game info, render-test badges, keyboard navigation, local and online cover art |
 | **Diagnostics** | Serilog rolling logs, searchable Activity page, bug reports, usage statistics, signed update manifest with verified download |
 | **Automation** | Bundled `XGrid.Cli.exe` for headless runs, scripted render test batches with core screenshots, JSON/HTML reports, media identity and session overrides |
@@ -186,7 +186,7 @@ Known limitations:
 - Save states, pause/step, speed, live disc swap, memory units, video/input
   recording and guest memory use the control channel.
   Fast-forward works through the control channel on every host.
-- Network play is for two-player Xbox System Link or a two-cabinet Chihiro link;
+- Network play is for two- to four-console Xbox System Link or a two-cabinet Chihiro link;
   System Link is not Xbox Live. For Xbox Live select the **Xbox Live (Insignia)**
   profile under Settings → Network (mutually exclusive with System Link).
   Three- or four-cabinet Chihiro links remain LAN/direct only.

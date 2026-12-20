@@ -6182,6 +6182,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             LobbyTransportMode.Relay => NetplaySettings.TransportRelay,
             _ => NetplaySettings.TransportAuto,
         };
+        Config.Netplay.RoomSize = setup.RoomSize;
+        Config.Netplay.LocalPlayers = setup.LocalPlayers;
         try
         {
             _settingsStore.Save(Config);

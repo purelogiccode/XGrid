@@ -192,9 +192,9 @@ CCI or ZAR.
 
 The shell publishes up to four players (XInput on Windows, SDL3 on Linux and
 macOS), with keyboard on player 1. It also
-supports **two-player Xbox System Link over the internet** through the lobby:
+supports **two- to four-console Xbox System Link over the internet** through the lobby:
 select a game, open **Emulation > Network Play...**, then host or join a room.
-Both players need the same title and the Xbox dashboard network setting on
+Every console needs the same title and the Xbox dashboard network setting on
 **Automatic**. System Link rooms are not Xbox Live; for Xbox Live through the
 community Insignia service select the **Xbox Live (Insignia)** network profile
 under **Settings → Network** and launch the title normally (System Link and

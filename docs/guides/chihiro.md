@@ -180,7 +180,7 @@ System Link:
 The shell starts a loopback TCP endpoint for the core's Chihiro link and pipes
 that stream through the lobby's TCP relay. The lobby only sees opaque bytes. The
 online form supports **two cabinets**; the direct settings still support two to
-four on a LAN. Both players need the Chihiro firmware configured and the same
+four on a LAN. Both cabinets need the Chihiro firmware configured and the same
 `.bin`; the game's own cabinet count and link ID must agree.
 
 The room is closed when the game stops. If the relay cannot connect, the

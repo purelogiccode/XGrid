@@ -8,9 +8,10 @@ using Serilog;
 namespace XGrid.Frontend.Avalonia.Services.Netplay;
 
 /// <summary>
-/// Opens the lobby's per-room TCP control relay. The relay is byte-transparent
-/// after a 32-byte connect header and the 8-byte paired preamble, so the
-/// Chihiro cabinet link can use it as a normal stream.
+/// Opens the lobby's per-room TCP control relay. The client proves its slot
+/// token against the relay's fresh challenge and receives the paired preamble;
+/// after that the relay is byte-transparent, so the Chihiro cabinet link can
+/// use it as a normal stream.
 /// </summary>
 internal static class LobbyTcpRelay
 {
@@ -47,12 +48,23 @@ internal static class LobbyTcpRelay
         {
             await client.ConnectAsync(host, port, cancellationToken).ConfigureAwait(false);
             NetworkStream stream = client.GetStream();
+            byte[] challenge = new byte[LobbyRelayProtocol.ChallengeSize];
+            await stream.ReadExactlyAsync(challenge, cancellationToken).ConfigureAwait(false);
+            if (!LobbyRelayProtocol.TryDecodeChallenge(challenge, out ReadOnlyMemory<byte> nonce))
+            {
+                throw new InvalidDataException("The lobby TCP relay challenge is not recognized.");
+            }
+
             byte[] connect = new byte[LobbyRelayProtocol.ConnectSize];
-            _ = LobbyRelayProtocol.EncodeConnect(connect, roomId, token, slot);
+            _ = LobbyRelayProtocol.EncodeConnectProof(connect, roomId, slot, token, nonce.Span);
             await stream.WriteAsync(connect, cancellationToken).ConfigureAwait(false);
             byte[] paired = new byte[LobbyRelayProtocol.PairedSize];
             await stream.ReadExactlyAsync(paired, cancellationToken).ConfigureAwait(false);
-            if (!LobbyRelayProtocol.IsPairedPreamble(paired))
+            if (!LobbyRelayProtocol.TryDecodePaired(paired, out byte localSlot, out byte peerSlot)
+                || localSlot != slot
+                || (slot == 0
+                    ? peerSlot == 0 || !LobbyProtocol.IsValidPlayerSlot(peerSlot)
+                    : peerSlot != 0))
             {
                 throw new InvalidDataException("The lobby TCP relay preamble is not recognized.");
             }

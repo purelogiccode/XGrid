@@ -41,6 +41,7 @@ internal sealed class NetplaySession : IDisposable
                 RoomId = room.RoomId,
                 Token = room.Token,
                 Slot = room.Slot,
+                MaxPlayers = room.MaxPlayers,
                 Mode = mode,
                 DirectTimeout = TimeSpan.FromSeconds(3),
             });
@@ -70,6 +71,9 @@ internal sealed class NetplaySession : IDisposable
 
     /// <summary>Gets a value indicating whether a peer endpoint is known.</summary>
     public bool HasPeer => _transport.HasPeer;
+
+    /// <summary>Gets the number of peer endpoints known to the transport.</summary>
+    public int PeerCount => _transport.PeerCount;
 
     /// <summary>Gets a value indicating whether a peer frame has arrived.</summary>
     public bool HasPeerFrame => _bridge.HasPeerFrame;
@@ -104,14 +108,14 @@ internal sealed class NetplaySession : IDisposable
             if (!_transport.HasPeer)
             {
                 return IsHost
-                    ? "Room " + RoomCode + " - waiting for player 2"
+                    ? "Room " + RoomCode + " - waiting for other consoles"
                     : "Room " + RoomCode + " - waiting for the host";
             }
 
             if (!_bridge.HasPeerFrame)
             {
                 return IsHost
-                    ? "Room " + RoomCode + " - player 2 joined, waiting for game traffic"
+                    ? "Room " + RoomCode + " - consoles joined, waiting for game traffic"
                     : "Room " + RoomCode + " - host connected, waiting for game traffic";
             }
 

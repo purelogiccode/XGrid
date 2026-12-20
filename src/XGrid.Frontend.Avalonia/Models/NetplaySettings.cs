@@ -1,4 +1,5 @@
 using System;
+using XGrid.Frontend.Avalonia.Services.Netplay;
 
 namespace XGrid.Frontend.Avalonia.Models;
 
@@ -26,6 +27,12 @@ public sealed class NetplaySettings
     /// <summary>Gets or sets the transport mode: <c>auto</c>, <c>direct</c> or <c>relay</c>.</summary>
     public string Transport { get; set; } = TransportAuto;
 
+    /// <summary>Gets or sets the number of consoles in a System Link room, two through four.</summary>
+    public int RoomSize { get; set; } = 2;
+
+    /// <summary>Gets or sets the number of local players on this console, one through four.</summary>
+    public int LocalPlayers { get; set; } = 1;
+
     /// <summary>Creates an independent copy.</summary>
     /// <returns>The copy.</returns>
     public NetplaySettings Clone()
@@ -35,6 +42,8 @@ public sealed class NetplaySettings
             LobbyUrl = LobbyUrl,
             DisplayName = DisplayName,
             Transport = Transport,
+            RoomSize = RoomSize,
+            LocalPlayers = LocalPlayers,
         };
     }
 
@@ -60,6 +69,11 @@ public sealed class NetplaySettings
             TransportRelay => TransportRelay,
             _ => TransportAuto,
         };
+        RoomSize = Math.Clamp(RoomSize, 2, LobbyProtocol.MaximumPlayerSlots);
+        LocalPlayers = Math.Clamp(
+            LocalPlayers,
+            LobbyProtocol.MinimumLocalPlayers,
+            LobbyProtocol.MaximumLocalPlayers);
     }
 
     private static string DefaultName()

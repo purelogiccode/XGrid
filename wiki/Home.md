@@ -18,7 +18,7 @@ display/input plumbing, screenshots and packaging.
 | [Game library](Game-Library) | Scan folders, search, favorites, play time, collections, notes/flags, custom covers, game info and render badges. |
 | [Play history](Play-History) | Completed sessions, their duration and result. |
 | [Playing games](Playing-Games) | Power, pause, fast-forward, disc swap and screenshots. |
-| [Network play](Network-Play) | Two-player Xbox System Link over the internet. |
+| [Network play](Network-Play) | Two- to four-console Xbox System Link over the internet. |
 | [Settings](Settings) | Every tab and option. |
 | [Display and filters](Display-and-Filters) | Game window, core filters, frame-rate limit/skip, fullscreen. |
 | [Performance and pacing](Performance) | Renderer, resolution, pacing, storage and fast-forward tuning. |
@@ -82,10 +82,11 @@ display/input plumbing, screenshots and packaging.
   through the control channel, a hex viewer, value scans, freeze toggles and
   per-title cheat files, plus core-side input recording and replay. Guest
   memory never reaches MMIO or device registers.
-- **Network play:** two-player Xbox System Link through the lobby, with local
-  DHCP/ARP bridging and direct-or-relay UDP transport; a two-cabinet Chihiro
-  link uses the lobby TCP relay; and an optional Xbox Live (Insignia) profile
-  with a core NAT DNS override and connectivity test.
+- **Network play:** two- to four-console Xbox System Link through the lobby,
+  with room slots, ready state, per-console local player counts, local DHCP/ARP
+  bridging and per-pair direct-or-host-star-relay UDP transport; a two-cabinet
+  Chihiro link uses the lobby TCP relay; and an optional Xbox Live (Insignia)
+  profile with a core NAT DNS override and connectivity test.
 - **Automation:** command-line settings overrides and headless runs with JSON
   reports.
 - **Diagnostics:** Serilog rolling logs, warning/error bug reports, startup usage

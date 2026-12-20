@@ -12,25 +12,32 @@ internal static class NetplayFraming
     internal static ReadOnlySpan<byte> Magic => "XGNP"u8;
 
     /// <summary>The framing version.</summary>
-    internal const byte Version = 1;
+    internal const byte Version = 2;
 
-    /// <summary>The header size: magic, version and one reserved flags byte.</summary>
-    internal const int HeaderLength = 6;
+    /// <summary>The header size: magic, version, origin slot and one reserved byte.</summary>
+    internal const int HeaderLength = 7;
 
-    /// <summary>Wraps one Ethernet frame.</summary>
+    /// <summary>Wraps one Ethernet frame with its originating console slot.</summary>
     /// <param name="frame">Ethernet frame.</param>
+    /// <param name="originSlot">Console slot that first sent the frame, zero through three.</param>
     /// <param name="destination">Destination of at least <see cref="HeaderLength"/> + frame length bytes.</param>
     /// <returns>The wrapped datagram length.</returns>
-    internal static int Wrap(ReadOnlySpan<byte> frame, Span<byte> destination)
+    internal static int Wrap(ReadOnlySpan<byte> frame, byte originSlot, Span<byte> destination)
     {
         if (destination.Length < HeaderLength + frame.Length)
         {
             throw new ArgumentException("The destination is too small for the frame.", nameof(destination));
         }
 
+        if (!LobbyProtocol.IsValidPlayerSlot(originSlot))
+        {
+            throw new ArgumentOutOfRangeException(nameof(originSlot));
+        }
+
         Magic.CopyTo(destination);
         destination[4] = Version;
-        destination[5] = 0;
+        destination[5] = originSlot;
+        destination[6] = 0;
         frame.CopyTo(destination[HeaderLength..]);
         return HeaderLength + frame.Length;
     }
@@ -38,17 +45,25 @@ internal static class NetplayFraming
     /// <summary>Validates and strips the netplay header.</summary>
     /// <param name="packet">Datagram received from the lobby.</param>
     /// <param name="frame">Ethernet frame inside the datagram.</param>
+    /// <param name="originSlot">Console slot that first sent the frame.</param>
     /// <returns>True when the datagram is a well-formed XGrid netplay packet.</returns>
-    internal static bool TryUnwrap(ReadOnlySpan<byte> packet, out ReadOnlySpan<byte> frame)
+    internal static bool TryUnwrap(
+        ReadOnlySpan<byte> packet,
+        out ReadOnlySpan<byte> frame,
+        out byte originSlot)
     {
         frame = default;
+        originSlot = 0;
         if (packet.Length <= HeaderLength
             || packet[4] != Version
+            || packet[6] != 0
+            || !LobbyProtocol.IsValidPlayerSlot(packet[5])
             || !packet[..4].SequenceEqual(Magic))
         {
             return false;
         }
 
+        originSlot = packet[5];
         frame = packet[HeaderLength..];
         return true;
     }

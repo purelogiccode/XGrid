@@ -23,8 +23,10 @@ Effort: **S** (days), **M** (weeks), **L** (months).
 > recorded. The Windows 4x4
 > frame parity gate is enabled again with a cropped still title anchor.
 > Installer signing/notarization is
-> deferred. Rewind remains deferred by product decision. Texture packs and
-> core-native Chihiro GD-ROM wait on their prerequisites.
+> deferred. Rewind remains deferred by product decision. Cloud save sync
+> (8.8) and core-side remote play research (8.10) are deferred by product
+> decision. Texture packs and core-native Chihiro GD-ROM wait on their
+> prerequisites.
 
 ## 0. How the product is put together
 
@@ -1596,14 +1598,21 @@ raw Ethernet frames.
 
 **Work.**
 
-1. [ ] Extend the lobby room schema and UI to four slots, with host, joined
-   peers, ready state and per-console player counts.
-2. [ ] Extend the bridge's DHCP/ARP table to `10.77.0.100`-`.103`, fan out
-   relayed frames to every peer and keep direct punch-through per pair.
-3. [ ] Add a room browser or friend-code path alongside the room code, if the
-   lobby contract supports it.
-4. [ ] Cover four peers over loopback, one peer leaving and rejoining, and a
-   relay-only run.
+1. [x] Extend the lobby room schema and UI to four slots, with host, joined
+   peers, ready state and per-console player counts. The GameLobby schema and
+   admin dashboard carry `localPlayers`; the XGrid dialog selects 2-4 consoles
+   and 1-4 local players and shows live slots through WebSocket signaling.
+2. [x] Extend the bridge's DHCP/ARP table to `10.77.0.100`-`.103`, fan out
+   relayed frames to every peer and keep direct punch-through per pair. The
+   bridge frames each Ethernet frame with its origin slot, the host fans frames
+   out to every other console, and relayed echoes are dropped.
+3. [x] Add a room browser or friend-code path alongside the room code, if the
+   lobby contract supports it. **No-go:** the lobby contract exposes
+   six-character join codes only, with no public room listing or friend-code
+   registry; the limitation is documented in the network-play guide.
+4. [x] Cover four peers over loopback, one peer leaving and rejoining, and a
+   relay-only run. The deterministic suite also covers mixed direct/relay
+   pairs, authenticated v2 control datagrams and the v2 TCP relay handshake.
 5. [x] Keep three- and four-cabinet Chihiro links on LAN/direct until the
    cabinet relay is extended; document the difference. The direct cabinet-link
    settings support 2-4 cabinets, and the network-play guide records the limit.
@@ -1751,6 +1760,8 @@ frame. Effort **M-L**; risk **medium**.
 
 ### 8.8 Cloud save sync
 
+**Deferred by product decision** (2026-12-19).
+
 **Goal:** keep memory cards, save states and settings in sync across hosts.
 
 **Why.** The separate-process model already has clean file boundaries for
@@ -1797,6 +1808,8 @@ still needs to browse the library. There is no gamepad navigation today.
 library; keyboard and mouse behavior is unchanged. Effort **M**; risk **low**.
 
 ### 8.10 Core-side remote play (research)
+
+**Deferred by product decision** (2026-12-19).
 
 **Goal:** play the emulated console from another device without routing a
 frame through the shell.
@@ -2223,7 +2236,8 @@ sequence is:
 5. [x] Patch catalog (8.4) - signed manifest, verified patches and
    recommended settings on the title page with undo.
 6. [x] Memory/cheat workbench (8.6) - shipped; shares UI with the catalog.
-7. Four-console rooms (8.3) - lobby and bridge work.
+7. [x] Four-console rooms (8.3) - lobby schema, dialog slots/readiness and
+   host-star bridge shipped.
 8. HDD manager (8.2) - the largest safety-sensitive shell feature.
 9. TAS studio, cloud sync, couch navigation and remote play after those.
 

@@ -2,28 +2,36 @@ using System;
 using System.Buffers.Binary;
 using System.Net;
 using System.Net.Sockets;
+using System.Security.Cryptography;
 
 namespace XGrid.Frontend.Avalonia.Services.Netplay;
 
 /// <summary>
-/// Wire constants for the 5DO lobby, which XGrid uses as an emulator-agnostic
-/// room registry and UDP relay.
+/// Wire constants and authenticated datagram codecs for the shared GameLobby v2
+/// service. XGrid rooms carry up to four host-star console slots.
 /// </summary>
-/// <remarks>
-/// The lobby never interprets emulator frames. It only registers rooms,
-/// exchanges public endpoints over WebSockets or UDP, punches NAT mappings and
-/// relays opaque datagrams between two slots.
-/// </remarks>
 internal static class LobbyProtocol
 {
     /// <summary>The control-plane protocol version written by this client.</summary>
-    internal const byte Version = 1;
+    internal const byte Version = 2;
 
     /// <summary>The emulator tag XGrid rooms carry.</summary>
     internal const string Emulator = "xgrid";
 
-    /// <summary>The number of player slots the lobby prototype supports.</summary>
-    internal const int PlayerSlots = 2;
+    /// <summary>The minimum number of console slots in a room.</summary>
+    internal const int MinimumPlayerSlots = 2;
+
+    /// <summary>The maximum number of console slots in a room.</summary>
+    internal const int MaximumPlayerSlots = 4;
+
+    /// <summary>The number of console slots the lobby supports.</summary>
+    internal const int PlayerSlots = MaximumPlayerSlots;
+
+    /// <summary>The minimum number of local players one console can report.</summary>
+    internal const int MinimumLocalPlayers = 1;
+
+    /// <summary>The maximum number of local players one console can report.</summary>
+    internal const int MaximumLocalPlayers = 4;
 
     /// <summary>The largest datagram the lobby accepts.</summary>
     internal const int MaxDatagramSize = 64 * 1024;
@@ -31,23 +39,42 @@ internal static class LobbyProtocol
     /// <summary>The magic at the start of every lobby UDP datagram.</summary>
     internal static ReadOnlySpan<byte> DatagramMagic => "5DOL"u8;
 
-    /// <summary>The magic at the start of every TCP relay connect header.</summary>
+    /// <summary>The magic at the start of every TCP relay challenge and proof.</summary>
     internal static ReadOnlySpan<byte> RelayConnectMagic => "5DLC"u8;
 
     /// <summary>The magic at the start of every TCP relay paired preamble.</summary>
     internal static ReadOnlySpan<byte> RelayPairedMagic => "5DLP"u8;
 
+    /// <summary>The magic at the start of every relayed game datagram wrapper.</summary>
+    internal static ReadOnlySpan<byte> RelayDataMagic => "5DOR"u8;
+
+    /// <summary>Checks whether a byte is a player slot for a room capacity.</summary>
+    /// <param name="slot">Candidate slot.</param>
+    /// <param name="maxPlayers">Room player capacity.</param>
+    /// <returns>True when the slot is a player console slot in the room.</returns>
+    internal static bool IsValidPlayerSlot(int slot, int maxPlayers = MaximumPlayerSlots)
+    {
+        return slot >= 0 && slot < maxPlayers && maxPlayers is >= MinimumPlayerSlots and <= MaximumPlayerSlots;
+    }
+
+    /// <summary>Normalizes a room capacity returned by the lobby.</summary>
+    /// <param name="maxPlayers">Room capacity, or zero for a legacy room.</param>
+    /// <returns>The capacity clamped to the supported two-to-four console range.</returns>
+    internal static int NormalizePlayerSlots(int maxPlayers)
+    {
+        return maxPlayers switch
+        {
+            >= MinimumPlayerSlots and <= MaximumPlayerSlots => maxPlayers,
+            0 => MaximumPlayerSlots,
+            < MinimumPlayerSlots => MinimumPlayerSlots,
+            _ => MaximumPlayerSlots,
+        };
+    }
+
     /// <summary>
     /// Checks that a room created or joined by this build uses the same
     /// emulator tag and network-play protocol.
     /// </summary>
-    /// <remarks>
-    /// A legacy lobby may omit both values; an omitted or zero version is
-    /// accepted so an older service still works. A non-zero version that does
-    /// not match is refused before the join consumes the host's second slot,
-    /// because the two sides would otherwise fail later in the session with no
-    /// useful message.
-    /// </remarks>
     /// <param name="room">Room connection information returned by the lobby.</param>
     /// <exception cref="LobbyApiException">
     /// The room belongs to another emulator or speaks another protocol version.
@@ -103,7 +130,7 @@ internal enum LobbyDatagramType : byte
     /// <summary>The lobby acknowledges a registration.</summary>
     RegisterAck = 2,
 
-    /// <summary>The lobby tells a client about its peer's public UDP endpoint.</summary>
+    /// <summary>The lobby tells a client about a peer's public UDP endpoint.</summary>
     Peer = 3,
 
     /// <summary>A client punches a NAT mapping toward its peer.</summary>
@@ -135,48 +162,58 @@ public enum LobbyTransportMode : byte
     Relay = 2,
 }
 
-/// <summary>A fixed-size lobby UDP message.</summary>
+/// <summary>A fixed-size authenticated lobby UDP message.</summary>
 /// <param name="Type">Datagram kind.</param>
 /// <param name="Slot">Sending or receiving player slot.</param>
 /// <param name="RoomId">Opaque 64-bit room identifier.</param>
-/// <param name="Token">Room slot token, or <see cref="Guid.Empty"/> when not needed.</param>
-/// <param name="Nonce">Punch/registration nonce.</param>
+/// <param name="AuthTag">Truncated HMAC-SHA256 tag keyed by the slot token.</param>
+/// <param name="Nonce">Client replay nonce or punch nonce.</param>
 /// <param name="PeerEndPoint">Peer public IPv4 endpoint, when known.</param>
 /// <param name="RelayPort">UDP relay port, or zero when not applicable.</param>
 /// <param name="Mode">Requested or negotiated transport path.</param>
+/// <param name="PeerSlot">Slot owning the advertised endpoint, when known.</param>
 internal readonly record struct LobbyDatagram(
     LobbyDatagramType Type,
     byte Slot,
     ulong RoomId,
-    Guid Token,
+    Guid AuthTag,
     ulong Nonce,
     IPEndPoint? PeerEndPoint,
     int RelayPort,
-    LobbyTransportMode Mode);
+    LobbyTransportMode Mode,
+    byte PeerSlot = 0);
 
-/// <summary>Encodes and validates the fixed lobby UDP datagram format.</summary>
+/// <summary>
+/// Encodes, signs and validates the GameLobby v2 56-byte UDP datagram.
+/// </summary>
 /// <remarks>
-/// The format is 48 bytes and IPv4-only:
+/// Layout (little endian unless noted):
 /// <code>
-/// 0  magic "5DOL"
-/// 4  version
-/// 5  type
-/// 6  slot
-/// 7  mode
-/// 8  room id (little-endian)
-/// 16 token (16 bytes)
-/// 32 nonce (little-endian)
-/// 40 peer IPv4 address (network order)
-/// 44 peer port (little-endian)
-/// 46 relay port (little-endian)
+/// 0   magic "5DOL"
+/// 4   version (2)
+/// 5   type
+/// 6   slot
+/// 7   mode
+/// 8   room id (8 bytes)
+/// 16  client nonce (8 bytes)
+/// 24  truncated HMAC-SHA256 tag (16 bytes, zeroed for computation)
+/// 40  peer IPv4 address (network order)
+/// 44  peer port (2 bytes)
+/// 46  relay port (2 bytes)
+/// 48  peer slot
+/// 49  reserved zero (7 bytes)
+/// 56  end
 /// </code>
 /// </remarks>
 internal static class LobbyDatagramCodec
 {
     /// <summary>The encoded datagram size in bytes.</summary>
-    internal const int Size = 48;
+    internal const int Size = 56;
 
-    /// <summary>Encodes a lobby datagram.</summary>
+    private const int TagOffset = 24;
+    private const int TagLength = 16;
+
+    /// <summary>Encodes an unsigned lobby datagram.</summary>
     /// <param name="destination">Destination span of at least <see cref="Size"/> bytes.</param>
     /// <param name="datagram">Datagram to encode.</param>
     /// <returns>The number of bytes written.</returns>
@@ -217,24 +254,26 @@ internal static class LobbyDatagramCodec
             peerPort = peer.Port;
         }
 
+        destination[..Size].Clear();
         LobbyProtocol.DatagramMagic.CopyTo(destination);
         destination[4] = LobbyProtocol.Version;
         destination[5] = (byte)datagram.Type;
         destination[6] = datagram.Slot;
         destination[7] = (byte)datagram.Mode;
         BinaryPrimitives.WriteUInt64LittleEndian(destination[8..], datagram.RoomId);
-        _ = datagram.Token.TryWriteBytes(destination[16..32]);
-        BinaryPrimitives.WriteUInt64LittleEndian(destination[32..], datagram.Nonce);
+        BinaryPrimitives.WriteUInt64LittleEndian(destination[16..], datagram.Nonce);
+        _ = datagram.AuthTag.TryWriteBytes(destination.Slice(TagOffset, TagLength));
         peerAddress.CopyTo(destination[40..44]);
         BinaryPrimitives.WriteUInt16LittleEndian(destination[44..], (ushort)peerPort);
         BinaryPrimitives.WriteUInt16LittleEndian(destination[46..], (ushort)datagram.RelayPort);
+        destination[48] = datagram.PeerSlot;
         return Size;
     }
 
-    /// <summary>Attempts to decode a lobby datagram.</summary>
+    /// <summary>Attempts to decode an unsigned lobby datagram.</summary>
     /// <param name="packet">Candidate datagram.</param>
     /// <param name="datagram">Decoded datagram.</param>
-    /// <returns><see langword="true"/> when the packet is a valid lobby datagram.</returns>
+    /// <returns>True when the packet is a structurally valid lobby datagram.</returns>
     internal static bool TryDecode(ReadOnlySpan<byte> packet, out LobbyDatagram datagram)
     {
         datagram = default;
@@ -249,11 +288,19 @@ internal static class LobbyDatagramCodec
             return false;
         }
 
+        for (int index = 49; index < Size; index++)
+        {
+            if (packet[index] != 0)
+            {
+                return false;
+            }
+        }
+
         var type = (LobbyDatagramType)packet[5];
         var mode = (LobbyTransportMode)packet[7];
         ulong roomId = BinaryPrimitives.ReadUInt64LittleEndian(packet[8..]);
-        var token = new Guid(packet.Slice(16, 16));
-        ulong nonce = BinaryPrimitives.ReadUInt64LittleEndian(packet[32..]);
+        var tag = new Guid(packet.Slice(TagOffset, TagLength));
+        ulong nonce = BinaryPrimitives.ReadUInt64LittleEndian(packet[16..]);
         ReadOnlySpan<byte> peerAddress = packet.Slice(40, 4);
         ushort peerPort = BinaryPrimitives.ReadUInt16LittleEndian(packet[44..]);
         ushort relayPort = BinaryPrimitives.ReadUInt16LittleEndian(packet[46..]);
@@ -267,51 +314,231 @@ internal static class LobbyDatagramCodec
             type,
             packet[6],
             roomId,
-            token,
+            tag,
             nonce,
             peerEndPoint,
             relayPort,
-            mode);
+            mode,
+            packet[48]);
         return true;
+    }
+
+    /// <summary>Signs an encoded datagram in place with the slot token.</summary>
+    /// <param name="packet">Encoded 56-byte datagram.</param>
+    /// <param name="token">Room slot token.</param>
+    /// <returns>True when the packet was signed.</returns>
+    internal static bool TrySign(Span<byte> packet, Guid token)
+    {
+        if (packet.Length != Size || token == Guid.Empty)
+        {
+            return false;
+        }
+
+        Span<byte> tag = stackalloc byte[TagLength];
+        ComputeTag(packet[..Size], token).CopyTo(tag);
+        _ = LobbyDatagramCodec.TryWriteTag(packet, tag);
+        return true;
+    }
+
+    /// <summary>Verifies the HMAC tag of an encoded datagram.</summary>
+    /// <param name="packet">Encoded 56-byte datagram.</param>
+    /// <param name="token">Room slot token.</param>
+    /// <returns>True when the tag is valid.</returns>
+    internal static bool VerifyTag(ReadOnlySpan<byte> packet, Guid token)
+    {
+        if (packet.Length != Size || token == Guid.Empty)
+        {
+            return false;
+        }
+
+        Span<byte> expected = stackalloc byte[TagLength];
+        ComputeTag(packet, token).CopyTo(expected);
+        return CryptographicOperations.FixedTimeEquals(expected, packet.Slice(TagOffset, TagLength));
     }
 
     /// <summary>Checks whether a packet starts with the lobby magic and version.</summary>
     /// <param name="packet">Candidate datagram.</param>
-    /// <returns><see langword="true"/> when the header is a lobby header.</returns>
+    /// <returns>True when the header matches the lobby datagram header.</returns>
     internal static bool IsLobbyDatagram(ReadOnlySpan<byte> packet)
     {
         return packet.Length >= 6
                && packet[..4].SequenceEqual(LobbyProtocol.DatagramMagic)
                && packet[4] == LobbyProtocol.Version;
     }
+
+    private static bool TryWriteTag(Span<byte> packet, ReadOnlySpan<byte> tag)
+    {
+        if (packet.Length != Size || tag.Length != TagLength)
+        {
+            return false;
+        }
+
+        tag.CopyTo(packet.Slice(TagOffset, TagLength));
+        return true;
+    }
+
+    private static byte[] ComputeTag(ReadOnlySpan<byte> packet, Guid token)
+    {
+        Span<byte> key = stackalloc byte[16];
+        _ = token.TryWriteBytes(key);
+        Span<byte> copy = stackalloc byte[Size];
+        packet[..Size].CopyTo(copy);
+        copy.Slice(TagOffset, TagLength).Clear();
+        using var hmac = new HMACSHA256(key.ToArray());
+        Span<byte> hash = stackalloc byte[32];
+        _ = hmac.TryComputeHash(copy, hash, out _);
+        return hash[..TagLength].ToArray();
+    }
 }
 
-/// <summary>The small pre-handshake used on the TCP control relay.</summary>
+/// <summary>
+/// Wraps relayed game datagrams with the sender slot so the host can tell which
+/// leaf sent each payload when all relay traffic arrives from the relay endpoint.
+/// </summary>
 /// <remarks>
-/// XGrid's Ethernet tunnel does not use the TCP control relay; the type is
-/// kept here so the wire contract stays together for future session control.
+/// Header: <c>"5DOR"</c>, version 2, sender slot, two reserved zero bytes.
 /// </remarks>
+internal static class LobbyRelayData
+{
+    /// <summary>The wrapper header size in bytes.</summary>
+    internal const int HeaderSize = 8;
+
+    /// <summary>Checks whether a datagram carries the relay-data wrapper.</summary>
+    /// <param name="packet">Candidate datagram.</param>
+    /// <returns>True when the wrapper header matches.</returns>
+    internal static bool IsWrapped(ReadOnlySpan<byte> packet)
+    {
+        return packet.Length >= HeaderSize
+               && packet[..4].SequenceEqual(LobbyProtocol.RelayDataMagic)
+               && packet[4] == LobbyProtocol.Version;
+    }
+
+    /// <summary>Wraps a game payload with its sender slot.</summary>
+    /// <param name="destination">Destination span of at least 8 + payload length bytes.</param>
+    /// <param name="senderSlot">Relay sender slot.</param>
+    /// <param name="payload">Opaque game payload.</param>
+    /// <returns>The number of bytes written.</returns>
+    internal static int Wrap(Span<byte> destination, byte senderSlot, ReadOnlySpan<byte> payload)
+    {
+        int length = HeaderSize + payload.Length;
+        if (destination.Length < length)
+        {
+            throw new ArgumentException($"The destination needs at least {length} bytes.", nameof(destination));
+        }
+
+        destination[..HeaderSize].Clear();
+        LobbyProtocol.RelayDataMagic.CopyTo(destination);
+        destination[4] = LobbyProtocol.Version;
+        destination[5] = senderSlot;
+        payload.CopyTo(destination[HeaderSize..]);
+        return length;
+    }
+
+    /// <summary>Unwraps a relayed game payload.</summary>
+    /// <param name="packet">Candidate wrapped datagram.</param>
+    /// <param name="senderSlot">Decoded sender slot.</param>
+    /// <param name="payload">Opaque payload without the header.</param>
+    /// <returns>True when the datagram was wrapped.</returns>
+    internal static bool TryUnwrap(ReadOnlySpan<byte> packet, out byte senderSlot, out ReadOnlySpan<byte> payload)
+    {
+        senderSlot = 0;
+        payload = default;
+        if (!IsWrapped(packet) || packet[6] != 0 || packet[7] != 0)
+        {
+            return false;
+        }
+
+        senderSlot = packet[5];
+        payload = packet[HeaderSize..];
+        return true;
+    }
+}
+
+/// <summary>
+/// Challenge-response pre-handshake for the GameLobby v2 TCP control relay.
+/// </summary>
 internal static class LobbyRelayProtocol
 {
-    /// <summary>The size of the client-to-relay connect header.</summary>
-    internal const int ConnectSize = 32;
+    /// <summary>The size of the relay-to-client challenge packet.</summary>
+    internal const int ChallengeSize = 24;
+
+    /// <summary>The size of the client-to-relay proof packet.</summary>
+    internal const int ConnectSize = 48;
 
     /// <summary>The size of the relay-to-client paired preamble.</summary>
-    internal const int PairedSize = 8;
+    internal const int PairedSize = 16;
 
-    /// <summary>The preamble sent to both sides after a successful pairing.</summary>
-    internal static ReadOnlyMemory<byte> PairedPreamble { get; } = new byte[]
+    /// <summary>The length of the challenge nonce.</summary>
+    internal const int ChallengeNonceSize = 16;
+
+    private const byte KindChallenge = 1;
+    private const byte KindProof = 2;
+    private const byte KindPaired = 3;
+
+    private static ReadOnlySpan<byte> ProofContext => "5DO-relay-proof-v2"u8;
+
+    /// <summary>Encodes a relay challenge packet.</summary>
+    /// <param name="destination">Destination span of at least <see cref="ChallengeSize"/> bytes.</param>
+    /// <param name="nonce">Fresh 16-byte challenge nonce.</param>
+    /// <returns>The number of bytes written.</returns>
+    internal static int EncodeChallenge(Span<byte> destination, ReadOnlySpan<byte> nonce)
     {
-        (byte)'5', (byte)'D', (byte)'L', (byte)'P', LobbyProtocol.Version, 0, 0, 0,
-    };
+        if (destination.Length < ChallengeSize)
+        {
+            throw new ArgumentException(
+                $"The destination needs at least {ChallengeSize} bytes.",
+                nameof(destination));
+        }
 
-    /// <summary>Encodes a relay connect header.</summary>
+        if (nonce.Length != ChallengeNonceSize)
+        {
+            throw new ArgumentException(
+                $"The challenge nonce must be {ChallengeNonceSize} bytes.",
+                nameof(nonce));
+        }
+
+        destination[..ChallengeSize].Clear();
+        LobbyProtocol.RelayConnectMagic.CopyTo(destination);
+        destination[4] = LobbyProtocol.Version;
+        destination[5] = KindChallenge;
+        nonce.CopyTo(destination[8..24]);
+        return ChallengeSize;
+    }
+
+    /// <summary>Decodes a relay challenge packet.</summary>
+    /// <param name="packet">Candidate packet.</param>
+    /// <param name="nonce">Decoded 16-byte challenge nonce.</param>
+    /// <returns>True when the challenge is valid.</returns>
+    internal static bool TryDecodeChallenge(ReadOnlySpan<byte> packet, out ReadOnlyMemory<byte> nonce)
+    {
+        nonce = default;
+        if (packet.Length != ChallengeSize
+            || !packet[..4].SequenceEqual(LobbyProtocol.RelayConnectMagic)
+            || packet[4] != LobbyProtocol.Version
+            || packet[5] != KindChallenge
+            || packet[6] != 0
+            || packet[7] != 0)
+        {
+            return false;
+        }
+
+        nonce = packet.Slice(8, ChallengeNonceSize).ToArray();
+        return true;
+    }
+
+    /// <summary>Encodes a client challenge response proving the slot token.</summary>
     /// <param name="destination">Destination span of at least <see cref="ConnectSize"/> bytes.</param>
     /// <param name="roomId">Opaque room identifier.</param>
-    /// <param name="token">Room slot token.</param>
-    /// <param name="slot">Player slot.</param>
+    /// <param name="slot">Authenticated slot.</param>
+    /// <param name="token">Slot token.</param>
+    /// <param name="nonce">Challenge nonce received from the relay.</param>
     /// <returns>The number of bytes written.</returns>
-    internal static int EncodeConnect(Span<byte> destination, ulong roomId, Guid token, byte slot)
+    internal static int EncodeConnectProof(
+        Span<byte> destination,
+        ulong roomId,
+        byte slot,
+        Guid token,
+        ReadOnlySpan<byte> nonce)
     {
         if (destination.Length < ConnectSize)
         {
@@ -320,56 +547,143 @@ internal static class LobbyRelayProtocol
                 nameof(destination));
         }
 
+        if (nonce.Length != ChallengeNonceSize)
+        {
+            throw new ArgumentException(
+                $"The challenge nonce must be {ChallengeNonceSize} bytes.",
+                nameof(nonce));
+        }
+
+        destination[..ConnectSize].Clear();
         LobbyProtocol.RelayConnectMagic.CopyTo(destination);
         destination[4] = LobbyProtocol.Version;
-        destination[5] = slot;
-        destination[6] = 0;
+        destination[5] = KindProof;
+        destination[6] = slot;
         destination[7] = 0;
-        BinaryPrimitives.WriteUInt64LittleEndian(destination[8..], roomId);
-        _ = token.TryWriteBytes(destination[16..32]);
+        BinaryPrimitives.WriteUInt64LittleEndian(destination[8..16], roomId);
+        Span<byte> tag = destination.Slice(16, 32);
+        ComputeProof(token, nonce, roomId, slot, tag);
         return ConnectSize;
     }
 
-    /// <summary>Attempts to decode a relay connect header.</summary>
-    /// <param name="packet">Candidate header.</param>
+    /// <summary>Decodes a client proof packet and verifies it against the slot token.</summary>
+    /// <param name="packet">Candidate proof packet.</param>
+    /// <param name="token">Expected slot token.</param>
+    /// <param name="nonce">Challenge nonce the relay sent.</param>
     /// <param name="roomId">Decoded room identifier.</param>
-    /// <param name="token">Decoded room slot token.</param>
-    /// <param name="slot">Decoded player slot.</param>
-    /// <returns><see langword="true"/> when the header is valid.</returns>
-    internal static bool TryDecodeConnect(
+    /// <param name="slot">Decoded slot value.</param>
+    /// <returns>True when the proof is valid.</returns>
+    internal static bool TryVerifyConnectProof(
         ReadOnlySpan<byte> packet,
+        Guid token,
+        ReadOnlySpan<byte> nonce,
         out ulong roomId,
-        out Guid token,
         out byte slot)
     {
         roomId = 0;
-        token = default;
         slot = 0;
         if (packet.Length != ConnectSize
+            || nonce.Length != ChallengeNonceSize
             || !packet[..4].SequenceEqual(LobbyProtocol.RelayConnectMagic)
-            || packet[4] != LobbyProtocol.Version)
+            || packet[4] != LobbyProtocol.Version
+            || packet[5] != KindProof
+            || packet[7] != 0)
         {
             return false;
         }
 
-        slot = packet[5];
-        if (slot >= LobbyProtocol.PlayerSlots)
+        slot = packet[6];
+        roomId = BinaryPrimitives.ReadUInt64LittleEndian(packet[8..16]);
+        if (roomId == 0)
         {
             return false;
         }
 
-        roomId = BinaryPrimitives.ReadUInt64LittleEndian(packet[8..]);
-        token = new Guid(packet.Slice(16, 16));
-        return roomId != 0;
+        Span<byte> expected = stackalloc byte[32];
+        ComputeProof(token, nonce, roomId, slot, expected);
+        return CryptographicOperations.FixedTimeEquals(expected, packet.Slice(16, 32));
+    }
+
+    /// <summary>Encodes the paired preamble sent to each peer.</summary>
+    /// <param name="destination">Destination span of at least <see cref="PairedSize"/> bytes.</param>
+    /// <param name="localSlot">The receiving connection's slot.</param>
+    /// <param name="peerSlot">The paired peer's slot.</param>
+    /// <returns>The number of bytes written.</returns>
+    internal static int EncodePaired(Span<byte> destination, byte localSlot, byte peerSlot)
+    {
+        if (destination.Length < PairedSize)
+        {
+            throw new ArgumentException(
+                $"The destination needs at least {PairedSize} bytes.",
+                nameof(destination));
+        }
+
+        destination[..PairedSize].Clear();
+        LobbyProtocol.RelayPairedMagic.CopyTo(destination);
+        destination[4] = LobbyProtocol.Version;
+        destination[5] = KindPaired;
+        destination[6] = localSlot;
+        destination[7] = peerSlot;
+        return PairedSize;
+    }
+
+    /// <summary>Decodes the paired preamble.</summary>
+    /// <param name="packet">Candidate preamble.</param>
+    /// <param name="localSlot">The local slot assigned by the preamble.</param>
+    /// <param name="peerSlot">The paired peer's slot.</param>
+    /// <returns>True when the preamble is valid.</returns>
+    internal static bool TryDecodePaired(ReadOnlySpan<byte> packet, out byte localSlot, out byte peerSlot)
+    {
+        localSlot = 0;
+        peerSlot = 0;
+        if (!IsPairedPreamble(packet))
+        {
+            return false;
+        }
+
+        localSlot = packet[6];
+        peerSlot = packet[7];
+        return true;
     }
 
     /// <summary>Checks whether a packet is the paired preamble.</summary>
     /// <param name="packet">Candidate preamble.</param>
-    /// <returns><see langword="true"/> when the preamble matches.</returns>
+    /// <returns>True when the preamble matches.</returns>
     internal static bool IsPairedPreamble(ReadOnlySpan<byte> packet)
     {
         return packet.Length == PairedSize
                && packet[..4].SequenceEqual(LobbyProtocol.RelayPairedMagic)
-               && packet[4] == LobbyProtocol.Version;
+               && packet[4] == LobbyProtocol.Version
+               && packet[5] == KindPaired
+               && packet[8] == 0
+               && packet[9] == 0
+               && packet[10] == 0
+               && packet[11] == 0
+               && packet[12] == 0
+               && packet[13] == 0
+               && packet[14] == 0
+               && packet[15] == 0;
+    }
+
+    private static void ComputeProof(
+        Guid token,
+        ReadOnlySpan<byte> nonce,
+        ulong roomId,
+        byte slot,
+        Span<byte> destination)
+    {
+        Span<byte> key = stackalloc byte[16];
+        _ = token.TryWriteBytes(key);
+        var message = new byte[ProofContext.Length + ChallengeNonceSize + 8 + 1];
+        ProofContext.CopyTo(message);
+        nonce.CopyTo(message.AsSpan(ProofContext.Length));
+        BinaryPrimitives.WriteUInt64LittleEndian(
+            message.AsSpan(ProofContext.Length + ChallengeNonceSize),
+            roomId);
+        message[^1] = slot;
+        using var hmac = new HMACSHA256(key.ToArray());
+        Span<byte> hash = stackalloc byte[32];
+        _ = hmac.TryComputeHash(message, hash, out _);
+        hash.CopyTo(destination);
     }
 }

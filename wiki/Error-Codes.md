@@ -44,8 +44,9 @@ Start with the **Activity** page and the rolling log; both hold the full message
 | HTTP `404` | Room code expired or does not exist. | Ask the host for a new code. |
 | HTTP `429` | Lobby rate limit. | Wait a minute. |
 | `invalid_response` | Unreadable JSON from the lobby. | Update XGrid; check the lobby. |
-| Waiting for player 2 | Peer has not joined. | Share the code. |
-| Waiting for game traffic | Peer joined; the game has not used the network. | Open System Link/LAN in the game. |
+| Waiting for other consoles | No other console has registered yet. | Share the code. |
+| Waiting for game traffic | A console is joined; the game has not used the network. | Open System Link/LAN in the game. |
+| Room status is unavailable | Lobby signaling failed; room traffic may still work. | Check the lobby address and `/healthz`. |
 | Direct never connects | NAT/firewall. | Use Auto or Relay only. |
 
 The emulated Xbox kernel shows its own error screens. XGrid does not remap them;

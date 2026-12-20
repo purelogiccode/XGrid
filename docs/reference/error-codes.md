@@ -76,8 +76,9 @@ firmware table.
 | HTTP `404` | The room code does not exist or expired. | Ask the host for a new code. |
 | HTTP `429` | The lobby rate limit was reached. | Wait a minute and retry. |
 | `invalid_response` | The lobby returned JSON XGrid could not read. | Update XGrid; check the lobby health page. |
-| `Waiting for player 2` | The room exists but the peer has not joined. | Share the code. |
-| `Player 2 joined, waiting for game traffic` | The peer connected; the game has not sent network traffic. | Open the title's System Link/LAN screen. |
+| `Waiting for other consoles` | The room exists but no other console has registered yet. | Share the code. |
+| `Consoles joined, waiting for game traffic` | A console is registered; the game has not sent network traffic. | Open the title's System Link/LAN screen. |
+| `Room status is unavailable; the room itself is still usable.` | The lobby WebSocket signaling channel could not connect; UDP traffic can still work. | Check the lobby address and `/healthz`. |
 | Direct never connects | NAT or firewall blocks the punched path. | Use **Auto** or **Relay only**. |
 
 The lobby returns its own stable error codes in some responses. The message is

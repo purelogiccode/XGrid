@@ -23,8 +23,7 @@ internal sealed class NetplayEthernetBridge : IDisposable
     internal const ulong ServerMac = 0x02_58_47_52_49_44;
 
     private const uint ServerAddress = 0x0A4D_0001; // 10.77.0.1
-    private const uint HostAddress = 0x0A4D_0064;   // 10.77.0.100
-    private const uint JoinAddress = 0x0A4D_0065;   // 10.77.0.101
+    private const uint FirstGuestAddress = 0x0A4D_0064; // 10.77.0.100
 
     private readonly int _corePort;
     private readonly LobbyUdpTransport _transport;
@@ -64,9 +63,14 @@ internal sealed class NetplayEthernetBridge : IDisposable
         _transport = transport;
         _log = log ?? NoOpLog;
         _coreEndpoint = new IPEndPoint(IPAddress.Loopback, corePort);
+        if (!LobbyProtocol.IsValidPlayerSlot(transport.Slot, transport.MaxPlayers))
+        {
+            throw new ArgumentOutOfRangeException(nameof(transport), "The network-play slot is out of range.");
+        }
+
         _dhcp = new DhcpServer(
             new IPAddress(AddressBytes(ServerAddress)),
-            new IPAddress(AddressBytes(transport.Slot == 0 ? HostAddress : JoinAddress)),
+            GuestAddressForSlot(transport.Slot),
             ServerMac);
         _local = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
         try
@@ -95,7 +99,7 @@ internal sealed class NetplayEthernetBridge : IDisposable
     /// <summary>Gets the number of frames delivered to the core.</summary>
     public long FramesToCore => Interlocked.Read(ref _framesToCore);
 
-    /// <summary>Gets the number of frames forwarded to the lobby transport.</summary>
+    /// <summary>Gets the number of frames forwarded to peers or the lobby relay.</summary>
     public long FramesForwarded => Interlocked.Read(ref _framesForwarded);
 
     /// <summary>Gets the number of malformed or irrelevant frames dropped.</summary>
@@ -103,6 +107,19 @@ internal sealed class NetplayEthernetBridge : IDisposable
 
     /// <summary>Gets the guest IPv4 address handed out by DHCP.</summary>
     public string GuestAddress => _dhcp.OfferedAddress.ToString();
+
+    /// <summary>Returns the virtual LAN address assigned to a console slot.</summary>
+    /// <param name="slot">Console slot, zero through three.</param>
+    /// <returns>The slot's address in the <c>10.77.0.100</c>-<c>.103</c> range.</returns>
+    public static IPAddress GuestAddressForSlot(byte slot)
+    {
+        if (!LobbyProtocol.IsValidPlayerSlot(slot))
+        {
+            throw new ArgumentOutOfRangeException(nameof(slot));
+        }
+
+        return new IPAddress(AddressBytes(FirstGuestAddress + slot));
+    }
 
     /// <summary>Starts the bridge thread.</summary>
     public void Start()
@@ -249,13 +266,14 @@ internal sealed class NetplayEthernetBridge : IDisposable
                 continue;
             }
 
-            if (!NetplayFraming.TryUnwrap(_receiveBuffer.AsSpan(0, received), out ReadOnlySpan<byte> frame))
+            ReadOnlySpan<byte> packet = _receiveBuffer.AsSpan(0, received);
+            if (!NetplayFraming.TryUnwrap(packet, out ReadOnlySpan<byte> frame, out byte originSlot))
             {
                 Interlocked.Increment(ref _framesDropped);
                 continue;
             }
 
-            HandlePeerFrame(frame);
+            HandlePeerFrame(frame, originSlot, packet);
         }
     }
 
@@ -298,7 +316,7 @@ internal sealed class NetplayEthernetBridge : IDisposable
             return;
         }
 
-        int length = NetplayFraming.Wrap(frame, _sendBuffer);
+        int length = NetplayFraming.Wrap(frame, _transport.Slot, _sendBuffer);
         if (_transport.TrySend(_sendBuffer.AsSpan(0, length)))
         {
             Interlocked.Increment(ref _framesForwarded);
@@ -319,8 +337,18 @@ internal sealed class NetplayEthernetBridge : IDisposable
         }
     }
 
-    private void HandlePeerFrame(ReadOnlySpan<byte> frame)
+    private void HandlePeerFrame(
+        ReadOnlySpan<byte> frame,
+        byte originSlot,
+        ReadOnlySpan<byte> packet)
     {
+        if (originSlot == _transport.Slot)
+        {
+            // A host-relayed broadcast can echo a leaf's own frame back to it.
+            Interlocked.Increment(ref _framesDropped);
+            return;
+        }
+
         if (!_loggedDuplicateMac
             && _guestMac is { } localMac
             && EthernetFrame.SourceMac(frame) == localMac)
@@ -343,11 +371,17 @@ internal sealed class NetplayEthernetBridge : IDisposable
             if (!_loggedFirstPeerFrame)
             {
                 _loggedFirstPeerFrame = true;
-                _log("Network play: game traffic is arriving from the peer.");
+                _log("Network play: game traffic is arriving from another console.");
             }
         }
 
         SendToCore(frame);
+        if (_transport.Slot == 0
+            && originSlot != 0
+            && _transport.TrySend(packet, excludeSlot: originSlot))
+        {
+            Interlocked.Increment(ref _framesForwarded);
+        }
     }
 
     private void SendToCore(ReadOnlySpan<byte> frame)

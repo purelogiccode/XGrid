@@ -75,18 +75,23 @@ under **Settings → Library → Cover art**.
 
 The lobby is only contacted when the user opens **Network Play** and hosts or
 joins a room. Creating a room sends the emulator tag, protocol version, game
-content id (an XBE title id or file name), display name and player count.
-Joining sends the same metadata. The lobby returns a six-character join code and
-UDP rendezvous/relay endpoints.
+content id (an XBE title id or file name), display name, console count and
+per-console local player count. Joining sends the same metadata plus its local
+player count. The lobby returns a six-character join code, UDP rendezvous/relay
+endpoints and a WebSocket signaling endpoint for slot presence, readiness and
+transport status.
 
-The UDP path carries opaque XGrid Ethernet frames. A Chihiro cabinet link uses
-the per-room TCP control relay instead; after the connect header and paired
-preamble it is byte-transparent. The lobby sees the players' public IP addresses
-and packet sizes; it does not inspect the game data. The room slot token
-authenticates a player to the UDP rendezvous, the TCP relay and the UDP relay.
-The client accepts a missing protocol version from an older lobby, but refuses a
-non-zero version or emulator tag that does not match this build, so a protocol
-change produces one clear message instead of a broken session.
+The UDP path carries opaque XGrid Ethernet frames with authenticated v2 lobby
+control datagrams. Each console's slot token signs rendezvous registration and
+relay registration, and direct or relayed traffic is grouped per console pair. A
+Chihiro cabinet link uses the per-room TCP control relay instead; after the
+challenge proof and paired preamble it is byte-transparent. The lobby sees the
+players' public IP addresses and packet sizes; it does not inspect the game
+data. The room slot token authenticates a player to the UDP rendezvous, the TCP
+relay, the UDP relay and the signaling socket. The client accepts a missing
+protocol version from an older lobby, but refuses a non-zero version or emulator
+tag that does not match this build, so a protocol change produces one clear
+message instead of a broken session.
 More: [Network play](../guides/network-play.md).
 
 ## Timeouts and failure behavior

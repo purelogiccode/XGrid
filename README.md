@@ -40,10 +40,11 @@ as part of XGrid and **will evolve separately from the original xemu codebase**.
 It is not a stock xemu build, and future XGrid core changes are not tied to
 upstream xemu releases.
 
-Two XGrid instances can also play **Xbox System Link** titles over the internet
-through a lobby room, with local DHCP/ARP bridging and direct-or-relay UDP
-transport. A two-cabinet **Chihiro link** uses the same lobby room flow over the
-TCP relay. See [Network play](docs/guides/network-play.md).
+Up to four XGrid instances can play **Xbox System Link** titles over the
+internet through a lobby room, with room slots, ready state, per-console local
+player counts, local DHCP/ARP bridging and per-pair direct-or-host-star-relay
+UDP transport. A two-cabinet **Chihiro link** uses the same lobby room flow over
+the TCP relay. See [Network play](docs/guides/network-play.md).
 
 The emulator itself — QEMU TCG, the NV2A and its renderers, MCPX, the APU/ACI,
 IDE, USB and the rest of the Xbox — started from xemu and QEMU. XGrid adds the
@@ -173,7 +174,7 @@ See [What's new](docs/whatsnew.md) and the
 | **Save data** | Xbox memory units (XMU) in controller expansion slots: attach, create, eject, browse, import/export, create folders, rename and delete saves; per-title save-state slots with previews and a boot-with policy |
 | **Quality of life** | Four save-state slots, session resume, Xbox/Chihiro library filter, cached library startup, multiple library roots, favorites, play time, collections, notes and flags, custom titles and covers, game info, render-test badges, keyboard navigation, play history, per-title overrides and input profiles, EEPROM region/language/video profiles, screenshots, video recording, auto-pause, tray icon, Discord Rich Presence, Steam shortcuts, Dark/Light/System themes and UI scaling |
 | **Patches** | User-supplied per-title JSON patch files matched by XBE title ID and optional certificate version, with per-patch toggles, apply order and conflict reporting |
-| **Network play** | Two-player Xbox System Link through the lobby with DHCP/ARP bridging, direct NAT punch-through and UDP relay fallback; a two-cabinet Chihiro link over the lobby TCP relay; and the optional Xbox Live (Insignia) profile |
+| **Network play** | Two- to four-console Xbox System Link through the lobby with room slots, ready state, per-console local player counts, DHCP/ARP bridging, per-pair direct NAT punch-through and host-star UDP relay fallback; a two-cabinet Chihiro link over the lobby TCP relay; and the optional Xbox Live (Insignia) profile |
 | **Diagnostics** | Serilog rolling logs, Activity page with filters/export, warning/error bug reports with native core diagnostics, optional usage statistics, signed update manifest verification and verified download |
 | **Automation** | Session overrides and headless runs with JSON reports for CI and benchmarks; `XGrid.Cli.exe` ships beside the shell in the same portable bundle, installer and version |
 | **Platforms** | Windows 10/11 x64 and ARM64 (installer and portable), Linux x64 and ARM64 (archives and AppImages), macOS Apple Silicon (DMG). |

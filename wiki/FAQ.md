@@ -112,9 +112,9 @@ control channel; if the channel is unavailable, power off first.
 
 Up to four players are supported (XInput on Windows, SDL3 on Linux and macOS,
 mapped by the shell), with keyboard on player 1.
-Two XGrid instances can also host or join an Xbox System Link room over the
-internet through **Emulation > Network Play...**. Both players need the same
-game and the dashboard network setting on **Automatic**. It is not Xbox Live.
+Up to four XGrid instances can also host or join an Xbox System Link room over
+the internet through **Emulation > Network Play...**. Every console needs the
+same game and the dashboard network setting on **Automatic**. It is not Xbox Live.
 See [Network play](Network-Play).
 
 ## How do I update?

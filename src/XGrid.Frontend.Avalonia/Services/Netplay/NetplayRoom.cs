@@ -22,6 +22,9 @@ public sealed record NetplayRoom
     /// <summary>Gets the opaque UDP room id.</summary>
     public required ulong RoomId { get; init; }
 
+    /// <summary>Gets the room's console capacity, two through four.</summary>
+    public int MaxPlayers { get; init; } = LobbyProtocol.MaximumPlayerSlots;
+
     /// <summary>Gets the local slot token.</summary>
     public required Guid Token { get; init; }
 
@@ -58,6 +61,15 @@ public sealed record NetplayRoom
     /// <summary>Gets the lobby UDP relay port.</summary>
     public required int RelayPort { get; init; }
 
+    /// <summary>Gets the lobby WebSocket signaling host.</summary>
+    public string SignalHost { get; init; } = string.Empty;
+
+    /// <summary>Gets the lobby WebSocket signaling port.</summary>
+    public int SignalPort { get; init; }
+
+    /// <summary>Gets the lobby WebSocket signaling path.</summary>
+    public string SignalPath { get; init; } = "/v1/signal";
+
     /// <summary>Creates the room descriptor for a room created by this peer.</summary>
     /// <param name="lobbyUri">Lobby base URI.</param>
     /// <param name="response">Room creation response.</param>
@@ -74,6 +86,7 @@ public sealed record NetplayRoom
             LobbyUri = lobbyUri,
             JoinCode = room.JoinCode,
             RoomId = ParseRoomId(room.UdpRoomId),
+            MaxPlayers = LobbyProtocol.NormalizePlayerSlots(room.MaxPlayers),
             Token = ParseToken(response.HostToken),
             Slot = 0,
             IsHost = true,
@@ -86,6 +99,9 @@ public sealed record NetplayRoom
             RendezvousPort = room.UdpRendezvous.Port,
             RelayHost = room.UdpRelay.Host,
             RelayPort = room.UdpRelay.Port,
+            SignalHost = room.Signal.Host,
+            SignalPort = room.Signal.Port,
+            SignalPath = room.SignalPath,
         };
     }
 
@@ -100,7 +116,8 @@ public sealed record NetplayRoom
         RoomConnectionInfo room = response.Room
                                   ?? throw new ArgumentException("The lobby response has no room.", nameof(response));
         LobbyProtocol.EnsureCompatible(room);
-        if (response.Slot is < 1 or >= LobbyProtocol.PlayerSlots)
+        int maxPlayers = LobbyProtocol.NormalizePlayerSlots(room.MaxPlayers);
+        if (response.Slot is < 1 || response.Slot >= maxPlayers)
         {
             throw new FormatException("The lobby returned an unsupported player slot.");
         }
@@ -110,6 +127,7 @@ public sealed record NetplayRoom
             LobbyUri = lobbyUri,
             JoinCode = room.JoinCode,
             RoomId = ParseRoomId(room.UdpRoomId),
+            MaxPlayers = maxPlayers,
             Token = ParseToken(response.SlotToken),
             Slot = (byte)response.Slot,
             IsHost = false,
@@ -121,6 +139,9 @@ public sealed record NetplayRoom
             RendezvousPort = room.UdpRendezvous.Port,
             RelayHost = room.UdpRelay.Host,
             RelayPort = room.UdpRelay.Port,
+            SignalHost = room.Signal.Host,
+            SignalPort = room.Signal.Port,
+            SignalPath = room.SignalPath,
         };
     }
 

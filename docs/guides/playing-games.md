@@ -68,8 +68,8 @@ rows. See [Play history](play-history.md).
 ## Network play
 
 **Emulation > Network Play...**, or the toolbar's **Netplay** button, hosts or
-joins a two-player Xbox System Link room for the selected game. Both players
-need the same title and the Xbox dashboard network setting on **Automatic**.
+joins a two- to four-console Xbox System Link room for the selected game. Every console
+needs the same title and the Xbox dashboard network setting on **Automatic**.
 While a network game runs, the game view header shows the room code and whether
 the path is direct or relayed.
 

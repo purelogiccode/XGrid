@@ -26,7 +26,7 @@
 | **Shell** | The XGrid Avalonia desktop application. |
 | **Snapshot** | The core's stored machine state; exposed as slots 1-4 and the rotating `xgrid-session`/`xgrid-session-backup` session pair. |
 | **Surface scale** | Multiplier for the core's internal rendering resolution. |
-| **System Link** | The Xbox LAN multiplayer mode; XGrid network play tunnels it between two instances. |
+| **System Link** | The Xbox LAN multiplayer mode; XGrid network play tunnels it between two to four instances. |
 | **Title ID** | The XBE certificate identifier used to key per-title overrides, favorites and play time. |
 | **XBLC** | Xbox Live Communicator, the headset; it carries no save data. |
 | **XMU** | Xbox Memory Unit, an 8 MB FATX card in a controller expansion slot. |

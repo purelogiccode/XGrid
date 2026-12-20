@@ -1,5 +1,6 @@
 using System;
 using System.Buffers.Binary;
+using System.Collections.Generic;
 using System.IO;
 using System.Net;
 using System.Net.Sockets;
@@ -17,16 +18,19 @@ public sealed class NetplayTests
     private const ulong GuestMac = 0x00_50_F2_A4_F5_A8;
 
     [Fact]
-    public void Framing_RoundTripsAnEthernetFrame()
+    public void Framing_RoundTripsAnEthernetFrameAndOriginSlot()
     {
         byte[] frame = [0x00, 0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88, 0x99, 0xAA, 0xBB, 0x08, 0x00, 0x01];
         byte[] packet = new byte[NetplayFraming.HeaderLength + frame.Length];
 
-        int length = NetplayFraming.Wrap(frame, packet);
+        int length = NetplayFraming.Wrap(frame, 2, packet);
 
         Assert.Equal(packet.Length, length);
-        Assert.True(NetplayFraming.TryUnwrap(packet, out ReadOnlySpan<byte> unwrapped));
+        Assert.True(NetplayFraming.TryUnwrap(packet, out ReadOnlySpan<byte> unwrapped, out byte originSlot));
         Assert.Equal(frame, unwrapped.ToArray());
+        Assert.Equal(2, originSlot);
+        packet[6] = 1;
+        Assert.False(NetplayFraming.TryUnwrap(packet, out _, out _));
     }
 
     [Fact]
@@ -34,11 +38,11 @@ public sealed class NetplayTests
     {
         byte[] packet = [0x00, 0x00, 0x00, 0x00, NetplayFraming.Version, 0, 0x08, 0x00];
 
-        Assert.False(NetplayFraming.TryUnwrap(packet, out _));
+        Assert.False(NetplayFraming.TryUnwrap(packet, out _, out _));
     }
 
     [Fact]
-    public void LobbyDatagram_RoundTripsEndpointAndToken()
+    public void LobbyDatagram_RoundTripsEndpointAndTokenWithSignedTag()
     {
         var peer = new IPEndPoint(IPAddress.Parse("203.0.113.9"), 45678);
         var token = Guid.Parse("00112233-4455-6677-8899-aabbccddeeff");
@@ -46,18 +50,47 @@ public sealed class NetplayTests
             LobbyDatagramType.Peer,
             1,
             0x0C47_6A35_B478_A9D0,
-            token,
+            Guid.Empty,
             0x1122_3344_5566_7788,
             peer,
             41000,
-            LobbyTransportMode.Relay);
+            LobbyTransportMode.Relay,
+            3);
         byte[] buffer = new byte[LobbyDatagramCodec.Size];
 
         int length = LobbyDatagramCodec.Encode(buffer, datagram);
 
         Assert.Equal(LobbyDatagramCodec.Size, length);
+        Assert.True(LobbyDatagramCodec.TrySign(buffer, token));
+        Assert.True(LobbyDatagramCodec.VerifyTag(buffer, token));
         Assert.True(LobbyDatagramCodec.TryDecode(buffer, out LobbyDatagram decoded));
-        Assert.Equal(datagram, decoded);
+        Assert.Equal(datagram.Type, decoded.Type);
+        Assert.Equal(datagram.Slot, decoded.Slot);
+        Assert.Equal(datagram.RoomId, decoded.RoomId);
+        Assert.Equal(datagram.Nonce, decoded.Nonce);
+        Assert.Equal(datagram.PeerEndPoint, decoded.PeerEndPoint);
+        Assert.Equal(datagram.RelayPort, decoded.RelayPort);
+        Assert.Equal(datagram.Mode, decoded.Mode);
+        Assert.Equal(datagram.PeerSlot, decoded.PeerSlot);
+        buffer[40] ^= 0x01;
+        Assert.False(LobbyDatagramCodec.VerifyTag(buffer, token));
+    }
+
+    [Fact]
+    public void LobbyRelayData_WrapsSenderSlot()
+    {
+        byte[] payload = [0x58, 0x47, 0x4E, 0x50, 0x02, 0x03, 0x00, 0x42];
+        byte[] packet = new byte[LobbyRelayData.HeaderSize + payload.Length];
+
+        int length = LobbyRelayData.Wrap(packet, 3, payload);
+
+        Assert.Equal(packet.Length, length);
+        Assert.True(LobbyRelayData.IsWrapped(packet));
+        Assert.True(LobbyRelayData.TryUnwrap(packet, out byte sender, out ReadOnlySpan<byte> unwrapped));
+        Assert.Equal(3, sender);
+        Assert.Equal(payload, unwrapped.ToArray());
+        packet[6] = 1;
+        Assert.False(LobbyRelayData.TryUnwrap(packet, out _, out _));
     }
 
     [Fact]
@@ -150,19 +183,93 @@ public sealed class NetplayTests
     }
 
     [Fact]
-    public void LobbyRelayConnectHeader_RoundTripsRoomTokenAndSlot()
+    public void LobbySignalClient_BuildsRoomWebSocketUri()
+    {
+        var room = new NetplayRoom
+        {
+            LobbyUri = new Uri("https://lobby.example.com/"),
+            JoinCode = "ABC123",
+            RoomId = 0x0C47_6A35_B478_A9D0,
+            Token = Guid.NewGuid(),
+            Slot = 0,
+            IsHost = true,
+            ContentId = "title:4D530064",
+            ControlRelayHost = "relay.example.com",
+            ControlRelayPort = 40000,
+            RendezvousHost = "relay.example.com",
+            RendezvousPort = 5700,
+            RelayHost = "relay.example.com",
+            RelayPort = 41000,
+            SignalHost = "lobby.example.com",
+            SignalPort = 443,
+            SignalPath = "/v1/signal",
+        };
+
+        Uri uri = LobbySignalClient.BuildUri(room);
+
+        Assert.Equal("wss", uri.Scheme);
+        Assert.Equal("lobby.example.com", uri.Host);
+        Assert.Equal(443, uri.Port);
+        Assert.Equal("/v1/signal", uri.AbsolutePath);
+        Assert.Equal("?room=ABC123", uri.Query);
+    }
+
+    [Fact]
+    public void LobbyRelayHandshake_ProvesTokenAndCarriesPairedSlots()
     {
         var token = Guid.Parse("00112233-4455-6677-8899-aabbccddeeff");
-        byte[] header = new byte[LobbyRelayProtocol.ConnectSize];
+        byte[] nonce = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16];
+        byte[] challenge = new byte[LobbyRelayProtocol.ChallengeSize];
+        _ = LobbyRelayProtocol.EncodeChallenge(challenge, nonce);
+        Assert.True(LobbyRelayProtocol.TryDecodeChallenge(challenge, out ReadOnlyMemory<byte> decodedNonce));
+        Assert.Equal(nonce, decodedNonce.ToArray());
 
-        int length = LobbyRelayProtocol.EncodeConnect(header, 0x0C47_6A35_B478_A9D0, token, 1);
-
+        byte[] proof = new byte[LobbyRelayProtocol.ConnectSize];
+        int length = LobbyRelayProtocol.EncodeConnectProof(
+            proof,
+            0x0C47_6A35_B478_A9D0,
+            2,
+            token,
+            decodedNonce.Span);
         Assert.Equal(LobbyRelayProtocol.ConnectSize, length);
-        Assert.True(LobbyRelayProtocol.TryDecodeConnect(header, out ulong roomId, out Guid decoded, out byte slot));
+        Assert.True(LobbyRelayProtocol.TryVerifyConnectProof(
+            proof,
+            token,
+            decodedNonce.Span,
+            out ulong roomId,
+            out byte slot));
         Assert.Equal(0x0C47_6A35_B478_A9D0UL, roomId);
-        Assert.Equal(token, decoded);
-        Assert.Equal(1, slot);
-        Assert.True(LobbyRelayProtocol.IsPairedPreamble(LobbyRelayProtocol.PairedPreamble.Span));
+        Assert.Equal(2, slot);
+        Assert.False(LobbyRelayProtocol.TryVerifyConnectProof(
+            proof,
+            Guid.NewGuid(),
+            decodedNonce.Span,
+            out _,
+            out _));
+        proof[17] ^= 0x01;
+        Assert.False(LobbyRelayProtocol.TryVerifyConnectProof(
+            proof,
+            token,
+            decodedNonce.Span,
+            out _,
+            out _));
+
+        byte[] paired = new byte[LobbyRelayProtocol.PairedSize];
+        _ = LobbyRelayProtocol.EncodePaired(paired, 2, 0);
+        Assert.True(LobbyRelayProtocol.IsPairedPreamble(paired));
+        Assert.True(LobbyRelayProtocol.TryDecodePaired(paired, out byte localSlot, out byte peerSlot));
+        Assert.Equal(2, localSlot);
+        Assert.Equal(0, peerSlot);
+    }
+
+    [Theory]
+    [InlineData(0, "10.77.0.100")]
+    [InlineData(1, "10.77.0.101")]
+    [InlineData(2, "10.77.0.102")]
+    [InlineData(3, "10.77.0.103")]
+    public void NetplayAddressing_AssignsOneAddressPerConsoleSlot(byte slot, string expected)
+    {
+        Assert.Equal(expected, NetplayEthernetBridge.GuestAddressForSlot(slot).ToString());
     }
 
     [Fact]
@@ -173,6 +280,8 @@ public sealed class NetplayTests
             LobbyUrl = "  https://lobby.example.com/  ",
             DisplayName = "  ",
             Transport = "RELAY",
+            RoomSize = 3,
+            LocalPlayers = 2,
         };
 
         settings.Normalize();
@@ -180,12 +289,21 @@ public sealed class NetplayTests
         Assert.Equal("https://lobby.example.com", settings.LobbyUrl);
         Assert.False(string.IsNullOrWhiteSpace(settings.DisplayName));
         Assert.Equal(NetplaySettings.TransportRelay, settings.Transport);
+        Assert.Equal(3, settings.RoomSize);
+        Assert.Equal(2, settings.LocalPlayers);
+        NetplaySettings clone = settings.Clone();
+        Assert.Equal(3, clone.RoomSize);
+        Assert.Equal(2, clone.LocalPlayers);
 
         settings.LobbyUrl = "file:///tmp/lobby";
         settings.Transport = "unknown";
+        settings.RoomSize = 9;
+        settings.LocalPlayers = 0;
         settings.Normalize();
         Assert.Equal(NetplaySettings.DefaultLobbyUrl, settings.LobbyUrl);
         Assert.Equal(NetplaySettings.TransportAuto, settings.Transport);
+        Assert.Equal(LobbyProtocol.MaximumPlayerSlots, settings.RoomSize);
+        Assert.Equal(LobbyProtocol.MinimumLocalPlayers, settings.LocalPlayers);
     }
 
     [Fact]
@@ -256,6 +374,23 @@ public sealed class NetplayTests
     }
 
     [Fact]
+    public void RoomParsing_RejectsSlotBeyondRoomCapacity()
+    {
+        var lobbyUri = new Uri("https://lobby.example.com");
+        var response = new JoinRoomResponse
+        {
+            Room = BuildRoom(maxPlayers: 2),
+            SlotToken = Guid.NewGuid().ToString("N"),
+            Slot = 3,
+        };
+
+        _ = Assert.Throws<FormatException>(() => NetplayRoom.FromJoin(lobbyUri, response));
+        Assert.Equal(3, NetplayRoom.FromJoin(
+            lobbyUri,
+            response with { Room = BuildRoom(maxPlayers: 4) }).Slot);
+    }
+
+    [Fact]
     public void RoomStatus_RejectsAnotherProtocolBeforeJoining()
     {
         var status = new RoomStatus
@@ -308,6 +443,7 @@ public sealed class NetplayTests
             {
                 ContentId = "xgrid:bridge-probe",
                 DisplayName = "XGrid bridge host",
+                MaxPlayers = 2,
             },
             CancellationToken.None);
         NetplayRoom room = NetplayRoom.FromHost(lobbyUri, hostRoom);
@@ -383,12 +519,13 @@ public sealed class NetplayTests
             IsHost = true,
             HostToken = null,
             ContentId = "xgrid:local-bridge",
+            MaxPlayers = 2,
             ControlRelayHost = "127.0.0.1",
             ControlRelayPort = 1,
             RendezvousHost = "127.0.0.1",
             RendezvousPort = lobby.Port,
             RelayHost = "127.0.0.1",
-            RelayPort = 0,
+            RelayPort = lobby.RelayPort,
         };
         NetplayRoom join = room with
         {
@@ -396,6 +533,7 @@ public sealed class NetplayTests
             Slot = 1,
             IsHost = false,
         };
+        lobby.RegisterRoom(room.RoomId, room.Token, join.Token);
 
         using var hostSession = new NetplaySession(room, LobbyTransportMode.Direct);
         using var joinSession = new NetplaySession(join, LobbyTransportMode.Direct);
@@ -455,6 +593,216 @@ public sealed class NetplayTests
     }
 
     [Fact]
+    public async Task NetplaySession_FansOutFramesAcrossFourConsoles_WithALocalDirectLobbyAsync()
+    {
+        const ulong roomId = 0x0C47_6A35_B478_A9D2;
+        Guid[] tokens = [Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid()];
+        using var lobby = new LocalLobbyServer();
+        lobby.RegisterRoom(roomId, tokens);
+        NetplayRoom[] rooms = CreateFourRooms(lobby, roomId, tokens);
+        var sessions = new NetplaySession[4];
+        var cores = new FakeCore[4];
+        try
+        {
+            for (int slot = 0; slot < 4; slot++)
+            {
+                sessions[slot] = new NetplaySession(rooms[slot], LobbyTransportMode.Direct);
+                cores[slot] = new FakeCore(sessions[slot].Tunnel.CorePort);
+                sessions[slot].Start();
+            }
+
+            Assert.True(
+                await WaitForFourConsolesAsync(sessions),
+                "The local lobby did not exchange all four direct endpoints.");
+            for (int slot = 0; slot < 4; slot++)
+            {
+                byte[] frame = BuildProbeFrame((byte)slot);
+                Assert.True(
+                    await SendFrameUntilAllReceivedAsync(
+                        cores[slot],
+                        sessions[slot].Tunnel.BridgePort,
+                        frame,
+                        Others(cores, slot),
+                        10),
+                    $"Console {slot + 1}'s frame did not reach the other three consoles.");
+            }
+
+            Assert.Equal(0L, lobby.RelayPacketsForwarded);
+        }
+        finally
+        {
+            DisposeSessions(sessions, cores);
+        }
+    }
+
+    [Fact]
+    public async Task NetplaySession_RelaysFramesAcrossFourConsoles_WhenRelayOnlyAsync()
+    {
+        const ulong roomId = 0x0C47_6A35_B478_A9D3;
+        Guid[] tokens = [Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid()];
+        using var lobby = new LocalLobbyServer();
+        lobby.RegisterRoom(roomId, tokens);
+        NetplayRoom[] rooms = CreateFourRooms(lobby, roomId, tokens);
+        var sessions = new NetplaySession[4];
+        var cores = new FakeCore[4];
+        try
+        {
+            for (int slot = 0; slot < 4; slot++)
+            {
+                sessions[slot] = new NetplaySession(rooms[slot], LobbyTransportMode.Relay);
+                cores[slot] = new FakeCore(sessions[slot].Tunnel.CorePort);
+                sessions[slot].Start();
+            }
+
+            Assert.True(
+                await WaitForFourConsolesAsync(sessions),
+                "The local lobby did not exchange all four relay endpoints.");
+            for (int slot = 0; slot < 4; slot++)
+            {
+                byte[] frame = BuildProbeFrame((byte)slot);
+                Assert.True(
+                    await SendFrameUntilAllReceivedAsync(
+                        cores[slot],
+                        sessions[slot].Tunnel.BridgePort,
+                        frame,
+                        Others(cores, slot),
+                        10),
+                    $"Console {slot + 1}'s frame did not reach the other three relay peers.");
+            }
+
+            Assert.True(lobby.RelayPacketsForwarded > 0, "The four-console test did not use the relay.");
+        }
+        finally
+        {
+            DisposeSessions(sessions, cores);
+        }
+    }
+
+    [Fact]
+    public async Task NetplaySession_ContinuesWhenOneConsoleLeavesAndRejoinsAsync()
+    {
+        const ulong roomId = 0x0C47_6A35_B478_A9D4;
+        Guid[] tokens = [Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid()];
+        using var lobby = new LocalLobbyServer();
+        lobby.RegisterRoom(roomId, tokens);
+        NetplayRoom[] rooms = CreateFourRooms(lobby, roomId, tokens);
+        var sessions = new NetplaySession[4];
+        var cores = new FakeCore[4];
+        try
+        {
+            for (int slot = 0; slot < 4; slot++)
+            {
+                sessions[slot] = new NetplaySession(rooms[slot], LobbyTransportMode.Direct);
+                cores[slot] = new FakeCore(sessions[slot].Tunnel.CorePort);
+                sessions[slot].Start();
+            }
+
+            Assert.True(
+                await WaitForFourConsolesAsync(sessions),
+                "The local lobby did not exchange all four direct endpoints.");
+            cores[2].Dispose();
+            sessions[2].Dispose();
+            Assert.True(
+                await WaitAsync(() => !lobby.HasEndpoint(roomId, 2), 5),
+                "The leaving console did not send its leave datagram.");
+
+            var rejoinedSession = new NetplaySession(
+                CreateLocalRoom(lobby, roomId, slot: 2, tokens[2], isHost: false, maxPlayers: 4, "LOCAL4"),
+                LobbyTransportMode.Direct);
+            var rejoinedCore = new FakeCore(rejoinedSession.Tunnel.CorePort);
+            sessions[2] = rejoinedSession;
+            cores[2] = rejoinedCore;
+            rejoinedSession.Start();
+            Assert.True(
+                await WaitForFourConsolesAsync(sessions),
+                "The rejoining console did not exchange endpoints.");
+
+            Assert.True(
+                await SendFrameUntilAllReceivedAsync(
+                    cores[0],
+                    sessions[0].Tunnel.BridgePort,
+                    BuildProbeFrame(0),
+                    Others(cores, 0),
+                    10),
+                "The host's frame did not reach the rejoined console.");
+            Assert.True(
+                await SendFrameUntilAllReceivedAsync(
+                    cores[2],
+                    sessions[2].Tunnel.BridgePort,
+                    BuildProbeFrame(2),
+                    Others(cores, 2),
+                    10),
+                "The rejoined console's frame did not reach the other consoles.");
+            Assert.True(
+                await SendFrameUntilAllReceivedAsync(
+                    cores[1],
+                    sessions[1].Tunnel.BridgePort,
+                    BuildProbeFrame(1),
+                    Others(cores, 1),
+                    10),
+                "An untouched console's frame did not reach the rejoined console.");
+            Assert.Equal(0L, lobby.RelayPacketsForwarded);
+        }
+        finally
+        {
+            DisposeSessions(sessions, cores);
+        }
+    }
+
+    [Fact]
+    public async Task NetplaySession_KeepsDirectAndRelayPairsTogetherAsync()
+    {
+        const ulong roomId = 0x0C47_6A35_B478_A9D5;
+        Guid[] tokens = [Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid()];
+        using var lobby = new LocalLobbyServer();
+        lobby.RegisterRoom(roomId, tokens);
+        NetplayRoom[] rooms = CreateFourRooms(lobby, roomId, tokens);
+        var sessions = new NetplaySession[4];
+        var cores = new FakeCore[4];
+        LobbyTransportMode[] modes =
+        [
+            LobbyTransportMode.Auto,
+            LobbyTransportMode.Direct,
+            LobbyTransportMode.Relay,
+            LobbyTransportMode.Direct,
+        ];
+        try
+        {
+            for (int slot = 0; slot < 4; slot++)
+            {
+                sessions[slot] = new NetplaySession(rooms[slot], modes[slot]);
+                cores[slot] = new FakeCore(sessions[slot].Tunnel.CorePort);
+                sessions[slot].Start();
+            }
+
+            Assert.True(
+                await WaitForFourConsolesAsync(sessions),
+                "The local lobby did not exchange all four mixed-path endpoints.");
+            Assert.True(
+                await SendFrameUntilAllReceivedAsync(
+                    cores[2],
+                    sessions[2].Tunnel.BridgePort,
+                    BuildProbeFrame(2),
+                    Others(cores, 2),
+                    10),
+                "The relay console's frame did not reach the direct consoles.");
+            Assert.True(
+                await SendFrameUntilAllReceivedAsync(
+                    cores[0],
+                    sessions[0].Tunnel.BridgePort,
+                    BuildProbeFrame(0),
+                    Others(cores, 0),
+                    10),
+                "The host's frame did not reach every mixed-path console.");
+            Assert.True(lobby.RelayPacketsForwarded > 0, "The relay pair did not use the relay.");
+        }
+        finally
+        {
+            DisposeSessions(sessions, cores);
+        }
+    }
+
+    [Fact]
     public async Task ChihiroLink_CarriesBytes_WithALocalTcpRelayAsync()
     {
         using var relay = new LocalRelayServer();
@@ -481,6 +829,7 @@ public sealed class NetplayTests
             Slot = 1,
             IsHost = false,
         };
+        relay.RegisterRoom(room.RoomId, room.Token, joinRoom.Token);
 
         using var hostLink = new ChihiroLinkSession(room, isHost: true);
         using var joinLink = new ChihiroLinkSession(joinRoom, isHost: false);
@@ -547,6 +896,7 @@ public sealed class NetplayTests
             {
                 ContentId = "xgrid:chihiro-link-probe",
                 DisplayName = "XGrid cabinet 1",
+                MaxPlayers = 2,
             },
             CancellationToken.None);
         NetplayRoom hostDescriptor = NetplayRoom.FromHost(lobbyUri, hostRoom);
@@ -624,6 +974,7 @@ public sealed class NetplayTests
             {
                 ContentId = "xgrid:probe",
                 DisplayName = "XGrid test host",
+                MaxPlayers = 2,
             },
             CancellationToken.None);
         try
@@ -710,6 +1061,144 @@ public sealed class NetplayTests
         return false;
     }
 
+    private static NetplayRoom[] CreateFourRooms(LocalLobbyServer lobby, ulong roomId, Guid[] tokens)
+    {
+        var rooms = new NetplayRoom[4];
+        for (int slot = 0; slot < rooms.Length; slot++)
+        {
+            rooms[slot] = CreateLocalRoom(
+                lobby,
+                roomId,
+                slot: (byte)slot,
+                tokens[slot],
+                isHost: slot == 0,
+                maxPlayers: 4,
+                "LOCAL4");
+        }
+
+        return rooms;
+    }
+
+    private static NetplayRoom CreateLocalRoom(
+        LocalLobbyServer lobby,
+        ulong roomId,
+        byte slot,
+        Guid token,
+        bool isHost,
+        int maxPlayers,
+        string joinCode)
+    {
+        return new NetplayRoom
+        {
+            LobbyUri = new Uri("http://127.0.0.1/"),
+            JoinCode = joinCode,
+            RoomId = roomId,
+            MaxPlayers = maxPlayers,
+            Token = token,
+            Slot = slot,
+            IsHost = isHost,
+            HostToken = null,
+            ContentId = "xgrid:local-four",
+            ControlRelayHost = "127.0.0.1",
+            ControlRelayPort = 1,
+            RendezvousHost = "127.0.0.1",
+            RendezvousPort = lobby.Port,
+            RelayHost = "127.0.0.1",
+            RelayPort = lobby.RelayPort,
+        };
+    }
+
+    private static async Task<bool> WaitForFourConsolesAsync(NetplaySession[] sessions)
+    {
+        bool ready = await WaitAsync(
+            () =>
+            {
+                if (sessions[0].PeerCount != sessions.Length - 1)
+                {
+                    return false;
+                }
+
+                for (int slot = 1; slot < sessions.Length; slot++)
+                {
+                    if (!sessions[slot].HasPeer)
+                    {
+                        return false;
+                    }
+                }
+
+                return true;
+            },
+            10).ConfigureAwait(false);
+        return ready;
+    }
+
+    private static FakeCore[] Others(FakeCore[] cores, int sender)
+    {
+        var result = new List<FakeCore>(cores.Length - 1);
+        for (int index = 0; index < cores.Length; index++)
+        {
+            if (index != sender)
+            {
+                result.Add(cores[index]);
+            }
+        }
+
+        return [.. result];
+    }
+
+    private static async Task<bool> SendFrameUntilAllReceivedAsync(
+        FakeCore sender,
+        int bridgePort,
+        byte[] frame,
+        FakeCore[] receivers,
+        int seconds)
+    {
+        bool[] received = new bool[receivers.Length];
+        int remaining = receivers.Length;
+        byte[] buffer = new byte[4096];
+        DateTime deadline = DateTime.UtcNow.AddSeconds(seconds);
+        while (DateTime.UtcNow < deadline)
+        {
+            sender.Send(frame, bridgePort);
+            for (int index = 0; index < receivers.Length; index++)
+            {
+                while (receivers[index].TryReceive(buffer, out int length))
+                {
+                    if (!received[index] && buffer.AsSpan(0, length).SequenceEqual(frame))
+                    {
+                        received[index] = true;
+                        remaining--;
+                    }
+                }
+            }
+
+            if (remaining == 0)
+            {
+                return true;
+            }
+
+            await Task.Delay(25).ConfigureAwait(false);
+        }
+
+        return remaining == 0;
+    }
+
+    private static void DisposeSessions(NetplaySession[] sessions, FakeCore[] cores)
+    {
+        for (int slot = 0; slot < sessions.Length; slot++)
+        {
+            if (cores[slot] is { } core)
+            {
+                core.Dispose();
+            }
+
+            if (sessions[slot] is { } session)
+            {
+                session.Dispose();
+            }
+        }
+    }
+
     private static async Task<bool> WaitAsync(Func<bool> condition, int seconds)
     {
         DateTime deadline = DateTime.UtcNow.AddSeconds(seconds);
@@ -744,7 +1233,8 @@ public sealed class NetplayTests
 
     private static RoomConnectionInfo BuildRoom(
         string emulator = LobbyProtocol.Emulator,
-        int protocolVersion = LobbyProtocol.Version)
+        int protocolVersion = LobbyProtocol.Version,
+        int maxPlayers = LobbyProtocol.PlayerSlots)
     {
         return new RoomConnectionInfo
         {
@@ -753,7 +1243,7 @@ public sealed class NetplayTests
             Emulator = emulator,
             ProtocolVersion = protocolVersion,
             ContentId = "title:4D530064",
-            MaxPlayers = LobbyProtocol.PlayerSlots,
+            MaxPlayers = maxPlayers,
             Signal = new LobbyEndpoint("lobby.example.com", 443),
             SignalPath = "/v1/rooms/ABC123/signal",
             ControlRelay = new LobbyEndpoint("relay.example.com", 40000),

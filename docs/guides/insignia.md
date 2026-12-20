@@ -110,6 +110,6 @@ through the launch summary and in the Activity log (`network insignia (DNS
 | Game says it cannot connect | Confirm the title is on the current Insignia supported-games list and uses the correct region/dashboard path. |
 | Dashboard setup asks for a subscription code | Request the code at the Insignia account page with the same email you use during dashboard signup. |
 
-See also [Network play](network-play.md) for the separate two-player System
+See also [Network play](network-play.md) for the separate System
 Link bridge, [Privacy and data](../legal/privacy.md) and
 [Troubleshooting](../reference/troubleshooting.md).

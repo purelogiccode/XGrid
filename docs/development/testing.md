@@ -58,13 +58,14 @@ dotnet test tests/XGrid.Frontend.Tests/XGrid.Frontend.Tests.csproj `
 
 ### Network-play loopback
 
-`NetplayTests` has deterministic two-session loopback tests that do not use the
-internet. A local UDP rendezvous stub exchanges the host and join endpoints,
-both sessions punch a direct path, framed Ethernet crosses the bridge in both
-directions, and a DHCP request receives an offer from the bridge. A local TCP
-relay stub pairs the cabinet-link slots and pipes bytes between the two cores.
-They cover the same `NetplaySession` and `ChihiroLinkSession` paths the shell
-uses.
+`NetplayTests` has deterministic loopback tests that do not use the internet. A
+local authenticated v2 rendezvous and host-star relay stub verifies slot-token
+HMAC tags, exchanges host and leaf endpoints and carries relayed datagrams. The
+suite covers two-session and four-console direct fan-out, a relay-only four-peer
+run, one console leaving and rejoining, mixed direct/relay pairs, DHCP offers
+for `10.77.0.100`-`.103`, and the v2 challenge-proof TCP relay for the Chihiro
+cabinet link. They cover the same `NetplaySession` and `ChihiroLinkSession`
+paths the shell uses.
 
 ### Live lobby probe
 
@@ -80,7 +81,7 @@ Remove-Item Env:\XGRID_LOBBY_TEST
 
 They create a room on `https://lobby.purelogiccode.com`, exchange a framed
 Ethernet frame between a host and join transport, run the full bridge with a
-DHCP request, and pipe bytes through the lobby TCP relay for the Chihiro
+DHCP request, and pipe bytes through the v2 lobby TCP relay for the Chihiro
 cabinet-link test. Without the variable they return without touching the
 network.
 

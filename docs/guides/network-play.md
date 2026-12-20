@@ -1,8 +1,8 @@
 # Network play
 
-Network play connects two XGrid instances over the internet. For Xbox titles it
+Network play connects XGrid instances over the internet. For Xbox titles it
 makes their emulated consoles share one Ethernet segment, so the title's own
-**System Link** menu finds the other console. For a Chihiro netboot image it
+**System Link** menu finds up to four consoles. For a Chihiro netboot image it
 carries the **cabinet link** TCP stream through the lobby instead.
 
 It is **not** Xbox Live, and it is not a deterministic lockstep mode. Each XGrid
@@ -13,7 +13,7 @@ per launch, and a System Link room ignores the Insignia profile.
 
 ## Requirements
 
-- The same game on both computers. XGrid checks the XBE title ID, or the file
+- The same game on every console. XGrid checks the XBE title ID, or the file
   name when the title ID cannot be read.
 - A network-capable Xbox title with a **System Link** or **LAN** mode.
 - The Xbox dashboard network setting on **Automatic** (DHCP). XGrid's local
@@ -22,33 +22,39 @@ per launch, and a System Link room ignores the Insignia profile.
 - The default lobby, `https://lobby.purelogiccode.com`, or another compatible
   lobby service.
 
-A room holds one host and one joining peer: two players for System Link, or two
-cabinets for a Chihiro link.
+A System Link room holds one host (console 1) and up to three joining consoles.
+The host chooses whether the room has two, three or four console slots. Every
+console also reports how many local players it contributes, from one to four.
+A Chihiro cabinet-link room holds two cabinets.
 
 ## Host a game
 
 1. Select the game in the **Library**.
 2. Open **Emulation > Network Play...** or press the toolbar's **Netplay**
    button.
-3. Press **Create room**.
-4. Share the six-character room code with the other player.
+3. Choose **Consoles in room** (2 to 4) and **Players on this console** (1 to
+   4), then press **Create room**.
+4. Share the six-character room code with the other consoles.
 5. Press **Start network game**.
 
 The game view shows the room code and the connection state in its header. The
-host can start the game before the other player joins; the console waits in the
-title's System Link screen.
+room card in the dialog lists each slot: the host, joined consoles, open slots,
+ready state, local player count and transport. **Mark ready** reports readiness
+to the other consoles; it is informational, so the host can still start before
+every slot is occupied.
 
 ## Join a game
 
 1. Select the **same game** in the Library.
 2. Open **Emulation > Network Play...**.
-3. Enter the six-character code and press **Join room**.
+3. Choose **Players on this console** (1 to 4), enter the six-character code
+   and press **Join room**.
 4. Press **Start network game**.
 
 The room's content id is checked before the join request, so a room for another
-title is rejected without using the host's second slot. The room's emulator tag
-and network-play protocol version are checked at the same point; a room from
-another emulator or a newer protocol is refused with an update message instead of
+title is rejected without using a room slot. The room's emulator tag and
+network-play protocol version are checked at the same point; a room from another
+emulator or a newer protocol is refused with an update message instead of
 starting a session that would fail later.
 
 ## Chihiro cabinet link
@@ -63,7 +69,7 @@ UDP Ethernet bridge.
 - The shell gives the core a loopback TCP endpoint and pipes that stream through
   the lobby. The core still sees its normal point-to-point cabinet link.
 - Online link supports two cabinets. The direct link under
-  **Settings → System → Sega Chihiro** still supports two to four cabinets on a
+  **Settings > System > Sega Chihiro** still supports two to four cabinets on a
   LAN.
 - The game's own cabinet count and link ID must agree, as with the direct link.
 
@@ -78,17 +84,24 @@ launch:
 
 - The core binds a loopback UDP port and sends raw Ethernet frames to the
   shell's local bridge.
-- The bridge supplies DHCP, ARP and the virtual gateway. The host console is
-  `10.77.0.100`; the joining console is `10.77.0.101`. The bridge's own address
-  is `10.77.0.1`.
-- The bridge wraps each Ethernet frame in a small XGrid header and sends it
-  through the lobby's opaque UDP path.
-- The lobby first tries a direct NAT punch. If no direct packet arrives within
-  about three seconds, it switches to the lobby's UDP relay. The relay never
-  inspects the Ethernet frames.
+- The bridge supplies DHCP, ARP and the virtual gateway. Slot 1 (the host) is
+  `10.77.0.100`; joining slots 2 to 4 are `10.77.0.101` to `10.77.0.103`. The
+  bridge's own address is `10.77.0.1`.
+- The bridge frames each Ethernet frame with its originating console slot and
+  sends it through the lobby's opaque UDP path. Leaves send to the host; the
+  host forwards traffic to the other consoles.
+- Each console pair tries a direct NAT punch first, so different peers can use
+  different paths. If a pair does not connect directly within about three
+  seconds, it switches to the lobby's host-star UDP relay. The relay broadcasts
+  host traffic to every registered leaf, and the host fans relayed frames out to
+  every peer. Frames echoed back to their originating console are dropped.
+- The relay never inspects the Ethernet frames.
 
-The game view badge reports **direct** or **relay** once traffic is flowing. The
-**Activity** page logs the guest MAC, the DHCP lease and the first peer frame.
+The game view badge reports **direct** or **relay** once traffic is flowing.
+The **Activity** page logs the guest MAC, the DHCP lease and the first peer
+frame. Preparing the room also opens the lobby's WebSocket signaling channel so
+the dialog can show joined slots, ready state, local player counts and transport;
+if that channel is unavailable, the room can still start normally.
 
 The dashboard's connection test may report that DNS or the internet is
 unavailable. That is expected: the bridge is a private LAN for System Link, not
@@ -101,20 +114,30 @@ The **Lobby and transport** section of the Network Play dialog controls:
 | Setting | Meaning |
 | --- | --- |
 | **Lobby address** | Base HTTP address of the lobby. The default is `https://lobby.purelogiccode.com`. |
-| **Display name** | Name shown to the other player. |
+| **Display name** | Name shown to the other consoles. |
+| **Consoles in room** | Host choice for a System Link room: 2, 3 or 4 console slots. |
+| **Players on this console** | Local players this console contributes, from 1 to 4. |
 | **Transport** | **Auto** tries a direct path first and falls back to the relay; **Direct only** never relays; **Relay only** uses the lobby relay immediately. |
 
-The values are saved in `settings.json` when a network game starts.
+The values are saved in `settings.json` when a network game starts. The Chihiro
+cabinet link uses two slots and hides the System Link console options.
 
 ## Stopping
 
 Stopping the game closes the local bridge and ends the room. The host also asks
-the lobby to close the room; the joining player leaves its slot. If XGrid cannot
-reach the lobby while closing, the room expires on its own.
+the lobby to close the room; joining consoles send their leave datagram and
+release their UDP endpoint. If XGrid cannot reach the lobby while closing, the
+room expires on its own.
 
 ## Limitations
 
-- **Two players or two cabinets.** The lobby prototype has two slots.
+- **Up to four consoles or two cabinets.** System Link rooms support two to four
+  console slots. The online Chihiro cabinet link supports two cabinets; the
+  direct LAN cabinet link supports two to four.
+- **Join codes only.** The lobby contract exposes six-character join codes; it
+  has no public room browser or friend-code directory.
+- **Ready state is informational.** It is shown in the room card but does not
+  block the host from starting early.
 - **System Link, not Xbox Live.** Xbox Live through Insignia uses a normal
   launch with the **Xbox Live (Insignia)** profile, not a System Link room.
   Live-enabled titles show a **Live** badge and the Network Play dialog warns
@@ -124,7 +147,8 @@ reach the lobby while closing, the room expires on its own.
   settings under **Settings > System > Sega Chihiro** support them; the online
   form covers two cabinets.
 - **Game support varies.** A game must expose a System Link/LAN mode and use the
-  Xbox network stack.
+  Xbox network stack, and its own lobby/LAN screen must support the selected
+  console count.
 - **The relay is bandwidth-limited by the VPS.** Direct paths avoid that cost;
   relay sessions are capped by the lobby's per-room limits.
 - **The lobby is a prototype.** Rooms are in memory, the service may restart,
@@ -138,14 +162,15 @@ reach the lobby while closing, the room expires on its own.
 | Symptom | Check |
 | --- | --- |
 | "That room is for ... Select the same game" | Select the exact title the host used. Title IDs must match, or the file names when no title ID is available. |
-| "protocol N, but this build uses protocol M" | Update XGrid on both computers so they use the same network-play protocol, or select a compatible lobby. |
-| "The room belongs to the ... emulator" | The room is not an XGrid room; copy the code from the other XGrid player. |
-| "Waiting for player 2" | The other player has not joined. Share the code; check the lobby address. |
-| "Player 2 joined, waiting for game traffic" | The other console is in the room but the game has not sent network traffic yet. Open the title's System Link/LAN screen. |
+| "protocol N, but this build uses protocol M" | Update XGrid on every console so they use the same network-play protocol, or select a compatible lobby. |
+| "The room belongs to the ... emulator" | The room is not an XGrid room; copy the code from the other XGrid console. |
+| "Waiting for other consoles" | No other console has registered in the room yet. Share the code; check the lobby address. |
+| "Consoles joined, waiting for game traffic" | A console is in the room but the game has not sent network traffic yet. Open the title's System Link/LAN screen. |
 | The game cannot find the other console | Set the Xbox dashboard network to **Automatic**, then reboot the game. Check the Activity log for `guest 10.77.0.10x configured`. |
 | Direct never connects | Leave **Transport** on **Auto**, or choose **Relay only**. A restrictive NAT or firewall can block the direct path. |
+| "Room status is unavailable" | The lobby WebSocket signaling channel could not connect; room traffic can still work. Check the lobby address and the lobby's `/healthz`. |
 | "Too many requests" | The lobby rate-limits room creation. Wait a minute and retry. |
-| The game view still says "connecting" | Check the Activity log for `Network play: game traffic is arriving from the peer` and the lobby's health at `/healthz`. |
+| The game view still says "connecting" | Check the Activity log for `Network play: game traffic is arriving from another console.` and the lobby's health at `/healthz`. |
 | A **Live** badge title shows a System Link warning | System Link rooms use the LAN bridge and do not apply the Insignia DNS profile. Stop the game and launch it normally with the **Xbox Live (Insignia)** profile for Xbox Live. See [Insignia mode](insignia.md). |
 
 More: [Logs and diagnostics](diagnostics.md),

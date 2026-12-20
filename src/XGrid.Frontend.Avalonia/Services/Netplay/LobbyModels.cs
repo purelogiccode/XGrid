@@ -32,6 +32,9 @@ internal sealed record CreateRoomRequest
 
     /// <summary>Gets or sets the requested player count.</summary>
     public int MaxPlayers { get; init; } = LobbyProtocol.PlayerSlots;
+
+    /// <summary>Gets or sets the number of local players on the host console.</summary>
+    public int LocalPlayers { get; init; } = LobbyProtocol.MinimumLocalPlayers;
 }
 
 /// <summary>A request to join an existing room.</summary>
@@ -54,6 +57,9 @@ internal sealed record JoinRoomRequest
 
     /// <summary>Gets or sets the joining player's display name.</summary>
     public string? DisplayName { get; init; }
+
+    /// <summary>Gets or sets the number of local players on the joining console.</summary>
+    public int LocalPlayers { get; init; } = LobbyProtocol.MinimumLocalPlayers;
 
     /// <summary>Gets or sets a previous slot token for a reconnect.</summary>
     public string? SlotToken { get; init; }
@@ -134,6 +140,7 @@ internal sealed record JoinRoomResponse
 /// <param name="Connected">Whether the slot has registered a live endpoint.</param>
 /// <param name="Ready">Whether the player reported readiness.</param>
 /// <param name="Transport">The last reported path.</param>
+/// <param name="LocalPlayers">Number of local players on that console, one through four.</param>
 [SuppressMessage("ReSharper", "UnusedMember.Global", Justification = "DTO or view-model member populated by serialization or bindings.")]
 [SuppressMessage("ReSharper", "UnusedAutoPropertyAccessor.Global", Justification = "DTO or view-model member populated by serialization or bindings.")]
 [SuppressMessage("ReSharper", "NotAccessedPositionalProperty.Global", Justification = "DTO or view-model member populated by serialization or bindings.")]
@@ -142,7 +149,8 @@ internal sealed record RoomPlayerStatus(
     string? DisplayName,
     bool Connected,
     bool Ready,
-    string? Transport);
+    string? Transport,
+    int LocalPlayers = 1);
 
 /// <summary>Public room status, safe to return without a token.</summary>
 [SuppressMessage("ReSharper", "UnusedMember.Global", Justification = "DTO or view-model member populated by serialization or bindings.")]
@@ -171,8 +179,14 @@ internal sealed record RoomStatus
     /// <summary>Gets the maximum player count.</summary>
     public int MaxPlayers { get; init; }
 
+    /// <summary>Gets the optional read-only spectator slot count.</summary>
+    public int MaxSpectators { get; init; }
+
     /// <summary>Gets the current player states.</summary>
     public RoomPlayerStatus[] Players { get; init; } = [];
+
+    /// <summary>Gets the current read-only spectator states.</summary>
+    public RoomPlayerStatus[] Spectators { get; init; } = [];
 
     /// <summary>Gets when the room was created.</summary>
     public DateTimeOffset CreatedAt { get; init; }
@@ -188,6 +202,37 @@ internal sealed record RoomStatus
 /// <param name="Code">Stable machine-readable error code.</param>
 /// <param name="Message">Human-readable explanation.</param>
 internal sealed record LobbyError(string Code, string Message);
+
+/// <summary>A signaling message exchanged over the lobby WebSocket.</summary>
+[SuppressMessage("ReSharper", "UnusedMember.Global", Justification = "DTO populated by JSON deserialization.")]
+[SuppressMessage("ReSharper", "UnusedAutoPropertyAccessor.Global", Justification = "DTO populated by JSON deserialization.")]
+[SuppressMessage("ReSharper", "NotAccessedPositionalProperty.Global", Justification = "DTO populated by JSON deserialization.")]
+internal sealed record LobbySignalMessage
+{
+    /// <summary>Gets or sets the message type.</summary>
+    public string? Type { get; init; }
+
+    /// <summary>Gets or sets the room identifier.</summary>
+    public string? RoomId { get; init; }
+
+    /// <summary>Gets or sets the sender or subject slot.</summary>
+    public int? Slot { get; init; }
+
+    /// <summary>Gets or sets the peer slot.</summary>
+    public int? PeerSlot { get; init; }
+
+    /// <summary>Gets or sets the reported transport mode.</summary>
+    public string? Mode { get; init; }
+
+    /// <summary>Gets or sets a human-readable detail.</summary>
+    public string? Message { get; init; }
+
+    /// <summary>Gets or sets the room snapshot.</summary>
+    public RoomStatus? Room { get; init; }
+
+    /// <summary>Gets or sets the player list.</summary>
+    public RoomPlayerStatus[]? Players { get; init; }
+}
 
 /// <summary>An error raised by the lobby HTTP API.</summary>
 [SuppressMessage("ReSharper", "UnusedMember.Global", Justification = "DTO or view-model member populated by serialization or bindings.")]

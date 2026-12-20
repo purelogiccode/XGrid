@@ -7,7 +7,7 @@
         Title="{Binding DialogTitle}"
         Icon="/Assets/xgrid-icon.png"
         Width="680"
-        Height="640"
+        Height="700"
         CanResize="False"
         WindowStartupLocation="CenterOwner"
         Background="{DynamicResource XgBackgroundBrush}">
@@ -43,6 +43,24 @@
         <Border Classes="card" IsVisible="{Binding !HasRoom}">
           <StackPanel Spacing="12">
             <TextBlock Text="Start a session" Classes="h3" />
+            <StackPanel Spacing="8" IsVisible="{Binding ShowConsoleOptions}">
+              <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
+                <StackPanel Spacing="4" IsVisible="{Binding ShowRoomSize}">
+                  <TextBlock Text="{Binding RoomSizeLabel}" Classes="label" />
+                  <ComboBox ItemsSource="{Binding RoomSizeOptions}"
+                            SelectedIndex="{Binding RoomSizeIndex, Mode=TwoWay}"
+                            HorizontalAlignment="Stretch"
+                            ToolTip.Tip="{Binding RoomSizeTooltip}" />
+                </StackPanel>
+                <StackPanel Grid.Column="1" Spacing="4">
+                  <TextBlock Text="{Binding LocalPlayersLabel}" Classes="label" />
+                  <ComboBox ItemsSource="{Binding LocalPlayerOptions}"
+                            SelectedIndex="{Binding LocalPlayersIndex, Mode=TwoWay}"
+                            HorizontalAlignment="Stretch"
+                            ToolTip.Tip="{Binding LocalPlayersTooltip}" />
+                </StackPanel>
+              </Grid>
+            </StackPanel>
             <Grid ColumnDefinitions="*,1,*" ColumnSpacing="14">
               <StackPanel Spacing="8">
                 <TextBlock Text="Host" Classes="label" />
@@ -103,6 +121,20 @@
                          LetterSpacing="4" />
             </StackPanel>
             <TextBlock Text="{Binding Status}" Classes="body" TextWrapping="Wrap" />
+            <StackPanel Spacing="6">
+              <TextBlock Text="{Binding RoomSlotsTitle}" Classes="label" />
+              <Border Classes="inset" Padding="10">
+                <TextBlock Text="{Binding RoomSlotsText}"
+                           Classes="body"
+                           TextWrapping="Wrap" />
+              </Border>
+              <Button Classes="ghost"
+                      Command="{Binding ToggleReadyCommand}"
+                      Content="{Binding ReadyActionText}"
+                      IsEnabled="{Binding IsNotBusy}"
+                      HorizontalAlignment="Left"
+                      ToolTip.Tip="{Binding ReadyTooltip}" />
+            </StackPanel>
             <StackPanel Orientation="Horizontal" Spacing="8">
               <Button Classes="ghost"
                       Command="{Binding CopyCodeCommand}"

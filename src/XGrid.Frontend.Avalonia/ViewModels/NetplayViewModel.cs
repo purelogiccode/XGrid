@@ -1,11 +1,15 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
 using System.Net.Http;
+using System.Net.WebSockets;
 using System.Threading;
 using System.Threading.Tasks;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
+using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Serilog;
@@ -31,7 +35,9 @@ public sealed record NetplayLaunchSetup(
     LobbyTransportMode Mode,
     string LobbyUrl,
     string DisplayName,
-    NetplayKind Kind);
+    NetplayKind Kind,
+    int RoomSize,
+    int LocalPlayers);
 
 /// <summary>
 /// Host or join a lobby room for the selected game. The dialog only does the
@@ -44,7 +50,9 @@ public sealed partial class NetplayViewModel : ObservableObject
     private readonly NetplaySettings _settings;
     private readonly Window _window;
     private readonly bool _insigniaConfigured;
+    private CancellationTokenSource? _signalCancellation;
     private NetplayRoom? _room;
+    private LobbySignalClient? _signal;
     private bool _completed;
 
     /// <summary>Initializes the network-play dialog for one game.</summary>
@@ -77,6 +85,11 @@ public sealed partial class NetplayViewModel : ObservableObject
             NetplaySettings.TransportRelay => 2,
             _ => 0,
         };
+        _roomSizeIndex = Math.Clamp(_settings.RoomSize, 2, LobbyProtocol.MaximumPlayerSlots) - 2;
+        _localPlayersIndex = Math.Clamp(
+            _settings.LocalPlayers,
+            LobbyProtocol.MinimumLocalPlayers,
+            LobbyProtocol.MaximumLocalPlayers) - 1;
     }
 
     /// <summary>Gets the dialog kind.</summary>
@@ -91,12 +104,12 @@ public sealed partial class NetplayViewModel : ObservableObject
     /// <summary>Gets the dialog description.</summary>
     public string Description => IsChihiro
         ? "Link two Chihiro cabinets over the internet. Both players need the same netboot image and the Chihiro firmware configured."
-        : "Play an Xbox System Link title over the internet. Both players need the same game and their Xbox dashboard network setting on Automatic.";
+        : "Play an Xbox System Link title over the internet with up to four consoles. Every console needs the same game and its Xbox dashboard network setting on Automatic.";
 
     /// <summary>Gets the host help text.</summary>
     public string HostHint => IsChihiro
         ? "Create a room, share the six-character code with cabinet 2, then start the link."
-        : "Create a room, share the six-character code with player 2, then start the game.";
+        : "Create a room, choose 2 to 4 consoles and share the six-character code, then start the game.";
 
     /// <summary>Gets the join help text.</summary>
     public string JoinHint => IsChihiro
@@ -109,7 +122,7 @@ public sealed partial class NetplayViewModel : ObservableObject
     /// <summary>Gets the peer-selection hint under the room code.</summary>
     public string PeerHint => IsChihiro
         ? "Cabinet 2 must select the same netboot image before joining."
-        : "Player 2 must select the same game before joining.";
+        : "Other consoles in the room must select the same game before joining.";
 
     /// <summary>Gets the lobby settings section title.</summary>
     public string LobbySectionTitle => IsChihiro ? "Lobby" : "Lobby and transport";
@@ -122,10 +135,60 @@ public sealed partial class NetplayViewModel : ObservableObject
     /// <summary>Gets the note shown under the room controls.</summary>
     public string NoteText => IsChihiro
         ? "Online cabinet link supports two cabinets and uses the lobby's TCP relay. The cabinet link is independent of the Xbox System Link DHCP bridge."
-        : "System Link needs a unique address per console; XGrid's bridge provides DHCP automatically. Set the Xbox dashboard to Automatic. Xbox Live and multiple players per console are not part of this mode.";
+        : "System Link supports up to four consoles; the bridge gives each console its own address from 10.77.0.100 to 10.77.0.103. Set the Xbox dashboard to Automatic. Xbox Live is not part of this mode.";
 
     /// <summary>Gets a value indicating whether the UDP transport choice applies.</summary>
     public bool ShowTransport => !IsChihiro;
+
+    /// <summary>Gets a value indicating whether the console-room options apply.</summary>
+    public bool ShowConsoleOptions => !IsChihiro;
+
+    /// <summary>Gets a value indicating whether the host room-size choice applies.</summary>
+    public bool ShowRoomSize => !IsChihiro;
+
+    /// <summary>Gets the room-size choices for a System Link host.</summary>
+    public IReadOnlyList<string> RoomSizeOptions { get; } =
+    [
+        "2 consoles",
+        "3 consoles",
+        "4 consoles",
+    ];
+
+    /// <summary>Gets the local-player-count choices for one console.</summary>
+    public IReadOnlyList<string> LocalPlayerOptions { get; } =
+    [
+        "1 player",
+        "2 players",
+        "3 players",
+        "4 players",
+    ];
+
+    /// <summary>Gets the room-size label.</summary>
+    public string RoomSizeLabel => IsChihiro ? string.Empty : "Consoles in room";
+
+    /// <summary>Gets the local-player-count label.</summary>
+    public string LocalPlayersLabel => IsChihiro ? string.Empty : "Players on this console";
+
+    /// <summary>Gets the room-size tooltip.</summary>
+    public string RoomSizeTooltip => IsChihiro
+        ? string.Empty
+        : "Choose how many Xbox consoles share this System Link room, from two to four.";
+
+    /// <summary>Gets the local-player-count tooltip.</summary>
+    public string LocalPlayersTooltip => IsChihiro
+        ? string.Empty
+        : "Choose how many local players this console contributes, from one to four.";
+
+    /// <summary>Gets the room-slots heading.</summary>
+    public string RoomSlotsTitle => IsChihiro ? "Cabinet slots" : "Room slots";
+
+    /// <summary>Gets the ready-button label.</summary>
+    public string ReadyActionText => IsReady ? "Mark not ready" : "Mark ready";
+
+    /// <summary>Gets the ready-button tooltip.</summary>
+    public string ReadyTooltip => IsReady
+        ? "Tell the other consoles this console is no longer ready."
+        : "Show the other consoles whether this console is ready to start.";
 
     /// <summary>Gets the warning shown when a Live title is launched through System Link.</summary>
     public string InsigniaWarning
@@ -181,6 +244,18 @@ public sealed partial class NetplayViewModel : ObservableObject
     private int _transportIndex;
 
     [ObservableProperty]
+    private int _roomSizeIndex;
+
+    [ObservableProperty]
+    private int _localPlayersIndex;
+
+    [ObservableProperty]
+    private string _roomSlotsText = string.Empty;
+
+    [ObservableProperty]
+    private bool _isReady;
+
+    [ObservableProperty]
     private string _joinCode = string.Empty;
 
     [ObservableProperty]
@@ -212,6 +287,17 @@ public sealed partial class NetplayViewModel : ObservableObject
         _ => LobbyTransportMode.Auto,
     };
 
+    private int SelectedRoomSize => IsChihiro
+        ? LobbyProtocol.MinimumPlayerSlots
+        : Math.Clamp(RoomSizeIndex + 2, LobbyProtocol.MinimumPlayerSlots, LobbyProtocol.MaximumPlayerSlots);
+
+    private int SelectedLocalPlayers => IsChihiro
+        ? LobbyProtocol.MinimumLocalPlayers
+        : Math.Clamp(
+            LocalPlayersIndex + 1,
+            LobbyProtocol.MinimumLocalPlayers,
+            LobbyProtocol.MaximumLocalPlayers);
+
     /// <summary>Public command: creates a room.</summary>
     [RelayCommand]
     private async Task HostAsync()
@@ -241,16 +327,18 @@ public sealed partial class NetplayViewModel : ObservableObject
                         ProtocolVersion = LobbyProtocol.Version,
                         ContentId = ContentId,
                         DisplayName = DisplayName.Trim(),
-                        MaxPlayers = LobbyProtocol.PlayerSlots,
+                        MaxPlayers = SelectedRoomSize,
+                        LocalPlayers = SelectedLocalPlayers,
                     },
                     CancellationToken.None)
                 .ConfigureAwait(true);
             _room = NetplayRoom.FromHost(lobbyUri, response);
             RoomCode = _room.JoinCode;
             HasRoom = true;
+            BeginRoom(_room);
             Status = IsChihiro
                 ? "Share the room code with cabinet 2, then start the link."
-                : "Share the room code with player 2, then start the game.";
+                : "Share the room code with the other consoles, then start the game.";
         }
         catch (Exception exception) when (exception is LobbyApiException
                                               or HttpRequestException
@@ -326,12 +414,14 @@ public sealed partial class NetplayViewModel : ObservableObject
                         ProtocolVersion = LobbyProtocol.Version,
                         ContentId = ContentId,
                         DisplayName = DisplayName.Trim(),
+                        LocalPlayers = SelectedLocalPlayers,
                     },
                     CancellationToken.None)
                 .ConfigureAwait(true);
             _room = NetplayRoom.FromJoin(lobbyUri, response);
             RoomCode = _room.JoinCode;
             HasRoom = true;
+            BeginRoom(_room);
             Status = IsChihiro
                 ? "Joined room " + RoomCode + ". Start the cabinet link when ready."
                 : "Joined room " + RoomCode + ". Start the game when ready.";
@@ -362,6 +452,7 @@ public sealed partial class NetplayViewModel : ObservableObject
         }
 
         _completed = true;
+        StopSignaling();
         _settings.LobbyUrl = LobbyUrl;
         _settings.DisplayName = DisplayName;
         _settings.Transport = TransportIndex switch
@@ -370,6 +461,12 @@ public sealed partial class NetplayViewModel : ObservableObject
             2 => NetplaySettings.TransportRelay,
             _ => NetplaySettings.TransportAuto,
         };
+        if (!IsChihiro)
+        {
+            _settings.RoomSize = SelectedRoomSize;
+            _settings.LocalPlayers = SelectedLocalPlayers;
+        }
+
         Completed?.Invoke(
             this,
             new NetplayLaunchSetup(
@@ -377,7 +474,9 @@ public sealed partial class NetplayViewModel : ObservableObject
                 SelectedMode,
                 _settings.LobbyUrl,
                 _settings.DisplayName,
-                Kind));
+                Kind,
+                _settings.RoomSize,
+                _settings.LocalPlayers));
     }
 
     /// <summary>Public command: closes the room if this dialog created one.</summary>
@@ -390,8 +489,40 @@ public sealed partial class NetplayViewModel : ObservableObject
         }
 
         _completed = true;
+        StopSignaling();
         await CloseHostedRoomAsync().ConfigureAwait(true);
         Completed?.Invoke(this, null);
+    }
+
+    /// <summary>Public command: toggles this console's ready state.</summary>
+    [RelayCommand]
+    private async Task ToggleReadyAsync()
+    {
+        if (_room is null || !HasRoom)
+        {
+            return;
+        }
+
+        bool next = !IsReady;
+        IsReady = next;
+        LobbySignalClient? signal = _signal;
+        if (signal is null)
+        {
+            return;
+        }
+
+        try
+        {
+            CancellationToken token = _signalCancellation?.Token ?? CancellationToken.None;
+            await signal.SendReadyAsync(next, token).ConfigureAwait(true);
+        }
+        catch (Exception exception) when (exception is OperationCanceledException
+                                              or WebSocketException
+                                              or IOException
+                                              or ObjectDisposedException)
+        {
+            Log.Debug(exception, "The ready state could not be reported to the lobby");
+        }
     }
 
     /// <summary>Public command: copies the room code to the clipboard.</summary>
@@ -419,6 +550,7 @@ public sealed partial class NetplayViewModel : ObservableObject
         }
 
         _completed = true;
+        StopSignaling();
         _ = CloseHostedRoomAsync();
     }
 
@@ -446,6 +578,161 @@ public sealed partial class NetplayViewModel : ObservableObject
             // The lobby expires the room on its own if this best-effort close fails.
             Log.Debug(exception, "The network-play room could not be closed");
         }
+    }
+
+    private void BeginRoom(NetplayRoom room)
+    {
+        StopSignaling();
+        IsReady = false;
+        ApplyRoomStatus(BuildInitialRoomStatus(room));
+        var signal = new LobbySignalClient(
+            room,
+            OnSignalSnapshot,
+            static message => Log.Debug("{Message}", message));
+        _signal = signal;
+        var cancellation = new CancellationTokenSource();
+        _signalCancellation = cancellation;
+        _ = ConnectSignalingAsync(signal, cancellation.Token);
+    }
+
+    private async Task ConnectSignalingAsync(LobbySignalClient signal, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await signal.ConnectAsync(cancellationToken).ConfigureAwait(true);
+            if (_completed || !ReferenceEquals(_signal, signal))
+            {
+                return;
+            }
+
+            await signal.SendTransportAsync(SelectedMode, cancellationToken).ConfigureAwait(true);
+            if (IsReady)
+            {
+                await signal.SendReadyAsync(true, cancellationToken).ConfigureAwait(true);
+            }
+        }
+        catch (Exception exception) when (exception is OperationCanceledException
+                                              or WebSocketException
+                                              or IOException
+                                              or InvalidOperationException
+                                              or ObjectDisposedException)
+        {
+            Log.Debug(exception, "The lobby room signaling connection failed");
+            if (!_completed && ReferenceEquals(_signal, signal))
+            {
+                Status = "Room status is unavailable; the room itself is still usable.";
+            }
+        }
+    }
+
+    private void OnSignalSnapshot(RoomStatus status)
+    {
+        Dispatcher.UIThread.Post(
+            () =>
+            {
+                if (_completed || _room is null)
+                {
+                    return;
+                }
+
+                if (!string.Equals(status.JoinCode, _room.JoinCode, StringComparison.OrdinalIgnoreCase))
+                {
+                    return;
+                }
+
+                ApplyRoomStatus(status);
+            });
+    }
+
+    private void ApplyRoomStatus(RoomStatus status)
+    {
+        int maxPlayers = LobbyProtocol.NormalizePlayerSlots(status.MaxPlayers);
+        var statuses = new RoomPlayerStatus?[LobbyProtocol.PlayerSlots];
+        foreach (RoomPlayerStatus player in status.Players)
+        {
+            if (player.Slot >= 0 && player.Slot < statuses.Length)
+            {
+                statuses[player.Slot] = player;
+            }
+        }
+
+        var lines = new List<string>(maxPlayers);
+        for (int slot = 0; slot < maxPlayers; slot++)
+        {
+            RoomPlayerStatus? player = statuses[slot];
+            bool isHostSlot = slot == 0;
+            if (player is null || !player.Connected)
+            {
+                lines.Add("Slot " + (slot + 1).ToString(CultureInfo.InvariantCulture) + ": open");
+                continue;
+            }
+
+            string name = string.IsNullOrWhiteSpace(player.DisplayName)
+                ? isHostSlot ? "Host" : "Console " + (slot + 1).ToString(CultureInfo.InvariantCulture)
+                : player.DisplayName!;
+            string role = isHostSlot
+                ? " (host)"
+                : string.Empty;
+            int localPlayers = Math.Clamp(
+                player.LocalPlayers,
+                LobbyProtocol.MinimumLocalPlayers,
+                LobbyProtocol.MaximumLocalPlayers);
+            string playersLabel = localPlayers == 1
+                ? "1 player"
+                : localPlayers.ToString(CultureInfo.InvariantCulture) + " players";
+            string ready = player.Ready ? "ready" : "not ready";
+            string transport = string.IsNullOrWhiteSpace(player.Transport) ? "auto" : player.Transport!;
+            lines.Add(
+                "Slot " + (slot + 1).ToString(CultureInfo.InvariantCulture) + role + ": " + name
+                + " - " + playersLabel + " - " + ready + " - " + transport);
+        }
+
+        RoomSlotsText = string.Join(Environment.NewLine, lines);
+    }
+
+    private RoomStatus BuildInitialRoomStatus(NetplayRoom room)
+    {
+        int maxPlayers = LobbyProtocol.NormalizePlayerSlots(room.MaxPlayers);
+        var players = new RoomPlayerStatus[maxPlayers];
+        string transport = SelectedMode switch
+        {
+            LobbyTransportMode.Direct => "direct",
+            LobbyTransportMode.Relay => "relay",
+            _ => "auto",
+        };
+        for (int slot = 0; slot < maxPlayers; slot++)
+        {
+            bool local = (room.IsHost && slot == 0) || (!room.IsHost && slot == room.Slot);
+            players[slot] = new RoomPlayerStatus(
+                slot,
+                local ? DisplayName.Trim() : null,
+                local,
+                local && IsReady,
+                local ? transport : "auto",
+                local ? SelectedLocalPlayers : 0);
+        }
+
+        return new RoomStatus
+        {
+            UdpRoomId = room.RoomId.ToString("x16", CultureInfo.InvariantCulture),
+            JoinCode = room.JoinCode,
+            Emulator = LobbyProtocol.Emulator,
+            ProtocolVersion = LobbyProtocol.Version,
+            ContentId = room.ContentId,
+            ContentHash = room.ContentHash,
+            MaxPlayers = maxPlayers,
+            Players = players,
+        };
+    }
+
+    private void StopSignaling()
+    {
+        CancellationTokenSource? cancellation = _signalCancellation;
+        _signalCancellation = null;
+        cancellation?.Cancel();
+        LobbySignalClient? signal = _signal;
+        _signal = null;
+        signal?.Dispose();
     }
 
     private bool TryGetLobbyUri(out Uri lobbyUri, out string? problem)
@@ -497,5 +784,11 @@ public sealed partial class NetplayViewModel : ObservableObject
     partial void OnLobbyUrlChanged(string value)
     {
         ClearProblem();
+    }
+
+    // ReSharper disable once UnusedParameterInPartialMethod
+    partial void OnIsReadyChanged(bool value)
+    {
+        OnPropertyChanged(nameof(ReadyActionText));
     }
 }

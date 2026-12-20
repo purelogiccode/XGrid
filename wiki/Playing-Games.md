@@ -25,8 +25,8 @@ list. Dashboard-only sessions and disc swaps do not add rows.
 ## Network play
 
 **Emulation > Network Play...**, or the toolbar's **Netplay** button, hosts or
-joins a room for the selected game. An Xbox title uses a two-player System Link
-room and needs the dashboard network setting on **Automatic**. A Chihiro `.bin`
+joins a room for the selected game. An Xbox title uses a two- to four-console
+System Link room and needs the dashboard network setting on **Automatic**. A Chihiro `.bin`
 switches the dialog to **Chihiro Cabinet Link** and carries the two-cabinet link
 through the lobby TCP relay. The game view header shows the room code and path.
 
