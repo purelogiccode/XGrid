@@ -48,7 +48,8 @@
     </Border>
 
     <!-- ===================== Sections ===================== -->
-    <TabControl Grid.Row="1" Name="SettingsTabs" Classes="settings">
+    <TabControl Grid.Row="1" Name="SettingsTabs" Classes="settings"
+                SelectedIndex="{Binding SelectedSectionIndex, Mode=TwoWay}">
 
       <!-- ===================== System ===================== -->
       <TabItem Header="System" ToolTip.Tip="Firmware, storage, session and emulator options">
@@ -2712,6 +2713,45 @@
                     </DataTemplate>
                   </ListBox.ItemTemplate>
                 </ListBox>
+              </StackPanel>
+            </Border>
+
+            <Border Classes="card">
+              <StackPanel Spacing="14">
+                <StackPanel Spacing="3">
+                  <TextBlock Text="Couch and handheld" Classes="h3" />
+                  <TextBlock Text="Use large cover cards with a short action menu from a controller, or apply the handheld preset for a Steam Deck-style device."
+                             Classes="hint"
+                             TextWrapping="Wrap" />
+                </StackPanel>
+                <Border Classes="divider" />
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                  <StackPanel Spacing="2" VerticalAlignment="Center">
+                    <TextBlock Text="Couch layout" Classes="label" />
+                    <TextBlock Text="Show large cover cards and the short action menu in the Library."
+                               Classes="hint"
+                               TextWrapping="Wrap" />
+                  </StackPanel>
+                  <ToggleSwitch Grid.Column="1"
+                                IsChecked="{Binding CouchLayout, Mode=TwoWay}"
+                                OnContent=""
+                                OffContent=""
+                                VerticalAlignment="Center"
+                                ToolTip.Tip="Use the large-card couch layout in the Library" />
+                </Grid>
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                  <StackPanel Spacing="2" VerticalAlignment="Center">
+                    <TextBlock Text="Handheld preset" Classes="label" />
+                    <TextBlock Text="Start games fullscreen at 2x resolution with a 1280x800 window, the standard Xbox gamepad map and the couch layout."
+                               Classes="hint"
+                               TextWrapping="Wrap" />
+                  </StackPanel>
+                  <Button Grid.Column="1"
+                          Classes="ghost"
+                          Command="{Binding ApplyHandheldPresetCommand}"
+                          Content="Apply handheld preset"
+                          ToolTip.Tip="Apply the handheld preset to this draft; save to keep it" />
+                </Grid>
               </StackPanel>
             </Border>
 

@@ -52,6 +52,7 @@
               Command="{Binding CancelDownloadCommand}"
               Content="Cancel"
               IsVisible="{Binding CanCancel}"
+              IsCancel="True"
               ToolTip.Tip="Cancel" />
       <Button Classes="ghost"
               Click="OnSkip"

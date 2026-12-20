@@ -97,7 +97,7 @@
                  VerticalAlignment="Center"
                  Text="You can change all of this later in Settings." />
       <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
-        <Button Classes="ghost" Command="{Binding SetUpLaterCommand}" Content="Set up later"
+        <Button Classes="ghost" Command="{Binding SetUpLaterCommand}" Content="Set up later" IsCancel="True"
                 ToolTip.Tip="Skip setup and configure XGrid later" />
         <Button Classes="primary" Command="{Binding FinishCommand}" Content="Finish"
                 ToolTip.Tip="Save these paths and start using XGrid" />

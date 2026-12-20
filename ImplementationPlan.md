@@ -89,7 +89,8 @@ those reviews.
 
 - [x] Avalonia desktop shell: Game, Library, Settings, Memory cards, Activity
       and About; dark theme with accent palettes, menu, toolbar, log dock,
-      status bar and toasts.
+      status bar and toasts; controller focus navigation, a couch big-picture
+      Library with a short action menu and a handheld preset.
 - [x] Library scan of ISO/XISO, CHD, CCI, ZAR and XBE with title parsing,
       multiple roots, recently played, optional online cover catalog, local
       covers and multi-disc `.m3u` playlists.
@@ -1507,7 +1508,7 @@ accuracy work stays in §5.4. Those are not duplicated below.
 | Memory/cheat workbench | Shell (+ optional core freeze) | M | `[x]` |
 | TAS studio | Shell | M-L | `[x]` |
 | Cloud save sync | Shell service | M | `[ ]` |
-| Couch/controller navigation | Shell | M | `[ ]` |
+| Couch/controller navigation | Shell | M | `[~]` Steam Deck validation pending |
 | Core-side remote play | Core + shell | L-XL | `[ ]` research |
 
 ### 8.1 Insignia mode
@@ -1797,17 +1798,36 @@ and conflict handling.
 **Why.** The game runs in its own window, so a player on a couch or handheld
 still needs to browse the library. There is no gamepad navigation today.
 
+**Status:** shell focus navigation, the couch big-picture layout, the handheld
+preset, tests and documentation are in. Item 4 remains open until the AppImage
+is exercised on Steam Deck hardware under gamescope (the preset and manual
+checklist are ready).
+
 **Work.**
 
-1. [ ] Add focus navigation and activation for the Library, Settings and
-   dialogs, with a visible focus ring and a back action.
-2. [ ] Add a big-picture layout with large cards, cover art and a short action
-   menu.
-3. [ ] Add a handheld preset that selects fullscreen, a sane resolution scale,
-   controller mapping and the couch layout.
+1. [x] Add focus navigation and activation for the Library, Settings and
+   dialogs, with a visible focus ring and a back action. `ShellPadNavigation`
+   maps player 1's D-pad/left stick, A, B/Back, Y, LB/RB, Start and the
+   Back+Start shell chord; `ShellPadFocus` drives Avalonia focus, list/card
+   selection, sliders, drop-downs, switches and dialog cancel buttons while
+   consuming shell controls only while the shell window owns the pad.
+2. [x] Add a big-picture layout with large cards, cover art and a short action
+   menu. `CouchLayout` keeps the Library in large cover cards, hides the dense
+   filter/curation chrome and shows the short **Actions** menu (launch/resume,
+   pause/resume, stop, return to game, game info, settings and standard layout).
+3. [x] Add a handheld preset that selects fullscreen, a sane resolution scale,
+   controller mapping and the couch layout. `HandheldPreset.Apply` and
+   **Settings › Appearance › Apply handheld preset** select fullscreen game
+   starts (exclusive off), 2x internal resolution, a 1280x800 startup window,
+   the standard Xbox controller map with default stick options and the couch
+   layout while preserving keyboard bindings and unrelated settings.
 4. [ ] Validate on the Steam Deck AppImage with gamescope, suspend/resume, an
    audio-device change and a gamepad reconnect.
-5. [ ] Document the shortcuts and the handheld preset.
+5. [x] Document the shortcuts and the handheld preset in
+   `docs/reference/shortcuts.md`, `docs/guides/input.md`,
+   `docs/guides/library.md`, `docs/guides/settings.md`,
+   `docs/guides/playing-games.md`, `docs/guides/accessibility.md` and the
+   matching wiki pages.
 
 **Acceptance.** A pad alone can launch, pause, stop and navigate back to the
 library; keyboard and mouse behavior is unchanged. Effort **M**; risk **low**.

@@ -95,6 +95,26 @@ and hover-preview switch are saved. Stopping the console returns to the Library
 automatically; **Return to game** in the Library header goes back to a running
 title.
 
+## Couch and big-picture layout
+
+**View › Couch layout**, the **Couch layout** switch in **Settings ›
+Appearance**, or the **Apply handheld preset** button switches the Library to a
+big-picture layout: the dense filter and curation bars are hidden, cover-art
+cards grow to large tiles, and a short **Actions** menu appears beside the
+cards. The menu shows the selected title and offers **Launch / Resume**,
+**Pause**/**Resume**, **Stop game**, **Return to game** while a game is running,
+**Game info**, **Settings** and **Standard layout**. The standard layout is
+unchanged when the switch is off.
+
+A controller can drive the Library, the action menu, Settings and dialogs
+without the keyboard or mouse; see [Controllers and input](input.md) for the
+pad map. **A** launches the focused card, **Y** opens or focuses the action
+menu, **LB**/**RB** move focus between the cards and the menu, **B** goes back
+or pauses then stops a running game, and **Back + Start** does the same while
+the core game window has focus. The focused card and button keep a visible
+accent focus ring. The layout is saved as `CouchLayout` in `settings.json`;
+covers remain local or downloaded still images, never core frames.
+
 ## Selection, context menu and batch actions
 
 - Right-click a card or row, or select it and press `Shift+F10` or the Menu key,

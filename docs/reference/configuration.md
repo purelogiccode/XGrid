@@ -193,7 +193,8 @@ The shell writes indented JSON. The main fields are:
 | `XemuCorePath` | Explicit core executable, or empty for auto-detect. |
 | `LibraryFolders` | Folders scanned by the Library. |
 | `LibraryGridView` | `true` for tiles, `false` for the detailed list. |
-| `LibraryIconSize` | Tile width in pixels (128–384). |
+| `LibraryIconSize` | Tile width in pixels (128-384). |
+| `CouchLayout` | `true` for the big-picture Library with large cover cards and the short action menu. |
 | `LibraryPlatformFilter` | `0` all platforms, `1` Xbox only, `2` Chihiro only. |
 | `LibraryHoverPreviews` | `true` to show the static lazy render-test screenshot or custom-cover preview on pointer hover. |
 | `LibraryFavorites` | Favorite keys: `title:XXXXXXXX` or image path. |

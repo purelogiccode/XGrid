@@ -58,6 +58,23 @@ Double-click a card, or select and press **Enter**, to launch. A single click
 only selects it. Stopping the game returns to the Library automatically;
 **Return to game** goes back to a running title.
 
+## Couch and big-picture layout
+
+**View › Couch layout**, **Settings › Appearance › Couch layout**, or **Apply
+handheld preset** switches the Library to large cover-art cards and hides the
+dense filter and curation bars. A short **Actions** menu shows the selected
+title with **Launch / Resume**, **Pause**/**Resume**, **Stop game**, **Return to
+game**, **Game info**, **Settings** and **Standard layout** entries. The
+standard layout is unchanged when the switch is off.
+
+A player-1 controller can drive the Library, Settings and dialogs without the
+keyboard or mouse: A launches the focused card, Y opens or focuses the action
+menu, LB/RB move focus between the cards and menu, B goes back or pauses then
+stops a running game, and Back+Start does the same while the core game window
+has focus. The focused card keeps a visible accent ring; covers stay local or
+downloaded images and never come from core frames. See [Input](Input) for the
+full controller map.
+
 ## Curation and game info
 
 Right-click a card, or select it and press **Shift+F10** or the Menu key, for

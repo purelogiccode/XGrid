@@ -49,6 +49,12 @@ Stopping the game ends the room. See [Network play](Network-Play).
 
 Both go through the core's local control channel.
 
+With the shell window focused, a controller can press **Start** to pause or
+resume, or **B** to pause and then stop and return to the Library. With the core
+game window focused, hold **Back + Start** together to run the same back action:
+the first press pauses, the next stops the game and brings the Library forward.
+Normal gameplay buttons keep passing through; only the chord is consumed.
+
 ## Fast-forward
 
 Press **Space** or **Emulation → Fast-Forward** to cycle **4× → 8× → 1×**.

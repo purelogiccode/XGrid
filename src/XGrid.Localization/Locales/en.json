@@ -1309,6 +1309,27 @@
     "ui.value_and_text_scans": "Value and text scans",
     "ui.value_or_text": "Value or text",
     "ui.value_width_in_bytes_1_2_or_4_numeric_scans": "Value width in bytes: 1, 2 or 4 (numeric scans)",
-    "ui.save_state_operation_in_progress": "Save-state operation in progress"
+    "ui.save_state_operation_in_progress": "Save-state operation in progress",
+    "ui.actions": "Actions",
+    "ui.apply_handheld_preset": "Apply handheld preset",
+    "ui.apply_the_handheld_preset_to_this_draft_save_to_keep_it": "Apply the handheld preset to this draft; save to keep it",
+    "ui.couch_and_handheld": "Couch and handheld",
+    "ui.couch_layout": "Couch layout",
+    "ui.couch_library": "Couch library",
+    "ui.game_info_ellipsis": "Game info…",
+    "ui.handheld_preset": "Handheld preset",
+    "ui.launch_resume": "Launch / Resume",
+    "ui.launch_or_resume_the_selected_game": "Launch or resume the selected game",
+    "ui.return_to_the_standard_library_layout": "Return to the standard library layout",
+    "ui.selected_game": "Selected game",
+    "ui.show_large_cover_cards_and_the_short_action_menu_in_the_library": "Show large cover cards and the short action menu in the Library.",
+    "ui.show_the_selected_game_s_information": "Show the selected game's information",
+    "ui.standard_layout": "Standard layout",
+    "ui.start_games_fullscreen_at_2x_resolution_with_a_1280x800_window_the_standard_xbox_gamepad_map_and_the_couch_layout": "Start games fullscreen at 2x resolution with a 1280x800 window, the standard Xbox gamepad map and the couch layout.",
+    "ui.stop_game": "Stop game",
+    "ui.use_large_cover_cards_and_the_short_action_menu_for_couch_or_handheld_play": "Use large cover cards and the short action menu for couch or handheld play",
+    "ui.use_large_cover_cards_with_a_short_action_menu_from_a_controller_or_apply_the_handheld_preset_for_a_steam_deck_style_device": "Use large cover cards with a short action menu from a controller, or apply the handheld preset for a Steam Deck-style device.",
+    "ui.use_the_large_card_couch_layout_in_the_library": "Use the large-card couch layout in the Library",
+    "ui.select_a_game": "Select a game"
   }
 }

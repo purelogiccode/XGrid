@@ -1309,6 +1309,27 @@
     "ui.value_and_text_scans": "Value and text scans",
     "ui.value_or_text": "Value or text",
     "ui.value_width_in_bytes_1_2_or_4_numeric_scans": "Value width in bytes: 1, 2 or 4 (numeric scans)",
-    "ui.save_state_operation_in_progress": "Save-state operation in progress"
+    "ui.save_state_operation_in_progress": "Save-state operation in progress",
+    "ui.actions": "Azioni",
+    "ui.apply_handheld_preset": "Applica preset portatile",
+    "ui.apply_the_handheld_preset_to_this_draft_save_to_keep_it": "Applica il preset portatile a questa bozza; salva per mantenerlo",
+    "ui.couch_and_handheld": "Divano e portatile",
+    "ui.couch_layout": "Layout divano",
+    "ui.couch_library": "Libreria divano",
+    "ui.game_info_ellipsis": "Informazioni gioco…",
+    "ui.handheld_preset": "Preset portatile",
+    "ui.launch_resume": "Avvia / Riprendi",
+    "ui.launch_or_resume_the_selected_game": "Avvia o riprendi il gioco selezionato",
+    "ui.return_to_the_standard_library_layout": "Torna al layout standard della libreria",
+    "ui.selected_game": "Gioco selezionato",
+    "ui.show_large_cover_cards_and_the_short_action_menu_in_the_library": "Mostra grandi copertine e il breve menu azioni nella libreria.",
+    "ui.show_the_selected_game_s_information": "Mostra le informazioni del gioco selezionato",
+    "ui.standard_layout": "Layout standard",
+    "ui.start_games_fullscreen_at_2x_resolution_with_a_1280x800_window_the_standard_xbox_gamepad_map_and_the_couch_layout": "Avvia i giochi a schermo intero a 2x con una finestra 1280x800, la mappatura gamepad Xbox standard e il layout divano.",
+    "ui.stop_game": "Ferma gioco",
+    "ui.use_large_cover_cards_and_the_short_action_menu_for_couch_or_handheld_play": "Usa grandi copertine e il breve menu azioni per giocare su divano o portatile",
+    "ui.use_large_cover_cards_with_a_short_action_menu_from_a_controller_or_apply_the_handheld_preset_for_a_steam_deck_style_device": "Usa grandi copertine con un breve menu azioni da un controller oppure applica il preset portatile per un dispositivo tipo Steam Deck.",
+    "ui.use_the_large_card_couch_layout_in_the_library": "Usa il layout divano a schede grandi nella libreria",
+    "ui.select_a_game": "Seleziona un gioco"
   }
 }

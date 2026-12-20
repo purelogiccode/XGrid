@@ -230,6 +230,14 @@ persists on save), a **UI scale** from 75% to 150% for the main shell window
 the accent. Focus rings use the active accent and both palettes keep text above
 the 4.5:1 contrast target.
 
+**Couch layout** (also in **View › Couch layout**) switches the Library to large
+cover cards with a short action menu; it is saved as `CouchLayout`. **Apply
+handheld preset** fills the draft with fullscreen game starts, the 2x internal
+resolution scale, a 1280x800 core window, the standard Xbox gamepad map and
+stick defaults and the couch layout; save the page to keep it. Keyboard
+bindings and unrelated firmware, audio, network and library settings are
+preserved. See [Input](Input) for the controller map.
+
 ## Files
 
 `settings.json` lives in the per-user data folder. The core configuration is

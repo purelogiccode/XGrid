@@ -1309,6 +1309,27 @@
     "ui.value_and_text_scans": "Value and text scans",
     "ui.value_or_text": "Value or text",
     "ui.value_width_in_bytes_1_2_or_4_numeric_scans": "Value width in bytes: 1, 2 or 4 (numeric scans)",
-    "ui.save_state_operation_in_progress": "Save-state operation in progress"
+    "ui.save_state_operation_in_progress": "Save-state operation in progress",
+    "ui.actions": "操作",
+    "ui.apply_handheld_preset": "ハンドヘルドプリセットを適用",
+    "ui.apply_the_handheld_preset_to_this_draft_save_to_keep_it": "この下書きにハンドヘルドプリセットを適用します。保持するには保存してください",
+    "ui.couch_and_handheld": "ソファとハンドヘルド",
+    "ui.couch_layout": "ソファレイアウト",
+    "ui.couch_library": "ソファライブラリ",
+    "ui.game_info_ellipsis": "ゲーム情報…",
+    "ui.handheld_preset": "ハンドヘルドプリセット",
+    "ui.launch_resume": "起動 / 再開",
+    "ui.launch_or_resume_the_selected_game": "選択したゲームを起動または再開します",
+    "ui.return_to_the_standard_library_layout": "標準のライブラリレイアウトに戻る",
+    "ui.selected_game": "選択中のゲーム",
+    "ui.show_large_cover_cards_and_the_short_action_menu_in_the_library": "ライブラリに大きなカバーカードと短いアクションメニューを表示します。",
+    "ui.show_the_selected_game_s_information": "選択したゲームの情報を表示",
+    "ui.standard_layout": "標準レイアウト",
+    "ui.start_games_fullscreen_at_2x_resolution_with_a_1280x800_window_the_standard_xbox_gamepad_map_and_the_couch_layout": "フルスクリーンで 2x 解像度、1280x800 ウィンドウ、標準 Xbox ゲームパッドマップ、ソファレイアウトでゲームを起動します。",
+    "ui.stop_game": "ゲームを停止",
+    "ui.use_large_cover_cards_and_the_short_action_menu_for_couch_or_handheld_play": "ソファまたはハンドヘルドプレイ用に大きなカバーカードと短いアクションメニューを使用します",
+    "ui.use_large_cover_cards_with_a_short_action_menu_from_a_controller_or_apply_the_handheld_preset_for_a_steam_deck_style_device": "コントローラーから大きなカバーカードと短いアクションメニューを使用するか、Steam Deck 風デバイス向けにハンドヘルドプリセットを適用します。",
+    "ui.use_the_large_card_couch_layout_in_the_library": "ライブラリで大きなカードのソファレイアウトを使用します",
+    "ui.select_a_game": "ゲームを選択"
   }
 }

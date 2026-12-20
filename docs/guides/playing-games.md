@@ -92,6 +92,13 @@ shows a warning when launched through a System Link room. See
 
 Pause and frame step go through the control channel.
 
+With the shell window focused, a controller can press **Start** to pause or
+resume, or **B** to pause and then stop and return to the Library. With the core
+game window focused, hold **Back + Start** together to run the same back action:
+the first press pauses, the next stops the game and brings the Library forward.
+Normal gameplay buttons keep passing through; only the chord is consumed. See
+[Controllers and input](input.md) for the complete controller shell map.
+
 ## Fast-forward
 
 Press `Space` or use **Emulation → Fast-Forward** to cycle **4x → 8x →

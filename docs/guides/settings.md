@@ -354,6 +354,18 @@ catalog. Use `--locale <code>` for a one-run override.
   **Crimson**. Focus rings use the active accent for buttons, lists, check boxes
   and toggles.
 
+### Couch and handheld
+
+- **Couch layout** switches the Library to large cover-art cards with a short
+  action menu. It can also be toggled from **View › Couch layout** without
+  opening Settings; the choice is saved in `settings.json` as `CouchLayout`.
+- **Apply handheld preset** fills the draft with fullscreen game starts
+  (exclusive fullscreen off), the 2x internal resolution scale, a `1280x800`
+  core window, the standard Xbox gamepad map and stick defaults for players
+  1-4, and the couch layout. Keyboard bindings and unrelated firmware, audio,
+  network and library settings are kept. Choose **Save settings** to persist
+  the preset; the button itself does not save.
+
 ## Developer
 
 The **Developer** tab is off by default. It opens QEMU's gdbstub for homebrew

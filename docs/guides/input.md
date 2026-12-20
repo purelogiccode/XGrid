@@ -153,6 +153,81 @@ handles Space itself.
 
 See [Keyboard shortcuts](../reference/shortcuts.md) for the full list.
 
+## Couch and controller navigation
+
+The shell maps player 1's host pad to focus navigation, activation, the back
+action and the short action menu. The shell reads the processed Xbox actions,
+so remapping a face button, shoulder, D-pad or stick in **Settings › Input**
+also moves the shell shortcut; the default map is shown below.
+
+| Control (default) | Shell action |
+| --- | --- |
+| D-pad / left stick | Move focus in the Library, Settings and dialogs; held directions repeat |
+| A | Accept or activate the focused control; on a Library card, launch the selected game |
+| B / Back | Back or cancel: close a dialog, return from Settings to the Library, or pause and then stop a running game |
+| Y | Open or focus the short action menu |
+| LB / RB (Black / White) | Previous/next Settings tab; in the Library focus the cards or the action menu |
+| Start | Pause/resume while the shell window has focus |
+| Back + Start | While the core game window has focus, run the shell back action: pause first, then stop and show the Library |
+
+The focused control has a visible accent ring everywhere pad navigation works.
+In Settings, Left/Right changes a focused slider or drop-down, A toggles a
+switch, cycles a drop-down or activates a button, and B/Back activates the
+dialog's Cancel/Close button. The Library keeps its keyboard arrow/Enter
+behavior and mouse clicks; pad navigation adds a second focus path without
+changing the first. While the shell window has focus and a game is running, the
+shell consumes the mapped navigation controls so they do not leak into the
+game; while the core game window has focus, gameplay buttons pass through except
+the Back+Start chord.
+
+### Couch layout and short action menu
+
+Turn on **View › Couch layout** or **Settings › Appearance › Couch layout** to
+switch the Library to the big-picture layout:
+
+- large cover-art cards replace the dense filter and curation bars;
+- a short **Actions** menu shows the selected game title with **Launch /
+  Resume**, **Pause**/**Resume**, **Stop game**, **Return to game**, **Game
+  info**, **Settings** and **Standard layout** entries;
+- **Y** opens or focuses the action menu in the standard layout as well, and
+  **B**/Back closes the temporary menu;
+- the focused card and every focused button keep the accent focus ring, and the
+  cover art is still decoded from local/online cover files only — the shell
+  never receives core frames.
+
+The choice is stored as `CouchLayout` in `settings.json` and is restored on the
+next launch.
+
+### Handheld preset and Steam Deck
+
+**Settings › Appearance › Apply handheld preset** fills the settings draft with
+a Steam Deck-style configuration:
+
+- **Start fullscreen** for the core's own game window (exclusive fullscreen
+  stays off);
+- internal resolution scale **2x** and a **1280x800** startup window;
+- the standard Xbox controller mapping and default stick/trigger options for
+  players 1-4, without touching keyboard bindings;
+- **Couch layout** for the Library and its short action menu.
+
+The button only edits the draft; choose **Save settings** to persist it. The
+preset keeps unrelated firmware, audio, network and library settings.
+On a Steam Deck or similar handheld, run the Linux AppImage inside `gamescope`
+with the preset saved and use the shell shortcuts above for Library browsing,
+launch, pause, stop and returning to the Library. Suspend/resume, audio-device
+changes and reconnecting a controller are handled by the host backend; use the
+following checklist when validating a handheld build:
+
+1. Launch the AppImage under `gamescope`/fullscreen, apply and save the preset,
+   and launch a title with A from the couch Library.
+2. Pause with Start or Back+Start, resume, stop and confirm the Library is in
+   front with the focused card visible.
+3. Suspend and resume the device while a game is paused and while it is running.
+4. Switch the audio output device in Settings and confirm the running session
+   keeps audio or reports the next-launch message cleanly.
+5. Disconnect and reconnect the controller and confirm it returns to player 1
+   and pad focus navigation still works.
+
 ## Input recording and replay
 
 The core can record the four-pad input stream and replay it over a save state.
@@ -181,6 +256,6 @@ including the Gundam cockpit and player 2 in gun games. See
 | **Wrong button** | Remap the action or reset defaults. |
 | **Stick drifts** | Raise the dead zone. |
 | **No input in game** | Confirm the console is running and check the Activity log for a pad backend error. Assigned gamepads keep publishing while the session runs; keyboard mappings need the shell window focused. |
-| **Keyboard goes to the game field** | Click the console picture; the shell ignores pad input while a text control has focus. |
+| **Keyboard goes to the game field** | Click the console picture or shell window; shell keyboard shortcuts are ignored while a text control has focus. |
 | **Player 2-4 does nothing** | Assign a controller slot to that port in **Settings → Input → Players** and confirm the controller is connected. |
 | **No rumble** | The game must send an XID output report, the machine must be running, and the host driver must support rumble for that pad. |

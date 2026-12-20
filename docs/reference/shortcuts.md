@@ -69,6 +69,37 @@ path to covers, notes, collection membership, flags, save states, shader-cache
 cleanup and shortcut creation; every entry also has a tooltip and an accessible
 label.
 
+## Controller navigation
+
+A host controller assigned to player 1 can drive the shell without a keyboard or
+mouse. The shell reads the mapped Xbox actions, so remapping a button in
+**Settings › Input** remaps the shell shortcut too; the handheld preset restores
+the standard map.
+
+| Control | Shell action |
+| --- | --- |
+| D-pad or left stick | Move focus through Library cards, Settings controls and dialog buttons |
+| A | Activate the focused control; on a Library card, launch or resume the game |
+| B or Back | Back/cancel: close a dialog, leave Settings for the Library, or pause then stop a running game from the Library/Game page |
+| Y | Open or focus the short action menu |
+| LB / RB (Black / White by default) | Switch to the previous or next Settings tab; in the Library focus the cards or the action menu |
+| Start | Pause or resume while the shell window has focus |
+| Back + Start held together | Shell back action while the core game window has focus: first press pauses, next stops the game and brings the Library forward |
+
+The focused control keeps a visible accent ring in the Library, Settings and
+dialogs. On Settings controls, Left/Right adjusts a focused slider and cycles a
+drop-down; A toggles a switch, cycles a drop-down or activates a button. B or
+Back cancels the active dialog through its Cancel/Close button. Keyboard and
+mouse behavior is unchanged: shell focus navigation consumes the mapped controls
+only while the shell window has focus, and normal gameplay buttons pass through
+while the core game window has focus except the Back+Start chord.
+
+**View › Couch layout** (or **Settings › Appearance › Couch layout**) switches
+the Library to large cover cards with a short action menu. **Settings ›
+Appearance › Apply handheld preset** selects fullscreen game starts, the 2x
+internal resolution scale, a 1280x800 startup window, the standard Xbox gamepad
+map and the couch layout. See [Controllers and input](../guides/input.md).
+
 ## Default player-1 controls
 
 | Xbox control | Keyboard |
@@ -94,7 +125,7 @@ All bindings except **Space** are configurable in **Settings → Input**. See
 | --- | --- |
 | **File** | Open Disc…, Open Chihiro GD-ROM…, Choose Disc Image…, Eject Disc, Open Config Folder, Open Screenshots Folder, Open Recordings Folder, Exit |
 | **Emulation** | Power On / Off, Stop, Pause / Resume, Step One Frame, Record Input / Stop Input Recording, Replay Input / Stop Input Replay, Save State (slot submenu), Load State, Delete State, Fullscreen |
-| **View** | Library, Play history, Screenshots, Save states, Patches, Settings, Memory cards, Activity, Add library folder…, Rescan library, Open covers folder, Open screenshots folder, Save Screenshot, Record Video / Stop Recording, Show Log Dock, FPS Overlay, Diagnostics Overlay, Fullscreen |
+| **View** | Library, Play history, Screenshots, Save states, Patches, Settings, Memory cards, Activity, Add library folder…, Rescan library, Open covers folder, Open screenshots folder, Save Screenshot, Record Video / Stop Recording, Show Log Dock, Couch layout, FPS Overlay, Diagnostics Overlay, Fullscreen |
 | **Help** | About XGrid |
 
 `Ctrl+O`, `F8` and `F9` are also exposed in the File and View menus. Menu

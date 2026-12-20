@@ -207,6 +207,7 @@
         <Button Classes="ghost"
                 Command="{Binding CancelCommand}"
                 Content="Cancel"
+                IsCancel="True"
                 ToolTip.Tip="Close network play without starting the game." />
         <Button Classes="primary"
                 Command="{Binding StartGameCommand}"

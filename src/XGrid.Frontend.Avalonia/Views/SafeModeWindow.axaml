@@ -32,6 +32,7 @@
       <Button Classes="ghost"
               Click="OnNormal"
               Content="{Binding NormalLabel}"
+              IsCancel="True"
               ToolTip.Tip="{Binding NormalLabel}" />
       <Button Classes="primary"
               Click="OnSafeMode"

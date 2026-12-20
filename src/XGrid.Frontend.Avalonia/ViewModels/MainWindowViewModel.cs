@@ -1565,6 +1565,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         string previousLanguage = Config.Language;
         settings.Normalize();
         Config = settings;
+        Library.ApplyCouchLayout(Config.CouchLayout);
         if (IsRunning)
         {
             if (_sessionAutoSave is null)
@@ -2034,6 +2035,28 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         }
     }
 
+    /// <summary>Persists the library's big-picture couch layout.</summary>
+    /// <param name="couchLayout">True for large cover cards and the short action menu.</param>
+    public void SetCouchLayout(bool couchLayout)
+    {
+        if (Config.CouchLayout == couchLayout)
+        {
+            return;
+        }
+
+        Config.CouchLayout = couchLayout;
+        try
+        {
+            _settingsStore.Save(Config);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            AddLog(LogLevel.Warning, "Could not save the couch layout: " + exception.Message, category: LogCategory.Library);
+        }
+
+        Settings.CouchLayout = couchLayout;
+    }
+
     /// <summary>Adds a library folder, persists it, and rescans.</summary>
     public void AddLibraryFolder(string folder)
     {
@@ -2077,7 +2100,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     /// Polls the gamepad assigned to each Xbox port and publishes all four pads.
     /// Player 1 also gets the keyboard overlay.
     /// </summary>
-    public void PollGamepads()
+    /// <param name="primaryFilter">
+    /// Optional filter for player 1's host report. The shell uses it to consume
+    /// focus-navigation controls while its own window owns the pad and to read
+    /// the shell chord without changing the other players' reports.
+    /// </param>
+    public void PollGamepads(Func<HostPad, HostPad>? primaryFilter = null)
     {
         // A launch without the shell sink (Chihiro) reads pads in the core.
         // Polling here would open the same device twice and zero its rumble.
@@ -2113,6 +2141,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             {
                 _gamepadLogged[port] = false;
                 _gamepadConnected[port] = false;
+            }
+
+            if (port == 0 && primaryFilter is not null)
+            {
+                pad = primaryFilter(pad);
             }
 
             _gamepadPads[port] = pad;

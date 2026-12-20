@@ -1309,6 +1309,27 @@
     "ui.value_and_text_scans": "Value and text scans",
     "ui.value_or_text": "Value or text",
     "ui.value_width_in_bytes_1_2_or_4_numeric_scans": "Value width in bytes: 1, 2 or 4 (numeric scans)",
-    "ui.save_state_operation_in_progress": "Save-state operation in progress"
+    "ui.save_state_operation_in_progress": "Save-state operation in progress",
+    "ui.actions": "Ações",
+    "ui.apply_handheld_preset": "Aplicar predefinição portátil",
+    "ui.apply_the_handheld_preset_to_this_draft_save_to_keep_it": "Aplique a predefinição portátil a este rascunho; salve para mantê-la",
+    "ui.couch_and_handheld": "Sofá e portátil",
+    "ui.couch_layout": "Layout de sofá",
+    "ui.couch_library": "Biblioteca de sofá",
+    "ui.game_info_ellipsis": "Informações do jogo…",
+    "ui.handheld_preset": "Predefinição portátil",
+    "ui.launch_resume": "Iniciar / Continuar",
+    "ui.launch_or_resume_the_selected_game": "Inicie ou continue o jogo selecionado",
+    "ui.return_to_the_standard_library_layout": "Voltar ao layout padrão da biblioteca",
+    "ui.selected_game": "Jogo selecionado",
+    "ui.show_large_cover_cards_and_the_short_action_menu_in_the_library": "Mostre capas grandes e o menu de ações curto na biblioteca.",
+    "ui.show_the_selected_game_s_information": "Mostrar as informações do jogo selecionado",
+    "ui.standard_layout": "Layout padrão",
+    "ui.start_games_fullscreen_at_2x_resolution_with_a_1280x800_window_the_standard_xbox_gamepad_map_and_the_couch_layout": "Inicie os jogos em tela cheia em 2x com uma janela 1280x800, o mapeamento padrão do controle Xbox e o layout de sofá.",
+    "ui.stop_game": "Parar jogo",
+    "ui.use_large_cover_cards_and_the_short_action_menu_for_couch_or_handheld_play": "Use capas grandes e o menu de ações curto para jogar no sofá ou em portátil",
+    "ui.use_large_cover_cards_with_a_short_action_menu_from_a_controller_or_apply_the_handheld_preset_for_a_steam_deck_style_device": "Use capas grandes com um menu de ações curto em um controle ou aplique a predefinição portátil para um dispositivo estilo Steam Deck.",
+    "ui.use_the_large_card_couch_layout_in_the_library": "Usar o layout de sofá com cartões grandes na biblioteca",
+    "ui.select_a_game": "Selecione um jogo"
   }
 }

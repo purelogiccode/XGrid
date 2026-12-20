@@ -614,7 +614,7 @@
     <Setter Property="Foreground" Value="{DynamicResource XgTextBrush}" />
   </Style>
 
-  <!-- Visible keyboard focus ring on every interactive control. -->
+  <!-- Visible keyboard and shell-pad focus ring on every interactive control. -->
   <Style Selector="Button:focus-visible /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="BorderBrush" Value="{DynamicResource XgAccentBrush}" />
     <Setter Property="BorderThickness" Value="2" />
@@ -626,8 +626,23 @@
   <Style Selector="ToggleSwitch:focus-visible">
     <Setter Property="BorderBrush" Value="{DynamicResource XgAccentBrush}" />
   </Style>
+  <Style Selector="TextBox:focus-visible">
+    <Setter Property="BorderBrush" Value="{DynamicResource XgAccentBrush}" />
+  </Style>
+  <Style Selector="ComboBox:focus-visible">
+    <Setter Property="BorderBrush" Value="{DynamicResource XgAccentBrush}" />
+    <Setter Property="BorderThickness" Value="2" />
+  </Style>
+  <Style Selector="Slider:focus-visible">
+    <Setter Property="BorderBrush" Value="{DynamicResource XgAccentBrush}" />
+    <Setter Property="BorderThickness" Value="2" />
+  </Style>
+  <Style Selector="TabItem:focus-visible">
+    <Setter Property="BorderBrush" Value="{DynamicResource XgAccentBrush}" />
+    <Setter Property="BorderThickness" Value="2" />
+  </Style>
   <Style Selector="ListBoxItem:focus-visible /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="BorderBrush" Value="{DynamicResource XgAccentBrush}" />
-    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="BorderThickness" Value="2" />
   </Style>
 </Styles>

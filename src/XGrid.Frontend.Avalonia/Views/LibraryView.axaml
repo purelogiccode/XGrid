@@ -30,7 +30,11 @@
     </Style>
     <Style Selector="ListBox.library ListBoxItem:focus Border.libraryCard">
       <Setter Property="BorderBrush" Value="{DynamicResource XgAccentBrush}" />
-      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="BorderThickness" Value="2" />
+    </Style>
+    <Style Selector="ListBox.library ListBoxItem:focus-visible Border.libraryCard">
+      <Setter Property="BorderBrush" Value="{DynamicResource XgAccentBrush}" />
+      <Setter Property="BorderThickness" Value="2" />
     </Style>
     <Style Selector="Border.renderBadge">
       <Setter Property="Background" Value="#332E7D32" />
@@ -119,7 +123,28 @@
         </Grid>
       </Border>
 
-      <Border Padding="14,8"
+      <Border IsVisible="{Binding IsCouchLayout}"
+              Padding="18,10"
+              Background="{DynamicResource XgSurfaceBrush}"
+              BorderBrush="{DynamicResource XgBorderBrush}"
+              BorderThickness="0,0,0,1">
+        <Grid ColumnDefinitions="Auto,*,Auto">
+          <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+            <TextBlock Text="Couch library" Classes="sectionTitle" />
+            <Border Classes="badge" VerticalAlignment="Center">
+              <TextBlock Text="{Binding CountText}" />
+            </Border>
+          </StackPanel>
+          <Button Grid.Column="2"
+                  Classes="ghost"
+                  Command="{Binding ToggleCouchLayoutCommand}"
+                  Content="Standard layout"
+                  ToolTip.Tip="Return to the standard library layout" />
+        </Grid>
+      </Border>
+
+      <Border IsVisible="{Binding !IsCouchLayout}"
+              Padding="14,8"
               Background="{DynamicResource XgSurfaceBrush}"
               BorderBrush="{DynamicResource XgBorderBrush}"
               BorderThickness="0,0,0,1">
@@ -199,7 +224,8 @@
         </Grid>
       </Border>
 
-      <Border Padding="14,6"
+      <Border IsVisible="{Binding !IsCouchLayout}"
+              Padding="14,6"
               Background="{DynamicResource XgSurfaceBrush}"
               BorderBrush="{DynamicResource XgBorderBrush}"
               BorderThickness="0,0,0,1">
@@ -369,8 +395,9 @@
     </StackPanel>
 
     <!-- ===================== Grid and list ===================== -->
-    <Grid Grid.Row="1">
+    <Grid Grid.Row="1" ColumnDefinitions="*,Auto">
       <ListBox x:Name="GridLibraryList"
+               Grid.Column="0"
                Classes="library libraryGrid"
                IsVisible="{Binding ShowGameTiles}"
                ItemsSource="{Binding Games}"
@@ -494,6 +521,7 @@
       </ListBox>
 
       <ListBox x:Name="ListLibraryList"
+               Grid.Column="0"
                Classes="library"
                IsVisible="{Binding ShowGameRows}"
                ItemsSource="{Binding Games}"
@@ -595,8 +623,69 @@
         </ListBox.ItemTemplate>
       </ListBox>
 
+      <!-- ===================== Short action menu ===================== -->
+      <Border x:Name="CouchActionMenuPanel"
+              Grid.Column="1"
+              Classes="card"
+              Width="280"
+              Margin="0,10,12,10"
+              Padding="16"
+              VerticalAlignment="Stretch"
+              IsVisible="{Binding ShowActionMenu}">
+        <StackPanel Spacing="10">
+          <TextBlock Text="Actions" Classes="h3" />
+          <TextBlock Text="{Binding ActionMenuTitle}"
+                     Classes="label"
+                     TextTrimming="CharacterEllipsis"
+                     TextWrapping="Wrap"
+                     ToolTip.Tip="Selected game" />
+          <Border Classes="divider" />
+          <Button Classes="primary"
+                  Command="{Binding LaunchSelectedCommand}"
+                  IsEnabled="{Binding HasSelectedGame}"
+                  ToolTip.Tip="Launch or resume the selected game">
+            <TextBlock Text="Launch / Resume" />
+          </Button>
+          <Button Classes="ghost"
+                  Command="{Binding Shell.TogglePauseCommand}"
+                  IsVisible="{Binding Shell.IsRunning}"
+                  ToolTip.Tip="{Binding Shell.PauseHint}">
+            <TextBlock Text="{Binding Shell.PauseButtonText}" />
+          </Button>
+          <Button Classes="ghost"
+                  Command="{Binding Shell.StopSessionCommand}"
+                  IsVisible="{Binding Shell.IsRunning}"
+                  ToolTip.Tip="Stop the console and return to the game list">
+            <TextBlock Text="Stop game" />
+          </Button>
+          <Button Classes="ghost"
+                  Command="{Binding ShowGameCommand}"
+                  IsVisible="{Binding Shell.IsRunning}"
+                  ToolTip.Tip="Return to the running game">
+            <TextBlock Text="Return to game" />
+          </Button>
+          <Button Classes="ghost"
+                  Command="{Binding ShowGameInfoCommand}"
+                  IsEnabled="{Binding HasSelectedGame}"
+                  ToolTip.Tip="Show the selected game's information">
+            <TextBlock Text="Game info…" />
+          </Button>
+          <Button Classes="ghost"
+                  Command="{Binding Shell.OpenSettingsCommand}"
+                  ToolTip.Tip="Open settings">
+            <TextBlock Text="Settings" />
+          </Button>
+          <Button Classes="ghost"
+                  Command="{Binding ToggleCouchLayoutCommand}"
+                  IsVisible="{Binding IsCouchLayout}"
+                  ToolTip.Tip="Return to the standard library layout">
+            <TextBlock Text="Standard layout" />
+          </Button>
+        </StackPanel>
+      </Border>
+
       <!-- ===================== Empty state ===================== -->
-      <Border Classes="card" IsVisible="{Binding ShowEmptyState}">
+      <Border Grid.Column="0" Classes="card" IsVisible="{Binding ShowEmptyState}">
         <StackPanel HorizontalAlignment="Center"
                     VerticalAlignment="Center"
                     Spacing="12"

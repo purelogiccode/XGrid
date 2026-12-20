@@ -1309,6 +1309,27 @@
     "ui.value_and_text_scans": "Value and text scans",
     "ui.value_or_text": "Value or text",
     "ui.value_width_in_bytes_1_2_or_4_numeric_scans": "Value width in bytes: 1, 2 or 4 (numeric scans)",
-    "ui.save_state_operation_in_progress": "Save-state operation in progress"
+    "ui.save_state_operation_in_progress": "Save-state operation in progress",
+    "ui.actions": "Commandes",
+    "ui.apply_handheld_preset": "Appliquer le préréglage portable",
+    "ui.apply_the_handheld_preset_to_this_draft_save_to_keep_it": "Appliquez le préréglage portable à ce brouillon ; enregistrez pour le conserver",
+    "ui.couch_and_handheld": "Canapé et portable",
+    "ui.couch_layout": "Disposition canapé",
+    "ui.couch_library": "Bibliothèque canapé",
+    "ui.game_info_ellipsis": "Infos du jeu…",
+    "ui.handheld_preset": "Préréglage portable",
+    "ui.launch_resume": "Lancer / Reprendre",
+    "ui.launch_or_resume_the_selected_game": "Lancer ou reprendre le jeu sélectionné",
+    "ui.return_to_the_standard_library_layout": "Revenir à la disposition standard de la bibliothèque",
+    "ui.selected_game": "Jeu sélectionné",
+    "ui.show_large_cover_cards_and_the_short_action_menu_in_the_library": "Afficher les grandes jaquettes et le menu d'actions court dans la bibliothèque.",
+    "ui.show_the_selected_game_s_information": "Afficher les informations du jeu sélectionné",
+    "ui.standard_layout": "Disposition standard",
+    "ui.start_games_fullscreen_at_2x_resolution_with_a_1280x800_window_the_standard_xbox_gamepad_map_and_the_couch_layout": "Lancer les jeux en plein écran à 2x avec une fenêtre 1280x800, le mappage manette Xbox standard et la disposition canapé.",
+    "ui.stop_game": "Arrêter le jeu",
+    "ui.use_large_cover_cards_and_the_short_action_menu_for_couch_or_handheld_play": "Utiliser les grandes jaquettes et le menu d'actions court pour jouer sur canapé ou en portable",
+    "ui.use_large_cover_cards_with_a_short_action_menu_from_a_controller_or_apply_the_handheld_preset_for_a_steam_deck_style_device": "Utiliser de grandes jaquettes avec un menu d'actions court depuis une manette, ou appliquer le préréglage portable pour un appareil de type Steam Deck.",
+    "ui.use_the_large_card_couch_layout_in_the_library": "Utiliser la disposition canapé à grandes cartes dans la bibliothèque",
+    "ui.select_a_game": "Sélectionner un jeu"
   }
 }

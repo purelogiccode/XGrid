@@ -1,4 +1,5 @@
 using System;
+using System.ComponentModel;
 using System.Linq;
 using System.Windows.Input;
 using Avalonia;
@@ -17,6 +18,10 @@ namespace XGrid.Frontend.Avalonia.Views;
 /// <summary>Game library.</summary>
 public partial class LibraryView : UserControl
 {
+    private const double CouchCardWidth = 280;
+
+    private LibraryViewModel? _subscribedViewModel;
+
     /// <summary>Creates the library view.</summary>
     public LibraryView()
     {
@@ -24,6 +29,7 @@ public partial class LibraryView : UserControl
         Resources["LibraryCardWidth"] = 176d;
         Resources["LibraryCardImageHeight"] = Math.Round(176 * 1.36);
         Loaded += OnLoaded;
+        DataContextChanged += OnDataContextChanged;
         GridLibraryList.AddHandler(ScrollViewer.ScrollChangedEvent, OnLibraryScrollChanged);
         ListLibraryList.AddHandler(ScrollViewer.ScrollChangedEvent, OnLibraryScrollChanged);
     }
@@ -32,19 +38,162 @@ public partial class LibraryView : UserControl
     {
         if (DataContext is LibraryViewModel viewModel)
         {
-            ApplyIconSize(viewModel.IconSize);
+            ApplyCardSize(viewModel);
+        }
+    }
+
+    private void OnDataContextChanged(object? sender, EventArgs e)
+    {
+        if (_subscribedViewModel is not null)
+        {
+            _subscribedViewModel.PropertyChanged -= OnViewModelPropertyChanged;
+        }
+
+        _subscribedViewModel = DataContext as LibraryViewModel;
+        if (_subscribedViewModel is not null)
+        {
+            _subscribedViewModel.PropertyChanged += OnViewModelPropertyChanged;
+            ApplyCardSize(_subscribedViewModel);
+        }
+    }
+
+    private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (sender is LibraryViewModel viewModel
+            && string.Equals(e.PropertyName, nameof(LibraryViewModel.IsCouchLayout), StringComparison.Ordinal))
+        {
+            ApplyCardSize(viewModel);
         }
     }
 
     private void OnIconSizeValueChanged(object? sender, RangeBaseValueChangedEventArgs e)
     {
-        ApplyIconSize(e.NewValue);
+        if (DataContext is LibraryViewModel { IsCouchLayout: true } viewModel)
+        {
+            ApplyCardSize(viewModel);
+            return;
+        }
+
+        ApplyCardSize(e.NewValue);
     }
 
-    private void ApplyIconSize(double value)
+    private void ApplyCardSize(LibraryViewModel viewModel)
     {
-        Resources["LibraryCardWidth"] = value;
-        Resources["LibraryCardImageHeight"] = Math.Round(value * 1.36);
+        ApplyCardSize(viewModel.IsCouchLayout ? CouchCardWidth : viewModel.IconSize);
+    }
+
+    private void ApplyCardSize(double width)
+    {
+        Resources["LibraryCardWidth"] = width;
+        Resources["LibraryCardImageHeight"] = Math.Round(width * 1.36);
+    }
+
+    /// <summary>Focuses the selected card or the first game for pad input.</summary>
+    internal bool FocusDefaultPadTarget()
+    {
+        if (DataContext is not LibraryViewModel viewModel)
+        {
+            return false;
+        }
+
+        ListBox? list = VisibleGameList(viewModel);
+        if (list is not null && list.ItemCount > 0)
+        {
+            return ShellPadFocus.FocusListSelection(list, preferSelected: true);
+        }
+
+        if (viewModel.ShowActionMenu && CouchActionMenuPanel.IsVisible)
+        {
+            return ShellPadFocus.EnsureFocus(CouchActionMenuPanel);
+        }
+
+        return ShellPadFocus.EnsureFocus(this);
+    }
+
+    /// <summary>Opens or focuses the short action menu from the pad.</summary>
+    internal bool TogglePadActionMenu()
+    {
+        if (DataContext is not LibraryViewModel viewModel)
+        {
+            return false;
+        }
+
+        if (viewModel.IsCouchLayout)
+        {
+            return ShellPadFocus.EnsureFocus(CouchActionMenuPanel);
+        }
+
+        if (viewModel.IsActionMenuOpen)
+        {
+            viewModel.IsActionMenuOpen = false;
+            return FocusDefaultPadTarget();
+        }
+
+        viewModel.IsActionMenuOpen = true;
+        return ShellPadFocus.EnsureFocus(CouchActionMenuPanel);
+    }
+
+    /// <summary>Shows and focuses the short action menu for the next-section button.</summary>
+    internal bool FocusPadActionMenu()
+    {
+        if (DataContext is not LibraryViewModel viewModel)
+        {
+            return false;
+        }
+
+        viewModel.IsActionMenuOpen = true;
+        if (viewModel.ShowActionMenu)
+        {
+            return ShellPadFocus.EnsureFocus(CouchActionMenuPanel);
+        }
+
+        return FocusDefaultPadTarget();
+    }
+
+    /// <summary>Closes the temporary action menu in the standard layout.</summary>
+    internal bool ClosePadActionMenu()
+    {
+        if (DataContext is not LibraryViewModel viewModel
+            || viewModel.IsCouchLayout
+            || !viewModel.IsActionMenuOpen)
+        {
+            return false;
+        }
+
+        viewModel.IsActionMenuOpen = false;
+        return FocusDefaultPadTarget();
+    }
+
+    /// <summary>Launches the focused library card on the A button.</summary>
+    internal bool TryAcceptFocusedPad(IInputElement? focused)
+    {
+        if (DataContext is not LibraryViewModel viewModel
+            || focused is not ListBoxItem item
+            || item.DataContext is not GameListItem game)
+        {
+            return false;
+        }
+
+        bool inGrid = ReferenceEquals(GridLibraryList.ContainerFromItem(game), item);
+        bool inList = ReferenceEquals(ListLibraryList.ContainerFromItem(game), item);
+        if (!inGrid && !inList)
+        {
+            return false;
+        }
+
+        viewModel.SelectForContext(game);
+        viewModel.LaunchSelectedCommand.Execute(null);
+        return true;
+    }
+
+    private ListBox? VisibleGameList(LibraryViewModel viewModel)
+    {
+        if (viewModel.ShowGameTiles)
+        {
+            return GridLibraryList;
+        }
+
+        return viewModel.ShowGameRows ? ListLibraryList : null;
     }
 
     private void OnLibraryScrollChanged(object? sender, ScrollChangedEventArgs e)

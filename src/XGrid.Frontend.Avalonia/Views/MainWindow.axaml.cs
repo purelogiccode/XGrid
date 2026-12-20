@@ -4,6 +4,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media;
@@ -11,6 +12,7 @@ using Avalonia.Threading;
 using XGrid.Frontend.Avalonia.Models;
 using XGrid.Frontend.Avalonia.Services;
 using XGrid.Frontend.Avalonia.ViewModels;
+using XGrid.Input;
 
 namespace XGrid.Frontend.Avalonia.Views;
 
@@ -22,6 +24,10 @@ namespace XGrid.Frontend.Avalonia.Views;
 public partial class MainWindow : Window
 {
     private readonly HashSet<Key> _pressed = [];
+    private readonly ShellPadNavigation _shellPadNavigation = new();
+    private readonly Func<HostPad, HostPad> _primaryPadFilter;
+    private ShellPadCommand _pendingShellPadCommands;
+    private Window? _pendingPadDialog;
     private bool _fastForwardKeyDown;
     private Key _fastForwardKey = Key.None;
     private DispatcherTimer? _padTimer;
@@ -45,6 +51,7 @@ public partial class MainWindow : Window
 
         // ~60 Hz: XInputGetState is a cheap driver query and the emulation thread
         // only consumes the result once per batch.
+        _primaryPadFilter = FilterPrimaryPad;
         _padTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(16), DispatcherPriority.Background, OnPadTimer);
         _padTimer.Start();
     }
@@ -280,9 +287,300 @@ public partial class MainWindow : Window
             // The view model polls the assigned slots and publishes all four
             // pads for the whole session. The game runs in its own window, so
             // shell focus must not zero the pads; keyboard input is cleared
-            // separately when the shell loses focus.
-            viewModel.PollGamepads();
+            // separately when the shell loses focus. The filter observes the
+            // player-1 report first so shell navigation and the shell chord can
+            // be consumed without changing the other players' reports.
+            _pendingShellPadCommands = ShellPadCommand.None;
+            _pendingPadDialog = null;
+            viewModel.PollGamepads(_primaryPadFilter);
+            ApplyShellPadCommands();
         }
+    }
+
+    /// <summary>
+    /// Observes player 1's host report for shell focus navigation and the
+    /// Back+Start shell chord, returning the report that should reach the core.
+    /// </summary>
+    private HostPad FilterPrimaryPad(HostPad pad)
+    {
+        _pendingShellPadCommands = ShellPadCommand.None;
+        _pendingPadDialog = null;
+        ShellPadCommand commands = _shellPadNavigation.Update(pad, Environment.TickCount64);
+        MainWindowViewModel? viewModel = DataContext as MainWindowViewModel;
+        bool running = viewModel?.IsRunning == true;
+        Window? dialog = FindActiveOwnedDialog();
+        if (dialog is not null)
+        {
+            _pendingPadDialog = dialog;
+            _pendingShellPadCommands = commands & ~ShellPadCommand.ShellChord;
+            return running ? ShellPadNavigation.MaskShellControls(pad) : pad;
+        }
+
+        if (IsActive)
+        {
+            _pendingShellPadCommands = commands & ~ShellPadCommand.ShellChord;
+            return running ? ShellPadNavigation.MaskShellControls(pad) : pad;
+        }
+
+        if (!running)
+        {
+            return pad;
+        }
+
+        if ((commands & ShellPadCommand.ShellChord) != ShellPadCommand.None)
+        {
+            _pendingShellPadCommands = ShellPadCommand.ShellChord;
+        }
+
+        return _shellPadNavigation.IsChordHeld ? ShellPadNavigation.MaskChord(pad) : pad;
+    }
+
+    private Window? FindActiveOwnedDialog()
+    {
+        Window? fallback = null;
+        foreach (Window owned in OwnedWindows)
+        {
+            if (!owned.IsVisible)
+            {
+                continue;
+            }
+
+            if (owned.IsActive)
+            {
+                return owned;
+            }
+
+            fallback = owned;
+        }
+
+        if (fallback is not null)
+        {
+            return fallback;
+        }
+
+        if (Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
+        {
+            foreach (Window window in desktop.Windows)
+            {
+                if (ReferenceEquals(window, this) || !window.IsVisible)
+                {
+                    continue;
+                }
+
+                if (window.IsActive)
+                {
+                    return window;
+                }
+
+                fallback ??= window;
+            }
+        }
+
+        return fallback;
+    }
+
+    private void ApplyShellPadCommands()
+    {
+        ShellPadCommand commands = _pendingShellPadCommands;
+        if (commands == ShellPadCommand.None)
+        {
+            return;
+        }
+
+        if (_pendingPadDialog is { } dialog)
+        {
+            HandleDialogPad(dialog, commands);
+            return;
+        }
+
+        if (DataContext is not MainWindowViewModel viewModel)
+        {
+            return;
+        }
+
+        if (IsActive)
+        {
+            HandleShellPad(viewModel, commands);
+            return;
+        }
+
+        if ((commands & ShellPadCommand.ShellChord) != ShellPadCommand.None)
+        {
+            HandleShellPadBack(viewModel);
+        }
+    }
+
+    private static void HandleDialogPad(Window dialog, ShellPadCommand commands)
+    {
+        if (TryGetPadDirection(commands) is { } direction)
+        {
+            if (!ShellPadFocus.HasValidFocus(dialog, out _))
+            {
+                ShellPadFocus.EnsureFocus(dialog);
+            }
+            else
+            {
+                ShellPadFocus.Move(dialog, direction);
+            }
+        }
+
+        if ((commands & ShellPadCommand.Accept) != ShellPadCommand.None)
+        {
+            if (!ShellPadFocus.HasValidFocus(dialog, out IInputElement? focused))
+            {
+                ShellPadFocus.EnsureFocus(dialog);
+            }
+            else
+            {
+                ShellPadFocus.Activate(focused);
+            }
+        }
+
+        if ((commands & ShellPadCommand.Back) != ShellPadCommand.None)
+        {
+            ShellPadFocus.CancelDialog(dialog);
+        }
+    }
+
+    private void HandleShellPad(MainWindowViewModel viewModel, ShellPadCommand commands)
+    {
+        if (TryGetPadDirection(commands) is { } direction)
+        {
+            if (!ShellPadFocus.HasValidFocus(this, out _))
+            {
+                _ = EnsureShellPadFocus(viewModel, out _);
+            }
+            else
+            {
+                _ = ShellPadFocus.Move(this, direction);
+            }
+        }
+
+        if ((commands & ShellPadCommand.PreviousSection) != ShellPadCommand.None)
+        {
+            _ = TryHandleShellSection(viewModel, -1);
+        }
+
+        if ((commands & ShellPadCommand.NextSection) != ShellPadCommand.None)
+        {
+            _ = TryHandleShellSection(viewModel, 1);
+        }
+
+        if ((commands & ShellPadCommand.ActionMenu) != ShellPadCommand.None)
+        {
+            _ = TryHandleShellActionMenu(viewModel);
+        }
+
+        if ((commands & ShellPadCommand.TogglePause) != ShellPadCommand.None
+            && viewModel.IsRunning
+            && viewModel.TogglePauseCommand.CanExecute(null))
+        {
+            viewModel.TogglePauseCommand.Execute(null);
+        }
+
+        if ((commands & ShellPadCommand.Accept) != ShellPadCommand.None
+            && EnsureShellPadFocus(viewModel, out IInputElement? focused)
+            && focused is not null)
+        {
+            if (!LibraryPageView.TryAcceptFocusedPad(focused))
+            {
+                _ = ShellPadFocus.Activate(focused);
+            }
+        }
+
+        if ((commands & ShellPadCommand.Back) != ShellPadCommand.None)
+        {
+            HandleShellPadBack(viewModel);
+        }
+    }
+
+    private void HandleShellPadBack(MainWindowViewModel viewModel)
+    {
+        if (!viewModel.IsRunning)
+        {
+            if (viewModel.SelectedNavigationItem?.Kind is { } kind && kind != PageKind.Library)
+            {
+                viewModel.NavigateTo(PageKind.Library);
+                return;
+            }
+
+            _ = LibraryPageView.ClosePadActionMenu();
+            return;
+        }
+
+        if (!viewModel.IsLibraryPage && !viewModel.IsGamePage)
+        {
+            viewModel.NavigateTo(PageKind.Library);
+            return;
+        }
+
+        if (!viewModel.IsPaused && viewModel.TogglePauseCommand.CanExecute(null))
+        {
+            viewModel.TogglePauseCommand.Execute(null);
+            return;
+        }
+
+        viewModel.StopSessionAndShowLibrary();
+        if (!IsActive)
+        {
+            _ = WindowActivation.BringToForeground(this);
+        }
+    }
+
+    private bool EnsureShellPadFocus(MainWindowViewModel viewModel, out IInputElement? focused)
+    {
+        if (ShellPadFocus.HasValidFocus(this, out focused))
+        {
+            return true;
+        }
+
+        focused = null;
+        return viewModel.SelectedNavigationItem?.Kind switch
+        {
+            PageKind.Library => LibraryPageView.FocusDefaultPadTarget(),
+            PageKind.Settings => SettingsPageView.FocusDefaultPadTarget(),
+            _ => ShellPadFocus.EnsureFocus(this),
+        };
+    }
+
+    private bool TryHandleShellSection(MainWindowViewModel viewModel, int delta)
+    {
+        return viewModel.SelectedNavigationItem?.Kind switch
+        {
+            PageKind.Settings => SettingsPageView.CyclePadSection(delta),
+            PageKind.Library => delta > 0
+                ? LibraryPageView.FocusPadActionMenu()
+                : LibraryPageView.FocusDefaultPadTarget(),
+            _ => false,
+        };
+    }
+
+    private bool TryHandleShellActionMenu(MainWindowViewModel viewModel)
+    {
+        return viewModel.SelectedNavigationItem?.Kind == PageKind.Library
+               && LibraryPageView.TogglePadActionMenu();
+    }
+
+    private static ShellPadDirection? TryGetPadDirection(ShellPadCommand commands)
+    {
+        if ((commands & ShellPadCommand.DirectionUp) != ShellPadCommand.None)
+        {
+            return ShellPadDirection.Up;
+        }
+
+        if ((commands & ShellPadCommand.DirectionDown) != ShellPadCommand.None)
+        {
+            return ShellPadDirection.Down;
+        }
+
+        if ((commands & ShellPadCommand.DirectionLeft) != ShellPadCommand.None)
+        {
+            return ShellPadDirection.Left;
+        }
+
+        return (commands & ShellPadCommand.DirectionRight) != ShellPadCommand.None
+            ? ShellPadDirection.Right
+            : null;
     }
 
     private void OnClosed(object? sender, EventArgs e)

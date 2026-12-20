@@ -37,6 +37,7 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
     private bool _stateProblemLogged;
     private bool _hostedCatalogRefreshTried;
     private bool _libraryStateDirty;
+    private bool _syncingCouchLayout;
     private RenderTestCatalog _renderTests = RenderTestCatalog.Empty;
 
     private CancellationTokenSource? _scanCts;
@@ -79,6 +80,12 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
 
     [ObservableProperty]
     private bool _isGridView = shell.Config.LibraryGridView;
+
+    [ObservableProperty]
+    private bool _isCouchLayout = shell.Config.CouchLayout;
+
+    [ObservableProperty]
+    private bool _isActionMenuOpen;
 
     [ObservableProperty]
     private bool _isScanning;
@@ -167,11 +174,17 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
     /// <summary>Gets a value indicating whether the detailed row list is shown.</summary>
     public bool IsListView => !IsGridView;
 
+    /// <summary>Gets a value indicating whether the short action menu is shown.</summary>
+    public bool ShowActionMenu => IsCouchLayout || IsActionMenuOpen;
+
+    /// <summary>Gets the selected game title or the action menu placeholder.</summary>
+    public string ActionMenuTitle => SelectedGame?.Title ?? Localizer.Translate("ui.select_a_game");
+
     /// <summary>Gets a value indicating whether the thumbnail tiles are on screen.</summary>
-    public bool ShowGameTiles => IsGridView && !ShowEmptyState;
+    public bool ShowGameTiles => (IsGridView || IsCouchLayout) && !ShowEmptyState;
 
     /// <summary>Gets a value indicating whether the detailed rows are on screen.</summary>
-    public bool ShowGameRows => IsListView && !ShowEmptyState;
+    public bool ShowGameRows => IsListView && !IsCouchLayout && !ShowEmptyState;
 
     /// <summary>Gets a value indicating whether the empty state should be shown.</summary>
     public bool ShowEmptyState => !IsScanning && Games.Count == 0;
@@ -212,6 +225,7 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
         OnPropertyChanged(nameof(StatusTextLocalized));
         OnPropertyChanged(nameof(ScanProgressTextLocalized));
         OnPropertyChanged(nameof(CoverStatusTextLocalized));
+        OnPropertyChanged(nameof(ActionMenuTitle));
     }
 
     /// <summary>Gets the tile width used by the grid.</summary>
@@ -841,6 +855,52 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
     {
         _ = value;
         OnPropertyChanged(nameof(HasSelectedGame));
+        OnPropertyChanged(nameof(ActionMenuTitle));
+    }
+
+    // ReSharper disable once UnusedParameterInPartialMethod
+    partial void OnIsCouchLayoutChanged(bool value)
+    {
+        OnPropertyChanged(nameof(ShowActionMenu));
+        NotifyViewState();
+        if (!_syncingCouchLayout)
+        {
+            Shell.SetCouchLayout(value);
+        }
+    }
+
+    // ReSharper disable once UnusedParameterInPartialMethod
+    partial void OnIsActionMenuOpenChanged(bool value)
+    {
+        _ = value;
+        OnPropertyChanged(nameof(ShowActionMenu));
+    }
+
+    /// <summary>Applies a persisted couch-layout value without writing it back.</summary>
+    /// <param name="value">Couch layout flag.</param>
+    public void ApplyCouchLayout(bool value)
+    {
+        if (IsCouchLayout == value)
+        {
+            return;
+        }
+
+        _syncingCouchLayout = true;
+        try
+        {
+            IsCouchLayout = value;
+        }
+        finally
+        {
+            _syncingCouchLayout = false;
+        }
+    }
+
+    /// <summary>Public command: toggles the big-picture couch layout.</summary>
+    [RelayCommand]
+    private void ToggleCouchLayout()
+    {
+        IsCouchLayout = !IsCouchLayout;
     }
 
     // ReSharper disable once UnusedParameterInPartialMethod
@@ -2497,6 +2557,7 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
     private void NotifyViewState()
     {
         OnPropertyChanged(nameof(IsListView));
+        OnPropertyChanged(nameof(ShowActionMenu));
         OnPropertyChanged(nameof(ShowGameTiles));
         OnPropertyChanged(nameof(ShowGameRows));
         OnPropertyChanged(nameof(ShowEmptyState));

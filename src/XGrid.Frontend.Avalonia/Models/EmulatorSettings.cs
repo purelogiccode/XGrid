@@ -259,6 +259,12 @@ public sealed class EmulatorSettings
     /// <summary>Gets or sets the tile width used by the library grid.</summary>
     public double LibraryIconSize { get; set; } = 176;
 
+    /// <summary>
+    /// Gets or sets a value indicating whether the library uses the
+    /// big-picture couch layout with large cover cards and a short action menu.
+    /// </summary>
+    public bool CouchLayout { get; set; }
+
     /// <summary>Gets or sets the saved platform filter: 0 all, 1 Xbox, 2 Chihiro.</summary>
     public int LibraryPlatformFilter { get; set; }
 
@@ -479,6 +485,7 @@ public sealed class EmulatorSettings
             LibraryFolders = [.. NullSafe.Value(LibraryFolders, new List<string>())],
             LibraryGridView = LibraryGridView,
             LibraryIconSize = LibraryIconSize,
+            CouchLayout = CouchLayout,
             LibraryPlatformFilter = LibraryPlatformFilter,
             LibraryHoverPreviews = LibraryHoverPreviews,
             Covers = NullSafe.Value(Covers, new CoverSettings()).Clone(),

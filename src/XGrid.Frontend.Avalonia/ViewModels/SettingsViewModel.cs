@@ -1026,6 +1026,12 @@ public sealed partial class SettingsViewModel : PageViewModel
     private KeyedOption? _selectedUiScale;
 
     [ObservableProperty]
+    private int _selectedSectionIndex;
+
+    [ObservableProperty]
+    private bool _couchLayout;
+
+    [ObservableProperty]
     private bool _pauseWhenMinimized;
 
     [ObservableProperty]
@@ -2067,6 +2073,7 @@ public sealed partial class SettingsViewModel : PageViewModel
         FrameSkip = settings.Graphics.FrameSkip;
         FullscreenOnStartup = settings.Graphics.FullscreenOnStartup;
         FullscreenExclusive = settings.Graphics.FullscreenExclusive;
+        CouchLayout = settings.CouchLayout;
         SelectedAspectRatio = AspectRatioOptions.FirstOrDefault(
             option => string.Equals(option.Key, settings.Graphics.AspectRatio, StringComparison.Ordinal))
             ?? AspectRatioOptions[0];
@@ -2306,6 +2313,7 @@ public sealed partial class SettingsViewModel : PageViewModel
             MemoryCards = [.. Shell.Config.MemoryCards],
             LibraryFolders = [.. LibraryFolders.Select(item => item.Path)],
             LibraryHoverPreviews = LibraryHoverPreviews,
+            CouchLayout = CouchLayout,
             Covers = BuildCoverSettings(),
         };
         CopyDonationState(next, Shell.Config);
@@ -2648,6 +2656,43 @@ public sealed partial class SettingsViewModel : PageViewModel
         Shell.ShowToast("Input defaults restored - save to apply.");
     }
 
+    /// <summary>
+    /// Public command: applies the handheld preset to the draft. The user still
+    /// saves the page to persist fullscreen, resolution scale, controller map
+    /// and couch layout.
+    /// </summary>
+    [RelayCommand]
+    private void ApplyHandheldPreset()
+    {
+        FullscreenOnStartup = true;
+        FullscreenExclusive = false;
+        SurfaceScale = HandheldPreset.SurfaceScale;
+        SelectedStartupSize = StartupSizeOptions.FirstOrDefault(option =>
+            string.Equals(option.Key, HandheldPreset.StartupSize, StringComparison.Ordinal))
+            ?? SelectedStartupSize;
+        CouchLayout = true;
+        var defaults = new InputSettings();
+        HandheldPreset.ApplyInput(defaults);
+        foreach (GamepadBindingItem item in GamepadBindings)
+        {
+            string source = defaults.Gamepad.TryGetValue(item.Action.ToString(), out string? stored)
+                ? stored
+                : InputDefaults.DefaultGamepad(item.Action);
+            item.SelectedSource = GamepadSourceOptions.FirstOrDefault(option =>
+                string.Equals(option.Key, source, StringComparison.OrdinalIgnoreCase))
+                ?? item.SelectedSource;
+        }
+
+        ResetPlayerPadRows(defaults.PlayerGamepads);
+        LeftDeadZone = defaults.LeftDeadZonePercent;
+        RightDeadZone = defaults.RightDeadZonePercent;
+        TriggerThreshold = defaults.TriggerThresholdPercent;
+        InvertLeftY = defaults.InvertLeftY;
+        InvertRightY = defaults.InvertRightY;
+        SwapSticks = defaults.SwapSticks;
+        Shell.ShowToast("Handheld preset applied - save to keep it.");
+    }
+
     /// <summary>Loads one input configuration into the edit surface.</summary>
     /// <param name="input">Input settings.</param>
     private void LoadInput(InputSettings input)
@@ -2672,14 +2717,7 @@ public sealed partial class SettingsViewModel : PageViewModel
             GamepadBindings.Add(new GamepadBindingItem(action, source, GamepadSourceOptions));
         }
 
-        PlayerPads.Clear();
-        int[] slots = input.PlayerGamepads;
-        for (int port = 0; port < 4; port++)
-        {
-            int slot = slots is not null && port < slots.Length ? slots[port] : port;
-            PlayerPads.Add(new PlayerPadItem(port + 1, slot));
-        }
-
+        ResetPlayerPadRows(input.PlayerGamepads);
         LeftDeadZone = input.LeftDeadZonePercent;
         RightDeadZone = input.RightDeadZonePercent;
         TriggerThreshold = input.TriggerThresholdPercent;
@@ -2688,6 +2726,16 @@ public sealed partial class SettingsViewModel : PageViewModel
         SwapSticks = input.SwapSticks;
         OnPropertyChanged(nameof(CapturingBinding));
         OnPropertyChanged(nameof(IsCapturingKey));
+    }
+
+    private void ResetPlayerPadRows(int[]? slots)
+    {
+        PlayerPads.Clear();
+        for (int port = 0; port < 4; port++)
+        {
+            int slot = slots is not null && port < slots.Length ? slots[port] : port;
+            PlayerPads.Add(new PlayerPadItem(port + 1, slot));
+        }
     }
 
     /// <summary>Projects the edit surface back into persisted input settings.</summary>

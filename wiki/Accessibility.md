@@ -41,15 +41,27 @@ detection, reset); menus show the saved gesture. Defaults:
   screenshot or imported custom cover, never live frames or video. The same
   information is in the card tooltip, game info panel and context menu. Disable
   it in Settings or the library curation bar.
+- A player-1 controller can move the same focus ring in the Library, Settings
+  and dialogs: D-pad/left stick moves, A accepts, B/Back cancels or returns to
+  the Library, Y opens the short action menu and LB/RB switch Settings tabs.
+  In Settings, Left/Right adjusts a focused slider or cycles a drop-down.
+  `Start` pauses from the shell; `Back + Start` runs the back action while the
+  core game window has focus. See
+  [Keyboard shortcuts](https://github.com/purelogiccode/XGrid/blob/master/docs/reference/shortcuts.md).
+- **Settings › Appearance** adds **Couch layout** (large cover cards and a short
+  action menu) and **Apply handheld preset** (fullscreen, 2x resolution,
+  1280x800 window, standard gamepad map and couch layout). Keyboard and mouse
+  behavior is unchanged.
 - Menus support `Alt` and the arrow keys.
-- Modal dialogs keep focus until closed.
+- Modal dialogs keep focus until closed; Cancel/Close also works with B/Back.
 
 ## Visual
 
 - **Settings → Appearance** offers Dark, Light and System themes, a 75%-150% UI
   scale for the main shell window and six accent palettes.
 - Both palettes keep body, secondary and muted text at or above 4.5:1 contrast;
-  focus rings use the active accent on buttons, lists, check boxes and toggles.
+  focus rings use the active accent on buttons, lists, cover cards, check boxes,
+  drop-downs, sliders, tabs and toggles for both keyboard and controller focus.
 - **Settings → Integrations** adds optional tray controls and opt-in Discord
   Rich Presence; the tray menu is fully labelled for keyboard-free use.
 - Monospace Activity/log lines; both are selectable and copyable.

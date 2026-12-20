@@ -1309,6 +1309,27 @@
     "ui.value_and_text_scans": "Value and text scans",
     "ui.value_or_text": "Value or text",
     "ui.value_width_in_bytes_1_2_or_4_numeric_scans": "Value width in bytes: 1, 2 or 4 (numeric scans)",
-    "ui.save_state_operation_in_progress": "Save-state operation in progress"
+    "ui.save_state_operation_in_progress": "Save-state operation in progress",
+    "ui.actions": "작업",
+    "ui.apply_handheld_preset": "휴대용 프리셋 적용",
+    "ui.apply_the_handheld_preset_to_this_draft_save_to_keep_it": "이 초안에 휴대용 프리셋을 적용합니다. 유지하려면 저장하세요",
+    "ui.couch_and_handheld": "거실과 휴대용",
+    "ui.couch_layout": "거실 레이아웃",
+    "ui.couch_library": "거실 라이브러리",
+    "ui.game_info_ellipsis": "게임 정보…",
+    "ui.handheld_preset": "휴대용 프리셋",
+    "ui.launch_resume": "시작 / 계속",
+    "ui.launch_or_resume_the_selected_game": "선택한 게임을 시작하거나 계속합니다",
+    "ui.return_to_the_standard_library_layout": "표준 라이브러리 레이아웃으로 돌아가기",
+    "ui.selected_game": "선택한 게임",
+    "ui.show_large_cover_cards_and_the_short_action_menu_in_the_library": "라이브러리에 큰 커버 카드와 짧은 작업 메뉴를 표시합니다.",
+    "ui.show_the_selected_game_s_information": "선택한 게임의 정보 표시",
+    "ui.standard_layout": "표준 레이아웃",
+    "ui.start_games_fullscreen_at_2x_resolution_with_a_1280x800_window_the_standard_xbox_gamepad_map_and_the_couch_layout": "전체 화면에서 2x 해상도, 1280x800 창, 표준 Xbox 게임패드 매핑, 거실 레이아웃으로 게임을 시작합니다.",
+    "ui.stop_game": "게임 중지",
+    "ui.use_large_cover_cards_and_the_short_action_menu_for_couch_or_handheld_play": "거실 또는 휴대용 플레이에 큰 커버 카드와 짧은 작업 메뉴 사용",
+    "ui.use_large_cover_cards_with_a_short_action_menu_from_a_controller_or_apply_the_handheld_preset_for_a_steam_deck_style_device": "컨트롤러에서 큰 커버 카드와 짧은 작업 메뉴를 사용하거나 Steam Deck 스타일 기기용 휴대용 프리셋을 적용합니다.",
+    "ui.use_the_large_card_couch_layout_in_the_library": "라이브러리에서 큰 카드 거실 레이아웃 사용",
+    "ui.select_a_game": "게임 선택"
   }
 }

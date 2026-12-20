@@ -35,8 +35,9 @@ important defaults are:
 | `Ctrl+O` / `Ctrl+E` | Open or swap a disc / eject |
 | `Space` | Cycle fast-forward 4× → 8× → normal while running |
 
-Text boxes and other typing targets keep their normal editing keys; the pad
-handler ignores input while a text control has focus.
+Text boxes and other typing targets keep their normal editing keys; shell
+keyboard shortcuts are ignored while a text control has focus. The controller
+focus ring can still move out of a text field with the D-pad or left stick.
 
 ## Focus and navigation
 
@@ -57,8 +58,21 @@ handler ignores input while a text control has focus.
   from the keyboard. Turn the preview switch off under **Settings → Library** or
   in the library curation bar.
 - Menus are reachable with `Alt` and the arrow keys.
+- A player-1 controller can move the same focus ring in the Library, Settings
+  and dialogs: D-pad/left stick moves, A accepts, B/Back cancels or returns to
+  the Library, Y opens the short action menu and LB/RB switch Settings tabs.
+  On Settings controls, Left/Right adjusts a slider or cycles a drop-down.
+  `Start` pauses the console from the shell; `Back + Start` runs the back
+  action while the core game window has focus. See
+  [Keyboard shortcuts](../reference/shortcuts.md) for the complete map.
+- **Settings → Appearance** also has **Couch layout** (large cover cards and the
+  short action menu) and **Apply handheld preset** (fullscreen, 2x resolution,
+  1280x800 window, standard gamepad map and couch layout). Keyboard and mouse
+  behavior is unchanged; shell pad navigation only consumes its controls while
+  the shell window has focus.
 - The first-run wizard, donation dialog and update prompt are modal, so focus
-  stays inside them until they are closed.
+  stays inside them until they are closed. Dialog Cancel/Close buttons also work
+  with B/Back.
 - Destructive actions (delete state, eject, stop) state their consequence before
   or after the action.
 
@@ -70,8 +84,8 @@ handler ignores input while a text control has focus.
 - Both palettes keep body, secondary and muted text at or above a 4.5:1
   contrast ratio against their background and surface colours; the accent is
   used for emphasis, not for long text.
-- Keyboard focus has a visible accent ring on buttons, lists, check boxes and
-  toggles.
+- Keyboard and controller focus have a visible accent ring on buttons, lists,
+  cover cards, check boxes, drop-downs, sliders, tabs and toggles.
 - The log dock and Activity page use a monospace font so timestamps and levels
   line up. Both are selectable read-only text: select lines and press `Ctrl+C`,
   or use **Select all**, **Copy selected** and **Copy all** on the Activity page.

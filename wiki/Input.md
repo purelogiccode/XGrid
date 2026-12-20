@@ -94,6 +94,47 @@ fast-forward, `Ctrl+O` open disc, `Ctrl+E` eject, `Ctrl+S` save settings.
 See [Playing games](Playing-Games) and
 [Keyboard shortcuts](https://github.com/purelogiccode/XGrid/blob/master/docs/reference/shortcuts.md).
 
+## Controller navigation
+
+A host controller assigned to player 1 can drive the shell without a keyboard
+or mouse. The shell follows the mapped Xbox actions, so remapping in
+**Settings › Input** moves the shell shortcut too.
+
+| Control (default) | Shell action |
+| --- | --- |
+| D-pad / left stick | Move focus through Library cards, Settings controls and dialogs |
+| A | Accept/activate; on a Library card, launch or resume the game |
+| B / Back | Back/cancel: close a dialog, return from Settings to the Library, or pause then stop a running game from the Library/Game page |
+| Y | Open or focus the short action menu |
+| LB / RB (Black / White) | Previous/next Settings tab; in the Library focus the cards or the action menu |
+| Start | Pause/resume while the shell window has focus |
+| Back + Start | While the core game window has focus, run the shell back action: pause first, then stop and show the Library |
+
+The focused control keeps a visible accent ring in the Library, Settings and
+dialogs. In Settings, Left/Right adjusts a focused slider or cycles a drop-down,
+and A toggles switches, cycles drop-downs or activates buttons. B/Back cancels
+the active dialog. Keyboard and mouse behavior is unchanged; while the shell
+window has focus the shell consumes its navigation controls, while normal
+gameplay buttons pass through when the core game window has focus except the
+Back+Start chord.
+
+### Couch layout and handheld preset
+
+Turn on **View › Couch layout** or **Settings › Appearance › Couch layout** for
+the big-picture Library: large cover cards replace the dense filter/curation
+bars and a short **Actions** menu offers Launch/Resume, Pause/Resume, Stop game,
+Return to game, Game info, Settings and Standard layout. **Y** opens or focuses
+the menu in the standard layout too, and B/Back closes the temporary menu.
+
+**Settings › Appearance › Apply handheld preset** fills the draft with fullscreen
+game starts (exclusive fullscreen off), the 2x internal resolution scale, a
+1280x800 core window, the standard Xbox gamepad map and stick defaults for
+players 1-4, and the couch layout. Save the Settings page to keep it. Keyboard
+bindings and unrelated firmware, audio, network and library settings stay as
+they are. The Linux AppImage on a Steam Deck should be run under `gamescope`
+with the preset saved; see the checklist in
+[Controllers and input](https://github.com/purelogiccode/XGrid/blob/master/docs/guides/input.md#handheld-preset-and-steam-deck).
+
 ## Troubleshooting
 
 - Controller missing: connect it and check the Activity log, Windows Game
