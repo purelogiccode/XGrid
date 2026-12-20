@@ -37,9 +37,10 @@ detection, reset); menus show the saved gesture. Defaults:
   opens the game menu. The focused card has an accent ring.
 - The Library supports `Ctrl`-click multi-selection; the batch bar uses labelled
   buttons. Icon-only controls have accessible names.
-- **Hover previews** is optional and pointer-only; the same information is in
-  the card tooltip, game info panel and context menu. Disable it in Settings or
-  the library curation bar.
+- **Hover previews** is optional and pointer-only; it shows a static render-test
+  screenshot or imported custom cover, never live frames or video. The same
+  information is in the card tooltip, game info panel and context menu. Disable
+  it in Settings or the library curation bar.
 - Menus support `Alt` and the arrow keys.
 - Modal dialogs keep focus until closed.
 

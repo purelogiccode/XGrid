@@ -171,9 +171,12 @@ back restores the notes and flags.
   produced a frame. The badge tooltip says **render smoke test, not
   playability**. The catalog is matched by title ID first, then image file name,
   then display name.
-- **Hover previews** shows the render-test screenshot (or the imported custom
-  cover) over a card after a short pointer hover. The image is decoded only when
-  the card is first hovered. Disable it in the curation bar or Settings.
+- **Hover previews** shows a static render-test screenshot (or the imported custom
+  cover) over a card when the pointer enters it. The image is decoded only when
+  that card is first hovered or its Game info panel opens; visible cards and
+  scrolling do not start preview decodes. Hover playback or video previews are
+  not provided: previews stay still images from local files, never live core
+  frames. Disable hover previews in the curation bar or Settings.
 
 ## Favorites and play time
 

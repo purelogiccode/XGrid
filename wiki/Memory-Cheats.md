@@ -85,3 +85,16 @@ disposed.
 Writes always ask for confirmation first and can crash or corrupt a running
 title. XGrid ships no cheats or game data. See [Per-title patches](Patches),
 [Save states](Save-States) and [Data folders](Data-Folders).
+
+## Achievements and local saves
+
+XGrid has no local Xbox achievement viewer. The original Xbox has no platform
+achievement store: `E:\UDATA` and `E:\TDATA` contain per-title save/content
+folders, `TitleMeta.xbx` / `SaveMeta.xbx` metadata, `TitleImage.xbx` /
+`SaveImage.xbx` icons and opaque title-specific saves, not a standard
+achievement list. Xbox Live account integration is out of scope. External
+achievement watchers use the memory workbench's RAM read/hash tooling instead.
+
+Never commit real `UDATA`/`TDATA`, saves, memory cards, HDD images or account
+data; any future read-only metadata reader uses synthetic fixtures only, with
+no network or account calls.

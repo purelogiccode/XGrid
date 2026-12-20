@@ -25,8 +25,6 @@
 #endif
 
 #ifdef CONFIG_RENDERDOC
-#include "trace/control.h"
-
 #pragma GCC diagnostic ignored "-Wstrict-prototypes"
 #include "thirdparty/renderdoc_app.h"
 #endif
@@ -44,29 +42,11 @@ void pgraph_vk_debug_frame_terminator(void)
 {
 #ifdef CONFIG_RENDERDOC
     if (nv2a_dbg_renderdoc_available()) {
-        RENDERDOC_API_1_6_0 *rdoc_api = nv2a_dbg_renderdoc_get_api();
-
         NV2AState *d = nv2a_current_machine();
         PGRAPHVkState *r = d->pgraph.vk_renderer_state;
-        if (rdoc_api->IsTargetControlConnected()) {
-            bool capturing = rdoc_api->IsFrameCapturing();
-            if (capturing && renderdoc_capture_frames == 0) {
-                rdoc_api->EndFrameCapture(RENDERDOC_DEVICEPOINTER_FROM_VKINSTANCE(r->instance), 0);
-                if (renderdoc_trace_frames) {
-                    trace_enable_events("-nv2a_pgraph_*");
-                    renderdoc_trace_frames = false;
-                }
-            }
-            if (renderdoc_capture_frames > 0) {
-                if (!capturing) {
-                    if (renderdoc_trace_frames) {
-                        trace_enable_events("nv2a_pgraph_*");
-                    }
-                    rdoc_api->StartFrameCapture(RENDERDOC_DEVICEPOINTER_FROM_VKINSTANCE(r->instance), 0);
-                }
-                --renderdoc_capture_frames;
-            }
-        }
+
+        nv2a_dbg_renderdoc_frame_terminator(
+            RENDERDOC_DEVICEPOINTER_FROM_VKINSTANCE(r->instance), 0);
     }
 #endif
 }

@@ -1,0 +1,214 @@
+diff --git a/core/hw/xbox/nv2a/debug.h b/core/hw/xbox/nv2a/debug.h
+index a0fb0b8e..ff69709a 100644
+--- a/core/hw/xbox/nv2a/debug.h
++++ b/core/hw/xbox/nv2a/debug.h
+@@ -172,8 +172,7 @@ void nv2a_dbg_renderdoc_init(void);
+ void *nv2a_dbg_renderdoc_get_api(void);
+ bool nv2a_dbg_renderdoc_available(void);
+ void nv2a_dbg_renderdoc_capture_frames(int num_frames, bool trace);
+-extern int renderdoc_capture_frames;
+-extern bool renderdoc_trace_frames;
++void nv2a_dbg_renderdoc_frame_terminator(void *device, void *window);
+ #endif
+ 
+ #ifdef __cplusplus
+diff --git a/core/hw/xbox/nv2a/pgraph/debug_renderdoc.c b/core/hw/xbox/nv2a/pgraph/debug_renderdoc.c
+index 667f01a0..6992f4da 100644
+--- a/core/hw/xbox/nv2a/pgraph/debug_renderdoc.c
++++ b/core/hw/xbox/nv2a/pgraph/debug_renderdoc.c
+@@ -26,6 +26,7 @@
+ #include "thirdparty/renderdoc_app.h"
+ 
+ #include "hw/xbox/nv2a/debug.h"
++#include "xgrid-core/diagnostics/xgrid-renderdoc.h"
+ 
+ #ifdef _WIN32
+ #include <libloaderapi.h>
+@@ -34,12 +35,24 @@
+ #endif
+ 
+ static RENDERDOC_API_1_6_0 *rdoc_api = NULL;
+-
+-int renderdoc_capture_frames = 0;
+-bool renderdoc_trace_frames = false;
++static XGridRenderDocConfig g_renderdoc_config;
++static XGridRenderDocState g_renderdoc_state;
++static bool g_renderdoc_configured;
+ 
+ void nv2a_dbg_renderdoc_init(void)
+ {
++    if (!g_renderdoc_configured) {
++        g_renderdoc_configured = true;
++        (void)xgrid_renderdoc_config_load(&g_renderdoc_config);
++        xgrid_renderdoc_state_reset(&g_renderdoc_state, &g_renderdoc_config);
++    }
++
++    /* Off by default: without XGRID_RENDERDOC_FRAMES, never even look for
++     * the RenderDoc library or touch its API. */
++    if (!xgrid_renderdoc_config_enabled(&g_renderdoc_config)) {
++        return;
++    }
++
+     if (rdoc_api) {
+         return;
+     }
+@@ -92,6 +105,26 @@ bool nv2a_dbg_renderdoc_available(void)
+ 
+ void nv2a_dbg_renderdoc_capture_frames(int num_frames, bool trace)
+ {
+-    renderdoc_capture_frames += num_frames;
+-    renderdoc_trace_frames = trace;
++    (void)trace;
++    if (num_frames > 0) {
++        xgrid_renderdoc_state_arm(&g_renderdoc_state, num_frames, 0);
++    }
++}
++
++void nv2a_dbg_renderdoc_frame_terminator(void *device, void *window)
++{
++    XGridRenderDocAction action;
++
++    if (!rdoc_api) {
++        return;
++    }
++
++    action = xgrid_renderdoc_frame_boundary(
++        &g_renderdoc_state, rdoc_api->IsTargetControlConnected() != 0,
++        rdoc_api->IsFrameCapturing() != 0);
++    if (action == XGRID_RENDERDOC_ACTION_START) {
++        rdoc_api->StartFrameCapture(device, window);
++    } else if (action == XGRID_RENDERDOC_ACTION_END) {
++        rdoc_api->EndFrameCapture(device, window);
++    }
+ }
+diff --git a/core/hw/xbox/nv2a/pgraph/gl/debug.c b/core/hw/xbox/nv2a/pgraph/gl/debug.c
+index c78867c1..2129399a 100644
+--- a/core/hw/xbox/nv2a/pgraph/gl/debug.c
++++ b/core/hw/xbox/nv2a/pgraph/gl/debug.c
+@@ -33,10 +33,7 @@
+ #endif
+ 
+ #ifdef CONFIG_RENDERDOC
+-#include "trace/control.h"
+-
+-#pragma GCC diagnostic ignored "-Wstrict-prototypes"
+-#include "thirdparty/renderdoc_app.h"
++#include "hw/xbox/nv2a/debug.h"
+ #endif
+ 
+ #include "hw/xbox/nv2a/debug_gl.h"
+@@ -171,42 +168,7 @@ void gl_debug_frame_terminator(void)
+     ASSERT_NO_GL_ERROR();
+ 
+ #ifdef CONFIG_RENDERDOC
+-    if (nv2a_dbg_renderdoc_available()) {
+-
+-        RENDERDOC_API_1_6_0 *rdoc_api = nv2a_dbg_renderdoc_get_api();
+-
+-        if (rdoc_api->IsTargetControlConnected()) {
+-            bool capturing = rdoc_api->IsFrameCapturing();
+-            if (capturing && renderdoc_capture_frames == 0) {
+-                rdoc_api->EndFrameCapture(NULL, NULL);
+-                GLenum error = glGetError();
+-                if (error != GL_NO_ERROR) {
+-                    fprintf(stderr,
+-                            "Renderdoc EndFrameCapture triggered GL error 0x%X - ignoring\n",
+-                            error);
+-                }
+-                if (renderdoc_trace_frames) {
+-                    trace_enable_events("-nv2a_pgraph_*");
+-                    renderdoc_trace_frames = false;
+-                }
+-            }
+-            if (renderdoc_capture_frames > 0) {
+-                if (!capturing) {
+-                    if (renderdoc_trace_frames) {
+-                        trace_enable_events("nv2a_pgraph_*");
+-                    }
+-                    rdoc_api->StartFrameCapture(NULL, NULL);
+-                    GLenum error = glGetError();
+-                    if (error != GL_NO_ERROR) {
+-                        fprintf(stderr,
+-                                "Renderdoc StartFrameCapture triggered GL error 0x%X - ignoring\n",
+-                                error);
+-                    }
+-                }
+-                --renderdoc_capture_frames;
+-            }
+-        }
+-    }
++    nv2a_dbg_renderdoc_frame_terminator(NULL, NULL);
+ #endif
+     if (_glFrameTerminatorGREMEDY) {
+         _glFrameTerminatorGREMEDY();
+diff --git a/core/hw/xbox/nv2a/pgraph/gl/renderer.c b/core/hw/xbox/nv2a/pgraph/gl/renderer.c
+index 07644a80..6a59affb 100644
+--- a/core/hw/xbox/nv2a/pgraph/gl/renderer.c
++++ b/core/hw/xbox/nv2a/pgraph/gl/renderer.c
+@@ -74,6 +74,10 @@ static void pgraph_gl_init(NV2AState *d, Error **errp)
+     /* fire up opengl */
+     glo_set_current(g_nv2a_context_render);
+ 
++#ifdef CONFIG_RENDERDOC
++    nv2a_dbg_renderdoc_init();
++#endif
++
+ #if DEBUG_NV2A_GL
+     gl_debug_initialize();
+ #endif
+@@ -124,6 +128,9 @@ static void pgraph_gl_finalize(NV2AState *d)
+ static void pgraph_gl_flip_stall(NV2AState *d)
+ {
+     NV2A_GL_DFRAME_TERMINATOR();
++#ifdef CONFIG_RENDERDOC
++    nv2a_dbg_renderdoc_frame_terminator(NULL, NULL);
++#endif
+     glFinish();
+ }
+ 
+diff --git a/core/hw/xbox/nv2a/pgraph/vk/debug.c b/core/hw/xbox/nv2a/pgraph/vk/debug.c
+index 3b05c7bc..5ca15fd8 100644
+--- a/core/hw/xbox/nv2a/pgraph/vk/debug.c
++++ b/core/hw/xbox/nv2a/pgraph/vk/debug.c
+@@ -25,8 +25,6 @@
+ #endif
+ 
+ #ifdef CONFIG_RENDERDOC
+-#include "trace/control.h"
+-
+ #pragma GCC diagnostic ignored "-Wstrict-prototypes"
+ #include "thirdparty/renderdoc_app.h"
+ #endif
+@@ -44,29 +42,11 @@ void pgraph_vk_debug_frame_terminator(void)
+ {
+ #ifdef CONFIG_RENDERDOC
+     if (nv2a_dbg_renderdoc_available()) {
+-        RENDERDOC_API_1_6_0 *rdoc_api = nv2a_dbg_renderdoc_get_api();
+-
+         NV2AState *d = nv2a_current_machine();
+         PGRAPHVkState *r = d->pgraph.vk_renderer_state;
+-        if (rdoc_api->IsTargetControlConnected()) {
+-            bool capturing = rdoc_api->IsFrameCapturing();
+-            if (capturing && renderdoc_capture_frames == 0) {
+-                rdoc_api->EndFrameCapture(RENDERDOC_DEVICEPOINTER_FROM_VKINSTANCE(r->instance), 0);
+-                if (renderdoc_trace_frames) {
+-                    trace_enable_events("-nv2a_pgraph_*");
+-                    renderdoc_trace_frames = false;
+-                }
+-            }
+-            if (renderdoc_capture_frames > 0) {
+-                if (!capturing) {
+-                    if (renderdoc_trace_frames) {
+-                        trace_enable_events("nv2a_pgraph_*");
+-                    }
+-                    rdoc_api->StartFrameCapture(RENDERDOC_DEVICEPOINTER_FROM_VKINSTANCE(r->instance), 0);
+-                }
+-                --renderdoc_capture_frames;
+-            }
+-        }
++
++        nv2a_dbg_renderdoc_frame_terminator(
++            RENDERDOC_DEVICEPOINTER_FROM_VKINSTANCE(r->instance), 0);
+     }
+ #endif
+ }

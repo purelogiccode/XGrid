@@ -188,3 +188,19 @@ one frozen entry. See [Per-title patches](patches.md).
 
 See [Per-title patches](patches.md), [Save states](save-states.md) and
 [Data folders](../reference/data-folders.md) for the related file layout.
+
+## Achievements and local saves
+
+XGrid does not include a local Xbox achievement viewer. The original Xbox has
+no platform achievement store: `E:\UDATA` and `E:\TDATA` hold per-title save and
+content folders, `TitleMeta.xbx` / `SaveMeta.xbx` text metadata and
+`TitleImage.xbx` / `SaveImage.xbx` icons, plus opaque game-specific save files.
+There is no standard achievement list or progress record to read, and Xbox Live
+account integration is out of scope. The memory workbench's RAM read and
+polling hash services remain the tooling path for external achievement watchers;
+they never parse or modify `UDATA`/`TDATA`.
+
+Data policy: XGrid never needs your real `UDATA`/`TDATA` dumps, save files,
+memory cards, HDD images or account data in the repository or its test suite.
+Any future read-only metadata reader would use synthetic fixtures in temporary
+folders and malformed/truncated samples, with no network or account calls.

@@ -75,6 +75,17 @@ Offline and metered connections skip the automatic check, and **Settings →
 Updates** always has **Check now**. The repository is public, so no token is
 required; `XGRID_GITHUB_TOKEN` is optional and only raises the API rate limit.
 
+## RenderDoc frame capture
+
+The core has an opt-in RenderDoc capture hook at the NV2A guest-frame boundary
+for OpenGL and Vulkan, off by default. Set `XGRID_RENDERDOC_FRAMES` (`0`
+default, or `1`..`300`) and optionally `XGRID_RENDERDOC_DELAY_FRAMES`
+(`0`..`1000000`) in the core launch environment and inject RenderDoc into the
+`XGridCore` process. Without the variable the core does not load RenderDoc or
+change the render loop; the shell never loads RenderDoc or receives pixels.
+RenderDoc writes its own local capture files, never committed or uploaded. See
+[Developer mode](Developer-Mode).
+
 ## Reporting a bug
 
 Include the version, platform, renderer, core build, the Activity lines and the

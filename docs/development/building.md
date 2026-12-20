@@ -110,7 +110,8 @@ The script:
 
 - enters the MINGW64 environment;
 - runs xemu's `build.sh` with a local `make`→`ninja` shim;
-- builds `XGridCore.exe`;
+- builds `XGridCore.exe` with the RenderDoc in-application API helper compiled in
+  (inert unless `XGRID_RENDERDOC_FRAMES` is set at launch);
 - builds `qemu-img`/`qemu-io` for media checks;
 - copies runtime DLLs into `core/dist/`;
 - writes `core/dist/xgrid-core.json` with the compiled renderers, audio

@@ -74,6 +74,10 @@ static void pgraph_gl_init(NV2AState *d, Error **errp)
     /* fire up opengl */
     glo_set_current(g_nv2a_context_render);
 
+#ifdef CONFIG_RENDERDOC
+    nv2a_dbg_renderdoc_init();
+#endif
+
 #if DEBUG_NV2A_GL
     gl_debug_initialize();
 #endif
@@ -124,6 +128,9 @@ static void pgraph_gl_finalize(NV2AState *d)
 static void pgraph_gl_flip_stall(NV2AState *d)
 {
     NV2A_GL_DFRAME_TERMINATOR();
+#ifdef CONFIG_RENDERDOC
+    nv2a_dbg_renderdoc_frame_terminator(NULL, NULL);
+#endif
     glFinish();
 }
 

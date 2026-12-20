@@ -194,7 +194,7 @@ fi
     --disable-werror --disable-docs --disable-guest-agent \
     --disable-vnc --disable-spice --disable-gtk --disable-sdl-image \
     --disable-libssh --disable-curses --disable-brlapi --disable-rust \
-    -Dzstd=enabled --enable-tools --disable-curl $vulkan_option $sanitize_option $tsan_option $coverage_option $lto_option
+    -Dzstd=enabled --enable-tools --disable-curl -Drenderdoc=enabled $vulkan_option $sanitize_option $tsan_option $coverage_option $lto_option
 
 # xemu's build.sh still writes dist/xemu for upstream compatibility; the shell
 # launches the product-named core only.

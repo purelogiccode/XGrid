@@ -39,6 +39,18 @@ dotnet test tests/XGrid.Frontend.Tests/XGrid.Frontend.Tests.csproj `
 
 Coverage is a review aid. CI enforces 60% line / 50% branch on Linux.
 
+## Data fixtures
+
+Use synthetic data only: no firmware, BIOS/HDD/EEPROM, games, real
+`UDATA`/`TDATA` dumps, saves, memory cards, account data or third-party
+achievement manifests. Parser tests build temporary fixtures and cover
+malformed, truncated and out-of-range input. Any future `UDATA`/`TDATA` or save
+metadata reader stays read-only with no network/account integration.
+
+`test-xgrid-renderdoc` covers the opt-in RenderDoc environment parser and
+frame-boundary schedule without RenderDoc installed; `.rdc` captures never go
+into the repository or packages.
+
 ## Static analysis
 
 `dotnet format --verify-no-changes` and `jb inspectcode` are part of the gate.

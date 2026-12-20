@@ -74,6 +74,9 @@ tests = {
     '../../xgrid-core/events/xgrid-events.c',
   ],
   'test-xgrid-graphs': ['../../xgrid-core/diagnostics/xgrid-graphs.c'],
+  'test-xgrid-renderdoc': [
+    '../../xgrid-core/diagnostics/xgrid-renderdoc.c',
+  ],
   'test-xgrid-speed': [],
   'test-xgrid-mailbox': ['../../xgrid-core/display/xgrid-frame-mailbox.c'],
   'test-xgrid-frame': [

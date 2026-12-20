@@ -116,6 +116,22 @@ The native core tests may need a built `core/dist/XGridCore` binary. They are sk
 or isolated where the core is unavailable; the shell and diagnostics tests do
 not need the core.
 
+## Data fixtures
+
+Tests and the repository use synthetic data only. Never add firmware, BIOS/HDD
+or EEPROM images, game images, real `UDATA`/`TDATA` dumps, save files, memory
+cards, account data or third-party achievement manifests. Parser tests build
+small synthetic byte arrays or files in unique temporary directories, cover
+valid, malformed, truncated and out-of-range input, and delete the directory in
+disposal. A future local `UDATA`/`TDATA` or save metadata reader must stay
+read-only on those synthetic fixtures, with no network or Xbox Live/account
+integration.
+
+RenderDoc is an optional external debugging tool; no test or gate requires it.
+`test-xgrid-renderdoc` covers the opt-in environment parser and guest-frame
+schedule with synthetic state transitions, and RenderDoc captures (`.rdc`) are
+local debugging artifacts that stay out of the repository and release packages.
+
 ## What to test
 
 | Change | Minimum tests |

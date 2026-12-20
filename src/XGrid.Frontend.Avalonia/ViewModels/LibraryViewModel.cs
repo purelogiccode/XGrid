@@ -540,6 +540,7 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
             return;
         }
 
+        item.EnsureHoverPreviewLoaded();
         var window = new GameInfoWindow(item, Shell);
         await window.ShowDialog(owner).ConfigureAwait(true);
     }

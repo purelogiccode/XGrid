@@ -33,6 +33,7 @@ core/
 | `display/xgrid-display.c` | Presentation filter/overlay selection plus the headless frame sink (Windows named section or POSIX shared memory). |
 | `display/xgrid-frame-capture.h`, `display/xgrid-frame-sink.c`, `.h` | Renderer-neutral frame surface and async capture-lease contract; sink dispatch for present, screenshot, synchronous read, capture and poll. |
 | `ui/xemu-overlay.cc` | Core-side frame-rate and diagnostics overlay: present counters, bounded graph history, the text, graphs and rasterised RGBA panel both presenters composite. Not part of the emulated picture. |
+| `diagnostics/xgrid-renderdoc.c`, `.h` | Off-by-default RenderDoc capture policy (`XGRID_RENDERDOC_FRAMES`/`XGRID_RENDERDOC_DELAY_FRAMES`) and one finite frame-boundary schedule shared by the GL and Vulkan renderers. |
 | `audio/xgrid-host-audio.c` | Host audio stream interface for the APU monitor pacing clock and the Xbox Live Communicator headset; SDL stays out of `hw/`. |
 | `audio/xgrid-host-audio-device.c` | Host output-device interface over the selected QEMU audio backend; the APU monitor uses it instead of QEMU audio types. |
 | `window/xgrid-host-window.h` | Host window contract: native handles, size, visibility, fullscreen and focus; `ui/xemu.c` implements it for SDL, the presenters consume it, and the shell only locates/focuses the separate game window. |
@@ -577,6 +578,23 @@ scrubbing and determinism checks. The `.xgin` header and sample layout are docum
 [Input recording and replay](../guides/input-recording.md). A matching save
 state supplies the machine state; the input file does not contain RAM or
 devices.
+
+### RenderDoc frame capture
+
+The build scripts enable the core's `renderdoc` Meson option
+(`CONFIG_RENDERDOC`), which compiles the in-application API helper
+(`hw/xbox/nv2a/pgraph/debug_renderdoc.c`) and the shared policy module
+(`xgrid-core/diagnostics/xgrid-renderdoc.c`). Nothing is linked against
+RenderDoc; the library is looked up at run time only when
+`XGRID_RENDERDOC_FRAMES` (1..300) is set. `XGRID_RENDERDOC_DELAY_FRAMES`
+(0..1000000) skips guest-frame boundaries after target control connects. The
+GL and Vulkan renderers call the same hook at their NV2A flip boundary, so one
+policy schedules finite capture requests and never ends a capture RenderDoc
+started itself. With the variable unset (default) the library is not loaded and
+the hook performs no work. Captures are local debugging artifacts; the shell
+never loads RenderDoc, receives a frame or writes capture files. The native
+`test-xgrid-renderdoc` test covers parsing and the schedule without RenderDoc
+installed.
 
 ### Separate-process control channel
 

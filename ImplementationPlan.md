@@ -2131,10 +2131,33 @@ renderer.
 
 #### 8.12.7 Research and later
 
-- [ ] Local Xbox achievement viewer: research the E:\UDATA/TDATA format, keep it
+- [x] Local Xbox achievement viewer: research the E:\UDATA/TDATA format, keep it
       read-only, no Xbox Live/account integration, and use synthetic tests.
-- [ ] Frame capture / RenderDoc integration at the renderer boundary, off by
-      default.
+      **No-go for a viewer:** the original Xbox has no platform achievement
+      store or manager (achievements began with Xbox 360). `E:\UDATA`/`TDATA`
+      hold per-title save/content folders, `TitleMeta.xbx`/`SaveMeta.xbx`
+      metadata, `TitleImage.xbx`/`SaveImage.xbx` icons and opaque
+      title-specific saves (sometimes under TDATA). There is no standard
+      achievement list/progress record to display, title-specific save parsing
+      is out of scope, and account/Live integration is excluded. The memory
+      read/hash workbench stays the tooling path for external achievement
+      watchers. Revisit only if a documented stable format and synthetic format
+      fixtures exist. Data policy: no real `UDATA`/`TDATA`, saves, memory
+      cards, HDD/EEPROM images or account data in git or tests; any future
+      prototype is read-only and fixture-tested with synthetic bytes in temp
+      folders, with no network or account calls.
+- [x] Frame capture / RenderDoc integration at the renderer boundary, off by
+      default. **Go (opt-in only):** `CONFIG_RENDERDOC` is enabled in the
+      native build scripts; `xgrid-renderdoc.c` owns the off-by-default
+      `XGRID_RENDERDOC_FRAMES` (0 default, 1..300) and
+      `XGRID_RENDERDOC_DELAY_FRAMES` (0..1000000) schedule, and GL/Vulkan call
+      one shared hook at the NV2A flip boundary. Without the variable the core
+      does not load RenderDoc and the hook is inert; with it, RenderDoc target
+      control gets a finite one-shot capture and an external capture is never
+      ended by XGrid. The shell never loads RenderDoc or receives pixels.
+      Tests/data policy: native `test-xgrid-renderdoc` covers parsing, delay,
+      finite capture and external-capture safety without RenderDoc installed;
+      `.rdc` captures are local debug artifacts, never committed or uploaded.
 - [x] Localization audit for the new library/couch/settings strings; add locales
       only with a maintenance plan. **No-go for new locales now:** the nine
       existing catalogs stay maintained while post-0.7.0 keys are translated in
@@ -2149,7 +2172,19 @@ renderer.
 - [x] Revisit a signed patch/recommended-settings catalog (§8.4) after the local
       patch manager lands. Shipped as the signed offline catalog with title-page
       enable/undo.
-- [ ] Revisit library hover previews/video only if navigation stays smooth.
+- [x] Revisit library hover previews/video only if navigation stays smooth.
+      **Go for static lazy previews, no-go for video:** keep the existing
+      render-test screenshot or imported custom-cover preview static; visible
+      cards no longer start a preview decode when bindings are evaluated, only
+      pointer hover or opening Game info does, and the shared loader decodes
+      off the UI thread at a bounded width with one decode per path. Hover
+      video/playback would need a new asset source and per-frame shell decode
+      work, risks navigation smoothness and conflicts with core picture
+      ownership, so none is added. Tests/data policy:
+      `LibraryHoverPreviewTests` pin no decode on binding read, one request per
+      hover/result and invalidation on cover replacement; preview data stays
+      published render-test stills or local user covers, never live core frames
+      or bundled game data.
 
 **Done when.** Each research item has a go/no-go note and a test or data policy.
 
@@ -2164,8 +2199,9 @@ renderer.
 6. [x] 8.12.6 measured performance work (Auto frame limit, incremental library
    scan, cache/audio diagnostics, decoded-media cache/read-ahead, save-state
    pending progress and tests shipped).
-7. [ ] 8.12.7 research items (localization audit and maintenance policy shipped;
-   achievement viewer, frame capture and hover-preview research remain).
+7. [x] 8.12.7 research items (localization audit and maintenance policy,
+   achievement viewer no-go with data policy, opt-in RenderDoc renderer-boundary
+   capture and static-only lazy hover previews shipped).
 
 The library pack is first because it is shell-only, touches no core ABI and is
 used every session. State and patch management is second because per-title

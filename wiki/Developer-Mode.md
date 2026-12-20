@@ -67,6 +67,27 @@ Connect a gdb session to `127.0.0.1:1234` with the 32-bit x86 architecture.
 Ghidra's gdb connector and IDA's Remote GDB debugger both work with the same
 `-S`/continue/detach flow.
 
+## RenderDoc frame capture
+
+The core compiles RenderDoc in-application API support and exposes an
+**opt-in** capture at the NV2A guest-frame boundary for OpenGL and Vulkan. It
+is **off by default**: without one of these launch-environment variables, the
+core does not load RenderDoc and does no capture work.
+
+- `XGRID_RENDERDOC_FRAMES` - `0` (default) or `1`..`300` guest frames to
+  capture. `0` disables the hook.
+- `XGRID_RENDERDOC_DELAY_FRAMES` - `0` (default) or `1`..`1000000` guest-frame
+  boundaries to wait after RenderDoc target control connects before starting.
+
+Inject RenderDoc into the `XGridCore` process (launch it from RenderDoc or
+enable the global process hook). Set the variables before starting XGrid (the
+core child inherits them) or launch the core directly, then let target control
+connect. The request is one-shot; XGrid never ends an external RenderDoc
+capture, and an early RenderDoc end stops the schedule. RenderDoc writes its own
+local capture files; the shell never loads RenderDoc, receives pixels, bundles
+or uploads captures. See [Diagnostics](Diagnostics) and
+[Developer mode](Developer-Mode).
+
 ## Security
 
 The stub has no authentication and can read and write guest memory. It is

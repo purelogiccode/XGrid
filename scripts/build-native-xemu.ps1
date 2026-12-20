@@ -102,7 +102,7 @@ echo "[xemu] configuring and building (full log: $rootPosix/wt-data/xemu-build.l
 # a Rust-less build host works and the option list stays stable.
 ./build.sh -j$Jobs --disable-werror --disable-docs --disable-guest-agent \
   --disable-vnc --disable-spice --disable-gtk --disable-sdl-image \
-  --disable-libssh --disable-curses --disable-brlapi --disable-rust -Dzstd=enabled --enable-tools --disable-curl $vulkanOption $ltoOption 2>&1 \
+  --disable-libssh --disable-curses --disable-brlapi --disable-rust -Dzstd=enabled --enable-tools --disable-curl -Drenderdoc=enabled $vulkanOption $ltoOption 2>&1 \
   | tee $rootPosix/wt-data/xemu-build.log \
   | grep --line-buffered -E '^\[[0-9]+/[0-9]+\]|^Configuring|^Building|^Linking|^Compiling|^Generating|^Program |^\[xemu\]|^ERROR|^FAILED|error:|no work to do'
 status=`${PIPESTATUS[0]}

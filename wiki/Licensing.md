@@ -28,6 +28,7 @@ original edit provenance is recorded in `core/xemu-patches/`.
 | Serilog | Apache-2.0 |
 | Silk.NET.OpenGL / XISOSharp / CHDSharp | MIT |
 | chihiro-netboot | MIT (format reference) |
+| RenderDoc in-application API header | MIT (no RenderDoc runtime bundled) |
 
 The complete list is `THIRD_PARTY_NOTICES.md`.
 

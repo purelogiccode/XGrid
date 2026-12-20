@@ -104,6 +104,32 @@ Both tools can drive the same gdb session:
 
 Use the same `-S`/`continue` flow. `detach` leaves the guest running.
 
+## RenderDoc frame capture
+
+The core compiles RenderDoc in-application API support and exposes an
+**opt-in** capture at the NV2A guest-frame boundary for both OpenGL and Vulkan.
+It is **off by default**: unless one of these environment variables is set when
+the core launches, the core does not load `renderdoc.dll` or `librenderdoc.so`,
+and normal runs do no capture work.
+
+| Variable | Values | Meaning |
+| --- | --- | --- |
+| `XGRID_RENDERDOC_FRAMES` | `0` (default) or `1`..`300` | Guest frames to capture. `0` disables the hook. |
+| `XGRID_RENDERDOC_DELAY_FRAMES` | `0` (default) or `1`..`1000000` | Guest-frame boundaries to wait after RenderDoc target control connects before starting. |
+
+To use it, inject RenderDoc into the `XGridCore` process (launch the core from
+RenderDoc or enable its global process hook). Set the variables in the
+environment before starting XGrid so the core child process inherits them, or
+launch the core directly with them, and let RenderDoc target control connect.
+The request captures once; delayed frames
+count only while RenderDoc is connected. XGrid never ends a capture that
+RenderDoc started itself, and if RenderDoc ends a requested capture early the
+schedule stops. RenderDoc writes its own capture files. The shell never loads
+RenderDoc or receives a frame, and no capture files are bundled or uploaded.
+An opt-in launch without RenderDoc reports the unavailable library and keeps
+running; the native test suite covers parsing and scheduling without RenderDoc
+installed. Captures are local debugging artifacts and must not be committed.
+
 ## Security
 
 The gdbstub has **no authentication** and can read and write guest memory. It

@@ -91,7 +91,9 @@ a **reference oracle** for validation. They are not the product path.
   `XGRID_OVERLAY_INTERVAL`, `XGRID_OVERLAY_MARGIN`, `XGRID_PRESENT_MODE`,
   `XGRID_PRESENT_HDR_MODE`, `XGRID_PRESENT_PAPER_WHITE`,
   `XGRID_PRESENT_PEAK_WHITE` and `XGRID_PRESENT_TONE_MAP` carry the initial
-  presentation selection.
+  presentation selection. `XGRID_RENDERDOC_FRAMES` and
+  `XGRID_RENDERDOC_DELAY_FRAMES` are the opt-in external RenderDoc capture
+  request (off by default; see [Developer mode](../guides/developer-mode.md)).
   Colour and geometry adjustments come from the generated `display.color` and
   `display.geometry` sections; both can also be changed live through the
   control channel.
@@ -175,6 +177,13 @@ by the core on request through the control channel; the shell never reads the fr
 The shell-only fallback is used when no console is running or the core does not
 answer the request. (The shell fallback captures its own window, never the
 emulated picture.)
+
+Library hover previews are static local images only (render-test screenshots
+or imported custom covers) decoded off the UI thread and only when a card is
+hovered or its Game info panel opens; there are no video or live-frame previews.
+Optional RenderDoc capture is an opt-in external debug hook inside the core at
+its renderer frame boundary; it is off by default and never sends pixels to the
+shell.
 
 ## Input sink
 

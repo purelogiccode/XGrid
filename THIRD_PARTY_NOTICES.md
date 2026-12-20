@@ -82,6 +82,7 @@ Vendored inside the core additions:
 | NVIDIA NVENC API header (`ffnvcodec`) | 13.0 (2024 header) | MIT (Copyright 2010-2024 NVIDIA Corporation) | Runtime-loaded NVENC interface definitions for the core hardware encoder (`xgrid-core/record/xgrid-record-nvenc.c`); `nvEncodeAPI.h` and its `LICENSE` are vendored under `core/xgrid-core/thirdparty/ffnvcodec/`. |
 | AMD AMF headers | 1.5.3 | MIT (Copyright 2016 Advanced Micro Devices, Inc.; includes AMD's media-technology notice) | Runtime-loaded AMF interface definitions for the core H.264/AV1 encoder (`xgrid-core/record/xgrid-record-amf.c`); the selected headers and `LICENSE` are vendored under `core/xgrid-core/thirdparty/amf/`. |
 | Intel oneVPL headers | 2.17 | MIT (Copyright 2020 Intel Corporation) | Runtime-loaded oneVPL interface definitions for the core QSV encoder (`xgrid-core/record/xgrid-record-qsv.c`); the selected headers and `LICENSE` are vendored under `core/xgrid-core/thirdparty/vpl/`. |
+| RenderDoc in-application API header | 1.6.0 API (2024 header) | MIT (Copyright 2019-2024 Baldur Karlsson) | Opt-in frame-capture API declarations for the core's NV2A renderer hook (`hw/xbox/nv2a/pgraph/debug_renderdoc.c`); `thirdparty/renderdoc_app.h` is vendored with its notice and no RenderDoc runtime is linked or bundled. |
 
 libchdr's source tree also contains miniz 3.1.2 (MIT) and a single-file zstd
 1.6.0 decoder (BSD-3-Clause). The XGrid build compiles only the LZMA decoder and
@@ -162,7 +163,7 @@ Every archive carries `licenses/` beside `COPYING` and `LICENSE`:
 | `LGPL-3.0.txt` | libidn2, libunistring |
 | `GPL-3.0.txt`, `GCC-exception-3.1.txt` | The GCC runtime DLLs |
 | `Apache-2.0.txt` | OpenSSL |
-| `MIT.txt` | NuGet runtime dependencies, libepoxy, nghttp2/nghttp3/ngtcp2, libpsl, Brotli, winpthreads, stb_image_write, NVIDIA NVENC API header, AMD AMF headers, Intel oneVPL headers |
+| `MIT.txt` | NuGet runtime dependencies, libepoxy, nghttp2/nghttp3/ngtcp2, libpsl, Brotli, winpthreads, stb_image_write, NVIDIA NVENC API header, AMD AMF headers, Intel oneVPL headers, RenderDoc in-application API header |
 | `BSD-2-Clause.txt` | libsamplerate, LZ4, xxHash |
 | `BSD-3-Clause.txt` | libchdr, PCRE2, libssh2, libslirp, Zstandard, winpthreads |
 | `Zlib.txt` | SDL3, zlib |

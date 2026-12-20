@@ -32,6 +32,7 @@ files are recorded in `core/xemu-patches/`.
 | NVIDIA NVENC API header (`ffnvcodec` 13.0) | MIT | Runtime-loaded NVENC interface definitions for hardware H.264/AV1 recording (`record/xgrid-record-nvenc.c`); no NVIDIA runtime is redistributed. |
 | AMD AMF headers (1.5.3) | MIT | Runtime-loaded AMF interface definitions for hardware H.264/AV1 recording (`record/xgrid-record-amf.c`); no AMD runtime is redistributed. |
 | Intel oneVPL headers (2.17) | MIT | Runtime-loaded oneVPL interface definitions for hardware H.264/AV1 recording (`record/xgrid-record-qsv.c`); no Intel runtime is redistributed. |
+| RenderDoc in-application API header (1.6.0) | MIT | Opt-in RenderDoc frame-capture API declarations for the core renderer hook (`hw/xbox/nv2a/pgraph/debug_renderdoc.c`); no RenderDoc runtime is linked or redistributed. |
 | AMD FidelityFX Super Resolution 1.0 | MIT | EASU/RCAS shader algorithms adapted for the GPU final blit. |
 | xemu-Playtest-v2 / XPSemu-Chihiro | GPL-2.0 overall; LGPL-2.0/2.1-or-later and BSD-3-Clause per file | Sega Chihiro machine under `hw/xbox/chihiro/`, the memory-backed block driver and their integration. |
 | LZ4 | BSD-2-Clause | CCI block compression (host library). |

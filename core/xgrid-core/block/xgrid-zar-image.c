@@ -378,8 +378,8 @@ static int xgridzar_read_block(XGridZarImage *s, uint64_t archive_block,
         return 0;
     }
 
-    size_t decoded = ZSTD_decompress(out, XGRIDZAR_BLOCK_SIZE,
-                                     s->compressed, compressed_size);
+    size_t decoded = ZSTD_decompress(out, XGRIDZAR_BLOCK_SIZE, s->compressed,
+                                     compressed_size);
     if (ZSTD_isError(decoded) || decoded == 0) {
         return -EIO;
     }

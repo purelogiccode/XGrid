@@ -122,6 +122,8 @@ system_ss.add(files('diagnostics/xgrid-crash.c'))
 # One JSON snapshot for host bug reports: identity, host and renderer strings,
 # recent structured logs and the newest crash report.
 system_ss.add(files('diagnostics/xgrid-diagnostics.c'))
+# Opt-in RenderDoc capture policy and frame-boundary schedule.
+system_ss.add(files('diagnostics/xgrid-renderdoc.c'))
 # Bounded sample history for the core-drawn overlay graphs and one process
 # CPU/thread sample for the overlay's host line.
 system_ss.add(files(

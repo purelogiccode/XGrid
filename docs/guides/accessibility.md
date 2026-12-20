@@ -51,10 +51,11 @@ handler ignores input while a text control has focus.
   above the list and its buttons have text labels and tooltips.
 - Every icon-only library control (favorite star, collection reorder arrows)
   carries an accessible name in addition to its tooltip.
-- **Hover previews** is only a pointer aid: the card tooltip, the game info
-  panel and the context menu expose the same information from the keyboard.
-  Turn the preview switch off under **Settings → Library** or in the library
-  curation bar.
+- **Hover previews** is only a pointer aid: it shows a static render-test
+  screenshot or imported custom cover, never live frames or video. The card
+  tooltip, the game info panel and the context menu expose the same information
+  from the keyboard. Turn the preview switch off under **Settings → Library** or
+  in the library curation bar.
 - Menus are reachable with `Alt` and the arrow keys.
 - The first-run wizard, donation dialog and update prompt are modal, so focus
   stays inside them until they are closed.

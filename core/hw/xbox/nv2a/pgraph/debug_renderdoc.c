@@ -26,6 +26,7 @@
 #include "thirdparty/renderdoc_app.h"
 
 #include "hw/xbox/nv2a/debug.h"
+#include "xgrid-core/diagnostics/xgrid-renderdoc.h"
 
 #ifdef _WIN32
 #include <libloaderapi.h>
@@ -34,12 +35,24 @@
 #endif
 
 static RENDERDOC_API_1_6_0 *rdoc_api = NULL;
-
-int renderdoc_capture_frames = 0;
-bool renderdoc_trace_frames = false;
+static XGridRenderDocConfig g_renderdoc_config;
+static XGridRenderDocState g_renderdoc_state;
+static bool g_renderdoc_configured;
 
 void nv2a_dbg_renderdoc_init(void)
 {
+    if (!g_renderdoc_configured) {
+        g_renderdoc_configured = true;
+        (void)xgrid_renderdoc_config_load(&g_renderdoc_config);
+        xgrid_renderdoc_state_reset(&g_renderdoc_state, &g_renderdoc_config);
+    }
+
+    /* Off by default: without XGRID_RENDERDOC_FRAMES, never even look for
+     * the RenderDoc library or touch its API. */
+    if (!xgrid_renderdoc_config_enabled(&g_renderdoc_config)) {
+        return;
+    }
+
     if (rdoc_api) {
         return;
     }
@@ -92,6 +105,26 @@ bool nv2a_dbg_renderdoc_available(void)
 
 void nv2a_dbg_renderdoc_capture_frames(int num_frames, bool trace)
 {
-    renderdoc_capture_frames += num_frames;
-    renderdoc_trace_frames = trace;
+    (void)trace;
+    if (num_frames > 0) {
+        xgrid_renderdoc_state_arm(&g_renderdoc_state, num_frames, 0);
+    }
+}
+
+void nv2a_dbg_renderdoc_frame_terminator(void *device, void *window)
+{
+    XGridRenderDocAction action;
+
+    if (!rdoc_api) {
+        return;
+    }
+
+    action = xgrid_renderdoc_frame_boundary(
+        &g_renderdoc_state, rdoc_api->IsTargetControlConnected() != 0,
+        rdoc_api->IsFrameCapturing() != 0);
+    if (action == XGRID_RENDERDOC_ACTION_START) {
+        rdoc_api->StartFrameCapture(device, window);
+    } else if (action == XGRID_RENDERDOC_ACTION_END) {
+        rdoc_api->EndFrameCapture(device, window);
+    }
 }

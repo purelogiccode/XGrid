@@ -101,9 +101,11 @@ dialog offers the copy-ready launch command for Steam's **Add a Non-Steam Game**
 setup.
 
 The **Render OK** badge comes from the published render smoke test. It is not a
-playability rating. **Hover previews** shows the render-test screenshot or the
-imported custom cover over a card on hover; it is lazy and can be disabled in
-the library bar or Settings.
+playability rating. **Hover previews** shows a static render-test screenshot or
+the imported custom cover over a card on pointer hover; it is decoded only when
+that card is first hovered or its Game info panel opens, and can be disabled in
+the library bar or Settings. Hover video/playback previews are not provided;
+previews never show live core frames.
 
 ## Favorites and play time
 

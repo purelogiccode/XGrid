@@ -340,18 +340,10 @@ public sealed class GameListItem : ObservableObject
     public bool RenderTestFailed => _renderTest?.Failed == true;
 
     /// <summary>Gets the lazy hover preview bitmap, or null while loading or absent.</summary>
-    public Bitmap? RenderPreview
-    {
-        get
-        {
-            if (_hoverPreviews && !_renderPreviewRequested)
-            {
-                EnsureHoverPreviewLoaded();
-            }
+    public Bitmap? RenderPreview => _renderPreview;
 
-            return _renderPreview;
-        }
-    }
+    /// <summary>Gets a value indicating whether the hover-preview decode was requested.</summary>
+    internal bool HoverPreviewRequested => _renderPreviewRequested;
 
     /// <summary>Gets a value indicating whether a hover preview bitmap is ready.</summary>
     public bool HasRenderPreview => _renderPreview is not null;
@@ -649,7 +641,11 @@ public sealed class GameListItem : ObservableObject
         OnPropertyChanged(nameof(ShowRenderPreview));
     }
 
-    /// <summary>Starts the lazy hover-preview decode when the item is visible.</summary>
+    /// <summary>
+    /// Starts the lazy hover-preview decode on pointer hover, or when the
+    /// game information panel opens. Visible cards never decode a preview
+    /// until one of those actions happens.
+    /// </summary>
     public void EnsureHoverPreviewLoaded()
     {
         _shown = true;
