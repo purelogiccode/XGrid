@@ -15,10 +15,15 @@ shows the local CHD library with a screenshot and a render/not-render result for
 each tested disc. It is a render smoke test, not a playability rating: a render
 can be a publisher logo, title screen, menu or FMV, and the gallery separates
 did-not-launch, black-frame and no-capture outcomes. The current gallery covers
-1,057 CHDs: 1,031 render and 26 not render. The 954-title baseline is unchanged
-apart from two fixes; the single apparent regression is BIOS-dependent (Star
-Wars - The Clone Wars + Tetris Worlds renders with the 4627 debug BIOS and is
-black with the retail BIOS).
+1,057 CHDs: 1,041 render and 16 not render (13 black, 2 dashboard and 1 no
+capture). The 954-title baseline is unchanged apart from two fixes. The 13
+dashboard results were investigated: 10 bootable discs now render after the DVD
+authentication (`0182`) and non-zero cold RAM (`0183`) core fixes; Star Wars -
+The Clone Wars & Tetris Worlds now launches past the dashboard and is black
+after the boot logo (the pre-patched `+` variant is also black); Harry Potter
+and the Prisoner of Azkaban and Metal Arms (Beta) have no root `default.xbe`
+(nested ISO / malformed image) and remain dashboard. See the
+[compatibility matrix](https://github.com/purelogiccode/XGrid/blob/master/docs/reference/compatibility-matrix.md#dashboard-title-resolution-2026-12-20).
 
 The Windows tests also covered `START`/`A` input, and save-state slot 1
 save/load passed on both Windows architectures. The ARM64 and macOS runs also
@@ -42,10 +47,13 @@ Known platform limits:
   probe); older builds could fail during shell startup.
 - The matrix covers boot and a rendered publisher/title frame, not every scene
   or FMV.
-- The seven black render-gallery titles are also black in upstream xemu
-  0.8.140; they are upstream limitations, not XGrid regressions. Pro Fishing
-  Challenge is black in XGrid after the DSP crash fix, but crashes upstream at
-  the same DSP instruction.
+- The seven black render-gallery titles classified against upstream xemu
+  0.8.140 are also black upstream; they are upstream limitations, not XGrid
+  regressions. Pro Fishing Challenge is black in XGrid after the DSP crash fix,
+  but crashes upstream at the same DSP instruction. The 13 black gallery
+  results also include five newer demos/betas and Star Wars - The Clone Wars &
+  Tetris Worlds (black after the boot logo with the retail BIOS; the debug BIOS
+  only shows the boot logo, not a game frame).
 - The core includes the adopted xemu 0.8.141 NV2A fixes: OpenGL/Vulkan logic
   operations, YB16YA16 textures, degenerate-primitive suppression,
   vertex-shader context constants, and Vulkan occlusion-query,

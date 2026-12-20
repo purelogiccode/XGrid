@@ -45,7 +45,7 @@ XGrid's additions live in `core/xgrid-core/`:
 | `block/xgridchd.c` | Real-time CHD block driver (vendored libchdr) with partition-offset detection. |
 | `block/xgridzar.c` | Real-time ZArchive block driver (zstd); entry form and synthesized file tree. |
 | `block/xgrid-zar-image.c` | ZArchive decoder shared by the block driver and the media worker. |
-| `media/` | Direct ISO/XISO/XBE/CHD/CCI/ZArchive readers, XDVDFS/FATX identity parsing and the one-thread media worker. |
+| `media/` | Direct ISO/XISO/XBE/CHD/CCI/ZArchive readers, XDVDFS/FATX identity parsing, the one-thread media worker and Xbox DVD authentication. |
 | `display/xgrid-display.c` | Presentation filter selection and the headless frame sink. |
 | `display/xgrid-frame.h` | Renderer-neutral frame surface; version 2 carries the Vulkan image description. |
 | `display/xgrid-frame-sink.c` | The one sink the render loop presents through. |

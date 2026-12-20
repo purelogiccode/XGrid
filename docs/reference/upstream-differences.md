@@ -19,7 +19,7 @@ described in the guides.
 | Recorded upstream commit | `aa54c34cae1c09410d74c69a44210a9867fe2d16` (`core/XEMU_COMMIT`) |
 | Reviewed upstream commit | `9896f073e739a46102d8f4b97c7eaa3bac54c1aa` (`core/XEMU_REVIEWED_COMMIT`) |
 | XGrid-native code | `core/xgrid-core/` |
-| Upstream edit record | `core/xemu-patches/` (retained patches `0007`-`0180`; 174 files) |
+| Upstream edit record | `core/xemu-patches/` (retained patches `0007`-`0183`; 177 files) |
 | Ported arcade machine | `core/hw/xbox/chihiro/` |
 | Third-party notices | `THIRD_PARTY_NOTICES.md`, `docs/legal/licensing.md` |
 
@@ -31,10 +31,10 @@ comparison, not a claim that every changed line is listed.
 
 | Measure | Count |
 | --- | --- |
-| Existing upstream source/build files changed | 125 |
-| Patch files in the current record | 174 |
+| Existing upstream source/build files changed | 127 |
+| Patch files in the current record | 177 |
 | New Sega Chihiro files | 34 |
-| Files under `core/xgrid-core/` (including vendored libraries) | 142 |
+| Files under `core/xgrid-core/` (including vendored libraries) | 212 |
 
 `ui/xemu-input.c` alone accounts for 2,720 added lines because it carries the
 Chihiro JVS, gun, card and force-feedback input paths as well as the shell pad
@@ -205,8 +205,10 @@ read the current location from the map at the end of this page.
 
 | `0175-xemu-0.8.141-nv2a-updates.patch` | Port the xemu 0.8.141 NV2A updates: OpenGL/Vulkan logic ops, YB16YA16 texture formats with border-color conversion and pixel-shader decoding, degenerate triangle/line suppression, PGRAPH context vertex-shader constant save/restore, Vulkan occlusion queries kept inside the render pass, compute workgroup-size loop fix, uniform-copy fast path and `glslang` 16.7.0 | `hw/xbox/nv2a/nv2a_regs.h`, `hw/xbox/nv2a/pgraph/gl/constants.h`, `gl/display.c`, `gl/draw.c`, `gl/renderer.h`, `gl/surface.c`, `gl/texture.c`, `glsl/geom.c`, `glsl/psh.c`, `glsl/psh.h`, `pgraph.c`, `pgraph.h`, `rdi.c`, `texture.c`, `vk/constants.h`, `vk/draw.c`, `vk/glsl.h`, `vk/instance.c`, `vk/renderer.h`, `vk/surface-compute.c`, `vk/texture.c`, `subprojects/glslang.wrap`, `tests/unit/meson.build`, `tests/unit/test-xgrid-shaders.c` |
 | `0180-auto-frame-limit-cache-stats.patch` | Add Auto frame-limit resolution from the active display refresh with display/fullscreen refresh re-reads, OpenGL/Vulkan shader and Vulkan pipeline cache hit, miss, compile and eviction counters, and atomic WASAPI underrun accounting | `audio/wasapiaudio.c`, `hw/xbox/nv2a/debug.h`, `hw/xbox/nv2a/pgraph/gl/shaders.c`, `hw/xbox/nv2a/pgraph/vk/draw.c`, `hw/xbox/nv2a/pgraph/vk/glsl.c`, `hw/xbox/nv2a/pgraph/vk/shaders.c`, `ui/xemu.c` |
+| `0182-xbox-dvd-authentication.patch` | Answer the Xbox DVD authentication commands: MODE SENSE(10) page `0x3e` and READ DVD STRUCTURE at address `0xff02fdff` (layer `0xfe`) with the authenticated partition state and a security sector signed under the core's compatibility key; add the native unit test | `hw/ide/atapi.c`, `tests/unit/meson.build`, `tests/unit/test-xgrid-dvd-auth.c` |
+| `0183-xbox-ram-init-pattern.patch` | Fill cold guest RAM with a deterministic non-zero pattern (`0xcd`) instead of zero, matching the non-zero cold-boot RAM of a console | `hw/xbox/xbox.c` |
 
-Later patch records 0056-0180 are kept in the same directory; this table is
+Later patch records 0056-0183 are kept in the same directory; this table is
 selective and the patch files are the authoritative provenance record.
 
 Some files appear in more than one patch because they carry more than one
@@ -229,6 +231,7 @@ upstream files; new XGrid-native files are ordinary commits in this repository.
 | `block/xgridzar.c` | ZArchive block driver; entry-form ISO or synthesized file-tree XDVDFS volume. |
 | `block/xgrid-zar-image.c` | ZArchive decoder shared by the block driver and the media worker. |
 | `media/` | Direct media readers, XDVDFS/XBE/FATX identity parsing, the one-thread media worker and the probe cache. |
+| `media/xgrid-dvd-auth.c`, `media/xgrid-dvd-auth-core.c`, `media/xgrid-dvd-auth.h` | Xbox DVD authentication: MODE SENSE(10) page `0x3e`, the signed READ DVD STRUCTURE security sector, and the guest kernel public-key replacement. |
 | `display/xgrid-display.c`, `.h` | Core-side presentation filter, colour/geometry selection, frame pacing and the headless shared-memory frame sink (`XGDS`). |
 | `display/xgrid-frame-capture.h`, `display/xgrid-frame-sink.c`, `.h` | Renderer-neutral frame surface, asynchronous capture lease and sink dispatch. |
 | `input/xgrid-input.c`, `.h` | Four-port shell input source (`XGDI`), one 48-byte record per Xbox pad (32-byte input + 16-byte rumble tail), plus the recorder/replayer hook. |
@@ -559,9 +562,10 @@ because they carry more than one feature.
 
 ## What did not change
 
-- The Xbox machine, QEMU TCG CPU, MCPX/APU/ACI, IDE/ATAPI, USB/OHCI, SMBus and
-  the retail boot chain remain the upstream implementation except for the
-  Chihiro hooks listed above.
+- The Xbox machine, QEMU TCG CPU, MCPX/APU/ACI, USB/OHCI and SMBus remain the
+  upstream implementation except for the Chihiro hooks, the cold-boot RAM
+  pattern (`0183`) and the IDE/ATAPI DVD authentication commands (`0182`) listed
+  above.
 - The OpenGL and Vulkan renderers keep their upstream rendering paths. Vulkan is
   an additional backend, not a replacement.
 - The xemu 0.8.140 GL `release_surface_texture` change is not ported: XGrid's

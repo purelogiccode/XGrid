@@ -1,0 +1,176 @@
+diff --git a/core/hw/ide/atapi.c b/core/hw/ide/atapi.c
+index a42b7485..1cec46b6 100644
+--- a/core/hw/ide/atapi.c
++++ b/core/hw/ide/atapi.c
+@@ -30,6 +30,7 @@
+ #include "scsi/constants.h"
+ #include "ide-internal.h"
+ #include "trace.h"
++#include "xgrid-core/media/xgrid-dvd-auth.h"
+ 
+ #define ATAPI_SECTOR_BITS (2 + BDRV_SECTOR_BITS)
+ #define ATAPI_SECTOR_SIZE (1 << ATAPI_SECTOR_BITS)
+@@ -943,6 +944,10 @@ static void cmd_mode_sense(IDEState *s, uint8_t *buf)
+             buf[29] = 0;
+             ide_atapi_cmd_reply(s, 30, max_len);
+             break;
++        case XGRID_DVD_AUTH_MODE_SENSE_PAGE:
++            xgrid_dvd_auth_mode_sense(buf);
++            ide_atapi_cmd_reply(s, XGRID_DVD_AUTH_MODE_SENSE_SIZE, max_len);
++            break;
+         default:
+             goto error_cmd;
+         }
+@@ -1192,9 +1197,28 @@ static void cmd_read_dvd_structure(IDEState *s, uint8_t* buf)
+     int max_len;
+     int media = buf[1];
+     int format = buf[7];
++    uint32_t address;
+     int ret;
+ 
+     max_len = lduw_be_p(buf + 8);
++    address = ((uint32_t)buf[2] << 24) | ((uint32_t)buf[3] << 16) |
++              ((uint32_t)buf[4] << 8) | buf[5];
++
++    if (media == 0 && buf[6] == 0xfe && address == 0xff02fdffu) {
++        int length = MIN(max_len, (int)XGRID_DVD_AUTH_SECURITY_SIZE);
++        uint32_t timestamp;
++
++        if (length < (int)XGRID_DVD_AUTH_SECURITY_MIN ||
++            !xgrid_dvd_auth_guest_prepare() ||
++            !xgrid_dvd_auth_disc_timestamp(s->blk, &timestamp) ||
++            !xgrid_dvd_auth_security_sector(buf, length, timestamp)) {
++            ide_atapi_cmd_error(s, ILLEGAL_REQUEST,
++                                ASC_INV_FIELD_IN_CMD_PACKET);
++            return;
++        }
++        ide_atapi_cmd_reply(s, length, max_len);
++        return;
++    }
+ 
+     if (format < 0xff) {
+         if (media_is_cd(s)) {
+diff --git a/core/tests/unit/meson.build b/core/tests/unit/meson.build
+index facde817..a73d139b 100644
+--- a/core/tests/unit/meson.build
++++ b/core/tests/unit/meson.build
+@@ -96,6 +96,9 @@ tests = {
+   'test-xgrid-decode-cache': [
+     '../../xgrid-core/block/xgrid-decode-cache.c',
+   ],
++  'test-xgrid-dvd-auth': [
++    '../../xgrid-core/media/xgrid-dvd-auth.c',
++  ],
+   'test-xgrid-settings': [
+     '../../xgrid-core/settings/xgrid-settings.c',
+     '../../xgrid-core/events/xgrid-events.c',
+diff --git a/core/tests/unit/test-xgrid-dvd-auth.c b/core/tests/unit/test-xgrid-dvd-auth.c
+new file mode 100644
+index 00000000..f3e01f95
+--- /dev/null
++++ b/core/tests/unit/test-xgrid-dvd-auth.c
+@@ -0,0 +1,104 @@
++/*
++ * XGrid Xbox DVD authentication tests.
++ *
++ * SPDX-License-Identifier: GPL-2.0-or-later
++ */
++
++#include "qemu/osdep.h"
++#include "qemu/bswap.h"
++
++#include "../../xgrid-core/media/xgrid-dvd-auth.h"
++
++static const uint8_t k_expected_digest[20] = {
++    0x6e, 0xdf, 0x9e, 0x37, 0x2e, 0xaa, 0xc2, 0xaf, 0xf4, 0xbf,
++    0x14, 0x69, 0xb4, 0x39, 0xbb, 0x80, 0x32, 0x00, 0x13, 0x80,
++};
++
++static const uint8_t k_expected_signature[256] = {
++    0xa2, 0x39, 0x5a, 0x2b, 0x58, 0x99, 0xca, 0x48, 0x9e, 0x48, 0x07, 0x19,
++    0x0e, 0x27, 0xe5, 0x1d, 0x48, 0xa1, 0x69, 0x82, 0x04, 0xae, 0x24, 0xb2,
++    0xe7, 0x24, 0x17, 0xf0, 0xc7, 0xd1, 0x63, 0x7d, 0x88, 0x57, 0x2c, 0xd4,
++    0xea, 0x41, 0x39, 0x52, 0x4e, 0x64, 0xcb, 0x91, 0x1f, 0xc1, 0xb3, 0x35,
++    0x86, 0x51, 0xd7, 0x26, 0x71, 0xe3, 0x0c, 0xc5, 0x12, 0xbf, 0x7e, 0xfa,
++    0x4d, 0xd9, 0x55, 0x81, 0x1e, 0xfd, 0x02, 0x39, 0xdb, 0xfd, 0x58, 0xc1,
++    0x94, 0x31, 0xc3, 0x07, 0x67, 0x9c, 0xfe, 0x3a, 0x68, 0xaa, 0x62, 0x34,
++    0xbb, 0x39, 0x08, 0x16, 0x3c, 0xdf, 0xbe, 0xc3, 0xfc, 0x35, 0xfa, 0x85,
++    0xc9, 0x19, 0x51, 0x86, 0xc5, 0x4b, 0xca, 0xcb, 0x5f, 0xa8, 0xbb, 0xf9,
++    0x40, 0xe9, 0x4b, 0xd9, 0x5e, 0xf2, 0xd9, 0xfe, 0x72, 0xf5, 0x5c, 0x11,
++    0x3d, 0x5d, 0xdf, 0x35, 0x65, 0x5d, 0x24, 0xe3, 0x3f, 0x6b, 0x79, 0x81,
++    0x38, 0xa5, 0x56, 0x33, 0x80, 0x47, 0x55, 0x96, 0xbd, 0x53, 0x1c, 0xc0,
++    0xfe, 0x4c, 0xc3, 0x72, 0xed, 0xb1, 0xb3, 0xf1, 0x75, 0x81, 0xf2, 0x87,
++    0x8c, 0x5e, 0xc3, 0x35, 0x59, 0x71, 0x2c, 0x32, 0x96, 0xe4, 0x65, 0x62,
++    0x02, 0xf4, 0x36, 0xad, 0x62, 0x19, 0x8a, 0xd9, 0xc7, 0x99, 0xa4, 0xb4,
++    0x32, 0x73, 0x89, 0xc4, 0xe9, 0x59, 0x53, 0x64, 0x56, 0x66, 0xd2, 0x37,
++    0x35, 0xf3, 0xd8, 0x88, 0x0a, 0xe6, 0xf4, 0x74, 0xaa, 0x01, 0xa1, 0xe7,
++    0xb0, 0xff, 0x8a, 0x85, 0xaa, 0x26, 0xc6, 0xce, 0xe4, 0xdb, 0x8a, 0x35,
++    0xcb, 0xb1, 0x4b, 0x6c, 0xce, 0xfa, 0xaa, 0x54, 0x68, 0x24, 0x1f, 0x4b,
++    0xa6, 0x0b, 0x37, 0xc6, 0x8c, 0x25, 0x11, 0x10, 0xee, 0x00, 0x5b, 0x87,
++    0x14, 0x65, 0x11, 0x80, 0x8a, 0x9c, 0xfe, 0xad, 0xbd, 0xab, 0x6a, 0xf4,
++    0x8d, 0x39, 0x00, 0x62,
++};
++
++static void test_mode_sense_page(void)
++{
++    uint8_t buffer[XGRID_DVD_AUTH_MODE_SENSE_SIZE];
++
++    memset(buffer, 0xaa, sizeof(buffer));
++    xgrid_dvd_auth_mode_sense(buffer);
++
++    g_assert_cmpuint(buffer[0], ==, 0);
++    g_assert_cmpuint(buffer[1], ==, XGRID_DVD_AUTH_MODE_SENSE_SIZE - 2);
++    g_assert_cmpuint(buffer[2], ==, 0x70);
++    g_assert_cmpuint(buffer[8], ==, XGRID_DVD_AUTH_MODE_SENSE_PAGE);
++    g_assert_cmpuint(buffer[9], ==, 0x12);
++    g_assert_cmpuint(buffer[10], ==, 1);
++    g_assert_cmpuint(buffer[11], ==, 1);
++    g_assert_cmpuint(buffer[12], ==, 1);
++}
++
++static void test_security_sector(void)
++{
++    uint8_t buffer[XGRID_DVD_AUTH_SECURITY_SIZE];
++    const uint32_t timestamp = 0x3fb8c76fu;
++
++    memset(buffer, 0xaa, sizeof(buffer));
++    g_assert_true(
++        xgrid_dvd_auth_security_sector(buffer, sizeof(buffer), timestamp));
++    g_assert_cmpuint(buffer[0], ==, 0x06);
++    g_assert_cmpuint(buffer[1], ==, 0x62);
++    g_assert_cmpuint(buffer[0x4ab], ==, 0x6f);
++    g_assert_cmpuint(buffer[0x4ac], ==, 0xc7);
++    g_assert_cmpuint(buffer[0x4ad], ==, 0xb8);
++    g_assert_cmpuint(buffer[0x4ae], ==, 0x3f);
++    g_assert_true(memcmp(buffer + 0x4cf, k_expected_digest,
++                         sizeof(k_expected_digest)) == 0);
++    g_assert_true(memcmp(buffer + 0x4e3, k_expected_signature,
++                         sizeof(k_expected_signature)) == 0);
++
++    g_assert_false(xgrid_dvd_auth_security_sector(
++        buffer, XGRID_DVD_AUTH_SECURITY_MIN - 1, timestamp));
++}
++
++static void test_public_key(void)
++{
++    uint8_t blob[XGRID_DVD_AUTH_KEY_SIZE];
++
++    memset(blob, 0, sizeof(blob));
++    xgrid_dvd_auth_public_key(blob);
++
++    g_assert_true(memcmp(blob, "RSA1", 4) == 0);
++    g_assert_cmpuint(ldl_le_p(blob + 4), ==, 0x108);
++    g_assert_cmpuint(ldl_le_p(blob + 8), ==, 2048);
++    g_assert_cmpuint(ldl_le_p(blob + 12), ==, 255);
++    g_assert_cmpuint(ldl_le_p(blob + 16), ==, 65537);
++    g_assert_false(xgrid_dvd_auth_is_known_key(blob));
++}
++
++int main(int argc, char **argv)
++{
++    g_test_init(&argc, &argv, NULL);
++    g_test_add_func("/xgrid/dvd-auth/mode-sense", test_mode_sense_page);
++    g_test_add_func("/xgrid/dvd-auth/security-sector", test_security_sector);
++    g_test_add_func("/xgrid/dvd-auth/public-key", test_public_key);
++    return g_test_run();
++}

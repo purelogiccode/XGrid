@@ -35,7 +35,8 @@ Full page: [XGrid core vs upstream xemu](https://github.com/purelogiccode/XGrid/
 - `core/xgrid-core/block/` - `xgridiso`, `xgridchd`, `xgridcci`, `xgridzar`, the
   shared ZArchive decoder and shared XDVDFS/XGD detection.
 - `core/xgrid-core/media/` - direct media readers, XDVDFS/XBE/FATX identity
-  parsing, the one-thread media worker and the probe cache.
+  parsing, the one-thread media worker, the probe cache and Xbox DVD
+  authentication.
 - `core/xgrid-core/display/` - core-side presentation filters, colour and geometry adjustments, the headless `XGDS` frame sink and the asynchronous capture-lease contract.
 - `core/xgrid-core/input/` - four-port `XGDI` input sink plus the `.xgin` input recorder and frame-aligned replayer.
 - `core/xgrid-core/control/` - token-authenticated loopback control channel for the separate-process host.
@@ -53,7 +54,7 @@ Full page: [XGrid core vs upstream xemu](https://github.com/purelogiccode/XGrid/
 
 ## Upstream files changed
 
-The patch record is `core/xemu-patches/0007`-`0180`:
+The patch record is `core/xemu-patches/0007`-`0183`:
 
 | Patch | Area |
 | --- | --- |
@@ -145,14 +146,17 @@ The patch record is `core/xemu-patches/0007`-`0180`:
 | 0174 | Repair fast-forward virtual-clock continuity and host timer pacing, pace the APU at virtual speed with host audio muted and the APU lock released across voice workers, cycle Space through 4× → 8× → 1×, coalesce speed requests, and add the core-drawn speed badge |
 | 0175 | Port the xemu 0.8.141 NV2A updates: GL/Vulkan logic ops, YB16YA16 textures, degenerate primitive suppression, vertex-shader context constants, Vulkan occlusion queries, compute workgroup sizing, uniform copy and glslang 16.7.0 |
 | 0180 | Add Auto frame-limit resolution from the active display refresh with display/fullscreen refresh re-reads, shader/pipeline cache hit, miss, compile and eviction counters, and atomic WASAPI underrun accounting |
+| 0182 | Answer Xbox DVD authentication: MODE SENSE(10) page `0x3e` and READ DVD STRUCTURE security sector, plus the native unit test |
+| 0183 | Fill cold guest RAM with a non-zero pattern (`0xcd`) instead of zero |
 
-125 existing source/build files are changed; `ui/xemu-input.c` carries
+127 existing source/build files are changed; `ui/xemu-input.c` carries
 the largest share because of Chihiro JVS, gun, card and force-feedback input.
 
 ## What did not change
 
 - The Xbox machine, QEMU TCG, MCPX/APU/ACI, IDE, USB, SMBus and retail boot chain
-  remain upstream except for the Chihiro hooks.
+  remain upstream except for the Chihiro hooks, the cold-RAM pattern (`0183`)
+  and the IDE/ATAPI DVD authentication commands (`0182`).
 - OpenGL and Vulkan keep their upstream paths; the Windows-only Direct3D 11 backend has been removed.
 - XBE, XDVDFS, FATX and the upstream snapshot format are unchanged.
 - The standalone core binary still exists and has no in-window UI.

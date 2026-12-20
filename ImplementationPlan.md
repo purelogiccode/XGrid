@@ -10,8 +10,10 @@ Effort: **S** (days), **M** (weeks), **L** (months).
 > **Current focus: CI parity and Vulkan confidence.** 0.6.0 shipped the
 > separate-process core on every host, HDR10/scRGB/VRR presentation, the
 > capture path and the renderer work. The 1057-title render gallery is
-> published: **1031 render, 26 not render**, 0 pending, 6,303 proof images
-> including the second pass. The first sharded release gate ran across three
+> published: **1041 render, 16 not render**, 0 pending, 6,273 proof images
+> including the second pass. The 13 dashboard results are resolved: 10 titles
+> now render, one is black after the boot logo and two are malformed disc
+> images. The first sharded release gate ran across three
 > hosts: the 954-title baseline is **952 unchanged, 2 fixes and no code
 > regressions**; the extra 103 discs are 10 previously pending and 93 newer
 > titles. The gate also drove two DSP fixes and a headless DXGI fallback.
@@ -73,7 +75,7 @@ Effort: **S** (days), **M** (weeks), **L** (months).
 | Input and audio | Four-pad shell input sink with rumble return; XInput on Windows, SDL3 on Linux/macOS; WASAPI, DirectSound, WAV and null audio backends. WASAPI shared mode uses a 50 ms safety buffer; low latency is §3.6. |
 | Recording | Core-side H.264/AV1 MP4 with PCM audio and MJPEG AVI fallback. A runtime probe prefers NVENC, AMF, QSV and VideoToolbox hardware encoders and falls back to x264; encoding runs on one bounded worker queue over a reused capture ring (§3.7). |
 | Reliability | Windows minidumps and POSIX backtraces; crash marker and safe mode; atomic settings/card writes. Parser fuzzing, the WASAPI soak, ASan/UBSan, scoped TSan, C/C++ CodeQL, coverage, LTO and the format/tidy gates are in place. CodeQL has **0 open alerts**; the 130 non-actionable/upstream findings are dismissed with recorded reasons. |
-| Compatibility | 1057-title render gallery: **1031 render / 26 not render**, 0 pending, 6,303 proof images including 4,093 second-pass frames. The 954-title baseline is 952 unchanged, 2 fixes and no code regressions. The ten-title boot matrix is 10/10 on all five targets (x64 at 0.3.0; ARM64/macOS at 0.6.0). Render smoke test only; the direct-launch re-tests are recorded, and the curated playability matrix is **deferred** by product decision (§4.2). |
+| Compatibility | 1057-title render gallery: **1041 render / 16 not render**, 0 pending, 6,273 proof images including 4,083 second-pass frames. The 954-title baseline is 952 unchanged, 2 fixes and no code regressions. The ten-title boot matrix is 10/10 on all five targets (x64 at 0.3.0; ARM64/macOS at 0.6.0). Render smoke test only; the 13 dashboard results are resolved and the curated playability matrix is **deferred** by product decision (§4.2). |
 | Release | Five RIDs packaged and verified, unsigned archives, SBOM and `osv-scanner`; 0.5.0 shipped. CI parity is complete (Windows/Linux GPU runners and hosted Linux ARM64); Windows signing/notarization is **deferred**. |
 
 The core is **xemu 0.8.139** (`aa54c34c`, October 2026). The xemu 0.8.140 and
@@ -811,8 +813,8 @@ per-user Windows installers and the Apple Silicon DMG.
 - [x] **Publish the 1057-title render gallery.** `docs/compatibility.html` shows
       the 20s/30s frames, the 45s/60s retry and the second pass at 25s, 40s,
       50s and 55s, plus a 60s frame when all four are invalid. The current
-      result is **1031 render / 26 not render**, 0 pending, across 6,303 proof
-      images (4,093 second-pass frames). The 954-title baseline diff is **952
+      result is **1041 render / 16 not render**, 0 pending, across 6,273 proof
+      images (4,083 second-pass frames). The 954-title baseline diff is **952
       unchanged, 2 fixes and 0 code regressions**. The page has root navigation
       and an in-page lightbox; `scripts/compat-scan.ps1` is resumable, shards
       across hosts and carries the exact scan settings.
@@ -820,17 +822,26 @@ per-user Windows installers and the Apple Silicon DMG.
       on PETERSONPC, PAOLAPC and linuxgpu with deterministic shards and one
       shared HDD base. It diffed 1057 discs against the 954-title baseline: 952
       unchanged, 2 fixes (Hitman 2 - Silent Assassin Rev 2 and Sneak King) and
-      0 code regressions. The 26 not-render results are the 19 baseline
-      outliers (12 dashboard, 7 black) plus 7 newer titles (1 dashboard, 5
-      black, 1 no capture).
+      0 code regressions. At the time of that gate, the 26 not-render results
+      were the 19 baseline outliers (12 dashboard, 7 black) plus 7 newer titles
+      (1 dashboard, 5 black, 1 no capture). The dashboard results were resolved
+      on 2026-12-20: the gallery is now 1041 render / 16 not render (13 black,
+      2 dashboard, 1 no capture), and the two remaining dashboard images are
+      malformed.
       Star Wars - The Clone Wars + Tetris Worlds is BIOS-dependent: the merged
-      result uses the 4627 debug BIOS, where it renders the baseline game frame
-      (average 7, maximum 204 at 20s); the retail 4627 BIOS is black. This is
-      an environment difference, not a code regression.
-- [~] **Investigate the 13 dashboard results.** The discs are valid but the
-      EvolutionX dashboard does not launch them. The A press, the 5838/4627
-      debug BIOS tests and the user's second HDD did not change the result; see
-      **Dashboard launch investigation** below for the evidence and next options.
+      result uses the 4627 debug BIOS, where it shows the boot logo (average 7,
+      maximum 204 at 20s); the retail 4627 BIOS is black after the boot logo.
+      This is an environment difference, not a code regression.
+- [x] **Resolve the 13 dashboard results.** Two core changes remove the
+      dashboard fallback for bootable discs: Xbox DVD authentication (`0182`)
+      and a non-zero cold-boot RAM pattern (`0183`). Ten titles now render;
+      Star Wars - The Clone Wars & Tetris Worlds launches past the dashboard
+      and hangs black after the boot logo (the pre-patched `+` variant does the
+      same); Harry Potter and the Prisoner of Azkaban (nested ISO) and Metal
+      Arms (Beta) (no root `default.xbe`) are malformed disc images. No
+      dashboard result remains for a bootable disc; see
+      **Dashboard launch investigation** below and
+      [Compatibility matrix](docs/reference/compatibility-matrix.md#dashboard-title-resolution-2026-12-20).
 - [x] **Fix the two core crashes.** Hitman 2 - Silent Assassin (Rev 2) is
       fixed: a texture descriptor that ran past top of VRAM asserted in the GL
       renderer; out-of-range textures are now skipped in GL and Vulkan (0156),
@@ -847,8 +858,10 @@ per-user Windows installers and the Apple Silicon DMG.
       and a parsed XBE, so they are **upstream limitations, not XGrid
       regressions**. Pro Fishing Challenge crashes in upstream at the same DSP
       instruction that XGrid now survives (0157), but still renders black. The
-      full 1057 gallery has 12 black results; the five newer titles among them
-      are demos/betas and remain to be classified. See
+      full 1057 gallery has 13 black results; the five newer titles among them
+      are demos/betas and remain to be classified, and Star Wars - The Clone
+      Wars & Tetris Worlds is black after the boot logo (the pre-patched `+`
+      variant does the same). See
       [Compatibility matrix](docs/reference/compatibility-matrix.md#black-title-classification-2026-12-11).
 - [ ] **Add a curated playability matrix** for 50-100 titles: title screen,
       gameplay, input and audio. The render gallery explicitly is not a
@@ -890,30 +903,52 @@ per-user Windows installers and the Apple Silicon DMG.
       HDR10 and scRGB swapchains reached the display on ten titles each; VRR and
       Vulkan validation are clean. Visual HDR colour calibration remains.
 
-#### Dashboard launch investigation (12 titles)
+#### Dashboard launch investigation (13 titles)
 
-The 12 dashboard results are not a CHD corruption issue and are not fixed by the
-headless dashboard launch input. The evidence:
+The 13 dashboard results were not CHD corruption and were not caused by the
+EvolutionX launch input. The failing titles request the Xbox DVD
+authentication commands during the disc boot flow: `MODE SENSE(10)` page
+`0x3e` and `READ DVD STRUCTURE` at address `0xff02fdff` (layer `0xfe`). The
+emulated drive rejected both, so the kernel or the title's own disc check
+failed and the console fell back to the dashboard. Earlier checks had ruled out
+the container and dashboard input:
 
 | Test | Result |
 | --- | --- |
 | CHD hunk verification (CHDSharp) | **0 bad hunks** for Arx Fatalis and 007 |
-| XDVDFS / `default.xbe` | **11 of 12** read a valid `default.xbe`; Harry Potter is the outlier |
-| Dashboard state | **“Tray: Game”**, **“Disk: N/A”**, “Launch DVD” |
+| XDVDFS / `default.xbe` | **11 of 13** read a valid `default.xbe`; Harry Potter and the Prisoner of Azkaban is a nested ISO and Metal Arms (Beta) has no root `default.xbe` |
+| Dashboard state | **"Tray: Game"**, **"Disk: N/A"**, "Launch DVD" |
 | Headless A press, all four pads, 15s and 22s | No launch; Arx returns to the dashboard |
-| 5838 kernel | 256 KB 1.6 kernel; tested with MCPX 1.0, inconclusive |
-| 4627 debug BIOS | No change |
-| User’s second HDD (`D:\Emulators\XemuOld\files\xbox_hdd.qcow2`) | No change |
-| 5713 / 5530 / 5101 images | 256 KB kernels, not the 1 MiB 1.4 BIOS |
+| 5838 kernel / 5713 / 5530 / 5101 images | 256 KB kernels, not the 1 MiB 1.4 BIOS; inconclusive |
+| User's second HDD (`D:\Emulators\XemuOld\files\xbox_hdd.qcow2`) | No change |
 
-**Conclusion.** The discs are structurally valid; the remaining suspect is the
-**EvolutionX dashboard’s disc launcher**, not the CHD or the current kernel.
+**Resolution (2026-12-20).** Two core changes remove the dashboard fallback for
+bootable discs:
 
-**Next options**, in preference order:
+- **Xbox DVD authentication (`0182`).** The IDE/ATAPI device answers MODE
+  SENSE(10) page `0x3e` with the authenticated Xbox partition and READ DVD
+  STRUCTURE at address `0xff02fdff` (layer `0xfe`) with a security sector
+  carrying the mounted title's XBE certificate timestamp, SHA-1 digest and a
+  PKCS #1 v1.5 signature under a core compatibility RSA-2048 key. The guest
+  kernel's Microsoft public-key blob is replaced with the matching
+  compatibility key before the sector is returned. Nine titles render.
+- **Non-zero cold RAM (`0183`).** Console RAM is not zeroed at power-on, but
+  the emulated RAM started zeroed. Ed, Edd n Eddy calls `XGetLaunchInfo` with a
+  NULL `LaunchDataPage`, gets `ERROR_NOT_FOUND` and reads an uninitialized
+  stack local; on a zeroed stack it derives an empty base path, fails to open
+  `engine.ini` and exits to the dashboard. Filling guest RAM with `0xcd` gives
+  the same non-zero stack behaviour as the debug BIOS's `Stak` stack fill.
 
-1. Install **UnleashX** or **EvolutionX 2.5** on the HDD and re-test the 12.
-2. Test a **full matching 1.4/1.6 BIOS with its matching MCPX image**.
-3. Add a **direct XBE boot** path that bypasses the dashboard.
+**Outcome.** Ten titles now render (the nine DVD-authentication titles plus
+Ed, Edd n Eddy). Star Wars - The Clone Wars & Tetris Worlds launches past the
+dashboard and hangs black after the boot logo; the pre-patched `+` variant is
+also black after the boot logo, so it is a separate CDX launcher issue and is
+classified black. Harry Potter and the Prisoner of Azkaban (nested ISO) and
+Metal Arms - Glitch in the System (Beta) (no root `default.xbe`) are malformed
+disc images; the kernel falls back to the dashboard for both. No dashboard
+result remains for a bootable disc. See
+[Compatibility matrix](docs/reference/compatibility-matrix.md#dashboard-title-resolution-2026-12-20)
+for the per-title table and gallery counts.
 
 The diagnostic input is `--press-at <seconds>` on the headless runner and
 `-PressAtSeconds` on `scripts/compat-scan.ps1`; the option is committed in
@@ -1484,6 +1519,9 @@ one logical change with tests, docs and provenance.
     on Windows ARM64, Linux ARM64 and macOS arm64.
 33. [ ] Sign the Windows installers and notarize the macOS DMG (§4.1).
     **Deferred by product decision** (2026-12-12).
+34. [x] Resolve the 13 dashboard results: Xbox DVD authentication (`0182`),
+    non-zero cold RAM (`0183`), and the classification of the two malformed
+    disc images and the Star Wars black-after-logo result (§4.2).
 
 ## 8. New feature candidates
 

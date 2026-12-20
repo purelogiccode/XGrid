@@ -96,6 +96,9 @@ tests = {
   'test-xgrid-decode-cache': [
     '../../xgrid-core/block/xgrid-decode-cache.c',
   ],
+  'test-xgrid-dvd-auth': [
+    '../../xgrid-core/media/xgrid-dvd-auth.c',
+  ],
   'test-xgrid-settings': [
     '../../xgrid-core/settings/xgrid-settings.c',
     '../../xgrid-core/events/xgrid-events.c',

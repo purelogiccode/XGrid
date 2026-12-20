@@ -114,6 +114,10 @@ system_ss.add(files(
   'media/xgrid-media-worker.c',
   'media/xgrid-media-service.c',
 ))
+system_ss.add(files(
+  'media/xgrid-dvd-auth.c',
+  'media/xgrid-dvd-auth-core.c',
+))
 
 # Crash reports: a minidump on Windows, a backtrace and an OS core dump on
 # POSIX. The handler lives in the core because only the crashing process can

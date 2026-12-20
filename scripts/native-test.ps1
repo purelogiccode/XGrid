@@ -41,6 +41,7 @@ $tests = @(
     'test-xgrid-media'
     'test-xgrid-media-cache'
     'test-xgrid-decode-cache'
+    'test-xgrid-dvd-auth'
     'test-xgrid-media-worker'
     'test-xgrid-fuzz'
     'test-xgrid-fuzz-block'

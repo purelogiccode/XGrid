@@ -30,6 +30,7 @@
 #include "scsi/constants.h"
 #include "ide-internal.h"
 #include "trace.h"
+#include "xgrid-core/media/xgrid-dvd-auth.h"
 
 #define ATAPI_SECTOR_BITS (2 + BDRV_SECTOR_BITS)
 #define ATAPI_SECTOR_SIZE (1 << ATAPI_SECTOR_BITS)
@@ -943,6 +944,10 @@ static void cmd_mode_sense(IDEState *s, uint8_t *buf)
             buf[29] = 0;
             ide_atapi_cmd_reply(s, 30, max_len);
             break;
+        case XGRID_DVD_AUTH_MODE_SENSE_PAGE:
+            xgrid_dvd_auth_mode_sense(buf);
+            ide_atapi_cmd_reply(s, XGRID_DVD_AUTH_MODE_SENSE_SIZE, max_len);
+            break;
         default:
             goto error_cmd;
         }
@@ -1192,9 +1197,28 @@ static void cmd_read_dvd_structure(IDEState *s, uint8_t* buf)
     int max_len;
     int media = buf[1];
     int format = buf[7];
+    uint32_t address;
     int ret;
 
     max_len = lduw_be_p(buf + 8);
+    address = ((uint32_t)buf[2] << 24) | ((uint32_t)buf[3] << 16) |
+              ((uint32_t)buf[4] << 8) | buf[5];
+
+    if (media == 0 && buf[6] == 0xfe && address == 0xff02fdffu) {
+        int length = MIN(max_len, (int)XGRID_DVD_AUTH_SECURITY_SIZE);
+        uint32_t timestamp;
+
+        if (length < (int)XGRID_DVD_AUTH_SECURITY_MIN ||
+            !xgrid_dvd_auth_guest_prepare() ||
+            !xgrid_dvd_auth_disc_timestamp(s->blk, &timestamp) ||
+            !xgrid_dvd_auth_security_sector(buf, length, timestamp)) {
+            ide_atapi_cmd_error(s, ILLEGAL_REQUEST,
+                                ASC_INV_FIELD_IN_CMD_PACKET);
+            return;
+        }
+        ide_atapi_cmd_reply(s, length, max_len);
+        return;
+    }
 
     if (format < 0xff) {
         if (media_is_cd(s)) {

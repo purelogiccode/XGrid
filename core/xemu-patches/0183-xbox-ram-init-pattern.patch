@@ -1,0 +1,18 @@
+diff --git a/core/hw/xbox/xbox.c b/core/hw/xbox/xbox.c
+index 2208b3b7..c8e41369 100644
+--- a/core/hw/xbox/xbox.c
++++ b/core/hw/xbox/xbox.c
+@@ -201,6 +201,13 @@ static void xbox_memory_init(PCMachineState *pcms,
+     ram = g_malloc(sizeof(*ram));
+     memory_region_init_ram(ram, NULL, "xbox.ram",
+                            machine->ram_size, &error_fatal);
++    /*
++     * Console RAM is not zeroed at power-on. Keep a deterministic non-zero
++     * fill so titles that read uninitialized stack or pool memory take the
++     * same paths as on real hardware (Ed, Edd n Eddy's engine path lookup
++     * when LaunchDataPage is NULL depends on this).
++     */
++    memset(memory_region_get_ram_ptr(ram), 0xcd, machine->ram_size);
+ 
+     *ram_memory = ram;
+     memory_region_add_subregion(system_memory, 0, ram);

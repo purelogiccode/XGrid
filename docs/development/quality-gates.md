@@ -518,6 +518,17 @@ It checks a hit, invalidation after a same-size header change, invalidation
 after a size change, rejection of a non-JSON result and the default per-user
 cache directory.
 
+The Xbox DVD authentication builder has a native test:
+
+```powershell
+ninja -C core/build tests/unit/test-xgrid-dvd-auth.exe
+core/build/tests/unit/test-xgrid-dvd-auth.exe
+```
+
+It checks the MODE SENSE(10) page `0x3e` reply, the security sector's
+certificate timestamp, SHA-1 digest and RSA signature test vector, and the
+compatibility public-key blob.
+
 The event ring has a native test:
 
 ```powershell

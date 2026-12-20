@@ -539,6 +539,26 @@ function Get-FramePng([string]$Base, [int]$Seconds) {
     return Join-Path $directory ("{0}-{1}s{2}" -f $name, $Seconds, $extension)
 }
 
+# The Xbox boot animation's logo frame (with or without the Microsoft text)
+# has a dark green picture that the green-fraction test alone does not catch.
+# Its 8x8 difference hash is distinct from dark green game screens.
+$bootLogoHashes = @(
+    [uint64]0x30F0F06060606000,
+    [uint64]0x00F0F06060606000
+)
+
+function Test-BootFrame($Stats, [uint64]$Hash) {
+    if ($Stats.GreenFraction -gt 0.85 -and $Stats.BrightFraction -lt 0.30 -and $Stats.Average -lt 45) {
+        return $true
+    }
+    if ($Stats.Average -lt 45 -and $Stats.BrightFraction -lt 0.30 -and $Stats.GreenFraction -gt 0.40) {
+        foreach ($candidate in $bootLogoHashes) {
+            if ((Get-Hamming $Hash $candidate) -le 4) { return $true }
+        }
+    }
+    return $false
+}
+
 function Invoke-Sequence([string]$File, [int[]]$Seconds, [string]$BasePng,
                          [string]$Summary, [string]$Log, [string]$Hdd,
                          [string]$Eeprom, [int]$PressAt = 0) {
@@ -585,14 +605,15 @@ function Invoke-Sequence([string]$File, [int[]]$Seconds, [string]$BasePng,
             continue
         }
         $stats = Get-ImageStats $png
-        $boot = ($stats.GreenFraction -gt 0.85 -and $stats.BrightFraction -lt 0.30 -and $stats.Average -lt 45)
+        $hash = Get-DHash $png
+        $boot = Test-BootFrame $stats $hash
         $valid = ($stats.Maximum -ge 32 -and $stats.BrightFraction -ge 0.005 -and -not $boot)
         $captures["$second"] = [pscustomobject]@{
             Ok = $true
             Stats = $stats
             Boot = $boot
             Valid = $valid
-            Hash = Get-DHash $png
+            Hash = $hash
             Result = $result
         }
     }
@@ -1508,8 +1529,14 @@ try {
                 $game.error = "thumbnail conversion failed: $($_.Exception.Message)"
             }
         }
-        if ($null -eq $c45) { $game.phase45 = "not run" }
-        if ($null -eq $c60) { $game.phase60 = "not run" }
+        if ($null -eq $c45) {
+            $game.phase45 = "not run"
+            $game.screenshot45 = ""
+        }
+        if ($null -eq $c60) {
+            $game.phase60 = "not run"
+            $game.screenshot60 = ""
+        }
 
         Update-GameRenderState $game
 

@@ -123,6 +123,56 @@ prove the payload matches a Redump set, so a bad dump remains possible for any
 title with no second copy. The practical result is the same: none of the seven
 is an XGrid render regression, and no XGrid fix is indicated by this pass.
 
+## Dashboard-title resolution (2026-12-20)
+
+The 13 render-gallery titles that stopped at the EvolutionX dashboard were
+re-tested on the retail `Complex_4627.bin` boot chain. Two core changes removed
+the dashboard result for bootable discs:
+
+- **Xbox DVD authentication (`0182`).** The disc authentication flow issues
+  MODE SENSE(10) page `0x3e` and READ DVD STRUCTURE at address `0xff02fdff`
+  (layer `0xfe`). Some retail titles verify the returned security sector
+  against the kernel's exported `XePublicKeyData`. The IDE/ATAPI device now
+  answers both commands: the page reports the authenticated Xbox partition, and
+  the security sector carries the mounted title's XBE certificate timestamp,
+  its SHA-1 digest and a PKCS #1 v1.5 signature under a core compatibility
+  RSA-2048 key. The guest kernel's Microsoft public-key blob is replaced with
+  the matching compatibility key before the sector is returned. The native
+  `test-xgrid-dvd-auth` test covers the page, the security-sector digest and
+  signature vector and the public-key blob.
+- **Non-zero cold RAM (`0183`).** Console RAM is not zeroed at power-on, but the
+  emulated RAM started zeroed. Ed, Edd n Eddy calls `XGetLaunchInfo` with a
+  NULL `LaunchDataPage`, gets `ERROR_NOT_FOUND`, and reads an uninitialized
+  stack local; on a zeroed stack it treats the launch data as type 0, derives
+  an empty base path, fails to open `engine.ini` and exits to the dashboard.
+  Filling guest RAM with `0xcd` gives the same non-zero stack behaviour as the
+  debug BIOS's `Stak` stack fill.
+
+| Title | Result | Cause |
+| --- | --- | --- |
+| Arx Fatalis (USA, Europe) (En,Fr,De,Es,It) | Render | DVD authentication |
+| Dr. Seuss' The Cat in the Hat (USA, Japan) | Render | DVD authentication |
+| Ed, Edd n Eddy - The Mis-Edventures (USA) (En,Fr) | Render | Non-zero cold RAM |
+| Evil Dead - A Fistful of Boomstick (USA, Europe) | Render | DVD authentication |
+| Freestyle Street Soccer (USA) (En,Es) | Render | DVD authentication |
+| Godzilla - Destroy All Monsters Melee (USA, Europe) (En,Fr,De,Es,It) | Render | DVD authentication |
+| Harry Potter and the Prisoner of Azkaban (USA) | Dashboard | Image contains a nested ISO with no root `default.xbe` |
+| Metal Arms - Glitch in the System (USA) (Beta) (2003-05-02) | Dashboard | Image has no root `default.xbe` |
+| Otogi - Myth of Demons (USA) | Render | DVD authentication |
+| Star Wars - The Clone Wars & Tetris Worlds (USA) | Black after boot logo | Launches past the dashboard; the pre-patched `+` variant is also black after the boot logo (separate CDX launcher issue) |
+| Tao Feng - Fist of the Lotus (USA, Asia) | Render | DVD authentication |
+| Xbox Music Mixer (USA) | Render | DVD authentication |
+| XIII (USA, Europe) (En,Fr,De,Es,It) | Render | DVD authentication |
+
+The two malformed images still show the EvolutionX dashboard because the
+kernel falls back to the dashboard when the disc has no root `default.xbe`;
+they are disc-image defects, not emulation defects. Star Wars - The Clone Wars
+& Tetris Worlds moves from the dashboard bucket to the black bucket, so no
+dashboard result remains for a bootable disc. The scan's boot-frame check also
+recognizes the Xbox boot-logo frame, so a boot-only frame is not counted as a
+render. The re-run gallery result is **1041 render / 16 not render** (13 black,
+2 dashboard, 1 no capture).
+
 ## Release gate
 
 Run the matrix on every core or packaging change that can affect boot,
