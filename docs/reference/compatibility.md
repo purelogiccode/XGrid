@@ -52,7 +52,7 @@ did-not-launch, black-frame and no-capture outcomes.
 | EEPROM region/language/video profile | Supported; applied at launch to the configured EEPROM, preserving its serial, MAC and keys |
 | Per-title override (memory, graphics delta, input profile) | Supported |
 | Disc swap while running | Supported through the core control channel |
-| Xbox System Link over the internet | Supported for two to four XGrid consoles with the same System Link title through the lobby; the host DHCP/network path is validated with Halo 2 |
+| Xbox System Link over the internet | Supported for two to four XGrid consoles with the same System Link title through the lobby; validated with a four-console Halo: Combat Evolved relay session on the production lobby and with Halo 2 |
 | Xbox Live via Insignia | Supported through the **Xbox Live (Insignia)** network profile on a normal launch: core NAT DHCP DNS override, Settings → Network connectivity test, Live badges for 216 supported titles and System Link warnings. Insignia is an external service; supported titles, dashboard `D:1.00.5960.01` and account setup come from insignia.live |
 | Chihiro cabinet link over the internet | Supported for two cabinets with the same netboot image through the lobby's TCP relay |
 | Console screenshots | Core-side on every host through the control channel; the shell captures its whole window only when no console is running |

@@ -803,6 +803,93 @@ public sealed class NetplayTests
     }
 
     [Fact]
+    public async Task LobbyTransport_AutoFallbackDeliversEachFrameOnceAsync()
+    {
+        const ulong roomId = 0x0C47_6A35_B478_A9D6;
+        Guid[] tokens = [Guid.NewGuid(), Guid.NewGuid()];
+        using var lobby = new LocalLobbyServer();
+        lobby.RegisterRoom(roomId, tokens);
+        NetplayRoom host = CreateLocalRoom(lobby, roomId, 0, tokens[0], isHost: true, 2, "LOCAL2");
+        NetplayRoom join = CreateLocalRoom(lobby, roomId, 1, tokens[1], isHost: false, 2, "LOCAL2");
+        var hostOptions = new LobbyTransportOptions
+        {
+            Host = host.RendezvousHost,
+            RendezvousPort = host.RendezvousPort,
+            RelayPort = host.RelayPort,
+            RoomId = host.RoomId,
+            Token = host.Token,
+            Slot = host.Slot,
+            MaxPlayers = host.MaxPlayers,
+            Mode = LobbyTransportMode.Auto,
+            DirectTimeout = TimeSpan.FromMilliseconds(150),
+        };
+        var joinOptions = hostOptions with
+        {
+            Token = join.Token,
+            Slot = join.Slot,
+        };
+        using var hostTransport = new LobbyUdpTransport(hostOptions);
+        using var joinTransport = new LobbyUdpTransport(joinOptions);
+        byte[] buffer = new byte[2048];
+
+        Assert.True(
+            await WaitAsync(
+                () =>
+                {
+                    _ = hostTransport.TryReceive(buffer, out _);
+                    _ = joinTransport.TryReceive(buffer, out _);
+                    return hostTransport.HasPeer && joinTransport.HasPeer;
+                },
+                5),
+            "The local lobby did not exchange peer endpoints.");
+        Assert.True(
+            await WaitAsync(
+                () =>
+                {
+                    _ = hostTransport.TryReceive(buffer, out _);
+                    _ = joinTransport.TryReceive(buffer, out _);
+                    return hostTransport.RelayActive
+                           && joinTransport.RelayActive
+                           && hostTransport.RelayAcks > 0
+                           && joinTransport.RelayAcks > 0;
+                },
+                5),
+            "Auto mode did not fall back to the relay.");
+
+        byte[] outbound = BuildProbeFrame(0);
+        Assert.True(hostTransport.TrySend(outbound));
+        Assert.Equal(1, await CountReceivedAsync(joinTransport, buffer, outbound, 250));
+        byte[] back = BuildProbeFrame(1);
+        Assert.True(joinTransport.TrySend(back));
+        Assert.Equal(1, await CountReceivedAsync(hostTransport, buffer, back, 250));
+        Assert.True(lobby.RelayPacketsForwarded > 0, "The fallback frames did not use the relay.");
+    }
+
+    private static async Task<int> CountReceivedAsync(
+        LobbyUdpTransport receiver,
+        byte[] buffer,
+        byte[] expected,
+        int milliseconds)
+    {
+        int count = 0;
+        DateTime deadline = DateTime.UtcNow.AddMilliseconds(milliseconds);
+        while (DateTime.UtcNow < deadline)
+        {
+            while (receiver.TryReceive(buffer, out int length))
+            {
+                if (buffer.AsSpan(0, length).SequenceEqual(expected))
+                {
+                    count++;
+                }
+            }
+
+            await Task.Delay(10).ConfigureAwait(false);
+        }
+
+        return count;
+    }
+
+    [Fact]
     public async Task ChihiroLink_CarriesBytes_WithALocalTcpRelayAsync()
     {
         using var relay = new LocalRelayServer();

@@ -62,10 +62,10 @@ dotnet test tests/XGrid.Frontend.Tests/XGrid.Frontend.Tests.csproj `
 local authenticated v2 rendezvous and host-star relay stub verifies slot-token
 HMAC tags, exchanges host and leaf endpoints and carries relayed datagrams. The
 suite covers two-session and four-console direct fan-out, a relay-only four-peer
-run, one console leaving and rejoining, mixed direct/relay pairs, DHCP offers
-for `10.77.0.100`-`.103`, and the v2 challenge-proof TCP relay for the Chihiro
-cabinet link. They cover the same `NetplaySession` and `ChihiroLinkSession`
-paths the shell uses.
+run, one console leaving and rejoining, mixed direct/relay pairs, Auto relay
+fallback delivering each frame once, DHCP offers for `10.77.0.100`-`.103`, and
+the v2 challenge-proof TCP relay for the Chihiro cabinet link. They cover the
+same `NetplaySession` and `ChihiroLinkSession` paths the shell uses.
 
 ### Live lobby probe
 

@@ -1612,10 +1612,15 @@ raw Ethernet frames.
    registry; the limitation is documented in the network-play guide.
 4. [x] Cover four peers over loopback, one peer leaving and rejoining, and a
    relay-only run. The deterministic suite also covers mixed direct/relay
-   pairs, authenticated v2 control datagrams and the v2 TCP relay handshake.
+   pairs, Auto fallback delivering each frame once after switching to the
+   relay, authenticated v2 control datagrams and the v2 TCP relay handshake.
 5. [x] Keep three- and four-cabinet Chihiro links on LAN/direct until the
    cabinet relay is extended; document the difference. The direct cabinet-link
    settings support 2-4 cabinets, and the network-play guide records the limit.
+6. [x] Verify a live four-console title through production GameLobby. Halo:
+   Combat Evolved on four consoles joined one Battle Creek Slayer session over
+   the relay path, each console showed the other three in the Enlisted Players
+   lobby, and every scoreboard listed all four profiles.
 
 **Acceptance.** Four XGrid consoles join one System Link session and a
 four-console title sees all of them; a two-console room still works; the relay

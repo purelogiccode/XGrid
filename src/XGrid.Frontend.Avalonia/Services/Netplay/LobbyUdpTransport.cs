@@ -684,12 +684,14 @@ internal sealed class LobbyUdpTransport : IDisposable
             return false;
         }
 
-        host.DirectEstablished = true;
-        if (_configuredMode == LobbyTransportMode.Auto)
+        if (_configuredMode == LobbyTransportMode.Auto && host.RelayActive)
         {
-            host.RelayActive = false;
+            // The host may still probe the direct endpoint for Direct-only peers;
+            // once Auto has fallen back, deliver only the relayed copy.
+            return false;
         }
 
+        host.DirectEstablished = true;
         payload = packet;
         return true;
     }
