@@ -1,0 +1,279 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:XGrid.Frontend.Avalonia.ViewModels"
+             xmlns:local="using:XGrid.Frontend.Avalonia"
+             x:Class="XGrid.Frontend.Avalonia.Views.HddManagerView"
+             x:DataType="vm:HddManagerViewModel">
+  <Grid RowDefinitions="Auto,*" RowSpacing="14">
+    <StackPanel Spacing="4">
+      <TextBlock Text="Hard drive" Classes="h1" />
+      <TextBlock Classes="body"
+                 TextWrapping="Wrap"
+                 Text="Browse and edit the Xbox hard-disk image while the console is off. Every change is written to a temporary copy and verified before it replaces the image." />
+    </StackPanel>
+
+    <Grid Grid.Row="1" ColumnDefinitions="380,*" ColumnSpacing="14">
+      <Border Classes="card">
+        <Grid RowDefinitions="Auto,*,Auto" RowSpacing="10">
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+            <TextBlock Text="Hard-disk image" Classes="h3" VerticalAlignment="Center" />
+            <Border Grid.Column="1" Classes="pill" VerticalAlignment="Center">
+              <TextBlock Text="{Binding ImageState}" FontSize="10" FontWeight="SemiBold" />
+            </Border>
+          </Grid>
+
+          <StackPanel Grid.Row="1" Spacing="8">
+            <TextBlock Text="{Binding ImagePath}"
+                       Classes="mono"
+                       FontSize="11"
+                       TextTrimming="CharacterEllipsis"
+                       ToolTip.Tip="{Binding ImagePath}"
+                       IsVisible="{Binding HasImage}" />
+            <TextBlock Text="{Binding ImageSummary}"
+                       Classes="hint"
+                       TextWrapping="Wrap" />
+            <Button Content="Open image..."
+                    Command="{Binding OpenImageCommand}"
+                    ToolTip.Tip="Choose the raw or qcow2 Xbox hard-disk image to browse and use for boot" />
+            <CheckBox Content="Overwrite existing files"
+                      IsChecked="{Binding OverwriteExisting}"
+                      ToolTip.Tip="Replace files with the same name instead of refusing an import" />
+            <TextBlock Text="Partitions" Classes="h3" Margin="0,6,0,0" />
+            <ListBox ItemsSource="{Binding Partitions}"
+                     SelectedItem="{Binding SelectedPartition, Mode=TwoWay}"
+                     ToolTip.Tip="Select a partition to browse its files"
+                     MaxHeight="360">
+              <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="vm:HddPartitionItem">
+                  <Grid RowDefinitions="Auto,Auto"
+                        ColumnDefinitions="Auto,*,Auto"
+                        ColumnSpacing="8"
+                        RowSpacing="4"
+                        Margin="0,2">
+                    <TextBlock Grid.Row="0"
+                               Grid.Column="0"
+                               Text="{Binding DriveLabel}"
+                               Classes="label"
+                               FontWeight="SemiBold" />
+                    <TextBlock Grid.Row="0"
+                               Grid.Column="1"
+                               Text="{Binding Description}"
+                               TextTrimming="CharacterEllipsis" />
+                    <TextBlock Grid.Row="0"
+                               Grid.Column="2"
+                               Text="{Binding SpaceLabel}"
+                               Classes="hint"
+                               FontSize="10.5" />
+                    <ProgressBar Grid.Row="1"
+                                 Grid.Column="0"
+                                 Grid.ColumnSpan="3"
+                                 Minimum="0"
+                                 Maximum="100"
+                                 Value="{Binding UsedPercent}"
+                                 Height="4" />
+                  </Grid>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+          </StackPanel>
+
+          <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="8">
+            <Button Content="Refresh"
+                    Command="{Binding RefreshCommand}"
+                    ToolTip.Tip="Re-read the hard-disk image and its partitions" />
+            <Button Content="Restore backup"
+                    Command="{Binding RestoreBackupCommand}"
+                    IsVisible="{Binding HasBackup}"
+                    ToolTip.Tip="Restore the hard-disk image from its backup" />
+          </StackPanel>
+        </Grid>
+      </Border>
+
+      <Border Grid.Column="1" Classes="card">
+        <Grid RowDefinitions="Auto,Auto,*,Auto,Auto,Auto,Auto,Auto" RowSpacing="10">
+          <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="8">
+            <TextBlock Text="Partition contents" Classes="h3" VerticalAlignment="Center" />
+            <Button Grid.Column="1"
+                    Content="New folder"
+                    Command="{Binding NewFolderCommand}"
+                    ToolTip.Tip="Create a folder in the current location (power off the console first)" />
+            <Button Grid.Column="2"
+                    Content="Import..."
+                    Command="{Binding ImportFileCommand}"
+                    ToolTip.Tip="Copy a file into the current folder" />
+            <Button Grid.Column="3"
+                    Content="Install folder..."
+                    Command="{Binding ImportFolderCommand}"
+                    ToolTip.Tip="Copy a folder's files into the current folder" />
+            <Button Grid.Column="4"
+                    Content="Up"
+                    Command="{Binding UpCommand}"
+                    IsEnabled="{Binding CanGoUp}"
+                    ToolTip.Tip="Go up one folder" />
+            <Button Grid.Column="5"
+                    Content="Clear cache"
+                    Command="{Binding ClearCacheCommand}"
+                    ToolTip.Tip="Format this game-cache partition (X, Y, or Z) and delete all cached data" />
+          </Grid>
+
+          <Grid Grid.Row="1" ColumnDefinitions="*,Auto" ColumnSpacing="8">
+            <TextBlock Text="{Binding CurrentPath}"
+                       Classes="mono"
+                       FontSize="11"
+                       VerticalAlignment="Center"
+                       TextTrimming="CharacterEllipsis" />
+            <TextBlock Grid.Column="1"
+                       Text="{Binding BrowserStatus}"
+                       Classes="hint"
+                       VerticalAlignment="Center"
+                       TextWrapping="NoWrap" />
+          </Grid>
+
+          <ListBox Grid.Row="2" ItemsSource="{Binding Entries}" ToolTip.Tip="Select a file or folder">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:MemoryCardEntryItem">
+                <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto" ColumnSpacing="10" Margin="0,2">
+                  <PathIcon Width="15" Height="15"
+                            Data="{x:Static local:AppIcons.Folder}"
+                            IsVisible="{Binding IsDirectory}"
+                            Foreground="{DynamicResource XgAccentBrush}" />
+                  <PathIcon Grid.Column="0" Width="15" Height="15"
+                            Data="{x:Static local:AppIcons.HardDrive}"
+                            IsVisible="{Binding !IsDirectory}"
+                            Foreground="{DynamicResource XgTextMutedBrush}" />
+                  <TextBlock Grid.Column="1"
+                             Text="{Binding Name}"
+                             VerticalAlignment="Center"
+                             TextTrimming="CharacterEllipsis" />
+                  <TextBlock Grid.Column="2"
+                             Text="{Binding SizeLabel}"
+                             Classes="hint"
+                             HorizontalAlignment="Right"
+                             VerticalAlignment="Center" />
+                  <Button Grid.Column="3"
+                          Content="Open"
+                          Command="{Binding OpenCommand}"
+                          IsVisible="{Binding IsDirectory}"
+                          ToolTip.Tip="Open the selected folder" />
+                  <Button Grid.Column="3"
+                          Content="Export..."
+                          Command="{Binding ExportCommand}"
+                          IsVisible="{Binding !IsDirectory}"
+                          ToolTip.Tip="Export the selected file to the host" />
+                  <Button Grid.Column="4"
+                          Content="Rename..."
+                          Command="{Binding RenameCommand}"
+                          ToolTip.Tip="Rename the selected entry (power off the console first)" />
+                  <Button Grid.Column="5"
+                          Content="Delete"
+                          Command="{Binding DeleteCommand}"
+                          ToolTip.Tip="Delete the selected entry (power off the console first)" />
+                </Grid>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+
+          <TextBlock Grid.Row="2"
+                     Text="{Binding BrowserStatus}"
+                     Classes="hint"
+                     HorizontalAlignment="Center"
+                     VerticalAlignment="Center"
+                     IsHitTestVisible="False"
+                     IsVisible="{Binding !HasEntries}" />
+
+          <Grid Grid.Row="3"
+                ColumnDefinitions="Auto,*,Auto,Auto"
+                ColumnSpacing="8"
+                IsVisible="{Binding IsNewFolderOpen}">
+            <TextBlock Text="New folder" Classes="label" VerticalAlignment="Center" />
+            <TextBox Grid.Column="1"
+                     Text="{Binding NewFolderText}"
+                     PlaceholderText="Folder name"
+                     ToolTip.Tip="Name for the new folder" />
+            <Button Grid.Column="2"
+                    Content="Create..."
+                    Command="{Binding CommitNewFolderCommand}"
+                    ToolTip.Tip="Create the folder" />
+            <Button Grid.Column="3"
+                    Content="Cancel"
+                    Command="{Binding CancelNewFolderCommand}"
+                    ToolTip.Tip="Cancel creating a folder" />
+          </Grid>
+
+          <Grid Grid.Row="4"
+                ColumnDefinitions="Auto,*,Auto,Auto"
+                ColumnSpacing="8"
+                IsVisible="{Binding IsRenameOpen}">
+            <TextBlock Text="{Binding RenamePrompt}" Classes="label" VerticalAlignment="Center" />
+            <TextBox Grid.Column="1"
+                     Text="{Binding RenameText}"
+                     PlaceholderText="New name"
+                     ToolTip.Tip="New name for the selected entry" />
+            <Button Grid.Column="2"
+                    Content="Save"
+                    Command="{Binding CommitRenameCommand}"
+                    ToolTip.Tip="Save the new name" />
+            <Button Grid.Column="3"
+                    Content="Cancel"
+                    Command="{Binding CancelRenameCommand}"
+                    ToolTip.Tip="Cancel rename" />
+          </Grid>
+
+          <Grid Grid.Row="5"
+                ColumnDefinitions="*,Auto,Auto"
+                ColumnSpacing="8"
+                IsVisible="{Binding IsDeletePending}">
+            <TextBlock Text="{Binding DeletePrompt}"
+                       Classes="label"
+                       VerticalAlignment="Center"
+                       TextWrapping="Wrap" />
+            <Button Grid.Column="1"
+                    Content="Delete"
+                    Command="{Binding CommitDeleteCommand}"
+                    ToolTip.Tip="Delete permanently" />
+            <Button Grid.Column="2"
+                    Content="Cancel"
+                    Command="{Binding CancelDeleteCommand}"
+                    ToolTip.Tip="Cancel delete" />
+          </Grid>
+
+          <Grid Grid.Row="6"
+                ColumnDefinitions="*,Auto,Auto"
+                ColumnSpacing="8"
+                IsVisible="{Binding IsClearCachePending}">
+            <TextBlock Text="{Binding ClearCachePrompt}"
+                       Classes="label"
+                       VerticalAlignment="Center"
+                       TextWrapping="Wrap" />
+            <Button Grid.Column="1"
+                    Content="Clear cache"
+                    Command="{Binding CommitClearCacheCommand}"
+                    ToolTip.Tip="Format this game-cache partition (X, Y, or Z) and delete all cached data" />
+            <Button Grid.Column="2"
+                    Content="Cancel"
+                    Command="{Binding CancelClearCacheCommand}"
+                    ToolTip.Tip="Cancel" />
+          </Grid>
+
+          <Grid Grid.Row="7"
+                ColumnDefinitions="*,Auto,Auto"
+                ColumnSpacing="8"
+                IsVisible="{Binding IsRestorePending}">
+            <TextBlock Text="{Binding RestorePrompt}"
+                       Classes="label"
+                       VerticalAlignment="Center"
+                       TextWrapping="Wrap" />
+            <Button Grid.Column="1"
+                    Content="Restore backup"
+                    Command="{Binding CommitRestoreBackupCommand}"
+                    ToolTip.Tip="Restore the hard-disk image from its backup" />
+            <Button Grid.Column="2"
+                    Content="Cancel"
+                    Command="{Binding CancelRestoreBackupCommand}"
+                    ToolTip.Tip="Cancel" />
+          </Grid>
+        </Grid>
+      </Border>
+    </Grid>
+  </Grid>
+</UserControl>

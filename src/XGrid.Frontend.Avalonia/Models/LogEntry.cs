@@ -57,6 +57,9 @@ public enum LogCategory
     /// <summary>Memory units and save data.</summary>
     MemoryCards,
 
+    /// <summary>Xbox hard-disk image browser and editor.</summary>
+    HardDrive,
+
     /// <summary>Guest-memory viewer, scans and freeze cheats.</summary>
     Memory,
 
@@ -110,6 +113,7 @@ public sealed class LogEntry(
         LogCategory.Patches => "Patches",
         LogCategory.Settings => "Settings",
         LogCategory.MemoryCards => "Memory cards",
+        LogCategory.HardDrive => "Hard drive",
         LogCategory.Memory => "Memory",
         LogCategory.Diagnostics => "Diagnostics",
         _ => "General",

@@ -44,7 +44,7 @@ change next.
 | **Recording** | Core-side H.264 MP4 recording (MJPEG AVI fallback), `.xgin` input recording/replay and the TAS studio timeline/rerecord/determinism workflow; recordings include the core's mixed stereo audio |
 | **Input** | Keyboard and host-pad mapping for players 1-4 (XInput on Windows, SDL3 on Linux and macOS), dead zones, trigger threshold, stick options, shell-pad rumble, controller focus navigation and the handheld preset |
 | **Session** | Four save-state slots, automatic session save/resume, stay-open mode |
-| **Save data** | Xbox memory units in controller expansion slots: create, attach, eject, browse, import/export, create folders, rename and delete saves |
+| **Save data** | Xbox memory units in controller expansion slots: create, attach, eject, browse, import/export, create folders, rename and delete saves; offline raw/qcow2 hard-drive manager for C/E/F/G/X/Y/Z with verified edits, backups, restore, folder install and cache clearing |
 | **Patches** | User-supplied per-title JSON patch files matched by XBE title ID and optional certificate version, with per-file toggles, apply order and conflict explanations; optional signed offline catalog for verified patches and recommended settings on the game information panel |
 | **Cheats** | Guest-RAM hex viewer with address jump and live refresh, 1/2/4-byte exact and changed scans over chunked reads and polling hashes, a watch list, confirmation-gated freeze toggles backed by per-title cheat files, and patch-format import/export; the game information panel discovers saved cheats |
 | **Tooling** | RAM-only guest memory read/write and a polling hash for trainers, achievement watchers and save editors through the control channel, core-side input recording and replay, and the TAS studio timeline with deterministic replay verification |
@@ -142,6 +142,18 @@ ejects them over the local control channel.
 
 Read [Memory cards and save data](guides/memory-cards.md).
 
+### Hard drive
+
+The **Hard drive** page browses and edits the console's raw or qcow2 Xbox
+hard-disk image while the console is off. It exposes the C, E, F, G, X, Y and Z
+FATX partitions with free-space display, import/export, folder install, new
+folder, rename, delete, cache clearing and restore from backup. Every edit uses
+a verified temporary copy, keeps the previous image as `.bak` and refuses to
+run while the console is mounted. Title updates, DLC, dashboards and homebrew
+are user-supplied files; XGrid ships no game or dashboard content.
+
+Read [Hard drive](guides/hdd-manager.md).
+
 ### Memory and cheat workbench
 
 The **Memory and cheats** page reads, writes and hashes guest RAM through the
@@ -199,7 +211,7 @@ Known limitations:
 | Section | Pages |
 | --- | --- |
 | **Getting started** | [Quick start](getting-started/quick-start.md) · [Requirements](getting-started/requirements.md) · [Installation](getting-started/installation.md) · [First boot](getting-started/first-boot.md) · [Updating](getting-started/updating.md) |
-| **Using XGrid** | [Library](guides/library.md) · [Playing games](guides/playing-games.md) · [Network play](guides/network-play.md) · [Insignia mode](guides/insignia.md) · [Settings](guides/settings.md) · [Display](guides/display.md) · [Performance](guides/performance.md) · [Screenshots](guides/screenshots.md) · [Recording](guides/recording.md) · [Input recording](guides/input-recording.md) · [Input](guides/input.md) · [Audio](guides/audio.md) · [Save states](guides/save-states.md) · [Memory cards](guides/memory-cards.md) · [Memory and cheats](guides/memory-cheats.md) · [Media](guides/media.md) |
+| **Using XGrid** | [Library](guides/library.md) · [Playing games](guides/playing-games.md) · [Network play](guides/network-play.md) · [Insignia mode](guides/insignia.md) · [Settings](guides/settings.md) · [Display](guides/display.md) · [Performance](guides/performance.md) · [Screenshots](guides/screenshots.md) · [Recording](guides/recording.md) · [Input recording](guides/input-recording.md) · [Input](guides/input.md) · [Audio](guides/audio.md) · [Save states](guides/save-states.md) · [Memory cards](guides/memory-cards.md) · [Hard drive](guides/hdd-manager.md) · [Memory and cheats](guides/memory-cheats.md) · [Media](guides/media.md) |
 | **Advanced use** | [Sega Chihiro](guides/chihiro.md) · [Chihiro controls](guides/chihiro-controls.md) · [Command line and headless](guides/headless.md) · [Developer mode](guides/developer-mode.md) · [Logs and diagnostics](guides/diagnostics.md) · [Accessibility](guides/accessibility.md) · [Supporting XGrid](guides/donations.md) |
 | **Reference** | [Architecture](reference/architecture.md) · [xemu baseline differences](reference/upstream-differences.md) · [Configuration](reference/configuration.md) · [Data folders](reference/data-folders.md) · [Error codes](reference/error-codes.md) · [Shortcuts](reference/shortcuts.md) · [Compatibility](reference/compatibility.md) · [Render gallery](compatibility.html) · [Troubleshooting](reference/troubleshooting.md) · [FAQ](reference/faq.md) · [Glossary](reference/glossary.md) · [Service endpoints](reference/service-endpoints.md) · [Donation API](reference/donation-api.md) |
 | **Development** | [Building](development/building.md) · [Repository layout](development/repository-layout.md) · [Native core](development/core.md) · [Core lineage](development/xemu-upstream.md) · [Updating from upstream](development/xemu-upgrade.md) · [Native dependencies](development/dependencies.md) · [Quality gates](development/quality-gates.md) · [Testing](development/testing.md) · [Test matrix](development/test-matrix.md) · [Inspection](development/inspection.md) · [Release checklist](development/release-checklist.md) · [Covers](development/covers.md) · [Releasing](development/releasing.md) · [Contributing](development/contributing.md) |

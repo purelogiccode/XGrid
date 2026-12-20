@@ -13,7 +13,7 @@ namespace XGrid.XboxFs.Tests;
 /// </summary>
 public sealed class MemoryCardImageTests : IDisposable
 {
-    private const uint DataStartSector = 24;
+    private const uint DataStartSector = 32;
     private const uint ClusterSectors = 4;
 
     private readonly string _directory;

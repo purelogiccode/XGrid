@@ -11,7 +11,7 @@ public sealed class FatxFileSystemTests
     private const uint Base = 0x40;
     private const uint ClusterSectors = 4;
     private const uint PartSectors = 0x400;
-    private const uint DataStart = Base + 8 + 1;
+    private const uint DataStart = Base + 16;
 
     [Fact]
     public void ListDirectory_ReturnsRootEntries()
@@ -135,8 +135,9 @@ public sealed class FatxFileSystemTests
     {
         const uint wideBase = 0x80;
         const uint wideSectors = 2097824u;
-        const uint wideClusters = (wideSectors - 8u) / 32u;
-        const uint wideData = wideBase + 8u + (((wideClusters * 4u) + 511u) / 512u);
+        const uint wideFatEntries = (wideSectors / 32u) + 1u;
+        const uint wideFatBytes = ((wideFatEntries * 4u) + 4095u) & ~4095u;
+        const uint wideData = wideBase + 8u + (wideFatBytes / 512u);
         var disk = new FakeDisk(wideSectors);
         WriteSuperblock(disk, wideBase, 32);
         disk.WriteFatEntry(wideBase, 0, 0xFFFFFFF8u, wide: true);

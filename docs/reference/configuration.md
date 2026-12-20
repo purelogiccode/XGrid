@@ -162,7 +162,7 @@ The shell writes indented JSON. The main fields are:
 | `McpxRomPath` | 512-byte MCPX boot ROM. |
 | `EepromPath` | 256-byte EEPROM image. The core updates its region, language and video standard in place. |
 | `Eeprom` | Region, language and video-standard profile; `auto` is resolved before launch. |
-| `HddPath` | Raw or qcow2 HDD image. |
+| `HddPath` | Raw or qcow2 HDD image. Also opened offline by the [Hard drive](../guides/hdd-manager.md) page for browsing and FATX edits. |
 | `DvdPath` | Default disc image, or a Chihiro netboot `.bin`. |
 | `Chihiro` | Chihiro switch, firmware directory, GD-ROM key paths, cabinet, pointer, card, JVS and link settings. |
 | `Developer` | QEMU gdbstub switch, port, start-paused and remote-access opt-in, plus the XBE and symbol paths for the gdb script builder. |

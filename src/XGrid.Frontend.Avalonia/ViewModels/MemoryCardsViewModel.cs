@@ -65,6 +65,7 @@ public sealed class MemoryCardEntryItem
     /// Media-browse directory indices that reach this entry, or null for a
     /// listing that came from the managed reader.
     /// </param>
+    /// <param name="isReadOnly">True when the FATX entry carries the read-only attribute.</param>
     public MemoryCardEntryItem(
         string name,
         string path,
@@ -74,17 +75,19 @@ public sealed class MemoryCardEntryItem
         Func<MemoryCardEntryItem, Task> export,
         Func<MemoryCardEntryItem, Task> rename,
         Func<MemoryCardEntryItem, Task> delete,
-        IReadOnlyList<int>? indices = null)
+        IReadOnlyList<int>? indices = null,
+        bool isReadOnly = false)
     {
         Name = name;
         Path = path;
         IsDirectory = isDirectory;
+        IsReadOnly = isReadOnly;
         Indices = indices ?? [];
         SizeLabel = isDirectory ? string.Empty : FormatSize(size);
         OpenCommand = new AsyncRelayCommand(() => open(this), () => IsDirectory);
         ExportCommand = new AsyncRelayCommand(() => export(this), () => !IsDirectory);
-        RenameCommand = new AsyncRelayCommand(() => rename(this));
-        DeleteCommand = new AsyncRelayCommand(() => delete(this));
+        RenameCommand = new AsyncRelayCommand(() => rename(this), () => !IsReadOnly);
+        DeleteCommand = new AsyncRelayCommand(() => delete(this), () => !IsReadOnly);
     }
 
     /// <summary>Gets the entry name.</summary>
@@ -95,6 +98,9 @@ public sealed class MemoryCardEntryItem
 
     /// <summary>Gets a value indicating whether this is a directory.</summary>
     public bool IsDirectory { get; }
+
+    /// <summary>Gets a value indicating whether the entry is marked read-only.</summary>
+    public bool IsReadOnly { get; }
 
     /// <summary>Gets the media-browse indices that reach this entry.</summary>
     public IReadOnlyList<int> Indices { get; }

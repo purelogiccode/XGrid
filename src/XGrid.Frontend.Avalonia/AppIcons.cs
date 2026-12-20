@@ -32,6 +32,10 @@ public static class AppIcons
         "M18 2h-8L4.02 8 4 20c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2z" +
         "m-6 12H8v-2h4v2zm3-4H8V8h7v2z");
 
+    /// <summary>Hard-disk drive glyph.</summary>
+    public static Geometry HardDrive { get; } = Geometry.Parse(
+        "M2 20h20v-4H2v4zm2-3h2v2H4v-2zM2 4v4h20V4H2zm4 3H4V5h2v2zm-4 7h20v-4H2v4zm2-3h2v2H4v-2z");
+
     /// <summary>Activity log glyph.</summary>
     public static Geometry Logs { get; } = Geometry.Parse(
         "M3 5h10a2 2 0 0 1 0 4H3a2 2 0 0 1 0-4zm0 6h16a2 2 0 0 1 0 4H3a2 2 0 0 1 0-4z" +

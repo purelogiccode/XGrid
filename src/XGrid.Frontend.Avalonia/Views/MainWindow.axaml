@@ -132,6 +132,8 @@
                   ToolTip.Tip="Show the settings page" />
         <MenuItem Header="Memory cards" Click="OnMenuMemoryCards"
                   ToolTip.Tip="Manage Xbox memory units and export saves" />
+        <MenuItem Header="Hard drive" Click="OnMenuHdd"
+                  ToolTip.Tip="Browse and edit the Xbox hard-disk image while the console is off" />
         <MenuItem Header="Activity" Click="OnMenuLogs"
                   ToolTip.Tip="Show the activity log page" />
         <Separator />
@@ -272,6 +274,12 @@
               <TextBlock Text="Cards" FontSize="10.5" HorizontalAlignment="Center" />
             </StackPanel>
           </Button>
+          <Button Classes="toolbar" Click="OnMenuHdd" ToolTip.Tip="Browse and edit the Xbox hard-disk image while the console is off">
+            <StackPanel Spacing="2">
+              <PathIcon Width="22" Height="22" HorizontalAlignment="Center" Data="{x:Static local:AppIcons.HardDrive}" />
+              <TextBlock Text="Drive" FontSize="10.5" HorizontalAlignment="Center" />
+            </StackPanel>
+          </Button>
           <Button Classes="toolbar" Click="OnMenuScreenshots" ToolTip.Tip="Browse saved screenshots">
             <StackPanel Spacing="2">
               <PathIcon Width="22" Height="22" HorizontalAlignment="Center" Data="{x:Static local:AppIcons.Gallery}" />
@@ -368,6 +376,7 @@
       <views:MemoryWorkbenchView DataContext="{Binding Memory}" IsVisible="{Binding IsActive}" />
       <views:GameView DataContext="{Binding Game}" IsVisible="{Binding IsActive}" />
       <views:MemoryCardsView DataContext="{Binding MemoryCards}" IsVisible="{Binding IsActive}" />
+      <views:HddManagerView DataContext="{Binding Hdd}" IsVisible="{Binding IsActive}" />
       <views:SettingsView x:Name="SettingsPageView" DataContext="{Binding Settings}" IsVisible="{Binding IsActive}" />
       <views:LogsView DataContext="{Binding Logs}" IsVisible="{Binding IsActive}" />
       <views:AboutView DataContext="{Binding About}" IsVisible="{Binding IsActive}" />

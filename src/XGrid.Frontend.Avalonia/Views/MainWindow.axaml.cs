@@ -265,6 +265,11 @@ public partial class MainWindow : Window
         ExecuteShellCommand(static viewModel => viewModel.NavigateTo(PageKind.MemoryCards));
     }
 
+    private void OnMenuHdd(object? sender, RoutedEventArgs e)
+    {
+        ExecuteShellCommand(static viewModel => viewModel.NavigateTo(PageKind.Hdd));
+    }
+
     private void OnMenuLogs(object? sender, RoutedEventArgs e)
     {
         ExecuteShellCommand(static viewModel => viewModel.NavigateTo(PageKind.Logs));

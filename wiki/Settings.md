@@ -16,8 +16,9 @@ choice apply live through the core control channel.
 
 **Storage**
 
-- **Hard-disk image** — raw or qcow2. Boots the dashboard with no disc and holds
-  save states.
+- **Hard-disk image** - raw or qcow2. Boots the dashboard with no disc and holds
+  save states. The same image is opened offline by the [Hard drive](Hard-Drive)
+  page for browsing and FATX edits.
 - **Default disc image** — inserted when no game is selected.
 
 **Console profile**

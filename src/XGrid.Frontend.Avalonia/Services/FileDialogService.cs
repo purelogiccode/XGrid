@@ -136,6 +136,13 @@ public sealed class FileDialogService
         new FilePickerFileType("All files") { Patterns = ["*"] },
     ];
 
+    /// <summary>Raw and qcow2 Xbox hard-disk images.</summary>
+    public static IReadOnlyList<FilePickerFileType> HardDiskTypes { get; } =
+    [
+        new FilePickerFileType("Xbox hard-disk images") { Patterns = ["*.qcow2", "*.raw", "*.img", "*.bin"] },
+        new FilePickerFileType("All files") { Patterns = ["*"] },
+    ];
+
     /// <summary>Common disc-image filter.</summary>
     public static IReadOnlyList<FilePickerFileType> DiscTypes { get; } =
     [

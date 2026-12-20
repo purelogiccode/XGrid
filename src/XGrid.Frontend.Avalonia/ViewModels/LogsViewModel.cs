@@ -76,6 +76,7 @@ public sealed partial class LogsViewModel : PageViewModel
             new LogCategoryOption("Patches", LogCategory.Patches),
             new LogCategoryOption("Settings", LogCategory.Settings),
             new LogCategoryOption("Memory cards", LogCategory.MemoryCards),
+            new LogCategoryOption("Hard drive", LogCategory.HardDrive),
             new LogCategoryOption("Memory", LogCategory.Memory),
             new LogCategoryOption("Diagnostics", LogCategory.Diagnostics),
             new LogCategoryOption("General", LogCategory.General),

@@ -312,6 +312,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         Updates = new UpdatesViewModel(this);
         Settings = new SettingsViewModel(this);
         MemoryCards = new MemoryCardsViewModel(this);
+        Hdd = new HddManagerViewModel(this);
         Library = new LibraryViewModel(this);
         Screenshots = new ScreenshotsViewModel(this);
         SaveStates = new SaveStatesViewModel(this);
@@ -344,6 +345,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             new NavigationItem(PageKind.Patches, "Patches", AppIcons.List, Patches),
             new NavigationItem(PageKind.Memory, "Memory and cheats", AppIcons.Memory, Memory),
             new NavigationItem(PageKind.MemoryCards, "Memory cards", AppIcons.MemoryCard, MemoryCards),
+            new NavigationItem(PageKind.Hdd, "Hard drive", AppIcons.HardDrive, Hdd),
             new NavigationItem(PageKind.Settings, "Settings", AppIcons.Settings, Settings),
             new NavigationItem(PageKind.Logs, "Activity", AppIcons.Logs, Logs),
             new NavigationItem(PageKind.About, "About", AppIcons.Info, About),
@@ -391,6 +393,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     /// <summary>Gets the memory-cards and save-data page.</summary>
     public MemoryCardsViewModel MemoryCards { get; }
+
+    /// <summary>Gets the offline hard-disk browser and editor page.</summary>
+    public HddManagerViewModel Hdd { get; }
 
     /// <summary>Gets the activity log page.</summary>
     public LogsViewModel Logs { get; }
@@ -458,6 +463,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     /// <summary>Gets a value indicating whether the memory-cards page is selected.</summary>
     public bool IsMemoryCardsPage => SelectedNavigationItem?.Kind == PageKind.MemoryCards;
+
+    /// <summary>Gets a value indicating whether the hard-disk manager is selected.</summary>
+    public bool IsHddPage => SelectedNavigationItem?.Kind == PageKind.Hdd;
 
     /// <summary>Gets a value indicating whether the activity page is selected.</summary>
     public bool IsLogsPage => SelectedNavigationItem?.Kind == PageKind.Logs;
@@ -803,6 +811,37 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     /// <summary>Gets the running core's memory-unit controls, or null.</summary>
     public ICoreMemoryCards? CoreMemoryCards => IsRunning ? _core.MemoryCards : null;
+
+    /// <summary>
+    /// Returns true when the image at the given path is the hard disk the
+    /// running core has open, so the offline editor must refuse to change it.
+    /// </summary>
+    /// <param name="path">Hard-disk image path.</param>
+    public bool IsHddInUse(string path)
+    {
+        if (!IsRunning
+            || string.IsNullOrWhiteSpace(path)
+            || string.IsNullOrWhiteSpace(_activeHddPath))
+        {
+            return false;
+        }
+
+        StringComparison comparison = OperatingSystem.IsWindows()
+            ? StringComparison.OrdinalIgnoreCase
+            : StringComparison.Ordinal;
+        try
+        {
+            return string.Equals(
+                Path.GetFullPath(path),
+                Path.GetFullPath(_activeHddPath),
+                comparison);
+        }
+        catch (Exception exception) when (
+            exception is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return string.Equals(path, _activeHddPath, comparison);
+        }
+    }
 
     /// <summary>Gets the disc button hint for the current state.</summary>
     public string OpenDiscHint => IsRunning
@@ -6009,6 +6048,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(IsMemoryPage));
         OnPropertyChanged(nameof(IsSettingsPage));
         OnPropertyChanged(nameof(IsMemoryCardsPage));
+        OnPropertyChanged(nameof(IsHddPage));
         OnPropertyChanged(nameof(IsLogsPage));
         OnPropertyChanged(nameof(IsAboutPage));
         OnPropertyChanged(nameof(PageMargin));
@@ -6020,6 +6060,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         else if (value?.Kind == PageKind.MemoryCards)
         {
             MemoryCards.OnNavigatedTo();
+        }
+        else if (value?.Kind == PageKind.Hdd)
+        {
+            Hdd.OnNavigatedTo();
         }
         else if (value?.Kind == PageKind.Screenshots)
         {

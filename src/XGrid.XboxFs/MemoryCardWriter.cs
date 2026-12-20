@@ -57,7 +57,7 @@ public static class MemoryCardWriter
         Mutate(
             imagePath,
             (disk, fileSystem, layout) =>
-                WriteFile(disk, fileSystem, layout, directory, name, sourcePath, (uint)size),
+                WriteFile(disk, fileSystem, layout, directory, name, sourcePath, (uint)size, overwrite: false),
             temporary => VerifyFile(temporary, directory, name, sourcePath, (uint)size));
     }
 
@@ -123,6 +123,204 @@ public static class MemoryCardWriter
             temporary => VerifyDeleted(temporary, directory, entryName));
     }
 
+    /// <summary>
+    /// Copies one host file into a directory of an already-open FATX volume
+    /// (a hard-disk partition or a memory-unit image). The caller owns the
+    /// transaction, backup and verification around this operation.
+    /// </summary>
+    /// <param name="disk">Writable disk image holding the volume.</param>
+    /// <param name="fileSystem">FATX volume opened on the same disk image.</param>
+    /// <param name="directoryPath">FATX directory, <c>\</c> for the root.</param>
+    /// <param name="sourcePath">Host file to import.</param>
+    /// <param name="overwrite">True to replace an existing file with the same name.</param>
+    public static void Import(
+        IDiskImage disk,
+        FatxFileSystem fileSystem,
+        string directoryPath,
+        string sourcePath,
+        bool overwrite = false)
+    {
+        ArgumentNullException.ThrowIfNull(disk);
+        ArgumentNullException.ThrowIfNull(fileSystem);
+        ArgumentException.ThrowIfNullOrWhiteSpace(sourcePath);
+        if (!File.Exists(sourcePath))
+        {
+            throw new FileNotFoundException("The file to import was not found.", sourcePath);
+        }
+
+        string name = ValidateName(Path.GetFileName(sourcePath));
+        string directory = NormalizeDirectory(directoryPath);
+        long size = new FileInfo(sourcePath).Length;
+        if (size > uint.MaxValue)
+        {
+            throw new IOException("The file is too large for a FATX volume.");
+        }
+
+        WriteFile(disk, fileSystem, fileSystem.Layout, directory, name, sourcePath, (uint)size, overwrite);
+    }
+
+    /// <summary>Creates an empty folder in an already-open FATX volume.</summary>
+    /// <param name="disk">Writable disk image holding the volume.</param>
+    /// <param name="fileSystem">FATX volume opened on the same disk image.</param>
+    /// <param name="directoryPath">Parent directory, <c>\</c> for the root.</param>
+    /// <param name="name">New folder name.</param>
+    public static void CreateDirectory(
+        IDiskImage disk,
+        FatxFileSystem fileSystem,
+        string directoryPath,
+        string name)
+    {
+        ArgumentNullException.ThrowIfNull(disk);
+        ArgumentNullException.ThrowIfNull(fileSystem);
+        string folder = ValidateName(name);
+        string directory = NormalizeDirectory(directoryPath);
+        CreateDirectoryCore(disk, fileSystem, fileSystem.Layout, directory, folder);
+    }
+
+    /// <summary>Renames one file or folder in an already-open FATX volume.</summary>
+    /// <param name="disk">Writable disk image holding the volume.</param>
+    /// <param name="fileSystem">FATX volume opened on the same disk image.</param>
+    /// <param name="directoryPath">Directory holding the entry.</param>
+    /// <param name="oldName">Current name.</param>
+    /// <param name="newName">New name.</param>
+    public static void Rename(
+        IDiskImage disk,
+        FatxFileSystem fileSystem,
+        string directoryPath,
+        string oldName,
+        string newName)
+    {
+        ArgumentNullException.ThrowIfNull(disk);
+        ArgumentNullException.ThrowIfNull(fileSystem);
+        string current = ValidateName(oldName);
+        string replacement = ValidateName(newName);
+        string directory = NormalizeDirectory(directoryPath);
+        RenameCore(disk, fileSystem, fileSystem.Layout, directory, current, replacement);
+    }
+
+    /// <summary>Deletes one entry in an already-open FATX volume.</summary>
+    /// <param name="disk">Writable disk image holding the volume.</param>
+    /// <param name="fileSystem">FATX volume opened on the same disk image.</param>
+    /// <param name="directoryPath">Directory holding the entry.</param>
+    /// <param name="name">Entry to delete.</param>
+    /// <param name="recursive">True to delete a folder's contents too.</param>
+    public static void Delete(
+        IDiskImage disk,
+        FatxFileSystem fileSystem,
+        string directoryPath,
+        string name,
+        bool recursive)
+    {
+        ArgumentNullException.ThrowIfNull(disk);
+        ArgumentNullException.ThrowIfNull(fileSystem);
+        string entryName = ValidateName(name);
+        string directory = NormalizeDirectory(directoryPath);
+        DeleteCore(disk, fileSystem, fileSystem.Layout, directory, entryName, recursive);
+    }
+
+    /// <summary>
+    /// Formats a partition as an empty FATX volume in place. The caller owns
+    /// the surrounding backup, temporary copy and verification transaction.
+    /// </summary>
+    /// <param name="disk">Writable disk image holding the partition.</param>
+    /// <param name="partitionLba">Partition start in 512-byte sectors.</param>
+    /// <param name="partitionSectors">Partition size in 512-byte sectors.</param>
+    /// <param name="clusterSectors">Sectors per cluster; 32 for a hard-disk volume.</param>
+    public static void Format(
+        IDiskImage disk,
+        uint partitionLba,
+        uint partitionSectors,
+        uint clusterSectors = 32)
+    {
+        ArgumentNullException.ThrowIfNull(disk);
+        if (partitionSectors < 16)
+        {
+            throw new ArgumentException("Partition is too small.", nameof(partitionSectors));
+        }
+
+        if (clusterSectors == 0
+            || clusterSectors > 256
+            || (clusterSectors & (clusterSectors - 1)) != 0)
+        {
+            throw new ArgumentException("Cluster size must be a power of two from 1 to 256 sectors.", nameof(clusterSectors));
+        }
+
+        ulong partitionEnd = (ulong)partitionLba + partitionSectors;
+        if (partitionEnd > disk.SectorCount)
+        {
+            throw new InvalidDataException("The FATX partition leaves the disk image.");
+        }
+
+        ulong partitionBytes = (ulong)partitionSectors * 512;
+        ulong bytesPerCluster = (ulong)clusterSectors * 512;
+        ulong fatEntries = (partitionBytes / bytesPerCluster) + 1;
+        bool wide = fatEntries >= 0xFFF0ul;
+        ulong fatBytes = fatEntries * (wide ? 4ul : 2ul);
+        ulong remainder = fatBytes % 4096;
+        if (remainder != 0)
+        {
+            fatBytes += 4096 - remainder;
+        }
+
+        ulong fatSectors64 = fatBytes / 512;
+        if (fatSectors64 == 0
+            || partitionBytes < fatBytes + 4096
+            || (ulong)partitionLba + SuperblockSectors + fatSectors64 + clusterSectors > partitionEnd)
+        {
+            throw new InvalidDataException("The FATX volume geometry does not fit its partition.");
+        }
+
+        ulong maxCluster = (partitionBytes - fatBytes - 4096) / bytesPerCluster;
+        if (maxCluster == 0 || maxCluster > 0x0FFFFFFFul)
+        {
+            throw new InvalidDataException("The FATX volume has an unsupported cluster count.");
+        }
+
+        uint fatSectors = (uint)fatSectors64;
+        Span<byte> superblock = stackalloc byte[4096];
+        superblock.Fill(0xFF);
+        BinaryPrimitives.WriteUInt32LittleEndian(superblock, 0x58544146u);
+        BinaryPrimitives.WriteUInt32LittleEndian(
+            superblock[4..],
+            (uint)Random.Shared.NextInt64(0, (long)uint.MaxValue + 1));
+        BinaryPrimitives.WriteUInt32LittleEndian(superblock[8..], clusterSectors);
+        BinaryPrimitives.WriteUInt32LittleEndian(superblock[12..], 1);
+        BinaryPrimitives.WriteUInt16LittleEndian(superblock[16..], 0);
+        for (uint sector = 0; sector < SuperblockSectors; sector++)
+        {
+            disk.WriteSector(partitionLba + sector, superblock.Slice((int)(sector * 512), 512));
+        }
+
+        Span<byte> fatSector = stackalloc byte[512];
+        fatSector.Clear();
+        if (wide)
+        {
+            BinaryPrimitives.WriteUInt32LittleEndian(fatSector, 0xFFFFFFF8u);
+            BinaryPrimitives.WriteUInt32LittleEndian(fatSector[4..], 0xFFFFFFFFu);
+        }
+        else
+        {
+            BinaryPrimitives.WriteUInt16LittleEndian(fatSector, 0xFFF8);
+            BinaryPrimitives.WriteUInt16LittleEndian(fatSector[2..], 0xFFFF);
+        }
+
+        disk.WriteSector(partitionLba + SuperblockSectors, fatSector);
+        Span<byte> zero = stackalloc byte[512];
+        zero.Clear();
+        for (uint sector = 1; sector < fatSectors; sector++)
+        {
+            disk.WriteSector(partitionLba + SuperblockSectors + sector, zero);
+        }
+
+        uint dataStart = partitionLba + SuperblockSectors + fatSectors;
+        Span<byte> ff = stackalloc byte[512];
+        ff.Fill(0xFF);
+        for (uint sector = 0; sector < clusterSectors; sector++)
+        {
+            disk.WriteSector(dataStart + sector, ff);
+        }
+    }
+
     /// <summary>Gets the backup path used by the writer for a card image.</summary>
     /// <param name="imagePath">FATX memory-unit image.</param>
     /// <returns>The sidecar path that holds the previous image.</returns>
@@ -180,7 +378,7 @@ public static class MemoryCardWriter
 
     private static void Mutate(
         string imagePath,
-        Action<RawDiskImage, FatxFileSystem, FatxLayout> mutate,
+        Action<IDiskImage, FatxFileSystem, FatxLayout> mutate,
         Action<string> verify)
     {
         string temporary = imagePath + ".xgrid-edit-" + Guid.NewGuid().ToString("N") + ".tmp";
@@ -224,31 +422,56 @@ public static class MemoryCardWriter
     }
 
     private static void WriteFile(
-        RawDiskImage disk,
+        IDiskImage disk,
         FatxFileSystem fileSystem,
         FatxLayout layout,
         string directoryPath,
         string name,
         string sourcePath,
-        uint size)
+        uint size,
+        bool overwrite)
     {
         uint directoryCluster = ResolveDirectory(fileSystem, directoryPath);
         byte[] fat = LoadFat(disk, layout);
-        if (FindEntry(disk, layout, fat, directoryCluster, name) is not null)
+        LocatedEntry? existing = FindEntry(disk, layout, fat, directoryCluster, name);
+        if (existing is { } conflict)
         {
-            throw new IOException($"A file named '{name}' already exists in that folder.");
+            if (!overwrite)
+            {
+                throw new IOException($"A file named '{name}' already exists in that folder.");
+            }
+
+            if (conflict.IsDirectory)
+            {
+                throw new IOException($"A folder named '{name}' already exists in that folder.");
+            }
+
+            if (conflict.IsReadOnly)
+            {
+                throw new IOException($"The file '{name}' is read-only.");
+            }
+
+            FreeChain(fat, layout, conflict.StartCluster);
+            MarkSlotDeleted(disk, conflict.Slot);
         }
 
         uint clusterBytes = layout.ClusterSectors * 512;
-        uint clusterCount = size == 0 ? 0 : (size + clusterBytes - 1) / clusterBytes;
-        var clusters = new List<uint>((int)clusterCount);
+        ulong needed = size == 0
+            ? 0
+            : (((ulong)size + clusterBytes - 1) / clusterBytes);
+        if (needed > layout.MaxCluster)
+        {
+            throw new IOException("The FATX volume does not have enough free space.");
+        }
+
+        var clusters = new List<uint>((int)needed);
         uint searchFrom = 2;
-        for (uint i = 0; i < clusterCount; i++)
+        for (ulong i = 0; i < needed; i++)
         {
             uint cluster = FindFreeCluster(layout, fat, ref searchFrom);
             if (cluster == 0)
             {
-                throw new IOException("The memory card does not have enough free space.");
+                throw new IOException("The FATX volume does not have enough free space.");
             }
 
             clusters.Add(cluster);
@@ -261,7 +484,34 @@ public static class MemoryCardWriter
                 ? clusters[i + 1]
                 : EndMarker(layout);
             SetFatEntry(fat, clusters[i], next, layout.Wide);
-            WriteData(disk, layout, clusters[i], sourcePath, (uint)i * clusterBytes, size);
+        }
+
+        if (clusters.Count > 0)
+        {
+            using var source = new FileStream(
+                sourcePath,
+                FileMode.Open,
+                FileAccess.Read,
+                FileShare.Read);
+            byte[] buffer = new byte[clusterBytes];
+            ulong remaining = size;
+            for (int i = 0; i < clusters.Count; i++)
+            {
+                int wanted = (int)Math.Min(remaining, clusterBytes);
+                source.ReadExactly(buffer, 0, wanted);
+                if (wanted < clusterBytes)
+                {
+                    Array.Clear(buffer, wanted, (int)clusterBytes - wanted);
+                }
+
+                uint baseLba = layout.DataStartLba + ((clusters[i] - 1) * layout.ClusterSectors);
+                for (uint sector = 0; sector < layout.ClusterSectors; sector++)
+                {
+                    disk.WriteSector(baseLba + sector, buffer.AsSpan((int)(sector * 512), 512));
+                }
+
+                remaining -= (uint)wanted;
+            }
         }
 
         DirectorySlot slot = FindDirectorySlot(disk, layout, fat, directoryCluster);
@@ -277,7 +527,7 @@ public static class MemoryCardWriter
     }
 
     private static void CreateDirectoryCore(
-        RawDiskImage disk,
+        IDiskImage disk,
         FatxFileSystem fileSystem,
         FatxLayout layout,
         string directoryPath,
@@ -294,7 +544,7 @@ public static class MemoryCardWriter
         uint cluster = FindFreeCluster(layout, fat, ref search);
         if (cluster == 0)
         {
-            throw new IOException("The memory card does not have enough free space.");
+            throw new IOException("The FATX volume does not have enough free space.");
         }
 
         SetFatEntry(fat, cluster, EndMarker(layout), layout.Wide);
@@ -305,7 +555,7 @@ public static class MemoryCardWriter
     }
 
     private static void RenameCore(
-        RawDiskImage disk,
+        IDiskImage disk,
         FatxFileSystem fileSystem,
         FatxLayout layout,
         string directoryPath,
@@ -316,6 +566,11 @@ public static class MemoryCardWriter
         byte[] fat = LoadFat(disk, layout);
         LocatedEntry entry = FindEntry(disk, layout, fat, directoryCluster, oldName)
             ?? throw new FileNotFoundException($"'{oldName}' was not found on the card.");
+        if (entry.IsReadOnly)
+        {
+            throw new IOException($"The entry '{oldName}' is read-only.");
+        }
+
         if (string.Equals(oldName, newName, StringComparison.Ordinal))
         {
             return;
@@ -337,7 +592,7 @@ public static class MemoryCardWriter
     }
 
     private static void DeleteCore(
-        RawDiskImage disk,
+        IDiskImage disk,
         FatxFileSystem fileSystem,
         FatxLayout layout,
         string directoryPath,
@@ -348,6 +603,10 @@ public static class MemoryCardWriter
         byte[] fat = LoadFat(disk, layout);
         LocatedEntry entry = FindEntry(disk, layout, fat, directoryCluster, name)
             ?? throw new FileNotFoundException($"'{name}' was not found on the card.");
+        if (entry.IsReadOnly)
+        {
+            throw new IOException($"The entry '{name}' is read-only.");
+        }
 
         if (entry.IsDirectory)
         {
@@ -381,7 +640,7 @@ public static class MemoryCardWriter
     }
 
     private static void FreeDirectory(
-        RawDiskImage disk,
+        IDiskImage disk,
         FatxLayout layout,
         byte[] fat,
         uint startCluster)
@@ -403,6 +662,11 @@ public static class MemoryCardWriter
 
             foreach (LocatedEntry child in ReadEntries(disk, layout, fat, cluster))
             {
+                if (child.IsReadOnly)
+                {
+                    throw new IOException($"The entry '{child.Name}' is read-only.");
+                }
+
                 if (child.IsDirectory)
                 {
                     pending.Push((child.StartCluster, depth + 1));
@@ -440,7 +704,7 @@ public static class MemoryCardWriter
     }
 
     private static List<LocatedEntry> ReadEntries(
-        RawDiskImage disk,
+        IDiskImage disk,
         FatxLayout layout,
         byte[] fat,
         uint startCluster)
@@ -496,7 +760,7 @@ public static class MemoryCardWriter
     }
 
     private static LocatedEntry? FindEntry(
-        RawDiskImage disk,
+        IDiskImage disk,
         FatxLayout layout,
         byte[] fat,
         uint directoryCluster,
@@ -565,18 +829,51 @@ public static class MemoryCardWriter
             return 1;
         }
 
-        string parent = Parent(directoryPath);
-        string leaf = directoryPath[(directoryPath.LastIndexOf('\\') + 1)..];
-        IReadOnlyList<FatxFileSystem.Entry> entries = fileSystem.ListDirectory(parent);
-        bool exists = entries.Any(entry => entry.IsDirectory
-            && string.Equals(entry.Name, leaf, StringComparison.OrdinalIgnoreCase));
-        if (!exists)
+        uint cluster = 1;
+        string currentPath = "\\";
+        string[] parts = directoryPath.Split('\\', StringSplitOptions.RemoveEmptyEntries);
+        foreach (string part in parts)
         {
-            throw new DirectoryNotFoundException($"Directory '{directoryPath}' was not found.");
+            IReadOnlyList<FatxFileSystem.Entry> entries = fileSystem.ListDirectory(currentPath);
+            FatxFileSystem.Entry? directory = null;
+            foreach (FatxFileSystem.Entry entry in entries)
+            {
+                if (entry.IsDirectory
+                    && string.Equals(entry.Name, part, StringComparison.OrdinalIgnoreCase))
+                {
+                    directory = entry;
+                    break;
+                }
+            }
+
+            string childPath = string.Equals(currentPath, "\\", StringComparison.Ordinal)
+                ? "\\" + part
+                : currentPath + "\\" + part;
+            if (directory is not { } found)
+            {
+                throw new DirectoryNotFoundException($"Directory '{directoryPath}' was not found.");
+            }
+
+            if (found.IsReadOnly)
+            {
+                throw new IOException($"The folder '{childPath}' is read-only.");
+            }
+
+            cluster = found.StartCluster;
+            currentPath = childPath;
         }
 
-        return entries.First(entry => entry.IsDirectory
-            && string.Equals(entry.Name, leaf, StringComparison.OrdinalIgnoreCase)).StartCluster;
+        return cluster;
+    }
+
+    private static void MarkSlotDeleted(IDiskImage disk, DirectorySlot slot)
+    {
+        Span<byte> sector = stackalloc byte[512];
+        disk.ReadSector(slot.Lba, sector);
+        Span<byte> raw = sector.Slice(slot.Offset, EntrySize);
+        raw.Clear();
+        raw[0] = (byte)DeletedEntry;
+        disk.WriteSector(slot.Lba, sector);
     }
 
     private static uint FindFreeCluster(FatxLayout layout, byte[] fat, ref uint searchFrom)
@@ -602,7 +899,7 @@ public static class MemoryCardWriter
     }
 
     private static DirectorySlot FindDirectorySlot(
-        RawDiskImage disk,
+        IDiskImage disk,
         FatxLayout layout,
         byte[] fat,
         uint startCluster)
@@ -665,7 +962,7 @@ public static class MemoryCardWriter
     }
 
     private static void WriteEntry(
-        RawDiskImage disk,
+        IDiskImage disk,
         FatxLayout layout,
         DirectorySlot slot,
         string name,
@@ -717,37 +1014,38 @@ public static class MemoryCardWriter
         BinaryPrimitives.WriteUInt16LittleEndian(entry[8..], date);
     }
 
-    private static void WriteData(
-        RawDiskImage disk,
-        FatxLayout layout,
-        uint cluster,
-        string sourcePath,
-        uint offset,
-        uint totalSize)
+    internal static string ValidateName(string name)
     {
-        uint clusterBytes = layout.ClusterSectors * 512;
-        uint remaining = totalSize > offset ? totalSize - offset : 0;
-        int wanted = (int)Math.Min(clusterBytes, remaining);
-        byte[] buffer = new byte[clusterBytes];
-        if (wanted > 0)
+        if (string.IsNullOrEmpty(name))
         {
-            using var source = new FileStream(
-                sourcePath,
-                FileMode.Open,
-                FileAccess.Read,
-                FileShare.Read);
-            source.Position = offset;
-            source.ReadExactly(buffer, 0, wanted);
+            throw new IOException("The name is empty.");
         }
 
-        uint baseLba = layout.DataStartLba + ((cluster - 1) * layout.ClusterSectors);
-        for (uint sector = 0; sector < layout.ClusterSectors; sector++)
+        if (name.Length > MaxNameLength)
         {
-            disk.WriteSector(baseLba + sector, buffer.AsSpan((int)(sector * 512), 512));
+            throw new IOException($"The name is longer than {MaxNameLength} characters.");
         }
+
+        foreach (char c in name)
+        {
+            if (c is < ' ' or > '~' || c is '\\' or '/')
+            {
+                throw new IOException("The name contains characters FATX cannot store.");
+            }
+        }
+
+        return name;
     }
 
-    private static void ZeroCluster(RawDiskImage disk, FatxLayout layout, uint cluster)
+    internal static string NormalizeDirectory(string path)
+    {
+        string[] parts = path.Split(
+            ['/', '\\'],
+            StringSplitOptions.RemoveEmptyEntries);
+        return parts.Length == 0 ? "\\" : "\\" + string.Join('\\', parts);
+    }
+
+    private static void ZeroCluster(IDiskImage disk, FatxLayout layout, uint cluster)
     {
         uint baseLba = layout.DataStartLba + ((cluster - 1) * layout.ClusterSectors);
         Span<byte> zero = stackalloc byte[512];
@@ -758,7 +1056,7 @@ public static class MemoryCardWriter
         }
     }
 
-    private static byte[] LoadFat(RawDiskImage disk, FatxLayout layout)
+    private static byte[] LoadFat(IDiskImage disk, FatxLayout layout)
     {
         uint fatStart = layout.BaseLba + SuperblockSectors;
         uint fatSectors = layout.DataStartLba - fatStart;
@@ -771,7 +1069,7 @@ public static class MemoryCardWriter
         return fat;
     }
 
-    private static void StoreFat(RawDiskImage disk, FatxLayout layout, byte[] fat)
+    private static void StoreFat(IDiskImage disk, FatxLayout layout, byte[] fat)
     {
         uint fatStart = layout.BaseLba + SuperblockSectors;
         uint fatSectors = layout.DataStartLba - fatStart;
@@ -852,43 +1150,6 @@ public static class MemoryCardWriter
         }
     }
 
-    private static string ValidateName(string name)
-    {
-        if (string.IsNullOrEmpty(name))
-        {
-            throw new IOException("The name is empty.");
-        }
-
-        if (name.Length > MaxNameLength)
-        {
-            throw new IOException($"The name is longer than {MaxNameLength} characters.");
-        }
-
-        foreach (char c in name)
-        {
-            if (c is < ' ' or > '~' || c is '\\' or '/')
-            {
-                throw new IOException("The name contains characters FATX cannot store.");
-            }
-        }
-
-        return name;
-    }
-
-    private static string NormalizeDirectory(string path)
-    {
-        string[] parts = path.Split(
-            ['/', '\\'],
-            StringSplitOptions.RemoveEmptyEntries);
-        return parts.Length == 0 ? "\\" : "\\" + string.Join('\\', parts);
-    }
-
-    private static string Parent(string path)
-    {
-        int separator = path.LastIndexOf('\\');
-        return separator <= 0 ? "\\" : path[..separator];
-    }
-
     private static uint EndMarker(FatxLayout layout)
     {
         return layout.Wide ? 0xFFFFFFFFu : 0xFFFFu;
@@ -936,5 +1197,7 @@ public static class MemoryCardWriter
         uint StartCluster)
     {
         public bool IsDirectory => (Attributes & 0x10) != 0;
+
+        public bool IsReadOnly => (Attributes & 0x01) != 0;
     }
 }

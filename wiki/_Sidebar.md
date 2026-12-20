@@ -19,6 +19,7 @@
   * [Audio](Audio)
   * [Save states](Save-States)
   * [Memory cards and save data](Memory-Cards)
+  * [Hard drive](Hard-Drive)
   * [Media formats](Media-Formats)
   * [Sega Chihiro](Chihiro)
   * [Chihiro controls](Chihiro-Controls)

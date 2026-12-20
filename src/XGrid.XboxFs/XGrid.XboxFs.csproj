@@ -3,6 +3,9 @@
   <PropertyGroup>
     <RootNamespace>XGrid.XboxFs</RootNamespace>
     <AssemblyName>XGrid.XboxFs</AssemblyName>
+    <!-- The source-generated LibraryImport for the sparse-image copy helper
+         uses unsafe marshalling. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 
   <ItemGroup>

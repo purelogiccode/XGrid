@@ -6,7 +6,8 @@ of the two expansion slots on a controller. Game saves live on the card; VM
 snapshots are separate and are covered by [Save states](save-states.md).
 
 > The Xbox Live Communicator (XBLC) is a headset, not storage. It does not
-> appear on this page.
+> appear on this page. The console's own hard disk is managed separately on the
+> [Hard drive](hdd-manager.md) page.
 
 ## Attach a card
 

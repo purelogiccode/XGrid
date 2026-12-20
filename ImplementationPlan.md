@@ -1501,7 +1501,7 @@ accuracy work stays in §5.4. Those are not duplicated below.
 | Candidate | Owner | Effort | Status |
 | --- | --- | --- | --- |
 | Insignia mode | Shell + network config | M | `[x]` |
-| HDD manager | Shell + offline FATX writer | L | `[ ]` |
+| HDD manager | Shell + offline FATX writer | L | `[x]` |
 | Four-console System Link rooms | Shell/lobby | M | `[x]` |
 | Patch and recommended-settings catalog | Shell + service | M | `[x]` |
 | Developer mode with gdbstub | Shell + core launch | S-M | `[x]` |
@@ -1567,20 +1567,20 @@ biggest everyday friction in Xbox emulation.
 
 **Work.**
 
-1. [ ] Add an offline HDD service that opens raw and qcow2 images when no core
+1. [x] Add an offline HDD service that opens raw and qcow2 images when no core
    is running, parses the Xbox partition table and exposes C/E/F/X/Y/Z through
    the same browse model as the memory-card page.
-2. [ ] Add import, export, new folder, rename, delete, install homebrew and
+2. [x] Add import, export, new folder, rename, delete, install homebrew and
    dashboard files, and clear cache partitions. Extend the existing FATX writer
    with the HDD partition layout rather than adding a second implementation.
-3. [ ] Require a backup before the first write, write to a temporary copy,
+3. [x] Require a backup before the first write, write to a temporary copy,
    validate the FATX tree and rename into place; refuse to edit an image held
    by a running core.
-4. [ ] Add a per-file and per-folder size guard, a free-space display and a
+4. [x] Add a per-file and per-folder size guard, a free-space display and a
    restore action.
-5. [ ] Cover a qcow2 and a raw image, an interrupted write, a full disk, a
+5. [x] Cover a qcow2 and a raw image, an interrupted write, a full disk, a
    read-only folder and a corrupt partition table.
-6. [ ] Document that title updates and DLC are user-supplied files and that
+6. [x] Document that title updates and DLC are user-supplied files and that
    XGrid ships no game or dashboard content.
 
 **Acceptance.** A file round-trips through a raw and a qcow2 HDD image; the

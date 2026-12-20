@@ -15,7 +15,7 @@ namespace XGrid.XboxFs.Tests;
 /// </summary>
 public sealed class MemoryCardWriterTests : IDisposable
 {
-    private const uint RootLba = 24;
+    private const uint RootLba = 32;
     private const uint ClusterSectors = 4;
 
     private readonly string _directory;

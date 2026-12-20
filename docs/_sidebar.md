@@ -25,6 +25,7 @@
   - [Audio](guides/audio.md)
   - [Save states](guides/save-states.md)
   - [Memory cards and save data](guides/memory-cards.md)
+  - [Hard drive](guides/hdd-manager.md)
   - [Media formats](guides/media.md)
   - [Sega Chihiro](guides/chihiro.md)
   - [Chihiro controls](guides/chihiro-controls.md)

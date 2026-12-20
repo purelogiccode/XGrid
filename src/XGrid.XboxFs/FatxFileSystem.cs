@@ -23,6 +23,22 @@ public readonly record struct FatxLayout(
     uint MaxCluster,
     bool Wide);
 
+/// <summary>Bytes and cluster counts reported for one FATX volume.</summary>
+/// <param name="TotalClusters">Usable data clusters in the partition.</param>
+/// <param name="FreeClusters">Clusters whose FAT entry is free.</param>
+/// <param name="ClusterBytes">Bytes per cluster.</param>
+public sealed record FatxVolumeSpace(uint TotalClusters, uint FreeClusters, uint ClusterBytes)
+{
+    /// <summary>Gets the total data-area size in bytes.</summary>
+    public ulong TotalBytes => (ulong)TotalClusters * ClusterBytes;
+
+    /// <summary>Gets the free data-area size in bytes.</summary>
+    public ulong FreeBytes => (ulong)FreeClusters * ClusterBytes;
+
+    /// <summary>Gets the used data-area size in bytes.</summary>
+    public ulong UsedBytes => TotalBytes - FreeBytes;
+}
+
 /// <summary>
 /// Read-only FATX filesystem reader for Xbox hard-disk partitions.
 /// Layout facts (verified against a real image): 4096-byte superblock with ASCII magic
@@ -39,7 +55,8 @@ public sealed class FatxFileSystem
     private const uint Signature = 0x58544146u;
     private const int EntrySize = 64;
     private const int MaxNameLength = 42;
-    private const uint WideThreshold = 0xFFF5u;
+    private const ulong WideEntryThreshold = 0xFFF0u;
+    private const ulong FatAlignmentBytes = 4096;
 
     private readonly IDiskImage _disk;
     private readonly uint _base;
@@ -98,6 +115,9 @@ public sealed class FatxFileSystem
 
         /// <summary>Gets whether the entry is a directory.</summary>
         public bool IsDirectory => (Attributes & 0x10) != 0;
+
+        /// <summary>Gets whether the entry carries the FATX read-only attribute.</summary>
+        public bool IsReadOnly => (Attributes & 0x01) != 0;
     }
 
     /// <summary>Opens the FATX partition at the given LBA with the given size in sectors.</summary>
@@ -123,12 +143,259 @@ public sealed class FatxFileSystem
             throw new InvalidDataException($"Bad FATX cluster size {clusterSectors}.");
         }
 
-        uint maxCluster = (partitionSectors - SuperblockSectors) / clusterSectors;
-        bool wide = maxCluster > WideThreshold;
-        uint dataStart = FindDataStart(
-            disk, partitionLba, partitionSectors, maxCluster, wide);
+        // Layout facts match libfatx: the FAT holds one entry per cluster the
+        // whole partition would fit plus one reserved entry, its byte size is
+        // rounded up to a 4 KiB boundary, and data clusters start after it.
+        ulong partitionBytes = (ulong)partitionSectors * 512;
+        ulong bytesPerCluster = (ulong)clusterSectors * 512;
+        ulong fatEntries = (partitionBytes / bytesPerCluster) + 1;
+        bool wide = fatEntries >= WideEntryThreshold;
+        ulong fatBytes = fatEntries * (wide ? 4ul : 2ul);
+        ulong remainder = fatBytes % FatAlignmentBytes;
+        if (remainder != 0)
+        {
+            fatBytes += FatAlignmentBytes - remainder;
+        }
+
+        ulong fatSectors = fatBytes / 512;
+        if (fatSectors == 0
+            || (ulong)partitionLba + SuperblockSectors + fatSectors >= partitionLba + (ulong)partitionSectors)
+        {
+            throw new InvalidDataException("The FATX FAT leaves the partition.");
+        }
+
+        if (partitionBytes < fatBytes + FatAlignmentBytes)
+        {
+            throw new InvalidDataException("The FATX partition is too small for its FAT.");
+        }
+
+        ulong maxCluster64 = (partitionBytes - fatBytes - FatAlignmentBytes) / bytesPerCluster;
+        if (maxCluster64 == 0 || maxCluster64 > 0x0FFFFFFFul)
+        {
+            throw new InvalidDataException("The FATX volume has an unsupported cluster count.");
+        }
+
+        ulong dataStart64 = (ulong)partitionLba + SuperblockSectors + fatSectors;
+        if (dataStart64 > uint.MaxValue)
+        {
+            throw new InvalidDataException("The FATX partition starts beyond the image.");
+        }
+
+        uint dataStart = (uint)dataStart64;
+        uint maxCluster = (uint)maxCluster64;
         return new FatxFileSystem(
             disk, partitionLba, partitionSectors, clusterSectors, dataStart, maxCluster, wide);
+    }
+
+    /// <summary>
+    /// Gets the usable-cluster accounting for the volume's FAT. Clusters that
+    /// would extend past the partition's end are not counted as usable.
+    /// </summary>
+    public FatxVolumeSpace GetSpace()
+    {
+        byte[] fat = LoadFatBytes();
+        uint entryCount = FatEntryCount(fat);
+        uint usableMax = Math.Min(UsableMaxCluster(), entryCount > 0 ? entryCount - 1 : 0);
+        uint free = 0;
+        for (uint cluster = 2; cluster <= usableMax; cluster++)
+        {
+            ulong offset = (ulong)cluster * (uint)(_wide ? 4 : 2);
+            uint value = _wide
+                ? ReadU32(fat, (int)offset)
+                : ReadU16(fat, (int)offset);
+            if (value == 0)
+            {
+                free++;
+            }
+        }
+
+        return new FatxVolumeSpace(usableMax, free, _clusterSectors * 512);
+    }
+
+    /// <summary>
+    /// Walks the full directory tree and every file's cluster chain, verifying
+    /// that no chain leaves the partition, loops, shares a cluster with another
+    /// chain or is shorter than its declared size.
+    /// </summary>
+    public void ValidateTree()
+    {
+        byte[] fat = LoadFatBytes();
+        uint entryCount = FatEntryCount(fat);
+        uint usableMax = Math.Min(UsableMaxCluster(), entryCount > 0 ? entryCount - 1 : 0);
+        if (usableMax < 1)
+        {
+            throw new InvalidDataException("The FATX volume has no usable clusters.");
+        }
+
+        var usedClusters = new HashSet<uint>();
+        var visitedDirectories = new HashSet<uint>();
+        var pending = new Stack<(uint Cluster, int Depth)>();
+        pending.Push((1, 0));
+        while (pending.Count > 0)
+        {
+            (uint directoryCluster, int depth) = pending.Pop();
+            if (depth > 64)
+            {
+                throw new InvalidDataException("The FATX directory tree is too deep.");
+            }
+
+            if (!visitedDirectories.Add(directoryCluster))
+            {
+                throw new InvalidDataException("The FATX directory tree contains a loop or shared folder.");
+            }
+
+            var directoryChain = new HashSet<uint>();
+            foreach (uint cluster in WalkValidatedChain(
+                         directoryCluster,
+                         fat,
+                         usableMax,
+                         directoryChain,
+                         "directory"))
+            {
+                if (!usedClusters.Add(cluster))
+                {
+                    throw new InvalidDataException(
+                        $"Directory cluster {cluster} is shared with another chain.");
+                }
+            }
+
+            foreach (Entry entry in ListDirectoryClusters(directoryCluster))
+            {
+                if (entry.IsDirectory)
+                {
+                    if (entry.StartCluster == 0 || entry.StartCluster > usableMax)
+                    {
+                        throw new InvalidDataException(
+                            $"Directory '{entry.Name}' has an invalid cluster.");
+                    }
+
+                    pending.Push((entry.StartCluster, depth + 1));
+                    continue;
+                }
+
+                if (entry.Size == 0)
+                {
+                    continue;
+                }
+
+                if (entry.StartCluster == 0 || entry.StartCluster > usableMax)
+                {
+                    throw new InvalidDataException($"File '{entry.Name}' has an invalid cluster.");
+                }
+
+                ulong clusters = 0;
+                foreach (uint cluster in WalkValidatedChain(
+                             entry.StartCluster,
+                             fat,
+                             usableMax,
+                             allocated: null,
+                             $"file '{entry.Name}'"))
+                {
+                    if (!usedClusters.Add(cluster))
+                    {
+                        throw new InvalidDataException(
+                            $"File '{entry.Name}' shares cluster {cluster} with another chain.");
+                    }
+
+                    clusters++;
+                }
+
+                ulong capacity = clusters * _clusterSectors * 512;
+                if (entry.Size > capacity)
+                {
+                    throw new InvalidDataException(
+                        $"File '{entry.Name}' declares {entry.Size} bytes but its chain holds {capacity}.");
+                }
+            }
+        }
+    }
+
+    private IEnumerable<uint> WalkValidatedChain(
+        uint start,
+        byte[] fat,
+        uint usableMax,
+        HashSet<uint>? allocated,
+        string label)
+    {
+        uint cluster = start;
+        uint guard = usableMax + 1;
+        while (cluster != 0 && cluster < _endMarker && guard-- > 0)
+        {
+            if (cluster > usableMax)
+            {
+                throw new InvalidDataException(
+                    $"The {label} chain leaves the usable partition at cluster {cluster}.");
+            }
+
+            if (allocated is not null && !allocated.Add(cluster))
+            {
+                throw new InvalidDataException($"The {label} chain loops at cluster {cluster}.");
+            }
+
+            yield return cluster;
+            uint next = ReadFatEntry(fat, cluster);
+            if (next == cluster)
+            {
+                throw new InvalidDataException($"The {label} chain loops at cluster {cluster}.");
+            }
+
+            cluster = next;
+        }
+
+        if (guard == 0)
+        {
+            throw new InvalidDataException($"The {label} chain loops.");
+        }
+    }
+
+    private uint ReadFatEntry(byte[] fat, uint cluster)
+    {
+        ulong offset = (ulong)cluster * (uint)(_wide ? 4 : 2);
+        if (offset + (uint)(_wide ? 4 : 2) > (ulong)fat.Length)
+        {
+            throw new InvalidDataException($"FAT cluster {cluster} leaves the FAT.");
+        }
+
+        return _wide
+            ? ReadU32(fat, (int)offset)
+            : ReadU16(fat, (int)offset);
+    }
+
+    private uint FatEntryCount(byte[] fat)
+    {
+        return (uint)(fat.Length / (_wide ? 4 : 2));
+    }
+
+    private byte[] LoadFatBytes()
+    {
+        ulong fatStart = (ulong)_base + SuperblockSectors;
+        ulong dataStart = _dataStart;
+        if (dataStart <= fatStart)
+        {
+            throw new InvalidDataException("The FATX FAT has no space before the data area.");
+        }
+
+        ulong fatBytes = (dataStart - fatStart) * 512;
+        if (fatBytes > int.MaxValue)
+        {
+            throw new InvalidDataException("The FATX FAT is too large to read.");
+        }
+
+        byte[] fat = new byte[fatBytes];
+        Span<byte> sector = stackalloc byte[512];
+        ulong fatSectorCount = fatBytes / 512;
+        for (ulong i = 0; i < fatSectorCount; i++)
+        {
+            ReadSectors(_disk, (uint)(fatStart + i), sector);
+            sector.CopyTo(fat.AsSpan((int)(i * 512), 512));
+        }
+
+        return fat;
+    }
+
+    private uint UsableMaxCluster()
+    {
+        return _maxCluster;
     }
 
     /// <summary>Lists the directory at the given path (both <c>/</c> and <c>\</c> work).</summary>
@@ -147,10 +414,67 @@ public sealed class FatxFileSystem
         return entries;
     }
 
+    /// <summary>Gets the entry for one file at the given path.</summary>
+    /// <param name="path">FATX file path.</param>
+    /// <returns>The parsed directory entry.</returns>
+    public Entry GetFileEntry(string path)
+    {
+        return ResolveFile(path);
+    }
+
     /// <summary>Reads the file at the given path.</summary>
     public byte[] ReadFile(string path)
     {
         return ReadFile(ResolveFile(path));
+    }
+
+    /// <summary>
+    /// Streams a file's contents into a host stream without buffering the whole
+    /// file in memory.
+    /// </summary>
+    /// <param name="entry">File entry to read.</param>
+    /// <param name="destination">Writable destination stream.</param>
+    public void CopyFileTo(Entry entry, Stream destination)
+    {
+        ArgumentNullException.ThrowIfNull(destination);
+        if (entry.IsDirectory)
+        {
+            throw new InvalidOperationException($"'{entry.Name}' is a directory.");
+        }
+
+        ulong dataStartByte = (ulong)_dataStart * 512;
+        ulong volumeEndByte = ((ulong)_base + _sectors) * 512;
+        ulong capacity = dataStartByte <= volumeEndByte
+            ? volumeEndByte - dataStartByte
+            : 0;
+        if (entry.Size > capacity)
+        {
+            throw new InvalidDataException(
+                $"File '{entry.Name}' declares {entry.Size} bytes, but the FATX data area holds {capacity}.");
+        }
+
+        if (entry.Size == 0)
+        {
+            return;
+        }
+
+        uint clusterBytes = _clusterSectors * 512;
+        byte[] buffer = new byte[clusterBytes];
+        uint remaining = entry.Size;
+        foreach (uint cluster in WalkChain(entry.StartCluster))
+        {
+            int want = (int)Math.Min(remaining, clusterBytes);
+            ReadCluster(cluster, buffer.AsSpan(0, want));
+            destination.Write(buffer, 0, want);
+            remaining -= (uint)want;
+            if (remaining == 0)
+            {
+                return;
+            }
+        }
+
+        throw new InvalidDataException(
+            $"File '{entry.Name}' is truncated at {entry.Size - remaining} of {entry.Size} bytes.");
     }
 
     /// <summary>Reads the given file entry.</summary>
@@ -197,39 +521,6 @@ public sealed class FatxFileSystem
             ? throw new InvalidDataException(
                 $"File '{entry.Name}' is truncated at {filled} of {data.Length} bytes.")
             : data;
-    }
-
-    private static uint FindDataStart(
-        IDiskImage disk,
-        uint baseLba,
-        uint partitionSectors,
-        uint maxCluster,
-        bool wide)
-    {
-        Span<byte> sector = stackalloc byte[512];
-        uint scanStart = baseLba + SuperblockSectors;
-        uint scanEnd = Math.Min(scanStart + 4096, baseLba + partitionSectors);
-        for (uint lba = scanStart; lba < scanEnd; lba++)
-        {
-            ReadSectors(disk, lba, sector);
-            int valid = 0;
-            for (int offset = 0; offset + EntrySize <= sector.Length; offset += EntrySize)
-            {
-                if (TryParseEntry(sector.Slice(offset, EntrySize), maxCluster, out _))
-                {
-                    valid++;
-                }
-            }
-
-            if (valid >= 3)
-            {
-                return lba;
-            }
-        }
-
-        uint entryBytes = wide ? 4u : 2u;
-        uint minFat = ((maxCluster * entryBytes) + 511u) / 512u;
-        return baseLba + SuperblockSectors + minFat;
     }
 
     private static bool TryParseEntry(ReadOnlySpan<byte> raw, uint maxCluster, out Entry entry)
