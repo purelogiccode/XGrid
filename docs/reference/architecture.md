@@ -45,8 +45,9 @@ XGrid's additions live in `core/xgrid-core/`:
 | `block/xgridchd.c` | Real-time CHD block driver (vendored libchdr) with partition-offset detection. |
 | `block/xgridzar.c` | Real-time ZArchive block driver (zstd); entry form and synthesized file tree. |
 | `block/xgrid-zar-image.c` | ZArchive decoder shared by the block driver and the media worker. |
-| `media/` | Direct ISO/XISO/XBE/CHD/CCI/ZArchive readers, XDVDFS/FATX identity parsing, the one-thread media worker and Xbox DVD authentication. |
+| `media/` | Direct ISO/XISO/XBE/CHD/CCI/ZArchive readers, XDVDFS/FATX identity parsing, the one-thread media worker and Xbox DVD authentication (MODE SENSE/SELECT page `0x3e` challenge responses, Sphinx table and signed security sector). |
 | `display/xgrid-display.c` | Presentation filter selection and the headless frame sink. |
+| `display/xgrid-video-timing.c`, `.h` | Guest VGA vertical-total and vblank interval helpers (50 Hz PAL50, 60 Hz otherwise). |
 | `display/xgrid-frame.h` | Renderer-neutral frame surface; version 2 carries the Vulkan image description. |
 | `display/xgrid-frame-sink.c` | The one sink the render loop presents through. |
 | `input/xgrid-input.c` | Reads pad records from a named shared section. |
@@ -156,10 +157,11 @@ a filter or draw an overlay over the picture; doing so reintroduces a
 per-frame copy and a shell redraw into the hot path.
 
 Presentation pacing is a core decision. The guest's vblank thread decides when
-new guest frames exist; the render loop decides how often the latest one is
-presented. A frame-rate limit, including **Auto** resolved from the active
-display refresh and re-resolved on display or fullscreen changes, and frame
-skipping therefore live in the core next
+new guest frames exist, paced from the guest VGA CRTC vertical total (50 Hz for
+625-line PAL50 modes, 60 Hz otherwise); the render loop decides how often the
+latest one is presented. A frame-rate limit, including **Auto** resolved from
+the active display refresh and re-resolved on display or fullscreen changes,
+and frame skipping therefore live in the core next
 to the filter, and the shell only selects them. At normal speed the guest clock
 is untouched, so a 60 fps limit changes the presentation rate, not the game
 speed; fast-forward scales both the guest virtual clock and the limit with the

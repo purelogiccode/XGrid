@@ -30,8 +30,9 @@ core/
 | `block/xgridzar.c` | ZArchive block driver; maps the entry-form `.iso` or the synthesized XDVDFS volume through the shared reader. |
 | `block/xgrid-zar-image.c` | ZArchive decoder shared by the block driver and the media worker: zstd blocks, entry-form `.iso` and file-tree XDVDFS synthesis. |
 | `media/xgrid-media.c`, `media/xgrid-media-path.c`, `media/xgrid-media-image.c`, `media/xgrid-media-worker.c`, `media/xgrid-media-cache.c`, `media/xgrid-media-fatx.c` | Media probe and browser: direct ISO/XISO/XBE/CHD/CCI/ZArchive readers, the XDVDFS root/XBE certificate identity parser, FATX directory listings and a one-thread worker. Successful probes are cached by size, timestamp and a 64 KiB header hash. |
-| `media/xgrid-dvd-auth.c`, `media/xgrid-dvd-auth-core.c`, `media/xgrid-dvd-auth.h` | Xbox DVD authentication: MODE SENSE(10) page `0x3e`, the signed READ DVD STRUCTURE security sector and the guest kernel public-key replacement. |
+| `media/xgrid-dvd-auth.c`, `media/xgrid-dvd-auth-core.c`, `media/xgrid-dvd-auth.h` | Xbox DVD authentication: MODE SENSE(10)/MODE SELECT(10) page `0x3e` challenge state, the synthetic encrypted Sphinx challenge table and signed READ DVD STRUCTURE security sector, and the guest kernel public-key replacement. |
 | `display/xgrid-display.c` | Presentation filter/overlay selection plus the headless frame sink (Windows named section or POSIX shared memory). |
+| `display/xgrid-video-timing.c`, `.h` | Guest VGA vertical-total and vblank refresh interval helpers; 625-line PAL50 modes use a 20 ms interval, all other modes 60 Hz. |
 | `display/xgrid-frame-capture.h`, `display/xgrid-frame-sink.c`, `.h` | Renderer-neutral frame surface and async capture-lease contract; sink dispatch for present, screenshot, synchronous read, capture and poll. |
 | `ui/xemu-overlay.cc` | Core-side frame-rate and diagnostics overlay: present counters, bounded graph history, the text, graphs and rasterised RGBA panel both presenters composite. Not part of the emulated picture. |
 | `diagnostics/xgrid-renderdoc.c`, `.h` | Off-by-default RenderDoc capture policy (`XGRID_RENDERDOC_FRAMES`/`XGRID_RENDERDOC_DELAY_FRAMES`) and one finite frame-boundary schedule shared by the GL and Vulkan renderers. |
@@ -144,6 +145,16 @@ that backend published, and initializes the new one. The display loop claims
 the framebuffer before checking the phase, so it either gets a live surface or
 waits for `renderer_switch_complete`; the switch never finalizes a backend under
 a surface the display loop is still using.
+
+The guest vblank interval follows the programmed VGA CRTC vertical total:
+625-line PAL50 modes run at 50 Hz (20 ms), while NTSC, PAL-60, 480p, 720p and
+1080i modes stay at 60 Hz. Fast-forward still divides this interval by the speed
+multiplier. The NV2A watchlist fixes in the same area include holding guest
+`DMA_GET`/`DMA_PUT` reads while a non-zero `NO_OPERATION` trap interrupt is in
+flight, selecting the last referenced vertex as the provoking element for
+out-of-order `DRAW_ARRAYS`, clamping general-combiner outputs to `[0,1]` for
+vertex/texture destinations (R0/R1 stay signed), and clamp-to-edge sampling of
+PVIDEO input edges.
 
 ## Shell cover art
 

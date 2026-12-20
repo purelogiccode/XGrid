@@ -137,6 +137,31 @@ static void test_yb16ya16_texture_encoding(void)
     g_free(shader);
 }
 
+
+static void test_combiner_output_clamping(void)
+{
+    PshState state;
+    char *shader;
+
+    init_pixel_state(&state);
+    state.shader_stage_program = PS_TEXTUREMODES_NONE;
+    state.combiner_control = 1;
+    state.rgb_inputs[0] = (PS_REGISTER_C0 << 24) |
+                          (PS_REGISTER_ONE << 16) |
+                          (PS_REGISTER_ZERO << 8) |
+                          PS_REGISTER_ONE;
+    state.rgb_outputs[0] = PS_REGISTER_V1 |
+                           (PS_REGISTER_R0 << 4) |
+                           (PS_COMBINEROUTPUT_BIAS << 12);
+
+    shader = generate_pixel(&state, false);
+    g_assert_nonnull(strstr(shader, "ab.rgb = clamp("));
+    g_assert_nonnull(strstr(shader, "cd.rgb = clamp("));
+    g_assert_nonnull(strstr(shader, ", -1.0, 1.0);"));
+    g_assert_nonnull(strstr(shader, ", 0.0, 1.0);"));
+    g_free(shader);
+}
+
 static char *generate_geometry(const GeomState *state)
 {
     GenGeomGlslOptions opts = {
@@ -288,5 +313,7 @@ int main(int argc, char **argv)
                     test_yb16ya16_texture_encoding);
     g_test_add_func("/xgrid/shaders/degenerate-primitives",
                     test_degenerate_primitive_suppression);
+    g_test_add_func("/xgrid/shaders/combiner-clamping",
+                    test_combiner_output_clamping);
     return g_test_run();
 }

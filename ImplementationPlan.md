@@ -1249,8 +1249,22 @@ than by release. Effort is S (days), M (weeks) or L (months).
 
 ### 5.4 Deep work
 
-- [ ] **Disc and video accuracy (M-L)** - XDVD security responses, PAL50/video
+- [~] **Disc and video accuracy (M-L)** - XDVD security responses, PAL50/video
       timing and the open NV2A edge cases in the upstream watchlist.
+      - [x] Full Xbox DVD security challenge/response: MODE SELECT(10) page
+        `0x3e` state, the synthetic Sphinx challenge table in the security
+        sector, and MODE SENSE(10) responses (`0184`).
+      - [x] PAL50 video timing: 625-line VGA modes pace the guest vblank at
+        50 Hz instead of 60 Hz (`0185`).
+      - [x] Open NV2A edge cases: late `NO_OPERATION` trap synchronization
+        (`#3170`), out-of-order `DRAW_ARRAYS` attribute carryover (`#3118`),
+        combiner output clamping for non-R0/R1 destinations (`#3091`) and
+        PVIDEO input-edge clamping (`#2434`) (`0186`).
+      - [ ] Remaining NV2A watchlist edge cases: exceptional vertex-shader
+        values (`#3184`), PVIDEO overlay 1 (`#2429`), PVIDEO `SIZE_IN`
+        `0xFFFFFFFF` teardown semantics (`#1196`), border/`CLAMP_OGL` texture
+        modes (`#1004`, `#1005`), class `0x19` clip rectangles (`#2408`) and
+        fixed-function depth clipping (`#843`).
 - [ ] **APU and Chihiro audio (M-L)** - cyclic voice-list lockup, surround hangs
       and missing Chihiro effects.
 - [x] **256 MB guest RAM (S)** - optional experimental `sys.mem_limit`.
@@ -1259,6 +1273,20 @@ than by release. Effort is S (days), M (weeks) or L (months).
 - [~] **Rewind (L, research)** - Deferred by product decision; frame-accurate
       rewind is not planned.
       Input replay is the first step.
+
+**Disc and video accuracy status (2026-12-20).** The ATAPI drive now keeps the
+per-disc MODE SENSE/SELECT page `0x3e` challenge state, answers MODE SELECT(10)
+in DMA and PIO paths, embeds a valid encrypted Sphinx challenge table in the
+READ DVD STRUCTURE security sector and returns matching responses. NV2A vblank
+pacing reads the guest VGA CRTC vertical total and uses a 20 ms interval for
+625-line PAL50 modes while keeping 60 Hz for NTSC, PAL-60, 480p, 720p and
+1080i. The selected NV2A edge fixes are the late trap interrupt guard in PFIFO,
+the provoking-vertex selection for out-of-order `DRAW_ARRAYS`, combiner output
+clamping to `[0,1]` for vertex/texture destinations, and clamp-to-edge sampling
+for PVIDEO input edges. Native tests cover the challenge table and protocol
+(`test-xgrid-dvd-auth`), the video timing helper
+(`test-xgrid-video-timing`) and the combiner clamp shader
+(`test-xgrid-shaders`).
 
 ### 5.5 Renderer engineering review
 
@@ -1908,8 +1936,10 @@ security work.
 - **Automatic next-disc prompt** - already tracked in §4.5.
 - **Texture packs, core-native Chihiro GD-ROM, CPU clock control** - already
   tracked in §3.7 and §5.3-§5.4.
-- **A new core-accuracy feature** - §5.4 remains first: XDVD security
-  responses, PAL50/video timing, open NV2A edge cases and APU/Chihiro audio.
+- **A new core-accuracy feature** - §5.4 remains first: APU/Chihiro audio and
+  the remaining NV2A watchlist edge cases (exceptional vertex-shader values,
+  PVIDEO overlay 1, border/`CLAMP_OGL` texture modes and class `0x19` clip
+  rectangles).
 
 ### 8.12 RPCS3 0.0.44 product and UX backlog
 

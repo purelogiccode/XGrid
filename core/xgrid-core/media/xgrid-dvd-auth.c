@@ -25,6 +25,15 @@
 #define XGRID_DVD_AUTH_HASH_OFFSET 0x4cfu
 #define XGRID_DVD_AUTH_SIGNATURE_OFFSET 0x4e3u
 
+#define XGRID_DVD_AUTH_CHALLENGE_VERSION_OFFSET 772u
+#define XGRID_DVD_AUTH_CHALLENGE_COUNT_OFFSET 773u
+#define XGRID_DVD_AUTH_CHALLENGE_TABLE_OFFSET 774u
+#define XGRID_DVD_AUTH_CHALLENGE_ENTRY_SIZE 11u
+#define XGRID_DVD_AUTH_CHALLENGE_TABLE_SIZE \
+    (XGRID_DVD_AUTH_CHALLENGE_COUNT * XGRID_DVD_AUTH_CHALLENGE_ENTRY_SIZE)
+#define XGRID_DVD_AUTH_KEY_BASIS_OFFSET 1187u
+#define XGRID_DVD_AUTH_KEY_BASIS_SIZE 44u
+
 typedef struct XGridDvdAuthBigNum {
     uint32_t v[XGRID_DVD_AUTH_LIMBS];
 } XGridDvdAuthBigNum;
@@ -197,6 +206,12 @@ static const uint8_t k_dvd_auth_digest_info[] = {
     0x30, 0x21, 0x30, 0x09, 0x06, 0x05, 0x2b, 0x0e,
     0x03, 0x02, 0x1a, 0x05, 0x00, 0x04, 0x14,
 };
+
+typedef struct XGridDvdAuthRc4 {
+    uint8_t s[256];
+    uint8_t i;
+    uint8_t j;
+} XGridDvdAuthRc4;
 
 static uint32_t read_le32(const uint8_t *p)
 {
@@ -387,16 +402,129 @@ static bool rsa_sign_le(const uint8_t input_le[256], uint8_t output_le[256])
     return true;
 }
 
-void xgrid_dvd_auth_mode_sense(uint8_t *buffer)
+static void rc4_init(XGridDvdAuthRc4 *ctx, const uint8_t *key, size_t length)
 {
+    for (unsigned int i = 0; i < 256; i++) {
+        ctx->s[i] = (uint8_t)i;
+    }
+    uint8_t j = 0;
+    for (unsigned int i = 0; i < 256; i++) {
+        j = (uint8_t)(j + ctx->s[i] + key[i % length]);
+        uint8_t tmp = ctx->s[i];
+        ctx->s[i] = ctx->s[j];
+        ctx->s[j] = tmp;
+    }
+    ctx->i = 0;
+    ctx->j = 0;
+}
+
+static void rc4_crypt(XGridDvdAuthRc4 *ctx, uint8_t *data, size_t length)
+{
+    for (size_t n = 0; n < length; n++) {
+        ctx->i = (uint8_t)(ctx->i + 1);
+        ctx->j = (uint8_t)(ctx->j + ctx->s[ctx->i]);
+        uint8_t tmp = ctx->s[ctx->i];
+        ctx->s[ctx->i] = ctx->s[ctx->j];
+        ctx->s[ctx->j] = tmp;
+        data[n] ^= ctx->s[(uint8_t)(ctx->s[ctx->i] + ctx->s[ctx->j])];
+    }
+}
+
+static uint32_t challenge_value_for(unsigned int index)
+{
+    return 0x10000000u + index * 0x01020304u;
+}
+
+static uint32_t challenge_response_for(unsigned int index)
+{
+    return 0x5a000000u ^ (index * 0x01010101u) ^ 0x00ff00ffu;
+}
+
+static void build_challenge_table(uint8_t *table)
+{
+    memset(table, 0, XGRID_DVD_AUTH_CHALLENGE_TABLE_SIZE);
+    for (unsigned int i = 0; i < XGRID_DVD_AUTH_CHALLENGE_COUNT; i++) {
+        uint8_t *entry = table + i * XGRID_DVD_AUTH_CHALLENGE_ENTRY_SIZE;
+        entry[0] = 0x01; /* valid */
+        entry[1] = (uint8_t)i;
+        write_le32(entry + 2, challenge_value_for(i));
+        entry[6] = 0;
+        write_le32(entry + 7, challenge_response_for(i));
+    }
+}
+
+uint32_t xgrid_dvd_auth_challenge_response(uint8_t challenge_id)
+{
+    if (challenge_id >= XGRID_DVD_AUTH_CHALLENGE_COUNT) {
+        return 0;
+    }
+    return challenge_response_for(challenge_id);
+}
+
+void xgrid_dvd_auth_reset(XGridDvdAuthState *state)
+{
+    if (state == NULL) {
+        return;
+    }
+    memset(state, 0, sizeof(*state));
+    state->page[0] = XGRID_DVD_AUTH_MODE_SENSE_PAGE;
+    state->page[1] = XGRID_DVD_AUTH_PAGE_SIZE - 2;
+    state->page[2] = 1;    /* Xbox partition */
+    state->page[3] = 1;    /* CDF valid */
+    state->page[4] = 1;    /* authenticated */
+    state->page[5] = 0xd1; /* book type/version */
+    state->page[6] = 2;
+}
+
+void xgrid_dvd_auth_mode_sense(XGridDvdAuthState *state, uint8_t *buffer)
+{
+    XGridDvdAuthState fallback;
+    const XGridDvdAuthState *current = state;
+
+    if (current == NULL || current->page[0] != XGRID_DVD_AUTH_MODE_SENSE_PAGE) {
+        xgrid_dvd_auth_reset(&fallback);
+        current = &fallback;
+    }
+
     memset(buffer, 0, XGRID_DVD_AUTH_MODE_SENSE_SIZE);
     buffer[1] = XGRID_DVD_AUTH_MODE_SENSE_SIZE - 2;
     buffer[2] = 0x70;
-    buffer[8] = XGRID_DVD_AUTH_MODE_SENSE_PAGE;
-    buffer[9] = 0x12;
-    buffer[10] = 1; /* Xbox partition */
-    buffer[11] = 1; /* CDF valid */
-    buffer[12] = 1; /* authenticated */
+    memcpy(buffer + 8, current->page, XGRID_DVD_AUTH_PAGE_SIZE);
+    if (current->challenge_seen) {
+        write_le32(buffer + 8 + 12,
+                   xgrid_dvd_auth_challenge_response(current->page[7]));
+    }
+}
+
+bool xgrid_dvd_auth_mode_select(XGridDvdAuthState *state,
+                                const uint8_t *buffer, size_t length)
+{
+    const uint8_t *page;
+    XGridDvdAuthState next;
+
+    if (state == NULL || buffer == NULL ||
+        length < 8 + XGRID_DVD_AUTH_PAGE_SIZE) {
+        return false;
+    }
+    page = buffer + 8;
+    if (page[0] != XGRID_DVD_AUTH_MODE_SENSE_PAGE ||
+        page[1] != XGRID_DVD_AUTH_PAGE_SIZE - 2) {
+        return false;
+    }
+
+    xgrid_dvd_auth_reset(&next);
+    memcpy(next.page, page, XGRID_DVD_AUTH_PAGE_SIZE);
+    next.page[0] = XGRID_DVD_AUTH_MODE_SENSE_PAGE;
+    next.page[1] = XGRID_DVD_AUTH_PAGE_SIZE - 2;
+    next.page[2] &= 0x01;
+    next.page[3] = 1;
+    next.page[4] = 1;
+    next.page[5] = 0xd1;
+    next.page[6] = 2;
+    memset(next.page + 12, 0, 4);
+    next.challenge_seen = true;
+    *state = next;
+    return true;
 }
 
 bool xgrid_dvd_auth_security_sector(uint8_t *buffer, size_t length,
@@ -420,7 +548,41 @@ bool xgrid_dvd_auth_security_sector(uint8_t *buffer, size_t length,
     payload_length = (uint16_t)(length - 2);
     buffer[0] = (uint8_t)(payload_length >> 8);
     buffer[1] = (uint8_t)payload_length;
+
+    /* The key basis shares its tail with the certificate timestamp. */
+    for (unsigned int i = 0; i < XGRID_DVD_AUTH_KEY_BASIS_SIZE; i++) {
+        buffer[XGRID_DVD_AUTH_KEY_BASIS_OFFSET + i] =
+            (uint8_t)(0x5au ^ (i * 7u));
+    }
     write_le32(buffer + XGRID_DVD_AUTH_CERT_TIMESTAMP_OFFSET, cert_timestamp);
+
+    buffer[XGRID_DVD_AUTH_CHALLENGE_VERSION_OFFSET] = 1;
+    buffer[XGRID_DVD_AUTH_CHALLENGE_COUNT_OFFSET] =
+        XGRID_DVD_AUTH_CHALLENGE_COUNT;
+    {
+        uint8_t plaintext[XGRID_DVD_AUTH_CHALLENGE_TABLE_SIZE];
+        uint8_t key[20];
+        gsize key_length = sizeof(key);
+        XGridDvdAuthRc4 rc4;
+
+        build_challenge_table(plaintext);
+        checksum = g_checksum_new(G_CHECKSUM_SHA1);
+        if (checksum == NULL) {
+            return false;
+        }
+        g_checksum_update(checksum,
+                          buffer + XGRID_DVD_AUTH_KEY_BASIS_OFFSET,
+                          XGRID_DVD_AUTH_KEY_BASIS_SIZE);
+        g_checksum_get_digest(checksum, key, &key_length);
+        g_checksum_free(checksum);
+        if (key_length != sizeof(key)) {
+            return false;
+        }
+        rc4_init(&rc4, key, 7);
+        rc4_crypt(&rc4, plaintext, sizeof(plaintext));
+        memcpy(buffer + XGRID_DVD_AUTH_CHALLENGE_TABLE_OFFSET, plaintext,
+               sizeof(plaintext));
+    }
 
     checksum = g_checksum_new(G_CHECKSUM_SHA1);
     if (checksum == NULL) {

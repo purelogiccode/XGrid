@@ -59,6 +59,13 @@ Known platform limits:
   vertex-shader context constants, and Vulkan occlusion-query,
   compute-workgroup and uniform-copy fixes. Vulkan logic operations require the
   device feature; a host without it keeps the previous blend path.
+- The core answers the Xbox DVD security challenge/response flow (MODE
+  SENSE/SELECT page `0x3e` and the synthetic Sphinx table), paces PAL50 modes
+  at 50 Hz, and includes the late NOP-trap, draw-array carryover, combiner
+  clamp and PVIDEO edge-clamp fixes. Exceptional vertex-shader values, PVIDEO
+  overlay 1 and `SIZE_IN` teardown, border/`CLAMP_OGL` texture modes, class
+  `0x19` clip rectangles and fixed-function depth clipping remain open upstream
+  watchlist items.
 - No firmware, HDD image or game data is distributed with XGrid.
 
 See [Troubleshooting](Troubleshooting) and

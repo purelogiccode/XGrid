@@ -99,6 +99,9 @@ tests = {
   'test-xgrid-dvd-auth': [
     '../../xgrid-core/media/xgrid-dvd-auth.c',
   ],
+  'test-xgrid-video-timing': [
+    '../../xgrid-core/display/xgrid-video-timing.c',
+  ],
   'test-xgrid-settings': [
     '../../xgrid-core/settings/xgrid-settings.c',
     '../../xgrid-core/events/xgrid-events.c',

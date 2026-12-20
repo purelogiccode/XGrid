@@ -22,6 +22,7 @@
 #include "hw/xbox/nv2a/nv2a_int.h"
 #include "qemu/main-loop.h"
 #include "xgrid-core/context/xgrid-context.h"
+#include "xgrid-core/display/xgrid-video-timing.h"
 
 struct NV2AState *nv2a_current_machine(void)
 {
@@ -214,6 +215,17 @@ unsigned int nv2a_get_vram_size(void)
     return d != NULL ? (unsigned int)memory_region_size(d->vram) : 0;
 }
 
+uint64_t nv2a_get_refresh_interval_ns(void)
+{
+    NV2AState *d = nv2a_current_machine();
+    if (d == NULL) {
+        return 0;
+    }
+    return xgrid_video_timing_refresh_interval_ns(
+        xgrid_video_timing_vertical_total(d->vga.cr[VGA_CRTC_V_TOTAL],
+                                          d->vga.cr[VGA_CRTC_OVERFLOW]));
+}
+
 static void nv2a_vga_gfx_update(void *opaque)
 {
     VGACommonState *vga = opaque;
@@ -383,6 +395,7 @@ static void nv2a_realize(PCIDevice *dev, Error **errp)
     qemu_mutex_init(&d->pfifo.lock);
     qemu_cond_init(&d->pfifo.fifo_cond);
     qemu_cond_init(&d->pfifo.fifo_idle_cond);
+    qemu_cond_init(&d->pfifo.trap_cond);
 }
 
 static void nv2a_exitfn(PCIDevice *dev)

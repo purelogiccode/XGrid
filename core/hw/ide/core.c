@@ -44,6 +44,7 @@
 #include "ide-internal.h"
 #include "trace.h"
 #include "hw/xbox/chihiro/chihiro.h"
+#include "xgrid-core/media/xgrid-dvd-auth.h"
 
 /* These values were based on a Seagate ST3500418AS but have been modified
    to make more sense in QEMU */
@@ -1231,6 +1232,7 @@ static void ide_cd_change_cb(void *opaque, bool load, Error **errp)
     s->cdrom_changed = 1;
     s->events.new_media = true;
     s->events.eject_request = false;
+    xgrid_dvd_auth_reset(&s->xgrid_dvd_auth);
     ide_bus_set_irq(s->bus);
 }
 
@@ -1427,6 +1429,7 @@ static void ide_reset(IDEState *s)
     s->end_transfer_func = ide_dummy_transfer_stop;
     ide_dummy_transfer_stop(s);
     s->media_changed = 0;
+    xgrid_dvd_auth_reset(&s->xgrid_dvd_auth);
 }
 
 static bool cmd_nop(IDEState *s, uint8_t cmd)
@@ -2442,6 +2445,7 @@ static bool ide_is_pio_out(IDEState *s)
 {
     if (s->end_transfer_func == ide_sector_write ||
         s->end_transfer_func == ide_atapi_cmd ||
+        s->end_transfer_func == ide_atapi_cmd_write ||
         s->end_transfer_func == ide_security_cmd) {
         return false;
     } else if (s->end_transfer_func == ide_sector_read ||
@@ -2907,6 +2911,7 @@ static EndTransferFunc* transfer_end_table[] = {
         ide_atapi_cmd,
         ide_dummy_transfer_stop,
         ide_security_cmd,
+        ide_atapi_cmd_write,
 };
 
 static int transfer_end_table_idx(EndTransferFunc *fn)

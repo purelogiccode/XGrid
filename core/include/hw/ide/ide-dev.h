@@ -23,6 +23,7 @@
 #include "system/dma.h"
 #include "hw/qdev-properties.h"
 #include "hw/block/block.h"
+#include "xgrid-core/media/xgrid-dvd-auth.h"
 
 typedef struct IDEDevice IDEDevice;
 typedef struct IDEState IDEState;
@@ -140,6 +141,8 @@ struct IDEState {
     uint8_t *smart_selftest_data;
     /* AHCI */
     int ncq_queues;
+    /* Xbox DVD authentication page state. */
+    XGridDvdAuthState xgrid_dvd_auth;
 };
 
 struct IDEDeviceClass {

@@ -525,9 +525,20 @@ ninja -C core/build tests/unit/test-xgrid-dvd-auth.exe
 core/build/tests/unit/test-xgrid-dvd-auth.exe
 ```
 
-It checks the MODE SENSE(10) page `0x3e` reply, the security sector's
-certificate timestamp, SHA-1 digest and RSA signature test vector, and the
-compatibility public-key blob.
+It checks the MODE SENSE(10) page `0x3e` reply, MODE SELECT(10) challenge state
+and response lookup, the encrypted Sphinx challenge table, the security
+sector's certificate timestamp, SHA-1 digest and RSA signature test vector, and
+the compatibility public-key blob.
+
+The guest video timing helper has a native test:
+
+```powershell
+ninja -C core/build tests/unit/test-xgrid-video-timing.exe
+core/build/tests/unit/test-xgrid-video-timing.exe
+```
+
+It pins the VGA CRTC vertical-total conversion (525-line NTSC, 625-line PAL50
+and the reset value) and the 50 Hz/60 Hz vblank interval choice.
 
 The event ring has a native test:
 

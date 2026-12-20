@@ -19,7 +19,7 @@ described in the guides.
 | Recorded upstream commit | `aa54c34cae1c09410d74c69a44210a9867fe2d16` (`core/XEMU_COMMIT`) |
 | Reviewed upstream commit | `9896f073e739a46102d8f4b97c7eaa3bac54c1aa` (`core/XEMU_REVIEWED_COMMIT`) |
 | XGrid-native code | `core/xgrid-core/` |
-| Upstream edit record | `core/xemu-patches/` (retained patches `0007`-`0183`; 177 files) |
+| Upstream edit record | `core/xemu-patches/` (retained patches `0007`-`0186`; 180 files) |
 | Ported arcade machine | `core/hw/xbox/chihiro/` |
 | Third-party notices | `THIRD_PARTY_NOTICES.md`, `docs/legal/licensing.md` |
 
@@ -31,8 +31,8 @@ comparison, not a claim that every changed line is listed.
 
 | Measure | Count |
 | --- | --- |
-| Existing upstream source/build files changed | 127 |
-| Patch files in the current record | 177 |
+| Existing upstream source/build files changed | 130 |
+| Patch files in the current record | 180 |
 | New Sega Chihiro files | 34 |
 | Files under `core/xgrid-core/` (including vendored libraries) | 212 |
 
@@ -207,8 +207,11 @@ read the current location from the map at the end of this page.
 | `0180-auto-frame-limit-cache-stats.patch` | Add Auto frame-limit resolution from the active display refresh with display/fullscreen refresh re-reads, OpenGL/Vulkan shader and Vulkan pipeline cache hit, miss, compile and eviction counters, and atomic WASAPI underrun accounting | `audio/wasapiaudio.c`, `hw/xbox/nv2a/debug.h`, `hw/xbox/nv2a/pgraph/gl/shaders.c`, `hw/xbox/nv2a/pgraph/vk/draw.c`, `hw/xbox/nv2a/pgraph/vk/glsl.c`, `hw/xbox/nv2a/pgraph/vk/shaders.c`, `ui/xemu.c` |
 | `0182-xbox-dvd-authentication.patch` | Answer the Xbox DVD authentication commands: MODE SENSE(10) page `0x3e` and READ DVD STRUCTURE at address `0xff02fdff` (layer `0xfe`) with the authenticated partition state and a security sector signed under the core's compatibility key; add the native unit test | `hw/ide/atapi.c`, `tests/unit/meson.build`, `tests/unit/test-xgrid-dvd-auth.c` |
 | `0183-xbox-ram-init-pattern.patch` | Fill cold guest RAM with a deterministic non-zero pattern (`0xcd`) instead of zero, matching the non-zero cold-boot RAM of a console | `hw/xbox/xbox.c` |
+| `0184-xbox-dvd-challenge-response.patch` | Complete the Xbox DVD security challenge/response flow: per-drive MODE SELECT(10)/MODE SENSE(10) page `0x3e` state, an encrypted synthetic Sphinx challenge table in the READ DVD STRUCTURE security sector, DMA and PIO data-out handling, and the native challenge test | `hw/ide/atapi.c`, `hw/ide/core.c`, `hw/ide/ide-internal.h`, `include/hw/ide/ide-dev.h` |
+| `0185-pal50-video-timing.patch` | Derive the guest vblank interval from the VGA CRTC vertical total (50 Hz for 625-line PAL50 modes, 60 Hz otherwise) and expose the NV2A refresh interval to the vblank thread | `hw/xbox/nv2a/nv2a.c`, `hw/xbox/nv2a/nv2a.h`, `ui/xemu.c` |
+| `0186-nv2a-watchlist-edge-cases.patch` | Port NV2A watchlist edge fixes: hold guest `DMA_GET`/`DMA_PUT` reads while a non-zero `NO_OPERATION` trap interrupt is pending (`#3170`), use the last referenced vertex as the provoking element for out-of-order `DRAW_ARRAYS` (`#3118`), clamp general-combiner outputs to `[0,1]` for non-R0/R1 destinations (`#3091`), and clamp PVIDEO input edges to edge texels (`#2434`) | `hw/xbox/nv2a/nv2a_int.h`, `hw/xbox/nv2a/pfifo.c`, `hw/xbox/nv2a/user.c`, `hw/xbox/nv2a/pgraph/pgraph.h`, `hw/xbox/nv2a/pgraph/gl/draw.c`, `hw/xbox/nv2a/pgraph/vk/draw.c`, `hw/xbox/nv2a/pgraph/glsl/psh.c`, `hw/xbox/nv2a/pgraph/gl/display.c`, `hw/xbox/nv2a/pgraph/vk/display.c` |
 
-Later patch records 0056-0183 are kept in the same directory; this table is
+Later patch records 0056-0186 are kept in the same directory; this table is
 selective and the patch files are the authoritative provenance record.
 
 Some files appear in more than one patch because they carry more than one
@@ -231,8 +234,9 @@ upstream files; new XGrid-native files are ordinary commits in this repository.
 | `block/xgridzar.c` | ZArchive block driver; entry-form ISO or synthesized file-tree XDVDFS volume. |
 | `block/xgrid-zar-image.c` | ZArchive decoder shared by the block driver and the media worker. |
 | `media/` | Direct media readers, XDVDFS/XBE/FATX identity parsing, the one-thread media worker and the probe cache. |
-| `media/xgrid-dvd-auth.c`, `media/xgrid-dvd-auth-core.c`, `media/xgrid-dvd-auth.h` | Xbox DVD authentication: MODE SENSE(10) page `0x3e`, the signed READ DVD STRUCTURE security sector, and the guest kernel public-key replacement. |
+| `media/xgrid-dvd-auth.c`, `media/xgrid-dvd-auth-core.c`, `media/xgrid-dvd-auth.h` | Xbox DVD authentication: MODE SENSE(10)/MODE SELECT(10) page `0x3e` challenge state, the encrypted synthetic Sphinx challenge table, the signed READ DVD STRUCTURE security sector, and the guest kernel public-key replacement. |
 | `display/xgrid-display.c`, `.h` | Core-side presentation filter, colour/geometry selection, frame pacing and the headless shared-memory frame sink (`XGDS`). |
+| `display/xgrid-video-timing.c`, `.h` | Guest VGA vertical-total and vblank refresh interval helpers (50 Hz for 625-line PAL50 modes, 60 Hz otherwise). |
 | `display/xgrid-frame-capture.h`, `display/xgrid-frame-sink.c`, `.h` | Renderer-neutral frame surface, asynchronous capture lease and sink dispatch. |
 | `input/xgrid-input.c`, `.h` | Four-port shell input source (`XGDI`), one 48-byte record per Xbox pad (32-byte input + 16-byte rumble tail), plus the recorder/replayer hook. |
 | `input/xgrid-input-record.c`, `.h` | `.xgin` input recorder and frame-aligned replayer for the four-pad stream. |
@@ -564,7 +568,8 @@ because they carry more than one feature.
 
 - The Xbox machine, QEMU TCG CPU, MCPX/APU/ACI, USB/OHCI and SMBus remain the
   upstream implementation except for the Chihiro hooks, the cold-boot RAM
-  pattern (`0183`) and the IDE/ATAPI DVD authentication commands (`0182`) listed
+  pattern (`0183`) and the IDE/ATAPI DVD authentication and challenge commands
+  (`0182`, `0184`) listed
   above.
 - The OpenGL and Vulkan renderers keep their upstream rendering paths. Vulkan is
   an additional backend, not a replacement.

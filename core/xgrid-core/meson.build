@@ -78,6 +78,9 @@ system_ss.add(files('lifecycle/xgrid-lifecycle.c'))
 # Host display sink (frames to a named shared section; no SDL presentation).
 system_ss.add(files('display/xgrid-display.c'))
 
+# Guest video timing helpers shared by the NV2A vblank pacing.
+system_ss.add(files('display/xgrid-video-timing.c'))
+
 # Host audio streams for the APU monitor and USB audio capture. The QEMU mixer
 # and its device backends stay the emulated audio path.
 system_ss.add(files(

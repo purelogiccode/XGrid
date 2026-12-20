@@ -168,7 +168,12 @@ int xemu_get_speed_multiplier(void)
 
 static int64_t vblank_interval_current_ns(void)
 {
-    return vblank_interval_ns / qatomic_read(&xemu_speed_multiplier);
+    uint64_t interval = nv2a_get_refresh_interval_ns();
+
+    if (interval == 0) {
+        interval = vblank_interval_ns;
+    }
+    return interval / qatomic_read(&xemu_speed_multiplier);
 }
 
 #ifdef _WIN32

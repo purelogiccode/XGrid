@@ -858,6 +858,65 @@ static void cmd_get_configuration(IDEState *s, uint8_t *buf)
     ide_atapi_cmd_reply(s, len, max_len);
 }
 
+static void xgrid_mode_select_complete(IDEState *s, const uint8_t *buf,
+                                       size_t length)
+{
+    xgrid_dvd_auth_mode_select(&s->xgrid_dvd_auth, buf, length);
+}
+
+void ide_atapi_cmd_write(IDEState *s)
+{
+    xgrid_mode_select_complete(s, s->io_buffer,
+                               (size_t)s->packet_transfer_size);
+    ide_atapi_cmd_ok(s);
+}
+
+static void cmd_mode_select_dma_cb(void *opaque, int ret)
+{
+    IDEState *s = opaque;
+
+    if (ret < 0) {
+        block_acct_failed(blk_get_stats(s->blk), &s->acct);
+        ide_set_inactive(s, false);
+        return;
+    }
+
+    if (s->bus->dma->ops->rw_buf(s->bus->dma, 0)) {
+        xgrid_mode_select_complete(s, s->io_buffer, (size_t)s->io_buffer_size);
+        s->status = READY_STAT | SEEK_STAT;
+        s->nsector = (s->nsector & ~7) | ATAPI_INT_REASON_IO | ATAPI_INT_REASON_CD;
+        ide_bus_set_irq(s->bus);
+    }
+    block_acct_done(blk_get_stats(s->blk), &s->acct);
+    ide_set_inactive(s, false);
+}
+
+static void cmd_mode_select(IDEState *s, uint8_t *buf)
+{
+    int parameter_list_len = lduw_be_p(buf + 7);
+
+    if (parameter_list_len <= 0 || parameter_list_len > 0x1000) {
+        ide_atapi_cmd_ok(s);
+        return;
+    }
+
+    s->lba = -1;
+    s->packet_transfer_size = parameter_list_len;
+    s->io_buffer_size = parameter_list_len;
+    s->elementary_transfer_size = 0;
+
+    if (s->atapi_dma) {
+        block_acct_start(blk_get_stats(s->blk), &s->acct, parameter_list_len,
+                         BLOCK_ACCT_WRITE);
+        s->status = READY_STAT | SEEK_STAT | DRQ_STAT;
+        ide_start_dma(s, cmd_mode_select_dma_cb);
+    } else {
+        s->status = READY_STAT | SEEK_STAT;
+        ide_transfer_start(s, s->io_buffer, parameter_list_len,
+                           ide_atapi_cmd_write);
+    }
+}
+
 static void cmd_mode_sense(IDEState *s, uint8_t *buf)
 {
     int action, code;
@@ -945,7 +1004,7 @@ static void cmd_mode_sense(IDEState *s, uint8_t *buf)
             ide_atapi_cmd_reply(s, 30, max_len);
             break;
         case XGRID_DVD_AUTH_MODE_SENSE_PAGE:
-            xgrid_dvd_auth_mode_sense(buf);
+            xgrid_dvd_auth_mode_sense(&s->xgrid_dvd_auth, buf);
             ide_atapi_cmd_reply(s, XGRID_DVD_AUTH_MODE_SENSE_SIZE, max_len);
             break;
         default:
@@ -1317,6 +1376,7 @@ static const struct AtapiCmd {
     [ 0x46 ] = { cmd_get_configuration,             ALLOW_UA },
     [ 0x4a ] = { cmd_get_event_status_notification, ALLOW_UA },
     [ 0x51 ] = { cmd_read_disc_information,         CHECK_READY },
+    [ 0x55 ] = { cmd_mode_select, /* (10) */         0 },
     [ 0x5a ] = { cmd_mode_sense, /* (10) */         0 },
     [ 0xa8 ] = { cmd_read, /* (12) */               CHECK_READY },
     [ 0xad ] = { cmd_read_dvd_structure,            CHECK_READY },

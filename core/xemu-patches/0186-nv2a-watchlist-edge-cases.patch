@@ -1,0 +1,282 @@
+diff --git a/core/hw/xbox/nv2a/nv2a_int.h b/core/hw/xbox/nv2a/nv2a_int.h
+index 31855c40..e2f1e79e 100644
+--- a/core/hw/xbox/nv2a/nv2a_int.h
++++ b/core/hw/xbox/nv2a/nv2a_int.h
+@@ -101,8 +101,10 @@ typedef struct NV2AState {
+         QemuThread thread;
+         QemuCond fifo_cond;
+         QemuCond fifo_idle_cond;
++        QemuCond trap_cond;
+         bool fifo_kick;
+         bool halt;
++        bool trap_pending;
+         /* Set while a save snapshot holds the FIFO/PGRAPH locks. */
+         bool save_locked;
+     } pfifo;
+diff --git a/core/hw/xbox/nv2a/pfifo.c b/core/hw/xbox/nv2a/pfifo.c
+index 9d7e96e5..6f251770 100644
+--- a/core/hw/xbox/nv2a/pfifo.c
++++ b/core/hw/xbox/nv2a/pfifo.c
+@@ -39,6 +39,9 @@ uint64_t pfifo_read(void *opaque, hwaddr addr, unsigned int size)
+     NV2AState *d = (NV2AState *)opaque;
+ 
+     qemu_mutex_lock(&d->pfifo.lock);
++    if (addr == NV_PFIFO_CACHE1_DMA_GET || addr == NV_PFIFO_CACHE1_DMA_PUT) {
++        pfifo_wait_for_trap(d);
++    }
+ 
+     uint64_t r = 0;
+     switch (addr) {
+@@ -73,6 +76,9 @@ void pfifo_write(void *opaque, hwaddr addr, uint64_t val, unsigned int size)
+     nv2a_reg_log_write(NV_PFIFO, addr, size, val);
+ 
+     qemu_mutex_lock(&d->pfifo.lock);
++    if (addr == NV_PFIFO_CACHE1_DMA_GET || addr == NV_PFIFO_CACHE1_DMA_PUT) {
++        pfifo_wait_for_trap(d);
++    }
+ 
+     switch (addr) {
+     case NV_PFIFO_INTR_0:
+@@ -99,6 +105,55 @@ void pfifo_kick(NV2AState *d)
+     qemu_cond_broadcast(&d->pfifo.fifo_cond);
+ }
+ 
++/*
++ * A NO_OPERATION with a non-zero parameter traps to the guest. Xbox Direct3D
++ * uses one to wake a thread that waits for the GPU to reach some point in the
++ * pushbuffer: it patches the NOP into commands it has already submitted, and
++ * takes it out again if the GPU turns out to be too close. A NOP that is
++ * consumed just before it is taken out still interrupts. On hardware that
++ * happens at once. Here the pusher thread needs the BQL to raise the
++ * interrupt, and the guest keeps running until it gets it. If the guest starts
++ * its next wait in that gap, the late interrupt ends that wait immediately and
++ * D3D goes on to overwrite commands that have not been executed yet.
++ *
++ * D3D reads DMA_GET before it starts a wait. So while a trap is on its way,
++ * hold the guest at the pushbuffer pointers until the interrupt is raised.
++ * The timeout is only a safety net.
++ *
++ * Called with pfifo.lock held.
++ */
++#define PFIFO_TRAP_WAIT_MAX_MS 100
++
++void pfifo_wait_for_trap(NV2AState *d)
++{
++    if (!d->pfifo.trap_pending) {
++        return;
++    }
++
++    /* The pusher needs the BQL to raise the interrupt */
++    bool had_bql = bql_locked();
++    if (had_bql) {
++        bql_unlock();
++    }
++
++    int64_t deadline =
++        qemu_clock_get_ms(QEMU_CLOCK_REALTIME) + PFIFO_TRAP_WAIT_MAX_MS;
++    while (d->pfifo.trap_pending && !d->exiting) {
++        int64_t left = deadline - qemu_clock_get_ms(QEMU_CLOCK_REALTIME);
++        if (left <= 0) {
++            break;
++        }
++        qemu_cond_timedwait(&d->pfifo.trap_cond, &d->pfifo.lock, left);
++    }
++
++    if (had_bql) {
++        /* Lock order is BQL, then pfifo.lock */
++        qemu_mutex_unlock(&d->pfifo.lock);
++        bql_lock();
++        qemu_mutex_lock(&d->pfifo.lock);
++    }
++}
++
+ static bool can_fifo_access(NV2AState *d) {
+     return qatomic_read(&d->pgraph.regs_[NV_PGRAPH_FIFO]) &
+            NV_PGRAPH_FIFO_ACCESS;
+@@ -223,6 +278,16 @@ static ssize_t pfifo_run_puller(NV2AState *d, uint32_t method_entry,
+         assert(engine == ENGINE_GRAPHICS);
+         SET_MASK(*pull1, NV_PFIFO_CACHE1_PULL1_ENGINE, engine);
+ 
++        /*
++         * Set while pfifo.lock is still held from reading the method, so
++         * that a guest which takes the NOP out after this point finds the
++         * flag set when it next looks at the pushbuffer pointers.
++         */
++        bool trap = method == NV097_NO_OPERATION && parameter != 0;
++        if (trap) {
++            d->pfifo.trap_pending = true;
++        }
++
+         // TODO: this is fucked
+         qemu_mutex_unlock(&d->pfifo.lock);
+         qemu_mutex_lock(&d->pgraph.lock);
+@@ -235,6 +300,11 @@ static ssize_t pfifo_run_puller(NV2AState *d, uint32_t method_entry,
+ 
+         qemu_mutex_unlock(&d->pgraph.lock);
+         qemu_mutex_lock(&d->pfifo.lock);
++
++        if (trap) {
++            d->pfifo.trap_pending = false;
++            qemu_cond_broadcast(&d->pfifo.trap_cond);
++        }
+     } else {
+         assert(!"Unrecognized pfifo puller method");
+     }
+diff --git a/core/hw/xbox/nv2a/pgraph/gl/display.c b/core/hw/xbox/nv2a/pgraph/gl/display.c
+index ea35d9cc..c273e93d 100644
+--- a/core/hw/xbox/nv2a/pgraph/gl/display.c
++++ b/core/hw/xbox/nv2a/pgraph/gl/display.c
+@@ -275,6 +275,9 @@ static void render_display_pvideo_overlay(NV2AState *d)
+     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_BASE_LEVEL, 0);
+     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 0);
+     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
++    /* Hardware clamps the last input row/column at the output edge. */
++    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
++    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+     uint8_t *tex_rgba = convert_texture_data__CR8YB8CB8YA8(
+         d->vram_ptr + base + offset, in_width, in_height, in_pitch);
+     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, in_width, in_height, 0, GL_RGBA,
+diff --git a/core/hw/xbox/nv2a/pgraph/gl/draw.c b/core/hw/xbox/nv2a/pgraph/gl/draw.c
+index 727e6af2..45b3d1ad 100644
+--- a/core/hw/xbox/nv2a/pgraph/gl/draw.c
++++ b/core/hw/xbox/nv2a/pgraph/gl/draw.c
+@@ -638,10 +638,12 @@ void pgraph_gl_flush_draw(NV2AState *d)
+         assert(pg->inline_buffer_length == 0);
+         assert(pg->inline_array_length == 0);
+ 
++        unsigned int provoking_element =
++            pg->draw_arrays_start[pg->draw_arrays_length - 1] +
++            pg->draw_arrays_count[pg->draw_arrays_length - 1] - 1;
+         pgraph_gl_bind_vertex_attributes(d, pg->draw_arrays_min_start,
+                                       pg->draw_arrays_max_count - 1,
+-                                      false, 0,
+-                                      pg->draw_arrays_max_count - 1);
++                                      false, 0, provoking_element);
+         glMultiDrawArrays(r->shader_binding->gl_primitive_mode,
+                           pg->draw_arrays_start,
+                           pg->draw_arrays_count,
+diff --git a/core/hw/xbox/nv2a/pgraph/glsl/psh.c b/core/hw/xbox/nv2a/pgraph/glsl/psh.c
+index 9a6dd380..515a38ec 100644
+--- a/core/hw/xbox/nv2a/pgraph/glsl/psh.c
++++ b/core/hw/xbox/nv2a/pgraph/glsl/psh.c
+@@ -544,14 +544,27 @@ static MString* add_stage_code(struct PixelShader *ps,
+     MString *ab_dest = get_var(ps, output.ab, true);
+     MString *cd_dest = get_var(ps, output.cd, true);
+     MString *muxsum_dest = get_var(ps, output.muxsum, true);
++    const char *ab_clamp =
++        (output.ab == PS_REGISTER_R0 || output.ab == PS_REGISTER_R1)
++            ? "-1.0, 1.0"
++            : "0.0, 1.0";
++    const char *cd_clamp =
++        (output.cd == PS_REGISTER_R0 || output.cd == PS_REGISTER_R1)
++            ? "-1.0, 1.0"
++            : "0.0, 1.0";
++    const char *muxsum_clamp =
++        (output.muxsum == PS_REGISTER_R0 || output.muxsum == PS_REGISTER_R1)
++            ? "-1.0, 1.0"
++            : "0.0, 1.0";
+ 
+     bool assign_ab = false;
+     bool assign_cd = false;
+     bool assign_muxsum = false;
+ 
+     if (mstring_get_length(ab_dest)) {
+-        mstring_append_fmt(ps->code, "ab.%s = clamp(%s(%s), -1.0, 1.0);\n",
+-                           write_mask, caster, mstring_get_str(ab_mapping));
++        mstring_append_fmt(ps->code, "ab.%s = clamp(%s(%s), %s);\n",
++                           write_mask, caster, mstring_get_str(ab_mapping),
++                           ab_clamp);
+         assign_ab = true;
+     } else {
+         mstring_unref(ab_dest);
+@@ -560,8 +573,9 @@ static MString* add_stage_code(struct PixelShader *ps,
+     }
+ 
+     if (mstring_get_length(cd_dest)) {
+-        mstring_append_fmt(ps->code, "cd.%s = clamp(%s(%s), -1.0, 1.0);\n",
+-                           write_mask, caster, mstring_get_str(cd_mapping));
++        mstring_append_fmt(ps->code, "cd.%s = clamp(%s(%s), %s);\n",
++                           write_mask, caster, mstring_get_str(cd_mapping),
++                           cd_clamp);
+         assign_cd = true;
+     } else {
+         mstring_unref(cd_dest);
+@@ -584,8 +598,9 @@ static MString* add_stage_code(struct PixelShader *ps,
+ 
+     MString *muxsum_mapping = get_output(muxsum, output.mapping);
+     if (mstring_get_length(muxsum_dest)) {
+-        mstring_append_fmt(ps->code, "mux_sum.%s = clamp(%s(%s), -1.0, 1.0);\n",
+-                           write_mask, caster, mstring_get_str(muxsum_mapping));
++        mstring_append_fmt(ps->code, "mux_sum.%s = clamp(%s(%s), %s);\n",
++                           write_mask, caster, mstring_get_str(muxsum_mapping),
++                           muxsum_clamp);
+         assign_muxsum = true;
+     }
+ 
+diff --git a/core/hw/xbox/nv2a/pgraph/pgraph.h b/core/hw/xbox/nv2a/pgraph/pgraph.h
+index 98826f20..88377b53 100644
+--- a/core/hw/xbox/nv2a/pgraph/pgraph.h
++++ b/core/hw/xbox/nv2a/pgraph/pgraph.h
+@@ -301,6 +301,7 @@ void pgraph_check_within_begin_end_block(PGRAPHState *pg);
+ 
+ void *pfifo_thread(void *arg);
+ void pfifo_kick(NV2AState *d);
++void pfifo_wait_for_trap(NV2AState *d);
+ 
+ 
+ 
+diff --git a/core/hw/xbox/nv2a/pgraph/vk/display.c b/core/hw/xbox/nv2a/pgraph/vk/display.c
+index 95645958..10318cae 100644
+--- a/core/hw/xbox/nv2a/pgraph/vk/display.c
++++ b/core/hw/xbox/nv2a/pgraph/vk/display.c
+@@ -121,9 +121,9 @@ static void create_pvideo_image(PGRAPHState *pg, int width, int height)
+         .sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO,
+         .magFilter = VK_FILTER_LINEAR,
+         .minFilter = VK_FILTER_NEAREST,
+-        .addressModeU = VK_SAMPLER_ADDRESS_MODE_REPEAT,
+-        .addressModeV = VK_SAMPLER_ADDRESS_MODE_REPEAT,
+-        .addressModeW = VK_SAMPLER_ADDRESS_MODE_REPEAT,
++        .addressModeU = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE,
++        .addressModeV = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE,
++        .addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE,
+         .borderColor = VK_BORDER_COLOR_INT_OPAQUE_WHITE,
+         .mipmapMode = VK_SAMPLER_MIPMAP_MODE_NEAREST,
+     };
+diff --git a/core/hw/xbox/nv2a/pgraph/vk/draw.c b/core/hw/xbox/nv2a/pgraph/vk/draw.c
+index deb8f6cc..fdb19382 100644
+--- a/core/hw/xbox/nv2a/pgraph/vk/draw.c
++++ b/core/hw/xbox/nv2a/pgraph/vk/draw.c
+@@ -2240,9 +2240,12 @@ void pgraph_vk_flush_draw(NV2AState *d)
+         assert(pg->inline_buffer_length == 0);
+         assert(pg->inline_array_length == 0);
+ 
++        unsigned int provoking_element =
++            pg->draw_arrays_start[pg->draw_arrays_length - 1] +
++            pg->draw_arrays_count[pg->draw_arrays_length - 1] - 1;
+         pgraph_vk_bind_vertex_attributes(d, pg->draw_arrays_min_start,
+                                          pg->draw_arrays_max_count - 1, false,
+-                                         0, pg->draw_arrays_max_count - 1);
++                                         0, provoking_element);
+         uint32_t min_element = INT_MAX;
+         uint32_t max_element = 0;
+         for (int i = 0; i < pg->draw_arrays_length; i++) {
+diff --git a/core/hw/xbox/nv2a/user.c b/core/hw/xbox/nv2a/user.c
+index 60437eb0..282cb418 100644
+--- a/core/hw/xbox/nv2a/user.c
++++ b/core/hw/xbox/nv2a/user.c
+@@ -30,6 +30,7 @@ uint64_t user_read(void *opaque, hwaddr addr, unsigned int size)
+     assert(channel_id < NV2A_NUM_CHANNELS);
+ 
+     qemu_mutex_lock(&d->pfifo.lock);
++    pfifo_wait_for_trap(d);
+ 
+     uint32_t channel_modes = d->pfifo.regs[NV_PFIFO_MODE];
+ 
+@@ -80,6 +81,7 @@ void user_write(void *opaque, hwaddr addr, uint64_t val, unsigned int size)
+     assert(channel_id < NV2A_NUM_CHANNELS);
+ 
+     qemu_mutex_lock(&d->pfifo.lock);
++    pfifo_wait_for_trap(d);
+ 
+     uint32_t channel_modes = d->pfifo.regs[NV_PFIFO_MODE];
+     if (channel_modes & (1 << channel_id)) {

@@ -8,7 +8,9 @@ XGrid reads discs on demand. Nothing is extracted or converted before launch.
 
 XDVDFS image with 2,048-byte sectors. Optimized XISOs start at the game
 partition; full Redump images are detected by `xgridiso` and the game partition
-is mapped to LBA 0.
+is mapped to LBA 0. The core answers the Xbox DVD authentication commands
+(MODE SENSE/SELECT page `0x3e` and READ DVD STRUCTURE), so no external security
+sector file is required.
 
 ### CHD
 

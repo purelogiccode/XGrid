@@ -173,6 +173,33 @@ recognizes the Xbox boot-logo frame, so a boot-only frame is not counted as a
 render. The re-run gallery result is **1041 render / 16 not render** (13 black,
 2 dashboard, 1 no capture).
 
+## Disc and video accuracy pass (2026-12-20)
+
+The core now completes the selected disc/video accuracy items:
+
+- **XDVD security challenge responses (`0184`).** MODE SELECT(10) page `0x3e`
+  updates the per-drive challenge page (including partition and authenticated
+  state) over both the DMA and PIO data-out paths, and MODE SENSE(10) returns
+  the matching response from a synthetic Sphinx challenge table embedded in the
+  READ DVD STRUCTURE security sector. The compatibility public-key replacement
+  and signed sector remain in place; the native test covers the page, challenge
+  table decryption, response lookup and signature vector.
+- **PAL50 video timing (`0185`).** The guest vblank pace reads the VGA CRTC
+  vertical total; 625-line PAL50 modes use 20 ms (50 Hz) instead of 16.67 ms
+  (60 Hz), while NTSC, PAL-60, 480p, 720p and 1080i stay at 60 Hz. The helper is
+  covered by `test-xgrid-video-timing`.
+- **NV2A watchlist edge cases (`0186`).** A non-zero `NO_OPERATION` trap keeps
+  the guest at the pushbuffer pointers until the interrupt is raised (`#3170`);
+  out-of-order `DRAW_ARRAYS` uses the last referenced vertex for attribute
+  carryover (`#3118`); general-combiner outputs to vertex/texture destinations
+  clamp to `[0,1]` while R0/R1 stay signed (`#3091`); PVIDEO input edges clamp
+  to the last row/column (`#2434`). The shader test pins the combiner clamp.
+
+Arx Fatalis and Otogi were re-spotted at 22 s after the DVD and video-timing
+changes and still render. The full 1,057-title gallery was not re-run, so the
+published counts remain **1041 render / 16 not render**. The remaining NV2A
+watchlist items are listed in the implementation plan section 5.4.
+
 ## Release gate
 
 Run the matrix on every core or packaging change that can affect boot,

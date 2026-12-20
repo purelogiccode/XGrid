@@ -544,14 +544,27 @@ static MString* add_stage_code(struct PixelShader *ps,
     MString *ab_dest = get_var(ps, output.ab, true);
     MString *cd_dest = get_var(ps, output.cd, true);
     MString *muxsum_dest = get_var(ps, output.muxsum, true);
+    const char *ab_clamp =
+        (output.ab == PS_REGISTER_R0 || output.ab == PS_REGISTER_R1)
+            ? "-1.0, 1.0"
+            : "0.0, 1.0";
+    const char *cd_clamp =
+        (output.cd == PS_REGISTER_R0 || output.cd == PS_REGISTER_R1)
+            ? "-1.0, 1.0"
+            : "0.0, 1.0";
+    const char *muxsum_clamp =
+        (output.muxsum == PS_REGISTER_R0 || output.muxsum == PS_REGISTER_R1)
+            ? "-1.0, 1.0"
+            : "0.0, 1.0";
 
     bool assign_ab = false;
     bool assign_cd = false;
     bool assign_muxsum = false;
 
     if (mstring_get_length(ab_dest)) {
-        mstring_append_fmt(ps->code, "ab.%s = clamp(%s(%s), -1.0, 1.0);\n",
-                           write_mask, caster, mstring_get_str(ab_mapping));
+        mstring_append_fmt(ps->code, "ab.%s = clamp(%s(%s), %s);\n",
+                           write_mask, caster, mstring_get_str(ab_mapping),
+                           ab_clamp);
         assign_ab = true;
     } else {
         mstring_unref(ab_dest);
@@ -560,8 +573,9 @@ static MString* add_stage_code(struct PixelShader *ps,
     }
 
     if (mstring_get_length(cd_dest)) {
-        mstring_append_fmt(ps->code, "cd.%s = clamp(%s(%s), -1.0, 1.0);\n",
-                           write_mask, caster, mstring_get_str(cd_mapping));
+        mstring_append_fmt(ps->code, "cd.%s = clamp(%s(%s), %s);\n",
+                           write_mask, caster, mstring_get_str(cd_mapping),
+                           cd_clamp);
         assign_cd = true;
     } else {
         mstring_unref(cd_dest);
@@ -584,8 +598,9 @@ static MString* add_stage_code(struct PixelShader *ps,
 
     MString *muxsum_mapping = get_output(muxsum, output.mapping);
     if (mstring_get_length(muxsum_dest)) {
-        mstring_append_fmt(ps->code, "mux_sum.%s = clamp(%s(%s), -1.0, 1.0);\n",
-                           write_mask, caster, mstring_get_str(muxsum_mapping));
+        mstring_append_fmt(ps->code, "mux_sum.%s = clamp(%s(%s), %s);\n",
+                           write_mask, caster, mstring_get_str(muxsum_mapping),
+                           muxsum_clamp);
         assign_muxsum = true;
     }
 

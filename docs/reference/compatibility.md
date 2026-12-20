@@ -93,6 +93,7 @@ layout, conversion commands, cabinet settings and troubleshooting.
 | **Chihiro network titles need the network firmware** | Put `ver1305.bin` in the firmware folder. MJ2, MJ3, MJ3 Evolution and OutRun 2 SP check its version; the MJ titles then wait for their cabinet network. |
 | **Chihiro audio is incomplete** | Upstream xemu's Chihiro audio emulation can produce silence or missing effects. The WAV capture and the Xbox audio path work. |
 | **Black gallery titles** | The seven black results classified against upstream xemu 0.8.140 are also black upstream, so they are upstream limitations, not XGrid regressions. Pro Fishing Challenge crashes upstream at the DSP instruction XGrid now implements, but is still black in XGrid. The 13 black results also include five newer demos/betas and Star Wars - The Clone Wars & Tetris Worlds (black after the boot logo). |
+| **Remaining NV2A watchlist edge cases** | The core answers the Xbox DVD security challenge/response flow and paces PAL50 modes at 50 Hz, and includes the late NOP-trap, draw-array carryover, combiner clamp and PVIDEO edge-clamp fixes. Exceptional vertex-shader values, PVIDEO overlay 1, PVIDEO `SIZE_IN` `0xFFFFFFFF` teardown, border/`CLAMP_OGL` texture modes, class `0x19` clip rectangles and fixed-function depth clipping remain open upstream items. |
 | **No firmware or games** | Everything copyrighted must come from the user. |
 | **Alpha shell** | UI and settings may change between releases. |
 
@@ -107,6 +108,11 @@ layout, conversion commands, cabinet settings and troubleshooting.
   vertex-shader context constants, and Vulkan occlusion-query,
   compute-workgroup and uniform-copy fixes. Vulkan logic operations require the
   device feature; a host without it keeps the previous blend path.
+- The Xbox DVD security flow supports MODE SENSE/SELECT page `0x3e` challenge
+  exchanges and a synthetic Sphinx challenge table in the READ DVD STRUCTURE
+  security sector, so a retail disc image does not need an external SS.bin.
+- PAL50 625-line modes pace the guest vblank at 50 Hz instead of 60 Hz.
+- PVIDEO input edges clamp to the last row/column at the output edge.
 - The NULL renderer runs the machine with no picture; use it for diagnostics.
 
 ## Media notes
