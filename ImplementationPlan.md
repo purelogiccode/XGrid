@@ -1501,7 +1501,7 @@ accuracy work stays in §5.4. Those are not duplicated below.
 | --- | --- | --- | --- |
 | Insignia mode | Shell + network config | M | `[x]` |
 | HDD manager | Shell + offline FATX writer | L | `[ ]` |
-| Four-console System Link rooms | Shell/lobby | M | `[ ]` |
+| Four-console System Link rooms | Shell/lobby | M | `[x]` |
 | Patch and recommended-settings catalog | Shell + service | M | `[x]` |
 | Developer mode with gdbstub | Shell + core launch | S-M | `[x]` |
 | Memory/cheat workbench | Shell (+ optional core freeze) | M | `[x]` |
