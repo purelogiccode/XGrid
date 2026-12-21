@@ -7,9 +7,11 @@
 #include "qemu/osdep.h"
 
 #include "../../hw/xbox/nv2a/pgraph/glsl/geom.h"
+#include "../../hw/xbox/nv2a/pgraph/glsl/vsh.h"
 #include "../../hw/xbox/nv2a/pgraph/glsl/vsh-ff.h"
 #include "../../hw/xbox/nv2a/pgraph/glsl/vsh-prog.h"
 #include "../../hw/xbox/nv2a/pgraph/glsl/psh.h"
+#include "../../hw/xbox/nv2a/pgraph/pgraph.h"
 #include "../../hw/xbox/nv2a/pgraph/texture.h"
 
 /*
@@ -17,6 +19,17 @@
  * test only exercises generation, so the format contents are not needed.
  */
 const BasicColorFormatInfo kelvin_color_format_info_map[66];
+
+/* The vertex-shader generator references this lookup helper from the state
+ * reader; generation-only tests never populate inline values. */
+void pgraph_get_inline_values(PGRAPHState *pg, uint16_t attrs,
+                              float values[NV2A_VERTEXSHADER_ATTRIBUTES][4],
+                              int *count)
+{
+    if (count) {
+        *count = 0;
+    }
+}
 
 static char *generate_pixel(const PshState *state,
                             bool texture_component_swizzle)
@@ -294,6 +307,99 @@ static void test_color_swizzles_and_material_alpha(void)
     g_free(shader);
 }
 
+static void test_depth_clipping_and_clamping(void)
+{
+    PshState state;
+    char *shader;
+
+    init_pixel_state(&state);
+    state.shader_stage_program = PS_TEXTUREMODES_NONE;
+    state.depth_format = DEPTH_FORMAT_D16;
+    state.depth_clipping = true;
+    shader = generate_pixel(&state, false);
+    g_assert_nonnull(
+        strstr(shader, "if (zvalue < clipRange.z || clipRange.w < zvalue) {"));
+    g_assert_nonnull(strstr(shader, "discard;"));
+    g_assert_nonnull(strstr(shader, "gl_FragDepth = floor(zvalue) / 65535.0;"));
+    g_free(shader);
+
+    state.depth_clipping = false;
+    shader = generate_pixel(&state, false);
+    g_assert_nonnull(
+        strstr(shader, "zvalue = clamp(zvalue, clipRange.z, clipRange.w);"));
+    g_free(shader);
+}
+
+static void test_fixed_function_depth_clip_bypasses_host_depth(void)
+{
+    VshState state;
+    GenVshGlslOptions opts = { 0 };
+    MString *code;
+    const char *shader;
+
+    memset(&state, 0, sizeof(state));
+    state.is_fixed_function = true;
+
+    code = pgraph_glsl_gen_vsh(&state, opts);
+    shader = mstring_get_str(code);
+    g_assert_nonnull(
+        strstr(shader, "vec4 vtxPos = vec4(oPos.xy, oPos.z / oPos.w, oPos.w);"));
+    g_assert_nonnull(
+        strstr(shader, "gl_Position = vec4(oPos.x, oPos.y, 0.0, oPos.w);"));
+    g_assert_null(
+        strstr(shader, "gl_Position = vec4(oPos.x, oPos.y, 2.0*oPos.z - oPos.w, oPos.w);"));
+    mstring_unref(code);
+
+    opts.vulkan = true;
+    code = pgraph_glsl_gen_vsh(&state, opts);
+    shader = mstring_get_str(code);
+    g_assert_nonnull(
+        strstr(shader, "gl_Position = vec4(oPos.x, oPos.y, 0.5 * oPos.w, oPos.w);"));
+    mstring_unref(code);
+}
+
+static void test_border_texture_adjustment(void)
+{
+    PshState state;
+    char *shader;
+
+    init_pixel_state(&state);
+    state.border_logical_size[0][0] = 8.0f;
+    state.border_logical_size[0][1] = 8.0f;
+    state.border_logical_size[0][2] = 1.0f;
+    state.border_inv_real_size[0][0] = 0.0625f;
+    state.border_inv_real_size[0][1] = 0.0625f;
+    state.border_inv_real_size[0][2] = 0.0625f;
+
+    shader = generate_pixel(&state, false);
+    g_assert_nonnull(
+        strstr(shader, "vec3 t0LogicalSize = vec3(8.000000, 8.000000, 1.000000);"));
+    g_assert_nonnull(
+        strstr(shader, "pT0.xyz = (pT0.xyz * t0LogicalSize + vec3(4, 4, 4)) * vec3(0.062500, 0.062500, 0.062500);"));
+    g_free(shader);
+}
+
+static void test_clamp_ogl_blending(void)
+{
+    PshState state;
+    char *shader;
+
+    init_pixel_state(&state);
+    state.clamp_ogl[0][0] = true;
+    state.mag_linear[0] = true;
+    shader = generate_pixel(&state, false);
+    g_assert_nonnull(
+        strstr(shader, "vec2 t0OglSize = vec2(textureSize(texSamp0, 0));"));
+    g_assert_nonnull(strstr(shader, "t0 = mix(t0, borderColor[0],"));
+    g_free(shader);
+
+    init_pixel_state(&state);
+    state.clamp_ogl[0][0] = true;
+    shader = generate_pixel(&state, false);
+    g_assert_null(strstr(shader, "t0OglSize"));
+    g_free(shader);
+}
+
 static void test_programmable_exceptional_values(void)
 {
     const uint32_t nop_tokens[] = { 0, 0, 0, 1 };
@@ -353,5 +459,13 @@ int main(int argc, char **argv)
                     test_combiner_output_clamping);
     g_test_add_func("/xgrid/shaders/programmable-exceptional-values",
                     test_programmable_exceptional_values);
+    g_test_add_func("/xgrid/shaders/depth-clipping",
+                    test_depth_clipping_and_clamping);
+    g_test_add_func("/xgrid/shaders/fixed-function-depth-clip",
+                    test_fixed_function_depth_clip_bypasses_host_depth);
+    g_test_add_func("/xgrid/shaders/border-texture-adjustment",
+                    test_border_texture_adjustment);
+    g_test_add_func("/xgrid/shaders/clamp-ogl-blending",
+                    test_clamp_ogl_blending);
     return g_test_run();
 }

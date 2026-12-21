@@ -505,6 +505,10 @@ static int nv2a_post_load(void *opaque, int version_id)
     if (version_id < 6) {
         d->pmc.enable = 0;
     }
+    if (version_id < 7) {
+        memset(&d->pgraph.clip_rectangle, 0, sizeof(d->pgraph.clip_rectangle));
+        d->pgraph.image_blit.context_clip_rectangle = 0;
+    }
     d->pgraph.vsh_carry_cache_dirty = true;
     if (d->pgraph.renderer && d->pgraph.renderer->ops.post_load) {
         d->pgraph.renderer->ops.post_load(d);
@@ -526,7 +530,7 @@ const VMStateDescription vmstate_nv2a_pgraph_vertex_attributes = {
 
 static const VMStateDescription vmstate_nv2a = {
     .name = "nv2a",
-    .version_id = 6,
+    .version_id = 7,
     .minimum_version_id = 1,
     .pre_save = nv2a_pre_save,
     .post_save = nv2a_post_save,
@@ -546,8 +550,14 @@ static const VMStateDescription vmstate_nv2a = {
         VMSTATE_UINT32(pgraph.context_surfaces_2d.dest_pitch, NV2AState),
         VMSTATE_UINT64(pgraph.context_surfaces_2d.source_offset, NV2AState),
         VMSTATE_UINT64(pgraph.context_surfaces_2d.dest_offset, NV2AState),
+        VMSTATE_UINT64_V(pgraph.clip_rectangle.object_instance, NV2AState, 7),
+        VMSTATE_UINT32_V(pgraph.clip_rectangle.x, NV2AState, 7),
+        VMSTATE_UINT32_V(pgraph.clip_rectangle.y, NV2AState, 7),
+        VMSTATE_UINT32_V(pgraph.clip_rectangle.width, NV2AState, 7),
+        VMSTATE_UINT32_V(pgraph.clip_rectangle.height, NV2AState, 7),
         VMSTATE_UINT64(pgraph.image_blit.object_instance, NV2AState),
         VMSTATE_UINT64(pgraph.image_blit.context_surfaces, NV2AState),
+        VMSTATE_UINT64_V(pgraph.image_blit.context_clip_rectangle, NV2AState, 7),
         VMSTATE_UINT32(pgraph.image_blit.operation, NV2AState),
         VMSTATE_UINT32(pgraph.image_blit.in_x, NV2AState),
         VMSTATE_UINT32(pgraph.image_blit.in_y, NV2AState),

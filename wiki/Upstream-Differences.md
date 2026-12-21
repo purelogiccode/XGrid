@@ -54,7 +54,7 @@ Full page: [XGrid core vs upstream xemu](https://github.com/purelogiccode/XGrid/
 
 ## Upstream files changed
 
-The patch record is `core/xemu-patches/0007`-`0189`:
+The patch record is `core/xemu-patches/0007`-`0190`:
 
 | Patch | Area |
 | --- | --- |
@@ -154,8 +154,9 @@ The patch record is `core/xemu-patches/0007`-`0189`:
 | 0187 | Implement PVIDEO overlay 1 from the second overlay register set in the OpenGL and Vulkan display paths, sharing the color key and invalidating both overlay scanline ranges |
 | 0188 | Implement hardware exceptional-value rules in programmable vertex shaders: vectorized MAC arithmetic, sign-magnitude comparisons, ARL bounds, RCP/RCC/RSQ special values and conditional EXPP/LOGP/LIT approximation tables |
 | 0189 | Remove the PVIDEO `SIZE_IN` `0xFFFFFFFF` implicit stop so the input size derives from `SIZE_OUT` and `DS_DX`/`DT_DY`, store `NV_PMC_ENABLE`, and reset PVIDEO when its enable bit is cleared |
+| 0190 | Implement class `0x19` image-blit clip rectangles, fixed-function depth clipping against `SET_CLIP_MIN`/`MAX`, and legacy `CLAMP_OGL` border-color edge blending |
 
-132 existing source/build files are changed; `ui/xemu-input.c` carries
+133 existing source/build files are changed; `ui/xemu-input.c` carries
 the largest share because of Chihiro JVS, gun, card and force-feedback input.
 
 ## What did not change
@@ -164,8 +165,9 @@ the largest share because of Chihiro JVS, gun, card and force-feedback input.
   remain upstream except for the Chihiro hooks, the cold-RAM pattern (`0183`),
   the IDE/ATAPI DVD authentication and challenge commands (`0182`, `0184`),
   the NV2A vblank/trap/timing fixes (`0185`, `0186`), PVIDEO overlay 1
-  (`0187`), the PVIDEO `SIZE_IN` derivation and overlay reset (`0189`), and the
-  programmable vertex-shader exceptional-value rules (`0188`).
+  (`0187`), the PVIDEO `SIZE_IN` derivation and overlay reset (`0189`), the
+  programmable vertex-shader exceptional-value rules (`0188`), and the NV2A
+  clip, depth-clipping and `CLAMP_OGL` updates (`0190`).
 - OpenGL and Vulkan keep their upstream paths; the Windows-only Direct3D 11 backend has been removed.
 - XBE, XDVDFS, FATX and the upstream snapshot format are unchanged.
 - The standalone core binary still exists and has no in-window UI.

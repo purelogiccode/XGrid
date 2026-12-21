@@ -19,7 +19,7 @@ described in the guides.
 | Recorded upstream commit | `aa54c34cae1c09410d74c69a44210a9867fe2d16` (`core/XEMU_COMMIT`) |
 | Reviewed upstream commit | `9896f073e739a46102d8f4b97c7eaa3bac54c1aa` (`core/XEMU_REVIEWED_COMMIT`) |
 | XGrid-native code | `core/xgrid-core/` |
-| Upstream edit record | `core/xemu-patches/` (retained patches `0007`-`0189`; 183 files) |
+| Upstream edit record | `core/xemu-patches/` (retained patches `0007`-`0190`; 184 files) |
 | Ported arcade machine | `core/hw/xbox/chihiro/` |
 | Third-party notices | `THIRD_PARTY_NOTICES.md`, `docs/legal/licensing.md` |
 
@@ -31,8 +31,8 @@ comparison, not a claim that every changed line is listed.
 
 | Measure | Count |
 | --- | --- |
-| Existing upstream source/build files changed | 132 |
-| Patch files in the current record | 183 |
+| Existing upstream source/build files changed | 133 |
+| Patch files in the current record | 184 |
 | New Sega Chihiro files | 34 |
 | Files under `core/xgrid-core/` (including vendored libraries) | 212 |
 
@@ -214,7 +214,9 @@ read the current location from the map at the end of this page.
 | `0188-nv2a-vsh-exceptional-values.patch` | Implement the hardware exceptional-value rules in the programmable vertex-shader GLSL generator: vectorized MAC arithmetic, sign-magnitude comparisons and MIN/MAX, ARL constant bounds, RCP/RCC/RSQ special values, and conditional EXPP/LOGP/LIT approximation tables; update the shader test target | `hw/xbox/nv2a/pgraph/glsl/vsh-prog.c`, `tests/unit/meson.build`, `tests/unit/test-xgrid-shaders.c` |
 | `0189-nv2a-pvideo-size-in-reset.patch` | Remove the PVIDEO `SIZE_IN` `0xFFFFFFFF` implicit stop so input size derives from `SIZE_OUT` and `DS_DX`/`DT_DY`, store and read back `NV_PMC_ENABLE`, and reset PVIDEO when its enable bit is cleared; extend the PVIDEO test | `hw/xbox/nv2a/nv2a_regs.h`, `hw/xbox/nv2a/nv2a_int.h`, `hw/xbox/nv2a/nv2a.c`, `hw/xbox/nv2a/pmc.c`, `hw/xbox/nv2a/pvideo.c`, `tests/unit/test-xgrid-pvideo.c` |
 
-Later patch records 0056-0189 are kept in the same directory; this table is
+| `0190-nv2a-clip-and-depth-clipping.patch` | Implement class `0x19` clip rectangles for 2D image blits in the OpenGL and Vulkan paths, fixed-function depth clipping with the pixel-shader `SET_CLIP_MIN`/`MAX` range, and legacy `CLAMP_OGL` edge/border blending; add clip and shader tests | `hw/xbox/nv2a/nv2a_regs.h`, `hw/xbox/nv2a/nv2a.c`, `hw/xbox/nv2a/pgraph/pgraph.h`, `hw/xbox/nv2a/pgraph/pgraph.c`, `hw/xbox/nv2a/pgraph/blit-clip.h`, `hw/xbox/nv2a/pgraph/gl/blit.c`, `hw/xbox/nv2a/pgraph/vk/blit.c`, `hw/xbox/nv2a/pgraph/glsl/psh.h`, `hw/xbox/nv2a/pgraph/glsl/psh.c`, `hw/xbox/nv2a/pgraph/glsl/shaders.c`, `hw/xbox/nv2a/pgraph/glsl/vsh.c`, `tests/unit/meson.build`, `tests/unit/test-xgrid-shaders.c`, `tests/unit/test-xgrid-pgraph.c` |
+
+Later patch records 0056-0190 are kept in the same directory; this table is
 selective and the patch files are the authoritative provenance record.
 
 Some files appear in more than one patch because they carry more than one
@@ -573,9 +575,9 @@ because they carry more than one feature.
 - The Xbox machine, QEMU TCG CPU, MCPX/APU/ACI, USB/OHCI and SMBus remain the
   upstream implementation except for the Chihiro hooks, the cold-boot RAM
   pattern (`0183`), the IDE/ATAPI DVD authentication and challenge commands
-  (`0182`, `0184`), the PVIDEO overlay 1, PVIDEO `SIZE_IN` reset and
-  vertex-shader exceptional-value work (`0187`, `0188`, `0189`) listed
-  above.
+  (`0182`, `0184`), the PVIDEO overlay 1, PVIDEO `SIZE_IN` reset,
+  vertex-shader exceptional-value work and NV2A clip/depth/CLAMP_OGL updates
+  (`0187`, `0188`, `0189`, `0190`) listed above.
 - The OpenGL and Vulkan renderers keep their upstream rendering paths. Vulkan is
   an additional backend, not a replacement.
 - The xemu 0.8.140 GL `release_surface_texture` change is not ported: XGrid's

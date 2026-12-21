@@ -64,8 +64,10 @@ Known platform limits:
   at 50 Hz, implements PVIDEO overlay 1, the PVIDEO `SIZE_IN` derivation and
   overlay reset, and the vertex-shader exceptional-value rules, and includes
   the late NOP-trap, draw-array carryover, combiner clamp and PVIDEO edge-clamp
-  fixes. Border/`CLAMP_OGL` texture modes, class `0x19` clip rectangles and
-  fixed-function depth clipping remain open upstream watchlist items.
+  fixes. Border-texture coordinate adjustment, legacy `CLAMP_OGL` border-color
+  blending, class `0x19` image-blit clip rectangles and fixed-function depth
+  clipping implemented in the core match the hardware pgraph test images
+  (within 1-level filtering rounding on edge probes).
 - No firmware, HDD image or game data is distributed with XGrid.
 
 See [Troubleshooting](Troubleshooting) and

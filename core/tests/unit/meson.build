@@ -115,7 +115,9 @@ tests = {
     '../../hw/xbox/nv2a/pgraph/glsl/psh.c',
     '../../hw/xbox/nv2a/pgraph/glsl/vsh-ff.c',
     '../../hw/xbox/nv2a/pgraph/glsl/vsh-prog.c',
+    '../../hw/xbox/nv2a/pgraph/glsl/vsh.c',
   ],
+  'test-xgrid-pgraph': [],
 }
 
 if have_system or have_tools

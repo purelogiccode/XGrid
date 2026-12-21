@@ -198,7 +198,7 @@ The core now completes the selected disc/video accuracy items:
 Arx Fatalis and Otogi were re-spotted at 22 s after the DVD and video-timing
 changes and still render. The full 1,057-title gallery was not re-run, so the
 published counts remain **1041 render / 16 not render**. The remaining NV2A
-watchlist items are listed in the implementation plan section 5.4.
+watchlist items were subsequently addressed in `0190` below.
 
 ### PVIDEO overlay 1 and vertex-shader exceptional values (2026-12-20)
 
@@ -234,6 +234,30 @@ change, with unchanged 33 ms guest frame pacing on the fixed title scene.
   FMV and preserves the title screen. The native `test-xgrid-pvideo` test
   covers the derived input sizes (unity, larger and smaller deltas and small
   output) and the register reset.
+
+### NV2A clip rectangles, depth clipping and CLAMP_OGL (2026-12-20)
+
+- **Class `0x19` image-blit clip rectangles (`#2408`, `0190`).** The core
+  decodes `SET_POINT`/`SET_SIZE` on the clip-rectangle object and
+  `NV09F_SET_CONTEXT_CLIP_RECTANGLE`, and intersects the destination rectangle
+  in both the OpenGL and Vulkan blit paths (empty clips write nothing,
+  1x1 clips write one pixel, and oversized clips leave that side unclipped).
+  The pgraph `Image blit::Clip` hardware image matches pixel-for-pixel, and
+  `test-xgrid-pgraph` pins the intersection arithmetic.
+- **Fixed-function depth clipping (`#843`, `0190`).** Fixed-function vertex
+  shaders no longer let the host clip volume decide depth at the depth format
+  maximum; the raw depth varying reaches the pixel shader, which applies the
+  `SET_CLIP_MIN`/`SET_CLIP_MAX` discard or clamp and writes `gl_FragDepth`.
+  The pgraph depth fixed-function and `ZMinMaxControl` scenes match the
+  hardware images within 1-level gradient rounding, and `test-xgrid-shaders`
+  checks the clip/clamp shader path.
+- **Border texture adjustment and `CLAMP_OGL` (`#1004`, `#1005`, `0190`).**
+  Swizzled border textures adjust coordinates for the 4-texel border, and
+  legacy `CLAMP_OGL` now blends the border color inside the half-texel edge
+  strip under linear filtering while preserving nearest-filter edge behavior.
+  The pgraph `Texture border` 2D/3D images match the hardware results (with
+  1-level sampling rounding on the 2D/cubemap edge probes), and
+  `test-xgrid-shaders` covers the generated adjustment and blending code.
 
 ## Release gate
 

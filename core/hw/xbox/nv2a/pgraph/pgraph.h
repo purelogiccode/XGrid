@@ -87,9 +87,16 @@ typedef struct ContextSurfaces2DState {
     hwaddr source_offset, dest_offset;
 } ContextSurfaces2DState;
 
+typedef struct ClipRectangleState {
+    hwaddr object_instance;
+    uint32_t x, y;
+    uint32_t width, height;
+} ClipRectangleState;
+
 typedef struct ImageBlitState {
     hwaddr object_instance;
     hwaddr context_surfaces;
+    hwaddr context_clip_rectangle;
     unsigned int operation;
     unsigned int in_x, in_y;
     unsigned int out_x, out_y;
@@ -157,6 +164,7 @@ typedef struct PGRAPHState {
 
     /* subchannels state we're not sure the location of... */
     ContextSurfaces2DState context_surfaces_2d;
+    ClipRectangleState clip_rectangle;
     ImageBlitState image_blit;
     KelvinState kelvin;
     BetaState beta;

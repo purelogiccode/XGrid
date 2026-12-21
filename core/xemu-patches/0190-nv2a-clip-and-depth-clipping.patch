@@ -1,0 +1,834 @@
+diff --git a/core/hw/xbox/nv2a/nv2a.c b/core/hw/xbox/nv2a/nv2a.c
+index 8638969e..e8c1d70b 100644
+--- a/core/hw/xbox/nv2a/nv2a.c
++++ b/core/hw/xbox/nv2a/nv2a.c
+@@ -505,6 +505,10 @@ static int nv2a_post_load(void *opaque, int version_id)
+     if (version_id < 6) {
+         d->pmc.enable = 0;
+     }
++    if (version_id < 7) {
++        memset(&d->pgraph.clip_rectangle, 0, sizeof(d->pgraph.clip_rectangle));
++        d->pgraph.image_blit.context_clip_rectangle = 0;
++    }
+     d->pgraph.vsh_carry_cache_dirty = true;
+     if (d->pgraph.renderer && d->pgraph.renderer->ops.post_load) {
+         d->pgraph.renderer->ops.post_load(d);
+@@ -526,7 +530,7 @@ const VMStateDescription vmstate_nv2a_pgraph_vertex_attributes = {
+ 
+ static const VMStateDescription vmstate_nv2a = {
+     .name = "nv2a",
+-    .version_id = 6,
++    .version_id = 7,
+     .minimum_version_id = 1,
+     .pre_save = nv2a_pre_save,
+     .post_save = nv2a_post_save,
+@@ -546,8 +550,14 @@ static const VMStateDescription vmstate_nv2a = {
+         VMSTATE_UINT32(pgraph.context_surfaces_2d.dest_pitch, NV2AState),
+         VMSTATE_UINT64(pgraph.context_surfaces_2d.source_offset, NV2AState),
+         VMSTATE_UINT64(pgraph.context_surfaces_2d.dest_offset, NV2AState),
++        VMSTATE_UINT64_V(pgraph.clip_rectangle.object_instance, NV2AState, 7),
++        VMSTATE_UINT32_V(pgraph.clip_rectangle.x, NV2AState, 7),
++        VMSTATE_UINT32_V(pgraph.clip_rectangle.y, NV2AState, 7),
++        VMSTATE_UINT32_V(pgraph.clip_rectangle.width, NV2AState, 7),
++        VMSTATE_UINT32_V(pgraph.clip_rectangle.height, NV2AState, 7),
+         VMSTATE_UINT64(pgraph.image_blit.object_instance, NV2AState),
+         VMSTATE_UINT64(pgraph.image_blit.context_surfaces, NV2AState),
++        VMSTATE_UINT64_V(pgraph.image_blit.context_clip_rectangle, NV2AState, 7),
+         VMSTATE_UINT32(pgraph.image_blit.operation, NV2AState),
+         VMSTATE_UINT32(pgraph.image_blit.in_x, NV2AState),
+         VMSTATE_UINT32(pgraph.image_blit.in_y, NV2AState),
+diff --git a/core/hw/xbox/nv2a/nv2a_regs.h b/core/hw/xbox/nv2a/nv2a_regs.h
+index 9b3aa6b8..f935d3b0 100644
+--- a/core/hw/xbox/nv2a/nv2a_regs.h
++++ b/core/hw/xbox/nv2a/nv2a_regs.h
+@@ -840,8 +840,18 @@
+ #   define NV062_SET_OFFSET_SOURCE                            0x00000308
+ #   define NV062_SET_OFFSET_DESTIN                            0x0000030C
+ 
++#define NV_CONTEXT_CLIP_RECTANGLE                        0x0019
++#   define NV01_CONTEXT_CLIP_RECTANGLE_SET_OBJECT             0x00000000
++#   define NV01_CONTEXT_CLIP_RECTANGLE_SET_POINT              0x00000300
++#       define NV01_CONTEXT_CLIP_RECTANGLE_SET_POINT_X            0x0000FFFF
++#       define NV01_CONTEXT_CLIP_RECTANGLE_SET_POINT_Y            0xFFFF0000
++#   define NV01_CONTEXT_CLIP_RECTANGLE_SET_SIZE               0x00000304
++#       define NV01_CONTEXT_CLIP_RECTANGLE_SET_SIZE_WIDTH         0x0000FFFF
++#       define NV01_CONTEXT_CLIP_RECTANGLE_SET_SIZE_HEIGHT        0xFFFF0000
++
+ #define NV_IMAGE_BLIT                                    0x009F
+ #   define NV09F_SET_OBJECT                                   0x00000000
++#   define NV09F_SET_CONTEXT_CLIP_RECTANGLE                   0x00000188
+ #   define NV09F_SET_CONTEXT_SURFACES                         0x0000019C
+ #   define NV09F_SET_OPERATION                                0x000002FC
+ #       define NV09F_SET_OPERATION_BLEND_AND                      2
+diff --git a/core/hw/xbox/nv2a/pgraph/blit-clip.h b/core/hw/xbox/nv2a/pgraph/blit-clip.h
+new file mode 100644
+index 00000000..a20f40e0
+--- /dev/null
++++ b/core/hw/xbox/nv2a/pgraph/blit-clip.h
+@@ -0,0 +1,66 @@
++/*
++ * QEMU Geforce NV2A clip-rectangle intersection for image blits
++ *
++ * This library is free software; you can redistribute it and/or
++ * modify it under the terms of the GNU Lesser General Public
++ * License as published by the Free Software Foundation; either
++ * version 2 of the License, or (at your option) any later version.
++ *
++ * This library is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU Lesser General Public License for more details.
++ *
++ * You should have received a copy of the GNU Lesser General Public
++ * License along with this library; if not, see <http://www.gnu.org/licenses/>.
++ */
++
++#ifndef HW_XBOX_NV2A_PGRAPH_BLIT_CLIP_H
++#define HW_XBOX_NV2A_PGRAPH_BLIT_CLIP_H
++
++#include <stdbool.h>
++#include <stdint.h>
++
++typedef struct BlitRectangle {
++    uint32_t in_x, in_y;
++    uint32_t out_x, out_y;
++    uint32_t width, height;
++} BlitRectangle;
++
++/* Intersects the blit rectangle with a class 0x19 clip rectangle given in
++ * destination coordinates, advancing the source and destination origins.
++ * Returns false when nothing remains to be copied. */
++static inline bool pgraph_blit_clip_rectangle(BlitRectangle *rect,
++                                              uint32_t clip_x,
++                                              uint32_t clip_y,
++                                              uint32_t clip_width,
++                                              uint32_t clip_height)
++{
++    uint64_t dst_x0 = rect->out_x;
++    uint64_t dst_y0 = rect->out_y;
++    uint64_t dst_x1 = dst_x0 + rect->width;
++    uint64_t dst_y1 = dst_y0 + rect->height;
++    uint64_t clip_x0 = clip_x;
++    uint64_t clip_y0 = clip_y;
++    uint64_t clip_x1 = clip_x0 + clip_width;
++    uint64_t clip_y1 = clip_y0 + clip_height;
++
++    uint64_t x0 = dst_x0 > clip_x0 ? dst_x0 : clip_x0;
++    uint64_t y0 = dst_y0 > clip_y0 ? dst_y0 : clip_y0;
++    uint64_t x1 = dst_x1 < clip_x1 ? dst_x1 : clip_x1;
++    uint64_t y1 = dst_y1 < clip_y1 ? dst_y1 : clip_y1;
++
++    if (x0 >= x1 || y0 >= y1) {
++        return false;
++    }
++
++    rect->in_x += (uint32_t)(x0 - dst_x0);
++    rect->in_y += (uint32_t)(y0 - dst_y0);
++    rect->out_x = (uint32_t)x0;
++    rect->out_y = (uint32_t)y0;
++    rect->width = (uint32_t)(x1 - x0);
++    rect->height = (uint32_t)(y1 - y0);
++    return true;
++}
++
++#endif
+diff --git a/core/hw/xbox/nv2a/pgraph/gl/blit.c b/core/hw/xbox/nv2a/pgraph/gl/blit.c
+index efe92653..d5458053 100644
+--- a/core/hw/xbox/nv2a/pgraph/gl/blit.c
++++ b/core/hw/xbox/nv2a/pgraph/gl/blit.c
+@@ -20,6 +20,7 @@
+  */
+ 
+ #include "hw/xbox/nv2a/nv2a_int.h"
++#include "hw/xbox/nv2a/pgraph/blit-clip.h"
+ #include "renderer.h"
+ 
+ static void perform_blit(int operation, uint8_t *source, uint8_t *dest,
+@@ -148,27 +149,44 @@ void pgraph_gl_image_blit(NV2AState *d)
+     dest += context_surfaces->dest_offset;
+     hwaddr dest_addr = dest - d->vram_ptr;
+ 
+-    hwaddr source_offset = image_blit->in_y * context_surfaces->source_pitch +
+-                           image_blit->in_x * bytes_per_pixel;
++    BlitRectangle rect = {
++        .in_x = image_blit->in_x,
++        .in_y = image_blit->in_y,
++        .out_x = image_blit->out_x,
++        .out_y = image_blit->out_y,
++        .width = image_blit->width,
++        .height = image_blit->height,
++    };
++
++    ClipRectangleState *clip = &pg->clip_rectangle;
++    if (image_blit->context_clip_rectangle == clip->object_instance &&
++        clip->object_instance != 0 &&
++        !pgraph_blit_clip_rectangle(&rect, clip->x, clip->y,
++                                    clip->width, clip->height)) {
++        return;
++    }
++
++    hwaddr source_offset = rect.in_y * context_surfaces->source_pitch +
++                           rect.in_x * bytes_per_pixel;
+     source_addr += source_offset;
+ 
+-    hwaddr dest_offset = image_blit->out_y * context_surfaces->dest_pitch +
+-                         image_blit->out_x * bytes_per_pixel;
++    hwaddr dest_offset = rect.out_y * context_surfaces->dest_pitch +
++                         rect.out_x * bytes_per_pixel;
+     dest_addr += dest_offset;
+ 
+     size_t max_row_pixels =
+         MIN(context_surfaces->source_pitch, context_surfaces->dest_pitch) /
+         bytes_per_pixel;
+-    size_t row_pixels = MIN(max_row_pixels, image_blit->width);
++    size_t row_pixels = MIN(max_row_pixels, rect.width);
+ 
+-    hwaddr dest_size = (image_blit->height - 1) * context_surfaces->dest_pitch +
+-                       image_blit->width * bytes_per_pixel;
++    hwaddr dest_size = (rect.height - 1) * context_surfaces->dest_pitch +
++                       rect.width * bytes_per_pixel;
+ 
+     uint8_t *source_row = source + source_offset;
+     uint8_t *dest_row = dest + dest_offset;
+     size_t row_bytes = row_pixels * bytes_per_pixel;
+ 
+-    size_t adjusted_height = image_blit->height;
++    size_t adjusted_height = rect.height;
+     size_t leftover_bytes = 0;
+ 
+     hwaddr clipped_dest_size = nv_clip_gpu_tile_blit(d, dest_addr, dest_size);
+diff --git a/core/hw/xbox/nv2a/pgraph/glsl/psh.c b/core/hw/xbox/nv2a/pgraph/glsl/psh.c
+index 515a38ec..53e2016f 100644
+--- a/core/hw/xbox/nv2a/pgraph/glsl/psh.c
++++ b/core/hw/xbox/nv2a/pgraph/glsl/psh.c
+@@ -235,6 +235,22 @@ void pgraph_glsl_set_psh_state(PGRAPHState *pg, PshState *state)
+ 
+         uint32_t filter = pgraph_reg_r(pg, NV_PGRAPH_TEXFILTER0 + i * 4);
+         unsigned int min_filter = GET_MASK(filter, NV_PGRAPH_TEXFILTER0_MIN);
++        unsigned int mag_filter = GET_MASK(filter, NV_PGRAPH_TEXFILTER0_MAG);
++        uint32_t address = pgraph_reg_r(pg, NV_PGRAPH_TEXADDRESS0 + i * 4);
++        state->clamp_ogl[i][0] =
++            GET_MASK(address, NV_PGRAPH_TEXADDRESS0_ADDRU) ==
++            NV_PGRAPH_TEXADDRESS0_ADDRU_CLAMP_OGL;
++        state->clamp_ogl[i][1] =
++            GET_MASK(address, NV_PGRAPH_TEXADDRESS0_ADDRV) ==
++            NV_PGRAPH_TEXADDRESS0_ADDRU_CLAMP_OGL;
++        state->clamp_ogl[i][2] =
++            GET_MASK(address, NV_PGRAPH_TEXADDRESS0_ADDRP) ==
++            NV_PGRAPH_TEXADDRESS0_ADDRU_CLAMP_OGL;
++        state->mag_linear[i] = mag_filter == 2 || mag_filter == 4;
++        state->min_linear[i] =
++            min_filter == NV_PGRAPH_TEXFILTER0_MIN_TENT_LOD0 ||
++            min_filter == NV_PGRAPH_TEXFILTER0_MIN_TENT_NEARESTLOD ||
++            min_filter == NV_PGRAPH_TEXFILTER0_MIN_TENT_TENT_LOD;
+         enum ConvolutionFilter kernel = CONVOLUTION_FILTER_DISABLED;
+         /* FIXME: We do not distinguish between min and mag when
+          * performing convolution. Just use it if specified for min (common AA
+@@ -846,6 +862,113 @@ static void apply_border_adjustment(const struct PixelShader *ps, MString *vars,
+         var_name, var_name, i, ps->state->border_inv_real_size[i][0], ps->state->border_inv_real_size[i][1], ps->state->border_inv_real_size[i][2]);
+ }
+ 
++static bool psh_stage_needs_clamp_ogl(const struct PixelShader *ps,
++                                      int i)
++{
++    const PshState *state = ps->state;
++    if (ps->tex_modes[i] != PS_TEXTUREMODES_PROJECT2D &&
++        ps->tex_modes[i] != PS_TEXTUREMODES_PROJECT3D) {
++        return false;
++    }
++    if (state->shadow_map[i] || state->tex_cubemap[i] ||
++        state->rect_tex[i] ||
++        state->conv_tex[i] != CONVOLUTION_FILTER_DISABLED ||
++        state->tex_encoding[i] != TEX_ENCODING_DEFAULT ||
++        state->border_logical_size[i][0] != 0.0f ||
++        (state->dim_tex[i] != 2 && state->dim_tex[i] != 3)) {
++        return false;
++    }
++    if (!state->clamp_ogl[i][0] && !state->clamp_ogl[i][1] &&
++        !state->clamp_ogl[i][2]) {
++        return false;
++    }
++    return state->mag_linear[i] || state->min_linear[i];
++}
++
++/* Legacy GL_CLAMP blends the edge texel with the border color inside the
++ * half-texel strip and clamps coordinates to the edge, unlike
++ * GL_CLAMP_TO_EDGE. Approximate it after the hardware filtered sample. */
++static void psh_append_clamp_ogl(const struct PixelShader *ps, MString *vars,
++                                 int i)
++{
++    if (!psh_stage_needs_clamp_ogl(ps, i)) {
++        return;
++    }
++
++    const PshState *state = ps->state;
++    bool project3d = ps->tex_modes[i] == PS_TEXTUREMODES_PROJECT3D;
++    bool tex3d = state->dim_tex[i] == 3;
++    const char *mag_linear = state->mag_linear[i] ? "1.0" : "0.0";
++    const char *min_linear = state->min_linear[i] ? "1.0" : "0.0";
++
++    if (tex3d) {
++        if (project3d) {
++            mstring_append_fmt(vars,
++                               "vec3 t%dOglUV = pT%d.xyz / pT%d.w;\n",
++                               i, i, i);
++        } else {
++            mstring_append_fmt(vars,
++                               "vec3 t%dOglUV = vec3(pT%d.xy / pT%d.w, 0.0);\n",
++                               i, i, i);
++        }
++        mstring_append_fmt(vars,
++                           "vec3 t%dOglSize = vec3(textureSize(texSamp%d, 0));\n",
++                           i, i);
++        mstring_append_fmt(vars,
++                           "vec3 t%dOglDeriv = fwidth(t%dOglUV * t%dOglSize);\n",
++                           i, i, i);
++        mstring_append_fmt(
++            vars,
++            "float t%dOglLinear = max(t%dOglDeriv.x, max(t%dOglDeriv.y, t%dOglDeriv.z)) < 1.0 ? %s : %s;\n",
++            i, i, i, i, mag_linear, min_linear);
++        mstring_append_fmt(vars,
++                           "vec3 t%dOglC = clamp(t%dOglUV, 0.0, 1.0) * t%dOglSize;\n",
++                           i, i, i);
++        mstring_append_fmt(
++            vars,
++            "vec3 t%dOglW = max(step(t%dOglC, vec3(0.5)) * (vec3(0.5) - t%dOglC), step(t%dOglSize - vec3(0.5), t%dOglC) * (t%dOglC - (t%dOglSize - vec3(0.5))));\n",
++            i, i, i, i, i, i, i);
++        mstring_append_fmt(
++            vars,
++            "t%dOglW *= vec3(%s, %s, %s) * t%dOglLinear;\n",
++            i, state->clamp_ogl[i][0] ? "1.0" : "0.0",
++            state->clamp_ogl[i][1] ? "1.0" : "0.0",
++            state->clamp_ogl[i][2] ? "1.0" : "0.0", i);
++        mstring_append_fmt(
++            vars,
++            "t%d = mix(t%d, borderColor[%d], 1.0 - (1.0 - t%dOglW.x) * (1.0 - t%dOglW.y) * (1.0 - t%dOglW.z));\n",
++            i, i, i, i, i, i);
++    } else {
++        mstring_append_fmt(vars,
++                           "vec2 t%dOglUV = pT%d.xy / pT%d.w;\n", i, i, i);
++        mstring_append_fmt(vars,
++                           "vec2 t%dOglSize = vec2(textureSize(texSamp%d, 0));\n",
++                           i, i);
++        mstring_append_fmt(vars,
++                           "vec2 t%dOglDeriv = fwidth(t%dOglUV * t%dOglSize);\n",
++                           i, i, i);
++        mstring_append_fmt(
++            vars,
++            "float t%dOglLinear = max(t%dOglDeriv.x, t%dOglDeriv.y) < 1.0 ? %s : %s;\n",
++            i, i, i, mag_linear, min_linear);
++        mstring_append_fmt(vars,
++                           "vec2 t%dOglC = clamp(t%dOglUV, 0.0, 1.0) * t%dOglSize;\n",
++                           i, i, i);
++        mstring_append_fmt(
++            vars,
++            "vec2 t%dOglW = max(step(t%dOglC, vec2(0.5)) * (vec2(0.5) - t%dOglC), step(t%dOglSize - vec2(0.5), t%dOglC) * (t%dOglC - (t%dOglSize - vec2(0.5))));\n",
++            i, i, i, i, i, i, i);
++        mstring_append_fmt(vars,
++                           "t%dOglW *= vec2(%s, %s) * t%dOglLinear;\n",
++                           i, state->clamp_ogl[i][0] ? "1.0" : "0.0",
++                           state->clamp_ogl[i][1] ? "1.0" : "0.0", i);
++        mstring_append_fmt(
++            vars,
++            "t%d = mix(t%d, borderColor[%d], 1.0 - (1.0 - t%dOglW.x) * (1.0 - t%dOglW.y));\n",
++            i, i, i, i, i);
++    }
++}
++
+ static void apply_convolution_filter(const struct PixelShader *ps, MString *vars, int tex)
+ {
+     assert(ps->state->dim_tex[tex] == 2);
+@@ -1274,6 +1397,7 @@ static MString* psh_convert(struct PixelShader *ps)
+                         assert(!"Unhandled texture dimensions");
+                     }
+                 }
++                psh_append_clamp_ogl(ps, vars, i);
+             }
+             break;
+         }
+@@ -1284,6 +1408,7 @@ static MString* psh_convert(struct PixelShader *ps)
+                 apply_border_adjustment(ps, vars, i, "pT%d");
+                 mstring_append_fmt(vars, "vec4 t%d = textureProj(texSamp%d, %s(pT%d.xyzw));\n",
+                                    i, i, tex_remap, i);
++                psh_append_clamp_ogl(ps, vars, i);
+             }
+             break;
+         case PS_TEXTUREMODES_CUBEMAP:
+@@ -1801,6 +1926,17 @@ void pgraph_glsl_set_psh_uniform_values(PGRAPHState *pg,
+                                  NV_PGRAPH_CONTROL_0_ALPHAREF);
+         values->alphaRef[0] = alpha_ref;
+     }
++    if (locs[PshUniform_borderColor] != -1) {
++        for (int i = 0; i < NV2A_MAX_TEXTURES; i++) {
++            uint32_t tex_fmt = pgraph_reg_r(pg, NV_PGRAPH_TEXFMT0 + i * 4);
++            unsigned int color_format =
++                GET_MASK(tex_fmt, NV_PGRAPH_TEXFMT0_COLOR);
++            uint32_t border_color =
++                pgraph_reg_r(pg, NV_PGRAPH_BORDERCOLOR0 + i * 4);
++            pgraph_texture_border_color_to_rgba_float(
++                color_format, border_color, values->borderColor[i]);
++        }
++    }
+     if (locs[PshUniform_colorKey] != -1) {
+         values->colorKey[0] = pgraph_reg_r(pg, NV_PGRAPH_COLORKEYCOLOR0);
+         values->colorKey[1] = pgraph_reg_r(pg, NV_PGRAPH_COLORKEYCOLOR1);
+diff --git a/core/hw/xbox/nv2a/pgraph/glsl/psh.h b/core/hw/xbox/nv2a/pgraph/glsl/psh.h
+index 61d44641..66089134 100644
+--- a/core/hw/xbox/nv2a/pgraph/glsl/psh.h
++++ b/core/hw/xbox/nv2a/pgraph/glsl/psh.h
+@@ -70,6 +70,9 @@ typedef struct PshState {
+     bool rect_tex[4];
+     bool snorm_tex[4];
+     bool compare_mode[4][4];
++    bool clamp_ogl[4][3];
++    bool mag_linear[4];
++    bool min_linear[4];
+     bool alphakill[4];
+     int colorkey_mode[4];
+     enum ConvolutionFilter conv_tex[4];
+@@ -107,6 +110,7 @@ void pgraph_glsl_set_psh_state(PGRAPHState *pg, PshState *state);
+ 
+ #define PSH_UNIFORM_DECL_X(S, DECL) \
+     DECL(S, alphaRef, int, 1)       \
++    DECL(S, borderColor, vec4, 4)   \
+     DECL(S, bumpMat, mat2, 4)       \
+     DECL(S, bumpOffset, float, 4)   \
+     DECL(S, bumpScale, float, 4)    \
+diff --git a/core/hw/xbox/nv2a/pgraph/glsl/shaders.c b/core/hw/xbox/nv2a/pgraph/glsl/shaders.c
+index 2d6cfaf7..b879a077 100644
+--- a/core/hw/xbox/nv2a/pgraph/glsl/shaders.c
++++ b/core/hw/xbox/nv2a/pgraph/glsl/shaders.c
+@@ -81,7 +81,8 @@ bool pgraph_glsl_check_shader_state_dirty(PGRAPHState *pg,
+     for (int i = 0; i < 4; i++) {
+         if (pgraph_is_reg_dirty(pg, NV_PGRAPH_TEXCTL0_0 + i * 4) ||
+             pgraph_is_reg_dirty(pg, NV_PGRAPH_TEXFILTER0 + i * 4) ||
+-            pgraph_is_reg_dirty(pg, NV_PGRAPH_TEXFMT0 + i * 4)) {
++            pgraph_is_reg_dirty(pg, NV_PGRAPH_TEXFMT0 + i * 4) ||
++            pgraph_is_reg_dirty(pg, NV_PGRAPH_TEXADDRESS0 + i * 4)) {
+             return true;
+         }
+ 
+diff --git a/core/hw/xbox/nv2a/pgraph/glsl/vsh.c b/core/hw/xbox/nv2a/pgraph/glsl/vsh.c
+index 45b5b347..9ea61a46 100644
+--- a/core/hw/xbox/nv2a/pgraph/glsl/vsh.c
++++ b/core/hw/xbox/nv2a/pgraph/glsl/vsh.c
+@@ -457,13 +457,24 @@ MString *pgraph_glsl_gen_vsh(const VshState *state, GenVshGlslOptions opts)
+     }
+ 
+     if (opts.vulkan) {
+-        mstring_append(body,
+-                   "  gl_Position = oPos;\n"
+-        );
++        if (state->is_fixed_function) {
++            /* Fixed-function depth clipping and clamping are evaluated from
++             * the raw vtxPos.z in the pixel shader. Keep gl_Position.z inside
++             * the host clip range so GL/Vulkan does not clip at the depth
++             * buffer format's maximum instead of ZCLIPMIN/ZCLIPMAX. */
++            mstring_append(body,
++                           "  gl_Position = vec4(oPos.x, oPos.y, 0.5 * oPos.w, oPos.w);\n");
++        } else {
++            mstring_append(body, "  gl_Position = oPos;\n");
++        }
+     } else {
+-        mstring_append(body,
+-                   "  gl_Position = vec4(oPos.x, oPos.y, 2.0*oPos.z - oPos.w, oPos.w);\n"
+-        );
++        if (state->is_fixed_function) {
++            mstring_append(body,
++                           "  gl_Position = vec4(oPos.x, oPos.y, 0.0, oPos.w);\n");
++        } else {
++            mstring_append(body,
++                           "  gl_Position = vec4(oPos.x, oPos.y, 2.0*oPos.z - oPos.w, oPos.w);\n");
++        }
+     }
+ 
+     mstring_append(body, "}\n");
+diff --git a/core/hw/xbox/nv2a/pgraph/pgraph.c b/core/hw/xbox/nv2a/pgraph/pgraph.c
+index a36260c4..8238ae1c 100644
+--- a/core/hw/xbox/nv2a/pgraph/pgraph.c
++++ b/core/hw/xbox/nv2a/pgraph/pgraph.c
+@@ -945,6 +945,25 @@ int pgraph_method(NV2AState *d, unsigned int subchannel,
+         }
+         break;
+     }
++    case NV_CONTEXT_CLIP_RECTANGLE: {
++        ClipRectangleState *clip = &pg->clip_rectangle;
++        switch (method) {
++        case NV01_CONTEXT_CLIP_RECTANGLE_SET_OBJECT:
++            clip->object_instance = parameter;
++            break;
++        case NV01_CONTEXT_CLIP_RECTANGLE_SET_POINT:
++            clip->x = GET_MASK(parameter, NV01_CONTEXT_CLIP_RECTANGLE_SET_POINT_X);
++            clip->y = GET_MASK(parameter, NV01_CONTEXT_CLIP_RECTANGLE_SET_POINT_Y);
++            break;
++        case NV01_CONTEXT_CLIP_RECTANGLE_SET_SIZE:
++            clip->width = GET_MASK(parameter, NV01_CONTEXT_CLIP_RECTANGLE_SET_SIZE_WIDTH);
++            clip->height = GET_MASK(parameter, NV01_CONTEXT_CLIP_RECTANGLE_SET_SIZE_HEIGHT);
++            break;
++        default:
++            goto unhandled;
++        }
++        break;
++    }
+     case NV_IMAGE_BLIT: {
+         switch (method) {
+         case NV09F_SET_OBJECT:
+@@ -953,6 +972,9 @@ int pgraph_method(NV2AState *d, unsigned int subchannel,
+         case NV09F_SET_CONTEXT_SURFACES:
+             image_blit->context_surfaces = parameter;
+             break;
++        case NV09F_SET_CONTEXT_CLIP_RECTANGLE:
++            image_blit->context_clip_rectangle = parameter;
++            break;
+         case NV09F_SET_OPERATION:
+             image_blit->operation = parameter;
+             break;
+diff --git a/core/hw/xbox/nv2a/pgraph/pgraph.h b/core/hw/xbox/nv2a/pgraph/pgraph.h
+index 88377b53..77ba8047 100644
+--- a/core/hw/xbox/nv2a/pgraph/pgraph.h
++++ b/core/hw/xbox/nv2a/pgraph/pgraph.h
+@@ -87,9 +87,16 @@ typedef struct ContextSurfaces2DState {
+     hwaddr source_offset, dest_offset;
+ } ContextSurfaces2DState;
+ 
++typedef struct ClipRectangleState {
++    hwaddr object_instance;
++    uint32_t x, y;
++    uint32_t width, height;
++} ClipRectangleState;
++
+ typedef struct ImageBlitState {
+     hwaddr object_instance;
+     hwaddr context_surfaces;
++    hwaddr context_clip_rectangle;
+     unsigned int operation;
+     unsigned int in_x, in_y;
+     unsigned int out_x, out_y;
+@@ -157,6 +164,7 @@ typedef struct PGRAPHState {
+ 
+     /* subchannels state we're not sure the location of... */
+     ContextSurfaces2DState context_surfaces_2d;
++    ClipRectangleState clip_rectangle;
+     ImageBlitState image_blit;
+     KelvinState kelvin;
+     BetaState beta;
+diff --git a/core/hw/xbox/nv2a/pgraph/vk/blit.c b/core/hw/xbox/nv2a/pgraph/vk/blit.c
+index 4abcdefd..e7fe5bf1 100644
+--- a/core/hw/xbox/nv2a/pgraph/vk/blit.c
++++ b/core/hw/xbox/nv2a/pgraph/vk/blit.c
+@@ -24,6 +24,7 @@
+  */
+ 
+ #include "hw/xbox/nv2a/nv2a_int.h"
++#include "hw/xbox/nv2a/pgraph/blit-clip.h"
+ #include "renderer.h"
+ 
+ static void perform_blit(int operation, uint8_t *source, uint8_t *dest,
+@@ -152,27 +153,44 @@ void pgraph_vk_image_blit(NV2AState *d)
+     dest += context_surfaces->dest_offset;
+     hwaddr dest_addr = dest - d->vram_ptr;
+ 
+-    hwaddr source_offset = image_blit->in_y * context_surfaces->source_pitch +
+-                           image_blit->in_x * bytes_per_pixel;
++    BlitRectangle rect = {
++        .in_x = image_blit->in_x,
++        .in_y = image_blit->in_y,
++        .out_x = image_blit->out_x,
++        .out_y = image_blit->out_y,
++        .width = image_blit->width,
++        .height = image_blit->height,
++    };
++
++    ClipRectangleState *clip = &pg->clip_rectangle;
++    if (image_blit->context_clip_rectangle == clip->object_instance &&
++        clip->object_instance != 0 &&
++        !pgraph_blit_clip_rectangle(&rect, clip->x, clip->y,
++                                    clip->width, clip->height)) {
++        return;
++    }
++
++    hwaddr source_offset = rect.in_y * context_surfaces->source_pitch +
++                           rect.in_x * bytes_per_pixel;
+     source_addr += source_offset;
+ 
+-    hwaddr dest_offset = image_blit->out_y * context_surfaces->dest_pitch +
+-                         image_blit->out_x * bytes_per_pixel;
++    hwaddr dest_offset = rect.out_y * context_surfaces->dest_pitch +
++                         rect.out_x * bytes_per_pixel;
+     dest_addr += dest_offset;
+ 
+     size_t max_row_pixels =
+         MIN(context_surfaces->source_pitch, context_surfaces->dest_pitch) /
+         bytes_per_pixel;
+-    size_t row_pixels = MIN(max_row_pixels, image_blit->width);
++    size_t row_pixels = MIN(max_row_pixels, rect.width);
+ 
+-    hwaddr dest_size = (image_blit->height - 1) * context_surfaces->dest_pitch +
+-                       image_blit->width * bytes_per_pixel;
++    hwaddr dest_size = (rect.height - 1) * context_surfaces->dest_pitch +
++                       rect.width * bytes_per_pixel;
+ 
+     uint8_t *source_row = source + source_offset;
+     uint8_t *dest_row = dest + dest_offset;
+     size_t row_bytes = row_pixels * bytes_per_pixel;
+ 
+-    size_t adjusted_height = image_blit->height;
++    size_t adjusted_height = rect.height;
+     size_t leftover_bytes = 0;
+ 
+     hwaddr clipped_dest_size = nv_clip_gpu_tile_blit(d, dest_addr, dest_size);
+diff --git a/core/tests/unit/meson.build b/core/tests/unit/meson.build
+index 9b201014..ea8ee6e5 100644
+--- a/core/tests/unit/meson.build
++++ b/core/tests/unit/meson.build
+@@ -115,7 +115,9 @@ tests = {
+     '../../hw/xbox/nv2a/pgraph/glsl/psh.c',
+     '../../hw/xbox/nv2a/pgraph/glsl/vsh-ff.c',
+     '../../hw/xbox/nv2a/pgraph/glsl/vsh-prog.c',
++    '../../hw/xbox/nv2a/pgraph/glsl/vsh.c',
+   ],
++  'test-xgrid-pgraph': [],
+ }
+ 
+ if have_system or have_tools
+diff --git a/core/tests/unit/test-xgrid-pgraph.c b/core/tests/unit/test-xgrid-pgraph.c
+new file mode 100644
+index 00000000..8a8c4661
+--- /dev/null
++++ b/core/tests/unit/test-xgrid-pgraph.c
+@@ -0,0 +1,87 @@
++/*
++ * XGrid NV2A image blit clip tests.
++ *
++ * SPDX-License-Identifier: GPL-2.0-or-later
++ */
++
++#include "qemu/osdep.h"
++
++#include "../../hw/xbox/nv2a/pgraph/blit-clip.h"
++
++static void test_inside_no_clip(void)
++{
++    BlitRectangle rect = { .in_x = 8, .in_y = 8, .out_x = 20, .out_y = 25,
++                           .width = 128, .height = 128 };
++    g_assert_true(pgraph_blit_clip_rectangle(&rect, 20, 25, 640, 480));
++    g_assert_cmpuint(rect.in_x, ==, 8);
++    g_assert_cmpuint(rect.in_y, ==, 8);
++    g_assert_cmpuint(rect.out_x, ==, 20);
++    g_assert_cmpuint(rect.out_y, ==, 25);
++    g_assert_cmpuint(rect.width, ==, 128);
++    g_assert_cmpuint(rect.height, ==, 128);
++}
++
++static void test_partial_clip_advances_source(void)
++{
++    BlitRectangle rect = { .in_x = 8, .in_y = 8, .out_x = 100, .out_y = 200,
++                           .width = 128, .height = 128 };
++    /* Clip (44,24 16x24) relative to the destination. */
++    g_assert_true(pgraph_blit_clip_rectangle(&rect, 144, 224, 16, 24));
++    g_assert_cmpuint(rect.in_x, ==, 8 + 44);
++    g_assert_cmpuint(rect.in_y, ==, 8 + 24);
++    g_assert_cmpuint(rect.out_x, ==, 144);
++    g_assert_cmpuint(rect.out_y, ==, 224);
++    g_assert_cmpuint(rect.width, ==, 16);
++    g_assert_cmpuint(rect.height, ==, 24);
++}
++
++static void test_clip_extends_past_destination(void)
++{
++    BlitRectangle rect = { .in_x = 8, .in_y = 8, .out_x = 100, .out_y = 200,
++                           .width = 128, .height = 128 };
++    g_assert_true(pgraph_blit_clip_rectangle(&rect, 164, 264, 640, 480));
++    g_assert_cmpuint(rect.in_x, ==, 8 + 64);
++    g_assert_cmpuint(rect.in_y, ==, 8 + 64);
++    g_assert_cmpuint(rect.out_x, ==, 164);
++    g_assert_cmpuint(rect.out_y, ==, 264);
++    g_assert_cmpuint(rect.width, ==, 64);
++    g_assert_cmpuint(rect.height, ==, 64);
++}
++
++static void test_empty_clip_writes_nothing(void)
++{
++    BlitRectangle rect = { .in_x = 8, .in_y = 8, .out_x = 100, .out_y = 200,
++                           .width = 128, .height = 128 };
++    g_assert_false(pgraph_blit_clip_rectangle(&rect, 164, 264, 0, 0));
++    g_assert_false(pgraph_blit_clip_rectangle(&rect, 164, 264, 0, 10));
++    g_assert_false(pgraph_blit_clip_rectangle(&rect, 10000, 10000, 64, 64));
++}
++
++static void test_single_pixel_clip(void)
++{
++    BlitRectangle rect = { .in_x = 8, .in_y = 8, .out_x = 100, .out_y = 200,
++                           .width = 128, .height = 128 };
++    g_assert_true(pgraph_blit_clip_rectangle(&rect, 164, 264, 1, 1));
++    g_assert_cmpuint(rect.in_x, ==, 8 + 64);
++    g_assert_cmpuint(rect.in_y, ==, 8 + 64);
++    g_assert_cmpuint(rect.out_x, ==, 164);
++    g_assert_cmpuint(rect.out_y, ==, 264);
++    g_assert_cmpuint(rect.width, ==, 1);
++    g_assert_cmpuint(rect.height, ==, 1);
++}
++
++int main(int argc, char **argv)
++{
++    g_test_init(&argc, &argv, NULL);
++    g_test_add_func("/xgrid/pgraph/blit-clip/inside",
++                    test_inside_no_clip);
++    g_test_add_func("/xgrid/pgraph/blit-clip/partial",
++                    test_partial_clip_advances_source);
++    g_test_add_func("/xgrid/pgraph/blit-clip/extends",
++                    test_clip_extends_past_destination);
++    g_test_add_func("/xgrid/pgraph/blit-clip/empty",
++                    test_empty_clip_writes_nothing);
++    g_test_add_func("/xgrid/pgraph/blit-clip/single-pixel",
++                    test_single_pixel_clip);
++    return g_test_run();
++}
+diff --git a/core/tests/unit/test-xgrid-shaders.c b/core/tests/unit/test-xgrid-shaders.c
+index d4a51115..7e7c7f78 100644
+--- a/core/tests/unit/test-xgrid-shaders.c
++++ b/core/tests/unit/test-xgrid-shaders.c
+@@ -7,9 +7,11 @@
+ #include "qemu/osdep.h"
+ 
+ #include "../../hw/xbox/nv2a/pgraph/glsl/geom.h"
++#include "../../hw/xbox/nv2a/pgraph/glsl/vsh.h"
+ #include "../../hw/xbox/nv2a/pgraph/glsl/vsh-ff.h"
+ #include "../../hw/xbox/nv2a/pgraph/glsl/vsh-prog.h"
+ #include "../../hw/xbox/nv2a/pgraph/glsl/psh.h"
++#include "../../hw/xbox/nv2a/pgraph/pgraph.h"
+ #include "../../hw/xbox/nv2a/pgraph/texture.h"
+ 
+ /*
+@@ -18,6 +20,17 @@
+  */
+ const BasicColorFormatInfo kelvin_color_format_info_map[66];
+ 
++/* The vertex-shader generator references this lookup helper from the state
++ * reader; generation-only tests never populate inline values. */
++void pgraph_get_inline_values(PGRAPHState *pg, uint16_t attrs,
++                              float values[NV2A_VERTEXSHADER_ATTRIBUTES][4],
++                              int *count)
++{
++    if (count) {
++        *count = 0;
++    }
++}
++
+ static char *generate_pixel(const PshState *state,
+                             bool texture_component_swizzle)
+ {
+@@ -294,6 +307,99 @@ static void test_color_swizzles_and_material_alpha(void)
+     g_free(shader);
+ }
+ 
++static void test_depth_clipping_and_clamping(void)
++{
++    PshState state;
++    char *shader;
++
++    init_pixel_state(&state);
++    state.shader_stage_program = PS_TEXTUREMODES_NONE;
++    state.depth_format = DEPTH_FORMAT_D16;
++    state.depth_clipping = true;
++    shader = generate_pixel(&state, false);
++    g_assert_nonnull(
++        strstr(shader, "if (zvalue < clipRange.z || clipRange.w < zvalue) {"));
++    g_assert_nonnull(strstr(shader, "discard;"));
++    g_assert_nonnull(strstr(shader, "gl_FragDepth = floor(zvalue) / 65535.0;"));
++    g_free(shader);
++
++    state.depth_clipping = false;
++    shader = generate_pixel(&state, false);
++    g_assert_nonnull(
++        strstr(shader, "zvalue = clamp(zvalue, clipRange.z, clipRange.w);"));
++    g_free(shader);
++}
++
++static void test_fixed_function_depth_clip_bypasses_host_depth(void)
++{
++    VshState state;
++    GenVshGlslOptions opts = { 0 };
++    MString *code;
++    const char *shader;
++
++    memset(&state, 0, sizeof(state));
++    state.is_fixed_function = true;
++
++    code = pgraph_glsl_gen_vsh(&state, opts);
++    shader = mstring_get_str(code);
++    g_assert_nonnull(
++        strstr(shader, "vec4 vtxPos = vec4(oPos.xy, oPos.z / oPos.w, oPos.w);"));
++    g_assert_nonnull(
++        strstr(shader, "gl_Position = vec4(oPos.x, oPos.y, 0.0, oPos.w);"));
++    g_assert_null(
++        strstr(shader, "gl_Position = vec4(oPos.x, oPos.y, 2.0*oPos.z - oPos.w, oPos.w);"));
++    mstring_unref(code);
++
++    opts.vulkan = true;
++    code = pgraph_glsl_gen_vsh(&state, opts);
++    shader = mstring_get_str(code);
++    g_assert_nonnull(
++        strstr(shader, "gl_Position = vec4(oPos.x, oPos.y, 0.5 * oPos.w, oPos.w);"));
++    mstring_unref(code);
++}
++
++static void test_border_texture_adjustment(void)
++{
++    PshState state;
++    char *shader;
++
++    init_pixel_state(&state);
++    state.border_logical_size[0][0] = 8.0f;
++    state.border_logical_size[0][1] = 8.0f;
++    state.border_logical_size[0][2] = 1.0f;
++    state.border_inv_real_size[0][0] = 0.0625f;
++    state.border_inv_real_size[0][1] = 0.0625f;
++    state.border_inv_real_size[0][2] = 0.0625f;
++
++    shader = generate_pixel(&state, false);
++    g_assert_nonnull(
++        strstr(shader, "vec3 t0LogicalSize = vec3(8.000000, 8.000000, 1.000000);"));
++    g_assert_nonnull(
++        strstr(shader, "pT0.xyz = (pT0.xyz * t0LogicalSize + vec3(4, 4, 4)) * vec3(0.062500, 0.062500, 0.062500);"));
++    g_free(shader);
++}
++
++static void test_clamp_ogl_blending(void)
++{
++    PshState state;
++    char *shader;
++
++    init_pixel_state(&state);
++    state.clamp_ogl[0][0] = true;
++    state.mag_linear[0] = true;
++    shader = generate_pixel(&state, false);
++    g_assert_nonnull(
++        strstr(shader, "vec2 t0OglSize = vec2(textureSize(texSamp0, 0));"));
++    g_assert_nonnull(strstr(shader, "t0 = mix(t0, borderColor[0],"));
++    g_free(shader);
++
++    init_pixel_state(&state);
++    state.clamp_ogl[0][0] = true;
++    shader = generate_pixel(&state, false);
++    g_assert_null(strstr(shader, "t0OglSize"));
++    g_free(shader);
++}
++
+ static void test_programmable_exceptional_values(void)
+ {
+     const uint32_t nop_tokens[] = { 0, 0, 0, 1 };
+@@ -353,5 +459,13 @@ int main(int argc, char **argv)
+                     test_combiner_output_clamping);
+     g_test_add_func("/xgrid/shaders/programmable-exceptional-values",
+                     test_programmable_exceptional_values);
++    g_test_add_func("/xgrid/shaders/depth-clipping",
++                    test_depth_clipping_and_clamping);
++    g_test_add_func("/xgrid/shaders/fixed-function-depth-clip",
++                    test_fixed_function_depth_clip_bypasses_host_depth);
++    g_test_add_func("/xgrid/shaders/border-texture-adjustment",
++                    test_border_texture_adjustment);
++    g_test_add_func("/xgrid/shaders/clamp-ogl-blending",
++                    test_clamp_ogl_blending);
+     return g_test_run();
+ }

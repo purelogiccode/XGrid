@@ -840,8 +840,18 @@
 #   define NV062_SET_OFFSET_SOURCE                            0x00000308
 #   define NV062_SET_OFFSET_DESTIN                            0x0000030C
 
+#define NV_CONTEXT_CLIP_RECTANGLE                        0x0019
+#   define NV01_CONTEXT_CLIP_RECTANGLE_SET_OBJECT             0x00000000
+#   define NV01_CONTEXT_CLIP_RECTANGLE_SET_POINT              0x00000300
+#       define NV01_CONTEXT_CLIP_RECTANGLE_SET_POINT_X            0x0000FFFF
+#       define NV01_CONTEXT_CLIP_RECTANGLE_SET_POINT_Y            0xFFFF0000
+#   define NV01_CONTEXT_CLIP_RECTANGLE_SET_SIZE               0x00000304
+#       define NV01_CONTEXT_CLIP_RECTANGLE_SET_SIZE_WIDTH         0x0000FFFF
+#       define NV01_CONTEXT_CLIP_RECTANGLE_SET_SIZE_HEIGHT        0xFFFF0000
+
 #define NV_IMAGE_BLIT                                    0x009F
 #   define NV09F_SET_OBJECT                                   0x00000000
+#   define NV09F_SET_CONTEXT_CLIP_RECTANGLE                   0x00000188
 #   define NV09F_SET_CONTEXT_SURFACES                         0x0000019C
 #   define NV09F_SET_OPERATION                                0x000002FC
 #       define NV09F_SET_OPERATION_BLEND_AND                      2

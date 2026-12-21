@@ -70,6 +70,9 @@ typedef struct PshState {
     bool rect_tex[4];
     bool snorm_tex[4];
     bool compare_mode[4][4];
+    bool clamp_ogl[4][3];
+    bool mag_linear[4];
+    bool min_linear[4];
     bool alphakill[4];
     int colorkey_mode[4];
     enum ConvolutionFilter conv_tex[4];
@@ -107,6 +110,7 @@ void pgraph_glsl_set_psh_state(PGRAPHState *pg, PshState *state);
 
 #define PSH_UNIFORM_DECL_X(S, DECL) \
     DECL(S, alphaRef, int, 1)       \
+    DECL(S, borderColor, vec4, 4)   \
     DECL(S, bumpMat, mat2, 4)       \
     DECL(S, bumpOffset, float, 4)   \
     DECL(S, bumpScale, float, 4)    \

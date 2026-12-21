@@ -457,13 +457,24 @@ MString *pgraph_glsl_gen_vsh(const VshState *state, GenVshGlslOptions opts)
     }
 
     if (opts.vulkan) {
-        mstring_append(body,
-                   "  gl_Position = oPos;\n"
-        );
+        if (state->is_fixed_function) {
+            /* Fixed-function depth clipping and clamping are evaluated from
+             * the raw vtxPos.z in the pixel shader. Keep gl_Position.z inside
+             * the host clip range so GL/Vulkan does not clip at the depth
+             * buffer format's maximum instead of ZCLIPMIN/ZCLIPMAX. */
+            mstring_append(body,
+                           "  gl_Position = vec4(oPos.x, oPos.y, 0.5 * oPos.w, oPos.w);\n");
+        } else {
+            mstring_append(body, "  gl_Position = oPos;\n");
+        }
     } else {
-        mstring_append(body,
-                   "  gl_Position = vec4(oPos.x, oPos.y, 2.0*oPos.z - oPos.w, oPos.w);\n"
-        );
+        if (state->is_fixed_function) {
+            mstring_append(body,
+                           "  gl_Position = vec4(oPos.x, oPos.y, 0.0, oPos.w);\n");
+        } else {
+            mstring_append(body,
+                           "  gl_Position = vec4(oPos.x, oPos.y, 2.0*oPos.z - oPos.w, oPos.w);\n");
+        }
     }
 
     mstring_append(body, "}\n");

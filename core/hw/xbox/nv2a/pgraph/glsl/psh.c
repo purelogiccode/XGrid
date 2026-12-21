@@ -235,6 +235,22 @@ void pgraph_glsl_set_psh_state(PGRAPHState *pg, PshState *state)
 
         uint32_t filter = pgraph_reg_r(pg, NV_PGRAPH_TEXFILTER0 + i * 4);
         unsigned int min_filter = GET_MASK(filter, NV_PGRAPH_TEXFILTER0_MIN);
+        unsigned int mag_filter = GET_MASK(filter, NV_PGRAPH_TEXFILTER0_MAG);
+        uint32_t address = pgraph_reg_r(pg, NV_PGRAPH_TEXADDRESS0 + i * 4);
+        state->clamp_ogl[i][0] =
+            GET_MASK(address, NV_PGRAPH_TEXADDRESS0_ADDRU) ==
+            NV_PGRAPH_TEXADDRESS0_ADDRU_CLAMP_OGL;
+        state->clamp_ogl[i][1] =
+            GET_MASK(address, NV_PGRAPH_TEXADDRESS0_ADDRV) ==
+            NV_PGRAPH_TEXADDRESS0_ADDRU_CLAMP_OGL;
+        state->clamp_ogl[i][2] =
+            GET_MASK(address, NV_PGRAPH_TEXADDRESS0_ADDRP) ==
+            NV_PGRAPH_TEXADDRESS0_ADDRU_CLAMP_OGL;
+        state->mag_linear[i] = mag_filter == 2 || mag_filter == 4;
+        state->min_linear[i] =
+            min_filter == NV_PGRAPH_TEXFILTER0_MIN_TENT_LOD0 ||
+            min_filter == NV_PGRAPH_TEXFILTER0_MIN_TENT_NEARESTLOD ||
+            min_filter == NV_PGRAPH_TEXFILTER0_MIN_TENT_TENT_LOD;
         enum ConvolutionFilter kernel = CONVOLUTION_FILTER_DISABLED;
         /* FIXME: We do not distinguish between min and mag when
          * performing convolution. Just use it if specified for min (common AA
@@ -846,6 +862,113 @@ static void apply_border_adjustment(const struct PixelShader *ps, MString *vars,
         var_name, var_name, i, ps->state->border_inv_real_size[i][0], ps->state->border_inv_real_size[i][1], ps->state->border_inv_real_size[i][2]);
 }
 
+static bool psh_stage_needs_clamp_ogl(const struct PixelShader *ps,
+                                      int i)
+{
+    const PshState *state = ps->state;
+    if (ps->tex_modes[i] != PS_TEXTUREMODES_PROJECT2D &&
+        ps->tex_modes[i] != PS_TEXTUREMODES_PROJECT3D) {
+        return false;
+    }
+    if (state->shadow_map[i] || state->tex_cubemap[i] ||
+        state->rect_tex[i] ||
+        state->conv_tex[i] != CONVOLUTION_FILTER_DISABLED ||
+        state->tex_encoding[i] != TEX_ENCODING_DEFAULT ||
+        state->border_logical_size[i][0] != 0.0f ||
+        (state->dim_tex[i] != 2 && state->dim_tex[i] != 3)) {
+        return false;
+    }
+    if (!state->clamp_ogl[i][0] && !state->clamp_ogl[i][1] &&
+        !state->clamp_ogl[i][2]) {
+        return false;
+    }
+    return state->mag_linear[i] || state->min_linear[i];
+}
+
+/* Legacy GL_CLAMP blends the edge texel with the border color inside the
+ * half-texel strip and clamps coordinates to the edge, unlike
+ * GL_CLAMP_TO_EDGE. Approximate it after the hardware filtered sample. */
+static void psh_append_clamp_ogl(const struct PixelShader *ps, MString *vars,
+                                 int i)
+{
+    if (!psh_stage_needs_clamp_ogl(ps, i)) {
+        return;
+    }
+
+    const PshState *state = ps->state;
+    bool project3d = ps->tex_modes[i] == PS_TEXTUREMODES_PROJECT3D;
+    bool tex3d = state->dim_tex[i] == 3;
+    const char *mag_linear = state->mag_linear[i] ? "1.0" : "0.0";
+    const char *min_linear = state->min_linear[i] ? "1.0" : "0.0";
+
+    if (tex3d) {
+        if (project3d) {
+            mstring_append_fmt(vars,
+                               "vec3 t%dOglUV = pT%d.xyz / pT%d.w;\n",
+                               i, i, i);
+        } else {
+            mstring_append_fmt(vars,
+                               "vec3 t%dOglUV = vec3(pT%d.xy / pT%d.w, 0.0);\n",
+                               i, i, i);
+        }
+        mstring_append_fmt(vars,
+                           "vec3 t%dOglSize = vec3(textureSize(texSamp%d, 0));\n",
+                           i, i);
+        mstring_append_fmt(vars,
+                           "vec3 t%dOglDeriv = fwidth(t%dOglUV * t%dOglSize);\n",
+                           i, i, i);
+        mstring_append_fmt(
+            vars,
+            "float t%dOglLinear = max(t%dOglDeriv.x, max(t%dOglDeriv.y, t%dOglDeriv.z)) < 1.0 ? %s : %s;\n",
+            i, i, i, i, mag_linear, min_linear);
+        mstring_append_fmt(vars,
+                           "vec3 t%dOglC = clamp(t%dOglUV, 0.0, 1.0) * t%dOglSize;\n",
+                           i, i, i);
+        mstring_append_fmt(
+            vars,
+            "vec3 t%dOglW = max(step(t%dOglC, vec3(0.5)) * (vec3(0.5) - t%dOglC), step(t%dOglSize - vec3(0.5), t%dOglC) * (t%dOglC - (t%dOglSize - vec3(0.5))));\n",
+            i, i, i, i, i, i, i);
+        mstring_append_fmt(
+            vars,
+            "t%dOglW *= vec3(%s, %s, %s) * t%dOglLinear;\n",
+            i, state->clamp_ogl[i][0] ? "1.0" : "0.0",
+            state->clamp_ogl[i][1] ? "1.0" : "0.0",
+            state->clamp_ogl[i][2] ? "1.0" : "0.0", i);
+        mstring_append_fmt(
+            vars,
+            "t%d = mix(t%d, borderColor[%d], 1.0 - (1.0 - t%dOglW.x) * (1.0 - t%dOglW.y) * (1.0 - t%dOglW.z));\n",
+            i, i, i, i, i, i);
+    } else {
+        mstring_append_fmt(vars,
+                           "vec2 t%dOglUV = pT%d.xy / pT%d.w;\n", i, i, i);
+        mstring_append_fmt(vars,
+                           "vec2 t%dOglSize = vec2(textureSize(texSamp%d, 0));\n",
+                           i, i);
+        mstring_append_fmt(vars,
+                           "vec2 t%dOglDeriv = fwidth(t%dOglUV * t%dOglSize);\n",
+                           i, i, i);
+        mstring_append_fmt(
+            vars,
+            "float t%dOglLinear = max(t%dOglDeriv.x, t%dOglDeriv.y) < 1.0 ? %s : %s;\n",
+            i, i, i, mag_linear, min_linear);
+        mstring_append_fmt(vars,
+                           "vec2 t%dOglC = clamp(t%dOglUV, 0.0, 1.0) * t%dOglSize;\n",
+                           i, i, i);
+        mstring_append_fmt(
+            vars,
+            "vec2 t%dOglW = max(step(t%dOglC, vec2(0.5)) * (vec2(0.5) - t%dOglC), step(t%dOglSize - vec2(0.5), t%dOglC) * (t%dOglC - (t%dOglSize - vec2(0.5))));\n",
+            i, i, i, i, i, i, i);
+        mstring_append_fmt(vars,
+                           "t%dOglW *= vec2(%s, %s) * t%dOglLinear;\n",
+                           i, state->clamp_ogl[i][0] ? "1.0" : "0.0",
+                           state->clamp_ogl[i][1] ? "1.0" : "0.0", i);
+        mstring_append_fmt(
+            vars,
+            "t%d = mix(t%d, borderColor[%d], 1.0 - (1.0 - t%dOglW.x) * (1.0 - t%dOglW.y));\n",
+            i, i, i, i, i);
+    }
+}
+
 static void apply_convolution_filter(const struct PixelShader *ps, MString *vars, int tex)
 {
     assert(ps->state->dim_tex[tex] == 2);
@@ -1274,6 +1397,7 @@ static MString* psh_convert(struct PixelShader *ps)
                         assert(!"Unhandled texture dimensions");
                     }
                 }
+                psh_append_clamp_ogl(ps, vars, i);
             }
             break;
         }
@@ -1284,6 +1408,7 @@ static MString* psh_convert(struct PixelShader *ps)
                 apply_border_adjustment(ps, vars, i, "pT%d");
                 mstring_append_fmt(vars, "vec4 t%d = textureProj(texSamp%d, %s(pT%d.xyzw));\n",
                                    i, i, tex_remap, i);
+                psh_append_clamp_ogl(ps, vars, i);
             }
             break;
         case PS_TEXTUREMODES_CUBEMAP:
@@ -1800,6 +1925,17 @@ void pgraph_glsl_set_psh_uniform_values(PGRAPHState *pg,
         int alpha_ref = GET_MASK(pgraph_reg_r(pg, NV_PGRAPH_CONTROL_0),
                                  NV_PGRAPH_CONTROL_0_ALPHAREF);
         values->alphaRef[0] = alpha_ref;
+    }
+    if (locs[PshUniform_borderColor] != -1) {
+        for (int i = 0; i < NV2A_MAX_TEXTURES; i++) {
+            uint32_t tex_fmt = pgraph_reg_r(pg, NV_PGRAPH_TEXFMT0 + i * 4);
+            unsigned int color_format =
+                GET_MASK(tex_fmt, NV_PGRAPH_TEXFMT0_COLOR);
+            uint32_t border_color =
+                pgraph_reg_r(pg, NV_PGRAPH_BORDERCOLOR0 + i * 4);
+            pgraph_texture_border_color_to_rgba_float(
+                color_format, border_color, values->borderColor[i]);
+        }
     }
     if (locs[PshUniform_colorKey] != -1) {
         values->colorKey[0] = pgraph_reg_r(pg, NV_PGRAPH_COLORKEYCOLOR0);

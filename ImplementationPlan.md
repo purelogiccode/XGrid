@@ -1272,9 +1272,11 @@ than by release. Effort is S (days), M (weeks) or L (months).
         and `DS_DX`/`DT_DY` when `SIZE_IN` exceeds the output size, store
         `NV_PMC_ENABLE`, and reset PVIDEO when its engine enable bit is
         cleared so Ultimate Beach Soccer still tears down the overlay (`0189`).
-      - [ ] Remaining NV2A watchlist edge cases: border/`CLAMP_OGL` texture
-        modes (`#1004`, `#1005`), class `0x19` clip rectangles (`#2408`) and
-        fixed-function depth clipping (`#843`).
+      - [x] Remaining NV2A watchlist edge cases: border-texture coordinate
+        adjustment (`#1004`), legacy `CLAMP_OGL` border-color blending
+        (`#1005`), class `0x19` image-blit clip rectangles (`#2408`) and
+        fixed-function depth clipping against `SET_CLIP_MIN`/`MAX` (`#843`)
+        (`0190`).
 - [ ] **APU and Chihiro audio (M-L)** - cyclic voice-list lockup, surround hangs
       and missing Chihiro effects.
 - [x] **256 MB guest RAM (S)** - optional experimental `sys.mem_limit`.
@@ -1302,11 +1304,15 @@ resets the overlay register file and invalidates its scanlines.
 Programmable vertex shaders now implement the hardware MAC arithmetic and
 comparison rules, ARL constant bounds, RCP/RCC/RSQ special values, and the
 EXPP/LOGP/LIT hardware approximation tables; the generated helpers are
-vectorized to keep shader link time bounded. Native tests cover the challenge
-table and protocol (`test-xgrid-dvd-auth`), the video timing helper
-(`test-xgrid-video-timing`), PVIDEO overlay decoding and reset
-(`test-xgrid-pvideo`) and the combiner clamp and programmable shader helpers
-(`test-xgrid-shaders`).
+vectorized to keep shader link time bounded. Border-texture coordinate
+adjustment and legacy `CLAMP_OGL` edge blending are generated in the pixel
+shader; both 2D image-blit backends intersect class `0x19` clip rectangles; and
+fixed-function depth clipping is evaluated from the raw depth varying with the
+host depth clip bypassed. Hardware-image runs match the class `0x19` `Clip`
+test exactly and the border and depth/clamp scenes within 1-level sampling
+rounding. Native tests cover the clip intersection (`test-xgrid-pgraph`), the
+combiners and programmable shaders, and the depth-clip, border-adjustment and
+`CLAMP_OGL` shader paths (`test-xgrid-shaders`).
 
 ### 5.5 Renderer engineering review
 
@@ -1956,9 +1962,7 @@ security work.
 - **Automatic next-disc prompt** - already tracked in §4.5.
 - **Texture packs, core-native Chihiro GD-ROM, CPU clock control** - already
   tracked in §3.7 and §5.3-§5.4.
-- **A new core-accuracy feature** - §5.4 remains first: APU/Chihiro audio and
-  the remaining NV2A watchlist edge cases (border/`CLAMP_OGL` texture modes and
-  class `0x19` clip rectangles).
+- **A new core-accuracy feature** - §5.4 remains first: APU/Chihiro audio is the remaining core-accuracy work.
 
 ### 8.12 RPCS3 0.0.44 product and UX backlog
 

@@ -20,6 +20,7 @@
  */
 
 #include "hw/xbox/nv2a/nv2a_int.h"
+#include "hw/xbox/nv2a/pgraph/blit-clip.h"
 #include "renderer.h"
 
 static void perform_blit(int operation, uint8_t *source, uint8_t *dest,
@@ -148,27 +149,44 @@ void pgraph_gl_image_blit(NV2AState *d)
     dest += context_surfaces->dest_offset;
     hwaddr dest_addr = dest - d->vram_ptr;
 
-    hwaddr source_offset = image_blit->in_y * context_surfaces->source_pitch +
-                           image_blit->in_x * bytes_per_pixel;
+    BlitRectangle rect = {
+        .in_x = image_blit->in_x,
+        .in_y = image_blit->in_y,
+        .out_x = image_blit->out_x,
+        .out_y = image_blit->out_y,
+        .width = image_blit->width,
+        .height = image_blit->height,
+    };
+
+    ClipRectangleState *clip = &pg->clip_rectangle;
+    if (image_blit->context_clip_rectangle == clip->object_instance &&
+        clip->object_instance != 0 &&
+        !pgraph_blit_clip_rectangle(&rect, clip->x, clip->y,
+                                    clip->width, clip->height)) {
+        return;
+    }
+
+    hwaddr source_offset = rect.in_y * context_surfaces->source_pitch +
+                           rect.in_x * bytes_per_pixel;
     source_addr += source_offset;
 
-    hwaddr dest_offset = image_blit->out_y * context_surfaces->dest_pitch +
-                         image_blit->out_x * bytes_per_pixel;
+    hwaddr dest_offset = rect.out_y * context_surfaces->dest_pitch +
+                         rect.out_x * bytes_per_pixel;
     dest_addr += dest_offset;
 
     size_t max_row_pixels =
         MIN(context_surfaces->source_pitch, context_surfaces->dest_pitch) /
         bytes_per_pixel;
-    size_t row_pixels = MIN(max_row_pixels, image_blit->width);
+    size_t row_pixels = MIN(max_row_pixels, rect.width);
 
-    hwaddr dest_size = (image_blit->height - 1) * context_surfaces->dest_pitch +
-                       image_blit->width * bytes_per_pixel;
+    hwaddr dest_size = (rect.height - 1) * context_surfaces->dest_pitch +
+                       rect.width * bytes_per_pixel;
 
     uint8_t *source_row = source + source_offset;
     uint8_t *dest_row = dest + dest_offset;
     size_t row_bytes = row_pixels * bytes_per_pixel;
 
-    size_t adjusted_height = image_blit->height;
+    size_t adjusted_height = rect.height;
     size_t leftover_bytes = 0;
 
     hwaddr clipped_dest_size = nv_clip_gpu_tile_blit(d, dest_addr, dest_size);

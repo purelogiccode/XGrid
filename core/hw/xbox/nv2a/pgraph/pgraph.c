@@ -945,6 +945,25 @@ int pgraph_method(NV2AState *d, unsigned int subchannel,
         }
         break;
     }
+    case NV_CONTEXT_CLIP_RECTANGLE: {
+        ClipRectangleState *clip = &pg->clip_rectangle;
+        switch (method) {
+        case NV01_CONTEXT_CLIP_RECTANGLE_SET_OBJECT:
+            clip->object_instance = parameter;
+            break;
+        case NV01_CONTEXT_CLIP_RECTANGLE_SET_POINT:
+            clip->x = GET_MASK(parameter, NV01_CONTEXT_CLIP_RECTANGLE_SET_POINT_X);
+            clip->y = GET_MASK(parameter, NV01_CONTEXT_CLIP_RECTANGLE_SET_POINT_Y);
+            break;
+        case NV01_CONTEXT_CLIP_RECTANGLE_SET_SIZE:
+            clip->width = GET_MASK(parameter, NV01_CONTEXT_CLIP_RECTANGLE_SET_SIZE_WIDTH);
+            clip->height = GET_MASK(parameter, NV01_CONTEXT_CLIP_RECTANGLE_SET_SIZE_HEIGHT);
+            break;
+        default:
+            goto unhandled;
+        }
+        break;
+    }
     case NV_IMAGE_BLIT: {
         switch (method) {
         case NV09F_SET_OBJECT:
@@ -952,6 +971,9 @@ int pgraph_method(NV2AState *d, unsigned int subchannel,
             break;
         case NV09F_SET_CONTEXT_SURFACES:
             image_blit->context_surfaces = parameter;
+            break;
+        case NV09F_SET_CONTEXT_CLIP_RECTANGLE:
+            image_blit->context_clip_rectangle = parameter;
             break;
         case NV09F_SET_OPERATION:
             image_blit->operation = parameter;
