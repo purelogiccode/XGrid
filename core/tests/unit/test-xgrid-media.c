@@ -250,7 +250,7 @@ static bool browse_volume(uint8_t *volume, size_t volume_size, uint64_t base,
 #define TEST_FATX_CLUSTER_SECTORS 4u
 #define TEST_FATX_CLUSTER_BYTES \
     (TEST_FATX_CLUSTER_SECTORS * XGRID_MEDIA_FATX_SECTOR)
-#define TEST_FATX_DATA_START 9u
+#define TEST_FATX_DATA_START 16u
 #define TEST_FATX_ROOT_CLUSTER 1u
 #define TEST_FATX_SAVE_DIR_CLUSTER 2u
 #define TEST_FATX_SAVE_FILE_CLUSTER 3u

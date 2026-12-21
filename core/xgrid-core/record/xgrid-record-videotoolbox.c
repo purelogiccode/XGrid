@@ -133,7 +133,10 @@ static void vt_output_callback(void *opaque, void *source_frame,
     OSStatus copy_status;
 
     (void)source_frame;
-    (void)flags;
+
+    if ((flags & kVTEncodeInfo_FrameDropped) != 0) {
+        return;
+    }
 
     if (status != noErr || sample_buffer == NULL) {
         g_mutex_lock(&vt->lock);

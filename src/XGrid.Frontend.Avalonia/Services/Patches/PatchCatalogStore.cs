@@ -468,8 +468,7 @@ internal static class PatchCatalogStore
             }
 
             if (entryVersion is { } entryVersionValue
-                && parsed.Version is { } patchVersion
-                && entryVersionValue != patchVersion)
+                && (parsed.Version is not { } patchVersion || entryVersionValue != patchVersion))
             {
                 error = "the patch version does not match its catalog entry.";
                 return false;

@@ -323,11 +323,22 @@ char *xemu_get_currently_loaded_disc_path(void)
 
 void xemu_snapshots_load(const char *vm_name, Error **err)
 {
+    RunState saved_state = runstate_get();
     bool vm_running = runstate_is_running();
     const char *store_path = xemu_snapshot_store_path();
     bool loaded = false;
 
-    vm_stop(RUN_STATE_RESTORE_VM);
+    if (runstate_is_live(saved_state)) {
+        vm_stop(RUN_STATE_RESTORE_VM);
+    } else {
+        /*
+         * A restore can start while the machine is already paused. Notify
+         * devices of RESTORE_VM explicitly so post-load hooks run and the
+         * restored state stays paused afterwards.
+         */
+        runstate_set(RUN_STATE_RESTORE_VM);
+        vm_state_notify(0, RUN_STATE_RESTORE_VM);
+    }
     if (store_path != NULL) {
         BlockDriverState *store = xemu_snapshot_store_open(store_path, err);
         if (store != NULL) {
@@ -343,6 +354,8 @@ void xemu_snapshots_load(const char *vm_name, Error **err)
 
     if (loaded && vm_running) {
         vm_start();
+    } else if (!vm_running) {
+        runstate_set(saved_state);
     }
 }
 

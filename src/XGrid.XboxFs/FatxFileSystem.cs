@@ -318,9 +318,15 @@ public sealed class FatxFileSystem
         string label)
     {
         uint cluster = start;
-        uint guard = usableMax + 1;
-        while (cluster != 0 && cluster < _endMarker && guard-- > 0)
+        uint guard = usableMax;
+        while (cluster != 0 && cluster < _endMarker)
         {
+            if (guard == 0)
+            {
+                throw new InvalidDataException($"The {label} chain loops.");
+            }
+
+            guard--;
             if (cluster > usableMax)
             {
                 throw new InvalidDataException(
@@ -340,11 +346,6 @@ public sealed class FatxFileSystem
             }
 
             cluster = next;
-        }
-
-        if (guard == 0)
-        {
-            throw new InvalidDataException($"The {label} chain loops.");
         }
     }
 
@@ -668,16 +669,17 @@ public sealed class FatxFileSystem
     private IEnumerable<uint> WalkChain(uint start)
     {
         uint cluster = start;
-        uint guard = _maxCluster + 1;
-        while (cluster != 0 && cluster < _endMarker && guard-- > 0)
+        uint guard = _maxCluster;
+        while (cluster != 0 && cluster < _endMarker)
         {
+            if (guard == 0)
+            {
+                throw new InvalidDataException("FAT chain loops.");
+            }
+
+            guard--;
             yield return cluster > _maxCluster ? throw new InvalidDataException($"FAT chain leaves the partition at {cluster}.") : cluster;
             cluster = ReadFat(cluster);
-        }
-
-        if (guard == 0)
-        {
-            throw new InvalidDataException("FAT chain loops.");
         }
     }
 

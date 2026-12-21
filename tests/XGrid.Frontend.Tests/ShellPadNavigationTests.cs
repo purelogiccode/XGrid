@@ -105,9 +105,11 @@ public sealed class ShellPadNavigationTests
         Assert.True(navigation.IsChordHeld);
         Assert.Equal(ShellPadCommand.None, navigation.Update(chord, 50));
         Assert.Equal(ShellPadCommand.None, navigation.Update(start, 100));
-        Assert.False(navigation.IsChordHeld);
+        Assert.True(navigation.IsChordHeld);
         Assert.Equal(ShellPadCommand.None, navigation.Update(start, 150));
+        Assert.True(navigation.IsChordHeld);
         Assert.Equal(ShellPadCommand.None, navigation.Update(HostPad.Neutral, 200));
+        Assert.False(navigation.IsChordHeld);
 
         Assert.Equal(ShellPadCommand.Back, navigation.Update(back, 250));
         Assert.Equal(ShellPadCommand.None, navigation.Update(HostPad.Neutral, 300));

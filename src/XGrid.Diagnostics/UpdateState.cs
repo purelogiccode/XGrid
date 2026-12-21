@@ -378,7 +378,7 @@ public sealed class UpdateStateStore
             return false;
         }
 
-        string temporary = FilePath + ".tmp";
+        string temporary = FilePath + ".tmp-" + Guid.NewGuid().ToString("N");
         try
         {
             string? directory = Path.GetDirectoryName(FilePath);
@@ -387,7 +387,17 @@ public sealed class UpdateStateStore
                 _ = Directory.CreateDirectory(directory);
             }
 
-            File.WriteAllText(temporary, JsonSerializer.Serialize(state.Normalize(), JsonOptions));
+            string json = JsonSerializer.Serialize(state.Normalize(), JsonOptions);
+            using (var stream = new FileStream(
+                       temporary,
+                       FileMode.CreateNew,
+                       FileAccess.Write,
+                       FileShare.None))
+            using (var writer = new StreamWriter(stream, new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false)))
+            {
+                writer.Write(json);
+            }
+
             File.Move(temporary, FilePath, overwrite: true);
             return true;
         }

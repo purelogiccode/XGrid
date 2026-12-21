@@ -218,24 +218,19 @@ public sealed class XboxHddWriterTests : IDisposable
     }
 
     [Fact]
-    public void InterruptedWrite_LeavesPreviousImageSelectable()
+    public void ReadOnlyImage_RejectsEditAndLeavesImageAndBackupUnchanged()
     {
-        using var hdd = new XboxHddTestImage(_directory, "locked.qcow2", qcow2: true);
+        using var hdd = new XboxHddTestImage(_directory, "readonly-image.qcow2", qcow2: true);
         string seed = WriteBytes("seed.bin", new byte[2048]);
         XboxHddWriter.ImportFile(hdd.Path, "F", "\\", seed);
         byte[] imageBefore = File.ReadAllBytes(hdd.Path);
         byte[] backupBefore = File.ReadAllBytes(XboxHddWriter.BackupPath(hdd.Path));
         string next = WriteBytes("next.bin", new byte[3072]);
 
-        using (new FileStream(
-                   hdd.Path,
-                   FileMode.Open,
-                   FileAccess.ReadWrite,
-                   FileShare.ReadWrite))
-        {
-            Assert.Throws<IOException>(
-                () => XboxHddWriter.ImportFile(hdd.Path, "F", "\\", next));
-        }
+        File.SetAttributes(hdd.Path, File.GetAttributes(hdd.Path) | FileAttributes.ReadOnly);
+        IOException error = Assert.Throws<IOException>(
+            () => XboxHddWriter.ImportFile(hdd.Path, "F", "\\", next));
+        Assert.Contains("read-only", error.Message, StringComparison.Ordinal);
 
         Assert.Equal(imageBefore, File.ReadAllBytes(hdd.Path));
         Assert.Equal(backupBefore, File.ReadAllBytes(XboxHddWriter.BackupPath(hdd.Path)));
@@ -323,6 +318,21 @@ public sealed class XboxHddWriterTests : IDisposable
         File.WriteAllBytes(backup, new byte[1024]);
         Assert.Throws<InvalidDataException>(() => XboxHddWriter.Restore(hdd.Path));
         Assert.Equal(liveBefore, File.ReadAllBytes(hdd.Path));
+    }
+
+    [Fact]
+    public void ExportFile_RejectsTheImagePathAsItsOwnDestination()
+    {
+        using var hdd = new XboxHddTestImage(_directory, "self-export.qcow2", qcow2: true);
+        string seed = WriteBytes("seed.bin", new byte[2048]);
+        XboxHddWriter.ImportFile(hdd.Path, "F", "\\", seed);
+        byte[] imageBefore = File.ReadAllBytes(hdd.Path);
+
+        IOException error = Assert.Throws<IOException>(
+            () => XboxHddWriter.ExportFile(hdd.Path, "F", "\\seed.bin", hdd.Path));
+
+        Assert.Contains("cannot be the hard-disk image", error.Message, StringComparison.Ordinal);
+        Assert.Equal(imageBefore, File.ReadAllBytes(hdd.Path));
     }
 
     [Fact]

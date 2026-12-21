@@ -108,8 +108,11 @@ public static class ChihiroRedumpConverter
 
         (KeyCandidate key, IsoFile fatx, string loaderName) = SelectImage(volume, track, keys);
         string destination = Path.GetFullPath(outputPath);
-        string temporary = destination + ".tmp";
-        _ = Directory.CreateDirectory(Path.GetDirectoryName(destination) ?? ".");
+        string destinationDirectory = Path.GetDirectoryName(destination) ?? ".";
+        string temporary = Path.Combine(
+            destinationDirectory,
+            Path.GetFileName(destination) + ".tmp-" + Guid.NewGuid().ToString("N"));
+        _ = Directory.CreateDirectory(destinationDirectory);
 
         try
         {
@@ -145,6 +148,11 @@ public static class ChihiroRedumpConverter
         {
             IsoFile? loader = volume.FindFile(key.Loader);
             if (loader is null)
+            {
+                continue;
+            }
+
+            if (loader.Size < 0xE0 || loader.Size > TrackReader.MaxReadFileBytes)
             {
                 continue;
             }
@@ -209,7 +217,7 @@ public static class ChihiroRedumpConverter
         byte[] output = new byte[chunkBytes];
         using var stream = new FileStream(
             temporary,
-            FileMode.Create,
+            FileMode.CreateNew,
             FileAccess.Write,
             FileShare.None,
             1 << 20);
@@ -411,8 +419,49 @@ public static class ChihiroRedumpConverter
     private sealed record IsoFile(string Name, uint Lba, uint Size);
 
     /// <summary>Reads 2048-byte ISO sectors from the game's high-density track.</summary>
+    internal static string ResolveCueTrackPath(string cueDirectory, string name)
+    {
+        if (string.IsNullOrWhiteSpace(name)
+            || name.Contains('\0', StringComparison.Ordinal)
+            || Path.IsPathRooted(name)
+            || name.StartsWith("\\\\", StringComparison.Ordinal)
+            || name.StartsWith("//", StringComparison.Ordinal)
+            || (OperatingSystem.IsWindows() && name.Contains(':', StringComparison.Ordinal)))
+        {
+            throw new InvalidDataException(
+                $"The CUE sheet file name is not a safe relative path: '{name}'.");
+        }
+
+        string root;
+        string candidate;
+        try
+        {
+            root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(cueDirectory));
+            candidate = Path.GetFullPath(Path.Combine(root, name));
+        }
+        catch (Exception exception) when (exception is ArgumentException
+                                              or IOException
+                                              or NotSupportedException
+                                              or PathTooLongException)
+        {
+            throw new InvalidDataException(
+                $"The CUE sheet file name is not a valid path: '{name}'.", exception);
+        }
+
+        string prefix = root + Path.DirectorySeparatorChar;
+        if (!candidate.StartsWith(prefix, StringComparison.Ordinal))
+        {
+            throw new InvalidDataException(
+                $"The CUE sheet track leaves its folder: '{name}'.");
+        }
+
+        return candidate;
+    }
+
     private abstract class TrackReader : IDisposable
     {
+        internal const long MaxReadFileBytes = 16L * 1024 * 1024;
+
         public abstract uint SectorCount { get; }
 
         public abstract uint PvdLba { get; }
@@ -437,12 +486,12 @@ public static class ChihiroRedumpConverter
         /// <returns>The file contents.</returns>
         public byte[] ReadFile(IsoFile file)
         {
-            if (file.Size > int.MaxValue)
+            if (file.Size > MaxReadFileBytes)
             {
                 throw new InvalidDataException($"File '{file.Name}' is too large to read in one piece.");
             }
 
-            byte[] data = new byte[(int)file.Size];
+            byte[] data = new byte[checked((int)file.Size)];
             ReadFileRange(file.Lba, file.Size, 0, data);
             return data;
         }
@@ -454,7 +503,9 @@ public static class ChihiroRedumpConverter
         /// <param name="destination">Destination buffer.</param>
         public void ReadFileRange(uint lba, uint fileSize, long offset, Span<byte> destination)
         {
-            if (offset < 0 || offset + destination.Length > fileSize)
+            if (offset < 0
+                || offset > fileSize
+                || destination.Length > fileSize - offset)
             {
                 throw new InvalidDataException($"The file range {offset}+{destination.Length} is outside the ISO file ({fileSize} bytes).");
             }
@@ -464,16 +515,21 @@ public static class ChihiroRedumpConverter
             while (done < destination.Length)
             {
                 long position = offset + done;
-                uint sectorLba = lba + (uint)(position / IsoSector);
+                long sectorLba = lba + (position / IsoSector);
                 int inSector = (int)(position % IsoSector);
+                if (sectorLba < 0 || sectorLba > uint.MaxValue)
+                {
+                    throw new InvalidDataException("The ISO file leaves the data track.");
+                }
+
                 if (inSector == 0 && destination.Length - done >= IsoSector)
                 {
-                    ReadSector(sectorLba, destination.Slice(done, IsoSector));
+                    ReadSector((uint)sectorLba, destination.Slice(done, IsoSector));
                     done += IsoSector;
                     continue;
                 }
 
-                ReadSector(sectorLba, sector);
+                ReadSector((uint)sectorLba, sector);
                 int count = Math.Min(IsoSector - inSector, destination.Length - done);
                 sector.Slice(inSector, count).CopyTo(destination[done..]);
                 done += count;
@@ -521,7 +577,7 @@ public static class ChihiroRedumpConverter
                     string name = first >= 0 && last > first
                         ? line[(first + 1)..last]
                         : line[5..].Split(' ', StringSplitOptions.RemoveEmptyEntries)[0];
-                    currentFile = Path.Combine(directory, name);
+                    currentFile = ResolveCueTrackPath(directory, name);
                 }
                 else if (line.StartsWith("TRACK ", StringComparison.OrdinalIgnoreCase)
                          && currentFile is not null)
@@ -568,8 +624,14 @@ public static class ChihiroRedumpConverter
 
             string trackPath = chosen.Path
                 ?? throw new InvalidDataException("The data track path is empty.");
+            long sectorCount = chosenSize / chosen.SectorSize;
+            if (sectorCount <= 0 || sectorCount > uint.MaxValue)
+            {
+                throw new InvalidDataException("The data track is too large for 32-bit LBA addressing.");
+            }
+
             var stream = new FileStream(trackPath, FileMode.Open, FileAccess.Read, FileShare.Read);
-            uint sectors = (uint)(chosenSize / chosen.SectorSize);
+            uint sectors = (uint)sectorCount;
             long offset = chosen.SectorSize == RawSector ? GdLbaOffset : 0;
             return new GdTrackReader(stream, chosen.SectorSize, offset, sectors);
         }
@@ -696,6 +758,8 @@ public static class ChihiroRedumpConverter
 
     private sealed class IsoVolume
     {
+        private const int MaxDirectoryDepth = 64;
+        private const int MaxFileEntries = 100_000;
         private readonly TrackReader _track;
         private readonly uint _rootLba;
         private readonly uint _rootSize;
@@ -758,28 +822,50 @@ public static class ChihiroRedumpConverter
             }
 
             var files = new List<IsoFile>();
-            Walk(_rootLba, _rootSize, files);
+            Walk(_rootLba, _rootSize, files, new HashSet<(uint Lba, uint Size, int Depth)>(), 0);
             _files = files;
             return files;
         }
 
-        private void Walk(uint directoryLba, uint directorySize, List<IsoFile> files)
+        private void Walk(
+            uint directoryLba,
+            uint directorySize,
+            List<IsoFile> files,
+            HashSet<(uint Lba, uint Size, int Depth)> visited,
+            int depth)
         {
-            byte[] sector = new byte[IsoSector];
-            uint offset = 0;
-            while (offset < directorySize)
+            if (depth > MaxDirectoryDepth)
             {
-                uint sectorOffset = offset % IsoSector;
-                if (sectorOffset == 0)
+                throw new InvalidDataException("The ISO directory tree is too deep.");
+            }
+
+            if (directorySize != 0 && !visited.Add((directoryLba, directorySize, depth)))
+            {
+                throw new InvalidDataException("The ISO directory tree loops.");
+            }
+
+            byte[] sector = new byte[IsoSector];
+            long offset = 0;
+            long directoryEnd = directorySize;
+            while (offset < directoryEnd)
+            {
+                long sectorIndex = offset / IsoSector;
+                int start = (int)(offset % IsoSector);
+                long sectorLba = directoryLba + sectorIndex;
+                if (sectorLba < 0 || sectorLba > uint.MaxValue)
                 {
-                    _track.ReadSector(directoryLba + (offset / IsoSector), sector);
+                    throw new InvalidDataException("The ISO directory leaves the data track.");
                 }
 
-                int start = (int)sectorOffset;
+                if (start == 0)
+                {
+                    _track.ReadSector((uint)sectorLba, sector);
+                }
+
                 int length = sector[start];
                 if (length == 0)
                 {
-                    offset = ((offset / IsoSector) + 1) * IsoSector;
+                    offset = (sectorIndex + 1) * IsoSector;
                     continue;
                 }
 
@@ -798,7 +884,7 @@ public static class ChihiroRedumpConverter
                 }
 
                 string name = Encoding.ASCII.GetString(sector, start + 33, nameLength);
-                offset += (uint)length;
+                offset += length;
                 if (nameLength == 1 && (name[0] == '\0' || name[0] == '\u0001'))
                 {
                     continue;
@@ -812,10 +898,15 @@ public static class ChihiroRedumpConverter
 
                 if ((flags & 0x02) != 0)
                 {
-                    Walk(fileLba, fileSize, files);
+                    Walk(fileLba, fileSize, files, visited, depth + 1);
                 }
                 else
                 {
+                    if (files.Count >= MaxFileEntries)
+                    {
+                        throw new InvalidDataException("The ISO contains too many files.");
+                    }
+
                     files.Add(new IsoFile(name, fileLba, fileSize));
                 }
             }

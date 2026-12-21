@@ -142,6 +142,24 @@ public sealed class TestImageTests : IDisposable
     }
 
     [Fact]
+    public void PngDecoder_RejectsChunkLengthOverflowAsInvalidData()
+    {
+        byte[] png =
+        [
+            137, 80, 78, 71, 13, 10, 26, 10,
+            0xFF, 0xFF, 0xFF, 0xFF,
+            (byte)'I', (byte)'H', (byte)'D', (byte)'R',
+        ];
+        string path = Path.Combine(_root, "overflow.png");
+        File.WriteAllBytes(path, png);
+
+        Assert.Throws<InvalidDataException>(() => PngDecoder.Decode(path));
+        CaptureImageInfo info = ImageAnalyzer.Analyze(path, null, 8);
+        Assert.False(info.Ok);
+        Assert.Equal("unreadable", info.Status);
+    }
+
+    [Fact]
     public void Hamming_CountsDifferentBits()
     {
         Assert.Equal(0, ImageAnalyzer.Hamming(0x1234UL, 0x1234UL));

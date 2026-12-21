@@ -53,7 +53,13 @@ internal sealed class TestStoredSettings
 
     public int RamMb { get; set; } = 64;
 
-    public StoredEeprom Eeprom { get; set; } = new();
+    private StoredEeprom? _eeprom;
+
+    public StoredEeprom Eeprom
+    {
+        get => _eeprom ??= new StoredEeprom();
+        set => _eeprom = value;
+    }
 
     public static string ResolveDataDirectory(string? explicitDirectory)
     {
@@ -89,8 +95,11 @@ internal sealed class TestStoredSettings
 
         try
         {
-            return JsonSerializer.Deserialize<TestStoredSettings>(File.ReadAllText(path), ReadOptions)
-                   ?? new TestStoredSettings();
+            TestStoredSettings loaded = JsonSerializer.Deserialize<TestStoredSettings>(
+                                             File.ReadAllText(path),
+                                             ReadOptions)
+                                         ?? new TestStoredSettings();
+            return loaded;
         }
         catch (Exception exception) when (exception is IOException
                                               or UnauthorizedAccessException
@@ -125,8 +134,34 @@ internal sealed class TestFirmwareFiles
 
     public static TestFirmwareFiles Resolve(TestRunRequest request, TestStoredSettings stored)
     {
-        string? core = XemuPaths.FindCore(
-            string.IsNullOrWhiteSpace(request.CorePath) ? stored.XemuCorePath : request.CorePath);
+        string? core;
+        if (!string.IsNullOrWhiteSpace(request.CorePath))
+        {
+            try
+            {
+                string explicitCore = Path.GetFullPath(request.CorePath.Trim());
+                if (!File.Exists(explicitCore))
+                {
+                    throw new TestConfigurationException(
+                        $"The emulator binary was not found: {explicitCore}");
+                }
+
+                core = explicitCore;
+            }
+            catch (Exception exception) when (exception is ArgumentException
+                                                  or NotSupportedException
+                                                  or PathTooLongException)
+            {
+                throw new TestConfigurationException(
+                    "The emulator binary path is not valid: " + exception.Message,
+                    exception);
+            }
+        }
+        else
+        {
+            core = XemuPaths.FindCore(stored.XemuCorePath);
+        }
+
         if (core is null)
         {
             throw new TestConfigurationException(
@@ -351,10 +386,29 @@ internal static class TestMediaDiscovery
     private static IEnumerable<string> EnumerateSupported(string root)
     {
         var pending = new Stack<string>();
+        var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         pending.Push(root);
         while (pending.Count > 0)
         {
             string directory = pending.Pop();
+            string canonical;
+            try
+            {
+                canonical = Path.GetFullPath(directory);
+            }
+            catch (Exception exception) when (exception is ArgumentException
+                                                  or IOException
+                                                  or NotSupportedException
+                                                  or PathTooLongException)
+            {
+                continue;
+            }
+
+            if (!visited.Add(canonical))
+            {
+                continue;
+            }
+
             string[] files;
             try
             {
@@ -389,6 +443,20 @@ internal static class TestMediaDiscovery
 
             foreach (string child in children)
             {
+                try
+                {
+                    FileAttributes attributes = File.GetAttributes(child);
+                    if ((attributes & FileAttributes.ReparsePoint) != FileAttributes.None)
+                    {
+                        continue;
+                    }
+                }
+                catch (Exception exception) when (exception is IOException
+                                                      or UnauthorizedAccessException)
+                {
+                    continue;
+                }
+
                 pending.Push(child);
             }
         }
@@ -478,11 +546,6 @@ internal sealed class TestScratch : IDisposable
         string eeprom = Path.Combine(directory, "eeprom.bin");
         File.Copy(eepromSource, eeprom, overwrite: true);
         string hddExtension = Path.GetExtension(hddSource);
-        if (string.IsNullOrEmpty(hddExtension))
-        {
-            hddExtension = ".qcow2";
-        }
-
         string hdd = Path.Combine(directory, "hdd" + hddExtension);
         File.Copy(hddSource, hdd, overwrite: true);
         return new TestScratch(directory, work, screenshots, eeprom, hdd, keep);
@@ -534,9 +597,10 @@ internal static class TestLaunchPlanner
 
         CoreCapabilities? capabilities = CoreCapabilities.Read(firmware.CorePath);
         string renderer = ResolveRenderer(scenario.Renderer, capabilities);
-        string region = ResolveRegion(stored.Eeprom.Region, media?.GameRegion ?? 0);
-        string language = NormalizeLanguage(stored.Eeprom.Language);
-        string video = ResolveVideoStandard(stored.Eeprom.VideoStandard, region);
+        TestStoredSettings.StoredEeprom eeprom = stored.Eeprom;
+        string region = ResolveRegion(eeprom.Region, media?.GameRegion ?? 0);
+        string language = NormalizeLanguage(eeprom.Language);
+        string video = ResolveVideoStandard(eeprom.VideoStandard, region);
         bool hasPresses = scenario.Presses.Count > 0;
         string audio = string.IsNullOrWhiteSpace(scenario.Audio) ? "none" : scenario.Audio.Trim().ToLowerInvariant();
         int ram = stored.RamMb is 64 or 128 or 256 ? stored.RamMb : 64;
@@ -629,12 +693,18 @@ internal static class TestLaunchPlanner
             return key;
         }
 
-        if (capabilities is null || capabilities.Has(key))
+        if (capabilities is null)
         {
             return key;
         }
 
-        return CoreCapabilities.RendererOpenGl;
+        if (!capabilities.Has(key))
+        {
+            throw new TestConfigurationException(
+                $"The core does not support the requested renderer '{key}'.");
+        }
+
+        return key;
     }
 
     internal static string ResolveRegion(string? configured, uint gameRegion)

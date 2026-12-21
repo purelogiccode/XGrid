@@ -132,6 +132,8 @@ public sealed class InputRecordingMarker
 /// </summary>
 public sealed class InputRecordingDocument
 {
+    private const long MaxSampleCount = 4_000_000;
+
     private readonly List<InputRecordingSample> _samples;
     private readonly ReadOnlyCollection<InputRecordingSample> _readOnlySamples;
     private readonly List<InputRecordingMarker> _markers = [];
@@ -297,10 +299,18 @@ public sealed class InputRecordingDocument
                 return false;
             }
 
-            int count = (int)(payload / InputRecordingFile.SampleSize);
+            long sampleCount = payload / InputRecordingFile.SampleSize;
+            if (sampleCount > MaxSampleCount)
+            {
+                problem = "The input recording contains too many samples.";
+                return false;
+            }
+
+            int count = (int)sampleCount;
             var samples = new List<InputRecordingSample>(count);
             byte[] entry = new byte[InputRecordingFile.SampleSize];
             ulong previousOffset = 0;
+            ulong previousFrame = 0;
             bool first = true;
             for (int index = 0; index < count; index++)
             {
@@ -312,8 +322,15 @@ public sealed class InputRecordingDocument
                     return false;
                 }
 
+                if (!first && sample.Frame < previousFrame)
+                {
+                    problem = "The input recording's sample frames go backwards.";
+                    return false;
+                }
+
                 first = false;
                 previousOffset = sample.OffsetNanoseconds;
+                previousFrame = sample.Frame;
                 samples.Add(sample);
             }
 
@@ -369,7 +386,7 @@ public sealed class InputRecordingDocument
             return $"the recording was written by core build {saved}, this launch uses {current}";
         }
 
-        if (StateHash != 0 && titleId != 0 && TitleId != 0 && TitleId != titleId)
+        if (titleId != 0 && TitleId != 0 && TitleId != titleId)
         {
             return $"the recording belongs to title {TitleId:X8}, the running title is {titleId:X8}";
         }
@@ -422,7 +439,8 @@ public sealed class InputRecordingDocument
 
             ulong delta = absolute - previous.Frame;
             ulong offsetSpan = next.OffsetNanoseconds - previous.OffsetNanoseconds;
-            return previous.OffsetNanoseconds + ((offsetSpan * delta) / frameSpan);
+            return previous.OffsetNanoseconds
+                   + (ulong)((UInt128)offsetSpan * delta / frameSpan);
         }
 
         if (previous is not null)
@@ -604,18 +622,28 @@ public sealed class InputRecordingDocument
             throw new ArgumentException("The frame range ends before it starts.", nameof(endFrame));
         }
 
-        InputPadState[] after = StateAtFrame(endFrame + 1);
-        ulong restoreOffset = OffsetAtFrame(endFrame + 1);
+        ulong startAbsolute = AbsoluteFrame(startFrame);
+        ulong endAbsolute = AbsoluteFrame(endFrame);
+        bool hasStateAfter = endAbsolute < EndFrame;
+        InputPadState[] after = hasStateAfter
+            ? StateAtFrame(endFrame + 1)
+            : [
+                InputPadState.Neutral,
+                InputPadState.Neutral,
+                InputPadState.Neutral,
+                InputPadState.Neutral,
+            ];
+        ulong restoreOffset = hasStateAfter && after.Any(static state => state.IsActive)
+            ? OffsetAtFrame(endFrame + 1)
+            : 0;
         InsertInput(startFrame, 0, InputPadState.Neutral);
         for (int pad = 1; pad < InputRecordingFile.PadCount; pad++)
         {
             InsertInput(startFrame, pad, InputPadState.Neutral);
         }
 
-        ulong startAbsolute = AbsoluteFrame(startFrame);
-        ulong endAbsolute = AbsoluteFrame(endFrame);
         _samples.RemoveAll(sample => sample.Frame > startAbsolute && sample.Frame <= endAbsolute);
-        if (after.Any(static state => state.IsActive))
+        if (hasStateAfter && after.Any(static state => state.IsActive))
         {
             ulong restore = AbsoluteFrame(endFrame + 1);
             InsertSample(new InputRecordingSample(
@@ -709,7 +737,7 @@ public sealed class InputRecordingDocument
 
         ulong endOffset = endFrame + 1 >= totalFrames
             ? Math.Max(EndOffsetNanoseconds, LastOffsetNanoseconds)
-            : OffsetAtFrame(endFrame);
+            : OffsetAtFrame(endFrame + 1);
         endOffset = endOffset > startOffset ? endOffset - startOffset : 0;
 
         var segment = new InputRecordingDocument(
@@ -766,6 +794,11 @@ public sealed class InputRecordingDocument
     public void SpliceRerecord(ulong relativeFrame, InputRecordingDocument tail)
     {
         ArgumentNullException.ThrowIfNull(tail);
+        if (ReferenceEquals(tail, this))
+        {
+            throw new ArgumentException("A recording cannot be spliced with itself.", nameof(tail));
+        }
+
         if (tail._samples.Count == 0)
         {
             throw new ArgumentException("The rerecord tail has no samples.", nameof(tail));
@@ -779,6 +812,18 @@ public sealed class InputRecordingDocument
             ? tail.EndFrame
             : tail._samples[^1].Frame > tailStart ? tail._samples[^1].Frame : tailStart;
         ulong tailSpan = tailEnd - tailStart;
+        if (tailSpan > ulong.MaxValue - cutAbsolute)
+        {
+            throw new ArgumentException("The rerecord tail extends past the maximum frame.", nameof(tail));
+        }
+
+        foreach (InputRecordingMarker marker in tail._markers)
+        {
+            if (marker.Frame > ulong.MaxValue - relativeFrame)
+            {
+                throw new ArgumentException("A rerecord marker extends past the maximum frame.", nameof(tail));
+            }
+        }
 
         _samples.RemoveAll(sample => sample.Frame >= cutAbsolute);
         foreach (InputRecordingSample source in tail._samples)
@@ -832,14 +877,48 @@ public sealed class InputRecordingDocument
     public void Save(string path)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
-        string? directory = Path.GetDirectoryName(Path.GetFullPath(path));
-        if (!string.IsNullOrEmpty(directory))
+        string fullPath = Path.GetFullPath(path);
+        string directory = Path.GetDirectoryName(fullPath) ?? ".";
+        _ = Directory.CreateDirectory(directory);
+        string mainTemporary = fullPath + ".tmp-" + Guid.NewGuid().ToString("N");
+        string sidecarPath = SidecarPath(fullPath);
+        string sidecarTemporary = sidecarPath + ".tmp-" + Guid.NewGuid().ToString("N");
+        try
         {
-            Directory.CreateDirectory(directory);
-        }
+            byte[] encoded = InputRecordingFile.Encode(this);
+            using (var stream = new FileStream(
+                       mainTemporary,
+                       FileMode.CreateNew,
+                       FileAccess.Write,
+                       FileShare.None))
+            {
+                stream.Write(encoded);
+            }
 
-        File.WriteAllBytes(path, InputRecordingFile.Encode(this));
-        SaveSidecar(path);
+            SaveSidecar(sidecarTemporary);
+            File.Move(mainTemporary, fullPath, overwrite: true);
+            File.Move(sidecarTemporary, sidecarPath, overwrite: true);
+        }
+        finally
+        {
+            TryDelete(mainTemporary);
+            TryDelete(sidecarTemporary);
+        }
+    }
+
+    private static void TryDelete(string path)
+    {
+        try
+        {
+            if (File.Exists(path))
+            {
+                File.Delete(path);
+            }
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // Best-effort cleanup of a failed temporary file.
+        }
     }
 
     /// <summary>Writes the recording and reports I/O failures without throwing.</summary>
@@ -944,7 +1023,7 @@ public sealed class InputRecordingDocument
         }
     }
 
-    private void SaveSidecar(string path)
+    private void SaveSidecar(string temporaryPath)
     {
         var data = new InputRecordingSidecarData
         {
@@ -955,11 +1034,18 @@ public sealed class InputRecordingDocument
                 Label = marker.Label,
             })],
         };
-        File.WriteAllText(
-            SidecarPath(path),
-            JsonSerializer.Serialize(
-                data,
-                InputRecordingJsonContext.Default.InputRecordingSidecarData));
+        string json = JsonSerializer.Serialize(
+            data,
+            InputRecordingJsonContext.Default.InputRecordingSidecarData);
+        using var stream = new FileStream(
+            temporaryPath,
+            FileMode.CreateNew,
+            FileAccess.Write,
+            FileShare.None);
+        using var writer = new StreamWriter(stream, new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+        writer.Write(json);
+        writer.Flush();
+        stream.Flush(flushToDisk: true);
     }
 
     private static void LoadSidecar(string path, InputRecordingDocument document)
@@ -986,8 +1072,13 @@ public sealed class InputRecordingDocument
                 return;
             }
 
-            foreach (InputRecordingSidecarMarker marker in data.Markers)
+            foreach (InputRecordingSidecarMarker? marker in data.Markers)
             {
+                if (marker is null)
+                {
+                    continue;
+                }
+
                 document._markers.Add(new InputRecordingMarker(marker.Frame, marker.Label ?? string.Empty));
             }
 
@@ -1009,7 +1100,7 @@ internal sealed class InputRecordingSidecarData
 
     public string? StateSnapshot { get; set; }
 
-    public List<InputRecordingSidecarMarker>? Markers { get; set; }
+    public List<InputRecordingSidecarMarker?>? Markers { get; set; }
 }
 
 internal sealed class InputRecordingSidecarMarker

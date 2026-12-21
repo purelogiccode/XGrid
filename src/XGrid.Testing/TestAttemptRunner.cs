@@ -216,6 +216,7 @@ internal static class TestAttemptRunner
                 }
 
                 if (scenario.StopAfterLastCapture
+                    && captures.Count > 0
                     && captureIndex >= captures.Count
                     && pendingPresses.Count == 0
                     && activePresses.Count == 0)

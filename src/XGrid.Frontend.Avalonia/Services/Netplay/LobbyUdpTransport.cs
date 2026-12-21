@@ -83,6 +83,7 @@ internal sealed class LobbyUdpTransport : IDisposable
     private readonly Stopwatch _clock = Stopwatch.StartNew();
     private readonly byte[] _receiveBuffer = new byte[LobbyProtocol.MaxDatagramSize];
     private readonly Dictionary<byte, PeerState> _peers = [];
+    private readonly Lock _gate = new();
     private readonly Lock _nonceGate = new();
     private ulong _clientNonce;
     private TimeSpan _lastRegister;
@@ -191,57 +192,99 @@ internal sealed class LobbyUdpTransport : IDisposable
     public IPEndPoint LocalEndPoint => (IPEndPoint)_socket.LocalEndPoint!;
 
     /// <summary>Gets a value indicating whether at least one peer endpoint is known.</summary>
-    public bool HasPeer => _slot == 0 ? _peers.Count > 0 : _peers.ContainsKey(0);
+    public bool HasPeer
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _slot == 0 ? _peers.Count > 0 : _peers.ContainsKey(0);
+            }
+        }
+    }
 
     /// <summary>Gets the number of peers with a lobby-assigned endpoint.</summary>
-    public int PeerCount => _peers.Count;
+    public int PeerCount
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _peers.Count;
+            }
+        }
+    }
 
     /// <summary>Gets the peer endpoint reported by the lobby, when known.</summary>
     public IPEndPoint? PeerEndPoint
     {
         get
         {
-            if (_slot != 0)
+            lock (_gate)
             {
-                return _peers.TryGetValue(0, out PeerState? host) ? host.DirectEndPoint : null;
-            }
-
-            foreach (byte slot in _peers.Keys.Order())
-            {
-                if (_peers[slot].DirectEndPoint is { } endpoint)
+                if (_slot != 0)
                 {
-                    return endpoint;
+                    return _peers.TryGetValue(0, out PeerState? host) ? host.DirectEndPoint : null;
                 }
-            }
 
-            return null;
+                foreach (byte slot in _peers.Keys.Order())
+                {
+                    if (_peers[slot].DirectEndPoint is { } endpoint)
+                    {
+                        return endpoint;
+                    }
+                }
+
+                return null;
+            }
         }
     }
 
     /// <summary>Gets a value indicating whether any peer uses the relay path.</summary>
-    public bool RelayActive => _relayActive;
+    public bool RelayActive
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _relayActive;
+            }
+        }
+    }
 
     /// <summary>Gets a value indicating whether a direct peer packet arrived.</summary>
     public bool DirectEstablished
     {
         get
         {
-            foreach (PeerState peer in _peers.Values)
+            lock (_gate)
             {
-                if (peer.DirectEstablished && !peer.RelayActive)
+                foreach (PeerState peer in _peers.Values)
                 {
-                    return true;
+                    if (peer.DirectEstablished && !peer.RelayActive)
+                    {
+                        return true;
+                    }
                 }
-            }
 
-            return false;
+                return false;
+            }
         }
     }
 
     /// <summary>Gets the current game-data path.</summary>
-    public LobbyTransportMode Path => _relayActive
-        ? LobbyTransportMode.Relay
-        : DirectEstablished ? LobbyTransportMode.Direct : LobbyTransportMode.Auto;
+    public LobbyTransportMode Path
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _relayActive
+                    ? LobbyTransportMode.Relay
+                    : DirectEstablished ? LobbyTransportMode.Direct : LobbyTransportMode.Auto;
+            }
+        }
+    }
 
     /// <summary>Gets the number of registration acknowledgements received.</summary>
     public int RegisterAcks => Volatile.Read(ref _registerAcks);
@@ -299,55 +342,58 @@ internal sealed class LobbyUdpTransport : IDisposable
             return false;
         }
 
-        if (_slot != 0)
+        lock (_gate)
         {
-            if (excludeSlot == 0 || !_peers.TryGetValue(0, out PeerState? host))
+            if (_slot != 0)
             {
-                return false;
+                if (excludeSlot == 0 || !_peers.TryGetValue(0, out PeerState? host))
+                {
+                    return false;
+                }
+
+                if (host.RelayActive)
+                {
+                    return _relay is not null && SendGameTo(_relay, packet);
+                }
+
+                return host.DirectEndPoint is not null && SendGameTo(host.DirectEndPoint, packet);
             }
 
-            if (host.RelayActive)
+            bool sent = false;
+            bool sendRelay = false;
+            foreach (PeerState peer in _peers.Values)
             {
-                return _relay is not null && SendGameTo(_relay, packet);
-            }
+                if (peer.Slot == excludeSlot)
+                {
+                    continue;
+                }
 
-            return host.DirectEndPoint is not null && SendGameTo(host.DirectEndPoint, packet);
-        }
+                if (peer.RelayActive)
+                {
+                    sendRelay = true;
+                    if (_configuredMode == LobbyTransportMode.Auto
+                        && !peer.DirectEstablished
+                        && peer.DirectEndPoint is not null)
+                    {
+                        sent |= SendGameTo(peer.DirectEndPoint, packet);
+                    }
 
-        bool sent = false;
-        bool sendRelay = false;
-        foreach (PeerState peer in _peers.Values)
-        {
-            if (peer.Slot == excludeSlot)
-            {
-                continue;
-            }
+                    continue;
+                }
 
-            if (peer.RelayActive)
-            {
-                sendRelay = true;
-                if (_configuredMode == LobbyTransportMode.Auto
-                    && !peer.DirectEstablished
-                    && peer.DirectEndPoint is not null)
+                if (peer.DirectEndPoint is not null)
                 {
                     sent |= SendGameTo(peer.DirectEndPoint, packet);
                 }
-
-                continue;
             }
 
-            if (peer.DirectEndPoint is not null)
+            if (sendRelay && _relay is not null)
             {
-                sent |= SendGameTo(peer.DirectEndPoint, packet);
+                sent |= SendGameTo(_relay, packet);
             }
-        }
 
-        if (sendRelay && _relay is not null)
-        {
-            sent |= SendGameTo(_relay, packet);
+            return sent;
         }
-
-        return sent;
     }
 
     /// <summary>
@@ -448,53 +494,56 @@ internal sealed class LobbyUdpTransport : IDisposable
             return;
         }
 
-        TimeSpan now = _clock.Elapsed;
-        if (_lastRegister == TimeSpan.MinValue || now - _lastRegister >= RegisterInterval)
+        lock (_gate)
         {
-            SendRegister();
-            _lastRegister = now;
-        }
-
-        if (_configuredMode == LobbyTransportMode.Relay)
-        {
-            EnsureRelayActive(now);
-        }
-        else
-        {
-            bool needsPunch = false;
-            foreach (PeerState peer in _peers.Values)
+            TimeSpan now = _clock.Elapsed;
+            if (_lastRegister == TimeSpan.MinValue || now - _lastRegister >= RegisterInterval)
             {
-                if (_configuredMode == LobbyTransportMode.Auto
-                    && !peer.RelayActive
-                    && !peer.DirectEstablished
-                    && peer.DirectEndPoint is not null
-                    && _relay is not null
-                    && peer.KnownAt != TimeSpan.MinValue
-                    && now - peer.KnownAt >= _directTimeout)
+                SendRegister();
+                _lastRegister = now;
+            }
+
+            if (_configuredMode == LobbyTransportMode.Relay)
+            {
+                EnsureRelayActive(now);
+            }
+            else
+            {
+                bool needsPunch = false;
+                foreach (PeerState peer in _peers.Values)
                 {
-                    peer.RelayActive = true;
-                    _relayActive = true;
-                    SendRelayHello();
-                    _lastRelayHello = now;
+                    if (_configuredMode == LobbyTransportMode.Auto
+                        && !peer.RelayActive
+                        && !peer.DirectEstablished
+                        && peer.DirectEndPoint is not null
+                        && _relay is not null
+                        && peer.KnownAt != TimeSpan.MinValue
+                        && now - peer.KnownAt >= _directTimeout)
+                    {
+                        peer.RelayActive = true;
+                        _relayActive = true;
+                        SendRelayHello();
+                        _lastRelayHello = now;
+                    }
+
+                    if (!peer.RelayActive && !peer.DirectEstablished && peer.DirectEndPoint is not null)
+                    {
+                        needsPunch = true;
+                    }
                 }
 
-                if (!peer.RelayActive && !peer.DirectEstablished && peer.DirectEndPoint is not null)
+                if (needsPunch && (_lastPunch == TimeSpan.MinValue || now - _lastPunch >= PunchInterval))
                 {
-                    needsPunch = true;
+                    SendPunch();
+                    _lastPunch = now;
                 }
             }
 
-            if (needsPunch && (_lastPunch == TimeSpan.MinValue || now - _lastPunch >= PunchInterval))
+            if (_relayActive && (_lastRelayHello == TimeSpan.MinValue || now - _lastRelayHello >= RelayHelloInterval))
             {
-                SendPunch();
-                _lastPunch = now;
+                SendRelayHello();
+                _lastRelayHello = now;
             }
-        }
-
-        if (_relayActive && (_lastRelayHello == TimeSpan.MinValue || now - _lastRelayHello >= RelayHelloInterval))
-        {
-            SendRelayHello();
-            _lastRelayHello = now;
         }
     }
 
@@ -526,6 +575,14 @@ internal sealed class LobbyUdpTransport : IDisposable
     }
 
     private void EnsureRelayActive(TimeSpan now)
+    {
+        lock (_gate)
+        {
+            ApplyRelayActive(now);
+        }
+    }
+
+    private void ApplyRelayActive(TimeSpan now)
     {
         if (!_relayActive)
         {
@@ -599,13 +656,28 @@ internal sealed class LobbyUdpTransport : IDisposable
                     return;
                 }
 
-                _relayRegistered = true;
+                lock (_gate)
+                {
+                    _relayRegistered = true;
+                }
+
                 _ = Interlocked.Increment(ref _relayAcks);
                 break;
         }
     }
 
     private bool TryResolveGamePacket(
+        ReadOnlySpan<byte> packet,
+        IPEndPoint source,
+        out ReadOnlySpan<byte> payload)
+    {
+        lock (_gate)
+        {
+            return TryResolveGamePacketLocked(packet, source, out payload);
+        }
+    }
+
+    private bool TryResolveGamePacketLocked(
         ReadOnlySpan<byte> packet,
         IPEndPoint source,
         out ReadOnlySpan<byte> payload)
@@ -713,21 +785,24 @@ internal sealed class LobbyUdpTransport : IDisposable
             return;
         }
 
-        if (!_peers.TryGetValue(slot, out PeerState? state))
+        lock (_gate)
         {
-            state = new PeerState(slot);
-            _peers[slot] = state;
-        }
+            if (!_peers.TryGetValue(slot, out PeerState? state))
+            {
+                state = new PeerState(slot);
+                _peers[slot] = state;
+            }
 
-        if (state.DirectEndPoint is not null && EndpointsEqual(state.DirectEndPoint, peer))
-        {
-            return;
-        }
+            if (state.DirectEndPoint is not null && EndpointsEqual(state.DirectEndPoint, peer))
+            {
+                return;
+            }
 
-        state.DirectEndPoint = peer;
-        state.DirectEstablished = false;
-        state.RelayActive = _configuredMode == LobbyTransportMode.Relay;
-        state.KnownAt = _clock.Elapsed;
+            state.DirectEndPoint = peer;
+            state.DirectEstablished = false;
+            state.RelayActive = _configuredMode == LobbyTransportMode.Relay;
+            state.KnownAt = _clock.Elapsed;
+        }
     }
 
     private void SendRegister()
@@ -747,25 +822,28 @@ internal sealed class LobbyUdpTransport : IDisposable
 
     private void SendPunch()
     {
-        if (_slot == 0)
+        lock (_gate)
         {
-            foreach (PeerState peer in _peers.Values)
+            if (_slot == 0)
             {
-                if (!peer.RelayActive && !peer.DirectEstablished && peer.DirectEndPoint is not null)
+                foreach (PeerState peer in _peers.Values)
                 {
-                    SendPunch(peer.DirectEndPoint);
+                    if (!peer.RelayActive && !peer.DirectEstablished && peer.DirectEndPoint is not null)
+                    {
+                        SendPunch(peer.DirectEndPoint);
+                    }
                 }
+
+                return;
             }
 
-            return;
-        }
-
-        if (_peers.TryGetValue(0, out PeerState? host)
-            && !host.RelayActive
-            && !host.DirectEstablished
-            && host.DirectEndPoint is not null)
-        {
-            SendPunch(host.DirectEndPoint);
+            if (_peers.TryGetValue(0, out PeerState? host)
+                && !host.RelayActive
+                && !host.DirectEstablished
+                && host.DirectEndPoint is not null)
+            {
+                SendPunch(host.DirectEndPoint);
+            }
         }
     }
 
@@ -816,7 +894,13 @@ internal sealed class LobbyUdpTransport : IDisposable
             _relay?.Port ?? 0,
             _configuredMode);
         SendDatagram(bye, _rendezvous);
-        if (_relayActive && _relay is not null)
+        bool relayActive;
+        lock (_gate)
+        {
+            relayActive = _relayActive;
+        }
+
+        if (relayActive && _relay is not null)
         {
             SendDatagram(bye, _relay);
         }

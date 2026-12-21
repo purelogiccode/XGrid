@@ -37,6 +37,7 @@ tests=(
     test-xgrid-settings
     test-xgrid-media
     test-xgrid-media-cache
+    test-xgrid-decode-cache
     test-xgrid-dvd-auth
     test-xgrid-video-timing
     test-xgrid-pvideo

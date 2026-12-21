@@ -42,8 +42,8 @@ void xgrid_dvd_auth_mode_sense(XGridDvdAuthState *state, uint8_t *buffer);
  * Applies a MODE SELECT(10) parameter list carrying page 0x3e. Returns false
  * when the page is not an Xbox security page.
  */
-bool xgrid_dvd_auth_mode_select(XGridDvdAuthState *state,
-                                const uint8_t *buffer, size_t length);
+bool xgrid_dvd_auth_mode_select(XGridDvdAuthState *state, const uint8_t *buffer,
+                                size_t length);
 
 /* Returns the challenge response stored in the synthetic Sphinx table. */
 uint32_t xgrid_dvd_auth_challenge_response(uint8_t challenge_id);

@@ -94,6 +94,7 @@ public sealed class TestScenarioTests : IDisposable
     }
 
     [Theory]
+    [InlineData("""{ "captures": [ {} ] }""")]
     [InlineData("""{ "captures": [ { "label": "x" } ] }""")]
     [InlineData("""{ "captures": [ { "atSeconds": 1, "atGuestFrame": 2 } ] }""")]
     [InlineData("""{ "captures": [ { "label": "x", "atSeconds": -1 } ] }""")]

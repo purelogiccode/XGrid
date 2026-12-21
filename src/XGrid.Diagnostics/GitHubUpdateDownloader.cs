@@ -71,6 +71,9 @@ public static class GitHubUpdateDownloader
 {
     private const int CopyBufferBytes = 128 * 1024;
     private const int MaxChecksumBytes = 256 * 1024;
+    private const long MaxPackageBytes = 8L * 1024 * 1024 * 1024;
+    private static readonly TimeSpan DownloadAttemptTimeout = TimeSpan.FromMinutes(10);
+    private static readonly TimeSpan ChecksumDownloadTimeout = TimeSpan.FromSeconds(60);
 
     private static readonly HttpClient Client = new(new SocketsHttpHandler
     {
@@ -407,6 +410,11 @@ public static class GitHubUpdateDownloader
             return UpdateDownloadResult.Failure("The signed package size is not positive.");
         }
 
+        if (expectedSize > MaxPackageBytes)
+        {
+            return UpdateDownloadResult.Failure("The signed package size exceeds the accepted limit.");
+        }
+
         if (expectedSha256.Length != 64 || !IsHex(expectedSha256))
         {
             return UpdateDownloadResult.Failure("The signed package SHA-256 is not valid.");
@@ -536,8 +544,11 @@ public static class GitHubUpdateDownloader
         CancellationToken cancellationToken)
     {
         using HttpRequestMessage request = CreateRequest(asset, options);
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(DownloadAttemptTimeout);
+        CancellationToken attemptToken = timeout.Token;
         using HttpResponseMessage response = await client
-            .SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
+            .SendAsync(request, HttpCompletionOption.ResponseHeadersRead, attemptToken)
             .ConfigureAwait(false);
         if (!response.IsSuccessStatusCode)
         {
@@ -549,9 +560,22 @@ public static class GitHubUpdateDownloader
                 response.StatusCode);
         }
 
-        long total = response.Content.Headers.ContentLength ?? asset.Size;
+        long maxBytes = asset.Size > 0 ? asset.Size : MaxPackageBytes;
+        if (maxBytes > MaxPackageBytes)
+        {
+            throw new InvalidDataException("The package is larger than the accepted limit.");
+        }
+
+        if (response.Content.Headers.ContentLength is { } declared && declared > maxBytes)
+        {
+            throw new InvalidDataException(
+                $"The response announces {declared} bytes; at most {maxBytes} are accepted.");
+        }
+
+        long total = response.Content.Headers.ContentLength
+                     ?? (asset.Size > 0 ? asset.Size : maxBytes);
         using Stream source = await response.Content
-            .ReadAsStreamAsync(cancellationToken)
+            .ReadAsStreamAsync(attemptToken)
             .ConfigureAwait(false);
         using var target = new FileStream(
             path,
@@ -564,15 +588,21 @@ public static class GitHubUpdateDownloader
         byte[] buffer = new byte[CopyBufferBytes];
         long received = 0;
         int read;
-        while ((read = await source.ReadAsync(buffer, cancellationToken).ConfigureAwait(false)) > 0)
+        while ((read = await source.ReadAsync(buffer, attemptToken).ConfigureAwait(false)) > 0)
         {
-            await target.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
+            if (read > maxBytes - received)
+            {
+                throw new InvalidDataException(
+                    $"The downloaded package exceeds the accepted size of {maxBytes} bytes.");
+            }
+
+            await target.WriteAsync(buffer.AsMemory(0, read), attemptToken).ConfigureAwait(false);
             hash.AppendData(buffer, 0, read);
             received += read;
             progress?.Report(new UpdateDownloadProgress(received, total));
         }
 
-        await target.FlushAsync(cancellationToken).ConfigureAwait(false);
+        await target.FlushAsync(attemptToken).ConfigureAwait(false);
         return Convert.ToHexStringLower(hash.GetHashAndReset());
     }
 
@@ -583,8 +613,11 @@ public static class GitHubUpdateDownloader
         CancellationToken cancellationToken)
     {
         using HttpRequestMessage request = CreateRequest(asset, options);
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(ChecksumDownloadTimeout);
+        CancellationToken attemptToken = timeout.Token;
         using HttpResponseMessage response = await client
-            .SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
+            .SendAsync(request, HttpCompletionOption.ResponseHeadersRead, attemptToken)
             .ConfigureAwait(false);
         if (!response.IsSuccessStatusCode)
         {
@@ -596,15 +629,20 @@ public static class GitHubUpdateDownloader
                 response.StatusCode);
         }
 
+        if (response.Content.Headers.ContentLength is { } declared && declared > MaxChecksumBytes)
+        {
+            throw new InvalidDataException("The checksum file is larger than expected.");
+        }
+
         using Stream stream = await response.Content
-            .ReadAsStreamAsync(cancellationToken)
+            .ReadAsStreamAsync(attemptToken)
             .ConfigureAwait(false);
         using var memory = new MemoryStream();
         byte[] buffer = new byte[16 * 1024];
         int read;
-        while ((read = await stream.ReadAsync(buffer, cancellationToken).ConfigureAwait(false)) > 0)
+        while ((read = await stream.ReadAsync(buffer, attemptToken).ConfigureAwait(false)) > 0)
         {
-            if (memory.Length + read > MaxChecksumBytes)
+            if (read > MaxChecksumBytes - memory.Length)
             {
                 throw new InvalidDataException("The checksum file is larger than expected.");
             }
@@ -617,9 +655,12 @@ public static class GitHubUpdateDownloader
 
     private static HttpRequestMessage CreateRequest(GitHubReleaseAsset asset, DiagnosticsOptions options)
     {
-        // A token can only authorize the API asset URL; the public browser URL
-        // is enough for the anonymous download.
-        bool useApi = !string.IsNullOrWhiteSpace(options.GitHubToken) && asset.ApiUrl is not null;
+        // A token can only authorize the api.github.com asset URL; the public
+        // browser URL is enough for the anonymous download.
+        bool useApi = !string.IsNullOrWhiteSpace(options.GitHubToken)
+            && asset.ApiUrl is not null
+            && string.Equals(asset.ApiUrl.Host, "api.github.com", StringComparison.OrdinalIgnoreCase)
+            && string.Equals(asset.ApiUrl.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase);
         Uri uri = useApi ? asset.ApiUrl! : asset.DownloadUrl;
         if (!string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.Ordinal))
         {

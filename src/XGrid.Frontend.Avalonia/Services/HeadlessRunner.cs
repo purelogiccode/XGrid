@@ -339,43 +339,77 @@ public static class HeadlessRunner
             presses.Sort((left, right) => left.Seconds.CompareTo(right.Seconds));
             int pressIndex = 0;
             int framePressIndex = 0;
+            var activePresses = new List<ActiveHeadlessPress>();
+            int firstPad = options.PressPad >= 0 ? options.PressPad : 0;
+            int lastPad = options.PressPad >= 0 ? options.PressPad : XemuInputSink.PadCount - 1;
+            bool padsPressed = false;
             Log.Information(
                 "Headless input has {Timed} timed and {Frame} frame presses.",
                 presses.Count,
                 options.FramePresses.Count);
 
-            static void SendPress(XemuCoreSession targetSession, uint buttons,
-                long guestFrame, int holdMilliseconds, int pressPad)
+            void ApplyPresses()
+            {
+                if (activePresses.Count == 0)
+                {
+                    if (!padsPressed)
+                    {
+                        return;
+                    }
+
+                    for (int pad = firstPad; pad <= lastPad; pad++)
+                    {
+                        session.SetPad(pad, 0, 0, 0, 0, 0, 0, 0);
+                    }
+
+                    padsPressed = false;
+                    return;
+                }
+
+                uint combined = 0;
+                foreach (ActiveHeadlessPress active in activePresses)
+                {
+                    combined |= active.Buttons;
+                }
+
+                // The EveolutionX dashboard selects "Launch DVD" by default. The
+                // keyboard controller owns port 1, so press on every sink pad
+                // to reach whichever port the guest reads. A scene that reads
+                // all pads as menu input can select one pad instead.
+                const uint triggerMasks = (1u << 30) | (1u << 31);
+                uint buttonMask = combined & ~triggerMasks;
+                int leftTrigger = (combined & (1u << 30)) != 0 ? 32767 : 0;
+                int rightTrigger = (combined & (1u << 31)) != 0 ? 32767 : 0;
+                for (int pad = firstPad; pad <= lastPad; pad++)
+                {
+                    session.SetPad(
+                        pad, buttonMask, 0, 0, 0, 0, leftTrigger, rightTrigger);
+                }
+
+                padsPressed = true;
+            }
+
+            void StartPress(uint buttons, long guestFrame, int holdMilliseconds)
             {
                 Log.Information(
                     "Headless press 0x{Buttons:X4} at guest frame {Frame}.",
                     buttons,
                     guestFrame);
-                // The EvolutionX dashboard selects "Launch DVD" by default. The
-                // keyboard controller owns port 1, so press on every sink pad
-                // to reach whichever port the guest reads. A scene that reads
-                // all pads as menu input can select one pad instead.
-                int firstPad = pressPad >= 0 ? pressPad : 0;
-                int lastPad = pressPad >= 0 ? pressPad : XemuInputSink.PadCount - 1;
-                const uint triggerMasks = (1u << 30) | (1u << 31);
-                uint buttonMask = buttons & ~triggerMasks;
-                int leftTrigger = (buttons & (1u << 30)) != 0 ? 32767 : 0;
-                int rightTrigger = (buttons & (1u << 31)) != 0 ? 32767 : 0;
-                for (int pad = firstPad; pad <= lastPad; pad++)
-                {
-                    targetSession.SetPad(
-                        pad, buttonMask, 0, 0, 0, 0, leftTrigger, rightTrigger);
-                }
-
-                Thread.Sleep(holdMilliseconds);
-                for (int pad = firstPad; pad <= lastPad; pad++)
-                {
-                    targetSession.SetPad(pad, 0, 0, 0, 0, 0, 0, 0);
-                }
+                long end = clock.ElapsedMilliseconds + Math.Max(1, holdMilliseconds);
+                activePresses.Add(new ActiveHeadlessPress(end, buttons));
+                ApplyPresses();
             }
+
             while (!exitSignal.Task.IsCompleted)
             {
                 CountFrames(sink, clock, ref frames, ref lastCounter, ref firstFrameSeconds, ref lastFrameSeconds);
+                if (activePresses.Count > 0)
+                {
+                    long nowMs = clock.ElapsedMilliseconds;
+                    _ = activePresses.RemoveAll(press => nowMs >= press.EndMilliseconds);
+                    ApplyPresses();
+                }
+
                 if (cancel)
                 {
                     stop = "cancel";
@@ -391,12 +425,13 @@ public static class HeadlessRunner
                 while (pressIndex < presses.Count
                        && clock.Elapsed.TotalSeconds >= presses[pressIndex].Seconds)
                 {
-                    uint buttons = presses[pressIndex].Buttons;
-                    int hold = presses[pressIndex].HoldMilliseconds > 0
-                        ? presses[pressIndex].HoldMilliseconds
+                    HeadlessPress press = presses[pressIndex];
+                    uint buttons = press.Buttons;
+                    int hold = press.HoldMilliseconds > 0
+                        ? press.HoldMilliseconds
                         : options.PressHoldMilliseconds;
                     pressIndex++;
-                    SendPress(session, buttons, -1, hold, options.PressPad);
+                    StartPress(buttons, -1, hold);
                 }
 
                 if (screenshotSeconds.Count > 0 && screenshotIndex < screenshotSeconds.Count
@@ -452,13 +487,13 @@ public static class HeadlessRunner
                         while (framePressIndex < options.FramePresses.Count
                                && live.FrameCount >= (ulong)options.FramePresses[framePressIndex].Frame)
                         {
-                            uint buttons = options.FramePresses[framePressIndex].Buttons;
-                            int hold = options.FramePresses[framePressIndex].HoldMilliseconds > 0
-                                ? options.FramePresses[framePressIndex].HoldMilliseconds
+                            HeadlessFramePress press = options.FramePresses[framePressIndex];
+                            uint buttons = press.Buttons;
+                            int hold = press.HoldMilliseconds > 0
+                                ? press.HoldMilliseconds
                                 : options.PressHoldMilliseconds;
                             framePressIndex++;
-                            SendPress(session, buttons, (long)live.FrameCount,
-                                hold, options.PressPad);
+                            StartPress(buttons, (long)live.FrameCount, hold);
                         }
 
                         while (screenshotFrameIndex < screenshotFrames.Count
@@ -491,6 +526,13 @@ public static class HeadlessRunner
 
                         if (string.Equals(stop, "screenshot-failed", StringComparison.Ordinal))
                         {
+                            break;
+                        }
+
+                        if (screenshotFrames.Count > 0
+                            && screenshotFrameIndex >= screenshotFrames.Count)
+                        {
+                            stop = "screenshot-frames";
                             break;
                         }
 
@@ -694,6 +736,8 @@ public static class HeadlessRunner
             Console.CancelKeyPress -= cancelHandler;
         }
     }
+
+    private sealed record ActiveHeadlessPress(long EndMilliseconds, uint Buttons);
 
     private static void StepAndWaitForFrame(XemuCoreSession session, XemuDisplaySink sink)
     {

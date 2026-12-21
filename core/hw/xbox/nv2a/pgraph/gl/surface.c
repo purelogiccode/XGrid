@@ -1572,6 +1572,7 @@ void pgraph_gl_reset_after_load(NV2AState *d)
             surface->draw_dirty = false;
             surface->download_pending = false;
             surface->upload_pending = true;
+            surface->cleared = false;
             continue;
         }
         pgraph_gl_surface_invalidate(d, surface);

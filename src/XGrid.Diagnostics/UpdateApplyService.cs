@@ -103,8 +103,15 @@ public sealed class UpdateApplyService
             LastUpdateResult = UpdateResultKeys.Scheduled,
             LastUpdateMessage = message,
             LastUpdateUtc = now,
+            LastError = null,
         };
-        _ = _store.Save(state);
+        if (!_store.Save(state))
+        {
+            return UpdateApplyResult.Failure(
+                UpdateApplyStatus.Failed,
+                "The update state could not be saved; the install-on-exit request was not queued.");
+        }
+
         return new UpdateApplyResult
         {
             Status = UpdateApplyStatus.Scheduled,
@@ -127,8 +134,15 @@ public sealed class UpdateApplyService
             LastUpdateResult = UpdateResultKeys.Cancelled,
             LastUpdateMessage = "The queued update install was cancelled.",
             LastUpdateUtc = now,
+            LastError = null,
         };
-        _ = _store.Save(state);
+        if (!_store.Save(state))
+        {
+            return UpdateApplyResult.Failure(
+                UpdateApplyStatus.Failed,
+                "The update state could not be saved; the queued install was not cancelled.");
+        }
+
         return new UpdateApplyResult
         {
             Status = UpdateApplyStatus.Cancelled,
@@ -160,7 +174,10 @@ public sealed class UpdateApplyService
                     LastUpdateMessage = validation.Message,
                     LastUpdateUtc = _timeProvider.GetUtcNow(),
                 };
-                _ = _store.Save(state);
+                if (!_store.Save(state))
+                {
+                    Log.Warning("The failed update result could not be saved");
+                }
             }
 
             return validation;
@@ -197,7 +214,11 @@ public sealed class UpdateApplyService
                 LastUpdateMessage = outcome.Error,
                 LastUpdateUtc = now,
             };
-            _ = _store.Save(state);
+            if (!_store.Save(state))
+            {
+                Log.Warning("The failed update result could not be saved");
+            }
+
             return new UpdateApplyResult
             {
                 Status = outcome.Status == UpdateApplyStatus.Refused
@@ -218,6 +239,7 @@ public sealed class UpdateApplyService
             LastUpdateResult = UpdateResultKeys.Installed,
             LastUpdateMessage = appliedMessage,
             LastUpdateUtc = now,
+            LastError = null,
             StagedVersion = null,
             StagedPath = null,
             StagedKind = null,
@@ -237,7 +259,23 @@ public sealed class UpdateApplyService
             PreviousInstallPath = outcome.InstallPath,
             PreviousBackupPath = outcome.RollbackPath,
         };
-        _ = _store.Save(state);
+        if (!_store.Save(state))
+        {
+            Log.Error("Applied update {Version} but could not save the pending handshake state", plan.Version);
+            string? restoreError = RestoreAppliedOutcome(plan, outcome);
+            string restoreMessage = restoreError is null
+                ? "The previous version was restored."
+                : "Restoring the previous version also failed: " + restoreError;
+            return new UpdateApplyResult
+            {
+                Status = UpdateApplyStatus.Failed,
+                Message = "The update state could not be saved; " + restoreMessage,
+                Version = plan.Version,
+                InstallPath = outcome.InstallPath,
+                RollbackPath = outcome.RollbackPath,
+            };
+        }
+
         Log.Information(
             "Applied update {Version}; the previous {PreviousVersion} is kept at {RollbackPath}",
             plan.Version,
@@ -289,13 +327,6 @@ public sealed class UpdateApplyService
             arguments.Add("--portable-consent");
         }
 
-        if (!_processRunner.TryStartDetached(helperPath, arguments, helperDirectory, out string? launchError))
-        {
-            return UpdateApplyResult.Failure(
-                UpdateApplyStatus.Failed,
-                "The update helper could not start: " + (launchError ?? "unknown error"));
-        }
-
         DateTimeOffset now = _timeProvider.GetUtcNow();
         string message = restart
             ? string.Create(
@@ -304,14 +335,29 @@ public sealed class UpdateApplyService
             : string.Create(
                 CultureInfo.InvariantCulture,
                 $"XGrid {plan.Version} will install as XGrid closes.");
-        state = state with
+        UpdateState scheduledState = state with
         {
             InstallOnExit = false,
             LastUpdateResult = UpdateResultKeys.Scheduled,
             LastUpdateMessage = message,
             LastUpdateUtc = now,
+            LastError = null,
         };
-        _ = _store.Save(state);
+        if (!_store.Save(scheduledState))
+        {
+            return UpdateApplyResult.Failure(
+                UpdateApplyStatus.Failed,
+                "The update state could not be saved; the helper was not started.");
+        }
+
+        if (!_processRunner.TryStartDetached(helperPath, arguments, helperDirectory, out string? launchError))
+        {
+            _ = _store.Save(state);
+            return UpdateApplyResult.Failure(
+                UpdateApplyStatus.Failed,
+                "The update helper could not start: " + (launchError ?? "unknown error"));
+        }
+
         return new UpdateApplyResult
         {
             Status = UpdateApplyStatus.Scheduled,
@@ -399,7 +445,11 @@ public sealed class UpdateApplyService
                 PendingFailedStarts = failed,
                 PendingStartInProgress = true,
             };
-            _ = _store.Save(state);
+            if (!_store.Save(state))
+            {
+                Log.Warning("The update rollback-required state could not be saved");
+            }
+
             return new UpdateStartupHandshakeResult
             {
                 Status = UpdateStartupHandshakeStatus.RollbackRequired,
@@ -415,7 +465,17 @@ public sealed class UpdateApplyService
             PendingStartInProgress = true,
             LastUpdateUtc = now,
         };
-        _ = _store.Save(state);
+        if (!_store.Save(state))
+        {
+            return new UpdateStartupHandshakeResult
+            {
+                Status = UpdateStartupHandshakeStatus.Pending,
+                Message = string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"XGrid {state.PendingVersion} is starting, but the update handshake state could not be saved."),
+            };
+        }
+
         return new UpdateStartupHandshakeResult
         {
             Status = UpdateStartupHandshakeStatus.Pending,
@@ -449,6 +509,7 @@ public sealed class UpdateApplyService
                 CultureInfo.InvariantCulture,
                 $"XGrid {version} started successfully."),
             LastUpdateUtc = now,
+            LastError = null,
             PendingVersion = null,
             PendingPreviousVersion = null,
             PendingKind = null,
@@ -458,7 +519,17 @@ public sealed class UpdateApplyService
             PendingFailedStarts = 0,
             PendingStartInProgress = false,
         };
-        _ = _store.Save(state);
+        if (!_store.Save(state))
+        {
+            return new UpdateStartupHandshakeResult
+            {
+                Status = UpdateStartupHandshakeStatus.Pending,
+                Message = string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"XGrid {version} started, but the update handshake could not be saved."),
+            };
+        }
+
         Log.Information("Update {Version} confirmed by a successful startup", version);
         return new UpdateStartupHandshakeResult
         {
@@ -540,6 +611,7 @@ public sealed class UpdateApplyService
             LastUpdateResult = UpdateResultKeys.RolledBack,
             LastUpdateMessage = rollbackMessage,
             LastUpdateUtc = now,
+            LastError = null,
             InstallOnExit = false,
             PendingVersion = null,
             PendingPreviousVersion = null,
@@ -554,7 +626,18 @@ public sealed class UpdateApplyService
             PreviousInstallPath = null,
             PreviousBackupPath = null,
         };
-        _ = _store.Save(state);
+        if (!_store.Save(state))
+        {
+            return new UpdateApplyResult
+            {
+                Status = UpdateApplyStatus.Failed,
+                Message = rollbackMessage + " The update state could not be saved; the previous backup was kept.",
+                Version = previousVersion,
+                InstallPath = installPath,
+                RollbackPath = rollbackPath,
+            };
+        }
+
         DeleteBackupContainer(rollbackPath);
         Log.Warning("Rolled back update {Version} to {PreviousVersion}", pendingVersion, previousVersion);
         return new UpdateApplyResult
@@ -797,6 +880,12 @@ public sealed class UpdateApplyService
             return Path.GetDirectoryName(installPath);
         }
 
+        if (kind == UpdatePackageKind.Archive)
+        {
+            string trimmed = Path.TrimEndingDirectorySeparator(installPath);
+            return Path.GetDirectoryName(trimmed);
+        }
+
         return Directory.Exists(installPath) ? installPath : Path.GetDirectoryName(installPath);
     }
 
@@ -872,13 +961,16 @@ public sealed class UpdateApplyService
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
+                string? dataError = null;
                 if (dataMoved)
                 {
-                    RestoreIsolatedData(installDirectory, dataRelative!, isolatedData);
-                    dataMoved = false;
+                    dataError = RestoreIsolatedData(installDirectory, dataRelative!, isolatedData);
+                    dataMoved = dataError is not null;
                 }
 
-                return ApplyOutcome.Failure("The previous version could not be backed up: " + exception.Message);
+                return ApplyOutcome.Failure(
+                    "The previous version could not be backed up: " + exception.Message +
+                    (dataError is null ? string.Empty : "; user data could not be restored: " + dataError));
             }
 
             Directory.Move(installDirectory, oldDirectory);
@@ -891,30 +983,59 @@ public sealed class UpdateApplyService
             {
                 Directory.Move(oldDirectory, installDirectory);
                 oldMoved = false;
+                string? dataError = null;
                 if (dataMoved)
                 {
-                    RestoreIsolatedData(installDirectory, dataRelative!, isolatedData);
-                    dataMoved = false;
+                    dataError = RestoreIsolatedData(installDirectory, dataRelative!, isolatedData);
+                    dataMoved = dataError is not null;
                 }
 
-                return ApplyOutcome.Failure("The new version could not be placed: " + exception.Message);
+                return ApplyOutcome.Failure(
+                    "The new version could not be placed: " + exception.Message +
+                    (dataError is null ? string.Empty : "; user data could not be restored: " + dataError));
             }
 
             if (dataMoved)
             {
-                string newDataPath = Path.Combine(installDirectory, dataRelative!);
-                string? newDataParent = Path.GetDirectoryName(newDataPath);
-                if (!string.IsNullOrEmpty(newDataParent))
+                string? dataError = RestoreIsolatedData(installDirectory, dataRelative!, isolatedData);
+                if (dataError is not null)
                 {
-                    _ = Directory.CreateDirectory(newDataParent);
+                    string? rollbackError = null;
+                    try
+                    {
+                        UpdateFileSystem.TryDeleteDirectory(staging);
+                        Directory.Move(installDirectory, staging);
+                        Directory.Move(oldDirectory, installDirectory);
+                        oldMoved = false;
+                    }
+                    catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+                    {
+                        rollbackError = exception.Message;
+                    }
+
+                    if (rollbackError is null)
+                    {
+                        string? retryError = RestoreIsolatedData(
+                            installDirectory,
+                            dataRelative!,
+                            isolatedData);
+                        if (retryError is null)
+                        {
+                            dataMoved = false;
+                        }
+                        else
+                        {
+                            dataError += "; " + retryError;
+                        }
+                    }
+                    else
+                    {
+                        dataError += "; restoring the previous version failed: " + rollbackError;
+                    }
+
+                    return ApplyOutcome.Failure("The user data could not be restored: " + dataError);
                 }
 
-                if (Directory.Exists(newDataPath))
-                {
-                    UpdateFileSystem.TryDeleteDirectory(newDataPath);
-                }
-
-                Directory.Move(isolatedData, newDataPath);
                 dataMoved = false;
             }
 
@@ -929,7 +1050,7 @@ public sealed class UpdateApplyService
         {
             if (dataMoved)
             {
-                RestoreIsolatedData(installDirectory, dataRelative!, isolatedData);
+                _ = RestoreIsolatedData(installDirectory, dataRelative!, isolatedData);
             }
 
             if (oldMoved && !Directory.Exists(installDirectory) && Directory.Exists(oldDirectory))
@@ -978,7 +1099,16 @@ public sealed class UpdateApplyService
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
-                return ApplyOutcome.Failure("The previous version could not be backed up: " + exception.Message);
+                string? dataError = null;
+                if (dataMoved)
+                {
+                    dataError = RestoreIsolatedData(installDirectory, dataRelative!, isolatedData);
+                    dataMoved = dataError is not null;
+                }
+
+                return ApplyOutcome.Failure(
+                    "The previous version could not be backed up: " + exception.Message +
+                    (dataError is null ? string.Empty : "; user data could not be restored: " + dataError));
             }
 
             string logPath = Path.Combine(_store.UpdatesDirectory, "install.log");
@@ -1005,15 +1135,21 @@ public sealed class UpdateApplyService
                         ? process.CombinedOutput
                         : "exit code " + process.ExitCode.ToString(CultureInfo.InvariantCulture);
                 string? restoreError = RestoreDirectory(installDirectory, backupPath, null);
+                string? dataError = null;
                 if (dataMoved)
                 {
-                    RestoreIsolatedData(installDirectory, dataRelative!, isolatedData);
-                    dataMoved = false;
+                    dataError = RestoreIsolatedData(installDirectory, dataRelative!, isolatedData);
+                    dataMoved = dataError is not null;
                 }
 
                 if (restoreError is not null)
                 {
                     detail += "; restoring the previous version failed: " + restoreError;
+                }
+
+                if (dataError is not null)
+                {
+                    detail += "; user data could not be restored: " + dataError;
                 }
 
                 return ApplyOutcome.Failure("The installer did not complete: " + detail);
@@ -1026,10 +1162,11 @@ public sealed class UpdateApplyService
             if (bundleError is not null)
             {
                 string? restoreError = RestoreDirectory(installDirectory, backupPath, null);
+                string? dataError = null;
                 if (dataMoved)
                 {
-                    RestoreIsolatedData(installDirectory, dataRelative!, isolatedData);
-                    dataMoved = false;
+                    dataError = RestoreIsolatedData(installDirectory, dataRelative!, isolatedData);
+                    dataMoved = dataError is not null;
                 }
 
                 if (restoreError is not null)
@@ -1037,12 +1174,45 @@ public sealed class UpdateApplyService
                     bundleError += "; restoring the previous version failed: " + restoreError;
                 }
 
+                if (dataError is not null)
+                {
+                    bundleError += "; user data could not be restored: " + dataError;
+                }
+
                 return ApplyOutcome.Failure(bundleError);
             }
 
             if (dataMoved)
             {
-                RestoreIsolatedData(installDirectory, dataRelative!, isolatedData);
+                string? dataError = RestoreIsolatedData(installDirectory, dataRelative!, isolatedData);
+                if (dataError is not null)
+                {
+                    string? restoreError = RestoreDirectory(installDirectory, backupPath, null);
+                    string? retryError = null;
+                    if (restoreError is null)
+                    {
+                        retryError = RestoreIsolatedData(installDirectory, dataRelative!, isolatedData);
+                    }
+
+                    if (restoreError is null && retryError is null)
+                    {
+                        dataMoved = false;
+                    }
+
+                    string message = "The user data could not be restored: " + dataError;
+                    if (restoreError is not null)
+                    {
+                        message += "; restoring the previous version failed: " + restoreError;
+                    }
+
+                    if (retryError is not null)
+                    {
+                        message += "; " + retryError;
+                    }
+
+                    return ApplyOutcome.Failure(message);
+                }
+
                 dataMoved = false;
             }
 
@@ -1055,7 +1225,7 @@ public sealed class UpdateApplyService
         {
             if (dataMoved)
             {
-                RestoreIsolatedData(installDirectory, dataRelative!, isolatedData);
+                _ = RestoreIsolatedData(installDirectory, dataRelative!, isolatedData);
             }
         }
     }
@@ -1301,9 +1471,37 @@ public sealed class UpdateApplyService
 
             if (dataMoved && dataPath is not null)
             {
-                RestoreIsolatedData(installPath, dataRelative!, isolatedData);
+                string? dataError = RestoreIsolatedData(installPath, dataRelative!, isolatedData);
+                if (dataError is not null)
+                {
+                    return exception.Message + "; user data could not be restored: " + dataError;
+                }
             }
 
+            return exception.Message;
+        }
+    }
+
+    private string? RestoreAppliedOutcome(StagedPlan plan, ApplyOutcome outcome)
+    {
+        try
+        {
+            return plan.Kind switch
+            {
+                UpdatePackageKind.AppImage => RestoreAppImage(outcome.InstallPath, outcome.RollbackPath),
+                UpdatePackageKind.DiskImage => RestoreDirectory(outcome.InstallPath, outcome.RollbackPath, null),
+                _ => RestoreDirectory(
+                    outcome.InstallPath,
+                    outcome.RollbackPath,
+                    GetDataRelativePath(outcome.InstallPath)),
+            };
+        }
+        catch (Exception exception) when (exception is IOException
+                                              or UnauthorizedAccessException
+                                              or NotSupportedException
+                                              or ArgumentException)
+        {
+            Log.Warning(exception, "Could not restore the previous version after a state save failure");
             return exception.Message;
         }
     }
@@ -1339,18 +1537,36 @@ public sealed class UpdateApplyService
     private void DeleteBackupContainer(string rollbackPath)
     {
         string? versionDirectory = Path.GetDirectoryName(rollbackPath);
-        if (versionDirectory is not null
-            && UpdateFileSystem.IsSameOrUnder(versionDirectory, _store.UpdatesDirectory))
+        if (versionDirectory is null
+            || !IsStrictlyUnder(versionDirectory, _store.UpdatesDirectory))
         {
-            UpdateFileSystem.TryDeleteDirectory(versionDirectory);
-            string? rollbackRoot = Path.GetDirectoryName(versionDirectory);
-            if (rollbackRoot is not null
-                && Directory.Exists(rollbackRoot)
-                && !Directory.EnumerateFileSystemEntries(rollbackRoot).Any())
-            {
-                UpdateFileSystem.TryDeleteDirectory(rollbackRoot);
-            }
+            return;
         }
+
+        UpdateFileSystem.TryDeleteDirectory(versionDirectory);
+        string? rollbackRoot = Path.GetDirectoryName(versionDirectory);
+        if (rollbackRoot is not null
+            && IsStrictlyUnder(rollbackRoot, _store.UpdatesDirectory)
+            && Directory.Exists(rollbackRoot)
+            && !Directory.EnumerateFileSystemEntries(rollbackRoot).Any())
+        {
+            UpdateFileSystem.TryDeleteDirectory(rollbackRoot);
+        }
+    }
+
+    private static bool IsStrictlyUnder(string path, string root)
+    {
+        if (string.IsNullOrWhiteSpace(path) || string.IsNullOrWhiteSpace(root))
+        {
+            return false;
+        }
+
+        string fullPath = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
+        string fullRoot = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
+        return fullPath.Length > fullRoot.Length
+               && fullPath.StartsWith(
+                   fullRoot + Path.DirectorySeparatorChar,
+                   StringComparison.OrdinalIgnoreCase);
     }
 
     private string? GetDataRelativePath(string installDirectory)
@@ -1372,15 +1588,23 @@ public sealed class UpdateApplyService
         return Path.GetRelativePath(installRoot, dataRoot);
     }
 
-    private static void RestoreIsolatedData(string installDirectory, string dataRelative, string isolatedData)
+    private static string? RestoreIsolatedData(
+        string installDirectory,
+        string dataRelative,
+        string isolatedData)
     {
         if (!Directory.Exists(isolatedData))
         {
-            return;
+            return null;
         }
 
         try
         {
+            if (!Directory.Exists(installDirectory))
+            {
+                return "the application folder is missing; user data remains at " + isolatedData;
+            }
+
             string destination = Path.Combine(installDirectory, dataRelative);
             string? parent = Path.GetDirectoryName(destination);
             if (!string.IsNullOrEmpty(parent))
@@ -1393,14 +1617,13 @@ public sealed class UpdateApplyService
                 UpdateFileSystem.TryDeleteDirectory(destination);
             }
 
-            if (Directory.Exists(installDirectory))
-            {
-                Directory.Move(isolatedData, destination);
-            }
+            Directory.Move(isolatedData, destination);
+            return null;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
             Log.Warning(exception, "Could not restore isolated user data at {Path}", isolatedData);
+            return exception.Message + " (user data remains at " + isolatedData + ")";
         }
     }
 

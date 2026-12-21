@@ -29,7 +29,10 @@
 #define XGRID_FATX_SIZE_OFFSET 48u
 #define XGRID_FATX_MAX_FILE_SIZE 2000000000u
 #define XGRID_FATX_MAX_CLUSTER_SECTORS 256u
-#define XGRID_FATX_WIDE_THRESHOLD 0xFFF5u
+#define XGRID_FATX_FAT_ALIGNMENT_BYTES 4096u
+#define XGRID_FATX_SUPERBLOCK_BYTES \
+    (XGRID_MEDIA_FATX_SUPERBLOCK_SECTORS * XGRID_MEDIA_FATX_SECTOR)
+#define XGRID_FATX_WIDE_THRESHOLD 0xFFF0u
 
 typedef struct XGridFatx {
     XGridMediaReadFn read;
@@ -50,12 +53,16 @@ static bool xgrid_fatx_open(XGridFatx *fatx, XGridMediaReadFn read,
 {
     uint8_t superblock[XGRID_MEDIA_FATX_SECTOR];
     uint32_t cluster_sectors;
+    uint64_t bytes_per_cluster;
+    uint64_t partition_bytes;
+    uint64_t fat_entries;
     uint64_t fat_bytes;
-    uint32_t fat_sectors;
+    uint64_t fat_sectors;
+    uint64_t max_cluster;
     uint64_t data_start;
+    uint32_t sectors;
 
-    if (size < (uint64_t)XGRID_MEDIA_FATX_SUPERBLOCK_SECTORS *
-                   XGRID_MEDIA_FATX_SECTOR) {
+    if (size < XGRID_FATX_SUPERBLOCK_BYTES) {
         xgrid_media_set_error(error, error_size,
                               "the FATX superblock is truncated");
         return false;
@@ -82,39 +89,62 @@ static bool xgrid_fatx_open(XGridFatx *fatx, XGridMediaReadFn read,
         return false;
     }
 
-    memset(fatx, 0, sizeof(*fatx));
-    fatx->read = read;
-    fatx->opaque = opaque;
-    fatx->size = size;
-    fatx->cluster_sectors = cluster_sectors;
-    fatx->cluster_bytes = cluster_sectors * XGRID_MEDIA_FATX_SECTOR;
-    fatx->sectors = (uint32_t)MIN(size / XGRID_MEDIA_FATX_SECTOR, UINT32_MAX);
-    if (fatx->sectors <= XGRID_MEDIA_FATX_SUPERBLOCK_SECTORS) {
+    sectors = (uint32_t)MIN(size / XGRID_MEDIA_FATX_SECTOR, UINT32_MAX);
+    if (sectors <= XGRID_MEDIA_FATX_SUPERBLOCK_SECTORS) {
         xgrid_media_set_error(error, error_size,
                               "the FATX volume is too small");
         return false;
     }
 
-    fatx->max_cluster =
-        (fatx->sectors - XGRID_MEDIA_FATX_SUPERBLOCK_SECTORS) / cluster_sectors;
-    if (fatx->max_cluster < 1) {
+    /*
+     * Match libfatx and the managed geometry reader: the FAT has one entry
+     * per cluster the volume would hold plus one reserved entry, its size is
+     * rounded up to a 4096-byte boundary, and the final 4096 bytes are kept
+     * for the FATX metadata area rather than counted as data clusters.
+     */
+    partition_bytes = (uint64_t)sectors * XGRID_MEDIA_FATX_SECTOR;
+    bytes_per_cluster = (uint64_t)cluster_sectors * XGRID_MEDIA_FATX_SECTOR;
+    fat_entries = partition_bytes / bytes_per_cluster + 1;
+    bool wide = fat_entries >= XGRID_FATX_WIDE_THRESHOLD;
+    fat_bytes = fat_entries * (wide ? 4u : 2u);
+    if (fat_bytes % XGRID_FATX_FAT_ALIGNMENT_BYTES != 0) {
+        fat_bytes += XGRID_FATX_FAT_ALIGNMENT_BYTES -
+                     (fat_bytes % XGRID_FATX_FAT_ALIGNMENT_BYTES);
+    }
+    fat_sectors = fat_bytes / XGRID_MEDIA_FATX_SECTOR;
+    if (fat_sectors == 0 ||
+        partition_bytes < fat_bytes + XGRID_FATX_FAT_ALIGNMENT_BYTES) {
         xgrid_media_set_error(error, error_size,
-                              "the FATX volume is too small");
+                              "the FATX FAT leaves the image");
         return false;
     }
 
-    fatx->wide = fatx->max_cluster > XGRID_FATX_WIDE_THRESHOLD;
-    fatx->end_marker = fatx->wide ? 0xFFFFFFF8u : 0xFFF8u;
-    fat_bytes = (uint64_t)fatx->max_cluster * (fatx->wide ? 4u : 2u);
-    fat_sectors = (uint32_t)((fat_bytes + XGRID_MEDIA_FATX_SECTOR - 1) /
-                             XGRID_MEDIA_FATX_SECTOR);
-    data_start = (uint64_t)XGRID_MEDIA_FATX_SUPERBLOCK_SECTORS + fat_sectors;
-    if (data_start + cluster_sectors > fatx->sectors) {
+    data_start = XGRID_MEDIA_FATX_SUPERBLOCK_SECTORS + fat_sectors;
+    if (data_start + cluster_sectors > sectors) {
         xgrid_media_set_error(error, error_size,
                               "the FATX data area is outside the image");
         return false;
     }
 
+    max_cluster = (partition_bytes - fat_bytes -
+                   XGRID_FATX_FAT_ALIGNMENT_BYTES) /
+                  bytes_per_cluster;
+    if (max_cluster == 0 || max_cluster > 0x0FFFFFFFul) {
+        xgrid_media_set_error(error, error_size,
+                              "the FATX volume has an unsupported cluster count");
+        return false;
+    }
+
+    memset(fatx, 0, sizeof(*fatx));
+    fatx->read = read;
+    fatx->opaque = opaque;
+    fatx->size = size;
+    fatx->sectors = sectors;
+    fatx->cluster_sectors = cluster_sectors;
+    fatx->cluster_bytes = (uint32_t)bytes_per_cluster;
+    fatx->max_cluster = (uint32_t)max_cluster;
+    fatx->wide = wide;
+    fatx->end_marker = wide ? 0xFFFFFFF8u : 0xFFF8u;
     fatx->data_start = (uint32_t)data_start;
     return true;
 }

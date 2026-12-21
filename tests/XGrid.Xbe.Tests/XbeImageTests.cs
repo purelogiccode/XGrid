@@ -201,6 +201,7 @@ public sealed class XbeImageTests
         XbeSymbolLayout layout = XbeSymbolLayout.FromImage(XbeImage.Load(image));
 
         Assert.Throws<ArgumentException>(() => layout.CreateGdbScript(" "));
+        Assert.Throws<ArgumentException>(() => layout.CreateGdbScript("/symbols/app.elf", "127.0.0.1\nquit"));
     }
 
     private static byte[] BuildImage(XbeImage.ImageType type, out uint entry, out uint thunk)

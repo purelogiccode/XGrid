@@ -105,6 +105,8 @@ public sealed partial class TasStudioViewModel : PageViewModel
     private int _rerecordCutFrame;
     private bool _rerecordActive;
     private bool _rerecordSwitched;
+    private bool _rerecordSpeedRaised;
+    private int _rerecordPreviousSpeed = 1;
     private bool _sessionWasRunning;
     private bool _finishedReported;
 
@@ -330,6 +332,7 @@ public sealed partial class TasStudioViewModel : PageViewModel
                 && rerecordInfo.PlayState == CoreInputPlayState.Idle)
             {
                 _rerecordSwitched = true;
+                RestoreRerecordSpeed();
                 Shell.SyncTasPaused(true);
                 StatusText = string.Create(
                     CultureInfo.InvariantCulture,
@@ -372,6 +375,13 @@ public sealed partial class TasStudioViewModel : PageViewModel
     /// <summary>Clears live TAS flags when the console session ends.</summary>
     public void OnSessionEnded()
     {
+        if (IsRecordingMovie && !string.IsNullOrWhiteSpace(_recordingPath))
+        {
+            ReloadStoppedRecording();
+        }
+
+        DeleteTempTail(_rerecordTailPath);
+        _rerecordSpeedRaised = false;
         IsRecordingMovie = false;
         IsPlayingMovie = false;
         IsRerecording = false;
@@ -628,10 +638,21 @@ public sealed partial class TasStudioViewModel : PageViewModel
             return;
         }
 
+        int previousSpeed = Shell.TasSpeedMultiplier;
         _ = Shell.TrySetTasSpeed(8);
         StatusText = "Replaying to frame " + frame.ToString(CultureInfo.InvariantCulture) + " to scrub...";
-        (bool reached, string replayProblem) = await WaitForReplayStopAsync(input, frame).ConfigureAwait(true);
-        input.StopPlayback();
+        bool reached;
+        string replayProblem;
+        try
+        {
+            (reached, replayProblem) = await WaitForReplayStopAsync(input, frame).ConfigureAwait(true);
+        }
+        finally
+        {
+            input.StopPlayback();
+            _ = Shell.TrySetTasSpeed(previousSpeed);
+        }
+
         if (!reached)
         {
             Fail(replayProblem);
@@ -798,7 +819,9 @@ public sealed partial class TasStudioViewModel : PageViewModel
             return;
         }
 
+        _rerecordPreviousSpeed = Shell.TasSpeedMultiplier;
         _ = Shell.TrySetTasSpeed(8);
+        _rerecordSpeedRaised = true;
         AddLog("TAS rerecord started at frame " + cutFrame.ToString(CultureInfo.InvariantCulture) + ".");
     }
 
@@ -821,7 +844,9 @@ public sealed partial class TasStudioViewModel : PageViewModel
                 _ = await WaitForPausedAsync().ConfigureAwait(true);
             }
 
+            string cancelledTail = _rerecordTailPath;
             ClearRerecordState();
+            DeleteTempTail(cancelledTail);
             IsRerecording = false;
             StatusText = "Rerecord cancelled before reaching the cut frame.";
             NotifyTimelineState();
@@ -1621,10 +1646,25 @@ public sealed partial class TasStudioViewModel : PageViewModel
 
     private void ClearRerecordState()
     {
+        RestoreRerecordSpeed();
         _rerecordActive = false;
         _rerecordSwitched = false;
         _rerecordTailPath = string.Empty;
         _rerecordCopyPath = string.Empty;
+    }
+
+    private void RestoreRerecordSpeed()
+    {
+        if (!_rerecordSpeedRaised)
+        {
+            return;
+        }
+
+        _rerecordSpeedRaised = false;
+        if (Shell.IsRunning)
+        {
+            _ = Shell.TrySetTasSpeed(_rerecordPreviousSpeed);
+        }
     }
 
     private static void DeleteTempTail(string path)

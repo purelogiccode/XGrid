@@ -469,9 +469,9 @@ void xgrid_dvd_auth_reset(XGridDvdAuthState *state)
     memset(state, 0, sizeof(*state));
     state->page[0] = XGRID_DVD_AUTH_MODE_SENSE_PAGE;
     state->page[1] = XGRID_DVD_AUTH_PAGE_SIZE - 2;
-    state->page[2] = 1;    /* Xbox partition */
-    state->page[3] = 1;    /* CDF valid */
-    state->page[4] = 1;    /* authenticated */
+    state->page[2] = 1; /* Xbox partition */
+    state->page[3] = 1; /* CDF valid */
+    state->page[4] = 1; /* authenticated */
     state->page[5] = 0xd1; /* book type/version */
     state->page[6] = 2;
 }
@@ -496,8 +496,8 @@ void xgrid_dvd_auth_mode_sense(XGridDvdAuthState *state, uint8_t *buffer)
     }
 }
 
-bool xgrid_dvd_auth_mode_select(XGridDvdAuthState *state,
-                                const uint8_t *buffer, size_t length)
+bool xgrid_dvd_auth_mode_select(XGridDvdAuthState *state, const uint8_t *buffer,
+                                size_t length)
 {
     const uint8_t *page;
     XGridDvdAuthState next;
@@ -570,8 +570,7 @@ bool xgrid_dvd_auth_security_sector(uint8_t *buffer, size_t length,
         if (checksum == NULL) {
             return false;
         }
-        g_checksum_update(checksum,
-                          buffer + XGRID_DVD_AUTH_KEY_BASIS_OFFSET,
+        g_checksum_update(checksum, buffer + XGRID_DVD_AUTH_KEY_BASIS_OFFSET,
                           XGRID_DVD_AUTH_KEY_BASIS_SIZE);
         g_checksum_get_digest(checksum, key, &key_length);
         g_checksum_free(checksum);

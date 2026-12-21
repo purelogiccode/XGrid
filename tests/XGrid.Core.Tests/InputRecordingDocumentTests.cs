@@ -114,6 +114,28 @@ public sealed class InputRecordingDocumentTests : IDisposable
     }
 
     [Fact]
+    public void ClearInput_AtTheRecordingEndDoesNotAddAPhantomRestoreSample()
+    {
+        InputPadState a = Pressed(InputPadButtons.A);
+        var document = new InputRecordingDocument(
+            0x4D530004,
+            100,
+            [
+                Sample(0, 100, InputPadState.Neutral),
+                Sample(16_666_667, 109, a),
+            ],
+            endFrame: 110,
+            endOffsetNanoseconds: 11 * 16_666_667UL);
+
+        document.ClearInput(8, 10);
+
+        Assert.True(document.PadAtFrame(10, 0).IsNeutral);
+        Assert.Equal(110ul, document.EndFrame);
+        Assert.All(document.Samples, sample => Assert.True(sample.Frame <= document.EndFrame));
+        Assert.DoesNotContain(document.Samples, sample => sample.Frame == 111);
+    }
+
+    [Fact]
     public void ExportSegment_RebasesTimeFrameAndBoundState()
     {
         InputPadState a = Pressed(InputPadButtons.A);
@@ -247,6 +269,30 @@ public sealed class InputRecordingDocumentTests : IDisposable
 
         Assert.NotNull(mismatch);
         Assert.Contains("core build", mismatch, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AnotherTitle_IsRejectedEvenWithoutAStateHash()
+    {
+        var document = new InputRecordingDocument(
+            0x4D530004,
+            500,
+            [Sample(0, 500, InputPadState.Neutral)],
+            endFrame: 510,
+            endOffsetNanoseconds: 10 * 16_666_667UL,
+            stateHash: 0,
+            coreVersion: "0.8.139",
+            coreCommit: "commit-a");
+
+        string? mismatch = document.DescribeIncompatibility(
+            "0.8.139",
+            "commit-a",
+            0x4D530005,
+            0,
+            requireBoundState: false);
+
+        Assert.NotNull(mismatch);
+        Assert.Contains("belongs to title", mismatch, StringComparison.Ordinal);
     }
 
     [Fact]

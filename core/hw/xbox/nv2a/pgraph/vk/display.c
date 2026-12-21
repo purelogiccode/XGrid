@@ -70,11 +70,15 @@ static void create_pvideo_image(PGRAPHState *pg, int index, int width,
     PGRAPHVkState *r = pg->vk_renderer_state;
     PGRAPHVkDisplayState *d = &r->display;
 
-    if (d->pvideo.image[index] == VK_NULL_HANDLE ||
-        d->pvideo.width[index] != width ||
-        d->pvideo.height[index] != height) {
-        destroy_pvideo_image(pg, index);
+    if (d->pvideo.image[index] != VK_NULL_HANDLE &&
+        d->pvideo.width[index] == width &&
+        d->pvideo.height[index] == height &&
+        d->pvideo.image_view[index] != VK_NULL_HANDLE &&
+        d->pvideo.sampler[index] != VK_NULL_HANDLE) {
+        return;
     }
+
+    destroy_pvideo_image(pg, index);
 
     VkImageCreateInfo image_create_info = {
         .sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,

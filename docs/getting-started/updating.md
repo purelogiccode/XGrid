@@ -34,13 +34,13 @@ identifier:
 {
   "schema": 1,
   "channel": "stable",
-  "version": "0.7.0",
-  "releaseNotesUrl": "https://github.com/purelogiccode/XGrid/releases/tag/v0.7.0",
+  "version": "0.8.0",
+  "releaseNotesUrl": "https://github.com/purelogiccode/XGrid/releases/tag/v0.8.0",
   "publishedUtc": "2026-12-13T00:00:00Z",
   "assets": [
     {
       "rid": "win-x64",
-      "url": "https://github.com/purelogiccode/XGrid/releases/download/v0.7.0/XGrid-Setup-win-x64.exe",
+      "url": "https://github.com/purelogiccode/XGrid/releases/download/v0.8.0/XGrid-Setup-win-x64.exe",
       "size": 123456789,
       "sha256": ".",
       "installerKind": "installer",
@@ -186,7 +186,7 @@ XGrid.Cli update verify --manifest dist/update-manifest.json --signature dist/up
 XGrid.Cli update apply --restart --json
 XGrid.Cli update rollback --restart --json
 XGrid.Cli update status
-XGrid.Cli update skip 0.7.0
+XGrid.Cli update skip 0.8.0
 XGrid.Cli update channel beta
 ```
 

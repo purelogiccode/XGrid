@@ -2323,6 +2323,7 @@ public sealed partial class SettingsViewModel : PageViewModel
         // apply while the settings page is open; preserve those values here.
         next.ShowFpsOverlay = Shell.Config.ShowFpsOverlay;
         next.ShowDiagnosticOverlay = Shell.Config.ShowDiagnosticOverlay;
+        next.ShowInputOverlay = Shell.Config.ShowInputOverlay;
         next.OverlayPosition = Shell.Config.OverlayPosition;
         next.OverlayScale = Shell.Config.OverlayScale;
         next.OverlayOpacity = Shell.Config.OverlayOpacity;

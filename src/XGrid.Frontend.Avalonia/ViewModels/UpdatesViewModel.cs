@@ -577,13 +577,18 @@ public sealed partial class UpdatesViewModel : ObservableObject
             InstallAutomatically = state.InstallAutomatically;
             InstallOnExit = state.InstallOnExit;
             HasPendingUpdate = state.PendingVersion is not null;
-            LastError = state.LastError
-                        ?? (string.Equals(
-                            state.LastUpdateResult,
-                            UpdateResultKeys.Failed,
-                            StringComparison.Ordinal)
-                            ? state.LastUpdateMessage
-                            : null);
+            bool checkFailed = string.Equals(state.LastResult, UpdateCheckResults.Failed, StringComparison.Ordinal)
+                               || string.Equals(state.LastResult, UpdateCheckResults.Untrusted, StringComparison.Ordinal);
+            LastError = checkFailed
+                ? state.LastError ?? (string.Equals(
+                    state.LastResult,
+                    UpdateCheckResults.Failed,
+                    StringComparison.Ordinal)
+                    ? state.LastUpdateMessage
+                    : null)
+                : string.Equals(state.LastUpdateResult, UpdateResultKeys.Failed, StringComparison.Ordinal)
+                    ? state.LastUpdateMessage
+                    : null;
             LastCheckText = state.LastCheckUtc is null
                 ? "Never checked."
                 : "Last checked " + state.LastCheckUtc.Value.ToLocalTime().ToString("g", CultureInfo.CurrentCulture) + ".";

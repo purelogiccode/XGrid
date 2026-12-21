@@ -41,10 +41,7 @@ public static class MemoryCardWriter
             throw new FileNotFoundException("The memory-card image was not found.", imagePath);
         }
 
-        if (!File.Exists(sourcePath))
-        {
-            throw new FileNotFoundException("The file to import was not found.", sourcePath);
-        }
+        EnsureImportSource(sourcePath);
 
         string name = ValidateName(Path.GetFileName(sourcePath));
         string directory = NormalizeDirectory(directoryPath);
@@ -143,10 +140,7 @@ public static class MemoryCardWriter
         ArgumentNullException.ThrowIfNull(disk);
         ArgumentNullException.ThrowIfNull(fileSystem);
         ArgumentException.ThrowIfNullOrWhiteSpace(sourcePath);
-        if (!File.Exists(sourcePath))
-        {
-            throw new FileNotFoundException("The file to import was not found.", sourcePath);
-        }
+        EnsureImportSource(sourcePath);
 
         string name = ValidateName(Path.GetFileName(sourcePath));
         string directory = NormalizeDirectory(directoryPath);
@@ -157,6 +151,28 @@ public static class MemoryCardWriter
         }
 
         WriteFile(disk, fileSystem, fileSystem.Layout, directory, name, sourcePath, (uint)size, overwrite);
+    }
+
+    /// <summary>Rejects missing, directory or reparse-point import sources.</summary>
+    /// <param name="sourcePath">Host source path.</param>
+    internal static void EnsureImportSource(string sourcePath)
+    {
+        if (!File.Exists(sourcePath))
+        {
+            throw new FileNotFoundException("The file to import was not found.", sourcePath);
+        }
+
+        FileAttributes attributes = File.GetAttributes(sourcePath);
+        if ((attributes & FileAttributes.ReparsePoint) != FileAttributes.None)
+        {
+            throw new IOException(
+                "Symbolic links and junctions cannot be imported into a FATX image.");
+        }
+
+        if ((attributes & FileAttributes.Directory) != FileAttributes.None)
+        {
+            throw new IOException("A directory cannot be imported as a file.");
+        }
     }
 
     /// <summary>Creates an empty folder in an already-open FATX volume.</summary>
@@ -488,11 +504,14 @@ public static class MemoryCardWriter
 
         if (clusters.Count > 0)
         {
+            EnsureImportSource(sourcePath);
             using var source = new FileStream(
                 sourcePath,
                 FileMode.Open,
                 FileAccess.Read,
-                FileShare.Read);
+                FileShare.Read,
+                128 * 1024,
+                FileOptions.SequentialScan);
             byte[] buffer = new byte[clusterBytes];
             ulong remaining = size;
             for (int i = 0; i < clusters.Count; i++)
@@ -684,9 +703,15 @@ public static class MemoryCardWriter
     private static void FreeChain(byte[] fat, FatxLayout layout, uint startCluster)
     {
         uint cluster = startCluster;
-        uint guard = layout.MaxCluster + 1;
-        while (cluster != 0 && cluster < EndMarker(layout) && guard-- > 0)
+        uint guard = layout.MaxCluster;
+        while (cluster != 0 && cluster < EndMarker(layout))
         {
+            if (guard == 0)
+            {
+                throw new InvalidDataException("FAT chain loops.");
+            }
+
+            guard--;
             if (cluster > layout.MaxCluster)
             {
                 throw new InvalidDataException($"FAT chain leaves the card at cluster {cluster}.");
@@ -695,11 +720,6 @@ public static class MemoryCardWriter
             uint next = GetFatEntry(fat, cluster, layout.Wide);
             SetFatEntry(fat, cluster, 0, layout.Wide);
             cluster = next;
-        }
-
-        if (guard == 0)
-        {
-            throw new InvalidDataException("FAT chain loops.");
         }
     }
 
@@ -711,10 +731,16 @@ public static class MemoryCardWriter
     {
         var entries = new List<LocatedEntry>();
         uint cluster = startCluster;
-        uint guard = layout.MaxCluster + 1;
+        uint guard = layout.MaxCluster;
         Span<byte> data = stackalloc byte[512];
-        while (cluster != 0 && cluster < EndMarker(layout) && guard-- > 0)
+        while (cluster != 0 && cluster < EndMarker(layout))
         {
+            if (guard == 0)
+            {
+                throw new InvalidDataException("Directory chain loops.");
+            }
+
+            guard--;
             if (cluster > layout.MaxCluster)
             {
                 throw new InvalidDataException($"Directory chain leaves the card at cluster {cluster}.");
@@ -749,11 +775,6 @@ public static class MemoryCardWriter
             }
 
             cluster = GetFatEntry(fat, cluster, layout.Wide);
-        }
-
-        if (guard == 0)
-        {
-            throw new InvalidDataException("Directory chain loops.");
         }
 
         return entries;
@@ -906,10 +927,16 @@ public static class MemoryCardWriter
     {
         uint cluster = startCluster;
         uint previous = 0;
-        uint guard = layout.MaxCluster + 1;
+        uint guard = layout.MaxCluster;
         Span<byte> data = stackalloc byte[512];
-        while (cluster != 0 && cluster < EndMarker(layout) && guard-- > 0)
+        while (cluster != 0 && cluster < EndMarker(layout))
         {
+            if (guard == 0)
+            {
+                throw new InvalidDataException("Directory chain loops.");
+            }
+
+            guard--;
             if (cluster > layout.MaxCluster)
             {
                 throw new InvalidDataException($"Directory chain leaves the card at cluster {cluster}.");
@@ -932,11 +959,6 @@ public static class MemoryCardWriter
 
             previous = cluster;
             cluster = GetFatEntry(fat, cluster, layout.Wide);
-        }
-
-        if (guard == 0)
-        {
-            throw new InvalidDataException("Directory chain loops.");
         }
 
         // The directory is full (no free slot and no end marker). Link a new

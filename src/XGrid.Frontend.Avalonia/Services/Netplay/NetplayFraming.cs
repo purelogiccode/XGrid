@@ -54,7 +54,7 @@ internal static class NetplayFraming
     {
         frame = default;
         originSlot = 0;
-        if (packet.Length <= HeaderLength
+        if (packet.Length < HeaderLength + EthernetFrame.HeaderLength
             || packet[4] != Version
             || packet[6] != 0
             || !LobbyProtocol.IsValidPlayerSlot(packet[5])

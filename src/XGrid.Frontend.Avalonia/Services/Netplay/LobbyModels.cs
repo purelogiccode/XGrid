@@ -183,10 +183,10 @@ internal sealed record RoomStatus
     public int MaxSpectators { get; init; }
 
     /// <summary>Gets the current player states.</summary>
-    public RoomPlayerStatus[] Players { get; init; } = [];
+    public RoomPlayerStatus?[]? Players { get; init; } = [];
 
     /// <summary>Gets the current read-only spectator states.</summary>
-    public RoomPlayerStatus[] Spectators { get; init; } = [];
+    public RoomPlayerStatus?[]? Spectators { get; init; } = [];
 
     /// <summary>Gets when the room was created.</summary>
     public DateTimeOffset CreatedAt { get; init; }

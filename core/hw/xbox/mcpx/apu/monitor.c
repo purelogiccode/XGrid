@@ -180,6 +180,9 @@ void mcpx_apu_monitor_frame(MCPXAPUState *d)
      */
     if (cpus_get_virtual_clock_scale() > 1) {
         memset(d->monitor.frame_buf, 0, sizeof(d->monitor.frame_buf));
+        xgrid_record_audio_write(&d->monitor.frame_buf[0][0],
+                                 sizeof(d->monitor.frame_buf) /
+                                     (sizeof(int16_t) * 2));
         return;
     }
 

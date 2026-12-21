@@ -66,12 +66,14 @@ internal static class PngDecoder
         int offset = Signature.Length;
         while (offset + 12 <= data.Length)
         {
-            int length = checked((int)BinaryPrimitives.ReadUInt32BigEndian(data.AsSpan(offset, 4)));
-            if (length < 0 || offset + 12L + length > data.Length)
+            uint chunkLength = BinaryPrimitives.ReadUInt32BigEndian(data.AsSpan(offset, 4));
+            if (chunkLength > int.MaxValue
+                || offset + 12L + chunkLength > data.Length)
             {
                 throw new InvalidDataException("The PNG chunk length exceeds the file size.");
             }
 
+            int length = (int)chunkLength;
             ReadOnlySpan<byte> type = data.AsSpan(offset + 4, 4);
             ReadOnlySpan<byte> payload = data.AsSpan(offset + 8, length);
             offset += 12 + length;
@@ -84,14 +86,24 @@ internal static class PngDecoder
                 }
 
                 headerSeen = true;
-                width = checked((int)BinaryPrimitives.ReadUInt32BigEndian(payload[..4]));
-                height = checked((int)BinaryPrimitives.ReadUInt32BigEndian(payload.Slice(4, 4)));
+                uint widthValue = BinaryPrimitives.ReadUInt32BigEndian(payload[..4]);
+                uint heightValue = BinaryPrimitives.ReadUInt32BigEndian(payload.Slice(4, 4));
+                if (widthValue > int.MaxValue
+                    || heightValue > int.MaxValue)
+                {
+                    throw new InvalidDataException("The PNG dimensions are out of range.");
+                }
+
+                width = (int)widthValue;
+                height = (int)heightValue;
                 bitDepth = payload[8];
                 colorType = payload[9];
                 int compression = payload[10];
                 int filter = payload[11];
                 interlace = payload[12];
-                if (width <= 0 || height <= 0 || width > 16384 || height > 16384)
+                const long MaxPixels = 33_554_432;
+                if (width <= 0 || height <= 0 || width > 16384 || height > 16384
+                    || (long)width * height > MaxPixels)
                 {
                     throw new InvalidDataException("The PNG dimensions are out of range.");
                 }

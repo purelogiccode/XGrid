@@ -210,10 +210,21 @@ internal sealed record TestScenario
 
         for (int index = 0; index < source.Count; index++)
         {
-            CaptureFile item = source[index];
+            CaptureFile? item = source[index];
+            if (item is null)
+            {
+                throw new ScenarioException($"{field}[{startIndex + index}] must be an object.");
+            }
+
             double? seconds = item.AtSeconds;
             long? frame = item.AtGuestFrame;
-            ValidateTrigger(seconds, frame, $"{field}[{startIndex + index}]");
+            var triggerErrors = new List<string>();
+            ValidateTrigger(seconds, frame, $"{field}[{startIndex + index}]", triggerErrors);
+            if (triggerErrors.Count > 0)
+            {
+                throw new ScenarioException(string.Join(" ", triggerErrors));
+            }
+
             string label = string.IsNullOrWhiteSpace(item.Label)
                 ? seconds is { } s
                     ? s.ToString("0.###", CultureInfo.InvariantCulture) + "s"
@@ -240,7 +251,12 @@ internal sealed record TestScenario
 
         for (int index = 0; index < source.Count; index++)
         {
-            PressFile item = source[index];
+            PressFile? item = source[index];
+            if (item is null)
+            {
+                throw new ScenarioException($"presses[{index}] must be an object.");
+            }
+
             ValidateTrigger(item.AtSeconds, item.AtGuestFrame, $"presses[{index}]");
             presses.Add(new TestPress
             {
@@ -334,7 +350,48 @@ internal sealed record TestScenario
             }
         }
 
+        foreach (TestCapture capture in scenario.Captures.Concat(scenario.RetryCaptures))
+        {
+            ValidateTriggerBounds(
+                capture.AtSeconds,
+                capture.AtGuestFrame,
+                $"capture '{capture.Label}'",
+                scenario,
+                errors);
+        }
+
+        for (int index = 0; index < scenario.Presses.Count; index++)
+        {
+            TestPress press = scenario.Presses[index];
+            ValidateTriggerBounds(
+                press.AtSeconds,
+                press.AtGuestFrame,
+                $"presses[{index}]",
+                scenario,
+                errors);
+        }
+
         return errors;
+    }
+
+    private static void ValidateTriggerBounds(
+        double? seconds,
+        long? frame,
+        string context,
+        TestScenario scenario,
+        List<string> errors)
+    {
+        if (seconds is { } value && value >= scenario.MaxSeconds)
+        {
+            errors.Add($"{context} must be before maxSeconds ({scenario.MaxSeconds}).");
+        }
+
+        if (scenario.StopAtGuestFrame is { } stopFrame
+            && frame is { } guestFrame
+            && guestFrame > stopFrame)
+        {
+            errors.Add($"{context} must not be after stopAtGuestFrame ({stopFrame}).");
+        }
     }
 
     private static void ValidateTrigger(double? seconds, long? frame, string context, List<string>? errors = null)

@@ -136,7 +136,7 @@ public sealed class InputRecordingInfo
             return $"the recording was written by core build {ShortBuild(CoreCommit)}, this launch uses {ShortBuild(coreCommit)}";
         }
 
-        if (StateHash != 0 && titleId != 0 && TitleId != 0 && TitleId != titleId)
+        if (TitleId != 0 && titleId != 0 && TitleId != titleId)
         {
             return $"the recording belongs to title {TitleIdText}, the running title is {titleId:X8}";
         }

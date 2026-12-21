@@ -124,13 +124,15 @@ public static class ChihiroNetbootBuilder
         uint[] fat = new uint[entries];
         MarkChains(root, fat, fatEntryBytes == 4 ? FatEnd32 : FatEnd16);
 
-        string temporary = destination + ".tmp";
+        string temporary = Path.Combine(
+            Path.GetDirectoryName(destination) ?? ".",
+            Path.GetFileName(destination) + ".tmp-" + Guid.NewGuid().ToString("N"));
         _ = Directory.CreateDirectory(Path.GetDirectoryName(destination) ?? ".");
         try
         {
             using (var stream = new FileStream(
                        temporary,
-                       FileMode.Create,
+                       FileMode.CreateNew,
                        FileAccess.ReadWrite,
                        FileShare.None,
                        1 << 20,

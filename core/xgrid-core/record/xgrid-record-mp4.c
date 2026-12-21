@@ -39,6 +39,7 @@ typedef struct XGridEncodedFrame {
 } XGridEncodedFrame;
 
 G_LOCK_DEFINE_STATIC(xgrid_record_lock);
+G_LOCK_DEFINE_STATIC(xgrid_encoder_lock);
 G_LOCK_DEFINE_STATIC(xgrid_audio_lock);
 
 static char record_error[512];
@@ -329,7 +330,9 @@ static void record_encoder_close(void)
     if (encoder == NULL) {
         return;
     }
+    G_LOCK(xgrid_encoder_lock);
     xgrid_video_encoder_close(encoder);
+    G_UNLOCK(xgrid_encoder_lock);
     encoder = NULL;
     encoder_width = 0;
     encoder_height = 0;
@@ -345,18 +348,17 @@ static void record_encoder_sync_extradata_locked(void)
     if (!replay.active || encoder == NULL) {
         return;
     }
+    G_LOCK(xgrid_encoder_lock);
     extradata = xgrid_video_encoder_extradata(encoder, &extradata_size);
-    if (extradata == NULL || extradata_size == 0) {
-        return;
+    if (extradata != NULL && extradata_size > 0 &&
+        (replay.avcc == NULL || replay.avcc_size != extradata_size ||
+         memcmp(replay.avcc, extradata, extradata_size) != 0)) {
+        g_free(replay.avcc);
+        replay.avcc = g_memdup2(extradata, extradata_size);
+        replay.avcc_size = extradata_size;
+        replay.codec = encoder->info.codec;
     }
-    if (replay.avcc != NULL && replay.avcc_size == extradata_size &&
-        memcmp(replay.avcc, extradata, extradata_size) == 0) {
-        return;
-    }
-    g_free(replay.avcc);
-    replay.avcc = g_memdup2(extradata, extradata_size);
-    replay.avcc_size = extradata_size;
-    replay.codec = encoder->info.codec;
+    G_UNLOCK(xgrid_encoder_lock);
 }
 
 static bool record_ensure_encoder_locked(int width, int height, int fps,
@@ -387,8 +389,10 @@ static bool record_ensure_encoder_locked(int width, int height, int fps,
         return true;
     }
 
+    G_LOCK(xgrid_encoder_lock);
     encoder = xgrid_video_encoder_open(width, height, fps, quality,
                                        preference, error, sizeof(error));
+    G_UNLOCK(xgrid_encoder_lock);
     if (encoder == NULL) {
         record_set_error("%s", error[0] != '\0' ? error :
                                             "could not open a video encoder");
@@ -438,6 +442,7 @@ static bool record_open_live_writer_locked(void)
         record_set_error(
             "the video encoder did not provide codec headers");
         live.active = false;
+        record_audio_close_locked();
         if (!replay.active) {
             record_encoder_close();
         }
@@ -453,6 +458,7 @@ static bool record_open_live_writer_locked(void)
         record_set_error(
             "%s", error[0] != '\0' ? error : "could not open the MP4 file");
         live.active = false;
+        record_audio_close_locked();
         if (!replay.active) {
             record_encoder_close();
         }
@@ -716,6 +722,7 @@ static bool record_dispatch_sample_locked(const uint8_t *data, size_t size,
             (void)xgrid_mp4_writer_close(live.writer, error, sizeof(error));
             live.writer = NULL;
             live.active = false;
+            record_audio_close_locked();
             if (!replay.active) {
                 record_encoder_close();
             }
@@ -741,8 +748,11 @@ static void record_drain_encoder_locked(void)
         return;
     }
     g_queue_init(&collect.frames);
-    if (!xgrid_video_encoder_flush(encoder, record_collect_output, &collect,
-                                   error, sizeof(error))) {
+    G_LOCK(xgrid_encoder_lock);
+    bool flushed = xgrid_video_encoder_flush(encoder, record_collect_output,
+                                              &collect, error, sizeof(error));
+    G_UNLOCK(xgrid_encoder_lock);
+    if (!flushed) {
         record_set_error("%s", error[0] != '\0' ? error :
                                             "the video encoder could not flush");
     }
@@ -758,7 +768,8 @@ static void record_drain_encoder_locked(void)
 
 static void record_stop_live_locked(void)
 {
-    if (!live.active && live.writer == NULL && live.video_frames == 0) {
+    if (!live.active && live.writer == NULL && live.video_frames == 0 &&
+        live.audio_file == NULL && live.audio_path[0] == '\0') {
         live.stopping = false;
         if (!replay.active) {
             record_encoder_close();
@@ -849,10 +860,12 @@ bool xgrid_record_start_with_encoder(const char *path, int fps, int quality,
     }
 
     G_LOCK(xgrid_record_lock);
-    if (encoder != NULL &&
-        (encoder_fps != fps || encoder_quality != quality ||
-         (replay.active && replay.encoder_preference != preference)) &&
-        replay.active) {
+    if ((replay.active &&
+         (replay.fps != fps || replay.quality != quality ||
+          replay.encoder_preference != preference)) ||
+        (encoder != NULL &&
+         (encoder_fps != fps || encoder_quality != quality) &&
+         replay.active)) {
         record_set_error(
             "stop instant replay before changing the recording settings");
         G_UNLOCK(xgrid_record_lock);
@@ -908,7 +921,9 @@ bool xgrid_record_start_with_encoder(const char *path, int fps, int quality,
     G_UNLOCK(xgrid_audio_lock);
 
     if (encoder != NULL) {
+        G_LOCK(xgrid_encoder_lock);
         xgrid_video_encoder_request_keyframe(encoder);
+        G_UNLOCK(xgrid_encoder_lock);
     }
 
     record_clear_error();
@@ -1011,14 +1026,17 @@ static bool record_queue_encode(void *opaque, const uint8_t *rgb,
      * them. Encoding outside xgrid_record_lock keeps the render thread's
      * schedule path from waiting for the encoder.
      */
+    G_LOCK(xgrid_encoder_lock);
     G_UNLOCK(xgrid_record_lock);
 
     g_queue_init(&collect.frames);
-    if (!xgrid_video_encoder_encode(encoder, rgb, source_width, width, height,
-                                    record_collect_output, &collect, error,
-                                    sizeof(error))) {
+    bool encoded = xgrid_video_encoder_encode(
+        encoder, rgb, source_width, width, height, record_collect_output,
+        &collect, error, sizeof(error));
+    if (!encoded) {
         ok = false;
     }
+    G_UNLOCK(xgrid_encoder_lock);
 
     G_LOCK(xgrid_record_lock);
     if (!ok) {
@@ -1274,6 +1292,14 @@ bool xgrid_replay_start(int seconds, int fps, int quality)
     xgrid_record_queue_drain(xgrid_record_queue_peek());
 
     G_LOCK(xgrid_record_lock);
+    if (live.active &&
+        (live.fps != fps || live.quality != quality)) {
+        record_set_error(
+            "stop the recording before changing the replay settings");
+        replay.stopping = false;
+        G_UNLOCK(xgrid_record_lock);
+        return false;
+    }
     if (encoder != NULL &&
         (encoder_fps != fps || encoder_quality != quality)) {
         if (live.active) {
@@ -1311,7 +1337,9 @@ bool xgrid_replay_start(int seconds, int fps, int quality)
     }
 
     if (encoder != NULL) {
+        G_LOCK(xgrid_encoder_lock);
         xgrid_video_encoder_request_keyframe(encoder);
+        G_UNLOCK(xgrid_encoder_lock);
     }
 
     record_clear_error();

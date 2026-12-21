@@ -153,9 +153,33 @@ public sealed class Qcow2DiskImageTests
 
             WriteWritableTestImage(path, clusterCount: 4, backingName: "base.qcow2");
             Assert.Throws<InvalidDataException>(() => new Qcow2DiskImage(path, writable: true));
-            using var readable = new Qcow2DiskImage(path);
-            Assert.False(readable.IsWritable);
-            Assert.Throws<NotSupportedException>(() => readable.WriteSector(0, new byte[512]));
+            using (var readable = new Qcow2DiskImage(path))
+            {
+                Assert.False(readable.IsWritable);
+                Assert.Throws<NotSupportedException>(() => readable.WriteSector(0, new byte[512]));
+            }
+
+            WriteWritableTestImage(path, clusterCount: 4);
+            using var readOnly = new Qcow2DiskImage(path);
+            Assert.False(readOnly.IsWritable);
+            Assert.Throws<NotSupportedException>(() => readOnly.WriteSector(0, new byte[512]));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void MisalignedClusterOffsets_AreRejected()
+    {
+        string path = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".qcow2");
+        try
+        {
+            WriteTestImage(path, misalignDataOffset: true);
+            using var image = new Qcow2DiskImage(path);
+            byte[] sector = new byte[512];
+            Assert.Throws<InvalidDataException>(() => image.ReadSector(128, sector));
         }
         finally
         {
@@ -219,10 +243,11 @@ public sealed class Qcow2DiskImageTests
         uint version = 2,
         uint l1Size = 1,
         string? backingName = null,
-        ulong incompatibleFeatures = 0)
+        ulong incompatibleFeatures = 0,
+        bool misalignDataOffset = false)
     {
         const ulong l2Offset = ClusterSize;
-        const ulong dataOffset = 2ul * ClusterSize;
+        ulong dataOffset = 2ul * ClusterSize;
         using var stream = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None);
         Span<byte> header = stackalloc byte[104];
         BinaryPrimitives.WriteUInt32BigEndian(header, 0x514649FBu);
@@ -258,7 +283,15 @@ public sealed class Qcow2DiskImageTests
         Span<byte> l2Entry = stackalloc byte[8];
         BinaryPrimitives.WriteUInt64BigEndian(l2Entry, dataOffset | 0x01ul);
         stream.Write(l2Entry);
-        BinaryPrimitives.WriteUInt64BigEndian(l2Entry, dataOffset + ClusterSize);
+        if (misalignDataOffset)
+        {
+            BinaryPrimitives.WriteUInt64BigEndian(l2Entry, dataOffset + ClusterSize + 512);
+        }
+        else
+        {
+            BinaryPrimitives.WriteUInt64BigEndian(l2Entry, dataOffset + ClusterSize);
+        }
+
         stream.Write(l2Entry);
 
         stream.Position = (long)dataOffset;

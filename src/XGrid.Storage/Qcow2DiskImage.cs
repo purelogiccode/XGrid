@@ -30,6 +30,7 @@ public sealed class Qcow2DiskImage : IDiskImage
 
     private readonly FileStream _stream;
     private readonly bool _writable;
+    private readonly bool _hasBackingFile;
     private readonly int _clusterBits;
     private readonly int _clusterSize;
     private readonly uint _l2Entries;
@@ -107,16 +108,16 @@ public sealed class Qcow2DiskImage : IDiskImage
                     "Compressed, external-data and extended-L2 qcow2 images are not supported.");
             }
 
+            ulong backingOffset = BinaryPrimitives.ReadUInt64BigEndian(header[8..]);
+            uint backingSize = BinaryPrimitives.ReadUInt32BigEndian(header[16..]);
+            if (writable && (backingOffset != 0 || backingSize != 0))
+            {
+                throw new InvalidDataException(
+                    "Editing a qcow2 image with a backing file is not supported.");
+            }
+
             if (writable)
             {
-                ulong backingOffset = BinaryPrimitives.ReadUInt64BigEndian(header[8..]);
-                uint backingSize = BinaryPrimitives.ReadUInt32BigEndian(header[16..]);
-                if (backingOffset != 0 || backingSize != 0)
-                {
-                    throw new InvalidDataException(
-                        "Editing a qcow2 image with a backing file is not supported.");
-                }
-
                 if ((incompatibleFeatures & (DirtyFeature | CorruptFeature)) != 0)
                 {
                     throw new InvalidDataException(
@@ -192,6 +193,7 @@ public sealed class Qcow2DiskImage : IDiskImage
                 refcountEntryBytes = refcountOrder == 4 ? 2 : refcountOrder == 5 ? 4 : 8;
             }
 
+            _hasBackingFile = backingOffset != 0 || backingSize != 0;
             sectorCount = (uint)(virtualSize / 512);
             l2Entries = (uint)l2EntryCount;
             l1 = new ulong[l1Size];
@@ -253,6 +255,12 @@ public sealed class Qcow2DiskImage : IDiskImage
         ulong l2Offset = _l1[l1Index] & OffsetMask;
         if (l2Offset == 0)
         {
+            if (_hasBackingFile)
+            {
+                throw new InvalidDataException(
+                    "An unallocated cluster of a qcow2 image with a backing file cannot be read.");
+            }
+
             destination[..512].Clear();
             return;
         }
@@ -273,8 +281,19 @@ public sealed class Qcow2DiskImage : IDiskImage
         ulong clusterOffset = l2Entry & OffsetMask;
         if (clusterOffset == 0)
         {
+            if (_hasBackingFile)
+            {
+                throw new InvalidDataException(
+                    "An unallocated cluster of a qcow2 image with a backing file cannot be read.");
+            }
+
             destination[..512].Clear();
             return;
+        }
+
+        if ((clusterOffset & (ulong)(_clusterSize - 1)) != 0)
+        {
+            throw new InvalidDataException("A qcow2 data cluster offset is not cluster-aligned.");
         }
 
         ulong sectorOffset = clusterOffset + (offset & ((1ul << _clusterBits) - 1));
@@ -354,6 +373,11 @@ public sealed class Qcow2DiskImage : IDiskImage
 
         uint within = (uint)(offset & (ulong)(_clusterSize - 1));
         ulong dataOffset = l2Entry & OffsetMask;
+        if (dataOffset != 0 && (dataOffset & (ulong)(_clusterSize - 1)) != 0)
+        {
+            throw new InvalidDataException("A qcow2 data cluster offset is not cluster-aligned.");
+        }
+
         if ((l2Entry & ZeroFlag) != 0 || dataOffset == 0)
         {
             if (dataOffset != 0)
@@ -421,9 +445,11 @@ public sealed class Qcow2DiskImage : IDiskImage
         }
 
         ulong fileLength = (ulong)_stream.Length;
-        if (l2Offset > fileLength || fileLength - l2Offset < (ulong)_clusterSize)
+        if (l2Offset > fileLength
+            || (l2Offset & (ulong)(_clusterSize - 1)) != 0
+            || fileLength - l2Offset < (ulong)_clusterSize)
         {
-            throw new InvalidDataException("The qcow2 L2 table is outside the file.");
+            throw new InvalidDataException("The qcow2 L2 table is outside the file or misaligned.");
         }
 
         byte[] table = new byte[_clusterSize];
@@ -492,6 +518,11 @@ public sealed class Qcow2DiskImage : IDiskImage
         _stream.Position = position;
         _stream.ReadExactly(raw);
         ulong value = BinaryPrimitives.ReadUInt64BigEndian(raw) & OffsetMask;
+        if (value != 0 && (value & (ulong)(_clusterSize - 1)) != 0)
+        {
+            throw new InvalidDataException("A qcow2 refcount block offset is not cluster-aligned.");
+        }
+
         _refcountTableCache[blockIndex] = value;
         return value;
     }

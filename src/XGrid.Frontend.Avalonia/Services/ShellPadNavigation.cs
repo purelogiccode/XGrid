@@ -175,9 +175,21 @@ public sealed class ShellPadNavigation
             _backHeld = backButton;
             _startHeld = start;
         }
+        else if (_chordActive)
+        {
+            // Keep consuming the chord until both Back and Start are released so
+            // the remaining held button cannot leak into the game.
+            if (!backButton && !start)
+            {
+                _chordActive = false;
+                _chordArmed = true;
+            }
+
+            _backHeld = backButton;
+            _startHeld = start;
+        }
         else
         {
-            _chordActive = false;
             if (!backButton && !start)
             {
                 _chordArmed = true;

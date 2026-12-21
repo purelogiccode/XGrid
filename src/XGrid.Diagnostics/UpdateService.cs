@@ -542,9 +542,13 @@ public sealed class UpdateService
         request.Headers.UserAgent.Add(new ProductInfoHeaderValue(
             GitHubUpdateChecker.Sanitize(_options.ApplicationName),
             GitHubUpdateChecker.Sanitize(_options.Version)));
-        if (!string.IsNullOrWhiteSpace(_options.GitHubToken))
+        if (!string.IsNullOrWhiteSpace(_options.GitHubToken)
+            && string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(uri.Host, "api.github.com", StringComparison.OrdinalIgnoreCase))
         {
-            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _options.GitHubToken);
+            request.Headers.Authorization = new AuthenticationHeaderValue(
+                "Bearer",
+                _options.GitHubToken);
         }
 
         using HttpResponseMessage response = await client

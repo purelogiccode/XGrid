@@ -179,6 +179,24 @@ public sealed class PatchCatalogTests : IDisposable
     }
 
     [Fact]
+    public void Load_RejectsAnUnversionedPatchForAVersionedEntry()
+    {
+        WriteSignedCatalog(patchJson: DefaultPatchJson.Replace(
+            "\"version\": \"1.2.3.4\",",
+            string.Empty,
+            StringComparison.Ordinal));
+
+        PatchCatalogLoadResult result = PatchCatalogStore.Load(
+            PatchCatalogStore.Directory(_directory),
+            PublicKeyPem);
+
+        Assert.Empty(result.Catalog.Entries);
+        Assert.Contains(
+            result.Errors,
+            error => error.Contains("patch version does not match", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
     public void Load_UnknownTitleOrVersionDoesNotMatchKnownEntry()
     {
         WriteSignedCatalog();

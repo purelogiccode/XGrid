@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Text;
 
 namespace XGrid.Xbe;
@@ -85,12 +86,19 @@ public sealed class XbeSymbolLayout
         return new XbeSymbolLayout(image.BaseAddress, image.EntryPoint, text, sections);
     }
 
+    private const long MaxExecutableBytes = 256L * 1024 * 1024;
+
     /// <summary>Reads and maps an XBE file.</summary>
     /// <param name="xbePath">Path to the XBE image.</param>
     /// <returns>The section-to-address map.</returns>
     public static XbeSymbolLayout Load(string xbePath)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(xbePath);
+        if (new FileInfo(xbePath).Length > MaxExecutableBytes)
+        {
+            throw new InvalidDataException("The XBE image is larger than the accepted limit.");
+        }
+
         return FromImage(XbeImage.Load(File.ReadAllBytes(xbePath)));
     }
 
@@ -108,6 +116,11 @@ public sealed class XbeSymbolLayout
         ArgumentException.ThrowIfNullOrWhiteSpace(host);
         ArgumentOutOfRangeException.ThrowIfLessThan(port, 1);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(port, 65535);
+        if (host.IndexOfAny(['\r', '\n', '\0', '"', ';', '#']) >= 0
+            || host.Any(char.IsWhiteSpace))
+        {
+            throw new ArgumentException("The debugger host contains unsupported characters.", nameof(host));
+        }
 
         var script = new StringBuilder();
         script.AppendLine("set architecture i386");
@@ -124,7 +137,7 @@ public sealed class XbeSymbolLayout
         {
             if (!string.Equals(section.Name, Text.Name, StringComparison.Ordinal))
             {
-                script.Append("# ").Append(section.Name).Append(' ')
+                script.Append("# ").Append(SanitizeComment(section.Name)).Append(' ')
                     .Append(section.RuntimeAddress.ToString("X8", CultureInfo.InvariantCulture))
                     .AppendLine();
             }
@@ -144,8 +157,30 @@ public sealed class XbeSymbolLayout
 
     private static string EscapePath(string path)
     {
-        return Path.GetFullPath(path)
+        string full = Path.GetFullPath(path);
+        if (full.Any(char.IsControl))
+        {
+            throw new ArgumentException("The symbol path contains control characters.", nameof(path));
+        }
+
+        return full
             .Replace("\\", "/", StringComparison.Ordinal)
             .Replace("\"", "\\\"", StringComparison.Ordinal);
+    }
+
+    private static string SanitizeComment(string value)
+    {
+        if (!value.Any(char.IsControl))
+        {
+            return value;
+        }
+
+        var builder = new StringBuilder(value.Length);
+        foreach (char character in value)
+        {
+            builder.Append(char.IsControl(character) ? '?' : character);
+        }
+
+        return builder.ToString();
     }
 }

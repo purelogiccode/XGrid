@@ -161,7 +161,7 @@ public static class ChihiroDiscCache
             {
                 extractionDirectory = Path.Combine(
                     cacheRoot,
-                    "extract-" + fingerprint[..16]);
+                    "extract-" + fingerprint[..16] + "-" + Guid.NewGuid().ToString("N"));
                 string extracted = ExtractZip(source, extractionDirectory, cancellationToken);
                 conversionSource = extracted;
                 conversionExtension = Path.GetExtension(extracted).ToLowerInvariant();
@@ -301,7 +301,7 @@ public static class ChihiroDiscCache
     private static void AppendFile(IncrementalHash hash, string path)
     {
         string fullPath = Path.GetFullPath(path);
-        hash.AppendData(Encoding.UTF8.GetBytes(fullPath.ToUpperInvariant()));
+        hash.AppendData(Encoding.UTF8.GetBytes(fullPath));
         Span<byte> identity = stackalloc byte[16];
         var info = new FileInfo(fullPath);
         if (info.Exists)
@@ -337,11 +337,14 @@ public static class ChihiroDiscCache
             string name = first >= 0 && last > first
                 ? line[(first + 1)..last]
                 : line[5..].Split(' ', StringSplitOptions.RemoveEmptyEntries)[0];
-            tracks.Add(Path.Combine(directory, name));
+            tracks.Add(ChihiroRedumpConverter.ResolveCueTrackPath(directory, name));
         }
 
         return tracks;
     }
+
+    private const int MaxZipEntries = 4096;
+    private const long MaxExtractedBytes = 8L * 1024 * 1024 * 1024;
 
     private static string ExtractZip(
         string zipPath,
@@ -354,12 +357,21 @@ public static class ChihiroDiscCache
         string? cue = null;
         string? chd = null;
         string? iso = null;
+        int entryCount = 0;
+        long extractedBytes = 0;
+        byte[] buffer = new byte[1024 * 1024];
 
         using (ZipArchive archive = ZipFile.OpenRead(zipPath))
         {
             foreach (ZipArchiveEntry entry in archive.Entries)
             {
                 cancellationToken.ThrowIfCancellationRequested();
+                if (++entryCount > MaxZipEntries)
+                {
+                    throw new InvalidDataException(
+                        $"The archive contains more than {MaxZipEntries} entries.");
+                }
+
                 if (entry.FullName.EndsWith('/'))
                 {
                     continue;
@@ -373,8 +385,37 @@ public static class ChihiroDiscCache
                         $"The archive entry leaves its folder: {entry.FullName}");
                 }
 
+                if (entry.Length > MaxExtractedBytes - extractedBytes)
+                {
+                    throw new InvalidDataException(
+                        $"The archive expands beyond the {MaxExtractedBytes / (1024 * 1024)} MiB extraction limit.");
+                }
+
                 _ = Directory.CreateDirectory(Path.GetDirectoryName(destination) ?? directory);
-                entry.ExtractToFile(destination, overwrite: true);
+                using (Stream input = entry.Open())
+                using (var output = new FileStream(
+                           destination,
+                           FileMode.CreateNew,
+                           FileAccess.Write,
+                           FileShare.None))
+                {
+                    long written = 0;
+                    int read;
+                    while ((read = input.Read(buffer, 0, buffer.Length)) > 0)
+                    {
+                        written += read;
+                        if (written > MaxExtractedBytes - extractedBytes)
+                        {
+                            throw new InvalidDataException(
+                                $"The archive expands beyond the {MaxExtractedBytes / (1024 * 1024)} MiB extraction limit.");
+                        }
+
+                        output.Write(buffer, 0, read);
+                    }
+
+                    extractedBytes += written;
+                }
+
                 string extension = Path.GetExtension(destination).ToLowerInvariant();
                 if (string.Equals(extension, ".cue", StringComparison.Ordinal))
                 {

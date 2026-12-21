@@ -12,7 +12,7 @@
 
 <p align="center">
   <a href="https://github.com/purelogiccode/XGrid/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/purelogiccode/XGrid/actions/workflows/ci.yml/badge.svg?branch=master"></a>
-  <a href="docs/release-notes/v0.7.0.md"><img alt="Version: 0.7.0 alpha" src="https://img.shields.io/badge/version-0.7.0-blue"></a>
+  <a href="docs/release-notes/v0.8.0.md"><img alt="Version: 0.8.0 alpha" src="https://img.shields.io/badge/version-0.8.0-blue"></a>
   <a href="COPYING"><img alt="License: GPL-2.0-or-later" src="https://img.shields.io/badge/license-GPL--2.0--or--later-blue.svg"></a>
   <a href="https://purelogiccode.github.io/XGrid/compatibility.html"><img alt="Render gallery" src="https://img.shields.io/badge/gallery-render%20proofs-2E7D32"></a>
   <img alt="Status: alpha" src="https://img.shields.io/badge/status-alpha-orange">
@@ -92,6 +92,40 @@ application.
 - **Built for tinkering.** Command-line overrides, headless runs, JSON reports,
   rolling logs and a searchable Activity page. The portable bundle and installer
   include `XGrid.Cli.exe` beside the shell.
+
+## What's new in 0.8.0
+
+- **Core accuracy and speed:** xemu 0.8.141 NV2A updates (logic ops, YB16YA16
+  formats, degenerate primitives, PGRAPH constants and Vulkan occlusion
+  queries), clip rectangles, depth clipping, `CLAMP_OGL`, border textures,
+  PVIDEO overlay 1/`SIZE_IN`, DVD authentication and cold-RAM dashboard title
+  resolution. Fast-forward cycles 1x/4x/8x with clock continuity and APU
+  pacing; media gains decoded-block caching/read-ahead, and the core adds auto
+  frame limiting, incremental scans, extended diagnostics and opt-in RenderDoc
+  capture.
+- **TAS studio and recording:** edit `.xgin` timelines with markers, scrubbing,
+  rerecording, segment export, input display and deterministic RAM/frame-hash
+  verification; hardware H.264/AV1 recording backends with MJPEG AVI fallback.
+- **Memory and cheats:** guest-RAM hex viewer, exact/changed and text scans,
+  watch list, confirmed freezes and per-title cheat files with patch-format
+  import/export.
+- **Hard-drive manager:** offline raw/qcow2 HDD browsing and verified FATX
+  edits across C/E/F/G/X/Y/Z with backups, restore, folder install and cache
+  clearing.
+- **Network play and comfort:** four-console System Link rooms with slot
+  readiness, local-player counts, direct NAT punching, host-star relay fallback
+  and Chihiro TCP links; couch controller navigation and handheld preset.
+- **Updates and patches:** staged apply through a detached helper, startup
+  handshake, automatic rollback and user-data preservation; signed patch
+  catalog with recommended settings and one-click undo; bounded downloads,
+  timeouts and scoped GitHub tokens.
+- **Reliability and hardening:** synchronized netplay transport, bounded
+  signaling, atomic input-recording saves, non-blocking headless presses,
+  FATX geometry alignment, ZArchive bounds, Chihiro path/quota checks,
+  sanitized GDB scripts, bounded XBE title reads and stricter qcow2 validation.
+
+See [What's new](docs/whatsnew.md) and the
+[0.8.0 release notes](docs/release-notes/v0.8.0.md) for the details.
 
 ## What's new in 0.7.0
 
@@ -219,7 +253,7 @@ release-for-release.
 ## Requirements
 
 XGrid ships a per-user Windows installer, portable archives for Windows and
-Linux, Linux AppImages and a macOS Apple Silicon DMG. The 0.7.0 release bundles
+Linux, Linux AppImages and a macOS Apple Silicon DMG. The 0.8.0 release bundles
 a native core on every supported platform.
 
 ### Host

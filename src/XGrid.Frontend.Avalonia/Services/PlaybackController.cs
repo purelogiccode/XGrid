@@ -83,6 +83,12 @@ public sealed class PlaybackController
     /// <returns>True when the core accepted the request.</returns>
     public bool TrySetSpeed(int multiplier, out string problem)
     {
+        if (multiplier is < 1 or > 8)
+        {
+            problem = "The playback speed must be between 1x and 8x.";
+            return false;
+        }
+
         if (_playback is null)
         {
             problem = NeedsControl;

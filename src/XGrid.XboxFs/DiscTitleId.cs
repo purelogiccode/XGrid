@@ -133,6 +133,12 @@ public static class DiscTitleId
         {
             if (extension.Equals(".xbe", StringComparison.OrdinalIgnoreCase))
             {
+                var info = new FileInfo(imagePath);
+                if (info.Length <= 0 || info.Length > MaxExecutableBytes)
+                {
+                    return false;
+                }
+
                 return TryReadIdentity(File.ReadAllBytes(imagePath), out identity);
             }
 

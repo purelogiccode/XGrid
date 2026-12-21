@@ -286,7 +286,7 @@ static void input_record_write_header(uint8_t *header, uint32_t title_id,
 
 static bool input_record_begin_locked(const char *path, uint32_t title_id,
                                       uint32_t state_hash, uint64_t start_frame,
-                                      bool seed_pads)
+                                      const uint8_t *seed_pads)
 {
     uint8_t header[XGRID_INPUT_RECORD_HEADER_SIZE];
     FILE *file;
@@ -314,7 +314,9 @@ static bool input_record_begin_locked(const char *path, uint32_t title_id,
     g_record_last_offset = 0;
     g_record_entries = 0;
     memset(g_record_pads, 0, sizeof(g_record_pads));
-    if (seed_pads) {
+    if (seed_pads != NULL) {
+        memcpy(g_record_pads, seed_pads, sizeof(g_record_pads));
+    } else {
         input_record_seed_pads_locked();
     }
 
@@ -349,7 +351,7 @@ bool xgrid_input_record_start(const char *path, uint32_t title_id)
 
     frame = qatomic_read(&g_nv2a_stats.frame_count);
     input_record_clear_error();
-    if (!input_record_begin_locked(path, title_id, state_hash, frame, true)) {
+    if (!input_record_begin_locked(path, title_id, state_hash, frame, NULL)) {
         G_UNLOCK(g_input_record_lock);
         return false;
     }
@@ -663,12 +665,14 @@ bool xgrid_input_play_start(const char *path, uint32_t title_id)
 static void input_rerecord_switch_locked(void)
 {
     uint64_t frame;
+    uint8_t seed_pads[XGRID_INPUT_RECORD_PADS][XGRID_INPUT_RECORD_PAD_BYTES];
 
+    memcpy(seed_pads, g_play_current + 16, sizeof(seed_pads));
     input_record_close_play_locked();
     frame = qatomic_read(&g_nv2a_stats.frame_count);
     input_record_clear_error();
     if (!input_record_begin_locked(g_rerecord_path, g_rerecord_title_id, 0,
-                                   frame, true)) {
+                                   frame, seed_pads[0])) {
         input_record_clear_rerecord_locked(false);
         return;
     }
@@ -825,7 +829,7 @@ uint64_t xgrid_input_play_elapsed(void)
     if (g_play_active) {
         elapsed = input_record_elapsed(g_play_base_ns);
     } else if (g_rerecord_active && g_rerecord_switched) {
-        elapsed = input_record_elapsed(g_play_base_ns);
+        elapsed = input_record_elapsed(g_record_base_ns);
     }
     G_UNLOCK(g_input_record_lock);
     return elapsed;

@@ -1,5 +1,72 @@
 # What's new
 
+## XGrid 0.8.0
+
+XGrid 0.8.0 is the eighth alpha release. It brings NV2A accuracy and
+fast-forward pacing up to date, adds the TAS studio, memory and cheat
+workbench, offline hard-drive manager, four-console System Link rooms,
+hardware video recording, signed recommended-settings patch catalog and staged
+update apply with rollback, and hardens the media, updater and shell paths.
+
+### Core and display
+
+- Ported the xemu 0.8.141 NV2A updates: OpenGL/Vulkan logic ops, YB16YA16
+  texture formats, degenerate primitive suppression, PGRAPH vertex-shader
+  constant save/restore, Vulkan occlusion queries and compute fixes.
+- Added NV2A clip rectangles, depth clipping, `CLAMP_OGL` blending, border
+  texture adjustment and exceptional vertex-shader value handling.
+- Completed PVIDEO overlay 1 and `SIZE_IN` derivation, fixed DVD
+  authentication and cold-RAM dashboard title resolution, and added speed
+  cycling (1x/4x/8x) with clock continuity and APU pacing.
+- Added decoded-block media caching with sequential read-ahead, auto frame
+  limiting, incremental library scans, optional RenderDoc capture and extended
+  core diagnostics.
+
+### TAS, recording, memory and storage
+
+- **TAS studio:** edit `.xgin` timelines with markers, frame scrubbing,
+  rerecording from a bound save state, segment export and deterministic replay
+  verification against guest RAM and core frame hashes. The core draws the
+  input display overlay.
+- **Video recording:** hardware H.264/AV1 encode backends alongside the MJPEG
+  AVI fallback, with mixed stereo audio.
+- **Memory and cheats:** guest-RAM hex viewer, exact/changed value scans,
+  UTF-8/UTF-16LE text scans, watch list, confirmed freezes and per-title cheat
+  files with patch-format import/export.
+- **Hard drive manager:** browse and edit raw/qcow2 Xbox HDD images offline
+  across C/E/F/G/X/Y/Z FATX partitions with verified transactional edits,
+  backups, restore, folder install and cache clearing.
+- **Signed patch catalog:** optional verified catalog supplies recommended
+  per-title settings and checked patches with one-click undo.
+
+### Network play, comfort and updates
+
+- **System Link netplay:** two- to four-console lobby rooms with slots, ready
+  state, local-player counts, DHCP/ARP bridging, direct NAT punching and
+  host-star UDP relay fallback, plus the two-cabinet Chihiro TCP link. Auto
+  fallback keeps single delivery and the transport state is thread-safe.
+- **Comfort:** couch controller navigation with a big-picture layout and a
+  handheld preset.
+- **Updates:** staged apply through a detached helper, startup handshake and
+  automatic rollback, user-data preservation inside the install tree, bounded
+  downloads and scoped GitHub tokens.
+- **Localization:** shared localization catalog audit and updated strings.
+
+### Reliability
+
+- FATX media geometry now matches libfatx and the managed writers; ZArchive
+  compressed-offset overflows are checked; Chihiro CUE paths are confined to
+  the cue folder and archive extraction is bounded.
+- Update apply rolls back on state-save failure and restores isolated user data
+  reliably; input recordings save atomically; netplay signaling and UDP state
+  are bounded and synchronized; headless presses run concurrently without
+  blocking the run loop.
+- XBE/GDB script generation rejects control characters, disc title-id reads are
+  bounded, qcow2 backing/layout validation is stricter, and update/service
+  request bounds are enforced.
+
+See the [0.8.0 release notes](release-notes/v0.8.0.md).
+
 ## XGrid 0.7.0
 
 XGrid 0.7.0 is the seventh alpha release. It turns the library into a curated

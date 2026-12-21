@@ -17,6 +17,8 @@ namespace XGrid.Frontend.Avalonia.Services.Netplay;
 /// </summary>
 internal sealed class LobbySignalClient : IDisposable
 {
+    private const int MaxMessageBytes = 256 * 1024;
+
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
     {
         PropertyNameCaseInsensitive = true,
@@ -204,6 +206,12 @@ internal sealed class LobbySignalClient : IDisposable
                     return;
                 }
 
+                if (result.Count > MaxMessageBytes - message.Length)
+                {
+                    Log.Debug("The lobby signaling message exceeded {Bytes} bytes", MaxMessageBytes);
+                    return;
+                }
+
                 message.Write(buffer, 0, result.Count);
                 if (!result.EndOfMessage)
                 {
@@ -249,6 +257,15 @@ internal sealed class LobbySignalClient : IDisposable
 
         if (signal.Room is { } status)
         {
+            if (status.Players is null || status.Spectators is null)
+            {
+                status = status with
+                {
+                    Players = status.Players ?? [],
+                    Spectators = status.Spectators ?? [],
+                };
+            }
+
             Volatile.Write(ref _snapshot, status);
             try
             {

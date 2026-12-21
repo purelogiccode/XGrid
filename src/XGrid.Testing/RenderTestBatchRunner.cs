@@ -49,7 +49,16 @@ public sealed class RenderTestBatchRunner
             throw new TestConfigurationException("--dashboard-distance must be between 0 and 64.");
         }
 
-        TestScenario scenario = TestScenario.Load(request.Scenario).WithOverrides(request);
+        TestScenario scenario;
+        try
+        {
+            scenario = TestScenario.Load(request.Scenario).WithOverrides(request);
+        }
+        catch (ScenarioException exception)
+        {
+            throw new TestConfigurationException(exception.Message, exception);
+        }
+
         string outputDirectory = Path.GetFullPath(request.OutputDirectory);
         string dataDirectory = TestStoredSettings.ResolveDataDirectory(request.DataDirectory);
         TestStoredSettings stored = TestStoredSettings.Load(dataDirectory);

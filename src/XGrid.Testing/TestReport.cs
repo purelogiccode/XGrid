@@ -271,20 +271,49 @@ internal static class TestReportStore
                 return null;
             }
 
-            foreach (DashboardBaselineCapture capture in report.Dashboard.Captures)
+            if (IsNull(report.Dashboard)
+                || IsNull(report.Dashboard.Captures)
+                || IsNull(report.Titles))
             {
-                capture.HashValue = ParseHash(capture.Hash);
+                return null;
             }
 
             foreach (TitleTestReport title in report.Titles)
             {
+                if (IsNull(title)
+                    || string.IsNullOrWhiteSpace(title.Slug)
+                    || IsNull(title.Attempts))
+                {
+                    return null;
+                }
+
                 foreach (TestAttemptReport attempt in title.Attempts)
                 {
+                    if (IsNull(attempt) || IsNull(attempt.Captures))
+                    {
+                        return null;
+                    }
+
                     foreach (TestCaptureReport capture in attempt.Captures)
                     {
+                        if (IsNull(capture))
+                        {
+                            return null;
+                        }
+
                         capture.HashValue = ParseHash(capture.Hash);
                     }
                 }
+            }
+
+            foreach (DashboardBaselineCapture capture in report.Dashboard.Captures)
+            {
+                if (IsNull(capture))
+                {
+                    return null;
+                }
+
+                capture.HashValue = ParseHash(capture.Hash);
             }
 
             return report;
@@ -292,10 +321,19 @@ internal static class TestReportStore
         catch (Exception exception) when (exception is System.IO.IOException
                                               or UnauthorizedAccessException
                                               or JsonException
-                                              or NotSupportedException)
+                                              or NotSupportedException
+                                              or NullReferenceException
+                                              or InvalidOperationException
+                                              or ArgumentException)
         {
             return null;
         }
+    }
+
+    private static bool IsNull<T>(T? value)
+        where T : class
+    {
+        return value is null;
     }
 
     public static void WriteJson(string path, TestBatchReport report)

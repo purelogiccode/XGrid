@@ -188,13 +188,14 @@ public sealed class XemuCoreSession : IDisposable
     /// <returns>True when the running core filled the snapshot.</returns>
     public bool TryGetCoreStatistics(out CoreStatistics stats)
     {
-        if (_runtime is null)
+        IXemuCoreRuntime? runtime = _runtime;
+        if (runtime is null)
         {
             stats = default;
             return false;
         }
 
-        return _runtime.TryGetCoreStatistics(out stats);
+        return runtime.TryGetCoreStatistics(out stats);
     }
 
     /// <summary>Reads the running machine's extended diagnostic counters.</summary>
@@ -202,13 +203,14 @@ public sealed class XemuCoreSession : IDisposable
     /// <returns>True when the running core filled the snapshot.</returns>
     public bool TryGetExtendedCoreStatistics(out ExtendedCoreStatistics stats)
     {
-        if (_runtime is null)
+        IXemuCoreRuntime? runtime = _runtime;
+        if (runtime is null)
         {
             stats = default;
             return false;
         }
 
-        return _runtime.TryGetExtendedCoreStatistics(out stats);
+        return runtime.TryGetExtendedCoreStatistics(out stats);
     }
 
     /// <summary>
@@ -307,7 +309,7 @@ public sealed class XemuCoreSession : IDisposable
             throw new InvalidOperationException("The core is already running.");
         }
 
-        _gameWindowReported = false;
+        _gameWindowReported = !ShouldFocusGameWindow(launch);
         // A counters-only (headless) run has no game window to focus; on X11
         // an XSetInputFocus against the hidden core window is a fatal BadMatch.
         _gameWindowFocused = !ShouldFocusGameWindow(launch);
@@ -573,6 +575,7 @@ public sealed class XemuCoreSession : IDisposable
         // Finalize an active recording before the picture loop stops; otherwise the
         // file header and index would stay unwritten.
         runtime.Recorder?.Stop();
+        runtime.InputRecording?.StopRecording();
         runtime.RequestStop();
     }
 
@@ -623,6 +626,8 @@ public sealed class XemuCoreSession : IDisposable
             lock (_gate)
             {
                 _stopping = true;
+                _stopDeadline = Environment.TickCount64 + 10000;
+                _stopDeadlineReported = false;
             }
 
             // Dispose is the one place a blocking wait is correct: the core
@@ -630,6 +635,7 @@ public sealed class XemuCoreSession : IDisposable
             // the shutdown path, so resume it first.
             _ = runtime.Playback?.TrySetPaused(false, out _);
             runtime.Recorder?.Stop();
+            runtime.InputRecording?.StopRecording();
             runtime.RequestStop();
             long deadline = Environment.TickCount64 + 10000;
             while (runtime.IsRunning && Environment.TickCount64 < deadline)
@@ -776,6 +782,7 @@ public sealed class XemuCoreSession : IDisposable
         // The guest can power itself off without going through Stop(), so make
         // sure an active recording is finalized.
         runtime.Recorder?.Stop();
+        runtime.InputRecording?.StopRecording();
 
         int exitCode;
         bool requested;

@@ -16,9 +16,10 @@
 static float pvideo_calculate_scale(unsigned int din_dout,
                                     unsigned int output_size)
 {
-    float calculated_in = din_dout * (output_size - 1);
-    calculated_in = floorf(calculated_in / (1 << 20) + 0.5f);
-    return (calculated_in + 1.0f) / output_size;
+    double calculated_in =
+        (double)din_dout * (double)(output_size - 1) / (double)(1u << 20);
+    calculated_in = floor(calculated_in + 0.5);
+    return (float)((calculated_in + 1.0) / (double)output_size);
 }
 
 void xgrid_pvideo_reset(uint32_t *regs)
@@ -39,8 +40,8 @@ void xgrid_pvideo_parse_overlay(const uint32_t *regs, unsigned int index,
     uint32_t size_out = regs[PVIDEO_REG(NV_PVIDEO_SIZE_OUT, index)];
     uint32_t point_out = regs[PVIDEO_REG(NV_PVIDEO_POINT_OUT, index)];
     uint32_t format = regs[PVIDEO_REG(NV_PVIDEO_FORMAT, index)];
-    uint32_t use_bit = index == 0 ? NV_PVIDEO_BUFFER_0_USE :
-                                    NV_PVIDEO_BUFFER_1_USE;
+    uint32_t use_bit =
+        index == 0 ? NV_PVIDEO_BUFFER_0_USE : NV_PVIDEO_BUFFER_1_USE;
 
     state->enabled = (regs[NV_PVIDEO_BUFFER] & use_bit) != 0;
     state->base = regs[PVIDEO_REG(NV_PVIDEO_BASE, index)];

@@ -648,9 +648,9 @@ public sealed partial class NetplayViewModel : ObservableObject
     {
         int maxPlayers = LobbyProtocol.NormalizePlayerSlots(status.MaxPlayers);
         var statuses = new RoomPlayerStatus?[LobbyProtocol.PlayerSlots];
-        foreach (RoomPlayerStatus player in status.Players)
+        foreach (RoomPlayerStatus? player in status.Players ?? [])
         {
-            if (player.Slot >= 0 && player.Slot < statuses.Length)
+            if (player is not null && player.Slot >= 0 && player.Slot < statuses.Length)
             {
                 statuses[player.Slot] = player;
             }

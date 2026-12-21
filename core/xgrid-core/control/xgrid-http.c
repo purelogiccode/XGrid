@@ -315,6 +315,8 @@ static int http_read_request(http_socket_t fd, char *buffer, size_t capacity,
     const char *header_end = NULL;
     size_t header_length = 0;
     size_t content_length = 0;
+    gint64 deadline =
+        g_get_monotonic_time() + XGRID_HTTP_READ_TIMEOUT_SECONDS * G_USEC_PER_SEC;
 
     while (used + 1 < capacity) {
         fd_set read_fds;
@@ -322,14 +324,37 @@ static int http_read_request(http_socket_t fd, char *buffer, size_t capacity,
         int ready;
         int received;
         char *end;
+        gint64 remaining;
+
+        if (qatomic_read(&g_stop)) {
+            return -1;
+        }
+
+        remaining = deadline - g_get_monotonic_time();
+        if (remaining <= 0) {
+            return -1;
+        }
 
         FD_ZERO(&read_fds);
         FD_SET(http_native_socket(fd), &read_fds);
-        timeout.tv_sec = XGRID_HTTP_READ_TIMEOUT_SECONDS;
-        timeout.tv_usec = 0;
+        remaining = MIN(remaining, 250 * G_USEC_PER_SEC / 1000);
+        timeout.tv_sec = (long)(remaining / G_USEC_PER_SEC);
+        timeout.tv_usec = (long)(remaining % G_USEC_PER_SEC);
         ready = select(http_select_nfds(fd), &read_fds, NULL, NULL, &timeout);
-        if (ready <= 0) {
+        if (ready < 0) {
+#ifdef _WIN32
+            if (http_select_error() == WSAEINTR) {
+                continue;
+            }
+#else
+            if (http_select_error() == EINTR) {
+                continue;
+            }
+#endif
             return -1;
+        }
+        if (ready == 0) {
+            continue;
         }
 
         received = recv(fd, buffer + used, (int)(capacity - 1 - used), 0);
@@ -444,7 +469,9 @@ static void http_connection(http_socket_t fd)
 
     if (http_read_request(fd, buffer, sizeof(buffer), &length, &body,
                           &body_length) != 0) {
-        (void)http_send_error(fd, 400, "malformed HTTP request");
+        if (!qatomic_read(&g_stop)) {
+            (void)http_send_error(fd, 400, "malformed HTTP request");
+        }
         return;
     }
 
@@ -703,13 +730,13 @@ void xgrid_http_stop(void)
     }
 
     qatomic_set(&g_stop, true);
-    if (g_listen_fd != HTTP_INVALID_SOCKET) {
-        http_close(g_listen_fd);
-        g_listen_fd = HTTP_INVALID_SOCKET;
-    }
     if (g_thread_started) {
         qemu_thread_join(&g_thread);
         g_thread_started = false;
+    }
+    if (g_listen_fd != HTTP_INVALID_SOCKET) {
+        http_close(g_listen_fd);
+        g_listen_fd = HTTP_INVALID_SOCKET;
     }
 
     if (g_port_file != NULL) {

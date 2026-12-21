@@ -463,6 +463,10 @@ static bool qsv_configure_session(XGridQsv *qsv, char *error, size_t error_size)
     size_t wanted;
     int qp = qsv_qp(qsv->quality);
 
+    if (qsv->codec == XGRID_VIDEO_CODEC_AV1) {
+        qp = MIN(255, qp * 4);
+    }
+
     memset(&parameter, 0, sizeof(parameter));
     parameter.AsyncDepth = 1;
     parameter.IOPattern = MFX_IOPATTERN_IN_SYSTEM_MEMORY;

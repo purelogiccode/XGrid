@@ -4474,11 +4474,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 History.BeginSession(game);
             }
 
-            Memory.OnSessionStarted();
             OnPropertyChanged(nameof(CurrentGameTitle));
             OnPropertyChanged(nameof(CurrentGameFormat));
             OnPropertyChanged(nameof(GameDetail));
             IsRunning = true;
+            Memory.OnSessionStarted();
             StatusText = "Running";
             StatusDetail = game?.Title ?? "Xbox dashboard";
             AddLog(LogLevel.Info, game is null

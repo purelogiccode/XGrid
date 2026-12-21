@@ -881,12 +881,17 @@ static void cmd_mode_select_dma_cb(void *opaque, int ret)
         return;
     }
 
-    if (s->bus->dma->ops->rw_buf(s->bus->dma, 0)) {
-        xgrid_mode_select_complete(s, s->io_buffer, (size_t)s->io_buffer_size);
-        s->status = READY_STAT | SEEK_STAT;
-        s->nsector = (s->nsector & ~7) | ATAPI_INT_REASON_IO | ATAPI_INT_REASON_CD;
-        ide_bus_set_irq(s->bus);
+    if (!s->bus->dma->ops->rw_buf(s->bus->dma, 0)) {
+        block_acct_failed(blk_get_stats(s->blk), &s->acct);
+        ide_atapi_cmd_error(s, ILLEGAL_REQUEST, ASC_INV_FIELD_IN_CMD_PACKET);
+        ide_set_inactive(s, false);
+        return;
     }
+
+    xgrid_mode_select_complete(s, s->io_buffer, (size_t)s->io_buffer_size);
+    s->status = READY_STAT | SEEK_STAT;
+    s->nsector = (s->nsector & ~7) | ATAPI_INT_REASON_IO | ATAPI_INT_REASON_CD;
+    ide_bus_set_irq(s->bus);
     block_acct_done(blk_get_stats(s->blk), &s->acct);
     ide_set_inactive(s, false);
 }
@@ -895,8 +900,9 @@ static void cmd_mode_select(IDEState *s, uint8_t *buf)
 {
     int parameter_list_len = lduw_be_p(buf + 7);
 
-    if (parameter_list_len <= 0 || parameter_list_len > 0x1000) {
-        ide_atapi_cmd_ok(s);
+    if (parameter_list_len <= 0 || parameter_list_len > 0x1000
+        || (!s->atapi_dma && (parameter_list_len & 1) != 0)) {
+        ide_atapi_cmd_error(s, ILLEGAL_REQUEST, ASC_INV_FIELD_IN_CMD_PACKET);
         return;
     }
 

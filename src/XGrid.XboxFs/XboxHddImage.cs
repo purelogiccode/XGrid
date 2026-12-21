@@ -203,14 +203,52 @@ public sealed class XboxHddImage : IDisposable
     {
         ArgumentNullException.ThrowIfNull(partition);
         ArgumentException.ThrowIfNullOrWhiteSpace(destinationPath);
+        string destination = Path.GetFullPath(destinationPath);
+        string source = Path.GetFullPath(ImagePath);
+        StringComparison comparison = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()
+            ? StringComparison.OrdinalIgnoreCase
+            : StringComparison.Ordinal;
+        if (string.Equals(destination, source, comparison))
+        {
+            throw new IOException("The export destination cannot be the hard-disk image itself.");
+        }
+
         FatxFileSystem volume = OpenVolume(partition);
         FatxFileSystem.Entry entry = volume.GetFileEntry(path);
-        using var destination = new FileStream(
-            destinationPath,
-            FileMode.Create,
-            FileAccess.Write,
-            FileShare.None);
-        volume.CopyFileTo(entry, destination);
+        string? directory = Path.GetDirectoryName(destination);
+        if (!string.IsNullOrEmpty(directory))
+        {
+            _ = Directory.CreateDirectory(directory);
+        }
+
+        string temporary = destination + ".xgrid-export-" + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            using (var output = new FileStream(
+                       temporary,
+                       FileMode.CreateNew,
+                       FileAccess.Write,
+                       FileShare.None))
+            {
+                volume.CopyFileTo(entry, output);
+                output.Flush(flushToDisk: true);
+            }
+
+            File.Move(temporary, destination, overwrite: true);
+        }
+        catch
+        {
+            try
+            {
+                File.Delete(temporary);
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                // A leftover temporary file must not hide the export error.
+            }
+
+            throw;
+        }
     }
 
     /// <summary>Closes the backing disk image.</summary>

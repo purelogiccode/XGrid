@@ -353,18 +353,24 @@ static int xgridzar_read_block(XGridZarImage *s, uint64_t archive_block,
     uint64_t offset;
     uint32_t compressed_size;
 
-    if ((record_index + 1) * XGRIDZAR_RECORD_SIZE > s->records_size) {
+    if (record_index >= s->records_size / XGRIDZAR_RECORD_SIZE) {
         return -EIO;
     }
 
     record = s->offset_records + (record_index * XGRIDZAR_RECORD_SIZE);
     offset = zar_be64(record);
     for (uint32_t i = 0; i < sub_index; i++) {
-        offset += (uint64_t)lduw_be_p(record + 8 + (i * 2)) + 1;
+        uint64_t step = (uint64_t)lduw_be_p(record + 8 + (i * 2)) + 1;
+
+        if (offset > s->compressed_size || step > s->compressed_size - offset) {
+            return -EIO;
+        }
+        offset += step;
     }
 
     compressed_size = (uint32_t)lduw_be_p(record + 8 + (sub_index * 2)) + 1;
-    if (offset + compressed_size > s->compressed_size) {
+    if (offset > s->compressed_size ||
+        compressed_size > s->compressed_size - offset) {
         return -EIO;
     }
 

@@ -1,0 +1,153 @@
+diff --git a/core/hw/ide/atapi.c b/core/hw/ide/atapi.c
+index 9cf5d692..1a6a63ac 100644
+--- a/core/hw/ide/atapi.c
++++ b/core/hw/ide/atapi.c
+@@ -881,12 +881,17 @@ static void cmd_mode_select_dma_cb(void *opaque, int ret)
+         return;
+     }
+ 
+-    if (s->bus->dma->ops->rw_buf(s->bus->dma, 0)) {
+-        xgrid_mode_select_complete(s, s->io_buffer, (size_t)s->io_buffer_size);
+-        s->status = READY_STAT | SEEK_STAT;
+-        s->nsector = (s->nsector & ~7) | ATAPI_INT_REASON_IO | ATAPI_INT_REASON_CD;
+-        ide_bus_set_irq(s->bus);
++    if (!s->bus->dma->ops->rw_buf(s->bus->dma, 0)) {
++        block_acct_failed(blk_get_stats(s->blk), &s->acct);
++        ide_atapi_cmd_error(s, ILLEGAL_REQUEST, ASC_INV_FIELD_IN_CMD_PACKET);
++        ide_set_inactive(s, false);
++        return;
+     }
++
++    xgrid_mode_select_complete(s, s->io_buffer, (size_t)s->io_buffer_size);
++    s->status = READY_STAT | SEEK_STAT;
++    s->nsector = (s->nsector & ~7) | ATAPI_INT_REASON_IO | ATAPI_INT_REASON_CD;
++    ide_bus_set_irq(s->bus);
+     block_acct_done(blk_get_stats(s->blk), &s->acct);
+     ide_set_inactive(s, false);
+ }
+@@ -895,8 +900,9 @@ static void cmd_mode_select(IDEState *s, uint8_t *buf)
+ {
+     int parameter_list_len = lduw_be_p(buf + 7);
+ 
+-    if (parameter_list_len <= 0 || parameter_list_len > 0x1000) {
+-        ide_atapi_cmd_ok(s);
++    if (parameter_list_len <= 0 || parameter_list_len > 0x1000
++        || (!s->atapi_dma && (parameter_list_len & 1) != 0)) {
++        ide_atapi_cmd_error(s, ILLEGAL_REQUEST, ASC_INV_FIELD_IN_CMD_PACKET);
+         return;
+     }
+ 
+diff --git a/core/hw/xbox/mcpx/apu/monitor.c b/core/hw/xbox/mcpx/apu/monitor.c
+index 3897d1be..b082a486 100644
+--- a/core/hw/xbox/mcpx/apu/monitor.c
++++ b/core/hw/xbox/mcpx/apu/monitor.c
+@@ -180,6 +180,9 @@ void mcpx_apu_monitor_frame(MCPXAPUState *d)
+      */
+     if (cpus_get_virtual_clock_scale() > 1) {
+         memset(d->monitor.frame_buf, 0, sizeof(d->monitor.frame_buf));
++        xgrid_record_audio_write(&d->monitor.frame_buf[0][0],
++                                 sizeof(d->monitor.frame_buf) /
++                                     (sizeof(int16_t) * 2));
+         return;
+     }
+ 
+diff --git a/core/hw/xbox/mcpx/apu/vp/vp.c b/core/hw/xbox/mcpx/apu/vp/vp.c
+index 1ebb9063..f430c134 100644
+--- a/core/hw/xbox/mcpx/apu/vp/vp.c
++++ b/core/hw/xbox/mcpx/apu/vp/vp.c
+@@ -1743,18 +1743,12 @@ voice_work_dispatch(MCPXAPUState *d,
+     if (vwd->queue_len) {
+         memset(vwd->mixbins, 0, sizeof(vwd->mixbins));
+ 
+-        // Signal workers and wait for completion
++        // Signal workers and wait for completion. The guest must stay
++        // serialized on d->lock while the workers read voice state; otherwise
++        // guest voice/filter updates can race with voice processing.
+         voice_work_schedule(d);
+         qemu_cond_broadcast(&vwd->work_pending);
+-        /*
+-         * The voice workers only touch guest RAM and the private mix
+-         * buffers, so let the guest run APU MMIO while they process. Without
+-         * this the frame thread holds d->lock across the worker round-trip and
+-         * starves the guest when fast-forward runs the APU faster.
+-         */
+-        qemu_mutex_unlock(&d->lock);
+         qemu_cond_wait(&vwd->work_finished, &vwd->lock);
+-        qemu_mutex_lock(&d->lock);
+         assert(!vwd->workers_pending);
+         vwd->queue_len = 0;
+ 
+diff --git a/core/hw/xbox/nv2a/pgraph/gl/surface.c b/core/hw/xbox/nv2a/pgraph/gl/surface.c
+index c430e00d..56ac0d4b 100644
+--- a/core/hw/xbox/nv2a/pgraph/gl/surface.c
++++ b/core/hw/xbox/nv2a/pgraph/gl/surface.c
+@@ -1572,6 +1572,7 @@ void pgraph_gl_reset_after_load(NV2AState *d)
+             surface->draw_dirty = false;
+             surface->download_pending = false;
+             surface->upload_pending = true;
++            surface->cleared = false;
+             continue;
+         }
+         pgraph_gl_surface_invalidate(d, surface);
+diff --git a/core/hw/xbox/nv2a/pgraph/vk/display.c b/core/hw/xbox/nv2a/pgraph/vk/display.c
+index 5496906a..34d35329 100644
+--- a/core/hw/xbox/nv2a/pgraph/vk/display.c
++++ b/core/hw/xbox/nv2a/pgraph/vk/display.c
+@@ -70,12 +70,16 @@ static void create_pvideo_image(PGRAPHState *pg, int index, int width,
+     PGRAPHVkState *r = pg->vk_renderer_state;
+     PGRAPHVkDisplayState *d = &r->display;
+ 
+-    if (d->pvideo.image[index] == VK_NULL_HANDLE ||
+-        d->pvideo.width[index] != width ||
+-        d->pvideo.height[index] != height) {
+-        destroy_pvideo_image(pg, index);
++    if (d->pvideo.image[index] != VK_NULL_HANDLE &&
++        d->pvideo.width[index] == width &&
++        d->pvideo.height[index] == height &&
++        d->pvideo.image_view[index] != VK_NULL_HANDLE &&
++        d->pvideo.sampler[index] != VK_NULL_HANDLE) {
++        return;
+     }
+ 
++    destroy_pvideo_image(pg, index);
++
+     VkImageCreateInfo image_create_info = {
+         .sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
+         .imageType = VK_IMAGE_TYPE_2D,
+diff --git a/core/ui/xemu-snapshots.c b/core/ui/xemu-snapshots.c
+index 8c7d6093..d0418bf8 100644
+--- a/core/ui/xemu-snapshots.c
++++ b/core/ui/xemu-snapshots.c
+@@ -323,11 +323,22 @@ char *xemu_get_currently_loaded_disc_path(void)
+ 
+ void xemu_snapshots_load(const char *vm_name, Error **err)
+ {
++    RunState saved_state = runstate_get();
+     bool vm_running = runstate_is_running();
+     const char *store_path = xemu_snapshot_store_path();
+     bool loaded = false;
+ 
+-    vm_stop(RUN_STATE_RESTORE_VM);
++    if (runstate_is_live(saved_state)) {
++        vm_stop(RUN_STATE_RESTORE_VM);
++    } else {
++        /*
++         * A restore can start while the machine is already paused. Notify
++         * devices of RESTORE_VM explicitly so post-load hooks run and the
++         * restored state stays paused afterwards.
++         */
++        runstate_set(RUN_STATE_RESTORE_VM);
++        vm_state_notify(0, RUN_STATE_RESTORE_VM);
++    }
+     if (store_path != NULL) {
+         BlockDriverState *store = xemu_snapshot_store_open(store_path, err);
+         if (store != NULL) {
+@@ -343,6 +354,8 @@ void xemu_snapshots_load(const char *vm_name, Error **err)
+ 
+     if (loaded && vm_running) {
+         vm_start();
++    } else if (!vm_running) {
++        runstate_set(saved_state);
+     }
+ }
+ 

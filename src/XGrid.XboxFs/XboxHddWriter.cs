@@ -97,11 +97,7 @@ public static class XboxHddWriter
         XboxHddLimits? limits = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sourcePath);
-        if (!File.Exists(sourcePath))
-        {
-            throw new FileNotFoundException("The file to import was not found.", sourcePath);
-        }
-
+        MemoryCardWriter.EnsureImportSource(sourcePath);
         limits ??= XboxHddLimits.Default;
         string name = MemoryCardWriter.ValidateName(Path.GetFileName(sourcePath));
         string directory = MemoryCardWriter.NormalizeDirectory(directoryPath);
@@ -526,6 +522,12 @@ public static class XboxHddWriter
         var directory = new DirectoryInfo(hostPath);
         foreach (FileSystemInfo hostEntry in directory.EnumerateFileSystemInfos())
         {
+            if (hostEntry.Attributes.HasFlag(FileAttributes.ReparsePoint))
+            {
+                throw new IOException(
+                    "Symbolic links and junctions cannot be imported into a hard-disk image.");
+            }
+
             string name = MemoryCardWriter.ValidateName(hostEntry.Name);
             FatxFileSystem.Entry? entry = FindEntry(volume, directoryPath, name);
             if (entry is not { } found)
@@ -649,6 +651,12 @@ public static class XboxHddWriter
             .ToArray();
         foreach (FileSystemInfo hostEntry in entries)
         {
+            if (hostEntry.Attributes.HasFlag(FileAttributes.ReparsePoint))
+            {
+                throw new IOException(
+                    "Symbolic links and junctions cannot be imported into a hard-disk image.");
+            }
+
             string name = MemoryCardWriter.ValidateName(hostEntry.Name);
             if (hostEntry is DirectoryInfo subdirectory)
             {

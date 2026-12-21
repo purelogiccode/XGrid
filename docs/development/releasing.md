@@ -398,7 +398,7 @@ package per RID (installer, AppImage, DMG or portable archive), writes
 `dist/update-manifest.json` and signs both the manifest and each package row:
 
 ```powershell
-pwsh -File scripts/update-manifest.ps1 -Dist dist -Tag v0.7.0 `
+pwsh -File scripts/update-manifest.ps1 -Dist dist -Tag v0.8.0 `
   -Repository purelogiccode/XGrid -SigningKeyBase64 $env:XGRID_UPDATE_SIGNING_KEY
 pwsh -File scripts/package-verify.ps1 -Dist dist
 xgrid update verify --manifest dist/update-manifest.json `
@@ -428,7 +428,7 @@ version plus an unchanged `settings.json` and save-state file. Run it locally
 with:
 
 ```powershell
-pwsh -File scripts/update-release-gate.ps1 -Dist dist -PreviousTag v0.7.0
+pwsh -File scripts/update-release-gate.ps1 -Dist dist -PreviousTag v0.8.0
 ```
 
 Linux uses the AppImage path. Windows uses the installer path when the new

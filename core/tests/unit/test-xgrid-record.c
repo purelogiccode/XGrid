@@ -554,8 +554,9 @@ static void test_encoders(void)
                            explicit_prefs[i]),
                        xgrid_record_encoder_name());
         xgrid_record_stop();
+        g_assert_cmpint(g_remove(path), ==, 0);
     }
-    g_rmdir(directory);
+    g_assert_cmpint(g_rmdir(directory), ==, 0);
 }
 
 #ifdef XGRID_RECORD_TEST_MP4

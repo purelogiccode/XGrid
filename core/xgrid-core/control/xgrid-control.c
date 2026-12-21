@@ -224,10 +224,15 @@ static bool control_write_ok_data(ControlClient *client, const void *data,
     return ok;
 }
 
-static int control_read_line(ControlClient *client, char **line_out)
+static int control_read_line(ControlClient *client, char **line_out,
+                             gint64 idle_deadline)
 {
+    gint64 partial_deadline = 0;
+
     for (;;) {
         size_t index;
+        gint64 now;
+        gint64 deadline;
 
         for (index = client->start; index < client->end; index++) {
             if (client->buffer[index] == '\n') {
@@ -260,15 +265,34 @@ static int control_read_line(ControlClient *client, char **line_out)
             return -1;
         }
 
+        now = g_get_monotonic_time();
+        if (client->end > client->start) {
+            if (partial_deadline == 0) {
+                partial_deadline = now + 5 * G_USEC_PER_SEC;
+            }
+        } else {
+            partial_deadline = 0;
+        }
+        deadline = idle_deadline;
+        if (partial_deadline != 0 &&
+            (deadline == 0 || partial_deadline < deadline)) {
+            deadline = partial_deadline;
+        }
+        if (deadline != 0 && now >= deadline) {
+            return -1;
+        }
+
         {
             fd_set read_fds;
             struct timeval timeout;
             int ready;
+            gint64 wait = deadline != 0 ? deadline - now : 1000000;
+            wait = MIN(wait, 250000);
 
             FD_ZERO(&read_fds);
             FD_SET(control_native_socket(client->fd), &read_fds);
-            timeout.tv_sec = 1;
-            timeout.tv_usec = 0;
+            timeout.tv_sec = (long)(wait / G_USEC_PER_SEC);
+            timeout.tv_usec = (long)(wait % G_USEC_PER_SEC);
             ready = select(control_select_nfds(client->fd), &read_fds, NULL,
                            NULL, &timeout);
             if (ready < 0) {
@@ -353,7 +377,8 @@ static void control_connection(ControlClient *client)
     char *line = NULL;
     bool authenticated;
 
-    if (control_read_line(client, &line) <= 0) {
+    if (control_read_line(client, &line,
+                          g_get_monotonic_time() + 5 * G_USEC_PER_SEC) <= 0) {
         return;
     }
 
@@ -371,7 +396,7 @@ static void control_connection(ControlClient *client)
     }
 
     while (!qatomic_read(&g_stop)) {
-        if (control_read_line(client, &line) <= 0) {
+        if (control_read_line(client, &line, 0) <= 0) {
             break;
         }
 
@@ -576,13 +601,13 @@ void xgrid_control_stop(void)
 
     xgrid_http_stop();
     qatomic_set(&g_stop, true);
-    if (g_listen_fd != CONTROL_INVALID_SOCKET) {
-        control_close(g_listen_fd);
-        g_listen_fd = CONTROL_INVALID_SOCKET;
-    }
     if (g_thread_started) {
         qemu_thread_join(&g_thread);
         g_thread_started = false;
+    }
+    if (g_listen_fd != CONTROL_INVALID_SOCKET) {
+        control_close(g_listen_fd);
+        g_listen_fd = CONTROL_INVALID_SOCKET;
     }
 
     if (g_port_file != NULL) {
