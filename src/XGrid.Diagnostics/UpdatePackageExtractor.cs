@@ -20,17 +20,22 @@ internal static class UpdatePackageExtractor
     {
         string root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(destination));
         _ = Directory.CreateDirectory(root);
+        string rootPrefix = root + Path.DirectorySeparatorChar;
         if (packagePath.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
         {
-            ExtractZip(packagePath, root, cancellationToken);
+            ExtractZip(packagePath, root, rootPrefix, cancellationToken);
         }
         else
         {
-            ExtractTarGz(packagePath, root, cancellationToken);
+            ExtractTarGz(packagePath, root, rootPrefix, cancellationToken);
         }
     }
 
-    private static void ExtractZip(string packagePath, string root, CancellationToken cancellationToken)
+    private static void ExtractZip(
+        string packagePath,
+        string root,
+        string rootPrefix,
+        CancellationToken cancellationToken)
     {
         using ZipArchive archive = ZipFile.OpenRead(packagePath);
         foreach (ZipArchiveEntry entry in archive.Entries)
@@ -42,7 +47,13 @@ internal static class UpdatePackageExtractor
                 continue;
             }
 
-            string target = SafeTarget(root, relative);
+            string target = Path.GetFullPath(Path.Combine(root, relative));
+            if (!target.StartsWith(rootPrefix, StringComparison.Ordinal))
+            {
+                throw new InvalidDataException(
+                    $"The update archive entry escapes the install folder: {entry.FullName}");
+            }
+
             if (entry.FullName.EndsWith('/') || entry.FullName.EndsWith('\\'))
             {
                 _ = Directory.CreateDirectory(target);
@@ -61,7 +72,11 @@ internal static class UpdatePackageExtractor
         }
     }
 
-    private static void ExtractTarGz(string packagePath, string root, CancellationToken cancellationToken)
+    private static void ExtractTarGz(
+        string packagePath,
+        string root,
+        string rootPrefix,
+        CancellationToken cancellationToken)
     {
         using FileStream file = File.OpenRead(packagePath);
         using var gzip = new GZipStream(file, CompressionMode.Decompress);
@@ -75,7 +90,13 @@ internal static class UpdatePackageExtractor
                 continue;
             }
 
-            string target = SafeTarget(root, relative);
+            string target = Path.GetFullPath(Path.Combine(root, relative));
+            if (!target.StartsWith(rootPrefix, StringComparison.Ordinal))
+            {
+                throw new InvalidDataException(
+                    $"The update archive entry escapes the install folder: {entry.Name}");
+            }
+
             if (entry.EntryType == TarEntryType.Directory)
             {
                 _ = Directory.CreateDirectory(target);
@@ -145,17 +166,5 @@ internal static class UpdatePackageExtractor
         }
 
         return string.Join(Path.DirectorySeparatorChar, parts);
-    }
-
-    private static string SafeTarget(string root, string relative)
-    {
-        string target = Path.GetFullPath(Path.Combine(root, relative));
-        if (!UpdateFileSystem.IsSameOrUnder(target, root)
-            || string.Equals(target, root, StringComparison.OrdinalIgnoreCase))
-        {
-            throw new InvalidDataException($"The update archive entry escapes the install folder: {relative}");
-        }
-
-        return target;
     }
 }
