@@ -91,6 +91,7 @@ typedef struct NV2AState {
     struct {
         uint32_t pending_interrupts;
         uint32_t enabled_interrupts;
+        uint32_t enable;
     } pmc;
 
     struct {
@@ -197,6 +198,7 @@ DEFINE_PROTO(pbus)
 DEFINE_PROTO(pfifo)
 DEFINE_PROTO(prma)
 DEFINE_PROTO(pvideo)
+void pvideo_reset(NV2AState *d);
 DEFINE_PROTO(ptimer)
 DEFINE_PROTO(pcounter)
 DEFINE_PROTO(pvpe)

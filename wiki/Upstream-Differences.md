@@ -37,7 +37,7 @@ Full page: [XGrid core vs upstream xemu](https://github.com/purelogiccode/XGrid/
 - `core/xgrid-core/media/` - direct media readers, XDVDFS/XBE/FATX identity
   parsing, the one-thread media worker, the probe cache and Xbox DVD
   authentication.
-- `core/xgrid-core/display/` - core-side presentation filters, colour and geometry adjustments, the headless `XGDS` frame sink, the asynchronous capture-lease contract, guest VGA/vblank timing helpers and PVIDEO overlay decoding.
+- `core/xgrid-core/display/` - core-side presentation filters, colour and geometry adjustments, the headless `XGDS` frame sink, the asynchronous capture-lease contract, guest VGA/vblank timing helpers and PVIDEO overlay decoding and reset.
 - `core/xgrid-core/input/` - four-port `XGDI` input sink plus the `.xgin` input recorder and frame-aligned replayer.
 - `core/xgrid-core/control/` - token-authenticated loopback control channel for the separate-process host.
 - `core/xgrid-core/memory/` - RAM-only guest physical memory read/write and polling hash.
@@ -54,7 +54,7 @@ Full page: [XGrid core vs upstream xemu](https://github.com/purelogiccode/XGrid/
 
 ## Upstream files changed
 
-The patch record is `core/xemu-patches/0007`-`0188`:
+The patch record is `core/xemu-patches/0007`-`0189`:
 
 | Patch | Area |
 | --- | --- |
@@ -153,8 +153,9 @@ The patch record is `core/xemu-patches/0007`-`0188`:
 | 0186 | Port NV2A watchlist edge fixes: late `NO_OPERATION` trap synchronization, draw-array provoking element, combiner destination clamping and PVIDEO input-edge clamping |
 | 0187 | Implement PVIDEO overlay 1 from the second overlay register set in the OpenGL and Vulkan display paths, sharing the color key and invalidating both overlay scanline ranges |
 | 0188 | Implement hardware exceptional-value rules in programmable vertex shaders: vectorized MAC arithmetic, sign-magnitude comparisons, ARL bounds, RCP/RCC/RSQ special values and conditional EXPP/LOGP/LIT approximation tables |
+| 0189 | Remove the PVIDEO `SIZE_IN` `0xFFFFFFFF` implicit stop so the input size derives from `SIZE_OUT` and `DS_DX`/`DT_DY`, store `NV_PMC_ENABLE`, and reset PVIDEO when its enable bit is cleared |
 
-131 existing source/build files are changed; `ui/xemu-input.c` carries
+132 existing source/build files are changed; `ui/xemu-input.c` carries
 the largest share because of Chihiro JVS, gun, card and force-feedback input.
 
 ## What did not change
@@ -163,8 +164,8 @@ the largest share because of Chihiro JVS, gun, card and force-feedback input.
   remain upstream except for the Chihiro hooks, the cold-RAM pattern (`0183`),
   the IDE/ATAPI DVD authentication and challenge commands (`0182`, `0184`),
   the NV2A vblank/trap/timing fixes (`0185`, `0186`), PVIDEO overlay 1
-  (`0187`) and the programmable vertex-shader exceptional-value rules
-  (`0188`).
+  (`0187`), the PVIDEO `SIZE_IN` derivation and overlay reset (`0189`), and the
+  programmable vertex-shader exceptional-value rules (`0188`).
 - OpenGL and Vulkan keep their upstream paths; the Windows-only Direct3D 11 backend has been removed.
 - XBE, XDVDFS, FATX and the upstream snapshot format are unchanged.
 - The standalone core binary still exists and has no in-window UI.

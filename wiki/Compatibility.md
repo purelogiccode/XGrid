@@ -61,11 +61,11 @@ Known platform limits:
   device feature; a host without it keeps the previous blend path.
 - The core answers the Xbox DVD security challenge/response flow (MODE
   SENSE/SELECT page `0x3e` and the synthetic Sphinx table), paces PAL50 modes
-  at 50 Hz, implements PVIDEO overlay 1 and the vertex-shader exceptional-value
-  rules, and includes the late NOP-trap, draw-array carryover, combiner clamp
-  and PVIDEO edge-clamp fixes. PVIDEO `SIZE_IN` teardown, border/`CLAMP_OGL`
-  texture modes, class `0x19` clip rectangles and fixed-function depth
-  clipping remain open upstream watchlist items.
+  at 50 Hz, implements PVIDEO overlay 1, the PVIDEO `SIZE_IN` derivation and
+  overlay reset, and the vertex-shader exceptional-value rules, and includes
+  the late NOP-trap, draw-array carryover, combiner clamp and PVIDEO edge-clamp
+  fixes. Border/`CLAMP_OGL` texture modes, class `0x19` clip rectangles and
+  fixed-function depth clipping remain open upstream watchlist items.
 - No firmware, HDD image or game data is distributed with XGrid.
 
 See [Troubleshooting](Troubleshooting) and

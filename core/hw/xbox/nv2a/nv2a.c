@@ -356,6 +356,7 @@ static void nv2a_reset(NV2AState *d)
     d->pgraph.vsh_carry_fog[3] = 1.0f;
 
     d->pmc.pending_interrupts = 0;
+    d->pmc.enable = 0;
     d->pfifo.pending_interrupts = 0;
     d->ptimer.pending_interrupts = 0;
     ptimer_reset(d);
@@ -501,6 +502,9 @@ static int nv2a_post_load(void *opaque, int version_id)
         d->pgraph.vsh_carry_fog[2] = 0.0f;
         d->pgraph.vsh_carry_fog[3] = 1.0f;
     }
+    if (version_id < 6) {
+        d->pmc.enable = 0;
+    }
     d->pgraph.vsh_carry_cache_dirty = true;
     if (d->pgraph.renderer && d->pgraph.renderer->ops.post_load) {
         d->pgraph.renderer->ops.post_load(d);
@@ -522,7 +526,7 @@ const VMStateDescription vmstate_nv2a_pgraph_vertex_attributes = {
 
 static const VMStateDescription vmstate_nv2a = {
     .name = "nv2a",
-    .version_id = 5,
+    .version_id = 6,
     .minimum_version_id = 1,
     .pre_save = nv2a_pre_save,
     .post_save = nv2a_post_save,
@@ -620,6 +624,7 @@ static const VMStateDescription vmstate_nv2a = {
         VMSTATE_UINT32_ARRAY(pgraph.regs_, NV2AState, 0x2000),
         VMSTATE_UINT32(pmc.pending_interrupts, NV2AState),
         VMSTATE_UINT32(pmc.enabled_interrupts, NV2AState),
+        VMSTATE_UINT32_V(pmc.enable, NV2AState, 6),
         VMSTATE_UINT32(pfifo.pending_interrupts, NV2AState),
         VMSTATE_UINT32(pfifo.enabled_interrupts, NV2AState),
         VMSTATE_UINT32_ARRAY(pfifo.regs, NV2AState, 0x2000),

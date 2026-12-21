@@ -222,6 +222,19 @@ watchlist items are listed in the implementation plan section 5.4.
 Otogi (OpenGL and Vulkan) still renders its title screen after the shader
 change, with unchanged 33 ms guest frame pacing on the fixed title scene.
 
+### PVIDEO SIZE_IN semantics and overlay reset (2026-12-20)
+
+- **PVIDEO `SIZE_IN` `0xFFFFFFFF` (`#1196`, `0189`).** The implicit-stop hack is
+  removed. A maximum `SIZE_IN` follows the same hardware cap as any input size
+  larger than `SIZE_OUT`: the effective input size is derived from `SIZE_OUT`
+  and `DS_DX`/`DT_DY`, so the overlay renders with the derived geometry.
+  `NV_PMC_ENABLE` is stored and read back; clearing its PVIDEO enable bit
+  resets the PVIDEO register file and invalidates both overlay scanline
+  ranges. This tears down Ultimate Beach Soccer's overlay at the end of its
+  FMV and preserves the title screen. The native `test-xgrid-pvideo` test
+  covers the derived input sizes (unity, larger and smaller deltas and small
+  output) and the register reset.
+
 ## Release gate
 
 Run the matrix on every core or packaging change that can affect boot,

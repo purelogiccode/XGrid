@@ -548,9 +548,10 @@ core/build/tests/unit/test-xgrid-pvideo.exe
 ```
 
 It covers both overlay register sets, the shared color key, per-overlay enable
-bits, and the input-size cap. The shader test also checks the generated
-programmable vertex-shader helper set and that the ILU tables are only emitted
-when the program uses them.
+bits, the derived input sizes for a maximum `SIZE_IN` (unity and non-unity
+deltas), the input-size cap and the register reset. The shader test also checks
+the generated programmable vertex-shader helper set and that the ILU tables are
+only emitted when the program uses them.
 
 The event ring has a native test:
 

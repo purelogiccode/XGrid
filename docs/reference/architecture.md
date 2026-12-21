@@ -48,7 +48,7 @@ XGrid's additions live in `core/xgrid-core/`:
 | `media/` | Direct ISO/XISO/XBE/CHD/CCI/ZArchive readers, XDVDFS/FATX identity parsing, the one-thread media worker and Xbox DVD authentication (MODE SENSE/SELECT page `0x3e` challenge responses, Sphinx table and signed security sector). |
 | `display/xgrid-display.c` | Presentation filter selection and the headless frame sink. |
 | `display/xgrid-video-timing.c`, `.h` | Guest VGA vertical-total and vblank interval helpers (50 Hz PAL50, 60 Hz otherwise). |
-| `display/xgrid-pvideo.c`, `.h` | PVIDEO overlay register decoding for both overlay buffers. |
+| `display/xgrid-pvideo.c`, `.h` | PVIDEO overlay register decoding and reset for both overlay buffers. |
 | `display/xgrid-frame.h` | Renderer-neutral frame surface; version 2 carries the Vulkan image description. |
 | `display/xgrid-frame-sink.c` | The one sink the render loop presents through. |
 | `input/xgrid-input.c` | Reads pad records from a named shared section. |

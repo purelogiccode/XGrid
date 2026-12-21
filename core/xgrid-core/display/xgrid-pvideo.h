@@ -10,6 +10,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#define XGRID_PVIDEO_REG_COUNT 0x1000
 #define XGRID_PVIDEO_OVERLAY_COUNT 2
 
 typedef struct XGridPvideoOverlayState {
@@ -40,5 +41,10 @@ typedef struct XGridPvideoOverlayState {
  */
 void xgrid_pvideo_parse_overlay(const uint32_t *regs, unsigned int index,
                                 XGridPvideoOverlayState *state);
+
+/*
+ * Resets the PVIDEO register file to its power-on state.
+ */
+void xgrid_pvideo_reset(uint32_t *regs);
 
 #endif

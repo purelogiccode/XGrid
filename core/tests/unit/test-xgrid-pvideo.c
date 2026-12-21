@@ -71,6 +71,14 @@ static void test_overlay_registers(void)
     g_assert_cmpuint(state.color_key, ==, 0x123456);
 }
 
+static void set_overlay_delta(uint32_t *regs, unsigned int index,
+                              uint32_t in_w, uint32_t out_w,
+                              uint32_t in_h, uint32_t out_h)
+{
+    regs[NV_PVIDEO_DS_DX + index * 4] = ((in_w - 1) << 20) / (out_w - 1);
+    regs[NV_PVIDEO_DT_DY + index * 4] = ((in_h - 1) << 20) / (out_h - 1);
+}
+
 static void test_overlay_enable_and_sizes(void)
 {
     uint32_t regs[0x1000] = { 0 };
@@ -82,10 +90,41 @@ static void test_overlay_enable_and_sizes(void)
     xgrid_pvideo_parse_overlay(regs, 1, &state);
     g_assert_false(state.enabled);
 
+    /* SIZE_IN == 0xFFFFFFFF derives the input size from the output size. */
     regs[NV_PVIDEO_BUFFER] = NV_PVIDEO_BUFFER_1_USE;
     regs[NV_PVIDEO_SIZE_IN + 4] = 0xFFFFFFFF;
     xgrid_pvideo_parse_overlay(regs, 1, &state);
-    g_assert_false(state.enabled);
+    g_assert_true(state.enabled);
+    g_assert_cmpint(state.in_width, ==, 640);
+    g_assert_cmpint(state.in_height, ==, 480);
+
+    /* Non-unity deltas scale the derived input size from the output size. */
+    set_overlay_regs(regs, 1, 0, 0, 0x500, 1280, 960, 640, 480, false);
+    regs[NV_PVIDEO_BUFFER] = NV_PVIDEO_BUFFER_1_USE;
+    regs[NV_PVIDEO_SIZE_IN + 4] = 0xFFFFFFFF;
+    set_overlay_delta(regs, 1, 1280, 640, 960, 480);
+    xgrid_pvideo_parse_overlay(regs, 1, &state);
+    g_assert_true(state.enabled);
+    g_assert_cmpint(state.in_width, ==, 1280);
+    g_assert_cmpint(state.in_height, ==, 960);
+
+    set_overlay_regs(regs, 1, 0, 0, 0x500, 160, 120, 640, 480, false);
+    regs[NV_PVIDEO_BUFFER] = NV_PVIDEO_BUFFER_1_USE;
+    regs[NV_PVIDEO_SIZE_IN + 4] = 0xFFFFFFFF;
+    set_overlay_delta(regs, 1, 160, 640, 120, 480);
+    xgrid_pvideo_parse_overlay(regs, 1, &state);
+    g_assert_true(state.enabled);
+    g_assert_cmpint(state.in_width, ==, 160);
+    g_assert_cmpint(state.in_height, ==, 120);
+
+    set_overlay_regs(regs, 1, 0, 0, 0x500, 640, 480, 128, 64, false);
+    regs[NV_PVIDEO_BUFFER] = NV_PVIDEO_BUFFER_1_USE;
+    regs[NV_PVIDEO_SIZE_IN + 4] = 0xFFFFFFFF;
+    set_overlay_delta(regs, 1, 640, 128, 480, 64);
+    xgrid_pvideo_parse_overlay(regs, 1, &state);
+    g_assert_true(state.enabled);
+    g_assert_cmpint(state.in_width, ==, 640);
+    g_assert_cmpint(state.in_height, ==, 480);
 
     set_overlay_regs(regs, 1, 0, 0, 0x500, 640, 480, 320, 240, false);
     regs[NV_PVIDEO_BUFFER] = NV_PVIDEO_BUFFER_1_USE;
@@ -95,6 +134,25 @@ static void test_overlay_enable_and_sizes(void)
     g_assert_cmpint(state.in_height, ==, 240);
 }
 
+static void test_overlay_reset(void)
+{
+    uint32_t regs[0x1000] = { 0 };
+    XGridPvideoOverlayState state;
+
+    set_overlay_regs(regs, 0, 0x1000, 0x2000, 0x500, 320, 240, 640, 480,
+                     false);
+    regs[NV_PVIDEO_COLOR_KEY] = 0x00123456;
+    regs[NV_PVIDEO_BUFFER] = NV_PVIDEO_BUFFER_0_USE;
+
+    xgrid_pvideo_reset(regs);
+
+    for (unsigned int i = 0; i < XGRID_PVIDEO_REG_COUNT; i++) {
+        g_assert_cmpuint(regs[i], ==, 0);
+    }
+    xgrid_pvideo_parse_overlay(regs, 0, &state);
+    g_assert_false(state.enabled);
+}
+
 int main(int argc, char **argv)
 {
     g_test_init(&argc, &argv, NULL);
@@ -102,5 +160,6 @@ int main(int argc, char **argv)
                     test_overlay_registers);
     g_test_add_func("/xgrid/pvideo/enable-and-sizes",
                     test_overlay_enable_and_sizes);
+    g_test_add_func("/xgrid/pvideo/reset", test_overlay_reset);
     return g_test_run();
 }

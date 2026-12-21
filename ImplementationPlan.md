@@ -1267,9 +1267,13 @@ than by release. Effort is S (days), M (weeks) or L (months).
         MAC semantics, sign-magnitude comparisons, MIN/MAX, ARL bounds,
         RCP/RCC/RSQ special values and the EXPP/LOGP/LIT approximation tables
         and edge cases (`0188`).
-      - [ ] Remaining NV2A watchlist edge cases: PVIDEO `SIZE_IN` `0xFFFFFFFF`
-        teardown semantics (`#1196`), border/`CLAMP_OGL` texture modes
-        (`#1004`, `#1005`), class `0x19` clip rectangles (`#2408`) and
+      - [x] PVIDEO `SIZE_IN` `0xFFFFFFFF` teardown semantics (`#1196`):
+        remove the implicit-stop hack, derive the input size from `SIZE_OUT`
+        and `DS_DX`/`DT_DY` when `SIZE_IN` exceeds the output size, store
+        `NV_PMC_ENABLE`, and reset PVIDEO when its engine enable bit is
+        cleared so Ultimate Beach Soccer still tears down the overlay (`0189`).
+      - [ ] Remaining NV2A watchlist edge cases: border/`CLAMP_OGL` texture
+        modes (`#1004`, `#1005`), class `0x19` clip rectangles (`#2408`) and
         fixed-function depth clipping (`#843`).
 - [ ] **APU and Chihiro audio (M-L)** - cyclic voice-list lockup, surround hangs
       and missing Chihiro effects.
@@ -1291,13 +1295,18 @@ the provoking-vertex selection for out-of-order `DRAW_ARRAYS`, combiner output
 clamping to `[0,1]` for vertex/texture destinations, and clamp-to-edge sampling
 for PVIDEO input edges. PVIDEO overlay 1 now has its own register set and
 compositing pass in both OpenGL and Vulkan, sharing the hardware color key.
+PVIDEO `SIZE_IN` `0xFFFFFFFF` is no longer treated as an implicit stop: the
+effective input size follows the hardware cap from `SIZE_OUT` and
+`DS_DX`/`DT_DY`, while clearing the PVIDEO enable bit in `NV_PMC_ENABLE`
+resets the overlay register file and invalidates its scanlines.
 Programmable vertex shaders now implement the hardware MAC arithmetic and
 comparison rules, ARL constant bounds, RCP/RCC/RSQ special values, and the
 EXPP/LOGP/LIT hardware approximation tables; the generated helpers are
 vectorized to keep shader link time bounded. Native tests cover the challenge
 table and protocol (`test-xgrid-dvd-auth`), the video timing helper
-(`test-xgrid-video-timing`), PVIDEO overlay decoding (`test-xgrid-pvideo`) and
-the combiner clamp and programmable shader helpers (`test-xgrid-shaders`).
+(`test-xgrid-video-timing`), PVIDEO overlay decoding and reset
+(`test-xgrid-pvideo`) and the combiner clamp and programmable shader helpers
+(`test-xgrid-shaders`).
 
 ### 5.5 Renderer engineering review
 
@@ -1948,8 +1957,8 @@ security work.
 - **Texture packs, core-native Chihiro GD-ROM, CPU clock control** - already
   tracked in §3.7 and §5.3-§5.4.
 - **A new core-accuracy feature** - §5.4 remains first: APU/Chihiro audio and
-  the remaining NV2A watchlist edge cases (PVIDEO `SIZE_IN` teardown,
-  border/`CLAMP_OGL` texture modes and class `0x19` clip rectangles).
+  the remaining NV2A watchlist edge cases (border/`CLAMP_OGL` texture modes and
+  class `0x19` clip rectangles).
 
 ### 8.12 RPCS3 0.0.44 product and UX backlog
 

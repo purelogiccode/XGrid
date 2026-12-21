@@ -19,7 +19,7 @@ described in the guides.
 | Recorded upstream commit | `aa54c34cae1c09410d74c69a44210a9867fe2d16` (`core/XEMU_COMMIT`) |
 | Reviewed upstream commit | `9896f073e739a46102d8f4b97c7eaa3bac54c1aa` (`core/XEMU_REVIEWED_COMMIT`) |
 | XGrid-native code | `core/xgrid-core/` |
-| Upstream edit record | `core/xemu-patches/` (retained patches `0007`-`0188`; 182 files) |
+| Upstream edit record | `core/xemu-patches/` (retained patches `0007`-`0189`; 183 files) |
 | Ported arcade machine | `core/hw/xbox/chihiro/` |
 | Third-party notices | `THIRD_PARTY_NOTICES.md`, `docs/legal/licensing.md` |
 
@@ -31,8 +31,8 @@ comparison, not a claim that every changed line is listed.
 
 | Measure | Count |
 | --- | --- |
-| Existing upstream source/build files changed | 131 |
-| Patch files in the current record | 182 |
+| Existing upstream source/build files changed | 132 |
+| Patch files in the current record | 183 |
 | New Sega Chihiro files | 34 |
 | Files under `core/xgrid-core/` (including vendored libraries) | 212 |
 
@@ -212,8 +212,9 @@ read the current location from the map at the end of this page.
 | `0186-nv2a-watchlist-edge-cases.patch` | Port NV2A watchlist edge fixes: hold guest `DMA_GET`/`DMA_PUT` reads while a non-zero `NO_OPERATION` trap interrupt is pending (`#3170`), use the last referenced vertex as the provoking element for out-of-order `DRAW_ARRAYS` (`#3118`), clamp general-combiner outputs to `[0,1]` for non-R0/R1 destinations (`#3091`), and clamp PVIDEO input edges to edge texels (`#2434`) | `hw/xbox/nv2a/nv2a_int.h`, `hw/xbox/nv2a/pfifo.c`, `hw/xbox/nv2a/user.c`, `hw/xbox/nv2a/pgraph/pgraph.h`, `hw/xbox/nv2a/pgraph/gl/draw.c`, `hw/xbox/nv2a/pgraph/vk/draw.c`, `hw/xbox/nv2a/pgraph/glsl/psh.c`, `hw/xbox/nv2a/pgraph/gl/display.c`, `hw/xbox/nv2a/pgraph/vk/display.c` |
 | `0187-pvideo-overlay-1.patch` | Implement PVIDEO overlay 1 in the GL and Vulkan display paths from both overlay register sets (shared color key, two textures/descriptors and shader branches), and invalidate both overlay scanline ranges | `hw/xbox/nv2a/pvideo.c`, `hw/xbox/nv2a/pgraph/gl/display.c`, `hw/xbox/nv2a/pgraph/gl/renderer.h`, `hw/xbox/nv2a/pgraph/vk/display.c`, `hw/xbox/nv2a/pgraph/vk/renderer.h` |
 | `0188-nv2a-vsh-exceptional-values.patch` | Implement the hardware exceptional-value rules in the programmable vertex-shader GLSL generator: vectorized MAC arithmetic, sign-magnitude comparisons and MIN/MAX, ARL constant bounds, RCP/RCC/RSQ special values, and conditional EXPP/LOGP/LIT approximation tables; update the shader test target | `hw/xbox/nv2a/pgraph/glsl/vsh-prog.c`, `tests/unit/meson.build`, `tests/unit/test-xgrid-shaders.c` |
+| `0189-nv2a-pvideo-size-in-reset.patch` | Remove the PVIDEO `SIZE_IN` `0xFFFFFFFF` implicit stop so input size derives from `SIZE_OUT` and `DS_DX`/`DT_DY`, store and read back `NV_PMC_ENABLE`, and reset PVIDEO when its enable bit is cleared; extend the PVIDEO test | `hw/xbox/nv2a/nv2a_regs.h`, `hw/xbox/nv2a/nv2a_int.h`, `hw/xbox/nv2a/nv2a.c`, `hw/xbox/nv2a/pmc.c`, `hw/xbox/nv2a/pvideo.c`, `tests/unit/test-xgrid-pvideo.c` |
 
-Later patch records 0056-0188 are kept in the same directory; this table is
+Later patch records 0056-0189 are kept in the same directory; this table is
 selective and the patch files are the authoritative provenance record.
 
 Some files appear in more than one patch because they carry more than one
@@ -239,7 +240,7 @@ upstream files; new XGrid-native files are ordinary commits in this repository.
 | `media/xgrid-dvd-auth.c`, `media/xgrid-dvd-auth-core.c`, `media/xgrid-dvd-auth.h` | Xbox DVD authentication: MODE SENSE(10)/MODE SELECT(10) page `0x3e` challenge state, the encrypted synthetic Sphinx challenge table, the signed READ DVD STRUCTURE security sector, and the guest kernel public-key replacement. |
 | `display/xgrid-display.c`, `.h` | Core-side presentation filter, colour/geometry selection, frame pacing and the headless shared-memory frame sink (`XGDS`). |
 | `display/xgrid-video-timing.c`, `.h` | Guest VGA vertical-total and vblank refresh interval helpers (50 Hz for 625-line PAL50 modes, 60 Hz otherwise). |
-| `display/xgrid-pvideo.c`, `.h` | PVIDEO overlay register decoding for both overlay buffers (geometry, scale, format and shared color key). |
+| `display/xgrid-pvideo.c`, `.h` | PVIDEO overlay register decoding and reset for both overlay buffers (geometry, scale, format and shared color key). |
 | `display/xgrid-frame-capture.h`, `display/xgrid-frame-sink.c`, `.h` | Renderer-neutral frame surface, asynchronous capture lease and sink dispatch. |
 | `input/xgrid-input.c`, `.h` | Four-port shell input source (`XGDI`), one 48-byte record per Xbox pad (32-byte input + 16-byte rumble tail), plus the recorder/replayer hook. |
 | `input/xgrid-input-record.c`, `.h` | `.xgin` input recorder and frame-aligned replayer for the four-pad stream. |
@@ -572,8 +573,8 @@ because they carry more than one feature.
 - The Xbox machine, QEMU TCG CPU, MCPX/APU/ACI, USB/OHCI and SMBus remain the
   upstream implementation except for the Chihiro hooks, the cold-boot RAM
   pattern (`0183`), the IDE/ATAPI DVD authentication and challenge commands
-  (`0182`, `0184`) and the PVIDEO overlay 1 and vertex-shader exceptional-value
-  work (`0187`, `0188`) listed
+  (`0182`, `0184`), the PVIDEO overlay 1, PVIDEO `SIZE_IN` reset and
+  vertex-shader exceptional-value work (`0187`, `0188`, `0189`) listed
   above.
 - The OpenGL and Vulkan renderers keep their upstream rendering paths. Vulkan is
   an additional backend, not a replacement.

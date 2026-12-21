@@ -21,6 +21,11 @@ static float pvideo_calculate_scale(unsigned int din_dout,
     return (calculated_in + 1.0f) / output_size;
 }
 
+void xgrid_pvideo_reset(uint32_t *regs)
+{
+    memset(regs, 0, XGRID_PVIDEO_REG_COUNT * sizeof(*regs));
+}
+
 void xgrid_pvideo_parse_overlay(const uint32_t *regs, unsigned int index,
                                 XGridPvideoOverlayState *state)
 {
@@ -37,8 +42,7 @@ void xgrid_pvideo_parse_overlay(const uint32_t *regs, unsigned int index,
     uint32_t use_bit = index == 0 ? NV_PVIDEO_BUFFER_0_USE :
                                     NV_PVIDEO_BUFFER_1_USE;
 
-    state->enabled = (regs[NV_PVIDEO_BUFFER] & use_bit) &&
-                     size_in != 0xFFFFFFFF;
+    state->enabled = (regs[NV_PVIDEO_BUFFER] & use_bit) != 0;
     state->base = regs[PVIDEO_REG(NV_PVIDEO_BASE, index)];
     state->limit = regs[PVIDEO_REG(NV_PVIDEO_LIMIT, index)];
     state->offset = regs[PVIDEO_REG(NV_PVIDEO_OFFSET, index)];
@@ -70,7 +74,12 @@ void xgrid_pvideo_parse_overlay(const uint32_t *regs, unsigned int index,
                          1.0f :
                          pvideo_calculate_scale(dt_dy, state->out_height);
 
-    /* On HW, SIZE_IN larger than SIZE_OUT is capped to the output size. */
+    /*
+     * On HW, SIZE_IN larger than SIZE_OUT is capped to the input size
+     * derived from the output size and DS_DX/DT_DY. This also gives
+     * SIZE_IN == 0xFFFFFFFF its hardware meaning: derive the input size
+     * from the output size and scale rather than treating it as a stop.
+     */
     if (state->in_width > state->out_width) {
         state->in_width =
             floorf((float)state->out_width * state->scale_x + 0.5f);

@@ -20,6 +20,7 @@
  */
 
 #include "nv2a_int.h"
+#include "xgrid-core/display/xgrid-pvideo.h"
 
 static void pvideo_vga_invalidate(NV2AState *d)
 {
@@ -31,6 +32,12 @@ static void pvideo_vga_invalidate(NV2AState *d)
         NV2A_DPRINTF("pvideo_vga_invalidate[%d] %d %d\n", i, y1, y2);
         vga_invalidate_scanlines(&d->vga, y1, y2);
     }
+}
+
+void pvideo_reset(NV2AState *d)
+{
+    pvideo_vga_invalidate(d);
+    xgrid_pvideo_reset(d->pvideo.regs);
 }
 
 uint64_t pvideo_read(void *opaque, hwaddr addr, unsigned int size)

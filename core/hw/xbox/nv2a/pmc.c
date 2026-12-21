@@ -42,6 +42,9 @@ uint64_t pmc_read(void *opaque, hwaddr addr, unsigned int size)
         /* Selects which functional units can cause IRQs */
         r = d->pmc.enabled_interrupts;
         break;
+    case NV_PMC_ENABLE:
+        r = d->pmc.enable;
+        break;
     default:
         break;
     }
@@ -65,6 +68,13 @@ void pmc_write(void *opaque, hwaddr addr, uint64_t val, unsigned int size)
     case NV_PMC_INTR_EN_0:
         d->pmc.enabled_interrupts = val;
         nv2a_update_irq(d);
+        break;
+    case NV_PMC_ENABLE:
+        d->pmc.enable = val;
+        /* Disabling PVIDEO resets the overlay engine and its register set. */
+        if (!(val & NV_PMC_ENABLE_PVIDEO)) {
+            pvideo_reset(d);
+        }
         break;
     default:
         break;

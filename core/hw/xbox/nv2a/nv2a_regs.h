@@ -73,6 +73,7 @@
 #define NV_PMC_ENABLE                                    0x00000200
 #   define NV_PMC_ENABLE_PFIFO                                 (1 << 8)
 #   define NV_PMC_ENABLE_PGRAPH                               (1 << 12)
+#   define NV_PMC_ENABLE_PVIDEO                               (1 << 28)
 
 
 /* These map approximately to the pci registers */

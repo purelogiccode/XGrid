@@ -160,6 +160,11 @@ PVIDEO input edges.
 PVIDEO decodes both overlay register sets (the second set is four bytes after
 the first for each register) and composites overlay 0 followed by overlay 1;
 the color key register is shared, and `NV_PVIDEO_STOP` bit 0 disables both.
+`NV_PVIDEO_SIZE_IN` `0xFFFFFFFF` is not an implicit stop: the effective input
+size follows the hardware cap derived from `NV_PVIDEO_SIZE_OUT` and
+`NV_PVIDEO_DS_DX`/`NV_PVIDEO_DT_DY`. `NV_PMC_ENABLE` is stored and read back,
+and clearing its PVIDEO enable bit resets the PVIDEO register file and
+invalidates both overlay scanline ranges.
 Programmable vertex shaders implement the hardware exceptional-value rules in
 the generated GLSL: flush-to-zero arithmetic, saturating finite overflow,
 canonical NaN results, sign-magnitude `SLT`/`SGE`/`MIN`/`MAX`, bounded `ARL`
