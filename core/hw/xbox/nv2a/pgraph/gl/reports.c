@@ -22,6 +22,76 @@
 #include <hw/xbox/nv2a/nv2a_int.h>
 #include "renderer.h"
 
+static unsigned int next_query_capacity(unsigned int capacity,
+                                        unsigned int needed)
+{
+    unsigned int next = capacity < 16 ? 16 : capacity;
+
+    while (next < needed) {
+        if (next > UINT_MAX / 2) {
+            return needed;
+        }
+        next *= 2;
+    }
+    return next;
+}
+
+static GLuint zpass_query_acquire(PGRAPHGLState *r)
+{
+    if (r->gl_zpass_pixel_count_query_pool_count > 0) {
+        return r->gl_zpass_pixel_count_query_pool[
+            --r->gl_zpass_pixel_count_query_pool_count];
+    }
+
+    GLuint query = 0;
+    glGenQueries(1, &query);
+    return query;
+}
+
+static void zpass_query_recycle(PGRAPHGLState *r, const GLuint *queries,
+                                unsigned int count)
+{
+    if (count == 0) {
+        return;
+    }
+
+    unsigned int needed = r->gl_zpass_pixel_count_query_pool_count + count;
+    if (needed > r->gl_zpass_pixel_count_query_pool_capacity) {
+        r->gl_zpass_pixel_count_query_pool_capacity =
+            next_query_capacity(r->gl_zpass_pixel_count_query_pool_capacity,
+                                needed);
+        r->gl_zpass_pixel_count_query_pool =
+            g_renew(GLuint, r->gl_zpass_pixel_count_query_pool,
+                    r->gl_zpass_pixel_count_query_pool_capacity);
+    }
+
+    memcpy(r->gl_zpass_pixel_count_query_pool +
+               r->gl_zpass_pixel_count_query_pool_count,
+           queries, sizeof(GLuint) * count);
+    r->gl_zpass_pixel_count_query_pool_count = needed;
+}
+
+void pgraph_gl_begin_zpass_query(NV2AState *d)
+{
+    PGRAPHState *pg = &d->pgraph;
+    PGRAPHGLState *r = pg->gl_renderer_state;
+
+    if (r->gl_zpass_pixel_count_query_count ==
+        r->gl_zpass_pixel_count_query_capacity) {
+        r->gl_zpass_pixel_count_query_capacity =
+            next_query_capacity(r->gl_zpass_pixel_count_query_capacity,
+                                r->gl_zpass_pixel_count_query_count + 1);
+        r->gl_zpass_pixel_count_queries =
+            g_renew(GLuint, r->gl_zpass_pixel_count_queries,
+                    r->gl_zpass_pixel_count_query_capacity);
+    }
+
+    GLuint query = zpass_query_acquire(r);
+    r->gl_zpass_pixel_count_queries[
+        r->gl_zpass_pixel_count_query_count++] = query;
+    glBeginQuery(GL_SAMPLES_PASSED, query);
+}
+
 static void process_pending_report(NV2AState *d, QueryReport *report)
 {
     PGRAPHState *pg = &d->pgraph;
@@ -47,7 +117,7 @@ static void process_pending_report(NV2AState *d, QueryReport *report)
     }
 
     if (report->query_count) {
-        glDeleteQueries(report->query_count, report->queries);
+        zpass_query_recycle(r, report->queries, report->query_count);
         g_free(report->queries);
     }
 
@@ -110,8 +180,8 @@ void pgraph_gl_clear_report_value(NV2AState *d)
      *        the report memory block?
      */
     if (r->gl_zpass_pixel_count_query_count) {
-        glDeleteQueries(r->gl_zpass_pixel_count_query_count,
-                        r->gl_zpass_pixel_count_queries);
+        zpass_query_recycle(r, r->gl_zpass_pixel_count_queries,
+                            r->gl_zpass_pixel_count_query_count);
         r->gl_zpass_pixel_count_query_count = 0;
     }
 
@@ -139,11 +209,16 @@ void pgraph_gl_get_report(NV2AState *d, uint32_t parameter)
     report->clear = false;
     report->parameter = parameter;
     report->query_count = r->gl_zpass_pixel_count_query_count;
-    report->queries = r->gl_zpass_pixel_count_queries;
+    if (report->query_count) {
+        report->queries = g_new(GLuint, report->query_count);
+        memcpy(report->queries, r->gl_zpass_pixel_count_queries,
+               sizeof(GLuint) * report->query_count);
+    } else {
+        report->queries = NULL;
+    }
     QSIMPLEQ_INSERT_TAIL(&r->report_queue, report, entry);
 
     r->gl_zpass_pixel_count_query_count = 0;
-    r->gl_zpass_pixel_count_queries = NULL;
 }
 
 void pgraph_gl_finalize_reports(PGRAPHState *pg)
@@ -152,8 +227,9 @@ void pgraph_gl_finalize_reports(PGRAPHState *pg)
 
     QueryReport *report, *next;
     QSIMPLEQ_FOREACH_SAFE (report, &r->report_queue, entry, next) {
-        if (report->query_count) {
+        if (!report->clear && report->query_count) {
             glDeleteQueries(report->query_count, report->queries);
+            g_free(report->queries);
         }
         QSIMPLEQ_REMOVE_HEAD(&r->report_queue, entry);
         g_free(report);
@@ -162,6 +238,18 @@ void pgraph_gl_finalize_reports(PGRAPHState *pg)
     if (r->gl_zpass_pixel_count_query_count) {
         glDeleteQueries(r->gl_zpass_pixel_count_query_count,
                         r->gl_zpass_pixel_count_queries);
-        r->gl_zpass_pixel_count_query_count = 0;
     }
+    g_free(r->gl_zpass_pixel_count_queries);
+    r->gl_zpass_pixel_count_queries = NULL;
+    r->gl_zpass_pixel_count_query_count = 0;
+    r->gl_zpass_pixel_count_query_capacity = 0;
+
+    if (r->gl_zpass_pixel_count_query_pool_count) {
+        glDeleteQueries(r->gl_zpass_pixel_count_query_pool_count,
+                        r->gl_zpass_pixel_count_query_pool);
+    }
+    g_free(r->gl_zpass_pixel_count_query_pool);
+    r->gl_zpass_pixel_count_query_pool = NULL;
+    r->gl_zpass_pixel_count_query_pool_count = 0;
+    r->gl_zpass_pixel_count_query_pool_capacity = 0;
 }
