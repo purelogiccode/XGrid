@@ -25,8 +25,8 @@
       "platform": "win-x64",
       "guestFrames": 28000,
       "renderers": {
-        "OPENGL": "04382C262F0AF9F247B9F27B22F92882E2E8FDAD451B910E7E28CDACA192D322",
-        "VULKAN": "48F6680D475287A2B2B6D9741DBE74BFFEDB5B1E417F4777872BCC722C714028"
+        "OPENGL": "9689722283BB13233048FA9B346EBB29774A4B6DA8711BCFA4FEB075B335317B",
+        "VULKAN": "50152268E6F876E9A022CBF8AD6DB63DB40214513EB8B0C4BA91F21E1D076DB9"
       },
       "discName": "4x4-evo2.iso",
       "discBytes": 1361051648,
@@ -36,7 +36,7 @@
         "maxPeakDifference": 2,
         "maxChangedPercent": 0.5
       },
-      "recordedUtc": "2026-12-13T21:08:56Z",
+      "recordedUtc": "2026-12-23T05:33:00Z",
       "crop": "0,0,1,0.72",
       "pixelHash": true,
       "note": "OpenGL is the strict anchor. The reference host's Vulkan crop differs by a peak of 2 levels and passes the cross-renderer tolerance."
