@@ -79,10 +79,10 @@ the bottleneck. See [Video recording](Recording).
 ## Storage and network
 
 Keep the HDD image and game images on local storage. Compressed images cost CPU
-during reads through a bounded decoded-block cache (up to 2 MiB, at most eight
-blocks) with optional sequential read-ahead (two blocks by default;
-`XGRID_MEDIA_READAHEAD=0` disables it, `1`-`4` tunes it); random seeks always
-decode the requested block. Snapshot writes briefly stop the guest while the
+during reads through a bounded decoded-block cache (up to 16 MiB, at most 256
+blocks) with a background sequential read-ahead worker (two blocks by default;
+`XGRID_MEDIA_READAHEAD=0` disables it, `1`-`4` tunes it); random seeks cancel
+the queued prefetch and always decode the requested block. Snapshot writes briefly stop the guest while the
 core flushes the store; the status bar and Save states page show an
 indeterminate pending state with elapsed seconds. Compare with an ISO when
 isolating a slowdown. Network play adds

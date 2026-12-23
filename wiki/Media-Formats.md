@@ -31,10 +31,10 @@ part. Read-only.
 - **File tree** synthesizes an XDVDFS volume in memory. Names are Latin-1, up to
   42 characters, no path separators.
 
-CHD, CCI and ZArchive share a bounded decoded-block cache (up to eight recent
-blocks, 2 MiB budget) with optional sequential read-ahead (default two blocks;
-`XGRID_MEDIA_READAHEAD=0` disables it). Random seeks always decode the requested
-block.
+CHD, CCI and ZArchive share a bounded decoded-block cache (up to 256 recent
+blocks, 16 MiB budget) with a background sequential read-ahead worker (default
+two blocks; `XGRID_MEDIA_READAHEAD=0` disables it). Random seeks cancel the
+queued prefetch and always decode the requested block.
 
 ### Chihiro `.bin` and GD-ROM sources
 
