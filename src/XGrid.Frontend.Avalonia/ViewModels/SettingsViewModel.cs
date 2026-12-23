@@ -2579,7 +2579,7 @@ public sealed partial class SettingsViewModel : PageViewModel
                 CultureInfo.InvariantCulture,
                 out int frameRateLimit)
                 ? frameRateLimit
-                : 0,
+                : GraphicsSettings.FrameRateLimitAuto,
             FrameSkip = FrameSkip,
             FullscreenOnStartup = FullscreenOnStartup,
             FullscreenExclusive = FullscreenExclusive,

@@ -72,6 +72,7 @@ static void test_cache_hits_and_sequential_readahead(void)
     /* Moving forward one block prefetches the next two (one eviction). */
     g_assert_cmpint(
         xgrid_decode_cache_get(cache, test_decode, &decoder, 1, &data), ==, 0);
+    xgrid_decode_cache_wait_idle(cache);
     assert_block(data, 1);
     g_assert_cmpuint(decoder.calls, ==, 4);
     xgrid_decode_cache_stats(cache, &stats);
@@ -166,6 +167,80 @@ static void test_failed_decode_does_not_poison_the_stream(void)
     xgrid_decode_cache_free(cache);
 }
 
+typedef struct BlockingDecoder {
+    TestDecoder base;
+    GMutex lock;
+    GCond cond;
+    uint64_t gate_block;
+    bool entered;
+    bool released;
+} BlockingDecoder;
+
+static int blocking_decode(void *opaque, uint64_t block, uint8_t *out)
+{
+    BlockingDecoder *decoder = opaque;
+
+    if (block == decoder->gate_block) {
+        g_mutex_lock(&decoder->lock);
+        decoder->entered = true;
+        g_cond_broadcast(&decoder->cond);
+        while (!decoder->released) {
+            g_cond_wait(&decoder->cond, &decoder->lock);
+        }
+        g_mutex_unlock(&decoder->lock);
+    }
+
+    return test_decode(&decoder->base, block, out);
+}
+
+static void test_prefetch_runs_on_worker(void)
+{
+    BlockingDecoder decoder = {
+        .gate_block = 12,
+    };
+    XGridDecodeCacheStats stats;
+    XGridDecodeCache *cache = xgrid_decode_cache_new(TEST_BLOCK_SIZE, 4);
+    const uint8_t *data;
+
+    g_mutex_init(&decoder.lock);
+    g_cond_init(&decoder.cond);
+    g_assert_nonnull(cache);
+
+    /* The first access establishes the stream but does not prefetch. */
+    g_assert_cmpint(
+        xgrid_decode_cache_get(cache, blocking_decode, &decoder, 10, &data),
+        ==, 0);
+    assert_block(data, 10);
+    g_assert_cmpuint(decoder.base.calls, ==, 1);
+
+    /* Moving to 11 decodes it inline and queues 12 and 13 on the worker. */
+    g_assert_cmpint(
+        xgrid_decode_cache_get(cache, blocking_decode, &decoder, 11, &data),
+        ==, 0);
+    assert_block(data, 11);
+
+    g_mutex_lock(&decoder.lock);
+    gint64 deadline = g_get_monotonic_time() + 5 * G_TIME_SPAN_SECOND;
+    while (!decoder.entered && g_cond_wait_until(&decoder.cond, &decoder.lock,
+                                                 deadline)) {
+    }
+    bool entered = decoder.entered;
+    decoder.released = true;
+    g_cond_broadcast(&decoder.cond);
+    g_mutex_unlock(&decoder.lock);
+    g_assert_true(entered);
+
+    xgrid_decode_cache_wait_idle(cache);
+    assert_block(data, 11);
+    g_assert_cmpuint(decoder.base.calls, ==, 4);
+    xgrid_decode_cache_stats(cache, &stats);
+    g_assert_cmpuint(stats.readahead, ==, 2);
+
+    xgrid_decode_cache_free(cache);
+    g_cond_clear(&decoder.cond);
+    g_mutex_clear(&decoder.lock);
+}
+
 int main(int argc, char **argv)
 {
     g_test_init(&argc, &argv, NULL);
@@ -175,5 +250,7 @@ int main(int argc, char **argv)
                     test_readahead_can_be_disabled);
     g_test_add_func("/xgrid/decode-cache/failure",
                     test_failed_decode_does_not_poison_the_stream);
+    g_test_add_func("/xgrid/decode-cache/worker-prefetch",
+                    test_prefetch_runs_on_worker);
     return g_test_run();
 }

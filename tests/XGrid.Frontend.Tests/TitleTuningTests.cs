@@ -265,9 +265,12 @@ public sealed class TitleTuningTests
 
         Assert.NotNull(title.Graphics);
         Assert.Equal(GraphicsSettings.FrameRateLimitAuto, title.Graphics.FrameRateLimit);
+
+        var settings = new EmulatorSettings();
+        settings.Graphics.FrameRateLimit = 0;
         Assert.Contains(
             "Frame-rate limit: Auto (display refresh)",
-            TitleOverrideDescription.DescribeChanges(title, new EmulatorSettings()),
+            TitleOverrideDescription.DescribeChanges(title, settings),
             StringComparison.Ordinal);
     }
 

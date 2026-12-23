@@ -42,6 +42,7 @@ void pgraph_gl_init_display(NV2AState *d)
     r->gl_display_buffer_height = 0;
     r->gl_display_buffer_format = 0;
     r->gl_display_buffer_type = 0;
+    r->gl_display_fence = NULL;
 
     const char *vs =
         "#version 330\n"
@@ -161,6 +162,11 @@ void pgraph_gl_finalize_display(PGRAPHState *pg)
     PGRAPHGLState *r = pg->gl_renderer_state;
 
     glo_set_current(g_nv2a_context_display);
+
+    if (r->gl_display_fence != NULL) {
+        glDeleteSync(r->gl_display_fence);
+        r->gl_display_fence = NULL;
+    }
 
     glDeleteTextures(1, &r->gl_display_buffer);
     r->gl_display_buffer = 0;
@@ -362,13 +368,13 @@ static void render_display(NV2AState *d, SurfaceBinding *surface)
         GL_TEXTURE_2D, 0, 0);
 }
 
-static void gl_fence(void)
+static GLsync gl_fence_create(void)
 {
     GLsync fence = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
-    int result = glClientWaitSync(fence, GL_SYNC_FLUSH_COMMANDS_BIT,
-                                         (GLuint64)(5000000000));
-    assert(result == GL_CONDITION_SATISFIED || result == GL_ALREADY_SIGNALED);
-    glDeleteSync(fence);
+    if (fence != NULL) {
+        glFlush();
+    }
+    return fence;
 }
 
 void pgraph_gl_sync(NV2AState *d)
@@ -397,15 +403,33 @@ void pgraph_gl_sync(NV2AState *d)
         return;
     }
 
-    /* Wait for queued commands to complete */
+    /*
+     * A successful publish reservation means no consumer holds the previous
+     * display fence. Release it now, before replacing it with this frame's.
+     */
+    if (r->gl_display_fence != NULL) {
+        glDeleteSync(r->gl_display_fence);
+        r->gl_display_fence = NULL;
+    }
+
     pgraph_gl_upload_surface_data(d, surface, !tcg_enabled());
-    gl_fence();
+    GLsync upload_fence = gl_fence_create();
+    if (upload_fence == NULL) {
+        glFinish();
+    }
     ASSERT_NO_GL_ERROR();
 
-    /* Render framebuffer in display context */
+    /* Render framebuffer in display context after the shared upload. */
     glo_set_current(g_nv2a_context_display);
+    if (upload_fence != NULL) {
+        glWaitSync(upload_fence, 0, GL_TIMEOUT_IGNORED);
+        glDeleteSync(upload_fence);
+    }
     render_display(d, surface);
-    gl_fence();
+    r->gl_display_fence = gl_fence_create();
+    if (r->gl_display_fence == NULL) {
+        glFinish();
+    }
     ASSERT_NO_GL_ERROR();
 
     /* Switch back to original context */
@@ -418,6 +442,7 @@ void pgraph_gl_sync(NV2AState *d)
         frame.handle = (intptr_t)r->gl_display_buffer;
         frame.width = r->gl_display_buffer_width;
         frame.height = r->gl_display_buffer_height;
+        frame.fence = (uint64_t)(uintptr_t)r->gl_display_fence;
         xgrid_frame_mailbox_publish(&pg->frame_mailbox, &frame);
     }
 
@@ -464,5 +489,6 @@ bool pgraph_gl_get_framebuffer_surface(NV2AState *d, XGridFrameSurface *frame)
 
     frame->kind = XGRID_FRAME_KIND_GL_TEXTURE;
     frame->handle = (intptr_t)r->gl_display_buffer;
+    frame->fence = (uint64_t)(uintptr_t)r->gl_display_fence;
     return true;
 }

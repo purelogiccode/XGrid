@@ -120,7 +120,8 @@ static int xgridchd_open(BlockDriverState *bs, QDict *options, int flags,
         return -EINVAL;
     }
 
-    s->cache = xgrid_decode_cache_new(s->header->hunkbytes, 8);
+    s->cache = xgrid_decode_cache_new(s->header->hunkbytes,
+                                      XGRID_DECODE_CACHE_MAX_BLOCKS);
     if (s->cache == NULL) {
         error_setg(errp, "xgridchd: cannot allocate the hunk cache");
         chd_close(s->chd);

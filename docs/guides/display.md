@@ -136,10 +136,11 @@ These belong to the emulator and affect the picture before the final blit:
   the current display supports HDR, whether Windows HDR is enabled and, when
   Windows reports it, the desktop SDR white level.
   Screenshots and recordings read the SDR display image, so they are unchanged.
-- **Frame-rate limit** — how often the core presents the latest guest frame.
-  **Auto** follows the active display refresh and re-resolves when the display
-  or fullscreen mode changes; while the refresh is unknown it stays unlimited.
-  **Unlimited** is the historical pace; **60 fps** is a fixed real-time target.
+- **Frame-rate limit** - how often the core presents the latest guest frame.
+  **Auto** is the default for new settings; it follows the active display
+  refresh and re-resolves when the display or fullscreen mode changes, staying
+  unlimited only while the refresh is unknown. **Unlimited** presents as fast
+  as the host allows; **60 fps** is a fixed real-time target.
   At normal speed the guest clock is unchanged; fast-forward scales both the
   guest virtual clock and the limit. The core also draws a speed badge
   (`Fast-forward x4`/`x8` and a brief `Normal speed (1x)` on return).
@@ -313,11 +314,11 @@ selected over the control channel) while fast-forward runs, and **Normal speed
 corner, scale, opacity and margin as the core overlays and is never recorded or
 written into a screenshot.
 
-**Frame-rate limit** caps presented frames per second. **Auto** resolves to the
-active display refresh (rounded to the nearest whole Hz) and re-resolves on
-display or fullscreen changes; it stays unlimited until the display reports a
-refresh rate, and the resolved cap appears in Activity and the diagnostics
-overlay. **Unlimited** keeps the core's historical behavior of presenting as
+**Frame-rate limit** caps presented frames per second. **Auto** is the default
+for new settings; it resolves to the active display refresh (rounded to the
+nearest whole Hz) and re-resolves on display or fullscreen changes. It stays
+unlimited until the display reports a refresh rate, and the resolved cap
+appears in Activity and the diagnostics overlay. **Unlimited** presents as
 often as the host allows; the fixed choices (30, 60, 90, 120, 144 and 240 fps)
 limit presentation only. At normal speed the emulated machine keeps its own
 clock, so a frame-rate limit changes presentation rate, not game speed or

@@ -131,7 +131,12 @@ static void pgraph_gl_flip_stall(NV2AState *d)
 #ifdef CONFIG_RENDERDOC
     nv2a_dbg_renderdoc_frame_terminator(NULL, NULL);
 #endif
-    glFinish();
+    /*
+     * Do not drain the pipeline on the guest thread. Display publication
+     * carries a fence, and paths that read rendered pixels synchronise in
+     * their own context before downloading.
+     */
+    glFlush();
 }
 
 static void pgraph_gl_flush(NV2AState *d)

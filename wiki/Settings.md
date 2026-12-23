@@ -102,9 +102,9 @@ See [Network play](Network-Play).
   core-drawn panel. Detail Compact prints headline counters, Standard adds the
   frame-time graph and Full adds the frame-rate graph. The one-line frame-rate
   overlay stays compact unless Detail is Full. All apply live.
-- **Frame-rate limit** — Auto follows the active display refresh and re-resolves
-  on display or fullscreen changes (unknown refresh stays unlimited), or pick
-  Unlimited or 30/60/90/120/144/240 fps. Presentation only;
+- **Frame-rate limit** — Auto is the default for new settings; it follows the
+  active display refresh and re-resolves on display or fullscreen changes
+  (unknown refresh stays unlimited), or pick Unlimited or 30/60/90/120/144/240 fps. Presentation only;
   at normal speed the guest clock is unchanged, and fast-forward scales both the
   guest virtual clock and the limit. The core also draws the speed badge.
 - **Skip missed frames** - on by default; drop late presentations when an effective limit is set.

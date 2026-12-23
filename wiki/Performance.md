@@ -53,10 +53,11 @@ Lower **Internal resolution scale** first when frames are slow:
 
 ## Pacing
 
-- **Frame-rate limit**: **Auto** follows the active display refresh and
-  re-resolves on display or fullscreen changes (unknown refresh stays
-  unlimited); **60 fps** is a fixed real-time target; **Unlimited** presents as
-  fast as the host allows. The guest clock is unchanged.
+- **Frame-rate limit**: **Auto** is the default for new settings; it follows
+  the active display refresh and re-resolves on display or fullscreen changes
+  (unknown refresh stays unlimited). **60 fps** is a fixed real-time target;
+  **Unlimited** presents as fast as the host allows. The guest clock is
+  unchanged.
 - **Skip missed frames**: on by default; drops late deadlines instead of
   showing a catch-up burst when an effective limit is set. Use it when a title
   cannot quite hold the limit.
@@ -78,10 +79,10 @@ the bottleneck. See [Video recording](Recording).
 ## Storage and network
 
 Keep the HDD image and game images on local storage. Compressed images cost CPU
-during reads through a bounded decoded-block cache (up to 2 MiB, at most eight
-blocks) with optional sequential read-ahead (two blocks by default;
-`XGRID_MEDIA_READAHEAD=0` disables it, `1`-`4` tunes it); random seeks always
-decode the requested block. Snapshot writes briefly stop the guest while the
+during reads through a bounded decoded-block cache (up to 16 MiB, at most 256
+blocks) with a background sequential read-ahead worker (two blocks by default;
+`XGRID_MEDIA_READAHEAD=0` disables it, `1`-`4` tunes it); random seeks cancel
+the queued prefetch and always decode the requested block. Snapshot writes briefly stop the guest while the
 core flushes the store; the status bar and Save states page show an
 indeterminate pending state with elapsed seconds. Compare with an ISO when
 isolating a slowdown. Network play adds
