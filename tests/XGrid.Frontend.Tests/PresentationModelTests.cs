@@ -150,6 +150,164 @@ public sealed class PresentationModelTests : IDisposable
         Assert.True(model.DownloadIsArchive);
     }
 
+    [Fact]
+    public void UpdatePrompt_WithAStagedVerifiedPackage_InstallsOrQueuesIt()
+    {
+        Directory.CreateDirectory(_directory);
+        string package = Path.Combine(_directory, "XGrid-Setup-win-x64.exe");
+        byte[] payload = [0x4d, 0x5a, 0x01, 0x02];
+        File.WriteAllBytes(package, payload);
+        string hash = new('a', 64);
+        var store = new UpdateStateStore(Path.Combine(_directory, "updates", "update-state.json"));
+        Assert.True(store.Save(new UpdateState
+        {
+            StagedVersion = "1.4.0",
+            StagedPath = package,
+            StagedKind = UpdatePackageKinds.Installer,
+            StagedSha256 = hash,
+            StagedSize = payload.Length,
+        }));
+        var options = new DiagnosticsOptions { Version = "1.2.3" };
+        var service = new UpdateService(options, store);
+        var manifest = new UpdateManifest
+        {
+            Channel = UpdateChannel.Stable,
+            Version = "1.4.0",
+            PublishedUtc = new DateTimeOffset(2026, 12, 20, 0, 0, 0, TimeSpan.Zero),
+            Assets =
+            [
+                new UpdateManifestAsset
+                {
+                    Rid = "win-x64",
+                    Url = "https://github.com/purelogiccode/XGrid/releases/download/v1.4.0/XGrid-Setup-win-x64.exe",
+                    Size = payload.Length,
+                    Sha256 = hash,
+                    InstallerKind = UpdatePackageKind.Installer,
+                    Signature = "c2ln",
+                },
+            ],
+        };
+        var result = new UpdateCheckResult
+        {
+            Status = UpdateCheckStatus.Available,
+            Manifest = manifest,
+            State = store.Load(),
+            Message = "XGrid 1.4.0 is available.",
+        };
+        int installCalls = 0;
+        int queueCalls = 0;
+        var model = new UpdatePromptViewModel(
+            result,
+            options,
+            service,
+            "win-x64",
+            () =>
+            {
+                installCalls++;
+                return new UpdateApplyResult
+                {
+                    Status = UpdateApplyStatus.Applied,
+                    Message = "XGrid 1.4.0 was installed.",
+                };
+            },
+            () =>
+            {
+                queueCalls++;
+                return new UpdateApplyResult
+                {
+                    Status = UpdateApplyStatus.Scheduled,
+                    Message = "XGrid 1.4.0 will install when XGrid exits.",
+                };
+            });
+
+        Assert.True(model.HasDownload);
+        Assert.True(model.CanInstallNow);
+        Assert.True(model.CanQueueInstall);
+        Assert.False(model.CanDownload);
+
+        model.InstallNowCommand.Execute(null);
+        Assert.Equal(1, installCalls);
+        Assert.True(model.InstallStarted);
+        Assert.Equal("XGrid 1.4.0 was installed.", model.Status);
+        Assert.False(model.HasError);
+
+        model.QueueInstallCommand.Execute(null);
+        Assert.Equal(1, queueCalls);
+        Assert.True(model.InstallOnExit);
+        Assert.False(model.CanQueueInstall);
+        Assert.Equal("XGrid 1.4.0 will install when XGrid exits.", model.Status);
+    }
+
+    [Fact]
+    public void UpdatePrompt_WhenStagedInstallFails_ShowsTheFailure()
+    {
+        Directory.CreateDirectory(_directory);
+        string package = Path.Combine(_directory, "XGrid-linux-x64.AppImage");
+        File.WriteAllBytes(package, [0x7f, (byte)'E', (byte)'L', (byte)'F']);
+        var store = new UpdateStateStore(Path.Combine(_directory, "updates", "update-state.json"));
+        Assert.True(store.Save(new UpdateState
+        {
+            StagedVersion = "1.4.0",
+            StagedPath = package,
+            StagedKind = UpdatePackageKinds.AppImage,
+            StagedSha256 = new string('b', 64),
+            StagedSize = 4,
+        }));
+        var options = new DiagnosticsOptions { Version = "1.2.3" };
+        var service = new UpdateService(options, store);
+        var manifest = new UpdateManifest
+        {
+            Channel = UpdateChannel.Stable,
+            Version = "1.4.0",
+            PublishedUtc = new DateTimeOffset(2026, 12, 20, 0, 0, 0, TimeSpan.Zero),
+            Assets =
+            [
+                new UpdateManifestAsset
+                {
+                    Rid = "linux-x64",
+                    Url = "https://github.com/purelogiccode/XGrid/releases/download/v1.4.0/XGrid-linux-x64.AppImage",
+                    Size = 4,
+                    Sha256 = new string('b', 64),
+                    InstallerKind = UpdatePackageKind.AppImage,
+                    Signature = "c2ln",
+                },
+            ],
+        };
+        var result = new UpdateCheckResult
+        {
+            Status = UpdateCheckStatus.Available,
+            Manifest = manifest,
+            State = store.Load(),
+            Message = "XGrid 1.4.0 is available.",
+        };
+        var model = new UpdatePromptViewModel(
+            result,
+            options,
+            service,
+            "linux-x64",
+            () => new UpdateApplyResult
+            {
+                Status = UpdateApplyStatus.Refused,
+                Message = "A game is running. Stop it before applying an update.",
+            },
+            () => new UpdateApplyResult
+            {
+                Status = UpdateApplyStatus.Failed,
+                Message = "The update state could not be saved.",
+            });
+
+        model.InstallNowCommand.Execute(null);
+        Assert.True(model.HasError);
+        Assert.False(model.InstallStarted);
+        Assert.Contains("game is running", model.Error, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal("The update could not be installed.", model.Status);
+
+        model.QueueInstallCommand.Execute(null);
+        Assert.True(model.HasError);
+        Assert.Contains("could not be saved", model.Error, StringComparison.OrdinalIgnoreCase);
+        Assert.False(model.InstallOnExit);
+    }
+
     private static GitHubReleaseAsset Asset(string name, long size)
     {
         return new GitHubReleaseAsset

@@ -11,7 +11,9 @@ After the main window opens, XGrid checks the signed manifest for the selected
 channel at most once per day:
 
 - **No update:** the check ends quietly and the Activity log records the result.
-- **Newer version:** a prompt shows the running and available versions.
+- **Newer version:** a prompt shows the running and available versions and can
+  download the verified package. Once it is staged, the prompt and Settings
+  offer **Install now** or **Install on restart**.
 - **No network or a metered connection:** an automatic check is skipped and
   retried later. **Check now** in Settings  Updates always asks.
 - **No signed manifest yet:** XGrid falls back to the read-only GitHub release
@@ -108,7 +110,8 @@ running platform:
    or a different hash deletes the partial download and retries a bounded
    number of times.
 3. Only a verified file is staged: **Install now**, **Install on restart**,
-   **Open verified package** or **Show download folder** becomes available.
+   **Open verified package** or **Show download folder** becomes available in
+   the prompt, **Settings → Updates** and the About page.
 
 By default the check and download run in the background, but installation asks
 for consent. Enable **Install updates automatically** in Settings  Updates to
@@ -118,7 +121,8 @@ and core only together from the same signed package.
 
 ## Applying a staged update
 
-Settings  Updates and About show the staged package and offer:
+Settings → Updates, the About page and the startup update prompt show the
+staged package and offer:
 
 - **Install now:** close XGrid, apply the staged package through a detached
   `XGrid.Cli` helper after the shell and core have exited, then start the new

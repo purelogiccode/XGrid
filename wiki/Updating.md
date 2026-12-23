@@ -11,7 +11,8 @@ After the main window opens, XGrid checks the signed manifest for the selected
 channel at most once per day. The manifest lists the version, channel and one
 package per platform, and every package row carries its signed size and
 SHA-256. If a newer version exists, the dialog offers **Download update**,
-**Open GitHub**, **Skip this version** or **Later**.
+**Open GitHub**, **Skip this version** or **Later**; after a verified package is
+staged it offers **Install now** and **Install on restart** as well.
 
 The check is best-effort and never blocks startup. Offline and metered
 connections skip the automatic check. Disable it with
@@ -34,7 +35,7 @@ update prompt can start installation:
 - **Install now** closes XGrid, applies the staged package after the shell and
   core exit, and starts the new version;
 - **Install on restart** queues the package to install when XGrid next exits;
-- **Cancel queued install** removes the queued request;
+- **Cancel queued install** removes the queued request in Settings → Updates;
 - **Open verified package** still opens the installer or folder manually.
 
 An update is never applied while a game, recording or save-state write is in
