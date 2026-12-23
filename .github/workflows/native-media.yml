@@ -145,7 +145,7 @@ jobs:
   # ---------------------------------------------------------------------------
   core-macos:
     name: Core (macOS osx-arm64)
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v7
@@ -292,7 +292,7 @@ jobs:
   dmg:
     name: DMG (osx-arm64)
     needs: [core-macos]
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7

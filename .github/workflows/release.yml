@@ -278,7 +278,7 @@ jobs:
   smoke-macos:
     name: Smoke (macOS DMG and portable bundle)
     needs: package
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 15
     steps:
       - uses: actions/download-artifact@v8
@@ -353,7 +353,7 @@ jobs:
           - rid: linux-x64
             runner: ubuntu-latest
           - rid: osx-arm64
-            runner: macos-15
+            runner: macos-26
     steps:
       - uses: actions/checkout@v7
         with:
