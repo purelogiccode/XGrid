@@ -1055,7 +1055,7 @@
     "ui.keep_this_version_and_ask_again_after_the_next_daily_check": "Keep this version and ask again after the next daily check",
     "ui.skip_this_version": "Skip this version",
     "ui.the_automatic_check_runs_at_most_once_per_day_and_can_be_disabled_with_xgrid_disable_up": "The automatic check runs at most once per day and can be disabled with XGRID_DISABLE_UPDATE_CHECK=1 or in Settings → Updates.",
-    "ui.the_signed_manifest_package_size_and_sha_256_are_checked_before_the_file_can_open_and_x": "The signed manifest, package size and SHA-256 are checked before the file can open, and XGrid never installs an update silently: the installer only starts when you choose Run installer.",
+    "ui.the_signed_manifest_package_size_and_sha_256_are_checked_before_the_file_can_open_and_x": "서명된 매니페스트, 패키지 크기 및 SHA-256은 업데이트를 준비하기 전에 검사됩니다. 지금 설치를 선택하면 XGrid가 닫히고 검증된 패키지가 적용된 뒤 다시 시작됩니다. 다음 종료 시 설치를 선택하면 다음 종료 때 설치하도록 대기열에 추가됩니다.",
     "ui.available": "Available",
     "ui.channel": "Channel",
     "ui.check_now": "Check now",

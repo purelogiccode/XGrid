@@ -3,6 +3,7 @@ using System.Threading.Tasks;
 using Avalonia.Controls;
 using Serilog;
 using XGrid.Diagnostics;
+using XGrid.Frontend.Avalonia.Models;
 using XGrid.Frontend.Avalonia.ViewModels;
 using XGrid.Frontend.Avalonia.Views;
 
@@ -92,9 +93,75 @@ public static class StartupTasks
 
             viewModel.Updates.QueueAutomaticInstallOnExit();
             viewModel.Updates.Refresh();
-            var prompt = new UpdatePromptWindow(
-                new UpdatePromptViewModel(result, options, service));
+            var apply = new UpdateApplyService(options);
+            UpdateApplyResult InstallNow()
+            {
+                UpdateApplyResult validation = apply.ValidateStaged(
+                    viewModel.GetUpdateActivity(),
+                    portableConsent: true);
+                if (!validation.Succeeded)
+                {
+                    Log.Warning("The update install was refused: {Message}", validation.Message);
+                    return validation;
+                }
+
+                UpdateApplyResult launch = apply.LaunchApplyAfterExit(
+                    restart: true,
+                    Environment.ProcessId,
+                    portableConsent: true);
+                if (!launch.Succeeded)
+                {
+                    Log.Warning("The update install could not start: {Message}", launch.Message);
+                    return launch;
+                }
+
+                viewModel.Updates.Refresh();
+                viewModel.AddLog(LogLevel.Info, launch.Message, reportBug: false);
+                viewModel.ShowToast(
+                    "XGrid " + (launch.Version ?? string.Empty) + " will install and restart.");
+                return launch;
+            }
+
+            UpdateApplyResult QueueInstallOnExit()
+            {
+                string? block = viewModel.GetUpdateActivity().DescribeBlock();
+                if (block is not null)
+                {
+                    return new UpdateApplyResult
+                    {
+                        Status = UpdateApplyStatus.Refused,
+                        Message = block,
+                    };
+                }
+
+                UpdateApplyResult queued = apply.QueueInstallOnExit(portableConsent: true);
+                if (!queued.Succeeded)
+                {
+                    Log.Warning("The update install could not be queued: {Message}", queued.Message);
+                    return queued;
+                }
+
+                viewModel.Updates.Refresh();
+                viewModel.AddLog(LogLevel.Info, queued.Message, reportBug: false);
+                viewModel.ShowToast(
+                    "XGrid " + (queued.Version ?? string.Empty) + " will install when XGrid exits.");
+                return queued;
+            }
+
+            var promptViewModel = new UpdatePromptViewModel(
+                result,
+                options,
+                service,
+                installNow: InstallNow,
+                queueInstall: QueueInstallOnExit);
+            var prompt = new UpdatePromptWindow(promptViewModel);
             bool openRepository = await prompt.ShowDialog<bool>(owner).ConfigureAwait(true);
+            if (promptViewModel.InstallStarted)
+            {
+                viewModel.RequestQuit();
+                return;
+            }
+
             if (!openRepository)
             {
                 return;

@@ -453,7 +453,6 @@
     "ui.the_automatic_check_runs_at_most_once_per_day_and_can_be_disabled_with_xgrid_disable_up",
     "ui.the_filters_apply_to_this_view_export_diagnostics_writes_the_full_log_and_host_details",
     "ui.the_global_2_gib_budget_and_oldest_file_trim_are_unchanged_use_settings_graphics_to_clear_every_title",
-    "ui.the_signed_manifest_package_size_and_sha_256_are_checked_before_the_file_can_open_and_x",
     "ui.the_values_below_are_what_the_core_receives_for_this_title",
     "ui.theme",
     "ui.this_changes_library_state_json_only",

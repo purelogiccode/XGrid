@@ -35,6 +35,20 @@ public partial class UpdatePromptWindow : Window
         Close(false);
     }
 
+    private void OnInstallNow(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is not UpdatePromptViewModel viewModel)
+        {
+            return;
+        }
+
+        viewModel.InstallNowCommand.Execute(null);
+        if (viewModel.InstallStarted)
+        {
+            Close(false);
+        }
+    }
+
     private void OnSkip(object? sender, RoutedEventArgs e)
     {
         if (DataContext is UpdatePromptViewModel viewModel)

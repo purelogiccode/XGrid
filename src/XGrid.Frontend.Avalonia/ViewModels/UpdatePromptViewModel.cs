@@ -25,6 +25,8 @@ public sealed partial class UpdatePromptViewModel : ObservableObject
     private readonly UpdateManifest? _manifest;
     private readonly UpdateManifestAsset? _manifestAsset;
     private readonly UpdateService? _updateService;
+    private readonly Func<UpdateApplyResult>? _installNow;
+    private readonly Func<UpdateApplyResult>? _queueInstall;
     private CancellationTokenSource? _downloadCancellation;
     private bool _downloadCompleted;
 
@@ -62,18 +64,24 @@ public sealed partial class UpdatePromptViewModel : ObservableObject
     /// <param name="runtimeIdentifier">
     /// The release RID to download for; the running platform is used when omitted.
     /// </param>
+    /// <param name="installNow">Applies the verified package and restarts, or null when unavailable.</param>
+    /// <param name="queueInstall">Queues the verified package for the next XGrid exit, or null when unavailable.</param>
     public UpdatePromptViewModel(
         UpdateCheckResult result,
         DiagnosticsOptions options,
         UpdateService service,
-        string? runtimeIdentifier = null)
+        string? runtimeIdentifier = null,
+        Func<UpdateApplyResult>? installNow = null,
+        Func<UpdateApplyResult>? queueInstall = null)
         : this(
             CreateReleaseInfo(result, options.Version),
             options,
             runtimeIdentifier,
             RequireManifest(result),
             null,
-            service)
+            service,
+            installNow,
+            queueInstall)
     {
     }
 
@@ -126,7 +134,9 @@ public sealed partial class UpdatePromptViewModel : ObservableObject
         string? runtimeIdentifier,
         UpdateManifest? manifest,
         UpdateManifestAsset? manifestAsset,
-        UpdateService? service)
+        UpdateService? service,
+        Func<UpdateApplyResult>? installNow = null,
+        Func<UpdateApplyResult>? queueInstall = null)
     {
         ArgumentNullException.ThrowIfNull(update);
         ArgumentNullException.ThrowIfNull(options);
@@ -139,6 +149,8 @@ public sealed partial class UpdatePromptViewModel : ObservableObject
                 ? null
                 : manifest.FindAsset(_runtimeIdentifier));
         _updateService = service;
+        _installNow = manifest is not null ? installNow : null;
+        _queueInstall = manifest is not null ? queueInstall : null;
         _asset = _manifestAsset is null
             ? _runtimeIdentifier is null
                 ? null
@@ -154,6 +166,7 @@ public sealed partial class UpdatePromptViewModel : ObservableObject
             && File.Exists(staged))
         {
             DownloadedPath = staged;
+            InstallOnExit = service.State.InstallOnExit;
         }
 
         CurrentVersion = "You are running v" + update.CurrentVersion.TrimStart('v', 'V') + ".";
@@ -175,7 +188,9 @@ public sealed partial class UpdatePromptViewModel : ObservableObject
                 : "XGrid downloads the package from the signed manifest and verifies its size and SHA-256.";
         if (DownloadedPath is not null)
         {
-            Status = "The verified package is already downloaded and ready to open.";
+            Status = InstallOnExit
+                ? "XGrid " + manifest?.Version + " will install automatically when XGrid exits."
+                : "The verified package is already downloaded and ready to install.";
         }
     }
 
@@ -210,8 +225,20 @@ public sealed partial class UpdatePromptViewModel : ObservableObject
                            && !IsBusy
                            && DownloadedPath is null;
 
-    /// <summary>Gets a value indicating whether a verified file can be opened.</summary>
+    /// <summary>Gets a value indicating whether the verified file can be opened manually.</summary>
     public bool CanOpenDownload => !IsBusy && DownloadedPath is not null;
+
+    /// <summary>Gets a value indicating whether the verified package can be installed now.</summary>
+    public bool CanInstallNow => _installNow is not null && DownloadedPath is not null && !IsBusy;
+
+    /// <summary>Gets a value indicating whether the verified package can be queued for the next exit.</summary>
+    public bool CanQueueInstall => _queueInstall is not null
+                                   && DownloadedPath is not null
+                                   && !InstallOnExit
+                                   && !IsBusy;
+
+    /// <summary>Gets a value indicating whether Install now armed the detached helper.</summary>
+    public bool InstallStarted { get; private set; }
 
     /// <summary>Gets a value indicating whether another action may start.</summary>
     public bool CanInteract => !IsBusy;
@@ -254,6 +281,10 @@ public sealed partial class UpdatePromptViewModel : ObservableObject
 
     [ObservableProperty]
     private string? _downloadedPath;
+
+    /// <summary>Gets or sets a value indicating whether the staged package installs when XGrid exits.</summary>
+    [ObservableProperty]
+    private bool _installOnExit;
 
     /// <summary>Downloads the release package and verifies its published SHA-256.</summary>
     [RelayCommand]
@@ -319,6 +350,7 @@ public sealed partial class UpdatePromptViewModel : ObservableObject
 
             DownloadedPath = result.FilePath;
             Progress = 1;
+            InstallOnExit = false;
             Status = string.Create(
                 CultureInfo.InvariantCulture,
                 $"{Path.GetFileName(result.FilePath)} downloaded ({result.Bytes / 1048576.0:0.0} MB) and verified against the published SHA-256 {result.Sha256[..12]}...");
@@ -354,6 +386,85 @@ public sealed partial class UpdatePromptViewModel : ObservableObject
         }
     }
 
+    /// <summary>Installs the verified package through the staged helper and restarts XGrid.</summary>
+    [RelayCommand]
+    private void InstallNow()
+    {
+        if (_installNow is null || !CanInstallNow)
+        {
+            return;
+        }
+
+        IsBusy = true;
+        Error = null;
+        try
+        {
+            UpdateApplyResult result = _installNow();
+            if (!result.Succeeded)
+            {
+                Error = result.Message;
+                Status = "The update could not be installed.";
+                return;
+            }
+
+            InstallOnExit = false;
+            InstallStarted = true;
+            Status = result.Message;
+        }
+        catch (Exception exception) when (exception is IOException
+                                              or UnauthorizedAccessException
+                                              or InvalidOperationException
+                                              or ArgumentException)
+        {
+            Error = "The update could not be installed: " + exception.Message;
+            Status = "The update could not be installed.";
+            Log.Warning(exception, "The staged update could not be installed");
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    /// <summary>Queues the verified package to install after XGrid exits.</summary>
+    [RelayCommand]
+    private void QueueInstall()
+    {
+        if (_queueInstall is null || !CanQueueInstall)
+        {
+            return;
+        }
+
+        IsBusy = true;
+        Error = null;
+        try
+        {
+            UpdateApplyResult result = _queueInstall();
+            if (!result.Succeeded)
+            {
+                Error = result.Message;
+                Status = "The update could not be scheduled.";
+                return;
+            }
+
+            InstallOnExit = true;
+            Status = result.Message;
+        }
+        catch (Exception exception) when (exception is IOException
+                                              or UnauthorizedAccessException
+                                              or InvalidOperationException
+                                              or ArgumentException)
+        {
+            Error = "The update could not be scheduled: " + exception.Message;
+            Status = "The update could not be scheduled.";
+            Log.Warning(exception, "The staged update could not be scheduled");
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
     /// <summary>Skips the available version until a newer release is published.</summary>
     [RelayCommand]
     private void SkipVersion()
@@ -382,6 +493,14 @@ public sealed partial class UpdatePromptViewModel : ObservableObject
         OnPropertyChanged(nameof(CanDownload));
         OnPropertyChanged(nameof(CanSkip));
         OnPropertyChanged(nameof(CanOpenDownload));
+        OnPropertyChanged(nameof(CanInstallNow));
+        OnPropertyChanged(nameof(CanQueueInstall));
+    }
+
+    partial void OnInstallOnExitChanged(bool value)
+    {
+        _ = value;
+        OnPropertyChanged(nameof(CanQueueInstall));
     }
 
     partial void OnDownloadedPathChanged(string? value)
@@ -390,6 +509,8 @@ public sealed partial class UpdatePromptViewModel : ObservableObject
         OnPropertyChanged(nameof(HasDownload));
         OnPropertyChanged(nameof(CanDownload));
         OnPropertyChanged(nameof(CanOpenDownload));
+        OnPropertyChanged(nameof(CanInstallNow));
+        OnPropertyChanged(nameof(CanQueueInstall));
         OnPropertyChanged(nameof(OpenLabel));
         OnPropertyChanged(nameof(DismissLabel));
         OnPropertyChanged(nameof(DownloadIsArchive));
