@@ -118,10 +118,22 @@ bool xgrid_dvd_auth_guest_prepare(void)
     return found;
 }
 
+static int disc_pread(BlockBackend *blk, uint64_t offset, int64_t length,
+                      void *buffer)
+{
+    /*
+     * BdrvRequestFlags is a bitmask whose enumerators start at 0x1; QEMU's
+     * block API uses 0 for "no request flags".
+     */
+    // NOLINTNEXTLINE(clang-analyzer-optin.core.EnumCastOutOfRange)
+    BdrvRequestFlags flags = (BdrvRequestFlags)0;
+    return blk_pread(blk, (int64_t)offset, length, buffer, flags);
+}
+
 static bool read_disc_sector(struct BlockBackend *blk, uint64_t lba,
                              uint8_t *sector)
 {
-    return blk_pread(blk, (int64_t)(lba * 2048), 2048, sector, 0) == 0;
+    return disc_pread(blk, lba * 2048, 2048, sector) == 0;
 }
 
 static bool find_root_file(const uint8_t *table, size_t table_size, int offset,
@@ -211,8 +223,8 @@ bool xgrid_dvd_auth_disc_timestamp(struct BlockBackend *blk,
         return false;
     }
     table = g_malloc(table_size);
-    if (blk_pread(blk, (int64_t)((uint64_t)root_sector * 2048),
-                  (int64_t)table_size, table, 0) != 0) {
+    if (disc_pread(blk, (uint64_t)root_sector * 2048, (int64_t)table_size,
+                   table) != 0) {
         g_free(table);
         return false;
     }
@@ -241,8 +253,8 @@ bool xgrid_dvd_auth_disc_timestamp(struct BlockBackend *blk,
             (uint64_t)length) {
         return false;
     }
-    if (blk_pread(blk, (int64_t)((uint64_t)xbe_start * 2048 + cert_offset),
-                  sizeof(cert_header), cert_header, 0) != 0) {
+    if (disc_pread(blk, (uint64_t)xbe_start * 2048 + cert_offset,
+                   sizeof(cert_header), cert_header) != 0) {
         return false;
     }
     *timestamp = read_le32(cert_header + 4);

@@ -138,14 +138,19 @@ static XGridDecodeCacheEntry *find_entry(XGridDecodeCache *cache,
 
 static XGridDecodeCacheEntry *take_slot(XGridDecodeCache *cache)
 {
-    XGridDecodeCacheEntry *oldest = NULL;
+    XGridDecodeCacheEntry *oldest;
 
+    if (cache->capacity == 0) {
+        return NULL;
+    }
+
+    oldest = &cache->entries[0];
     for (unsigned int index = 0; index < cache->capacity; index++) {
         XGridDecodeCacheEntry *entry = &cache->entries[index];
         if (!entry->valid) {
             return entry;
         }
-        if (oldest == NULL || entry->stamp < oldest->stamp) {
+        if (entry->stamp < oldest->stamp) {
             oldest = entry;
         }
     }
@@ -162,7 +167,13 @@ static int load_entry(XGridDecodeCache *cache, XGridDecodeBlockFn decode,
                       void *opaque, uint64_t block, XGridDecodeCacheEntry **out)
 {
     XGridDecodeCacheEntry *entry = take_slot(cache);
-    int ret = decode(opaque, block, entry->data);
+    int ret;
+
+    if (entry == NULL) {
+        return -EINVAL;
+    }
+
+    ret = decode(opaque, block, entry->data);
     if (ret < 0) {
         entry->valid = false;
         return ret;
@@ -187,6 +198,9 @@ static void prefetch_ahead(XGridDecodeCache *cache, XGridDecodeBlockFn decode,
         }
 
         entry = take_slot(cache);
+        if (entry == NULL) {
+            break;
+        }
         if (decode(opaque, next, entry->data) < 0) {
             entry->valid = false;
             break;
