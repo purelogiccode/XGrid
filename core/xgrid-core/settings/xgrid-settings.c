@@ -105,6 +105,9 @@ static const XGridSettingDef g_defs[XGRID_SETTING__COUNT] = {
     [XGRID_SETTING_PRESENT_OVERLAY_MARGIN] = {
         "present.overlay-margin", "XGRID_OVERLAY_MARGIN", 0, 96, 12,
     },
+    [XGRID_SETTING_PRESENT_STATS_OVERLAY] = {
+        "present.stats-overlay", "XGRID_STATS_OVERLAY", 0, 1, 0,
+    },
 };
 
 static const char *const g_filter_names[] = {
@@ -205,6 +208,7 @@ static bool xgrid_setting_is_bool(XGridSettingKey key)
     case XGRID_SETTING_PRESENT_FPS_OVERLAY:
     case XGRID_SETTING_PRESENT_DIAGNOSTIC_OVERLAY:
     case XGRID_SETTING_PRESENT_INPUT_OVERLAY:
+    case XGRID_SETTING_PRESENT_STATS_OVERLAY:
     case XGRID_SETTING_PRESENT_INTEGER_SCALE:
     case XGRID_SETTING_PRESENT_SINK_MODE:
     case XGRID_SETTING_PRESENT_HDR:

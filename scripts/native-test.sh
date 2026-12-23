@@ -28,6 +28,7 @@ tests=(
     test-xgrid-diagnostics
     test-xgrid-events
     test-xgrid-graphs
+    test-xgrid-stats-overlay
     test-xgrid-renderdoc
     test-xgrid-speed
     test-xgrid-mailbox

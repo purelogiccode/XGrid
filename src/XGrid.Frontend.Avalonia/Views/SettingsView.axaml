@@ -1037,6 +1037,17 @@
 
                 <Grid ColumnDefinitions="*,Auto">
                   <StackPanel Spacing="2">
+                    <TextBlock Text="Stats Overlay" Classes="label" />
+                    <TextBlock Text="The core draws the 5DO-style statistics panel: frame rate, cadence percentiles, a rolling frame-time graph, stage timing and audio counters over the picture."
+                               Classes="hint" TextWrapping="Wrap" />
+                  </StackPanel>
+                  <ToggleSwitch Grid.Column="1" IsChecked="{Binding Shell.ShowStatsOverlay, Mode=TwoWay}"
+                                OnContent="" OffContent="" VerticalAlignment="Center"
+                                ToolTip.Tip="Show the core-drawn stats overlay" />
+                </Grid>
+
+                <Grid ColumnDefinitions="*,Auto">
+                  <StackPanel Spacing="2">
                     <TextBlock Text="Overlay corner" Classes="label" />
                     <TextBlock Text="Where the core draws the panel over its own picture."
                                Classes="hint" TextWrapping="Wrap" />

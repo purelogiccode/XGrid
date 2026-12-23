@@ -86,6 +86,12 @@ void xgrid_present_set_input_overlay(bool enabled);
 /** Returns true when the core should draw the input display overlay. */
 bool xgrid_present_input_overlay(void);
 
+/** Enables or disables the core-drawn 5DO-style statistics overlay. */
+void xgrid_present_set_stats_overlay(bool enabled);
+
+/** Returns true when the core should draw the statistics overlay. */
+bool xgrid_present_stats_overlay(void);
+
 /**
  * Returns true when the render thread should hash the next presented frame,
  * and writes the request generation to @p generation.

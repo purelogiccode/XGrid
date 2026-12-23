@@ -9,14 +9,17 @@ Enable **Settings → Graphics → Frame-rate overlay** (or **View → FPS Overl
 For a deeper look, enable **Diagnostics Overlay** to compare the guest flip rate
 with the output presentation rate and display refresh, guest frame-time
 p95/p99 and 1% low, present lateness, draw calls, cache counters, VRAM, audio
-counters and the core process's host CPU. **Overlay detail** adds a frame-time
-graph (Standard) or both a frame-time and frame-rate graph (Full); **Overlay
-corner**, **scale**, **opacity**, **update interval** and **margin** place the
-panel. The same counters and host load appear in the Activity header, including
-shader and pipeline cache hits, misses, compile time and evictions, WASAPI
-buffer/period/queued/underrun counters and the resolved frame-rate limit. A low
-guest rate with high frame time means the renderer or host is the bottleneck. A
-good guest rate with stutter suggests pacing or storage.
+counters and the core process's host CPU. **Stats Overlay** adds the 5DO-style
+panel at the top left with rolling presented-frame p50/p95/p99/max, dropped
+frames, cadence and a frame-time graph. **Overlay detail** adds a frame-time
+graph (Standard) or both a frame-time and frame-rate graph (Full) to
+diagnostics; **Overlay corner**, **scale**, **opacity**, **update interval**
+and **margin** place the panel. The same counters and host load appear in the
+Activity header, including shader and pipeline cache hits, misses, compile time
+and evictions, WASAPI buffer/period/queued/underrun counters and the resolved
+frame-rate limit. A low guest rate with high frame time means the renderer or
+host is the bottleneck. A good guest rate with stutter suggests pacing or
+storage.
 
 ## Maximum performance preset
 

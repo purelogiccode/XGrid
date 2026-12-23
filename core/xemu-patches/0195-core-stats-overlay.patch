@@ -1,0 +1,434 @@
+diff --git a/core/tests/unit/meson.build b/core/tests/unit/meson.build
+index ea8ee6e5..7004c68e 100644
+--- a/core/tests/unit/meson.build
++++ b/core/tests/unit/meson.build
+@@ -74,6 +74,9 @@ tests = {
+     '../../xgrid-core/events/xgrid-events.c',
+   ],
+   'test-xgrid-graphs': ['../../xgrid-core/diagnostics/xgrid-graphs.c'],
++  'test-xgrid-stats-overlay': [
++    '../../xgrid-core/diagnostics/xgrid-stats-overlay.c',
++  ],
+   'test-xgrid-renderdoc': [
+     '../../xgrid-core/diagnostics/xgrid-renderdoc.c',
+   ],
+diff --git a/core/ui/xemu-overlay.cc b/core/ui/xemu-overlay.cc
+index 3abc22d3..7c3d6996 100644
+--- a/core/ui/xemu-overlay.cc
++++ b/core/ui/xemu-overlay.cc
+@@ -22,6 +22,7 @@
+ #include "../xgrid-core/display/xgrid-speed.h"
+ #include "../xgrid-core/diagnostics/xgrid-graphs.h"
+ #include "../xgrid-core/diagnostics/xgrid-host-usage.h"
++#include "../xgrid-core/diagnostics/xgrid-stats-overlay.h"
+ #include "../xgrid-core/input/xgrid-input-record.h"
+ 
+ extern "C" {
+@@ -33,12 +34,16 @@ extern "C" {
+ #define XEMU_OVERLAY_PADDING 8
+ #define XEMU_OVERLAY_LINE_GAP 2
+ #define XEMU_OVERLAY_GRAPH_HEIGHT 34
++#define XEMU_OVERLAY_STATS_GRAPH_HEIGHT 52
+ #define XEMU_OVERLAY_GRAPH_MIN_WIDTH 260
++#define XEMU_OVERLAY_STATS_GRAPH_MIN_WIDTH 300
+ #define XEMU_OVERLAY_GRAPH_GAP 10
+ #define XEMU_OVERLAY_FRAME_SAMPLE_MAX 65535
+ #define XEMU_OVERLAY_STATS_INTERVAL_US (250 * 1000)
+ #define XEMU_OVERLAY_FPS_INTERVAL_US (500 * 1000)
+ #define XEMU_OVERLAY_HOST_INTERVAL_US (500 * 1000)
++/* Default target used before the core reports a display refresh or limit. */
++#define XEMU_OVERLAY_DEFAULT_TARGET_FPS 60.0
+ /* How long the "Normal speed" badge stays after leaving fast-forward. */
+ #define XEMU_OVERLAY_SPEED_NOTICE_US (2000 * 1000)
+ 
+@@ -78,6 +83,15 @@ static uint64_t g_graph_generation;
+ static uint64_t g_last_graph_generation;
+ static bool g_overlay_visible;
+ 
++static XGridStatsCadence g_stats_cadence;
++static XGridStatsCadenceSnapshot g_stats_cadence_snapshot;
++static bool g_stats_cadence_snapshot_valid;
++static bool g_stats_cadence_sampled;
++static bool g_stats_was_enabled;
++static double g_stats_target_fps = XEMU_OVERLAY_DEFAULT_TARGET_FPS;
++static double g_stats_target_ms =
++    1000.0 / XEMU_OVERLAY_DEFAULT_TARGET_FPS;
++
+ static int overlay_scale(int surface_height)
+ {
+     if (surface_height >= 1600) {
+@@ -189,6 +203,7 @@ static void overlay_count_present(int64_t now)
+                          overlay_clamp_sample(g_present_fps * 10.0));
+         g_graph_generation++;
+     }
++    xgrid_stats_cadence_add(&g_stats_cadence, now);
+ }
+ 
+ static void overlay_sample_stats(int64_t now)
+@@ -516,6 +531,118 @@ static void overlay_draw_graph(uint8_t *pixels, int width, int x, int y,
+     }
+ }
+ 
++static int overlay_graph_y(double value, double ceiling, int y,
++                           int graph_height, int scale)
++{
++    double normalized = value / ceiling;
++
++    if (!(normalized > 0.0)) {
++        normalized = 0.0;
++    }
++    if (normalized > 1.0) {
++        normalized = 1.0;
++    }
++    return overlay_clamp(
++        y + graph_height - scale -
++            (int)(normalized * (graph_height - 2 * scale)),
++        y + scale, y + graph_height - scale - 1);
++}
++
++static void overlay_draw_cadence_graph(uint8_t *pixels, int width, int x,
++                                       int y, int graph_width, int graph_height,
++                                       int scale, double target_ms)
++{
++    double samples[XGRID_STATS_CADENCE_CAPACITY];
++    uint32_t count;
++    double maximum = 0.0;
++    double floor_ms = target_ms > 0.0
++                          ? target_ms * 2.0
++                          : 1000.0 / XEMU_OVERLAY_DEFAULT_TARGET_FPS * 2.0;
++    double ceiling;
++    double threshold = target_ms > 0.0
++                           ? target_ms * XGRID_STATS_CADENCE_DROP_RATIO
++                           : 1.0e9;
++    int stroke = overlay_max(1, scale / 2);
++
++    if (graph_width < 2 || graph_height < 2 * scale) {
++        return;
++    }
++
++    overlay_fill(pixels, width, x, y, graph_width, graph_height, 20, 22, 26,
++                 255);
++    overlay_fill(pixels, width, x, y + graph_height / 3, graph_width, stroke,
++                 60, 64, 72, 255);
++    overlay_fill(pixels, width, x, y + (graph_height * 2) / 3, graph_width,
++                 stroke, 60, 64, 72, 255);
++
++    count = xgrid_stats_cadence_copy(&g_stats_cadence, samples,
++                                     XGRID_STATS_CADENCE_CAPACITY);
++    for (uint32_t i = 0; i < count; i++) {
++        if (samples[i] > maximum) {
++            maximum = samples[i];
++        }
++    }
++    ceiling = overlay_max(floor_ms, maximum > 1000.0 ? 1000.0 : maximum);
++    if (ceiling <= 0.0) {
++        ceiling = 1.0;
++    }
++
++    if (target_ms > 0.0 && target_ms < ceiling) {
++        int target_y = overlay_graph_y(target_ms, ceiling, y, graph_height,
++                                       scale);
++        for (int dotted = 0; dotted < graph_width; dotted += 4 * scale) {
++            overlay_fill(pixels, width, x + dotted, target_y,
++                         overlay_max(1, scale), overlay_max(1, scale), 255, 209,
++                         102, 255);
++        }
++    }
++
++    if (count < 2) {
++        return;
++    }
++
++    int previous = -1;
++    for (int column = 0; column < graph_width; column++) {
++        uint32_t index =
++            (uint32_t)((int64_t)column * (count - 1) / (graph_width - 1));
++        double value = samples[index];
++        int sample_y =
++            overlay_graph_y(value, ceiling, y, graph_height, scale);
++
++        if (previous < 0) {
++            previous = sample_y;
++        }
++
++        int top = previous < sample_y ? previous : sample_y;
++        int bottom = previous < sample_y ? sample_y : previous;
++        if (value > threshold) {
++            overlay_fill(pixels, width, x + column, top, 1,
++                         overlay_max(1, bottom - top + 1), 255, 107, 107, 255);
++        } else {
++            overlay_fill(pixels, width, x + column, top, 1,
++                         overlay_max(1, bottom - top + 1), 127, 212, 255, 255);
++        }
++        previous = sample_y;
++    }
++}
++
++static void overlay_stats_text(char *text, size_t size)
++{
++    XGridStatsOverlayView view;
++
++    memset(&view, 0, sizeof(view));
++    view.stats = &g_stats;
++    view.stats_valid = g_stats_valid;
++    view.cadence = &g_stats_cadence_snapshot;
++    view.cadence_valid = g_stats_cadence_snapshot_valid;
++    view.presented_fps = g_present_fps;
++    view.presented_ms = g_present_frame_ms;
++    view.target_fps = g_stats_target_fps;
++    view.host_cpu_percent = g_host_usage.cpu_percent;
++    view.host_valid = g_host_usage.valid;
++    xgrid_stats_overlay_format(text, size, &view);
++}
++
+ static int overlay_graph_count(int detail)
+ {
+     if (detail <= 0) {
+@@ -525,7 +652,7 @@ static int overlay_graph_count(int detail)
+ }
+ 
+ static void overlay_text_metrics(const char *text, int scale, int detail,
+-                                 int *width, int *height)
++                                 bool stats_mode, int *width, int *height)
+ {
+     int padding = XEMU_OVERLAY_PADDING * scale;
+     int glyph_h = XEMU_OVERLAY_FONT_HEIGHT * scale;
+@@ -533,24 +660,32 @@ static void overlay_text_metrics(const char *text, int scale, int detail,
+     int lines = overlay_line_count(text);
+     int content_width =
+         overlay_text_width(text) * XEMU_OVERLAY_FONT_WIDTH * scale;
+-    int graphs = overlay_graph_count(detail);
++    int graphs = stats_mode ? (detail > 0 ? 1 : 0)
++                            : overlay_graph_count(detail);
++    int graph_min_width = stats_mode ? XEMU_OVERLAY_STATS_GRAPH_MIN_WIDTH
++                                     : XEMU_OVERLAY_GRAPH_MIN_WIDTH;
+ 
+     if (graphs > 0) {
+-        content_width =
+-            overlay_max(content_width, XEMU_OVERLAY_GRAPH_MIN_WIDTH * scale);
++        content_width = overlay_max(content_width, graph_min_width * scale);
+     }
+ 
+     *width = content_width + padding * 2;
+     *height = padding * 2 + lines * line_step - XEMU_OVERLAY_LINE_GAP * scale;
+     if (graphs > 0) {
+-        int graph_height = XEMU_OVERLAY_GRAPH_HEIGHT * scale;
+-        int label_height = glyph_h + XEMU_OVERLAY_LINE_GAP * scale;
+-        *height += graphs * (XEMU_OVERLAY_GRAPH_GAP * scale + label_height +
+-                             graph_height);
++        if (stats_mode) {
++            *height += XEMU_OVERLAY_GRAPH_GAP * scale +
++                       XEMU_OVERLAY_STATS_GRAPH_HEIGHT * scale;
++        } else {
++            int graph_height = XEMU_OVERLAY_GRAPH_HEIGHT * scale;
++            int label_height = glyph_h + XEMU_OVERLAY_LINE_GAP * scale;
++            *height += graphs * (XEMU_OVERLAY_GRAPH_GAP * scale + label_height +
++                                 graph_height);
++        }
+     }
+ }
+ 
+-static void overlay_rasterise(const char *text, const OverlayStyle *style)
++static void overlay_rasterise(const char *text, const OverlayStyle *style,
++                              bool stats_mode)
+ {
+     int scale = style->scale;
+     int padding = XEMU_OVERLAY_PADDING * scale;
+@@ -560,7 +695,8 @@ static void overlay_rasterise(const char *text, const OverlayStyle *style)
+     int width;
+     int height;
+ 
+-    overlay_text_metrics(text, scale, style->detail, &width, &height);
++    overlay_text_metrics(text, scale, style->detail, stats_mode, &width,
++                         &height);
+ 
+     if (width != g_pixels_width || height != g_pixels_height ||
+         g_pixels == NULL) {
+@@ -592,9 +728,22 @@ static void overlay_rasterise(const char *text, const OverlayStyle *style)
+         cursor = end != NULL ? end + 1 : NULL;
+     }
+ 
+-    int graphs = overlay_graph_count(style->detail);
+     int y = padding + lines * line_step - XEMU_OVERLAY_LINE_GAP * scale;
+     int graph_width = width - padding * 2;
++
++    if (stats_mode) {
++        if (style->detail > 0) {
++            y += XEMU_OVERLAY_GRAPH_GAP * scale;
++            overlay_draw_cadence_graph(g_pixels, width, padding, y,
++                                       graph_width,
++                                       XEMU_OVERLAY_STATS_GRAPH_HEIGHT * scale,
++                                       scale, g_stats_target_ms);
++        }
++        g_serial++;
++        return;
++    }
++
++    int graphs = overlay_graph_count(style->detail);
+     int graph_height = XEMU_OVERLAY_GRAPH_HEIGHT * scale;
+ 
+     if (graphs >= 1) {
+@@ -636,6 +785,7 @@ bool xemu_overlay_frame(int surface_width, int surface_height,
+ {
+     bool fps = xgrid_present_overlay();
+     bool diagnostics = xgrid_present_diagnostic_overlay();
++    bool stats = xgrid_present_stats_overlay();
+     bool input = xgrid_present_input_overlay();
+     int64_t now = g_get_monotonic_time();
+ 
+@@ -661,8 +811,9 @@ bool xemu_overlay_frame(int surface_width, int surface_height,
+ 
+     overlay_count_present(now);
+ 
+-    if (!fps && !diagnostics && !input && !speed_notice) {
++    if (!fps && !diagnostics && !stats && !input && !speed_notice) {
+         g_overlay_visible = false;
++        g_stats_was_enabled = false;
+         return false;
+     }
+ 
+@@ -672,7 +823,8 @@ bool xemu_overlay_frame(int surface_width, int surface_height,
+ 
+     bool overlay_shown = g_overlay_visible;
+     g_overlay_visible = true;
+-    bool speed_only = !fps && !diagnostics && !input;
++    bool stats_mode = stats;
++    bool speed_only = !fps && !diagnostics && !stats && !input;
+ 
+     XGridPresentOverlayOptions options;
+     xgrid_present_overlay_options(&options);
+@@ -685,33 +837,71 @@ bool xemu_overlay_frame(int surface_width, int surface_height,
+     if (speed_only) {
+         /* The speed badge is always a compact one-line panel. */
+         style.detail = 0;
+-    } else if (!diagnostics && !fps && style.detail < 2) {
+-        /* An input-only panel stays compact. */
+-        style.detail = 0;
+-    } else if (!diagnostics && style.detail < 2) {
+-        /* The one-line frame-rate overlay stays compact unless Detail is Full.
+-         */
+-        style.detail = 0;
++    } else if (!stats_mode) {
++        if (!diagnostics && !fps && style.detail < 2) {
++            /* An input-only panel stays compact. */
++            style.detail = 0;
++        } else if (!diagnostics && style.detail < 2) {
++            /* The one-line frame-rate overlay stays compact unless Detail is
++             * Full. */
++            style.detail = 0;
++        }
+     }
+ 
+-    bool graphs = overlay_graph_count(style.detail) > 0;
+-    if (diagnostics || graphs) {
++    bool diagnostics_graphs =
++        !stats_mode && overlay_graph_count(style.detail) > 0;
++    bool stats_graph = stats_mode && style.detail > 0;
++    bool graphs = diagnostics_graphs;
++
++    bool style_changed = style.scale != g_last_style.scale ||
++                         style.opacity != g_last_style.opacity ||
++                         style.detail != g_last_style.detail;
++    bool due = g_pixels == NULL || g_last_render_us == 0 || !overlay_shown ||
++               speed_changed ||
++               now - g_last_render_us >= (int64_t)options.interval_ms * 1000;
++
++    if (stats_mode || diagnostics || graphs) {
+         overlay_sample_stats(now);
+     }
+-    if (diagnostics) {
++    if (stats_mode || diagnostics) {
+         overlay_sample_host(now);
+     }
+     if (graphs) {
+         overlay_push_frame_sample();
+     }
+ 
++    if (stats_mode) {
++        double target_fps = xgrid_stats_overlay_target_fps(
++            g_stats_valid ? &g_stats : NULL, speed);
++        g_stats_target_fps = target_fps;
++        g_stats_target_ms = 1000.0 / target_fps;
++        if (due || !g_stats_was_enabled || !g_stats_cadence_sampled) {
++            g_stats_cadence_snapshot_valid = xgrid_stats_cadence_snapshot(
++                &g_stats_cadence, g_stats_target_ms,
++                &g_stats_cadence_snapshot);
++            g_stats_cadence_sampled = true;
++        }
++    }
++    g_stats_was_enabled = stats_mode;
++
+     char speed_label[64];
+     overlay_speed_text(speed_label, sizeof(speed_label), speed);
+ 
+     char text[4096];
+     char primary[2048];
+ 
+-    if (diagnostics || fps) {
++    if (stats_mode) {
++        char stats_text[XGRID_STATS_OVERLAY_TEXT_MAX];
++
++        overlay_stats_text(stats_text, sizeof(stats_text));
++        if (speed_notice) {
++            g_strlcpy(primary, speed_label, sizeof(primary));
++            g_strlcat(primary, "\n", sizeof(primary));
++            g_strlcat(primary, stats_text, sizeof(primary));
++        } else {
++            g_strlcpy(primary, stats_text, sizeof(primary));
++        }
++    } else if (diagnostics || fps) {
+         char detail_text[2048];
+ 
+         if (diagnostics) {
+@@ -746,7 +936,7 @@ bool xemu_overlay_frame(int surface_width, int surface_height,
+ 
+     int unscaled_width;
+     int unscaled_height;
+-    overlay_text_metrics(text, 1, style.detail, &unscaled_width,
++    overlay_text_metrics(text, 1, style.detail, stats_mode, &unscaled_width,
+                          &unscaled_height);
+     int margin = overlay_clamp(options.margin, 0, 96);
+ 
+@@ -760,23 +950,20 @@ bool xemu_overlay_frame(int surface_width, int surface_height,
+         style.scale--;
+     }
+ 
+-    bool style_changed = style.scale != g_last_style.scale ||
+-                         style.opacity != g_last_style.opacity ||
+-                         style.detail != g_last_style.detail;
+-    bool due = g_pixels == NULL || g_last_render_us == 0 || !overlay_shown ||
+-               speed_changed ||
+-               now - g_last_render_us >= (int64_t)options.interval_ms * 1000;
+     bool changed = strcmp(g_last_text, text) != 0;
+-    bool graphs_changed = graphs &&
+-                          g_graph_generation != g_last_graph_generation;
++    bool graphs_changed = stats_mode
++                              ? stats_graph
++                              : (graphs && g_graph_generation !=
++                                                g_last_graph_generation);
+ 
+     /*
+      * Rebuild only when the panel is due and the content, style or visible
+      * graph history changed. The serial drives the presenter's texture
+      * upload, so an unchanged panel is free.
+      */
+-    if (g_pixels == NULL || style_changed || (due && (changed || graphs_changed))) {
+-        overlay_rasterise(text, &style);
++    if (g_pixels == NULL || style_changed ||
++        (due && (changed || graphs_changed))) {
++        overlay_rasterise(text, &style, stats_mode);
+         snprintf(g_last_text, sizeof(g_last_text), "%s", text);
+         g_last_style = style;
+         g_last_graph_generation = g_graph_generation;
+@@ -826,4 +1013,11 @@ void xemu_overlay_shutdown(void)
+     g_host_sample_us = 0;
+     xgrid_graph_reset(&g_frame_graph);
+     xgrid_graph_reset(&g_fps_graph);
++    xgrid_stats_cadence_reset(&g_stats_cadence);
++    memset(&g_stats_cadence_snapshot, 0, sizeof(g_stats_cadence_snapshot));
++    g_stats_cadence_snapshot_valid = false;
++    g_stats_cadence_sampled = false;
++    g_stats_was_enabled = false;
++    g_stats_target_fps = XEMU_OVERLAY_DEFAULT_TARGET_FPS;
++    g_stats_target_ms = 1000.0 / XEMU_OVERLAY_DEFAULT_TARGET_FPS;
+ }

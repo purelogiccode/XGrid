@@ -151,11 +151,13 @@ public sealed class RecentGamesTests
         {
             ShowFpsOverlay = true,
             ShowDiagnosticOverlay = true,
+            ShowStatsOverlay = true,
         };
 
         EmulatorSettings clone = settings.Clone();
         Assert.True(clone.ShowFpsOverlay);
         Assert.True(clone.ShowDiagnosticOverlay);
+        Assert.True(clone.ShowStatsOverlay);
     }
 
     [Fact]

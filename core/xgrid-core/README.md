@@ -24,6 +24,7 @@ is a patch rebase, not a re-port.
 | `display/xgrid-video-timing.c`, `.h` | Guest VGA vertical-total and vblank refresh interval helpers (50 Hz for 625-line PAL50 modes, 60 Hz otherwise). |
 | `display/xgrid-pvideo.c`, `.h` | PVIDEO overlay register decoding and reset for both overlay buffers (geometry, scale, format and the shared color key) shared by the GL and Vulkan display paths. |
 | `display/xgrid-display.c` | Presentation filter/overlay selection and the headless display sink. The core always owns the picture; the shell never presents frames. |
+| `diagnostics/xgrid-stats-overlay.c`, `.h` | Rolling presented-frame cadence window, nearest-rank percentile snapshot and 5DO-style stats overlay text format. |
 | `settings/xgrid-settings.c` | Runtime settings resolver: launch argument > command > environment > TOML > default, with the effective JSON and `config` events. |
 | `input/xgrid-input.c` | Host input source: each Xbox port reads its pad record from the shell's section and feeds the input recorder/replayer. |
 | `input/xgrid-input-record.c` | `.xgin` input recorder and frame-aligned replayer for the four-pad stream. |
@@ -54,8 +55,10 @@ The shell selects one of nearest, bilinear, scanline, CRT, sharp-bilinear,
 crt-curved, bicubic, Lanczos, Scale2x, crt-slot, crt-shadow, CAS or FSR 1.0.
 The final blit shader in `ui/xemu-present.cc` applies it at source resolution;
 FSR runs EASU into a full-size GPU texture and RCAS in a second pass. The shell
-never processes pixels. The frame-rate and diagnostics overlays are accepted
-for compatibility but no longer draw.
+never processes pixels. The frame-rate, diagnostics, input-display and
+5DO-style stats overlays are core features drawn by `ui/xemu-overlay.cc`; the
+stats overlay toggle is `present.stats-overlay` (`XGRID_STATS_OVERLAY`) or the
+`DISPLAY STATS-OVERLAY 0|1` control line, and defaults to the top-left corner.
 
 The render loop in `ui/xemu.c` owns presentation pacing. `xgrid_present_frame_limit`
 returns 0 for the historical unlimited pace or a 1..1000 fps cap;
@@ -63,7 +66,8 @@ returns 0 for the historical unlimited pace or a 1..1000 fps cap;
 deadlines or catches up with a burst. The guest clock is untouched. Fast-forward
 multiplies the limit by the speed multiplier. The separate-process path passes
 the initial values through `XGRID_PRESENT_FILTER`, `XGRID_FPS_OVERLAY`,
-`XGRID_FPS_LIMIT` and `XGRID_FRAME_SKIP`.
+`XGRID_DIAGNOSTIC_OVERLAY`, `XGRID_STATS_OVERLAY`, `XGRID_FPS_LIMIT` and
+`XGRID_FRAME_SKIP`.
 
 A headless benchmark that only reads the frame counter sets
 `present.sink-mode=1`; `xgrid_display_publish_counters()` then writes only the

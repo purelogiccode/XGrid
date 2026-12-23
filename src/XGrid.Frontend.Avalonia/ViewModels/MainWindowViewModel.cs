@@ -574,6 +574,39 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>
+    /// Gets or sets a value indicating whether the core draws the 5DO-style
+    /// statistics overlay. The choice is persisted in <c>settings.json</c>;
+    /// the core owns the overlay and the shell only toggles it.
+    /// </summary>
+    public bool ShowStatsOverlay
+    {
+        get => Config.ShowStatsOverlay;
+        set
+        {
+            if (Config.ShowStatsOverlay == value)
+            {
+                return;
+            }
+
+            Config.ShowStatsOverlay = value;
+            try
+            {
+                _settingsStore.Save(Config);
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                AddLog(LogLevel.Warning, "Could not save the stats overlay setting: " + exception.Message);
+            }
+
+            OnPropertyChanged();
+            if (IsRunning && !_core.TrySetStatsOverlay(value))
+            {
+                ShowToast("The stats overlay takes effect on the next launch for this core.");
+            }
+        }
+    }
+
+    /// <summary>
     /// Gets or sets a value indicating whether the core draws the input
     /// display overlay. The choice is persisted in <c>settings.json</c> and the
     /// core renders the pad display into its own picture.
@@ -1619,6 +1652,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         string previousFilter = Config.Filter;
         bool previousOverlay = Config.ShowFpsOverlay;
         bool previousDiagnosticOverlay = Config.ShowDiagnosticOverlay;
+        bool previousStatsOverlay = Config.ShowStatsOverlay;
         bool previousInputOverlay = Config.ShowInputOverlay;
         string previousAudioBackend = Config.Audio.Backend;
         string previousAudioDevice = Config.Audio.Device;
@@ -1670,6 +1704,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             && !_core.TrySetDiagnosticOverlay(Config.ShowDiagnosticOverlay))
         {
             AddLog(LogLevel.Info, "The diagnostics overlay applies on the next launch for a separate core process.");
+        }
+
+        if (IsRunning && previousStatsOverlay != Config.ShowStatsOverlay
+            && !_core.TrySetStatsOverlay(Config.ShowStatsOverlay))
+        {
+            AddLog(LogLevel.Info, "The stats overlay applies on the next launch for a separate core process.");
         }
 
         if (IsRunning && previousInputOverlay != Config.ShowInputOverlay
@@ -2538,7 +2578,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _vulkanReadyRecorded = false;
         FrontendTrace.Write(
             $"filter={launch.PresentationFilter} overlay={launch.FpsOverlay} "
-            + $"diagnostics={launch.DiagnosticOverlay} "
+            + $"diagnostics={launch.DiagnosticOverlay} stats={launch.StatsOverlay} "
             + $"netplay={launch.NetplayEnabled} cabinetLink={launch.ChihiroLinkEnabled} "
             + $"network={launch.NetworkProfile} dns={launch.NetworkDns}");
         if (string.Equals(
@@ -7573,6 +7613,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(ShowDonationBanner));
         OnPropertyChanged(nameof(ShowFpsOverlay));
         OnPropertyChanged(nameof(ShowDiagnosticOverlay));
+        OnPropertyChanged(nameof(ShowStatsOverlay));
         OnPropertyChanged(nameof(ShowInputOverlay));
         OnPropertyChanged(nameof(OverlayPosition));
         OnPropertyChanged(nameof(OverlayScale));

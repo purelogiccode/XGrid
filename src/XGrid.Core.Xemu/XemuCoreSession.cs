@@ -427,6 +427,14 @@ public sealed class XemuCoreSession : IDisposable
         return _runtime?.TrySetDiagnosticOverlay(enabled) == true;
     }
 
+    /// <summary>Turns the core-drawn statistics overlay on or off.</summary>
+    /// <param name="enabled">True to draw the overlay.</param>
+    /// <returns>True when the running core accepted the change.</returns>
+    public bool TrySetStatsOverlay(bool enabled)
+    {
+        return _runtime?.TrySetStatsOverlay(enabled) == true;
+    }
+
     /// <summary>Turns the core-drawn input display overlay on or off.</summary>
     /// <param name="enabled">True to draw the input display.</param>
     /// <returns>True when the running core accepted the change.</returns>

@@ -451,6 +451,7 @@ public sealed class CoreControlClientTests : IDisposable
         Assert.True(presentation.TrySetFilter(XemuPresentationFilter.Crt));
         Assert.True(presentation.TrySetFpsOverlay(true));
         Assert.True(presentation.TrySetDiagnosticOverlay(false));
+        Assert.True(presentation.TrySetStatsOverlay(true));
         Assert.True(presentation.TrySetInputOverlay(true));
         Assert.True(presentation.TrySetFrameRateLimit(60));
         Assert.True(presentation.TrySetFrameRateLimit(-1));
@@ -463,6 +464,7 @@ public sealed class CoreControlClientTests : IDisposable
         Assert.Contains("DISPLAY FILTER 3", received, StringComparer.Ordinal);
         Assert.Contains("DISPLAY OVERLAY 1", received, StringComparer.Ordinal);
         Assert.Contains("DISPLAY DIAGNOSTIC 0", received, StringComparer.Ordinal);
+        Assert.Contains("DISPLAY STATS-OVERLAY 1", received, StringComparer.Ordinal);
         Assert.Contains("DISPLAY INPUT-OVERLAY 1", received, StringComparer.Ordinal);
         Assert.Contains("DISPLAY FPS 60", received, StringComparer.Ordinal);
         Assert.Contains("DISPLAY FPS -1", received, StringComparer.Ordinal);

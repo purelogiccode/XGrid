@@ -786,6 +786,7 @@ public sealed class XemuLaunchPlanTests : IDisposable
         EmulatorSettings settings = Settings();
         settings.ShowFpsOverlay = true;
         settings.ShowDiagnosticOverlay = true;
+        settings.ShowStatsOverlay = true;
         settings.OverlayPosition = 3;
         settings.OverlayScale = 2;
         settings.OverlayOpacity = 80;
@@ -800,6 +801,7 @@ public sealed class XemuLaunchPlanTests : IDisposable
 
         Assert.True(launch.FpsOverlay);
         Assert.True(launch.DiagnosticOverlay);
+        Assert.True(launch.StatsOverlay);
         Assert.Equal(3, launch.OverlayPosition);
         Assert.Equal(2, launch.OverlayScale);
         Assert.Equal(80, launch.OverlayOpacity);

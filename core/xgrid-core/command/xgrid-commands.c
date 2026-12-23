@@ -914,6 +914,15 @@ static int xgrid_cmd_present_input_overlay(
     return XGRID_STATUS_OK;
 }
 
+static int xgrid_cmd_present_stats_overlay(
+    void *opaque, const XGridCommand *command, XGridCommandResult *result)
+{
+    (void)opaque;
+    xgrid_internal_set_stats_overlay(command->args[0]);
+    result->value = 0;
+    return XGRID_STATUS_OK;
+}
+
 static int xgrid_cmd_present_frame_skip(void *opaque,
                                         const XGridCommand *command,
                                         XGridCommandResult *result)
@@ -1150,6 +1159,9 @@ void xgrid_commands_register(XGridCommandRegistry *registry)
     (void)xgrid_command_registry_register(
         registry, XGRID_CMD_PRESENT_INPUT_OVERLAY, "DISPLAY", 1, 1,
         xgrid_cmd_present_input_overlay);
+    (void)xgrid_command_registry_register(
+        registry, XGRID_CMD_PRESENT_STATS_OVERLAY, "DISPLAY", 1, 1,
+        xgrid_cmd_present_stats_overlay);
     (void)xgrid_command_registry_register(registry,
                                           XGRID_CMD_PRESENT_FRAME_SKIP,
                                           "DISPLAY", 1, 1,

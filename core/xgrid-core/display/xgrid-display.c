@@ -186,6 +186,17 @@ bool xgrid_present_input_overlay(void)
     return xgrid_setting_get(XGRID_SETTING_PRESENT_INPUT_OVERLAY, NULL) != 0;
 }
 
+void xgrid_present_set_stats_overlay(bool enabled)
+{
+    xgrid_present_setting(XGRID_SETTING_PRESENT_STATS_OVERLAY,
+                          enabled ? 1 : 0);
+}
+
+bool xgrid_present_stats_overlay(void)
+{
+    return xgrid_setting_get(XGRID_SETTING_PRESENT_STATS_OVERLAY, NULL) != 0;
+}
+
 bool xgrid_display_frame_hash_pending(uint64_t *generation)
 {
     XGridDisplay *display = display_current();

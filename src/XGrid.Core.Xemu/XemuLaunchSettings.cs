@@ -418,6 +418,9 @@ public sealed record XemuLaunchSettings
     /// <summary>Gets a value indicating whether the core draws the diagnostics overlay.</summary>
     public bool DiagnosticOverlay { get; init; }
 
+    /// <summary>Gets a value indicating whether the core draws the stats overlay.</summary>
+    public bool StatsOverlay { get; init; }
+
     /// <summary>Gets the overlay corner: 0 top-left, 1 top-right, 2 bottom-left, 3 bottom-right.</summary>
     public int OverlayPosition { get; init; }
 

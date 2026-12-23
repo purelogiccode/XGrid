@@ -728,6 +728,17 @@ static bool control_parse_display(char **parts, int count,
         return true;
     }
 
+    if (count == 3 && strcmp(parts[1], "STATS-OVERLAY") == 0) {
+        if (!control_parse_i32(parts[2], 0, 1, &args[0])) {
+            return false;
+        }
+        request->id = XGRID_CMD_PRESENT_STATS_OVERLAY;
+        request->argc = 1;
+        request->args[0] = args[0];
+        request->result = XGRID_CONTROL_RESULT_PLAIN;
+        return true;
+    }
+
     if (count == 3 && strcmp(parts[1], "FRAMESKIP") == 0) {
         if (!control_parse_i32(parts[2], 0, 1, &args[0])) {
             return false;

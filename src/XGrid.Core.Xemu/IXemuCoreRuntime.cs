@@ -163,6 +163,13 @@ public interface IXemuCoreRuntime : IDisposable
     bool TrySetDiagnosticOverlay(bool enabled);
 
     /// <summary>
+    /// Enables or disables the core-drawn statistics overlay. Returns false
+    /// when the running core cannot change it while the machine runs.
+    /// </summary>
+    /// <param name="enabled">True to draw the statistics overlay.</param>
+    bool TrySetStatsOverlay(bool enabled);
+
+    /// <summary>
     /// Enables or disables the core-drawn input display overlay. Returns false
     /// when the running core cannot change it while the machine runs.
     /// </summary>

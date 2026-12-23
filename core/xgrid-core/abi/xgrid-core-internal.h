@@ -34,6 +34,7 @@ int xgrid_internal_set_present_filter(int filter);
 void xgrid_internal_set_fps_overlay(int enabled);
 void xgrid_internal_set_diagnostic_overlay(int enabled);
 void xgrid_internal_set_input_overlay(int enabled);
+void xgrid_internal_set_stats_overlay(int enabled);
 int xgrid_internal_set_fps_limit(int fps);
 void xgrid_internal_set_frame_skip(int enabled);
 int xgrid_internal_set_color_adjust(int brightness, int contrast,

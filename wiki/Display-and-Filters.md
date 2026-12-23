@@ -130,11 +130,21 @@ refresh rate, the active presentation and HDR modes, guest frame times and
 p95/p99/1% low, present lateness, draw calls, cache counters, VRAM, the renderer,
 audio statistics and the core process's host CPU and thread count. At Standard
 detail it adds a frame-time graph; at Full detail it adds a frame-rate graph.
-If both overlays are on, the diagnostics panel replaces the one-line FPS overlay.
-The one-line FPS overlay stays compact until Detail is Full. **Overlay detail**
-chooses the amount of text and graphs, and **Overlay corner**, **scale**,
-**opacity**, **update interval** and **margin** place the panel. All of these
-apply live and are saved in the shell settings.
+
+**Settings → Graphics → Stats Overlay** (or **View → Stats Overlay**) draws the
+5DO-style performance panel at the top left: presented/target rate, guest rate,
+display refresh and presentation/HDR mode, late presents, rolling p50/p95/p99
+and maximum presented-frame time, dropped frames, cadence, guest and present
+timing, audio counters, host CPU and a rolling frame-time graph with an amber
+target line and red late frames. It keeps the newest 300 presented-frame
+intervals; the stats graph is hidden at Compact detail.
+
+If more than one is on, the stats panel takes precedence over diagnostics, and
+diagnostics replaces the one-line FPS overlay. The one-line FPS overlay stays
+compact until Detail is Full. **Overlay detail** chooses the amount of text and
+graphs, and **Overlay corner**, **scale**, **opacity**, **update interval** and
+**margin** place the panel. All of these apply live and are saved in the shell
+settings.
 
 **F9** records the core picture to an MP4 video (MJPEG AVI without x264). The
 picture path is the same as a screenshot: the core samples its composed frame

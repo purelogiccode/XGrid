@@ -169,6 +169,7 @@ The shell writes indented JSON. The main fields are:
 | `RamMb` | 64, 128 or 256 experimental (a Chihiro launch is forced to 128). |
 | `ShowFpsOverlay` | Draw the core-side frame-rate overlay. Applies live. |
 | `ShowDiagnosticOverlay` | Draw the core-side diagnostics overlay. Applies live. |
+| `ShowStatsOverlay` | Draw the core-side 5DO-style stats overlay. Applies live. |
 | `OverlayPosition` | Overlay corner: `0` top-left, `1` top-right, `2` bottom-left, `3` bottom-right. Applies live. |
 | `OverlayScale` | Overlay glyph scale: `0` automatic, `1` to `4` fixed. Applies live. |
 | `OverlayOpacity` | Overlay background opacity percentage, 20-100. Applies live. |
@@ -303,9 +304,11 @@ The presentation filter, frame-rate limit, frame-skip choice, overlays and host
 audio selection can also be selected through the `DISPLAY` and `AUDIO` commands
 over the control channel, or through the `XGRID_PRESENT_FILTER`,
 `XGRID_FPS_LIMIT`, `XGRID_FRAME_SKIP`, `XGRID_FPS_OVERLAY`,
-`XGRID_DIAGNOSTIC_OVERLAY`, `XGRID_OVERLAY_POSITION`, `XGRID_OVERLAY_SCALE`,
-`XGRID_OVERLAY_OPACITY`, `XGRID_OVERLAY_DETAIL`, `XGRID_OVERLAY_INTERVAL` and
-`XGRID_OVERLAY_MARGIN` environment variables at launch.
+`XGRID_DIAGNOSTIC_OVERLAY`, `XGRID_STATS_OVERLAY`, `XGRID_OVERLAY_POSITION`,
+`XGRID_OVERLAY_SCALE`, `XGRID_OVERLAY_OPACITY`, `XGRID_OVERLAY_DETAIL`,
+`XGRID_OVERLAY_INTERVAL` and `XGRID_OVERLAY_MARGIN` environment variables at
+launch. `DISPLAY STATS-OVERLAY 0|1` and the `present.stats-overlay` runtime
+setting toggle the 5DO-style stats overlay.
 
 The overlay style is also a runtime setting: `present.overlay-position`,
 `present.overlay-scale`, `present.overlay-opacity`, `present.overlay-detail`,

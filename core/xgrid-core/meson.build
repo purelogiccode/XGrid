@@ -139,6 +139,7 @@ system_ss.add(files('diagnostics/xgrid-renderdoc.c'))
 system_ss.add(files(
   'diagnostics/xgrid-graphs.c',
   'diagnostics/xgrid-host-usage.c',
+  'diagnostics/xgrid-stats-overlay.c',
 ))
 if host_os == 'windows'
   system_ss.add(declare_dependency(link_args: ['-ldbghelp']))

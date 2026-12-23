@@ -312,6 +312,12 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
     }
 
     /// <inheritdoc />
+    public bool TrySetStatsOverlay(bool enabled)
+    {
+        return _presentation.TrySetStatsOverlay(enabled);
+    }
+
+    /// <inheritdoc />
     public bool TrySetInputOverlay(bool enabled)
     {
         return _presentation.TrySetInputOverlay(enabled);
@@ -672,6 +678,8 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
         startInfo.Environment["XGRID_FPS_OVERLAY"] = _settings.FpsOverlay ? "1" : "0";
         startInfo.Environment["XGRID_DIAGNOSTIC_OVERLAY"] =
             _settings.DiagnosticOverlay ? "1" : "0";
+        startInfo.Environment["XGRID_STATS_OVERLAY"] =
+            _settings.StatsOverlay ? "1" : "0";
         startInfo.Environment["XGRID_OVERLAY_POSITION"] =
             _settings.OverlayPosition.ToString(System.Globalization.CultureInfo.InvariantCulture);
         startInfo.Environment["XGRID_OVERLAY_SCALE"] =
