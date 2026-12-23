@@ -1,0 +1,126 @@
+name: macOS DMG build
+
+# Builds the osx-arm64 DMG and staged portable bundle from an already-built
+# arm64 core. The macOS arm64 hosted runner pool can be capacity-constrained,
+# so this job runs the arch-neutral packaging on an Intel macOS runner using
+# the arm64 runtime dylibs from a previous release bundle.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Bare release version
+        required: true
+      ref:
+        description: Source ref to check out
+        required: true
+      core_run_id:
+        description: Run ID with the xgrid-core-osx-arm64 artifact
+        required: true
+      libs_tag:
+        description: Release tag whose osx-arm64 bundle supplies the arm64 runtime dylibs
+        required: true
+        default: v0.8.0
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  DOTNET_NOLOGO: "1"
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: "1"
+  CI: "true"
+
+jobs:
+  dmg:
+    name: Package macOS DMG (osx-arm64)
+    runs-on: macos-15-intel
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: "11.0.x"
+
+      - name: Download arm64 core
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh run download ${{ inputs.core_run_id }} -n xgrid-core-osx-arm64 -D cores
+          test -f cores/osx-arm64/XGridCore
+          test -f cores/osx-arm64/xgrid-core.json
+
+      - name: Download arm64 runtime dylibs from the previous arm64 bundle
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p old-bundle
+          gh release download ${{ inputs.libs_tag }} --pattern XGrid-osx-arm64.tar.gz --dir old-bundle --clobber
+          tar -xzf old-bundle/XGrid-osx-arm64.tar.gz -C old-bundle core/xgrid/libs
+          cp old-bundle/core/xgrid/libs/*.dylib cores/osx-arm64/
+          ls cores/osx-arm64/*.dylib
+
+      - name: Install dylibbundler
+        shell: bash
+        run: brew install dylibbundler
+
+      - name: Stage portable bundle
+        shell: bash
+        run: |
+          set -euo pipefail
+          chmod +x cores/osx-arm64/XGridCore
+          bash scripts/stage-release-bundle.sh \
+            --rid osx-arm64 \
+            --core cores/osx-arm64 \
+            --version "${{ inputs.version }}" \
+            --output stage/osx-arm64
+
+      - name: Build DMG
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash scripts/build-macos-dmg.sh \
+            --source stage/osx-arm64 \
+            --output dmg/osx-arm64/XGrid-osx-arm64.dmg \
+            --version "${{ inputs.version }}"
+
+      - name: Verify Mach-O structure, bundled libraries and app signature
+        shell: bash
+        run: |
+          set -euo pipefail
+          file stage/osx-arm64/XGrid stage/osx-arm64/XGrid.Cli stage/osx-arm64/core/xgrid/XGridCore
+          test "$(lipo -archs stage/osx-arm64/core/xgrid/XGridCore)" = "arm64"
+          if otool -L stage/osx-arm64/core/xgrid/XGridCore | grep -Eq '^[[:space:]]*/(opt/homebrew|usr/local|opt/local)/'; then
+            echo "portable core still links a Homebrew dylib" >&2
+            otool -L stage/osx-arm64/core/xgrid/XGridCore >&2
+            exit 1
+          fi
+          libs=$(find stage/osx-arm64/core/xgrid/libs -maxdepth 1 -type f -name '*.dylib' | wc -l | tr -d ' ')
+          test "$libs" -ge 5
+          mount="$RUNNER_TEMP/xgrid-dmg"
+          mkdir -p "$mount"
+          hdiutil attach dmg/osx-arm64/XGrid-osx-arm64.dmg -nobrowse -readonly -mountpoint "$mount"
+          trap 'hdiutil detach "$mount" -quiet || true' EXIT
+          codesign --verify --deep --strict "$mount/XGrid.app"
+          test -f "$mount/XGrid.app/Contents/MacOS/core/xgrid/XGridCore"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: xgrid-dmg
+          path: dmg
+          if-no-files-found: error
+          retention-days: 7
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: xgrid-macos-bundle
+          path: stage
+          if-no-files-found: error
+          retention-days: 7
