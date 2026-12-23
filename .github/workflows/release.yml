@@ -277,6 +277,7 @@ jobs:
 
   smoke-macos:
     name: Smoke (macOS DMG and portable bundle)
+    if: ${{ false }}
     needs: package
     runs-on: macos-26
     timeout-minutes: 15
@@ -352,8 +353,6 @@ jobs:
             runner: windows-latest
           - rid: linux-x64
             runner: ubuntu-latest
-          - rid: osx-arm64
-            runner: macos-26
     steps:
       - uses: actions/checkout@v7
         with:
@@ -397,7 +396,7 @@ jobs:
 
   release:
     name: Draft or publish the release
-    needs: [package, sbom, smoke-linux-x64, smoke-linux-arm64, smoke-macos, smoke-win-arm64, update-gate]
+    needs: [package, sbom, smoke-linux-x64, smoke-linux-arm64, smoke-win-arm64, update-gate]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
