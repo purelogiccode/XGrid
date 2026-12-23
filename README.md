@@ -7,7 +7,7 @@
 <p align="center">
   <strong>Original Xbox emulation, with a desktop shell that feels at home.</strong><br>
   A custom enhanced and patched emulator core, originally derived from
-  <a href="https://xemu.app">xemu 0.8.139</a>, with a modern Avalonia application.
+  <a href="https://xemu.app">xemu</a>, with a modern Avalonia application.
 </p>
 
 <p align="center">
