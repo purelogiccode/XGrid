@@ -394,6 +394,33 @@ static glslang_stage_t vk_shader_stage_to_glslang_stage(VkShaderStageFlagBits st
     }
 }
 
+static char *spv_cache_name(PGRAPHVkState *r, VkShaderStageFlagBits stage,
+                            const char *glsl)
+{
+    g_autofree char *key = g_strdup_printf(
+        "%u:%u:%u:%d:%s", VK_SPV_CACHE_KEY_VERSION, stage, r->vk_api_version,
+        r->shader_demote_to_helper_invocation, glsl);
+    g_autofree char *hash =
+        g_compute_checksum_for_string(G_CHECKSUM_SHA256, key, -1);
+    return g_strdup_printf("spirv-%s.spv", hash);
+}
+
+GByteArray *pgraph_vk_lookup_spv(PGRAPHVkState *r, VkShaderStageFlagBits stage,
+                                 const char *glsl)
+{
+    g_autofree char *name = spv_cache_name(r, stage, glsl);
+    GByteArray *spirv = pgraph_vk_cache_load(name);
+
+    if (spirv != NULL &&
+        (spirv->len < sizeof(uint32_t) ||
+         spirv->len % sizeof(uint32_t) != 0 ||
+         ((const uint32_t *)spirv->data)[0] != 0x07230203u)) {
+        g_byte_array_unref(spirv);
+        spirv = NULL;
+    }
+    return spirv;
+}
+
 ShaderModuleInfo *pgraph_vk_create_shader_module_from_glsl(
     PGRAPHVkState *r, VkShaderStageFlagBits stage, const char *glsl)
 {
@@ -401,28 +428,14 @@ ShaderModuleInfo *pgraph_vk_create_shader_module_from_glsl(
     info->refcnt = 0;
     info->glsl = strdup(glsl);
 
-    g_autofree char *key = g_strdup_printf(
-        "%u:%u:%u:%d:%s", VK_SPV_CACHE_KEY_VERSION, stage, r->vk_api_version,
-        r->shader_demote_to_helper_invocation, glsl);
-    g_autofree char *hash =
-        g_compute_checksum_for_string(G_CHECKSUM_SHA256, key, -1);
-    g_autofree char *name = g_strdup_printf("spirv-%s.spv", hash);
-
-    info->spirv = pgraph_vk_cache_load(name);
-    if (info->spirv != NULL &&
-        (info->spirv->len < sizeof(uint32_t) ||
-         info->spirv->len % sizeof(uint32_t) != 0 ||
-         ((const uint32_t *)info->spirv->data)[0] != 0x07230203u)) {
-        g_byte_array_unref(info->spirv);
-        info->spirv = NULL;
-    }
-
+    info->spirv = pgraph_vk_lookup_spv(r, stage, glsl);
     if (info->spirv == NULL) {
         int64_t compile_start = nv2a_profile_compile_begin();
         info->spirv = pgraph_vk_compile_glsl_to_spv(
             r, vk_shader_stage_to_glslang_stage(stage), glsl);
         nv2a_profile_shader_compile_end(compile_start);
         if (info->spirv != NULL && info->spirv->len != 0) {
+            g_autofree char *name = spv_cache_name(r, stage, glsl);
             pgraph_vk_cache_store_async(name, info->spirv->data,
                                         info->spirv->len);
         }

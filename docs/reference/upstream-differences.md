@@ -19,7 +19,7 @@ described in the guides.
 | Recorded upstream commit | `aa54c34cae1c09410d74c69a44210a9867fe2d16` (`core/XEMU_COMMIT`) |
 | Reviewed upstream commit | `9896f073e739a46102d8f4b97c7eaa3bac54c1aa` (`core/XEMU_REVIEWED_COMMIT`) |
 | XGrid-native code | `core/xgrid-core/` |
-| Upstream edit record | `core/xemu-patches/` (retained patches `0007`-`0196`; 191 files) |
+| Upstream edit record | `core/xemu-patches/` (retained patches `0007`-`0197`; 192 files) |
 | Ported arcade machine | `core/hw/xbox/chihiro/` |
 | Third-party notices | `THIRD_PARTY_NOTICES.md`, `docs/legal/licensing.md` |
 
@@ -32,7 +32,7 @@ comparison, not a claim that every changed line is listed.
 | Measure | Count |
 | --- | --- |
 | Existing upstream source/build files changed | 133 |
-| Patch files in the current record | 191 |
+| Patch files in the current record | 192 |
 | New Sega Chihiro files | 34 |
 | Files under `core/xgrid-core/` (including vendored libraries) | 214 |
 
@@ -220,8 +220,9 @@ read the current location from the map at the end of this page.
 | `0194-nv2a-vk-async-pipeline-cache.patch` | Snapshot the Vulkan pipeline cache into a scratch cache and serialize and write it on a worker thread so the render thread only performs a brief merge; flush the newest cache synchronously on shutdown before destroying it | `hw/xbox/nv2a/pgraph/vk/draw.c` |
 | `0195-core-stats-overlay.patch` | Add the core-drawn 5DO-style stats overlay (rolling presented-frame cadence window, nearest-rank percentiles, dropped-frame count, stage/audio/host lines and a frame-time graph with target and late-frame markers) | `ui/xemu-overlay.cc`, `tests/unit/meson.build` |
 | `0196-nv2a-vk-async-spirv-cache.patch` | Write generated Vulkan SPIR-V cache files on a worker thread through a bounded queue so shader compilation no longer blocks the render thread on disk I/O; drain queued writes on shutdown | `hw/xbox/nv2a/pgraph/vk/cache.c`, `hw/xbox/nv2a/pgraph/vk/glsl.c`, `hw/xbox/nv2a/pgraph/vk/renderer.h`, `hw/xbox/nv2a/pgraph/vk/shaders.c` |
+| `0197-nv2a-vk-pipeline-prewarm.patch` | Record the Vulkan pipeline states a title uses, persist the bounded list during play, and build the recorded pipelines and their shader modules on low-priority background workers in the next session from disk-cached SPIR-V, handing ready pipelines to the render thread without polluting the LRU until used | `hw/xbox/nv2a/pgraph/vk/draw.c`, `hw/xbox/nv2a/pgraph/vk/glsl.c`, `hw/xbox/nv2a/pgraph/vk/renderer.h`, `hw/xbox/nv2a/pgraph/vk/shaders.c` |
 
-Later patch records 0056-0196 are kept in the same directory; this table is
+Later patch records 0056-0197 are kept in the same directory; this table is
 selective and the patch files are the authoritative provenance record.
 
 Some files appear in more than one patch because they carry more than one
