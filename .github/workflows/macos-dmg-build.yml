@@ -20,6 +20,10 @@ on:
         description: Release tag whose osx-arm64 bundle supplies the arm64 runtime dylibs
         required: true
         default: v0.8.0
+      runner:
+        description: Runner label to use
+        required: true
+        default: macos-15-intel
 
 permissions:
   contents: read
@@ -34,7 +38,7 @@ env:
 jobs:
   dmg:
     name: Package macOS DMG (osx-arm64)
-    runs-on: macos-15-intel
+    runs-on: ${{ inputs.runner }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
