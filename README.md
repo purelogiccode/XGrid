@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/banner.jpg" width="100%" alt="XGrid — Original Xbox and Chihiro emulator">
+  <img src="assets/NewBanner.jpg" width="100%" alt="XGrid — Original Xbox and Chihiro emulator">
 </p>
 
 <h1 align="center">XGrid</h1>
