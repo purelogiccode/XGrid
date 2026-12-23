@@ -1352,6 +1352,7 @@
     "ui.replace_files_with_the_same_name_instead_of_refusing_an_import": "Substituir arquivos com o mesmo nome em vez de recusar a importação",
     "ui.restore_the_hard_disk_image_from_its_backup": "Restaurar a imagem de disco rígido a partir do backup",
     "ui.select_a_file_or_folder": "Selecionar um arquivo ou uma pasta",
-    "ui.select_a_partition_to_browse_its_files": "Selecionar uma partição para navegar em seus arquivos"
+    "ui.select_a_partition_to_browse_its_files": "Selecionar uma partição para navegar em seus arquivos",
+    "ui.your_512_byte_mcpx_boot_rom_mcpx_1_0_bin": "Sua ROM de inicialização MCPX de 512 bytes (mcpx_1.0.bin)"
   }
 }

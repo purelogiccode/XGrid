@@ -1352,6 +1352,7 @@
     "ui.replace_files_with_the_same_name_instead_of_refusing_an_import": "インポートを拒否せず、同じ名前のファイルを置き換える",
     "ui.restore_the_hard_disk_image_from_its_backup": "バックアップからハードディスクイメージを復元",
     "ui.select_a_file_or_folder": "ファイルまたはフォルダーを選択",
-    "ui.select_a_partition_to_browse_its_files": "ファイルを参照するパーティションを選択"
+    "ui.select_a_partition_to_browse_its_files": "ファイルを参照するパーティションを選択",
+    "ui.your_512_byte_mcpx_boot_rom_mcpx_1_0_bin": "512 バイトの MCPX ブート ROM (mcpx_1.0.bin)"
   }
 }

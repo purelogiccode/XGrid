@@ -40,17 +40,17 @@ Keep the extracted folder together. The packaged core lives under `core/xgrid/`.
 On a fresh install, XGrid opens a setup wizard. Choose:
 
 - **BIOS image** — required (256 KB or 512 KB);
+- **MCPX boot ROM** — required 512-byte `mcpx_1.0.bin`;
 - **EEPROM** — `eeprom.bin` (optional if it sits beside the core);
 - **Hard disk** — raw or qcow2 HDD image;
 - **Games folder** — optional; you can add folders later.
 
 Click **Finish**. If you choose **Set up later**, configure the same files in
-**Settings → System** before powering on. The wizard does not ask for the MCPX
-boot ROM; if `mcpx_1.0.bin` is not beside the core, set **MCPX boot ROM** there
-too.
+**Settings → System** before powering on. If `mcpx_1.0.bin` is not beside the
+core, set **MCPX boot ROM** here or later in Settings too.
 
-> If XGrid cannot find a required file at launch, the Library shows a setup
-> warning and the Activity log names the missing image.
+> If XGrid cannot find a required file at launch, it refuses the launch, names
+> the missing file, opens Settings and records the reason in the Activity log.
 
 ## 3. Add your games
 
@@ -96,7 +96,7 @@ See [Keyboard shortcuts](../reference/shortcuts.md) and
 ## If something does not work
 
 1. Open **Activity** and read the last error.
-2. Confirm the BIOS, EEPROM and HDD paths exist.
+2. Confirm the BIOS, MCPX, EEPROM and HDD paths exist.
 3. Confirm the core is present under `core/xgrid/`.
 4. Read [Troubleshooting](../reference/troubleshooting.md).
 

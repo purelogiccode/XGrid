@@ -40,8 +40,8 @@ for booting the dashboard; playing a game also needs a disc image.
 XGrid validates that the MCPX ROM, BIOS, EEPROM and HDD paths resolve to files.
 If a path is empty, XGrid first tries the file beside the emulator
 (`mcpx_1.0.bin`, `eeprom.bin`, `xbox_hdd.qcow2`). Packaged releases do not
-include them, so configure them explicitly in **Settings → System** during the
-first-run wizard.
+include them, so configure them explicitly in the first-run wizard or later in
+**Settings → System**.
 
 > **Firmware compatibility matters.** Use a matched, known-good Xbox firmware
 > and HDD set. A mismatched BIOS, EEPROM or HDD image can prevent the console

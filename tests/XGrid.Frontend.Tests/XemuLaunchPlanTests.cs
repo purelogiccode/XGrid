@@ -893,6 +893,32 @@ public sealed class XemuLaunchPlanTests : IDisposable
     }
 
     [Fact]
+    public void DescribeProblem_ReportsAMissingMcpxBootRom()
+    {
+        EmulatorSettings settings = Settings();
+        settings.McpxRomPath = Path.Combine(_root, "firmware", "absent-mcpx.bin");
+
+        string? problem = XemuLaunchPlan.DescribeProblem(
+            settings, null, Path.Combine(_root, "work"));
+
+        Assert.NotNull(problem);
+        Assert.Contains("MCPX boot ROM", problem, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void DescribeProblem_ReportsAMissingEepromImage()
+    {
+        EmulatorSettings settings = Settings();
+        settings.EepromPath = Path.Combine(_root, "firmware", "absent-eeprom.bin");
+
+        string? problem = XemuLaunchPlan.DescribeProblem(
+            settings, null, Path.Combine(_root, "work"));
+
+        Assert.NotNull(problem);
+        Assert.Contains("EEPROM", problem, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public void DescribeProblem_WantsADiscFileThatExists()
     {
         EmulatorSettings settings = Settings();

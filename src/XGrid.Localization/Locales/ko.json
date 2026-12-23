@@ -1352,6 +1352,7 @@
     "ui.replace_files_with_the_same_name_instead_of_refusing_an_import": "가져오기를 거부하지 않고 같은 이름의 파일 덮어쓰기",
     "ui.restore_the_hard_disk_image_from_its_backup": "백업에서 하드 디스크 이미지 복원",
     "ui.select_a_file_or_folder": "파일 또는 폴더 선택",
-    "ui.select_a_partition_to_browse_its_files": "파일을 탐색할 파티션 선택"
+    "ui.select_a_partition_to_browse_its_files": "파일을 탐색할 파티션 선택",
+    "ui.your_512_byte_mcpx_boot_rom_mcpx_1_0_bin": "512바이트 MCPX 부팅 ROM (mcpx_1.0.bin)"
   }
 }

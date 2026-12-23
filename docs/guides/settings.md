@@ -18,8 +18,9 @@ read what it does before changing it.
 | **MCPX boot ROM** | 512-byte `mcpx_1.0.bin`. Empty looks beside the core. |
 | **EEPROM image** | 256-byte `eeprom.bin`. Empty looks beside the core. |
 
-XGrid ships no firmware. Configure these from files you own. A missing file is
-reported when you power on, not silently replaced.
+XGrid ships no firmware. Configure these from files you own. A missing required
+file is reported when you try to power on: the launch is refused, the missing
+file is named, and XGrid opens Settings instead of starting the core.
 
 ### Storage
 

@@ -51,9 +51,9 @@ the same check, download and verification under `XGrid.Cli update`.
 
 ## First boot
 
-On a fresh install, a first-run wizard opens and asks for the BIOS, EEPROM and
-hard-disk images plus an optional game folder. **Finish** saves them; **Set up
-later** leaves everything for Settings.
+On a fresh install, a first-run wizard opens and asks for the BIOS, MCPX boot
+ROM, EEPROM and hard-disk images plus an optional game folder. **Finish** saves
+them; **Set up later** leaves everything for Settings.
 
 The same fields stay available in **Settings → System**:
 

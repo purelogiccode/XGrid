@@ -6,8 +6,8 @@ game.
 ## 1. Start the shell
 
 Launch `XGrid`. The Library page opens with the console
-powered off. On a fresh install, a **first-run wizard** asks for the BIOS, EEPROM
-and hard-disk images and an optional game folder.
+powered off. On a fresh install, a **first-run wizard** asks for the BIOS, MCPX
+boot ROM, EEPROM and hard-disk images and an optional game folder.
 
 - **Finish** saves the choices and closes the wizard.
 - **Set up later** leaves everything for the Settings page.
@@ -80,8 +80,10 @@ CCI or ZAR image.
 ## 6. Check the Activity log
 
 **Activity** shows the session log: core start, renderer, RAM size, disc, audio
-backend and failures. If a launch fails, the reason is logged there and in a
-toast.
+backend and failures. If a required firmware or storage file is missing, XGrid
+refuses the launch, names the missing file in a toast and the status bar, opens
+Settings instead of starting the core, and records the reason in the Activity
+log.
 
 Use **File → Open Config Folder** and **File → Open Screenshots Folder** to reach
 the data files from the shell.

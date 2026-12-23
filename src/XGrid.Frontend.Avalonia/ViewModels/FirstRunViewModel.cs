@@ -28,6 +28,7 @@ public sealed partial class FirstRunViewModel : ObservableObject
         _shell = shell;
         _dialogs = new FileDialogService { Window = owner };
         _biosPath = shell.Config.BiosPath;
+        _mcpxRomPath = shell.Config.McpxRomPath;
         _eepromPath = shell.Config.EepromPath;
         _hddPath = shell.Config.HddPath;
         _libraryFolder = shell.Config.LibraryFolders.Count > 0 ? shell.Config.LibraryFolders[0] : string.Empty;
@@ -35,6 +36,9 @@ public sealed partial class FirstRunViewModel : ObservableObject
 
     [ObservableProperty]
     private string _biosPath;
+
+    [ObservableProperty]
+    private string _mcpxRomPath;
 
     [ObservableProperty]
     private string _eepromPath;
@@ -66,6 +70,18 @@ public sealed partial class FirstRunViewModel : ObservableObject
         if (!string.IsNullOrWhiteSpace(path))
         {
             BiosPath = path;
+        }
+    }
+
+    /// <summary>Public command: chooses the MCPX boot ROM.</summary>
+    [RelayCommand]
+    private async Task BrowseMcpxAsync()
+    {
+        string? path = await _dialogs.PickFileAsync(
+            "Choose the 512-byte MCPX ROM", FileDialogService.FirmwareTypes);
+        if (!string.IsNullOrWhiteSpace(path))
+        {
+            McpxRomPath = path;
         }
     }
 
@@ -108,7 +124,7 @@ public sealed partial class FirstRunViewModel : ObservableObject
     [RelayCommand]
     private void Finish()
     {
-        string? problem = FirstRunSetup.Validate(BiosPath, EepromPath, HddPath);
+        string? problem = FirstRunSetup.Validate(BiosPath, McpxRomPath, EepromPath, HddPath);
         if (problem is not null)
         {
             Problem = problem;
@@ -127,7 +143,7 @@ public sealed partial class FirstRunViewModel : ObservableObject
 
     private void Complete()
     {
-        _shell.CompleteFirstRun(BiosPath, EepromPath, HddPath, LibraryFolder);
+        _shell.CompleteFirstRun(BiosPath, McpxRomPath, EepromPath, HddPath, LibraryFolder);
         Completed?.Invoke(this, EventArgs.Empty);
     }
 
@@ -135,6 +151,12 @@ public sealed partial class FirstRunViewModel : ObservableObject
     partial void OnBiosPathChanged(string value)
     {
         OnPropertyChanged(nameof(HasBios));
+        ClearProblem();
+    }
+
+    // ReSharper disable once UnusedParameterInPartialMethod
+    partial void OnMcpxRomPathChanged(string value)
+    {
         ClearProblem();
     }
 

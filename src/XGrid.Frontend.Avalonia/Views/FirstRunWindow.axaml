@@ -5,7 +5,7 @@
         x:DataType="vm:FirstRunViewModel"
         Title="Welcome to XGrid"
         Width="680"
-        Height="660"
+        Height="700"
         CanResize="False"
         WindowStartupLocation="CenterOwner"
         Background="{DynamicResource XgBackgroundBrush}">
@@ -33,6 +33,15 @@
                        ToolTip.Tip="Path to your Xbox BIOS image" />
               <Button Grid.Column="2" Classes="ghost" Command="{Binding BrowseBiosCommand}" Content="Browse..."
                       ToolTip.Tip="Choose your Xbox BIOS image" />
+            </Grid>
+            <Grid ColumnDefinitions="120,*,Auto" ColumnSpacing="8">
+              <TextBlock Text="MCPX boot ROM" Classes="label" VerticalAlignment="Center" />
+              <TextBox Grid.Column="1"
+                       Text="{Binding McpxRomPath, Mode=TwoWay}"
+                       PlaceholderText="Your 512-byte MCPX boot ROM (mcpx_1.0.bin)"
+                       ToolTip.Tip="Path to the optional MCPX boot ROM" />
+              <Button Grid.Column="2" Classes="ghost" Command="{Binding BrowseMcpxCommand}" Content="Browse..."
+                      ToolTip.Tip="Choose the MCPX boot ROM file" />
             </Grid>
             <Grid ColumnDefinitions="120,*,Auto" ColumnSpacing="8">
               <TextBlock Text="EEPROM" Classes="label" VerticalAlignment="Center" />

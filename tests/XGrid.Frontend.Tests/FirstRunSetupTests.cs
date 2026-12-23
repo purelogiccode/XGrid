@@ -24,14 +24,16 @@ public sealed class FirstRunSetupTests : IDisposable
     public void ApplySetsTheChosenPathsAndFolder()
     {
         string bios = Touch("bios.bin");
+        string mcpx = Touch("mcpx_1.0.bin");
         string eeprom = Touch("eeprom.bin");
         string hdd = Touch("xbox_hdd.qcow2");
         string games = Path.Combine(_root, "games");
         var settings = new EmulatorSettings();
 
-        FirstRunSetup.Apply(settings, bios, eeprom, hdd, games);
+        FirstRunSetup.Apply(settings, bios, mcpx, eeprom, hdd, games);
 
         Assert.Equal(bios, settings.BiosPath);
+        Assert.Equal(mcpx, settings.McpxRomPath);
         Assert.Equal(eeprom, settings.EepromPath);
         Assert.Equal(hdd, settings.HddPath);
         Assert.Equal([games], settings.LibraryFolders);
@@ -43,14 +45,16 @@ public sealed class FirstRunSetupTests : IDisposable
         var settings = new EmulatorSettings
         {
             BiosPath = "existing-bios",
+            McpxRomPath = "existing-mcpx",
             EepromPath = "existing-eeprom",
             HddPath = "existing-hdd",
             LibraryFolders = ["existing-games"],
         };
 
-        FirstRunSetup.Apply(settings, null, "  ", string.Empty, "");
+        FirstRunSetup.Apply(settings, null, "  ", string.Empty, "", "");
 
         Assert.Equal("existing-bios", settings.BiosPath);
+        Assert.Equal("existing-mcpx", settings.McpxRomPath);
         Assert.Equal("existing-eeprom", settings.EepromPath);
         Assert.Equal("existing-hdd", settings.HddPath);
         Assert.Equal(["existing-games"], settings.LibraryFolders);
@@ -62,9 +66,11 @@ public sealed class FirstRunSetupTests : IDisposable
         string games = Path.Combine(_root, "games");
         var settings = new EmulatorSettings { LibraryFolders = [games] };
 
-        FirstRunSetup.Apply(settings, "  bios.bin  ", null, null, "  " + games.ToUpperInvariant() + " ");
+        FirstRunSetup.Apply(
+            settings, "  bios.bin  ", "  mcpx.bin  ", null, null, "  " + games.ToUpperInvariant() + " ");
 
         Assert.Equal("bios.bin", settings.BiosPath);
+        Assert.Equal("mcpx.bin", settings.McpxRomPath);
         _ = Assert.Single(settings.LibraryFolders);
     }
 
@@ -73,7 +79,7 @@ public sealed class FirstRunSetupTests : IDisposable
     {
         var settings = new EmulatorSettings { LibraryFolders = null! };
 
-        FirstRunSetup.Apply(settings, null, null, null, "games");
+        FirstRunSetup.Apply(settings, null, null, null, null, "games");
 
         Assert.Equal(["games"], settings.LibraryFolders);
     }
@@ -84,11 +90,25 @@ public sealed class FirstRunSetupTests : IDisposable
         string existing = Touch("exists.bin");
         string missing = Path.Combine(_root, "absent.bin");
 
+        Assert.Null(FirstRunSetup.Validate(null, null, null, null));
+        Assert.Null(FirstRunSetup.Validate(existing, existing, existing, existing));
+        Assert.Equal("The BIOS image was not found.", FirstRunSetup.Validate(missing, null, null, null));
+        Assert.Equal("The MCPX boot ROM was not found.", FirstRunSetup.Validate(existing, missing, null, null));
+        Assert.Equal("The EEPROM image was not found.", FirstRunSetup.Validate(existing, existing, missing, null));
+        Assert.Equal(
+            "The hard-disk image was not found.",
+            FirstRunSetup.Validate(existing, existing, existing, missing));
+    }
+
+    [Fact]
+    public void EarlierThreeFieldValidateStillWorks()
+    {
+        string existing = Touch("exists.bin");
+        string missing = Path.Combine(_root, "absent.bin");
+
         Assert.Null(FirstRunSetup.Validate(null, null, null));
         Assert.Null(FirstRunSetup.Validate(existing, existing, existing));
         Assert.Equal("The BIOS image was not found.", FirstRunSetup.Validate(missing, null, null));
-        Assert.Equal("The EEPROM image was not found.", FirstRunSetup.Validate(existing, missing, null));
-        Assert.Equal("The hard-disk image was not found.", FirstRunSetup.Validate(existing, existing, missing));
     }
 
     public void Dispose()

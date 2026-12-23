@@ -1173,7 +1173,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             // saving now keeps the wizard from returning on every launch.
             if (_firstRunPending)
             {
-                CompleteFirstRun(null, null, null, null);
+                CompleteFirstRun(null, null, null, null, null);
             }
         }
     }
@@ -1183,14 +1183,19 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     /// pages that read firmware and library state.
     /// </summary>
     /// <param name="biosPath">Chosen BIOS image, or null to keep the current one.</param>
+    /// <param name="mcpxRomPath">Chosen MCPX boot ROM, or null to keep the current one.</param>
     /// <param name="eepromPath">Chosen EEPROM image, or null to keep the current one.</param>
     /// <param name="hddPath">Chosen hard-disk image, or null to keep the current one.</param>
     /// <param name="libraryFolder">Game folder to add, or null.</param>
     public void CompleteFirstRun(
-        string? biosPath, string? eepromPath, string? hddPath, string? libraryFolder)
+        string? biosPath,
+        string? mcpxRomPath,
+        string? eepromPath,
+        string? hddPath,
+        string? libraryFolder)
     {
         _firstRunPending = false;
-        FirstRunSetup.Apply(Config, biosPath, eepromPath, hddPath, libraryFolder);
+        FirstRunSetup.Apply(Config, biosPath, mcpxRomPath, eepromPath, hddPath, libraryFolder);
         try
         {
             _settingsStore.Save(Config);
@@ -1212,6 +1217,20 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         }
 
         ShowToast("Welcome to XGrid");
+    }
+
+    /// <summary>
+    /// Applies the earlier four-field first-run choices, keeping the current
+    /// MCPX boot ROM.
+    /// </summary>
+    /// <param name="biosPath">Chosen BIOS image, or null to keep the current one.</param>
+    /// <param name="eepromPath">Chosen EEPROM image, or null to keep the current one.</param>
+    /// <param name="hddPath">Chosen hard-disk image, or null to keep the current one.</param>
+    /// <param name="libraryFolder">Game folder to add, or null.</param>
+    public void CompleteFirstRun(
+        string? biosPath, string? eepromPath, string? hddPath, string? libraryFolder)
+    {
+        CompleteFirstRun(biosPath, null, eepromPath, hddPath, libraryFolder);
     }
 
     /// <summary>Stops the emulator and releases resources.</summary>
@@ -2406,6 +2425,35 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _core.SetPad(port, mask, sticks[0], sticks[1], sticks[2], sticks[3], lt, rt);
     }
 
+    /// <summary>Creates the effective launch settings for a title before launch.</summary>
+    /// <param name="game">Title being launched, or null for the dashboard.</param>
+    /// <param name="consumeRestartRenderer">
+    /// True to clear the one-shot OpenGL restart fallback after applying it.
+    /// </param>
+    private EmulatorSettings ResolveEffectiveSettings(GameEntry? game, bool consumeRestartRenderer)
+    {
+        EmulatorSettings effective = game is null
+            ? Config.Clone()
+            : Config.WithTitleOverride(game.Path, game.TitleId == 0 ? null : game.TitleId);
+        // Command-line overrides are session-only and win over per-title values.
+        _launchOptions.ApplyTo(effective);
+        if (_safeModeActive)
+        {
+            SafeModePolicy.Apply(effective);
+        }
+
+        if (_restartWithOpenGl)
+        {
+            effective.Graphics.Renderer = GraphicsSettings.RendererOpenGl;
+            if (consumeRestartRenderer)
+            {
+                _restartWithOpenGl = false;
+            }
+        }
+
+        return effective;
+    }
+
     /// <summary>Builds and starts the core for a title, logging why it cannot.</summary>
     private void StartCore(GameEntry? game)
     {
@@ -2417,20 +2465,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         }
 
         string workingDirectory = Path.Combine(SettingsStore.ResolveDirectory(), "xemu");
-        EmulatorSettings effective = game is null
-            ? Config.Clone()
-            : Config.WithTitleOverride(game.Path, game.TitleId == 0 ? null : game.TitleId);
-        // Command-line overrides are session-only and win over per-title values.
-        _launchOptions.ApplyTo(effective);
-        if (_safeModeActive)
-        {
-            SafeModePolicy.Apply(effective);
-        }
-        if (_restartWithOpenGl)
-        {
-            effective.Graphics.Renderer = GraphicsSettings.RendererOpenGl;
-            _restartWithOpenGl = false;
-        }
+        EmulatorSettings effective = ResolveEffectiveSettings(game, consumeRestartRenderer: true);
 
         bool deviceListBackend = string.Equals(
                 effective.Audio.Backend,
@@ -4447,13 +4482,18 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             return;
         }
 
-        if (game?.IsChihiro != true && !IsBiosReadyForSession)
+        // Validate the firmware and storage before touching the session:
+        // a missing required file must not start the core or half-enter the
+        // game view.
+        EmulatorSettings effective = ResolveEffectiveSettings(game, consumeRestartRenderer: false);
+        string workingDirectory = Path.Combine(SettingsStore.ResolveDirectory(), "xemu");
+        string? problem = XemuLaunchPlan.DescribeProblem(effective, game?.LaunchPath, workingDirectory);
+        if (problem is not null)
         {
-            AddLog(
-                LogLevel.Warning,
-                "Power-on refused: no BIOS image is configured.",
-                reportBug: false);
-            ShowToast("Choose a BIOS image first.");
+            AddLog(LogLevel.Warning, "Power-on refused: " + problem, reportBug: false);
+            StatusText = "Idle";
+            StatusDetail = problem;
+            ShowToast(problem);
             NavigateTo(PageKind.Settings);
             return;
         }

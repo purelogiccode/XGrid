@@ -15,24 +15,41 @@ public static class FirstRunSetup
 {
     /// <summary>Returns the first blocking problem, or null when the choices are usable.</summary>
     /// <param name="biosPath">Chosen BIOS image, or blank to configure later.</param>
+    /// <param name="mcpxRomPath">Chosen MCPX boot ROM, or blank to configure later.</param>
+    /// <param name="eepromPath">Chosen EEPROM image, or blank to configure later.</param>
+    /// <param name="hddPath">Chosen hard-disk image, or blank to configure later.</param>
+    public static string? Validate(
+        string? biosPath,
+        string? mcpxRomPath,
+        string? eepromPath,
+        string? hddPath)
+    {
+        return Check(biosPath, "The BIOS image was not found.")
+               ?? Check(mcpxRomPath, "The MCPX boot ROM was not found.")
+               ?? Check(eepromPath, "The EEPROM image was not found.")
+               ?? Check(hddPath, "The hard-disk image was not found.");
+    }
+
+    /// <summary>Returns the first blocking problem for the earlier three-field wizard.</summary>
+    /// <param name="biosPath">Chosen BIOS image, or blank to configure later.</param>
     /// <param name="eepromPath">Chosen EEPROM image, or blank to configure later.</param>
     /// <param name="hddPath">Chosen hard-disk image, or blank to configure later.</param>
     public static string? Validate(string? biosPath, string? eepromPath, string? hddPath)
     {
-        return Check(biosPath, "The BIOS image was not found.")
-               ?? Check(eepromPath, "The EEPROM image was not found.")
-               ?? Check(hddPath, "The hard-disk image was not found.");
+        return Validate(biosPath, null, eepromPath, hddPath);
     }
 
     /// <summary>Writes the wizard's choices into the settings.</summary>
     /// <param name="settings">Settings to update.</param>
     /// <param name="biosPath">Chosen BIOS image, or blank to keep the current one.</param>
+    /// <param name="mcpxRomPath">Chosen MCPX boot ROM, or blank to keep the current one.</param>
     /// <param name="eepromPath">Chosen EEPROM image, or blank to keep the current one.</param>
     /// <param name="hddPath">Chosen hard-disk image, or blank to keep the current one.</param>
     /// <param name="libraryFolder">Folder to add to the Library, or blank.</param>
     public static void Apply(
         EmulatorSettings settings,
         string? biosPath,
+        string? mcpxRomPath,
         string? eepromPath,
         string? hddPath,
         string? libraryFolder)
@@ -41,6 +58,11 @@ public static class FirstRunSetup
         if (!string.IsNullOrWhiteSpace(biosPath))
         {
             settings.BiosPath = biosPath.Trim();
+        }
+
+        if (!string.IsNullOrWhiteSpace(mcpxRomPath))
+        {
+            settings.McpxRomPath = mcpxRomPath.Trim();
         }
 
         if (!string.IsNullOrWhiteSpace(eepromPath))
@@ -63,6 +85,22 @@ public static class FirstRunSetup
                 settings.LibraryFolders.Add(folder);
             }
         }
+    }
+
+    /// <summary>Writes the earlier three-field wizard's choices into the settings.</summary>
+    /// <param name="settings">Settings to update.</param>
+    /// <param name="biosPath">Chosen BIOS image, or blank to keep the current one.</param>
+    /// <param name="eepromPath">Chosen EEPROM image, or blank to keep the current one.</param>
+    /// <param name="hddPath">Chosen hard-disk image, or blank to keep the current one.</param>
+    /// <param name="libraryFolder">Folder to add to the Library, or blank.</param>
+    public static void Apply(
+        EmulatorSettings settings,
+        string? biosPath,
+        string? eepromPath,
+        string? hddPath,
+        string? libraryFolder)
+    {
+        Apply(settings, biosPath, null, eepromPath, hddPath, libraryFolder);
     }
 
     private static string? Check(string? path, string problem)
