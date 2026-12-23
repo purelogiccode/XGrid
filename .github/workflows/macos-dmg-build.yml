@@ -126,6 +126,11 @@ jobs:
               done
               match_count=$(find "$libs" -maxdepth 1 -type f -name "$prefix*.dylib" | wc -l | tr -d ' ')
               if [ "$match_count" -ne 1 ]; then
+                prefix="${base%.dylib}"
+                prefix="${prefix%%.*}"
+                match_count=$(find "$libs" -maxdepth 1 -type f -name "$prefix*.dylib" | wc -l | tr -d ' ')
+              fi
+              if [ "$match_count" -ne 1 ]; then
                 echo "unmapped dependency: $dep (matches: $match_count for $prefix*.dylib)" >&2
                 ls "$libs" >&2
                 exit 1
