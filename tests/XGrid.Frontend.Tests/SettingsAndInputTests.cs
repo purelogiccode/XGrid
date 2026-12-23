@@ -233,6 +233,7 @@ public sealed class GraphicsSettingsTests
         Assert.Equal(1, settings.SurfaceScale);
         Assert.Equal(GraphicsSettings.FilterLinear, settings.Filtering);
         Assert.Equal("640x480", settings.StartupSize);
+        Assert.Equal(GraphicsSettings.FrameRateLimitAuto, settings.FrameRateLimit);
         Assert.True(settings.FrameSkip);
         Assert.Equal("auto", settings.AspectRatio);
         Assert.Equal("scale", settings.Fit);

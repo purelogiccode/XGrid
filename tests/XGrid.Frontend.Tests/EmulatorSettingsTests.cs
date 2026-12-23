@@ -292,6 +292,16 @@ public sealed class EmulatorSettingsTests
 
         var defaults = new GraphicsSettings();
         Assert.True(defaults.FrameSkip);
+        Assert.Equal(GraphicsSettings.FrameRateLimitAuto, defaults.FrameRateLimit);
+
+        var unlimited = new GraphicsSettings
+        {
+            FrameRateLimit = 0,
+        };
+
+        unlimited.Normalize();
+
+        Assert.Equal(0, unlimited.FrameRateLimit);
     }
 
     [Fact]
@@ -315,7 +325,7 @@ public sealed class EmulatorSettingsTests
 
         graphics.Normalize();
 
-        Assert.Equal(0, graphics.FrameRateLimit);
+        Assert.Equal(GraphicsSettings.FrameRateLimitAuto, graphics.FrameRateLimit);
     }
 
     [Fact]

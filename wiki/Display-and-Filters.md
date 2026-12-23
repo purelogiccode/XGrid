@@ -68,9 +68,10 @@ built-in default. The core reports the winning values as `config` events.
   level. Paper white defaults to **Auto (match display)**; the core performs its
   own surface probe at launch. The Activity page and headless reports show the
   presentation mode actually selected after fallback.
-- **Frame-rate limit** — Auto follows the active display refresh and re-resolves
-  on display or fullscreen changes (unknown refresh stays unlimited), or pick
-  Unlimited or a fixed 30/60/90/120/144/240 fps cap on presentation. At normal
+- **Frame-rate limit** - Auto is the default for new settings; it follows the
+  active display refresh and re-resolves on display or fullscreen changes
+  (unknown refresh stays unlimited), or pick Unlimited or a fixed
+  30/60/90/120/144/240 fps cap on presentation. At normal
   speed the guest clock is unchanged; fast-forward scales both the guest virtual
   clock and the limit. The core also draws a speed badge
   (`Fast-forward x4`/`x8` and a brief `Normal speed (1x)` on return) over its
