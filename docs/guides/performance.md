@@ -109,10 +109,10 @@ stays unlimited. **60 fps** is a fixed real-time target on a 60 Hz display;
 The Activity header and diagnostics overlay show the configured limit and the
 resolved cap when Auto is active.
 
-**Skip missed frames** drops late presentation deadlines instead of showing a
-burst of catch-up frames. Turn it on when a title cannot quite hold the chosen
-limit and the burst makes stutter worse. It has no effect while the limit is
-Unlimited (or Auto with no known display refresh).
+**Skip missed frames** is on by default and drops late presentation deadlines
+instead of showing a burst of catch-up frames. It helps when a title cannot
+quite hold the chosen limit and the burst makes stutter worse. It has no effect
+while the limit is Unlimited (or Auto with no known display refresh).
 
 **Vertical sync** is off by default for latency. Turn it on only if you see
 tearing and prefer a stable scanout to the lowest input latency.

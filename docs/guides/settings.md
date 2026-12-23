@@ -102,7 +102,7 @@ saving.
 | **Renderer** | Auto, OpenGL, Vulkan (when compiled), Null | The core renderer. Auto uses Vulkan when the selected core reports it and otherwise OpenGL. Unsupported backends are not offered; a saved choice the build cannot start falls back to OpenGL. |
 | **Internal resolution scale** | 1, 2, 3, 4, 5, 6, 8 | Renders the guest at a multiple of its native resolution. Higher values cost GPU time and memory. |
 | **Texture filtering** | Linear, Nearest | Applied by the core to guest textures. |
-| **Window startup size** | various | Used when the core opens its game window. |
+| **Window startup size** | Various; `640x480` is the default. Used when the core opens its game window. |
 | **Vertical sync** | on/off | Waits for display refresh. Off is the low-latency default. |
 | **Presentation mode** | auto/vsync/mailbox/immediate/vrr | Vulkan only. Auto follows Vertical sync; VRR is driver-paced. |
 | **HDR output** | on/off | Vulkan only; needs an HDR display and Windows HDR on. Paper/peak white control the mapping. |
@@ -112,7 +112,7 @@ saving.
 | **Diagnostics Overlay** | on/off | The core draws the full diagnostics panel over its picture. Applies live; Activity shows the same counters as text. |
 | **Speed badge** | always core-drawn | The core shows `Fast-forward x4` (or `x8` for control-channel multipliers) while active and `Normal speed (1x)` briefly on return. Not affected by overlay toggles and never in screenshots or recordings. |
 | **Frame-rate limit** | Auto, Unlimited, 30, 60, 90, 120, 144, 240 fps | Caps presented frames without changing the guest clock. Auto follows the active display refresh and re-resolves on display or fullscreen changes (unknown refresh stays unlimited); Unlimited is the historical pace; 60 is a fixed real-time target. Fast-forward scales the chosen limit. |
-| **Skip missed frames** | on/off | Drops late presentations instead of showing a catch-up burst. Applies only with an effective frame-rate limit. |
+| **Skip missed frames** | on/off; on by default | Drops late presentations instead of showing a catch-up burst. Applies only with an effective frame-rate limit. |
 | **Brightness**, **contrast**, **saturation** | -100 to 100% | Final-blit colour adjustments. 0 is neutral; -100 saturation is greyscale. |
 | **Gamma** | 50 to 300% | Final-blit display gamma. 100 is neutral; higher values brighten midtones. |
 | **Integer scaling** | on/off | Whole-multiple scaling of the aspect-corrected picture, centred with black borders. Overrides stretch fit. |

@@ -929,7 +929,7 @@ public static class HeadlessRunner
         }
 
         // "last_used" has no prior session in a fresh automation folder.
-        return (1280, 960);
+        return (640, 480);
     }
 
     private static int Fail(string message)

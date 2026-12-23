@@ -364,7 +364,7 @@ fall back.
 | `XGRID_OVERLAY_MARGIN` | Overlay margin from the picture edge in pixels, 0-96. |
 | `XGRID_FPS_LIMIT` | Presented frame-rate limit in frames per second: `-1` or `auto` follows the active display refresh and re-resolves on display or fullscreen changes; `0` or unset is unlimited; `1..1000` is a fixed cap. |
 | `XGRID_MEDIA_READAHEAD` | Sequential decoded-block prefetch for CHD, CCI and ZArchive: `0` disables it, `1`-`4` sets the block count (default `2`). Random seeks still decode the requested block. |
-| `XGRID_FRAME_SKIP` | `1` drops missed presentation deadlines when a frame-rate limit is set. |
+| `XGRID_FRAME_SKIP` | `1` drops missed presentation deadlines when a frame-rate limit is set; the shell sets it on by default. |
 | `XGRID_PRESENT_MODE` | Vulkan swapchain mode: `auto`, `vsync`, `mailbox`, `immediate` or `vrr`. |
 | `XGRID_PRESENT_HDR` | `1` requests HDR10 output; older alias for `present.hdr-mode=1`. |
 | `XGRID_PRESENT_HDR_MODE` | HDR output: `off`, `hdr10` or `scrg`. |

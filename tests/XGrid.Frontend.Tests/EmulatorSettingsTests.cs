@@ -289,6 +289,9 @@ public sealed class EmulatorSettingsTests
 
         Assert.Equal(60, graphics.FrameRateLimit);
         Assert.True(graphics.FrameSkip);
+
+        var defaults = new GraphicsSettings();
+        Assert.True(defaults.FrameSkip);
     }
 
     [Fact]

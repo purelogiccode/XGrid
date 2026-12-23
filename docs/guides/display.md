@@ -110,7 +110,7 @@ These belong to the emulator and affect the picture before the final blit:
 - **Internal resolution scale** — 1, 2, 3, 4, 5, 6 or 8 times the guest
   resolution. Higher scales cost GPU time and memory.
 - **Texture filtering** — linear or nearest.
-- **Window startup size** - the core game window's startup size.
+- **Window startup size** - the core game window's startup size (`640x480` by default).
 - **Vertical sync** — off by default for low latency.
 - **Presentation mode** - Vulkan only: Auto follows Vertical sync; VSync, Mailbox,
   Immediate and VRR are explicit choices. VRR is driver-paced and falls back to
@@ -143,9 +143,9 @@ These belong to the emulator and affect the picture before the final blit:
   At normal speed the guest clock is unchanged; fast-forward scales both the
   guest virtual clock and the limit. The core also draws a speed badge
   (`Fast-forward x4`/`x8` and a brief `Normal speed (1x)` on return).
-- **Skip missed frames** — when an effective frame-rate limit is set and the
-  host is late, drop the missed presentations instead of showing them in a
-  burst.
+- **Skip missed frames** — on by default; when an effective frame-rate limit is
+  set and the host is late, drop the missed presentations instead of showing
+  them in a burst.
 - **Start fullscreen** and **Exclusive fullscreen**.
 - **Aspect ratio** — auto, native, 4:3 or 16:9.
 - **Fit mode** — scale, center or stretch.

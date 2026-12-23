@@ -124,7 +124,7 @@ public sealed class GraphicsSettings
     public string Filtering { get; set; } = FilterLinear;
 
     /// <summary>Gets or sets the core window startup size key.</summary>
-    public string StartupSize { get; set; } = "1280x960";
+    public string StartupSize { get; set; } = "640x480";
 
     /// <summary>Gets or sets a value indicating whether the core waits for vertical sync.</summary>
     public bool VSync { get; set; }
@@ -148,7 +148,7 @@ public sealed class GraphicsSettings
     /// Gets or sets a value indicating whether the core drops missed
     /// presentation deadlines instead of presenting them in a burst.
     /// </summary>
-    public bool FrameSkip { get; set; }
+    public bool FrameSkip { get; set; } = true;
 
     /// <summary>Gets or sets a value indicating whether the core starts fullscreen.</summary>
     public bool FullscreenOnStartup { get; set; }
@@ -234,7 +234,7 @@ public sealed class GraphicsSettings
             ? FilterNearest
             : FilterLinear;
         FrameRateLimit = FrameRateLimits.Contains(FrameRateLimit) ? FrameRateLimit : 0;
-        StartupSize = StartupSizes.Contains(StartupSize, StringComparer.Ordinal) ? StartupSize : "1280x960";
+        StartupSize = StartupSizes.Contains(StartupSize, StringComparer.Ordinal) ? StartupSize : "640x480";
         AspectRatio = NullSafe.Text(AspectRatio).ToLowerInvariant() switch
         {
             "native" => "native",

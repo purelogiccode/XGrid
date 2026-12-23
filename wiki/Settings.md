@@ -84,7 +84,9 @@ See [Network play](Network-Play).
   Null. Only what the core reports is offered.
 - **Internal resolution scale** — 1, 2, 3, 4, 5, 6 or 8.
 - **Texture filtering** — Linear or Nearest.
-- **Window startup size**, **Vertical sync**, **Presentation mode**, **HDR output**,
+- **Window startup size** — the core game window's startup size (`640x480` by
+  default).
+- **Vertical sync**, **Presentation mode**, **HDR output**,
   **HDR format**, **Tone-map**, **Start fullscreen**,
   **Exclusive fullscreen**.
 - **Frame-rate overlay** - the core draws the presented frame rate and average
@@ -105,7 +107,7 @@ See [Network play](Network-Play).
   Unlimited or 30/60/90/120/144/240 fps. Presentation only;
   at normal speed the guest clock is unchanged, and fast-forward scales both the
   guest virtual clock and the limit. The core also draws the speed badge.
-- **Skip missed frames** - drop late presentations when an effective limit is set.
+- **Skip missed frames** - on by default; drop late presentations when an effective limit is set.
 - **Brightness**, **contrast**, **saturation** - -100 to 100%; 0 is neutral.
 - **Gamma** - 50 to 300%; 100 is neutral.
 - **Integer scaling** - whole-multiple picture scaling with black borders;

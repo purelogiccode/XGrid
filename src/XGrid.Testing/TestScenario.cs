@@ -65,7 +65,7 @@ internal sealed record TestScenario
 
     public string AudioDevice { get; init; } = string.Empty;
 
-    public string StartupSize { get; init; } = "1280x960";
+    public string StartupSize { get; init; } = "640x480";
 
     public double MaxSeconds { get; init; } = 120;
 
@@ -181,7 +181,7 @@ internal sealed record TestScenario
             PresentationFilter = file.PresentationFilter ?? XemuPresentationFilter.Nearest,
             Audio = file.Audio ?? "none",
             AudioDevice = file.AudioDevice ?? string.Empty,
-            StartupSize = file.StartupSize ?? "1280x960",
+            StartupSize = file.StartupSize ?? "640x480",
             MaxSeconds = file.MaxSeconds ?? 120,
             StopAfterLastCapture = file.StopAfterLastCapture ?? true,
             RequireRendered = file.RequireRendered ?? true,

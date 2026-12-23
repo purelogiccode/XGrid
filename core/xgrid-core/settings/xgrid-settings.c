@@ -37,7 +37,7 @@ static const XGridSettingDef g_defs[XGRID_SETTING__COUNT] = {
         XGRID_FRAME_LIMIT_MAX, 0,
     },
     [XGRID_SETTING_PRESENT_FRAME_SKIP] = {
-        "present.frame-skip", "XGRID_FRAME_SKIP", 0, 1, 0,
+        "present.frame-skip", "XGRID_FRAME_SKIP", 0, 1, 1,
     },
     [XGRID_SETTING_PRESENT_FPS_OVERLAY] = {
         "present.fps-overlay", "XGRID_FPS_OVERLAY", 0, 1, 0,

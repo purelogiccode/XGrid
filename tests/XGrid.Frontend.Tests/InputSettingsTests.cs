@@ -186,7 +186,7 @@ public sealed class InputSettingsTests
 
         Assert.Equal(GraphicsSettings.RendererOpenGl, graphics.Renderer);
         Assert.Equal(GraphicsSettings.FilterLinear, graphics.Filtering);
-        Assert.Equal("1280x960", graphics.StartupSize);
+        Assert.Equal("640x480", graphics.StartupSize);
         Assert.Equal("auto", graphics.AspectRatio);
         Assert.Equal("scale", graphics.Fit);
         Assert.Equal("hdtv", graphics.AvPack);

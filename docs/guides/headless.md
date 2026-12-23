@@ -285,7 +285,7 @@ workflow.
 ```text
 xgrid: core=D:\repo\core\dist\XGridCore.exe
 xgrid: disc=D:\Games\Halo.iso
-xgrid: renderer=OPENGL scale=1 filtering=linear filter=nearest size=1280x960
+xgrid: renderer=OPENGL scale=1 filtering=linear filter=nearest size=640x480
 xgrid: audio=none
 xgrid: frames=1800 seconds=30.04 firstFrame=1.20 fps=60.02 frameTime=16.66ms stop=frames exit=0
 xgrid: guestFrames=1799
@@ -333,8 +333,8 @@ larger share of its wall time in the boot path.
   "surfaceScale": 1,
   "filtering": "linear",
   "presentationFilter": "nearest",
-  "width": 1280,
-  "height": 960,
+  "width": 640,
+  "height": 480,
   "audio": "none",
   "frames": 1800,
   "guestFrames": 1799,

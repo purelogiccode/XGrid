@@ -45,7 +45,7 @@ static void test_defaults(void)
     g_assert_cmpint(
         xgrid_setting_get(XGRID_SETTING_PRESENT_GAMMA, &source), ==, 100);
     g_assert_cmpint(
-        xgrid_setting_get(XGRID_SETTING_PRESENT_FRAME_SKIP, &source), ==, 0);
+        xgrid_setting_get(XGRID_SETTING_PRESENT_FRAME_SKIP, &source), ==, 1);
     g_assert_cmpint(
         xgrid_setting_get(XGRID_SETTING_PRESENT_OVERLAY_POSITION, &source),
         ==, 0);

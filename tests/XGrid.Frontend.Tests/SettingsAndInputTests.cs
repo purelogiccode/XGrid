@@ -232,7 +232,8 @@ public sealed class GraphicsSettingsTests
         Assert.Equal(GraphicsSettings.RendererOpenGl, settings.Renderer);
         Assert.Equal(1, settings.SurfaceScale);
         Assert.Equal(GraphicsSettings.FilterLinear, settings.Filtering);
-        Assert.Equal("1280x960", settings.StartupSize);
+        Assert.Equal("640x480", settings.StartupSize);
+        Assert.True(settings.FrameSkip);
         Assert.Equal("auto", settings.AspectRatio);
         Assert.Equal("scale", settings.Fit);
         Assert.Equal("hdtv", settings.AvPack);
@@ -321,7 +322,7 @@ public sealed class GraphicsSettingsTests
 
         settings.Normalize();
 
-        Assert.Equal("1280x960", settings.StartupSize);
+        Assert.Equal("640x480", settings.StartupSize);
         Assert.Equal("hdtv", settings.AvPack);
     }
 

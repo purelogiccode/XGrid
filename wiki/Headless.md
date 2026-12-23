@@ -126,7 +126,7 @@ Full details: [Command line and headless](https://github.com/purelogiccode/XGrid
 ## Output and exit codes
 
 ```text
-xgrid: renderer=OPENGL scale=1 filtering=linear filter=nearest size=1280x960
+xgrid: renderer=OPENGL scale=1 filtering=linear filter=nearest size=640x480
 xgrid: audio=none
 xgrid: frames=1800 seconds=30.04 firstFrame=1.20 fps=60.02 frameTime=16.66ms stop=frames exit=0
 xgrid: guestFrames=1799

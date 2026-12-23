@@ -290,7 +290,7 @@ public sealed record XemuLaunchSettings
     public string Filtering { get; init; } = "linear";
 
     /// <summary>Gets the core window startup-size key.</summary>
-    public string StartupSize { get; init; } = "1280x960";
+    public string StartupSize { get; init; } = "640x480";
 
     /// <summary>Gets a value indicating whether the core starts fullscreen.</summary>
     public bool FullscreenOnStartup { get; init; }
@@ -454,7 +454,7 @@ public sealed record XemuLaunchSettings
     /// Gets a value indicating whether the core drops missed presentation
     /// deadlines instead of presenting them in a burst. Applies with a limit.
     /// </summary>
-    public bool FrameSkip { get; init; }
+    public bool FrameSkip { get; init; } = true;
 
     private static readonly HashSet<string> StartupSizes = new(StringComparer.Ordinal)
     {

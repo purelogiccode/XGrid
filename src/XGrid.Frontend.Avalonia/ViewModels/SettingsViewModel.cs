@@ -1211,7 +1211,7 @@ public sealed partial class SettingsViewModel : PageViewModel
     private KeyedOption? _selectedFrameRateLimit;
 
     [ObservableProperty]
-    private bool _frameSkip;
+    private bool _frameSkip = true;
 
     [ObservableProperty]
     private bool _fullscreenOnStartup;
@@ -2028,7 +2028,7 @@ public sealed partial class SettingsViewModel : PageViewModel
             ?? FilteringOptions[0];
         SelectedStartupSize = StartupSizeOptions.FirstOrDefault(
             option => string.Equals(option.Key, settings.Graphics.StartupSize, StringComparison.Ordinal))
-            ?? StartupSizeOptions.FirstOrDefault(option => string.Equals(option.Key, "1280x960", StringComparison.Ordinal))
+            ?? StartupSizeOptions.FirstOrDefault(option => string.Equals(option.Key, "640x480", StringComparison.Ordinal))
             ?? StartupSizeOptions[0];
         GraphicsVSync = settings.Graphics.VSync;
         SelectedPresentMode = PresentModeOptions.FirstOrDefault(
@@ -2553,7 +2553,7 @@ public sealed partial class SettingsViewModel : PageViewModel
             IntegerScale = IntegerScale,
             Overscan = Overscan,
             Filtering = SelectedFiltering?.Key ?? GraphicsSettings.FilterLinear,
-            StartupSize = SelectedStartupSize?.Key ?? "1280x960",
+            StartupSize = SelectedStartupSize?.Key ?? "640x480",
             VSync = GraphicsVSync,
             PresentMode = SelectedPresentMode?.Key ?? GraphicsSettings.PresentModeAuto,
             Hdr = GraphicsHdr,

@@ -57,8 +57,9 @@ Lower **Internal resolution scale** first when frames are slow:
   re-resolves on display or fullscreen changes (unknown refresh stays
   unlimited); **60 fps** is a fixed real-time target; **Unlimited** presents as
   fast as the host allows. The guest clock is unchanged.
-- **Skip missed frames**: drops late deadlines instead of showing a catch-up
-  burst. Use it when a title cannot quite hold the limit.
+- **Skip missed frames**: on by default; drops late deadlines instead of
+  showing a catch-up burst when an effective limit is set. Use it when a title
+  cannot quite hold the limit.
 - **Vertical sync**: off by default for latency; enable only to stop tearing.
 
 The core applies pacing live through the control channel. Activity and the

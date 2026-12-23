@@ -75,8 +75,8 @@ built-in default. The core reports the winning values as `config` events.
   clock and the limit. The core also draws a speed badge
   (`Fast-forward x4`/`x8` and a brief `Normal speed (1x)` on return) over its
   picture.
-- **Skip missed frames** — drop late presentations instead of showing a catch-up
-  burst. Applies only with an effective frame-rate limit.
+- **Skip missed frames** — on by default; drop late presentations instead of
+  showing a catch-up burst. Applies only with an effective frame-rate limit.
 
 A renderer the core was not built with is hidden; a saved choice falls back to
 OpenGL. Vulkan keeps compiled shaders and its pipeline cache in
