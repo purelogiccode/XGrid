@@ -137,12 +137,12 @@ public sealed class GraphicsSettings
 
     /// <summary>
     /// Gets or sets the presented frame-rate limit. -1 is Auto (follow the
-    /// active display refresh); 0 is unlimited (the historical behavior);
-    /// 1..1000 caps how often the core presents the latest guest frame. The
-    /// guest keeps its own clock, so this is a presentation setting, not a
-    /// speed setting.
+    /// active display refresh) and is the default for new settings; 0 is
+    /// explicitly unlimited; 1..1000 caps how often the core presents the
+    /// latest guest frame. The guest keeps its own clock, so this is a
+    /// presentation setting, not a speed setting.
     /// </summary>
-    public int FrameRateLimit { get; set; }
+    public int FrameRateLimit { get; set; } = FrameRateLimitAuto;
 
     /// <summary>
     /// Gets or sets a value indicating whether the core drops missed
@@ -233,7 +233,7 @@ public sealed class GraphicsSettings
         Filtering = string.Equals(Filtering, FilterNearest, StringComparison.OrdinalIgnoreCase)
             ? FilterNearest
             : FilterLinear;
-        FrameRateLimit = FrameRateLimits.Contains(FrameRateLimit) ? FrameRateLimit : 0;
+        FrameRateLimit = FrameRateLimits.Contains(FrameRateLimit) ? FrameRateLimit : FrameRateLimitAuto;
         StartupSize = StartupSizes.Contains(StartupSize, StringComparer.Ordinal) ? StartupSize : "640x480";
         AspectRatio = NullSafe.Text(AspectRatio).ToLowerInvariant() switch
         {
@@ -253,8 +253,8 @@ public sealed class GraphicsSettings
 
     /// <summary>
     /// Gets the presented frame-rate limits the shell offers. -1 is Auto (the
-    /// active display refresh); 0 is Unlimited (the core's historical
-    /// behavior); 60 is the fixed-rate choice.
+    /// active display refresh and the default for new settings); 0 is
+    /// explicitly Unlimited; 60 is a fixed-rate choice.
     /// </summary>
     public static IReadOnlyList<int> FrameRateLimits { get; } =
         [FrameRateLimitAuto, 0, 30, 60, 90, 120, 144, 240];

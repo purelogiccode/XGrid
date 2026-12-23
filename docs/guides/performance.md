@@ -102,10 +102,11 @@ The shell only passes the choice to the core. The core owns the render target.
 ## Presentation pacing
 
 **Frame-rate limit** caps presented frames without changing the emulated
-machine's clock. **Auto** follows the active display refresh and re-resolves
-when the display or fullscreen mode changes; while the refresh is unknown it
-stays unlimited. **60 fps** is a fixed real-time target on a 60 Hz display;
-**Unlimited** presents as fast as the host allows (the historical behaviour).
+machine's clock. **Auto** is the default for new settings; it follows the
+active display refresh and re-resolves when the display or fullscreen mode
+changes, staying unlimited only while the refresh is unknown. **60 fps** is a
+fixed real-time target on a 60 Hz display; **Unlimited** presents as fast as
+the host allows.
 The Activity header and diagnostics overlay show the configured limit and the
 resolved cap when Auto is active.
 
