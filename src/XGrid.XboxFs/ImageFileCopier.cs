@@ -7,7 +7,7 @@ using Microsoft.Win32.SafeHandles;
 namespace XGrid.XboxFs;
 
 /// <summary>
-/// Copies an image file, preserving sparse holes on Windows so a raw hard-disk
+/// Copies an image file, preserving sparse holes so a raw hard-disk
 /// transaction does not allocate a second full-size file for unused sectors.
 /// </summary>
 internal static partial class ImageFileCopier
@@ -42,7 +42,18 @@ internal static partial class ImageFileCopier
     /// <param name="destinationPath">Destination path that must not exist.</param>
     public static void Copy(string sourcePath, string destinationPath)
     {
-        if (OperatingSystem.IsWindows() && TrySparseCopy(sourcePath, destinationPath))
+        if (OperatingSystem.IsWindows())
+        {
+            if (TrySparseCopyWindows(sourcePath, destinationPath))
+            {
+                return;
+            }
+
+            File.Copy(sourcePath, destinationPath, overwrite: false);
+            return;
+        }
+
+        if (TrySparseCopyPortable(sourcePath, destinationPath))
         {
             return;
         }
@@ -50,7 +61,50 @@ internal static partial class ImageFileCopier
         File.Copy(sourcePath, destinationPath, overwrite: false);
     }
 
-    private static bool TrySparseCopy(string sourcePath, string destinationPath)
+    private static bool TrySparseCopyPortable(string sourcePath, string destinationPath)
+    {
+        try
+        {
+            using var source = new FileStream(
+                sourcePath,
+                FileMode.Open,
+                FileAccess.Read,
+                FileShare.ReadWrite);
+            using var destination = new FileStream(
+                destinationPath,
+                FileMode.CreateNew,
+                FileAccess.ReadWrite,
+                FileShare.None);
+            long length = source.Length;
+            destination.SetLength(length);
+            byte[] buffer = new byte[CopyBufferBytes];
+            long offset = 0;
+            while (offset < length)
+            {
+                int count = (int)Math.Min(buffer.Length, length - offset);
+                source.ReadExactly(buffer, 0, count);
+                if (buffer.AsSpan(0, count).IndexOfAnyExcept((byte)0) >= 0)
+                {
+                    destination.Position = offset;
+                    destination.Write(buffer, 0, count);
+                }
+
+                offset += count;
+            }
+
+            return true;
+        }
+        catch (Exception exception) when (
+            exception is IOException
+                or UnauthorizedAccessException
+                or NotSupportedException)
+        {
+            TryDelete(destinationPath);
+            return false;
+        }
+    }
+
+    private static bool TrySparseCopyWindows(string sourcePath, string destinationPath)
     {
         if (!File.GetAttributes(sourcePath).HasFlag(FileAttributes.SparseFile))
         {
