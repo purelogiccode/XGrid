@@ -118,11 +118,21 @@ jobs:
               /usr/lib/*|/System/Library/*) continue ;;
             esac
             base=$(basename "$dep")
-            if [ ! -f "$libs/$base" ]; then
-              echo "unmapped dependency: $dep (no $libs/$base)" >&2
-              exit 1
+            resolved="$base"
+            if [ ! -f "$libs/$resolved" ]; then
+              prefix="${base%.dylib}"
+              while [[ "$prefix" =~ \.[0-9]+$ ]]; do
+                prefix="${prefix%.*}"
+              done
+              match_count=$(find "$libs" -maxdepth 1 -type f -name "$prefix*.dylib" | wc -l | tr -d ' ')
+              if [ "$match_count" -ne 1 ]; then
+                echo "unmapped dependency: $dep (matches: $match_count for $prefix*.dylib)" >&2
+                ls "$libs" >&2
+                exit 1
+              fi
+              resolved=$(basename "$(find "$libs" -maxdepth 1 -type f -name "$prefix*.dylib" | head -n 1)")
             fi
-            install_name_tool -change "$dep" "@executable_path/libs/$base" "$core"
+            install_name_tool -change "$dep" "@executable_path/libs/$resolved" "$core"
           done <<< "$deps"
           for rpath in $(otool -l "$core" | awk '/LC_RPATH/{getline; getline; print $2}' | grep -E '^/(opt/homebrew|usr/local|opt/local)' || true); do
             install_name_tool -delete_rpath "$rpath" "$core" || true
