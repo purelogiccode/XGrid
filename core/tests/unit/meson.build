@@ -74,6 +74,9 @@ tests = {
     '../../xgrid-core/events/xgrid-events.c',
   ],
   'test-xgrid-graphs': ['../../xgrid-core/diagnostics/xgrid-graphs.c'],
+  'test-xgrid-stats-overlay': [
+    '../../xgrid-core/diagnostics/xgrid-stats-overlay.c',
+  ],
   'test-xgrid-renderdoc': [
     '../../xgrid-core/diagnostics/xgrid-renderdoc.c',
   ],

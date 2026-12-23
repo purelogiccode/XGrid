@@ -24,8 +24,8 @@ not answer the request, the shell captures its own window and writes
 `screenshot-YYYYMMDD-HHMMSS.png`. Same-second captures get `-1`, `-2` and so on.
 
 The capture includes the selected presentation filter, the colour and overscan
-adjustments. The frame-rate and diagnostics overlays are presentation features,
-so they are never written into a screenshot. The shell fallback includes the
+adjustments. The core presentation overlays (frame-rate, diagnostics, stats and
+input) are never written into a screenshot. The shell fallback includes the
 whole window.
 
 ## Privacy

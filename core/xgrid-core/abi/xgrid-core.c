@@ -913,6 +913,12 @@ void xgrid_internal_set_input_overlay(int enabled)
     xgrid_present_set_input_overlay(enabled != 0);
 }
 
+/** Turns the core-drawn 5DO-style statistics overlay on or off. */
+void xgrid_internal_set_stats_overlay(int enabled)
+{
+    xgrid_present_set_stats_overlay(enabled != 0);
+}
+
 /** Caps presented frames per second (-1 auto, 0 unlimited, 1..1000 cap). */
 int xgrid_internal_set_fps_limit(int fps)
 {

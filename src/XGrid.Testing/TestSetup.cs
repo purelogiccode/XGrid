@@ -663,6 +663,7 @@ internal static class TestLaunchPlanner
             PresentationFilter = XemuPresentationFilter.Normalize(scenario.PresentationFilter),
             FpsOverlay = false,
             DiagnosticOverlay = false,
+            StatsOverlay = false,
             OverlayPosition = 0,
             OverlayScale = 0,
             OverlayOpacity = 75,

@@ -157,6 +157,7 @@ The patch record is `core/xemu-patches/0007`-`0193`:
 | 0190 | Implement class `0x19` image-blit clip rectangles, fixed-function depth clipping against `SET_CLIP_MIN`/`MAX`, and legacy `CLAMP_OGL` border-color edge blending |
 | 0192 | Pool OpenGL Z-pass query objects and grow the active-query array geometrically instead of allocating and reallocating per draw |
 | 0193 | Replace OpenGL flip-time and display-publication `glFinish` waits with shared-context fences consumed before sampling and readback |
+| 0195 | Add the core-drawn 5DO-style stats overlay: rolling presented-frame cadence window, nearest-rank percentiles, dropped-frame count, stage/audio/host lines and a frame-time graph with target and late-frame markers |
 
 133 existing source/build files are changed; `ui/xemu-input.c` carries
 the largest share because of Chihiro JVS, gun, card and force-feedback input.

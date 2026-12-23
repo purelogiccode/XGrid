@@ -180,11 +180,12 @@ control channel. Screenshots and recordings use the same final-blit shader, so
 they include the colour adjustments and overscan crop. Integer scaling affects
 the windowed presentation only.
 
-## Frame-rate and diagnostics overlays
+## Frame-rate, diagnostics and stats overlays
 
-Both overlays are core features. The core rasterises the panel and composites it
-over its own picture; the shell only selects the options. No frame reaches
-Avalonia and the overlay is never written into a screenshot or recording.
+All three overlays are core features. The core rasterises the panel and
+composites it over its own picture; the shell only selects the options. No frame
+reaches Avalonia and the overlay is never written into a screenshot or
+recording.
 
 - **Frame-rate overlay** prints the presented frame rate and average present
   time.
@@ -192,19 +193,30 @@ Avalonia and the overlay is never written into a screenshot or recording.
   rate, p95/p99 and 1% low, present lateness, display refresh, Vulkan present
   mode and HDR mode, draw calls, VRAM, renderer, audio counters, cache counters,
   frame count and the core process's host CPU and thread count.
+- **Stats overlay** is the 5DO-style performance panel, drawn at the top left of
+  the picture by default. It prints presented/target frame rate, guest rate,
+  display refresh and presentation/HDR mode, late-present count; p50/p95/p99
+  and maximum presented-frame time, dropped-frame count and mean cadence over a
+  rolling 300-frame window; guest frame time, presented interval, audio mode and
+  underruns and host CPU; and a rolling presented-frame-time graph with an amber
+  target line and red late-frame segments. An interval counts as dropped when it
+  exceeds 1.5 times the target period. The toggle applies live through
+  `DISPLAY STATS-OVERLAY` and `present.stats-overlay`, and the shell's **View**
+  menu and **Settings → Graphics** page only call it on or off.
 
 **Overlay detail** controls how much is drawn:
 
-| Detail | Diagnostics overlay | Graphs |
-| --- | --- | --- |
-| **Compact** | Headline counters only | None |
-| **Standard** | Every counter | Frame-time graph |
-| **Full** | Every counter | Frame-time and frame-rate graphs |
+| Detail | Diagnostics overlay | Stats overlay | Diagnostics graphs |
+| --- | --- | --- | --- |
+| **Compact** | Headline counters only | Three text lines | None |
+| **Standard** | Every counter | Three text lines and frame-time graph | Frame-time graph |
+| **Full** | Every counter | Three text lines and frame-time graph | Frame-time and frame-rate graphs |
 
 The one-line frame-rate overlay stays a single line at Compact and Standard;
-**Full** adds the graphs. The frame-time graph samples the guest frame time with
-a 16.7 ms guide; the frame-rate graph samples the presented rate. Both keep the
-latest 120 samples.
+**Full** adds the graphs. The diagnostics frame-time graph samples the guest
+frame time with a 16.7 ms guide; its frame-rate graph samples the presented
+rate. The stats graph samples presented-frame intervals over the newest 300
+frames. The diagnostics graphs keep the latest 120 samples.
 
 **Overlay corner**, **scale**, **opacity**, **update interval** and **margin**
 control the panel. Scale **Automatic** follows the game window height; a fixed
@@ -286,13 +298,13 @@ core samples the same composed texture; the shell never receives frames. See
 Pause and frame step work through the control channel through the core control
 channel. See [Playing games](playing-games.md).
 
-## FPS, diagnostics and pacing
+## FPS, diagnostics, stats and pacing
 
-The core draws the **Frame-rate overlay** and the **Diagnostics Overlay** itself,
-over its own picture, when **Settings → Graphics** or the **View** menu enables
-them. Both are presentation features selected through the control channel; the
-shell never reads or draws a frame. The overlay is
-composited after every presentation filter, is not recorded, and does not appear
+The core draws the **Frame-rate overlay**, **Diagnostics Overlay** and
+**Stats Overlay** itself, over its own picture, when **Settings → Graphics** or
+the **View** menu enables them. All are presentation features selected through
+the control channel; the shell never reads or draws a frame. The overlays are
+composited after every presentation filter, are not recorded, and do not appear
 in screenshots.
 
 - **Frame-rate overlay** shows the presented frame rate and the average present
@@ -303,8 +315,13 @@ in screenshots.
   evictions, VRAM, the renderer, the WASAPI mode, format, buffer length, engine
   period, queued frames and underruns, texture uploads, surface download/upload
   traffic and surface-to-texture fallbacks.
+- **Stats Overlay** is the 5DO-style performance panel at the top left: presented
+  and target rate, guest rate, display refresh and presentation/HDR mode, late
+  presents, rolling p50/p95/p99/max present-frame time, dropped frames, cadence,
+  guest and present timing, audio counters, host CPU and a rolling frame-time
+  graph with a target line and red late frames.
 
-Both toggles apply live through the control channel. The shell's **Activity** page
+All toggles apply live through the control channel. The shell's **Activity** page
 shows the same counters as text, including dedicated cache and audio lines.
 
 The core also draws a compact speed badge on its own picture, independent of

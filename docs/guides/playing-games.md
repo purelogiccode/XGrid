@@ -206,13 +206,16 @@ Settings under **Settings → System → Session** control the edges of a sessio
 The automatic snapshot needs save-state control over the control channel and a
 writable HDD image.
 
-## FPS and diagnostics
+## FPS, diagnostics and stats
 
-The core draws the **Frame-rate overlay** and the **Diagnostics Overlay** over
-its own picture when **Settings → Graphics** or the **View** menu enables them.
-Both apply live and are never recorded or captured. Open **Activity** for the
-same counters as text: present rate, average frame time, guest flip rate,
-frame-time percentiles, draw calls, VRAM, renderer and audio statistics.
+The core draws the **Frame-rate overlay**, **Diagnostics Overlay** and **Stats
+Overlay** over its own picture when **Settings → Graphics** or the **View** menu
+enables them. All apply live and are never recorded or captured. **Stats
+Overlay** is the 5DO-style panel at the top left with rolling p50/p95/p99/max
+frame times, dropped frames, stage timing and a frame-time graph. Open
+**Activity** for the same counters as text: present rate, average frame time,
+guest flip rate, frame-time percentiles, draw calls, VRAM, renderer and audio
+statistics.
 
 ## When something goes wrong
 

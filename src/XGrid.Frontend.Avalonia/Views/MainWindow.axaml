@@ -167,6 +167,8 @@
                   ToolTip.Tip="Show the frame rate and average frame time over the console picture" />
         <MenuItem Header="Diagnostics Overlay" ToggleType="CheckBox" IsChecked="{Binding ShowDiagnosticOverlay, Mode=TwoWay}"
                   ToolTip.Tip="Show the core-drawn diagnostics overlay" />
+        <MenuItem Header="Stats Overlay" ToggleType="CheckBox" IsChecked="{Binding ShowStatsOverlay, Mode=TwoWay}"
+                  ToolTip.Tip="Show the core-drawn stats overlay" />
         <MenuItem Header="Input Display Overlay" ToggleType="CheckBox" IsChecked="{Binding ShowInputOverlay, Mode=TwoWay}"
                   ToolTip.Tip="Show the core-drawn four-pad input display over the console picture" />
         <Separator />

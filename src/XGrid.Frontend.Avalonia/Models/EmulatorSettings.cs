@@ -71,6 +71,12 @@ public sealed class EmulatorSettings
     public bool ShowDiagnosticOverlay { get; set; }
 
     /// <summary>
+    /// Gets or sets a value indicating whether the core draws the 5DO-style
+    /// statistics overlay over the console picture.
+    /// </summary>
+    public bool ShowStatsOverlay { get; set; }
+
+    /// <summary>
     /// Gets or sets a value indicating whether the core draws the pad input
     /// display overlay over the console picture.
     /// </summary>
@@ -447,6 +453,7 @@ public sealed class EmulatorSettings
             XemuCorePath = XemuCorePath,
             ShowFpsOverlay = ShowFpsOverlay,
             ShowDiagnosticOverlay = ShowDiagnosticOverlay,
+            ShowStatsOverlay = ShowStatsOverlay,
             ShowInputOverlay = ShowInputOverlay,
             OverlayPosition = OverlayPosition,
             OverlayScale = OverlayScale,

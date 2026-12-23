@@ -178,6 +178,8 @@ typedef enum XGridCommandId {
     XGRID_CMD_AUDIO = 110,
     /** Returns the core diagnostics snapshot as JSON in the result text. */
     XGRID_CMD_DIAGNOSTICS = 111,
+    /** args[0]: non-zero for the core-drawn 5DO-style statistics overlay. */
+    XGRID_CMD_PRESENT_STATS_OVERLAY = 112,
     /** Upper bound; not a command. */
     XGRID_CMD__COUNT
 } XGridCommandId;

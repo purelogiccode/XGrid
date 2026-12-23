@@ -93,6 +93,9 @@ See [Network play](Network-Play).
   present frame time over its picture. Applies live.
 - **Diagnostics Overlay** — the core draws the full diagnostics panel. Applies
   live; the counters are also on the Activity page.
+- **Stats Overlay** — the core draws the 5DO-style performance panel at the top
+  left: rolling p50/p95/p99/max present-frame times, dropped frames, cadence,
+  stage timing and a frame-time graph. Applies live.
 - **Speed badge** — the core draws a one-line badge over its picture:
   **Fast-forward x4** (or **x8** for control-channel multipliers) while active,
   and **Normal speed (1x)** briefly when returning to real time. It is not

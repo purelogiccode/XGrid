@@ -174,6 +174,7 @@ public sealed class TestSetupTests : IDisposable
         Assert.Empty(launch.InputSinkName);
         Assert.False(launch.FpsOverlay);
         Assert.False(launch.DiagnosticOverlay);
+        Assert.False(launch.StatsOverlay);
         Assert.Equal(scratch.WorkDirectory, launch.WorkingDirectory);
         Assert.Equal(scratch.ScreenshotDirectory, launch.ScreenshotDirectory);
     }

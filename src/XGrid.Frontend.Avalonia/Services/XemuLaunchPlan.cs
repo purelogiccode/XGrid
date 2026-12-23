@@ -241,6 +241,7 @@ public static class XemuLaunchPlan
             PresentationFilter = XemuPresentationFilter.Normalize(settings.Filter),
             FpsOverlay = settings.ShowFpsOverlay,
             DiagnosticOverlay = settings.ShowDiagnosticOverlay,
+            StatsOverlay = settings.ShowStatsOverlay,
             OverlayPosition = settings.OverlayPosition,
             OverlayScale = settings.OverlayScale,
             OverlayOpacity = settings.OverlayOpacity,

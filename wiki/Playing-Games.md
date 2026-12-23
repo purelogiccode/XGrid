@@ -118,7 +118,9 @@ behind it. With no console autostart, the switch opens the shell fullscreen.
 **View → FPS Overlay** draws the core's present rate and average frame time over
 the picture. **View → Diagnostics Overlay** adds guest and output frame rates,
 frame times, draw calls, VRAM, renderer and audio statistics in a core-drawn
-panel. Both toggles apply live, and neither appears in
-screenshots or recordings.
+panel. **View → Stats Overlay** draws the 5DO-style performance panel at the top
+left with rolling p50/p95/p99/max frame times, dropped frames, stage timing and
+a frame-time graph. All toggles apply live, and none appears in screenshots or
+recordings.
 
 Full guide: [Playing games](https://github.com/purelogiccode/XGrid/blob/master/docs/guides/playing-games.md).

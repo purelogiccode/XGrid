@@ -39,6 +39,12 @@ internal sealed class RemotePresentation
         return Send("DISPLAY DIAGNOSTIC " + (enabled ? "1" : "0"));
     }
 
+    /// <summary>Turns the core-drawn 5DO-style statistics overlay on or off.</summary>
+    public bool TrySetStatsOverlay(bool enabled)
+    {
+        return Send("DISPLAY STATS-OVERLAY " + (enabled ? "1" : "0"));
+    }
+
     /// <summary>Turns the core-drawn input display overlay on or off.</summary>
     public bool TrySetInputOverlay(bool enabled)
     {
