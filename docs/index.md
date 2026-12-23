@@ -11,12 +11,17 @@ and input plumbing, diagnostics and packaging.
 > firmware, BIOS images, EEPROMs, hard-disk images or game data. You must supply
 > your own legally obtained files.
 
+> **New in 0.8.1:** MCPX boot ROM field in the first-run wizard, required-file
+> launch validation with the missing file named before the core starts,
+> 640x480 and frame-skip defaults, and a session-dismissible donation banner.
+> Read [What's new](whatsnew.md) and the
+> [0.8.1 release notes](release-notes/v0.8.1.md).
+
 > **New in 0.8.0:** NV2A accuracy and fast-forward pacing, TAS studio and
 > hardware recording, memory/cheats workbench, offline hard-drive manager,
 > four-console System Link rooms, signed patch catalog, staged update
 > apply/rollback, auto frame limit, media block cache and Core/Media hardening.
-> Read [What's new](whatsnew.md) and the
-> [0.8.0 release notes](release-notes/v0.8.0.md).
+> Read the [0.8.0 release notes](release-notes/v0.8.0.md).
 
 ## New to XGrid?
 

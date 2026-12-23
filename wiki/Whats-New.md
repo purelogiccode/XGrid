@@ -1,4 +1,39 @@
-# What's new in XGrid 0.8.0
+# What's new in XGrid 0.8.1
+
+XGrid 0.8.1 is a maintenance release for the 0.8 line. It completes the
+first-run firmware setup, validates required files before a launch and updates
+the shipped defaults.
+
+## Highlights
+
+- **First-run MCPX setup** - the wizard asks for the 512-byte MCPX boot ROM
+  (`mcpx_1.0.bin`) alongside the BIOS, EEPROM and hard-disk images, with path
+  validation and localized placeholders.
+- **Launch preflight** - missing required firmware or storage files refuse the
+  launch before the core starts, name the missing file in a toast, the status
+  bar and the Activity log, and open Settings.
+- **640x480 default resolution** - fresh configurations use the native window
+  size across shell, headless and render-test settings.
+- **Frame skip on by default** - missed presentation deadlines are dropped by
+  default when an effective frame-rate limit is set.
+- **Session-dismissible donation banner** - the **X** button closes it for the
+  current run; it returns on the next start until a donation is confirmed.
+- **Packaging fix** - `scripts/package.ps1` now parses its stale-output filter
+  under Windows PowerShell.
+
+See the [0.8.1 release notes](https://github.com/purelogiccode/XGrid/blob/master/docs/release-notes/v0.8.1.md)
+and the [documentation What's new](https://github.com/purelogiccode/XGrid/blob/master/docs/whatsnew.md).
+
+## Upgrade notes
+
+- Existing `settings.json` files keep explicitly saved `StartupSize` and
+  `FrameSkip` values; select **640x480** and enable **Skip missed frames** in
+  Settings to adopt the new defaults, or use a fresh data folder.
+- Existing firmware, library, save-state and patch paths are preserved.
+- A dismissed donation banner is not saved and returns after restarting XGrid
+  until a donation is confirmed.
+
+## XGrid 0.8.0
 
 XGrid 0.8.0 is the eighth alpha release. It brings NV2A accuracy and
 fast-forward pacing up to date, adds the TAS studio, memory and cheat
@@ -6,7 +41,7 @@ workbench, offline hard-drive manager, four-console System Link rooms,
 hardware video recording, signed recommended-settings patch catalog and staged
 update apply with rollback, and hardens the media, updater and shell paths.
 
-## Highlights
+### Highlights
 
 - **Core and display** - ported xemu 0.8.141 NV2A updates (OpenGL/Vulkan logic
   ops, YB16YA16 formats, degenerate primitives, PGRAPH vertex-shader constants,
@@ -44,7 +79,7 @@ update apply with rollback, and hardens the media, updater and shell paths.
 See the [0.8.0 release notes](https://github.com/purelogiccode/XGrid/blob/master/docs/release-notes/v0.8.0.md)
 and the [documentation What's new](https://github.com/purelogiccode/XGrid/blob/master/docs/whatsnew.md).
 
-## Upgrade notes
+### Upgrade notes
 
 - Library, play-history, save-state, patch-catalog and update state files are
   versioned and migrate on first open; existing settings and play time are

@@ -1,5 +1,30 @@
 # What's new
 
+## XGrid 0.8.1
+
+XGrid 0.8.1 is a maintenance release for the 0.8 line. It completes the
+first-run firmware setup, validates required files before a launch and updates
+the shipped defaults.
+
+### Setup, launch and defaults
+
+- **First-run MCPX setup:** the wizard now asks for the 512-byte MCPX boot ROM
+  (`mcpx_1.0.bin`) alongside the BIOS, EEPROM and hard-disk images, with path
+  validation and localized placeholders.
+- **Launch preflight:** missing required firmware or storage files refuse the
+  launch before the core starts, name the missing file in a toast, the status
+  bar and the Activity log, and open Settings.
+- **Default resolution:** fresh configurations use **640x480** for the core
+  window startup size across shell, headless and render-test settings.
+- **Default frame skip:** **Skip missed frames** is on by default when an
+  effective frame-rate limit is set, in shell and core defaults.
+- **Donation banner:** the **X** button closes the banner for the current run;
+  it returns on the next start unless a donation is confirmed.
+- **Packaging:** fixed the stale-output filter in `scripts/package.ps1` so
+  local release packaging runs under Windows PowerShell.
+
+See the [0.8.1 release notes](release-notes/v0.8.1.md).
+
 ## XGrid 0.8.0
 
 XGrid 0.8.0 is the eighth alpha release. It brings NV2A accuracy and

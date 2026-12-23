@@ -6,6 +6,7 @@ notes.
 
 | Version | Date | Summary |
 | --- | --- | --- |
+| [0.8.1](v0.8.1.md) | 2026-12-23 | MCPX setup field, required-file launch checks, 640x480 and frame-skip defaults, dismissible donation banner and packaging fix |
 | [0.8.0](v0.8.0.md) | 2026-12-21 | NV2A accuracy and fast-forward, TAS studio, hardware recording, memory/cheats workbench, offline hard-drive manager, four-console System Link, signed patch catalog and staged update apply/rollback |
 | [0.7.0](v0.7.0.md) | 2026-12-15 | Library management, per-title control, Insignia mode, comfort features, signed updates, render-gallery regression gate |
 | [0.6.0](v0.6.0.md) | 2026-12-09 | Developer mode and gdbstub, compatibility gallery, timed headless captures, Vulkan device-loss recovery |
