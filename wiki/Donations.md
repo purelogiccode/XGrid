@@ -1,7 +1,9 @@
 # Supporting XGrid
 
 XGrid is **donationware**: every feature works without paying. The optional
-banner is the only difference and disappears after a confirmed donation.
+banner is the only difference and disappears after a confirmed donation. Its
+**X** button hides it for the current run; it returns on the next start until
+a donation is confirmed.
 
 ## How to donate
 

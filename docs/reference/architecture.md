@@ -530,8 +530,11 @@ the GitHub release check and the donation verification client. None of these
 calls run on the emulation thread, and every one is best-effort: a network
 failure is logged and ignored.
 
-The donation banner is presentation state: `HasDonated` lives in `settings.json`,
-and only a successful verification response hides the banner.
+The donation banner is presentation state. `HasDonated` lives in
+`settings.json`, and only a successful verification response stores it. The
+banner's close button is a per-run choice that is not saved, so it returns on
+the next start until a donation is confirmed; fullscreen hides the shell chrome
+temporarily.
 
 ## Related pages
 

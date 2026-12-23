@@ -399,7 +399,8 @@ compatibility work are still evolving. Read
 [Compatibility](docs/reference/compatibility.md) for the supported surface.
 
 XGrid is **donationware**: every feature works without donating. The optional
-banner disappears after a confirmed donation; see
+banner can be closed for the current run and returns on the next start; a
+confirmed donation hides it permanently. See
 [Supporting XGrid](docs/guides/donations.md).
 
 ## Documentation

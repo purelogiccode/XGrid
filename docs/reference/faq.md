@@ -65,9 +65,10 @@ No for release archives; they are self-contained. Yes for building from source
 ## Why is there a donation banner?
 
 XGrid is donationware. The banner stays under the toolbar until the donation
-service confirms a completed donation for the email you used on the website. It
-is hidden in fullscreen and cannot be dismissed without a confirmed donation.
-See [Supporting XGrid](../guides/donations.md).
+service confirms a completed donation for the email you used on the website.
+The **X** button closes it for the current run and it returns on the next
+start; only a confirmed donation hides it permanently. It is also hidden in
+fullscreen. See [Supporting XGrid](../guides/donations.md).
 
 ## Does donating unlock features?
 

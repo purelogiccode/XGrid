@@ -9,14 +9,15 @@ infrastructure.
 
 The banner appears under the toolbar until the donation service confirms a
 completed donation for the email you used on
-[purelogiccode.com](https://www.purelogiccode.com/donate). It has no close button
-on purpose: it is removed by a confirmed donation, and it is hidden temporarily
-while the shell is fullscreen.
+[purelogiccode.com](https://www.purelogiccode.com/donate). Its **X** button
+closes it for the current run; it returns on the next start until a donation
+is confirmed. It is also hidden temporarily while the shell is fullscreen.
 
 | Action | What happens |
 | --- | --- |
 | **Donate** | Opens the XGrid donation page. The saved email is included so the site can preselect the application. |
 | **I already donated** | Asks for the email used on the website and checks the service. |
+| **X** | Closes the banner for the rest of this run; it shows again on the next start unless a donation is confirmed. |
 | A confirmed donation | The banner disappears immediately and the result is stored in `settings.json`. |
 | No donation found | The banner stays and explains that a just-completed donation may need a moment. |
 | Service unavailable | The banner stays; nothing is lost and you can retry later. |

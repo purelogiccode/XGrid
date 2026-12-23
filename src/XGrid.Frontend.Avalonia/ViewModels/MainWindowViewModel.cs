@@ -141,6 +141,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private bool _safeModeActive;
     private bool _windowReady;
     private bool _overlayLiveWarningShown;
+    private bool _donationBannerDismissed;
     private string? _lastScreenshotNotificationPath;
     private long _lastScreenshotNotificationTicks;
     private DateTime _previewScreenshotRequestedUtc = DateTime.MinValue;
@@ -477,11 +478,22 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     public bool NeedsSetup => !IsBiosReadyForSession;
 
     /// <summary>
-    /// Gets a value indicating whether the optional donation banner is shown.
-    /// It is hidden only after the service confirms a completed donation, and
-    /// while fullscreen gameplay hides the shell chrome.
+    /// Returns true when the optional donation banner is visible. A confirmed
+    /// donation hides it permanently; the close button hides it for this run
+    /// only, and fullscreen gameplay hides the shell chrome.
     /// </summary>
-    public bool ShowDonationBanner => !Config.HasDonated && !IsFullscreen;
+    /// <param name="hasDonated">Whether the service confirmed a donation.</param>
+    /// <param name="dismissedForSession">Whether the user closed it this run.</param>
+    /// <param name="fullscreen">Whether the shell is fullscreen.</param>
+    internal static bool ShouldShowDonationBanner(
+        bool hasDonated, bool dismissedForSession, bool fullscreen)
+    {
+        return !hasDonated && !dismissedForSession && !fullscreen;
+    }
+
+    /// <summary>Gets a value indicating whether the optional donation banner is shown.</summary>
+    public bool ShowDonationBanner =>
+        ShouldShowDonationBanner(Config.HasDonated, _donationBannerDismissed, IsFullscreen);
 
     /// <summary>
     /// Gets the page padding. The library and the game view are edge to edge,
@@ -4036,6 +4048,22 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             AddLog(LogLevel.Error, "Could not open the " + description + " folder: " + exception.Message);
             ShowToast("Could not open the folder.");
         }
+    }
+
+    /// <summary>
+    /// Public command: closes the donation banner for this run. The banner
+    /// returns on the next start unless a donation is confirmed.
+    /// </summary>
+    [RelayCommand]
+    private void DismissDonationBanner()
+    {
+        if (_donationBannerDismissed || Config.HasDonated)
+        {
+            return;
+        }
+
+        _donationBannerDismissed = true;
+        OnPropertyChanged(nameof(ShowDonationBanner));
     }
 
     /// <summary>Public command: opens the XGrid donation page in the browser.</summary>

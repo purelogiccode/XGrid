@@ -35,4 +35,17 @@ public sealed class DonationStatusTests
 
         Assert.Contains(expected, copy, System.StringComparison.OrdinalIgnoreCase);
     }
+
+    [Fact]
+    public void DonationBanner_IsSessionDismissibleButPersistsUntilDonated()
+    {
+        Assert.True(MainWindowViewModel.ShouldShowDonationBanner(
+            hasDonated: false, dismissedForSession: false, fullscreen: false));
+        Assert.False(MainWindowViewModel.ShouldShowDonationBanner(
+            hasDonated: false, dismissedForSession: true, fullscreen: false));
+        Assert.False(MainWindowViewModel.ShouldShowDonationBanner(
+            hasDonated: true, dismissedForSession: false, fullscreen: false));
+        Assert.False(MainWindowViewModel.ShouldShowDonationBanner(
+            hasDonated: false, dismissedForSession: false, fullscreen: true));
+    }
 }

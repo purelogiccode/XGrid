@@ -763,7 +763,8 @@
 
     <!-- ===================== Donation strip ===================== -->
     <!-- Optional support, shown only inside the library so gameplay is never
-         covered. It has no dismiss action until a donation is confirmed. -->
+         covered. The close button hides it for this run; a confirmed donation
+         is the only state stored across launches. -->
     <Border Grid.Row="3"
             IsVisible="{Binding Shell.ShowDonationBanner}"
             Padding="12,6"
@@ -771,7 +772,7 @@
             BorderBrush="{DynamicResource XgBorderBrush}"
             BorderThickness="0,1,0,0"
             ToolTip.Tip="XGrid is free donationware; donations are optional.">
-      <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="10">
+      <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto" ColumnSpacing="10">
         <PathIcon Grid.Column="0"
                   Width="14"
                   Height="14"
@@ -797,6 +798,12 @@
                 IsEnabled="{Binding !Shell.IsDonationCheckInProgress}"
                 Command="{Binding Shell.OpenDonationPageCommand}"
                 ToolTip.Tip="Open the XGrid donation page on purelogiccode.com" />
+        <Button Grid.Column="4"
+                Classes="subtle icon"
+                Command="{Binding Shell.DismissDonationBannerCommand}"
+                ToolTip.Tip="Close">
+          <PathIcon Data="{x:Static local:AppIcons.Close}" Width="12" Height="12" />
+        </Button>
       </Grid>
     </Border>
   </Grid>

@@ -206,7 +206,7 @@ The shell writes indented JSON. The main fields are:
 | `RecentGames` | Recently launched titles (path, title and UTC time), newest first, up to 10. |
 | `TitleOverrides` | Per-title overrides keyed by `title:XXXXXXXX` or image path. Each row is a nullable delta: RAM, presentation filter, an expanded `Graphics` object and an optional `Input` profile. The original `Renderer` and `Filtering` members are read from older files and migrated into `Graphics`. |
 | `DonationEmail` | Optional email used to recognize a donation; stored locally and sent only to the donation check. |
-| `HasDonated` | `true` after the donation service confirms a completed donation; hides the banner. |
+| `HasDonated` | `true` after the donation service confirms a completed donation; hides the banner permanently. Closing the banner with its X button is per-run and is not saved. |
 | `DonationLastCheckedUtc` | Last successful or attempted donation check, in UTC. |
 
 Collections, notes, hidden/completed/broken flags, custom titles, custom cover
