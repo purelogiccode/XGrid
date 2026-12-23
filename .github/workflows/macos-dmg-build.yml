@@ -2,8 +2,8 @@ name: macOS DMG build
 
 # Builds the osx-arm64 DMG and staged portable bundle from an already-built
 # arm64 core. The macOS arm64 hosted runner pool can be capacity-constrained,
-# so this job runs the arch-neutral packaging on an Intel macOS runner using
-# the arm64 runtime dylibs from a previous release bundle.
+# so this job runs the arch-neutral packaging on either runner label using the
+# arm64 runtime dylibs from a previous release bundle.
 on:
   workflow_dispatch:
     inputs:
@@ -68,26 +68,74 @@ jobs:
           mkdir -p old-bundle
           gh release download ${{ inputs.libs_tag }} --pattern XGrid-osx-arm64.tar.gz --dir old-bundle --clobber
           tar -xzf old-bundle/XGrid-osx-arm64.tar.gz -C old-bundle core/xgrid/libs
-          cp old-bundle/core/xgrid/libs/*.dylib cores/osx-arm64/
-          ls cores/osx-arm64/*.dylib
-
-      - name: Install dylibbundler
-        shell: bash
-        run: brew install dylibbundler
+          ls old-bundle/core/xgrid/libs/*.dylib
 
       - name: Stage portable bundle
         shell: bash
+        timeout-minutes: 15
         run: |
           set -euo pipefail
-          chmod +x cores/osx-arm64/XGridCore
-          bash scripts/stage-release-bundle.sh \
-            --rid osx-arm64 \
-            --core cores/osx-arm64 \
-            --version "${{ inputs.version }}" \
-            --output stage/osx-arm64
+          version="${{ inputs.version }}"
+          out="stage/osx-arm64"
+          cli="cli/osx-arm64"
+          rm -rf "$out" "$cli"
+          mkdir -p "$out" "$cli"
+          publish_args=(
+            -c Release
+            -r osx-arm64
+            --self-contained true
+            -p:PublishSingleFile=true
+            -p:IncludeNativeLibrariesForSelfExtract=true
+            -p:DebugType=None
+            -p:DebugSymbols=false
+            -p:Version="$version"
+            --nologo
+          )
+          dotnet publish src/XGrid.Frontend.Avalonia/XGrid.Frontend.Avalonia.csproj \
+            "${publish_args[@]}" -o "$out"
+          dotnet publish src/XGrid.Cli/XGrid.Cli.csproj \
+            "${publish_args[@]}" -o "$cli"
+          find "$out" -type f \( -name '*.pdb' -o -name '*.xml' \) -delete
+          cp "$cli/XGrid.Cli" "$out/XGrid.Cli"
+          cp LICENSE COPYING THIRD_PARTY_NOTICES.md README.md "$out/"
+          cp -R licenses "$out/licenses"
+          cp "docs/release-notes/v$version.md" "$out/RELEASE-NOTES.md"
+          printf '%s' "$version" > "$out/VERSION"
+          mkdir -p "$out/core/xgrid/libs"
+          cp cores/osx-arm64/XGridCore "$out/core/xgrid/XGridCore"
+          cp cores/osx-arm64/xgrid-core.json "$out/core/xgrid/xgrid-core.json"
+          cp cores/osx-arm64/LICENSE.txt "$out/core/xgrid/LICENSE.txt"
+          cp old-bundle/core/xgrid/libs/*.dylib "$out/core/xgrid/libs/"
+          chmod 0755 "$out/XGrid" "$out/XGrid.Cli" "$out/core/xgrid/XGridCore"
+
+          core="$out/core/xgrid/XGridCore"
+          libs="$out/core/xgrid/libs"
+          deps=$(otool -L "$core" | awk 'NR>1 {print $1}')
+          while IFS= read -r dep; do
+            [ -n "$dep" ] || continue
+            case "$dep" in
+              @executable_path/libs/*) continue ;;
+              /usr/lib/*|/System/Library/*) continue ;;
+            esac
+            base=$(basename "$dep")
+            if [ ! -f "$libs/$base" ]; then
+              echo "unmapped dependency: $dep (no $libs/$base)" >&2
+              exit 1
+            fi
+            install_name_tool -change "$dep" "@executable_path/libs/$base" "$core"
+          done <<< "$deps"
+          for rpath in $(otool -l "$core" | awk '/LC_RPATH/{getline; getline; print $2}' | grep -E '^/(opt/homebrew|usr/local|opt/local)' || true); do
+            install_name_tool -delete_rpath "$rpath" "$core" || true
+          done
+          while otool -l "$core" | grep -q "path @executable_path/libs/"; do
+            install_name_tool -delete_rpath "@executable_path/libs/" "$core" >/dev/null 2>&1 || break
+          done
+          install_name_tool -add_rpath "@executable_path/libs/" "$core" >/dev/null 2>&1 || true
+          codesign --force --sign - "$core" >/dev/null
 
       - name: Build DMG
         shell: bash
+        timeout-minutes: 10
         run: |
           set -euo pipefail
           bash scripts/build-macos-dmg.sh \
@@ -106,6 +154,12 @@ jobs:
             otool -L stage/osx-arm64/core/xgrid/XGridCore >&2
             exit 1
           fi
+          for lib in stage/osx-arm64/core/xgrid/libs/*.dylib; do
+            if otool -L "$lib" | grep -Eq '^[[:space:]]*/(opt/homebrew|usr/local|opt/local)/'; then
+              echo "bundled library still links Homebrew: $lib" >&2
+              exit 1
+            fi
+          done
           libs=$(find stage/osx-arm64/core/xgrid/libs -maxdepth 1 -type f -name '*.dylib' | wc -l | tr -d ' ')
           test "$libs" -ge 5
           mount="$RUNNER_TEMP/xgrid-dmg"
