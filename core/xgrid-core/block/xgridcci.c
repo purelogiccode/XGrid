@@ -140,7 +140,8 @@ static int xgridcci_open(BlockDriverState *bs, QDict *options, int flags,
         return -EINVAL;
     }
 
-    s->cache = xgrid_decode_cache_new(CCI_SECTOR_SIZE, 8);
+    s->cache = xgrid_decode_cache_new(CCI_SECTOR_SIZE,
+                                      XGRID_DECODE_CACHE_MAX_BLOCKS);
     if (s->cache == NULL) {
         error_setg(errp, "xgridcci: cannot allocate the sector cache");
         cci_volume_free(s->volume);

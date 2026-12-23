@@ -157,11 +157,11 @@ bypass the core's rendering cost. See
 - A network share or a sleeping USB drive can stall a save, a dashboard load or
   a snapshot write.
 - A compressed image (CHD, CCI, ZAR) costs CPU during reads. The drivers keep a
-  small bounded decoded-block cache (up to 2 MiB, at most eight blocks) and
-  optionally prefetch sequential blocks (two by default; set
+  bounded decoded-block cache (up to 16 MiB, at most 256 blocks) and prefetch
+  sequential blocks on a worker thread (two by default; set
   `XGRID_MEDIA_READAHEAD=0` to disable, or `1`-`4` to tune). Random seeks
-  always decode the requested block, so seeking stays exact. Keep an ISO copy
-  for performance comparisons.
+  cancel the queued prefetch and decode the requested block, so seeking stays
+  exact. Keep an ISO copy for performance comparisons.
 - Save states write to the HDD image when it is writable, or to
   `xbox_snapshots.qcow2` otherwise. Keep free space available. A write briefly
   stops the guest while the core flushes the snapshot; the status bar and Save

@@ -26,7 +26,7 @@ core/
 | `block/xgridiso.c` | ISO/XISO block driver; maps the detected game partition (optimized XISO or full Redump) to LBA 0. |
 | `block/xgridcci.c` | CCI block driver; LZ4 sectors through vendored libCCI, with split-part discovery and game-partition mapping. |
 | `block/xgridchd.c` | CHD block driver; decodes hunks on demand through libchdr and maps the detected game partition. |
-| `block/xgrid-decode-cache.c`, `.h` | Bounded multi-block decoded cache with LRU eviction and optional sequential read-ahead shared by CHD, CCI and ZArchive. |
+| `block/xgrid-decode-cache.c`, `.h` | Bounded multi-block decoded cache with LRU eviction and a background sequential read-ahead worker shared by CHD, CCI and ZArchive. |
 | `block/xgridzar.c` | ZArchive block driver; maps the entry-form `.iso` or the synthesized XDVDFS volume through the shared reader. |
 | `block/xgrid-zar-image.c` | ZArchive decoder shared by the block driver and the media worker: zstd blocks, entry-form `.iso` and file-tree XDVDFS synthesis. |
 | `media/xgrid-media.c`, `media/xgrid-media-path.c`, `media/xgrid-media-image.c`, `media/xgrid-media-worker.c`, `media/xgrid-media-cache.c`, `media/xgrid-media-fatx.c` | Media probe and browser: direct ISO/XISO/XBE/CHD/CCI/ZArchive readers, the XDVDFS root/XBE certificate identity parser, FATX directory listings and a one-thread worker. Successful probes are cached by size, timestamp and a 64 KiB header hash. |
