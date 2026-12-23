@@ -1712,6 +1712,17 @@ static bool gl_render_frame(struct xemu_console *scon)
         SDL_GL_MakeCurrent(scon->real_window, scon->winctx);
         ASSERT_NO_GL_ERROR();
 
+        /*
+         * The display context publishes a fence after its draw. Order the
+         * window context's sampling, screenshot/readback and capture commands
+         * after that draw without blocking the CPU here. The renderer keeps
+         * fence ownership until the mailbox is released.
+         */
+        if (frame_surface.fence != 0) {
+            glWaitSync((GLsync)(uintptr_t)frame_surface.fence, 0,
+                       GL_TIMEOUT_IGNORED);
+        }
+
         if (tex == 0) {
             xemu_main_loop_lock();
             // FIXME: Don't upload if notdirty

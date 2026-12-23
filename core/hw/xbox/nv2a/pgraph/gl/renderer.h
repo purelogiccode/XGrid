@@ -214,6 +214,7 @@ typedef struct PGRAPHGLState {
     GLsizei gl_display_buffer_height;
     GLenum gl_display_buffer_format;
     GLenum gl_display_buffer_type;
+    GLsync gl_display_fence;
 
     Lru element_cache;
     VertexLruNode *element_cache_entries;
