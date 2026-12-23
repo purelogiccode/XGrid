@@ -1,0 +1,183 @@
+diff --git a/core/hw/xbox/nv2a/pgraph/vk/cache.c b/core/hw/xbox/nv2a/pgraph/vk/cache.c
+index 549ac3b0..fa4320f2 100644
+--- a/core/hw/xbox/nv2a/pgraph/vk/cache.c
++++ b/core/hw/xbox/nv2a/pgraph/vk/cache.c
+@@ -13,6 +13,7 @@
+  */
+ 
+ #include "qemu/osdep.h"
++#include "qemu/thread.h"
+ 
+ #include <stdio.h>
+ 
+@@ -173,3 +174,121 @@ bool pgraph_vk_cache_store(const char *name, const void *data, size_t size)
+     g_free(file_data);
+     return true;
+ }
++
++#define VK_CACHE_WRITER_MAX_JOBS (256u)
++#define VK_CACHE_WRITER_MAX_BYTES (64u * 1024 * 1024)
++
++typedef struct VkCacheWriteJob {
++    char *name;
++    guint8 *data;
++    size_t size;
++} VkCacheWriteJob;
++
++typedef struct VkCacheWriter {
++    QemuMutex lock;
++    QemuCond cond;
++    QemuThread thread;
++    GQueue jobs;
++    size_t queued_bytes;
++    bool started;
++    bool stopping;
++} VkCacheWriter;
++
++static VkCacheWriter vk_cache_writer;
++
++static void *vk_cache_writer_thread(void *opaque)
++{
++    VkCacheWriter *writer = opaque;
++
++    for (;;) {
++        qemu_mutex_lock(&writer->lock);
++        while (g_queue_is_empty(&writer->jobs) && !writer->stopping) {
++            qemu_cond_wait(&writer->cond, &writer->lock);
++        }
++        VkCacheWriteJob *job = g_queue_pop_head(&writer->jobs);
++        if (job) {
++            writer->queued_bytes -= job->size;
++        }
++        bool done = job == NULL && writer->stopping;
++        qemu_mutex_unlock(&writer->lock);
++
++        if (done) {
++            break;
++        }
++        if (job) {
++            pgraph_vk_cache_store(job->name, job->data, job->size);
++            g_free(job->name);
++            g_free(job->data);
++            g_free(job);
++        }
++    }
++    return NULL;
++}
++
++void pgraph_vk_cache_writer_start(void)
++{
++    assert(!vk_cache_writer.started);
++
++    vk_cache_init();
++
++    qemu_mutex_init(&vk_cache_writer.lock);
++    qemu_cond_init(&vk_cache_writer.cond);
++    g_queue_init(&vk_cache_writer.jobs);
++    vk_cache_writer.queued_bytes = 0;
++    vk_cache_writer.stopping = false;
++    qemu_thread_create(&vk_cache_writer.thread, "nv2a.vk.cache",
++                       vk_cache_writer_thread, &vk_cache_writer,
++                       QEMU_THREAD_JOINABLE);
++    vk_cache_writer.started = true;
++}
++
++void pgraph_vk_cache_writer_stop(void)
++{
++    if (!vk_cache_writer.started) {
++        return;
++    }
++
++    qemu_mutex_lock(&vk_cache_writer.lock);
++    vk_cache_writer.stopping = true;
++    qemu_cond_signal(&vk_cache_writer.cond);
++    qemu_mutex_unlock(&vk_cache_writer.lock);
++
++    qemu_thread_join(&vk_cache_writer.thread);
++    qemu_mutex_destroy(&vk_cache_writer.lock);
++    qemu_cond_destroy(&vk_cache_writer.cond);
++    g_queue_clear(&vk_cache_writer.jobs);
++    vk_cache_writer.queued_bytes = 0;
++    vk_cache_writer.started = false;
++}
++
++bool pgraph_vk_cache_store_async(const char *name, const void *data,
++                                 size_t size)
++{
++    VkCacheWriteJob *job;
++
++    if (name == NULL || name[0] == '\0' || data == NULL || size == 0 ||
++        size > VK_CACHE_MAX_FILE_SIZE - VK_CACHE_HEADER_SIZE) {
++        return false;
++    }
++    if (!vk_cache_writer.started) {
++        return pgraph_vk_cache_store(name, data, size);
++    }
++
++    qemu_mutex_lock(&vk_cache_writer.lock);
++    bool room = g_queue_get_length(&vk_cache_writer.jobs) <
++                    VK_CACHE_WRITER_MAX_JOBS &&
++                vk_cache_writer.queued_bytes + size <=
++                    VK_CACHE_WRITER_MAX_BYTES;
++    if (room) {
++        job = g_new(VkCacheWriteJob, 1);
++        job->name = g_strdup(name);
++        job->size = size;
++        job->data = g_malloc(size);
++        memcpy(job->data, data, size);
++        g_queue_push_tail(&vk_cache_writer.jobs, job);
++        vk_cache_writer.queued_bytes += size;
++        qemu_cond_signal(&vk_cache_writer.cond);
++    }
++    qemu_mutex_unlock(&vk_cache_writer.lock);
++    return room;
++}
+diff --git a/core/hw/xbox/nv2a/pgraph/vk/glsl.c b/core/hw/xbox/nv2a/pgraph/vk/glsl.c
+index ffc9f62f..e49a8dfa 100644
+--- a/core/hw/xbox/nv2a/pgraph/vk/glsl.c
++++ b/core/hw/xbox/nv2a/pgraph/vk/glsl.c
+@@ -423,7 +423,8 @@ ShaderModuleInfo *pgraph_vk_create_shader_module_from_glsl(
+             r, vk_shader_stage_to_glslang_stage(stage), glsl);
+         nv2a_profile_shader_compile_end(compile_start);
+         if (info->spirv != NULL && info->spirv->len != 0) {
+-            pgraph_vk_cache_store(name, info->spirv->data, info->spirv->len);
++            pgraph_vk_cache_store_async(name, info->spirv->data,
++                                        info->spirv->len);
+         }
+     }
+ 
+diff --git a/core/hw/xbox/nv2a/pgraph/vk/renderer.h b/core/hw/xbox/nv2a/pgraph/vk/renderer.h
+index c9a2871f..27692a34 100644
+--- a/core/hw/xbox/nv2a/pgraph/vk/renderer.h
++++ b/core/hw/xbox/nv2a/pgraph/vk/renderer.h
+@@ -463,6 +463,10 @@ uint32_t pgraph_vk_get_memory_type(PGRAPHState *pg, uint32_t type_bits,
+ // cache.c
+ GByteArray *pgraph_vk_cache_load(const char *name);
+ bool pgraph_vk_cache_store(const char *name, const void *data, size_t size);
++void pgraph_vk_cache_writer_start(void);
++void pgraph_vk_cache_writer_stop(void);
++bool pgraph_vk_cache_store_async(const char *name, const void *data,
++                                 size_t size);
+ 
+ // draw.c pipeline cache persistence
+ void pgraph_vk_mark_pipeline_cache_dirty(void);
+diff --git a/core/hw/xbox/nv2a/pgraph/vk/shaders.c b/core/hw/xbox/nv2a/pgraph/vk/shaders.c
+index 43e998a8..7b3b5fc7 100644
+--- a/core/hw/xbox/nv2a/pgraph/vk/shaders.c
++++ b/core/hw/xbox/nv2a/pgraph/vk/shaders.c
+@@ -604,6 +604,7 @@ void pgraph_vk_init_shaders(PGRAPHState *pg)
+     PGRAPHVkState *r = pg->vk_renderer_state;
+ 
+     pgraph_vk_init_glsl_compiler();
++    pgraph_vk_cache_writer_start();
+     create_descriptor_pool(pg);
+     create_descriptor_set_layout(pg);
+     create_descriptor_sets(pg);
+@@ -616,6 +617,7 @@ void pgraph_vk_init_shaders(PGRAPHState *pg)
+ 
+ void pgraph_vk_finalize_shaders(PGRAPHState *pg)
+ {
++    pgraph_vk_cache_writer_stop();
+     shader_cache_finalize(pg);
+     destroy_descriptor_sets(pg);
+     destroy_descriptor_set_layout(pg);

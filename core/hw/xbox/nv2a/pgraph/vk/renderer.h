@@ -463,6 +463,10 @@ uint32_t pgraph_vk_get_memory_type(PGRAPHState *pg, uint32_t type_bits,
 // cache.c
 GByteArray *pgraph_vk_cache_load(const char *name);
 bool pgraph_vk_cache_store(const char *name, const void *data, size_t size);
+void pgraph_vk_cache_writer_start(void);
+void pgraph_vk_cache_writer_stop(void);
+bool pgraph_vk_cache_store_async(const char *name, const void *data,
+                                 size_t size);
 
 // draw.c pipeline cache persistence
 void pgraph_vk_mark_pipeline_cache_dirty(void);
