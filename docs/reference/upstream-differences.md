@@ -19,7 +19,7 @@ described in the guides.
 | Recorded upstream commit | `aa54c34cae1c09410d74c69a44210a9867fe2d16` (`core/XEMU_COMMIT`) |
 | Reviewed upstream commit | `9896f073e739a46102d8f4b97c7eaa3bac54c1aa` (`core/XEMU_REVIEWED_COMMIT`) |
 | XGrid-native code | `core/xgrid-core/` |
-| Upstream edit record | `core/xemu-patches/` (retained patches `0007`-`0190`; 184 files) |
+| Upstream edit record | `core/xemu-patches/` (retained patches `0007`-`0192`; 184 files) |
 | Ported arcade machine | `core/hw/xbox/chihiro/` |
 | Third-party notices | `THIRD_PARTY_NOTICES.md`, `docs/legal/licensing.md` |
 
@@ -215,8 +215,9 @@ read the current location from the map at the end of this page.
 | `0189-nv2a-pvideo-size-in-reset.patch` | Remove the PVIDEO `SIZE_IN` `0xFFFFFFFF` implicit stop so input size derives from `SIZE_OUT` and `DS_DX`/`DT_DY`, store and read back `NV_PMC_ENABLE`, and reset PVIDEO when its enable bit is cleared; extend the PVIDEO test | `hw/xbox/nv2a/nv2a_regs.h`, `hw/xbox/nv2a/nv2a_int.h`, `hw/xbox/nv2a/nv2a.c`, `hw/xbox/nv2a/pmc.c`, `hw/xbox/nv2a/pvideo.c`, `tests/unit/test-xgrid-pvideo.c` |
 
 | `0190-nv2a-clip-and-depth-clipping.patch` | Implement class `0x19` clip rectangles for 2D image blits in the OpenGL and Vulkan paths, fixed-function depth clipping with the pixel-shader `SET_CLIP_MIN`/`MAX` range, and legacy `CLAMP_OGL` edge/border blending; add clip and shader tests | `hw/xbox/nv2a/nv2a_regs.h`, `hw/xbox/nv2a/nv2a.c`, `hw/xbox/nv2a/pgraph/pgraph.h`, `hw/xbox/nv2a/pgraph/pgraph.c`, `hw/xbox/nv2a/pgraph/blit-clip.h`, `hw/xbox/nv2a/pgraph/gl/blit.c`, `hw/xbox/nv2a/pgraph/vk/blit.c`, `hw/xbox/nv2a/pgraph/glsl/psh.h`, `hw/xbox/nv2a/pgraph/glsl/psh.c`, `hw/xbox/nv2a/pgraph/glsl/shaders.c`, `hw/xbox/nv2a/pgraph/glsl/vsh.c`, `tests/unit/meson.build`, `tests/unit/test-xgrid-shaders.c`, `tests/unit/test-xgrid-pgraph.c` |
+| `0192-nv2a-gl-zpass-query-pool.patch` | Pool OpenGL Z-pass query objects and grow the active-query array geometrically instead of allocating and reallocating on every draw; recycle completed and cleared queries, keep report arrays independent, and release all query storage on snapshot reset and shutdown | `hw/xbox/nv2a/pgraph/gl/draw.c`, `hw/xbox/nv2a/pgraph/gl/renderer.h`, `hw/xbox/nv2a/pgraph/gl/reports.c` |
 
-Later patch records 0056-0190 are kept in the same directory; this table is
+Later patch records 0056-0192 are kept in the same directory; this table is
 selective and the patch files are the authoritative provenance record.
 
 Some files appear in more than one patch because they carry more than one

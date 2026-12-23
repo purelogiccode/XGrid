@@ -559,16 +559,7 @@ void pgraph_gl_draw_begin(NV2AState *d)
 
     /* Visibility testing */
     if (pg->zpass_pixel_count_enable) {
-        r->gl_zpass_pixel_count_query_count++;
-        r->gl_zpass_pixel_count_queries = (GLuint*)g_realloc(
-            r->gl_zpass_pixel_count_queries,
-            sizeof(GLuint) * r->gl_zpass_pixel_count_query_count);
-
-        GLuint gl_query;
-        glGenQueries(1, &gl_query);
-        r->gl_zpass_pixel_count_queries[
-            r->gl_zpass_pixel_count_query_count - 1] = gl_query;
-        glBeginQuery(GL_SAMPLES_PASSED, gl_query);
+        pgraph_gl_begin_zpass_query(d);
     }
 }
 
