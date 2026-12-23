@@ -114,25 +114,38 @@ static uint32_t *build_fan_indices_from_elements(const uint32_t *elements,
     return indices;
 }
 
-static VkPrimitiveTopology get_primitive_topology(PGRAPHState *pg)
-{
-    int polygon_mode = GET_MASK(pgraph_reg_r(pg, NV_PGRAPH_SETUPRASTER),
-                                NV_PGRAPH_SETUPRASTER_FRONTFACEMODE);
-    int primitive_mode = pg->primitive_mode;
+enum {
+    PIPELINE_REG_BLEND,
+    PIPELINE_REG_BLENDCOLOR,
+    PIPELINE_REG_CONTROL_0,
+    PIPELINE_REG_CONTROL_1,
+    PIPELINE_REG_CONTROL_2,
+    PIPELINE_REG_CONTROL_3,
+    PIPELINE_REG_SETUPRASTER,
+    PIPELINE_REG_ZOFFSETBIAS,
+    PIPELINE_REG_ZOFFSETFACTOR,
+    PIPELINE_REG_COUNT,
+};
 
-    if (fan_topology(pg)) {
+static VkPrimitiveTopology pipeline_key_topology(const PipelineKey *key)
+{
+    int polygon_mode = GET_MASK(key->regs[PIPELINE_REG_SETUPRASTER],
+                                NV_PGRAPH_SETUPRASTER_FRONTFACEMODE);
+    int primitive_mode = key->shader_state.geom.primitive_mode;
+
+    if (primitive_mode == PRIM_TYPE_TRIANGLE_FAN ||
+        (primitive_mode == PRIM_TYPE_POLYGON &&
+         polygon_mode == POLY_MODE_FILL)) {
         /* The fan is submitted as an indexed triangle list. */
         return VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
     }
 
-    // FIXME: Replace with LUT
     switch (primitive_mode) {
     case PRIM_TYPE_POINTS:
         return VK_PRIMITIVE_TOPOLOGY_POINT_LIST;
     case PRIM_TYPE_LINES:
         return VK_PRIMITIVE_TOPOLOGY_LINE_LIST;
     case PRIM_TYPE_LINE_LOOP:
-        // FIXME: line strips, except that the first and last vertices are also used as a line
         return VK_PRIMITIVE_TOPOLOGY_LINE_STRIP;
     case PRIM_TYPE_LINE_STRIP:
         return VK_PRIMITIVE_TOPOLOGY_LINE_STRIP;
@@ -148,7 +161,7 @@ static VkPrimitiveTopology get_primitive_topology(PGRAPHState *pg)
         return VK_PRIMITIVE_TOPOLOGY_LINE_STRIP_WITH_ADJACENCY;
     case PRIM_TYPE_POLYGON:
         if (polygon_mode == POLY_MODE_LINE) {
-            return VK_PRIMITIVE_TOPOLOGY_LINE_STRIP; // FIXME
+            return VK_PRIMITIVE_TOPOLOGY_LINE_STRIP;
         } else if (polygon_mode == POLY_MODE_FILL) {
             return VK_PRIMITIVE_TOPOLOGY_TRIANGLE_FAN;
         }
@@ -167,6 +180,7 @@ static void pipeline_cache_entry_init(Lru *lru, LruNode *node,
     snode->layout = VK_NULL_HANDLE;
     snode->pipeline = VK_NULL_HANDLE;
     snode->draw_time = 0;
+    snode->usage_recorded = false;
 }
 
 static void pipeline_cache_entry_post_evict(Lru *lru, LruNode *node)
@@ -214,6 +228,14 @@ typedef struct PipelineCacheSaver {
 static PipelineCacheSaver pipeline_cache_saver;
 static bool pipeline_cache_dirty;
 static int64_t pipeline_cache_last_save_us;
+
+static void prewarm_init(PGRAPHVkState *r, GByteArray *cache_data);
+static void prewarm_shutdown(PGRAPHVkState *r);
+static void prewarm_record_pipeline(const PipelineKey *key,
+                                    uint32_t num_bindings,
+                                    uint32_t num_attributes);
+static void prewarm_persist_usage_async(void);
+static bool pipeline_usage_dirty;
 
 static void pipeline_cache_write_snapshot(VkDevice device,
                                           VkPipelineCache snapshot)
@@ -352,11 +374,14 @@ static void init_pipeline_cache(PGRAPHState *pg)
     pipeline_cache_dirty = false;
     pipeline_cache_last_save_us = 0;
     pipeline_cache_saver_start(r->device);
+    prewarm_init(r, cache_data);
 }
 
 static void finalize_pipeline_cache(PGRAPHState *pg)
 {
     PGRAPHVkState *r = pg->vk_renderer_state;
+
+    prewarm_shutdown(r);
 
     lru_flush(&r->pipeline_cache);
     g_free(r->pipeline_cache_entries);
@@ -388,9 +413,11 @@ void pgraph_vk_save_pipeline_cache(PGRAPHState *pg)
     PGRAPHVkState *r = pg->vk_renderer_state;
     int64_t now;
 
-    if (!pipeline_cache_dirty || r == NULL ||
-        r->vk_pipeline_cache == VK_NULL_HANDLE ||
+    if (r == NULL || r->vk_pipeline_cache == VK_NULL_HANDLE ||
         !pipeline_cache_saver.started) {
+        return;
+    }
+    if (!pipeline_cache_dirty && !pipeline_usage_dirty) {
         return;
     }
 
@@ -398,6 +425,16 @@ void pgraph_vk_save_pipeline_cache(PGRAPHState *pg)
     if (pipeline_cache_last_save_us != 0 &&
         now - pipeline_cache_last_save_us <
             PIPELINE_CACHE_SAVE_INTERVAL_US) {
+        return;
+    }
+
+    if (pipeline_usage_dirty) {
+        prewarm_persist_usage_async();
+    }
+    if (!pipeline_cache_dirty) {
+        if (!pipeline_usage_dirty) {
+            pipeline_cache_last_save_us = now;
+        }
         return;
     }
 
@@ -515,7 +552,9 @@ static void init_render_pass_state(PGRAPHState *pg, RenderPassState *state)
                                            VK_FORMAT_UNDEFINED;
 }
 
-static VkRenderPass create_render_pass(PGRAPHVkState *r, RenderPassState *state)
+static VkResult create_render_pass_device(VkDevice device,
+                                          const RenderPassState *state,
+                                          VkRenderPass *out_render_pass)
 {
     NV2A_VK_DPRINTF("Creating render pass");
 
@@ -607,17 +646,16 @@ static VkRenderPass create_render_pass(PGRAPHVkState *r, RenderPassState *state)
         .dependencyCount = 1,
         .pDependencies = &dependency,
     };
-    VkRenderPass render_pass;
-    VK_CHECK(vkCreateRenderPass(r->device, &renderpass_create_info, NULL,
-                                &render_pass));
-    return render_pass;
+    return vkCreateRenderPass(device, &renderpass_create_info, NULL,
+                              out_render_pass);
 }
 
 static VkRenderPass add_new_render_pass(PGRAPHVkState *r, RenderPassState *state)
 {
     RenderPass new_pass;
     memcpy(&new_pass.state, state, sizeof(*state));
-    new_pass.render_pass = create_render_pass(r, state);
+    VK_CHECK(create_render_pass_device(r->device, state,
+                                       &new_pass.render_pass));
     g_array_append_vals(r->render_passes, &new_pass, 1);
     return new_pass.render_pass;
 }
@@ -631,6 +669,724 @@ static VkRenderPass get_render_pass(PGRAPHVkState *r, RenderPassState *state)
         }
     }
     return add_new_render_pass(r, state);
+}
+
+static bool create_pipeline_from_key(PGRAPHVkState *r, VkPipelineCache cache,
+                                     const PipelineKey *key,
+                                     uint32_t num_bindings,
+                                     uint32_t num_attributes,
+                                     VkShaderModule vsh_module,
+                                     VkShaderModule geom_module,
+                                     VkShaderModule psh_module,
+                                     VkRenderPass render_pass,
+                                     VkPipelineLayout *out_layout,
+                                     VkPipeline *out_pipeline,
+                                     bool *out_has_dynamic_line_width)
+{
+    bool color = key->render_pass_state.color_format != VK_FORMAT_UNDEFINED;
+    bool zeta = key->render_pass_state.zeta_format != VK_FORMAT_UNDEFINED;
+    uint32_t control_0 = key->regs[PIPELINE_REG_CONTROL_0];
+    uint32_t control_1 = key->regs[PIPELINE_REG_CONTROL_1];
+    uint32_t control_2 = key->regs[PIPELINE_REG_CONTROL_2];
+    uint32_t blend = key->regs[PIPELINE_REG_BLEND];
+    bool depth_test = control_0 & NV_PGRAPH_CONTROL_0_ZENABLE;
+    bool depth_write = !!(control_0 & NV_PGRAPH_CONTROL_0_ZWRITEENABLE);
+    bool stencil_test = control_1 & NV_PGRAPH_CONTROL_1_STENCIL_TEST_ENABLE;
+
+    int num_active_shader_stages = 0;
+    VkPipelineShaderStageCreateInfo shader_stages[3];
+
+    shader_stages[num_active_shader_stages++] =
+        (VkPipelineShaderStageCreateInfo){
+            .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
+            .stage = VK_SHADER_STAGE_VERTEX_BIT,
+            .module = vsh_module,
+            .pName = "main",
+        };
+    if (geom_module != VK_NULL_HANDLE) {
+        shader_stages[num_active_shader_stages++] =
+            (VkPipelineShaderStageCreateInfo){
+                .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
+                .stage = VK_SHADER_STAGE_GEOMETRY_BIT,
+                .module = geom_module,
+                .pName = "main",
+            };
+    }
+    shader_stages[num_active_shader_stages++] =
+        (VkPipelineShaderStageCreateInfo){
+            .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
+            .stage = VK_SHADER_STAGE_FRAGMENT_BIT,
+            .module = psh_module,
+            .pName = "main",
+        };
+
+    VkPipelineVertexInputStateCreateInfo vertex_input = {
+        .sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO,
+        .vertexBindingDescriptionCount = num_bindings,
+        .pVertexBindingDescriptions = key->binding_descriptions,
+        .vertexAttributeDescriptionCount = num_attributes,
+        .pVertexAttributeDescriptions = key->attribute_descriptions,
+    };
+
+    VkPipelineInputAssemblyStateCreateInfo input_assembly = {
+        .sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO,
+        .topology = pipeline_key_topology(key),
+        .primitiveRestartEnable = XGRID_VK_PRIMITIVE_RESTART,
+    };
+
+    VkPipelineViewportStateCreateInfo viewport_state = {
+        .sType = VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO,
+        .viewportCount = 1,
+        .scissorCount = 1,
+    };
+
+    VkPipelineRasterizationStateCreateInfo rasterizer = {
+        .sType = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO,
+        .depthClampEnable = VK_TRUE,
+        .rasterizerDiscardEnable = VK_FALSE,
+        .polygonMode = pgraph_polygon_mode_vk_map[key->shader_state.geom
+                                                      .polygon_front_mode],
+        .lineWidth = 1.0f,
+        .frontFace = (key->regs[PIPELINE_REG_SETUPRASTER] &
+                      NV_PGRAPH_SETUPRASTER_FRONTFACE) ?
+                         VK_FRONT_FACE_COUNTER_CLOCKWISE :
+                         VK_FRONT_FACE_CLOCKWISE,
+        .depthBiasEnable = VK_FALSE,
+    };
+
+    if (key->regs[PIPELINE_REG_SETUPRASTER] &
+        NV_PGRAPH_SETUPRASTER_CULLENABLE) {
+        uint32_t cull_face = GET_MASK(key->regs[PIPELINE_REG_SETUPRASTER],
+                                      NV_PGRAPH_SETUPRASTER_CULLCTRL);
+        assert(cull_face < ARRAY_SIZE(pgraph_cull_face_vk_map));
+        rasterizer.cullMode = pgraph_cull_face_vk_map[cull_face];
+    } else {
+        rasterizer.cullMode = VK_CULL_MODE_NONE;
+    }
+
+    VkPipelineMultisampleStateCreateInfo multisampling = {
+        .sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO,
+        .sampleShadingEnable = VK_FALSE,
+        .rasterizationSamples = VK_SAMPLE_COUNT_1_BIT,
+    };
+
+    VkPipelineDepthStencilStateCreateInfo depth_stencil = {
+        .sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO,
+        .depthWriteEnable = depth_write ? VK_TRUE : VK_FALSE,
+    };
+
+    if (depth_test) {
+        depth_stencil.depthTestEnable = VK_TRUE;
+        uint32_t depth_func =
+            GET_MASK(control_0, NV_PGRAPH_CONTROL_0_ZFUNC);
+        assert(depth_func < ARRAY_SIZE(pgraph_depth_func_vk_map));
+        depth_stencil.depthCompareOp = pgraph_depth_func_vk_map[depth_func];
+    }
+
+    if (stencil_test) {
+        depth_stencil.stencilTestEnable = VK_TRUE;
+        uint32_t stencil_func =
+            GET_MASK(control_1, NV_PGRAPH_CONTROL_1_STENCIL_FUNC);
+        uint32_t stencil_ref =
+            GET_MASK(control_1, NV_PGRAPH_CONTROL_1_STENCIL_REF);
+        uint32_t mask_read =
+            GET_MASK(control_1, NV_PGRAPH_CONTROL_1_STENCIL_MASK_READ);
+        uint32_t mask_write =
+            GET_MASK(control_1, NV_PGRAPH_CONTROL_1_STENCIL_MASK_WRITE);
+        uint32_t op_fail =
+            GET_MASK(control_2, NV_PGRAPH_CONTROL_2_STENCIL_OP_FAIL);
+        uint32_t op_zfail =
+            GET_MASK(control_2, NV_PGRAPH_CONTROL_2_STENCIL_OP_ZFAIL);
+        uint32_t op_zpass =
+            GET_MASK(control_2, NV_PGRAPH_CONTROL_2_STENCIL_OP_ZPASS);
+
+        assert(stencil_func < ARRAY_SIZE(pgraph_stencil_func_vk_map));
+        assert(op_fail < ARRAY_SIZE(pgraph_stencil_op_vk_map));
+        assert(op_zfail < ARRAY_SIZE(pgraph_stencil_op_vk_map));
+        assert(op_zpass < ARRAY_SIZE(pgraph_stencil_op_vk_map));
+
+        depth_stencil.front.failOp = pgraph_stencil_op_vk_map[op_fail];
+        depth_stencil.front.passOp = pgraph_stencil_op_vk_map[op_zpass];
+        depth_stencil.front.depthFailOp = pgraph_stencil_op_vk_map[op_zfail];
+        depth_stencil.front.compareOp =
+            pgraph_stencil_func_vk_map[stencil_func];
+        depth_stencil.front.compareMask = mask_read;
+        depth_stencil.front.writeMask = mask_write;
+        depth_stencil.front.reference = stencil_ref;
+        depth_stencil.back = depth_stencil.front;
+    }
+
+    VkColorComponentFlags write_mask = 0;
+    if (control_0 & NV_PGRAPH_CONTROL_0_RED_WRITE_ENABLE)
+        write_mask |= VK_COLOR_COMPONENT_R_BIT;
+    if (control_0 & NV_PGRAPH_CONTROL_0_GREEN_WRITE_ENABLE)
+        write_mask |= VK_COLOR_COMPONENT_G_BIT;
+    if (control_0 & NV_PGRAPH_CONTROL_0_BLUE_WRITE_ENABLE)
+        write_mask |= VK_COLOR_COMPONENT_B_BIT;
+    if (control_0 & NV_PGRAPH_CONTROL_0_ALPHA_WRITE_ENABLE)
+        write_mask |= VK_COLOR_COMPONENT_A_BIT;
+
+    VkPipelineColorBlendAttachmentState color_blend_attachment = {
+        .colorWriteMask = write_mask,
+    };
+
+    float blend_constant[4] = { 0, 0, 0, 0 };
+
+    if (blend & NV_PGRAPH_BLEND_EN) {
+        color_blend_attachment.blendEnable = VK_TRUE;
+
+        uint32_t sfactor = GET_MASK(blend, NV_PGRAPH_BLEND_SFACTOR);
+        uint32_t dfactor = GET_MASK(blend, NV_PGRAPH_BLEND_DFACTOR);
+        assert(sfactor < ARRAY_SIZE(pgraph_blend_factor_vk_map));
+        assert(dfactor < ARRAY_SIZE(pgraph_blend_factor_vk_map));
+        color_blend_attachment.srcColorBlendFactor =
+            pgraph_blend_factor_vk_map[sfactor];
+        color_blend_attachment.dstColorBlendFactor =
+            pgraph_blend_factor_vk_map[dfactor];
+        color_blend_attachment.srcAlphaBlendFactor =
+            pgraph_blend_factor_vk_map[sfactor];
+        color_blend_attachment.dstAlphaBlendFactor =
+            pgraph_blend_factor_vk_map[dfactor];
+
+        uint32_t equation = GET_MASK(blend, NV_PGRAPH_BLEND_EQN);
+        assert(equation < ARRAY_SIZE(pgraph_blend_equation_vk_map));
+        color_blend_attachment.colorBlendOp =
+            pgraph_blend_equation_vk_map[equation];
+        color_blend_attachment.alphaBlendOp =
+            pgraph_blend_equation_vk_map[equation];
+
+        uint32_t blend_color = key->regs[PIPELINE_REG_BLENDCOLOR];
+        pgraph_argb_pack32_to_rgba_float(blend_color, blend_constant);
+    }
+
+    VkBool32 logic_op_enable = VK_FALSE;
+    VkLogicOp logic_op = VK_LOGIC_OP_COPY;
+    if (color && (blend & NV_PGRAPH_BLEND_LOGICOP_ENABLE) &&
+        r->enabled_physical_device_features.logicOp) {
+        uint32_t nv_logic_op = GET_MASK(blend, NV_PGRAPH_BLEND_LOGICOP);
+        assert(nv_logic_op < ARRAY_SIZE(pgraph_blend_logicop_vk_map));
+        logic_op_enable = VK_TRUE;
+        logic_op = pgraph_blend_logicop_vk_map[nv_logic_op];
+        color_blend_attachment.blendEnable = VK_FALSE;
+    }
+
+    VkPipelineColorBlendStateCreateInfo color_blending = {
+        .sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO,
+        .logicOpEnable = logic_op_enable,
+        .logicOp = logic_op,
+        .attachmentCount = color ? 1 : 0,
+        .pAttachments = color ? &color_blend_attachment : NULL,
+        .blendConstants = { blend_constant[0], blend_constant[1],
+                            blend_constant[2], blend_constant[3] },
+    };
+
+    VkDynamicState dynamic_states[3] = { VK_DYNAMIC_STATE_VIEWPORT,
+                                         VK_DYNAMIC_STATE_SCISSOR };
+    int num_dynamic_states = 2;
+
+    bool has_dynamic_line_width =
+        (r->enabled_physical_device_features.wideLines == VK_TRUE) &&
+        (key->shader_state.geom.polygon_front_mode == POLY_MODE_LINE ||
+         key->shader_state.geom.primitive_mode == PRIM_TYPE_LINES ||
+         key->shader_state.geom.primitive_mode == PRIM_TYPE_LINE_LOOP ||
+         key->shader_state.geom.primitive_mode == PRIM_TYPE_LINE_STRIP);
+    if (has_dynamic_line_width) {
+        dynamic_states[num_dynamic_states++] = VK_DYNAMIC_STATE_LINE_WIDTH;
+    }
+
+    VkPipelineDynamicStateCreateInfo dynamic_state = {
+        .sType = VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO,
+        .dynamicStateCount = num_dynamic_states,
+        .pDynamicStates = dynamic_states,
+    };
+
+    VkPipelineLayoutCreateInfo pipeline_layout_info = {
+        .sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO,
+        .setLayoutCount = 1,
+        .pSetLayouts = &r->descriptor_set_layout,
+    };
+
+    VkPushConstantRange push_constant_range;
+    if (r->use_push_constants_for_uniform_attrs) {
+        int num_uniform_attributes =
+            __builtin_popcount(key->shader_state.vsh.uniform_attrs);
+        if (num_uniform_attributes) {
+            push_constant_range = (VkPushConstantRange){
+                .stageFlags = VK_SHADER_STAGE_VERTEX_BIT,
+                .offset = 0,
+                .size = num_uniform_attributes * 4 * sizeof(float),
+            };
+            pipeline_layout_info.pushConstantRangeCount = 1;
+            pipeline_layout_info.pPushConstantRanges = &push_constant_range;
+        }
+    }
+
+    VkPipelineLayout layout = VK_NULL_HANDLE;
+    if (vkCreatePipelineLayout(r->device, &pipeline_layout_info, NULL,
+                               &layout) != VK_SUCCESS) {
+        return false;
+    }
+
+    VkGraphicsPipelineCreateInfo pipeline_create_info = {
+        .sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO,
+        .stageCount = num_active_shader_stages,
+        .pStages = shader_stages,
+        .pVertexInputState = &vertex_input,
+        .pInputAssemblyState = &input_assembly,
+        .pViewportState = &viewport_state,
+        .pRasterizationState = &rasterizer,
+        .pMultisampleState = &multisampling,
+        .pDepthStencilState = zeta ? &depth_stencil : NULL,
+        .pColorBlendState = &color_blending,
+        .pDynamicState = &dynamic_state,
+        .layout = layout,
+        .renderPass = render_pass,
+        .subpass = 0,
+        .basePipelineHandle = VK_NULL_HANDLE,
+    };
+    VkPipeline pipeline = VK_NULL_HANDLE;
+    if (vkCreateGraphicsPipelines(r->device, cache, 1, &pipeline_create_info,
+                                  NULL, &pipeline) != VK_SUCCESS) {
+        vkDestroyPipelineLayout(r->device, layout, NULL);
+        return false;
+    }
+
+    *out_layout = layout;
+    *out_pipeline = pipeline;
+    if (out_has_dynamic_line_width) {
+        *out_has_dynamic_line_width = has_dynamic_line_width;
+    }
+    return true;
+}
+
+#define PIPELINE_RECORD_MAGIC 0x50525658u
+#define PIPELINE_RECORD_VERSION 1u
+#define PIPELINE_RECORD_MAX 512u
+#define PIPELINE_RECORD_FILE "pipeline-usage.bin"
+#define PREWARM_THREADS 2u
+
+typedef struct PipelineRecordHeader {
+    uint32_t magic;
+    uint32_t version;
+    uint32_t count;
+    uint32_t reserved;
+} PipelineRecordHeader;
+
+typedef struct PipelineRecordEntry {
+    PipelineKey key;
+    uint32_t num_bindings;
+    uint32_t num_attributes;
+} PipelineRecordEntry;
+
+typedef struct PipelineUsageEntry {
+    PipelineRecordEntry record;
+    uint64_t hash;
+    uint64_t last_use;
+} PipelineUsageEntry;
+
+static struct {
+    PipelineUsageEntry entries[PIPELINE_RECORD_MAX];
+    uint32_t count;
+    uint64_t clock;
+} pipeline_usage;
+
+typedef struct PrebuiltPipeline {
+    PipelineKey key;
+    uint64_t hash;
+    VkPipeline pipeline;
+    VkPipelineLayout layout;
+    bool has_dynamic_line_width;
+} PrebuiltPipeline;
+
+typedef struct PrewarmWorker {
+    PGRAPHVkState *r;
+    VkPipelineCache cache;
+    QemuThread thread;
+} PrewarmWorker;
+
+typedef struct PipelinePrewarm {
+    QemuMutex lock;
+    QemuCond cond;
+    PrewarmWorker workers[PREWARM_THREADS];
+    GQueue jobs;
+    GQueue results;
+    int result_count;
+    bool started;
+    bool stopping;
+    bool compiled_any;
+} PipelinePrewarm;
+
+static PipelinePrewarm pipeline_prewarm;
+
+static PrebuiltPipeline *prewarm_build_pipeline(PrewarmWorker *worker,
+                                                const PipelineRecordEntry *entry)
+{
+    PGRAPHVkState *r = worker->r;
+    const PipelineKey *key = &entry->key;
+    VkShaderModule vsh = VK_NULL_HANDLE;
+    VkShaderModule geom = VK_NULL_HANDLE;
+    VkShaderModule psh = VK_NULL_HANDLE;
+    VkRenderPass render_pass = VK_NULL_HANDLE;
+    VkPipelineLayout layout = VK_NULL_HANDLE;
+    VkPipeline pipeline = VK_NULL_HANDLE;
+    bool has_dynamic_line_width = false;
+    PrebuiltPipeline *result = NULL;
+
+    if (key->clear ||
+        entry->num_bindings > ARRAY_SIZE(key->binding_descriptions) ||
+        entry->num_attributes > ARRAY_SIZE(key->attribute_descriptions)) {
+        return NULL;
+    }
+
+    bool need_geometry_shader =
+        r->enabled_physical_device_features.geometryShader &&
+        pgraph_glsl_need_geom(&key->shader_state.geom);
+
+    vsh = pgraph_vk_prewarm_shader_module(
+        r, &key->shader_state, VK_SHADER_STAGE_VERTEX_BIT,
+        need_geometry_shader);
+    if (vsh == VK_NULL_HANDLE) {
+        goto out;
+    }
+    if (need_geometry_shader) {
+        geom = pgraph_vk_prewarm_shader_module(
+            r, &key->shader_state, VK_SHADER_STAGE_GEOMETRY_BIT, true);
+        if (geom == VK_NULL_HANDLE) {
+            goto out;
+        }
+    }
+    psh = pgraph_vk_prewarm_shader_module(
+        r, &key->shader_state, VK_SHADER_STAGE_FRAGMENT_BIT, false);
+    if (psh == VK_NULL_HANDLE) {
+        goto out;
+    }
+
+    if (create_render_pass_device(r->device, &key->render_pass_state,
+                                  &render_pass) != VK_SUCCESS) {
+        goto out;
+    }
+
+    if (!create_pipeline_from_key(
+            r, worker->cache, key, entry->num_bindings,
+            entry->num_attributes, vsh, geom, psh, render_pass, &layout,
+            &pipeline, &has_dynamic_line_width)) {
+        goto out;
+    }
+
+    result = g_new0(PrebuiltPipeline, 1);
+    result->key = *key;
+    result->hash = fast_hash((void *)key, sizeof(*key));
+    result->pipeline = pipeline;
+    result->layout = layout;
+    result->has_dynamic_line_width = has_dynamic_line_width;
+    pipeline = VK_NULL_HANDLE;
+    layout = VK_NULL_HANDLE;
+
+out:
+    if (pipeline != VK_NULL_HANDLE) {
+        vkDestroyPipeline(r->device, pipeline, NULL);
+    }
+    if (layout != VK_NULL_HANDLE) {
+        vkDestroyPipelineLayout(r->device, layout, NULL);
+    }
+    if (render_pass != VK_NULL_HANDLE) {
+        vkDestroyRenderPass(r->device, render_pass, NULL);
+    }
+    if (geom != VK_NULL_HANDLE) {
+        vkDestroyShaderModule(r->device, geom, NULL);
+    }
+    if (vsh != VK_NULL_HANDLE) {
+        vkDestroyShaderModule(r->device, vsh, NULL);
+    }
+    if (psh != VK_NULL_HANDLE) {
+        vkDestroyShaderModule(r->device, psh, NULL);
+    }
+    return result;
+}
+
+static void *prewarm_worker_thread(void *opaque)
+{
+    PrewarmWorker *worker = opaque;
+    PipelinePrewarm *pw = &pipeline_prewarm;
+
+    for (;;) {
+        qemu_mutex_lock(&pw->lock);
+        while (!pw->stopping && g_queue_is_empty(&pw->jobs)) {
+            qemu_cond_wait(&pw->cond, &pw->lock);
+        }
+        if (pw->stopping) {
+            qemu_mutex_unlock(&pw->lock);
+            break;
+        }
+        PipelineRecordEntry *job = g_queue_pop_head(&pw->jobs);
+        qemu_mutex_unlock(&pw->lock);
+
+        PrebuiltPipeline *result = prewarm_build_pipeline(worker, job);
+        g_free(job);
+        if (result != NULL) {
+            qemu_mutex_lock(&pw->lock);
+            g_queue_push_tail(&pw->results, result);
+            qatomic_inc(&pw->result_count);
+            pw->compiled_any = true;
+            qemu_mutex_unlock(&pw->lock);
+        }
+    }
+    return NULL;
+}
+
+static void prewarm_load_usage(void)
+{
+    GByteArray *data = pgraph_vk_cache_load(PIPELINE_RECORD_FILE);
+    if (data == NULL) {
+        return;
+    }
+
+    PipelineRecordHeader header;
+    if (data->len < sizeof(header)) {
+        g_byte_array_unref(data);
+        return;
+    }
+    memcpy(&header, data->data, sizeof(header));
+    if (header.magic != PIPELINE_RECORD_MAGIC ||
+        header.version != PIPELINE_RECORD_VERSION ||
+        header.count > PIPELINE_RECORD_MAX ||
+        data->len != sizeof(header) +
+                         (size_t)header.count * sizeof(PipelineRecordEntry)) {
+        g_byte_array_unref(data);
+        return;
+    }
+
+    const guint8 *p = data->data + sizeof(header);
+    for (uint32_t i = 0; i < header.count; i++) {
+        PipelineRecordEntry *entry = g_new(PipelineRecordEntry, 1);
+        memcpy(entry, p, sizeof(*entry));
+        p += sizeof(*entry);
+        g_queue_push_tail(&pipeline_prewarm.jobs, entry);
+    }
+    g_byte_array_unref(data);
+}
+
+static void prewarm_init(PGRAPHVkState *r, GByteArray *cache_data)
+{
+    memset(&pipeline_usage, 0, sizeof(pipeline_usage));
+    pipeline_usage_dirty = false;
+    memset(&pipeline_prewarm, 0, sizeof(pipeline_prewarm));
+
+    qemu_mutex_init(&pipeline_prewarm.lock);
+    qemu_cond_init(&pipeline_prewarm.cond);
+    g_queue_init(&pipeline_prewarm.jobs);
+    g_queue_init(&pipeline_prewarm.results);
+
+    prewarm_load_usage();
+    if (g_queue_is_empty(&pipeline_prewarm.jobs)) {
+        qemu_mutex_destroy(&pipeline_prewarm.lock);
+        qemu_cond_destroy(&pipeline_prewarm.cond);
+        return;
+    }
+
+    for (uint32_t i = 0; i < PREWARM_THREADS; i++) {
+        PrewarmWorker *worker = &pipeline_prewarm.workers[i];
+        worker->r = r;
+
+        VkPipelineCacheCreateInfo cache_info = {
+            .sType = VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO,
+            .flags = 0,
+            .initialDataSize = cache_data ? cache_data->len : 0,
+            .pInitialData = cache_data ? cache_data->data : NULL,
+            .pNext = NULL,
+        };
+        VkResult result = vkCreatePipelineCache(r->device, &cache_info, NULL,
+                                                &worker->cache);
+        if (result != VK_SUCCESS && cache_data != NULL) {
+            cache_info.initialDataSize = 0;
+            cache_info.pInitialData = NULL;
+            result = vkCreatePipelineCache(r->device, &cache_info, NULL,
+                                           &worker->cache);
+        }
+        VK_CHECK(result);
+
+        char name[32];
+        snprintf(name, sizeof(name), "nv2a.vk.prewarm%u", i);
+        qemu_thread_create(&worker->thread, name, prewarm_worker_thread,
+                           worker, QEMU_THREAD_JOINABLE);
+    }
+    pipeline_prewarm.started = true;
+}
+
+static void prewarm_record_pipeline(const PipelineKey *key,
+                                    uint32_t num_bindings,
+                                    uint32_t num_attributes)
+{
+    uint64_t hash = fast_hash((void *)key, sizeof(*key));
+    uint64_t now = ++pipeline_usage.clock;
+    uint32_t i;
+
+    for (i = 0; i < pipeline_usage.count; i++) {
+        PipelineUsageEntry *entry = &pipeline_usage.entries[i];
+        if (entry->hash == hash &&
+            memcmp(&entry->record.key, key, sizeof(*key)) == 0) {
+            entry->record.num_bindings = num_bindings;
+            entry->record.num_attributes = num_attributes;
+            entry->last_use = now;
+            pipeline_usage_dirty = true;
+            return;
+        }
+    }
+
+    uint32_t slot;
+    if (pipeline_usage.count < PIPELINE_RECORD_MAX) {
+        slot = pipeline_usage.count++;
+    } else {
+        slot = 0;
+        for (i = 1; i < PIPELINE_RECORD_MAX; i++) {
+            if (pipeline_usage.entries[i].last_use <
+                pipeline_usage.entries[slot].last_use) {
+                slot = i;
+            }
+        }
+    }
+
+    pipeline_usage_dirty = true;
+
+    PipelineUsageEntry *entry = &pipeline_usage.entries[slot];
+    entry->record.key = *key;
+    entry->record.num_bindings = num_bindings;
+    entry->record.num_attributes = num_attributes;
+    entry->hash = hash;
+    entry->last_use = now;
+}
+
+static PrebuiltPipeline *prewarm_take_result(uint64_t hash,
+                                             const PipelineKey *key)
+{
+    PrebuiltPipeline *found = NULL;
+
+    if (qatomic_read(&pipeline_prewarm.result_count) == 0) {
+        return NULL;
+    }
+
+    qemu_mutex_lock(&pipeline_prewarm.lock);
+    GList *link = pipeline_prewarm.results.head;
+    while (link != NULL) {
+        PrebuiltPipeline *candidate = link->data;
+        if (candidate->hash == hash &&
+            memcmp(&candidate->key, key, sizeof(*key)) == 0) {
+            found = candidate;
+            g_queue_delete_link(&pipeline_prewarm.results, link);
+            qatomic_dec(&pipeline_prewarm.result_count);
+            break;
+        }
+        link = link->next;
+    }
+    qemu_mutex_unlock(&pipeline_prewarm.lock);
+    return found;
+}
+
+static GByteArray *prewarm_usage_snapshot(void)
+{
+    if (pipeline_usage.count == 0) {
+        return NULL;
+    }
+
+    PipelineRecordHeader header = {
+        .magic = PIPELINE_RECORD_MAGIC,
+        .version = PIPELINE_RECORD_VERSION,
+        .count = pipeline_usage.count,
+        .reserved = 0,
+    };
+    size_t size = sizeof(header) +
+                  (size_t)pipeline_usage.count *
+                      sizeof(PipelineRecordEntry);
+    GByteArray *data = g_byte_array_sized_new(size);
+    g_byte_array_append(data, (const guint8 *)&header, sizeof(header));
+    for (uint32_t i = 0; i < pipeline_usage.count; i++) {
+        g_byte_array_append(data,
+                            (const guint8 *)&pipeline_usage.entries[i].record,
+                            sizeof(PipelineRecordEntry));
+    }
+    return data;
+}
+
+static void prewarm_persist_usage_async(void)
+{
+    GByteArray *data = prewarm_usage_snapshot();
+    if (data == NULL) {
+        pipeline_usage_dirty = false;
+        return;
+    }
+    if (pgraph_vk_cache_store_async(PIPELINE_RECORD_FILE, data->data,
+                                    data->len)) {
+        pipeline_usage_dirty = false;
+    }
+    g_byte_array_unref(data);
+}
+
+static void prewarm_persist_usage(void)
+{
+    GByteArray *data = prewarm_usage_snapshot();
+    if (data != NULL) {
+        pgraph_vk_cache_store(PIPELINE_RECORD_FILE, data->data, data->len);
+        g_byte_array_unref(data);
+    }
+    pipeline_usage_dirty = false;
+}
+
+static void prewarm_shutdown(PGRAPHVkState *r)
+{
+    if (pipeline_prewarm.started) {
+        qemu_mutex_lock(&pipeline_prewarm.lock);
+        pipeline_prewarm.stopping = true;
+        qemu_cond_broadcast(&pipeline_prewarm.cond);
+        qemu_mutex_unlock(&pipeline_prewarm.lock);
+
+        for (uint32_t i = 0; i < PREWARM_THREADS; i++) {
+            qemu_thread_join(&pipeline_prewarm.workers[i].thread);
+        }
+
+        VkPipelineCache caches[PREWARM_THREADS];
+        uint32_t num_caches = 0;
+        for (uint32_t i = 0; i < PREWARM_THREADS; i++) {
+            if (pipeline_prewarm.workers[i].cache != VK_NULL_HANDLE) {
+                caches[num_caches++] = pipeline_prewarm.workers[i].cache;
+            }
+        }
+        if (pipeline_prewarm.compiled_any && num_caches > 0 &&
+            r->vk_pipeline_cache != VK_NULL_HANDLE) {
+            if (vkMergePipelineCaches(r->device, r->vk_pipeline_cache,
+                                      num_caches, caches) == VK_SUCCESS) {
+                pipeline_cache_dirty = true;
+            }
+        }
+        for (uint32_t i = 0; i < PREWARM_THREADS; i++) {
+            if (pipeline_prewarm.workers[i].cache != VK_NULL_HANDLE) {
+                vkDestroyPipelineCache(
+                    r->device, pipeline_prewarm.workers[i].cache, NULL);
+                pipeline_prewarm.workers[i].cache = VK_NULL_HANDLE;
+            }
+        }
+
+        PipelineRecordEntry *job;
+        while ((job = g_queue_pop_head(&pipeline_prewarm.jobs)) != NULL) {
+            g_free(job);
+        }
+        PrebuiltPipeline *result;
+        while ((result = g_queue_pop_head(&pipeline_prewarm.results)) !=
+               NULL) {
+            vkDestroyPipeline(r->device, result->pipeline, NULL);
+            vkDestroyPipelineLayout(r->device, result->layout, NULL);
+            g_free(result);
+        }
+        g_queue_clear(&pipeline_prewarm.jobs);
+        g_queue_clear(&pipeline_prewarm.results);
+        qemu_mutex_destroy(&pipeline_prewarm.lock);
+        qemu_cond_destroy(&pipeline_prewarm.cond);
+        pipeline_prewarm.started = false;
+        pipeline_prewarm.result_count = 0;
+    }
+
+    prewarm_persist_usage();
+    memset(&pipeline_usage, 0, sizeof(pipeline_usage));
+    pipeline_usage_dirty = false;
 }
 
 static void create_frame_buffer(PGRAPHState *pg)
@@ -988,316 +1744,70 @@ static void create_pipeline(PGRAPHState *pg)
     if (snode->pipeline != VK_NULL_HANDLE) {
         NV2A_VK_DPRINTF("Cache hit");
         qatomic_inc(&g_nv2a_stats.pipeline_cache_hits);
+        if (!snode->usage_recorded) {
+            prewarm_record_pipeline(
+                &key, r->num_active_vertex_binding_descriptions,
+                r->num_active_vertex_attribute_descriptions);
+            snode->usage_recorded = true;
+        }
         r->pipeline_binding_changed = r->pipeline_binding != snode;
         r->pipeline_binding = snode;
         NV2A_VK_DGROUP_END();
         return;
     }
 
-    NV2A_VK_DPRINTF("Cache miss");
-    qatomic_inc(&g_nv2a_stats.pipeline_cache_misses);
-    nv2a_profile_inc_counter(NV2A_PROF_PIPELINE_GEN);
-
     memcpy(&snode->key, &key, sizeof(key));
 
-    uint32_t control_0 = pgraph_reg_r(pg, NV_PGRAPH_CONTROL_0);
-    bool depth_test = control_0 & NV_PGRAPH_CONTROL_0_ZENABLE;
-    bool depth_write = !!(control_0 & NV_PGRAPH_CONTROL_0_ZWRITEENABLE);
-    bool stencil_test =
-        pgraph_reg_r(pg, NV_PGRAPH_CONTROL_1) & NV_PGRAPH_CONTROL_1_STENCIL_TEST_ENABLE;
+    uint32_t num_bindings = r->num_active_vertex_binding_descriptions;
+    uint32_t num_attributes = r->num_active_vertex_attribute_descriptions;
+    VkRenderPass render_pass = get_render_pass(r, &key.render_pass_state);
 
-    int num_active_shader_stages = 0;
-    VkPipelineShaderStageCreateInfo shader_stages[3];
-
-    shader_stages[num_active_shader_stages++] =
-        (VkPipelineShaderStageCreateInfo){
-            .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
-            .stage = VK_SHADER_STAGE_VERTEX_BIT,
-            .module = r->shader_binding->vsh.module_info->module,
-            .pName = "main",
-        };
-    if (r->shader_binding->geom.module_info &&
-        r->enabled_physical_device_features.geometryShader) {
-        shader_stages[num_active_shader_stages++] =
-            (VkPipelineShaderStageCreateInfo){
-                .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
-                .stage = VK_SHADER_STAGE_GEOMETRY_BIT,
-                .module = r->shader_binding->geom.module_info->module,
-                .pName = "main",
-            };
-    }
-    shader_stages[num_active_shader_stages++] =
-        (VkPipelineShaderStageCreateInfo){
-            .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
-            .stage = VK_SHADER_STAGE_FRAGMENT_BIT,
-            .module = r->shader_binding->psh.module_info->module,
-            .pName = "main",
-        };
-
-    VkPipelineVertexInputStateCreateInfo vertex_input = {
-        .sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO,
-        .vertexBindingDescriptionCount =
-            r->num_active_vertex_binding_descriptions,
-        .pVertexBindingDescriptions = r->vertex_binding_descriptions,
-        .vertexAttributeDescriptionCount =
-            r->num_active_vertex_attribute_descriptions,
-        .pVertexAttributeDescriptions = r->vertex_attribute_descriptions,
-    };
-
-    VkPipelineInputAssemblyStateCreateInfo input_assembly = {
-        .sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO,
-        .topology = get_primitive_topology(pg),
-        .primitiveRestartEnable = XGRID_VK_PRIMITIVE_RESTART,
-    };
-
-    VkPipelineViewportStateCreateInfo viewport_state = {
-        .sType = VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO,
-        .viewportCount = 1,
-        .scissorCount = 1,
-    };
-
-    void *rasterizer_next_struct = NULL;
-
-    VkPipelineRasterizationStateCreateInfo rasterizer = {
-        .sType = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO,
-        .depthClampEnable = VK_TRUE,
-        .rasterizerDiscardEnable = VK_FALSE,
-        .polygonMode = pgraph_polygon_mode_vk_map[r->shader_binding->state
-                                                      .geom.polygon_front_mode],
-        .lineWidth = 1.0f,
-        .frontFace = (pgraph_reg_r(pg, NV_PGRAPH_SETUPRASTER) &
-                      NV_PGRAPH_SETUPRASTER_FRONTFACE) ?
-                         VK_FRONT_FACE_COUNTER_CLOCKWISE :
-                         VK_FRONT_FACE_CLOCKWISE,
-        .depthBiasEnable = VK_FALSE,
-        .pNext = rasterizer_next_struct,
-    };
-
-    if (pgraph_reg_r(pg, NV_PGRAPH_SETUPRASTER) & NV_PGRAPH_SETUPRASTER_CULLENABLE) {
-        uint32_t cull_face = GET_MASK(pgraph_reg_r(pg, NV_PGRAPH_SETUPRASTER),
-                                      NV_PGRAPH_SETUPRASTER_CULLCTRL);
-        assert(cull_face < ARRAY_SIZE(pgraph_cull_face_vk_map));
-        rasterizer.cullMode = pgraph_cull_face_vk_map[cull_face];
+    PrebuiltPipeline *prebuilt = prewarm_take_result(hash, &key);
+    if (prebuilt != NULL) {
+        qatomic_inc(&g_nv2a_stats.pipeline_cache_hits);
+        snode->pipeline = prebuilt->pipeline;
+        snode->layout = prebuilt->layout;
+        snode->render_pass = render_pass;
+        snode->has_dynamic_line_width = prebuilt->has_dynamic_line_width;
+        snode->draw_time = pg->draw_time;
+        g_free(prebuilt);
     } else {
-        rasterizer.cullMode = VK_CULL_MODE_NONE;
-    }
+        NV2A_VK_DPRINTF("Cache miss");
+        qatomic_inc(&g_nv2a_stats.pipeline_cache_misses);
+        nv2a_profile_inc_counter(NV2A_PROF_PIPELINE_GEN);
 
-    VkPipelineMultisampleStateCreateInfo multisampling = {
-        .sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO,
-        .sampleShadingEnable = VK_FALSE,
-        .rasterizationSamples = VK_SAMPLE_COUNT_1_BIT,
-    };
-
-    VkPipelineDepthStencilStateCreateInfo depth_stencil = {
-        .sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO,
-        .depthWriteEnable = depth_write ? VK_TRUE : VK_FALSE,
-    };
-
-    if (depth_test) {
-        depth_stencil.depthTestEnable = VK_TRUE;
-        uint32_t depth_func =
-            GET_MASK(pgraph_reg_r(pg, NV_PGRAPH_CONTROL_0), NV_PGRAPH_CONTROL_0_ZFUNC);
-        assert(depth_func < ARRAY_SIZE(pgraph_depth_func_vk_map));
-        depth_stencil.depthCompareOp = pgraph_depth_func_vk_map[depth_func];
-    }
-
-    if (stencil_test) {
-        depth_stencil.stencilTestEnable = VK_TRUE;
-        uint32_t stencil_func = GET_MASK(pgraph_reg_r(pg, NV_PGRAPH_CONTROL_1),
-                                         NV_PGRAPH_CONTROL_1_STENCIL_FUNC);
-        uint32_t stencil_ref = GET_MASK(pgraph_reg_r(pg, NV_PGRAPH_CONTROL_1),
-                                        NV_PGRAPH_CONTROL_1_STENCIL_REF);
-        uint32_t mask_read = GET_MASK(pgraph_reg_r(pg, NV_PGRAPH_CONTROL_1),
-                                      NV_PGRAPH_CONTROL_1_STENCIL_MASK_READ);
-        uint32_t mask_write = GET_MASK(pgraph_reg_r(pg, NV_PGRAPH_CONTROL_1),
-                                       NV_PGRAPH_CONTROL_1_STENCIL_MASK_WRITE);
-        uint32_t op_fail = GET_MASK(pgraph_reg_r(pg, NV_PGRAPH_CONTROL_2),
-                                    NV_PGRAPH_CONTROL_2_STENCIL_OP_FAIL);
-        uint32_t op_zfail = GET_MASK(pgraph_reg_r(pg, NV_PGRAPH_CONTROL_2),
-                                     NV_PGRAPH_CONTROL_2_STENCIL_OP_ZFAIL);
-        uint32_t op_zpass = GET_MASK(pgraph_reg_r(pg, NV_PGRAPH_CONTROL_2),
-                                     NV_PGRAPH_CONTROL_2_STENCIL_OP_ZPASS);
-
-        assert(stencil_func < ARRAY_SIZE(pgraph_stencil_func_vk_map));
-        assert(op_fail < ARRAY_SIZE(pgraph_stencil_op_vk_map));
-        assert(op_zfail < ARRAY_SIZE(pgraph_stencil_op_vk_map));
-        assert(op_zpass < ARRAY_SIZE(pgraph_stencil_op_vk_map));
-
-        depth_stencil.front.failOp = pgraph_stencil_op_vk_map[op_fail];
-        depth_stencil.front.passOp = pgraph_stencil_op_vk_map[op_zpass];
-        depth_stencil.front.depthFailOp = pgraph_stencil_op_vk_map[op_zfail];
-        depth_stencil.front.compareOp =
-            pgraph_stencil_func_vk_map[stencil_func];
-        depth_stencil.front.compareMask = mask_read;
-        depth_stencil.front.writeMask = mask_write;
-        depth_stencil.front.reference = stencil_ref;
-        depth_stencil.back = depth_stencil.front;
-    }
-
-    VkColorComponentFlags write_mask = 0;
-    if (control_0 & NV_PGRAPH_CONTROL_0_RED_WRITE_ENABLE)
-        write_mask |= VK_COLOR_COMPONENT_R_BIT;
-    if (control_0 & NV_PGRAPH_CONTROL_0_GREEN_WRITE_ENABLE)
-        write_mask |= VK_COLOR_COMPONENT_G_BIT;
-    if (control_0 & NV_PGRAPH_CONTROL_0_BLUE_WRITE_ENABLE)
-        write_mask |= VK_COLOR_COMPONENT_B_BIT;
-    if (control_0 & NV_PGRAPH_CONTROL_0_ALPHA_WRITE_ENABLE)
-        write_mask |= VK_COLOR_COMPONENT_A_BIT;
-
-    VkPipelineColorBlendAttachmentState color_blend_attachment = {
-        .colorWriteMask = write_mask,
-    };
-
-    float blend_constant[4] = { 0, 0, 0, 0 };
-
-    if (pgraph_reg_r(pg, NV_PGRAPH_BLEND) & NV_PGRAPH_BLEND_EN) {
-        color_blend_attachment.blendEnable = VK_TRUE;
-
-        uint32_t sfactor =
-            GET_MASK(pgraph_reg_r(pg, NV_PGRAPH_BLEND), NV_PGRAPH_BLEND_SFACTOR);
-        uint32_t dfactor =
-            GET_MASK(pgraph_reg_r(pg, NV_PGRAPH_BLEND), NV_PGRAPH_BLEND_DFACTOR);
-        assert(sfactor < ARRAY_SIZE(pgraph_blend_factor_vk_map));
-        assert(dfactor < ARRAY_SIZE(pgraph_blend_factor_vk_map));
-        color_blend_attachment.srcColorBlendFactor =
-            pgraph_blend_factor_vk_map[sfactor];
-        color_blend_attachment.dstColorBlendFactor =
-            pgraph_blend_factor_vk_map[dfactor];
-        color_blend_attachment.srcAlphaBlendFactor =
-            pgraph_blend_factor_vk_map[sfactor];
-        color_blend_attachment.dstAlphaBlendFactor =
-            pgraph_blend_factor_vk_map[dfactor];
-
-        uint32_t equation =
-            GET_MASK(pgraph_reg_r(pg, NV_PGRAPH_BLEND), NV_PGRAPH_BLEND_EQN);
-        assert(equation < ARRAY_SIZE(pgraph_blend_equation_vk_map));
-
-        color_blend_attachment.colorBlendOp =
-            pgraph_blend_equation_vk_map[equation];
-        color_blend_attachment.alphaBlendOp =
-            pgraph_blend_equation_vk_map[equation];
-
-        uint32_t blend_color = pgraph_reg_r(pg, NV_PGRAPH_BLENDCOLOR);
-        pgraph_argb_pack32_to_rgba_float(blend_color, blend_constant);
-    }
-
-    VkBool32 logic_op_enable = VK_FALSE;
-    VkLogicOp logic_op = VK_LOGIC_OP_COPY;
-    if (r->color_binding &&
-        (pgraph_reg_r(pg, NV_PGRAPH_BLEND) & NV_PGRAPH_BLEND_LOGICOP_ENABLE) &&
-        r->enabled_physical_device_features.logicOp) {
-        uint32_t nv_logic_op = GET_MASK(pgraph_reg_r(pg, NV_PGRAPH_BLEND),
-                                        NV_PGRAPH_BLEND_LOGICOP);
-        assert(nv_logic_op < ARRAY_SIZE(pgraph_blend_logicop_vk_map));
-        logic_op_enable = VK_TRUE;
-        logic_op = pgraph_blend_logicop_vk_map[nv_logic_op];
-        color_blend_attachment.blendEnable = VK_FALSE;
-    }
-
-    VkPipelineColorBlendStateCreateInfo color_blending = {
-        .sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO,
-        .logicOpEnable = logic_op_enable,
-        .logicOp = logic_op,
-        .attachmentCount = r->color_binding ? 1 : 0,
-        .pAttachments = r->color_binding ? &color_blend_attachment : NULL,
-        .blendConstants[0] = blend_constant[0],
-        .blendConstants[1] = blend_constant[1],
-        .blendConstants[2] = blend_constant[2],
-        .blendConstants[3] = blend_constant[3],
-    };
-
-    VkDynamicState dynamic_states[3] = { VK_DYNAMIC_STATE_VIEWPORT,
-                                         VK_DYNAMIC_STATE_SCISSOR };
-    int num_dynamic_states = 2;
-
-    snode->has_dynamic_line_width =
-        (r->enabled_physical_device_features.wideLines == VK_TRUE) &&
-        (r->shader_binding->state.geom.polygon_front_mode == POLY_MODE_LINE ||
-         r->shader_binding->state.geom.primitive_mode == PRIM_TYPE_LINES ||
-         r->shader_binding->state.geom.primitive_mode == PRIM_TYPE_LINE_LOOP ||
-         r->shader_binding->state.geom.primitive_mode == PRIM_TYPE_LINE_STRIP);
-    if (snode->has_dynamic_line_width) {
-        dynamic_states[num_dynamic_states++] = VK_DYNAMIC_STATE_LINE_WIDTH;
-    }
-
-    VkPipelineDynamicStateCreateInfo dynamic_state = {
-        .sType = VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO,
-        .dynamicStateCount = num_dynamic_states,
-        .pDynamicStates = dynamic_states,
-    };
-
-    // FIXME: Dither
-    // if (pgraph_reg_r(pg, NV_PGRAPH_CONTROL_0) &
-    //         NV_PGRAPH_CONTROL_0_DITHERENABLE))
-    // FIXME: point size
-    // FIXME: Edge Antialiasing
-    // bool anti_aliasing = GET_MASK(pgraph_reg_r(pg, NV_PGRAPH_ANTIALIASING),
-    // NV_PGRAPH_ANTIALIASING_ENABLE);
-    // if (!anti_aliasing && pgraph_reg_r(pg, NV_PGRAPH_SETUPRASTER) &
-    //                           NV_PGRAPH_SETUPRASTER_LINESMOOTHENABLE) {
-    // FIXME: VK_EXT_line_rasterization
-    // }
-
-    // if (!anti_aliasing && pgraph_reg_r(pg, NV_PGRAPH_SETUPRASTER) &
-    //                           NV_PGRAPH_SETUPRASTER_POLYSMOOTHENABLE) {
-    // FIXME: No direct analog. Just do it with MSAA.
-    // }
-
-
-    VkPipelineLayoutCreateInfo pipeline_layout_info = {
-        .sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO,
-        .setLayoutCount = 1,
-        .pSetLayouts = &r->descriptor_set_layout,
-    };
-
-    VkPushConstantRange push_constant_range;
-    if (r->use_push_constants_for_uniform_attrs) {
-        int num_uniform_attributes =
-            __builtin_popcount(r->shader_binding->state.vsh.uniform_attrs);
-        if (num_uniform_attributes) {
-            push_constant_range = (VkPushConstantRange){
-                .stageFlags = VK_SHADER_STAGE_VERTEX_BIT,
-                .offset = 0,
-                // FIXME: Minimize push constants
-                .size = num_uniform_attributes * 4 * sizeof(float),
-            };
-            pipeline_layout_info.pushConstantRangeCount = 1;
-            pipeline_layout_info.pPushConstantRanges = &push_constant_range;
+        VkShaderModule geom_module =
+            (r->shader_binding->geom.module_info &&
+             r->enabled_physical_device_features.geometryShader) ?
+                r->shader_binding->geom.module_info->module :
+                VK_NULL_HANDLE;
+        VkPipelineLayout layout = VK_NULL_HANDLE;
+        VkPipeline pipeline = VK_NULL_HANDLE;
+        bool has_dynamic_line_width = false;
+        int64_t pipeline_start = nv2a_profile_compile_begin();
+        bool created = create_pipeline_from_key(
+            r, r->vk_pipeline_cache, &key, num_bindings, num_attributes,
+            r->shader_binding->vsh.module_info->module, geom_module,
+            r->shader_binding->psh.module_info->module, render_pass, &layout,
+            &pipeline, &has_dynamic_line_width);
+        nv2a_profile_pipeline_compile_end(pipeline_start);
+        if (!created) {
+            fprintf(stderr, "nv2a: Failed to create Vulkan pipeline\n");
+            abort();
         }
+        pgraph_vk_mark_pipeline_cache_dirty();
+
+        snode->pipeline = pipeline;
+        snode->layout = layout;
+        snode->render_pass = render_pass;
+        snode->has_dynamic_line_width = has_dynamic_line_width;
+        snode->draw_time = pg->draw_time;
     }
 
-    VkPipelineLayout layout;
-    VK_CHECK(vkCreatePipelineLayout(r->device, &pipeline_layout_info, NULL,
-                                    &layout));
-
-    VkGraphicsPipelineCreateInfo pipeline_create_info = {
-        .sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO,
-        .stageCount = num_active_shader_stages,
-        .pStages = shader_stages,
-        .pVertexInputState = &vertex_input,
-        .pInputAssemblyState = &input_assembly,
-        .pViewportState = &viewport_state,
-        .pRasterizationState = &rasterizer,
-        .pMultisampleState = &multisampling,
-        .pDepthStencilState = r->zeta_binding ? &depth_stencil : NULL,
-        .pColorBlendState = &color_blending,
-        .pDynamicState = &dynamic_state,
-        .layout = layout,
-        .renderPass = get_render_pass(r, &key.render_pass_state),
-        .subpass = 0,
-        .basePipelineHandle = VK_NULL_HANDLE,
-    };
-    VkPipeline pipeline;
-    int64_t pipeline_start = nv2a_profile_compile_begin();
-    VK_CHECK(vkCreateGraphicsPipelines(r->device, r->vk_pipeline_cache, 1,
-                                       &pipeline_create_info, NULL, &pipeline));
-    nv2a_profile_pipeline_compile_end(pipeline_start);
-    pgraph_vk_mark_pipeline_cache_dirty();
-
-    snode->pipeline = pipeline;
-    snode->layout = layout;
-    snode->render_pass = pipeline_create_info.renderPass;
-    snode->draw_time = pg->draw_time;
+    if (!snode->usage_recorded) {
+        prewarm_record_pipeline(&key, num_bindings, num_attributes);
+        snode->usage_recorded = true;
+    }
 
     r->pipeline_binding = snode;
     r->pipeline_binding_changed = true;

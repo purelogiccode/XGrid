@@ -88,6 +88,7 @@ typedef struct PipelineBinding {
     VkRenderPass render_pass;
     unsigned int draw_time;
     bool has_dynamic_line_width;
+    bool usage_recorded;
 } PipelineBinding;
 
 enum Buffer {
@@ -478,6 +479,8 @@ void pgraph_vk_finalize_glsl_compiler(void);
 GByteArray *pgraph_vk_compile_glsl_to_spv(PGRAPHVkState *r,
                                           glslang_stage_t stage,
                                           const char *glsl_source);
+GByteArray *pgraph_vk_lookup_spv(PGRAPHVkState *r, VkShaderStageFlagBits stage,
+                                 const char *glsl);
 VkShaderModule pgraph_vk_create_shader_module_from_spv(PGRAPHVkState *r,
                                                        GByteArray *spv);
 ShaderModuleInfo *pgraph_vk_create_shader_module_from_glsl(
@@ -599,6 +602,10 @@ void pgraph_vk_init_shaders(PGRAPHState *pg);
 void pgraph_vk_finalize_shaders(PGRAPHState *pg);
 void pgraph_vk_update_descriptor_sets(PGRAPHState *pg);
 void pgraph_vk_bind_shaders(PGRAPHState *pg);
+VkShaderModule pgraph_vk_prewarm_shader_module(PGRAPHVkState *r,
+                                               const ShaderState *state,
+                                               VkShaderStageFlagBits stage,
+                                               bool need_geometry_shader);
 
 // reports.c
 void pgraph_vk_init_reports(PGRAPHState *pg);

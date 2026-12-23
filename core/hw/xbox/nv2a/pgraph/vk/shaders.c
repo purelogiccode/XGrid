@@ -253,6 +253,40 @@ get_and_ref_shader_module_for_key(PGRAPHVkState *r,
     return module->module_info;
 }
 
+static void build_shader_module_key(PGRAPHVkState *r,
+                                   const ShaderState *state,
+                                   VkShaderStageFlagBits kind,
+                                   bool need_geometry_shader,
+                                   ShaderModuleCacheKey *key)
+{
+    memset(key, 0, sizeof(*key));
+    key->kind = kind;
+    switch (kind) {
+    case VK_SHADER_STAGE_GEOMETRY_BIT:
+        key->geom.state = state->geom;
+        key->geom.glsl_opts.vulkan = true;
+        break;
+    case VK_SHADER_STAGE_VERTEX_BIT:
+        key->vsh.state = state->vsh;
+        key->vsh.glsl_opts.vulkan = true;
+        key->vsh.glsl_opts.prefix_outputs = need_geometry_shader;
+        key->vsh.glsl_opts.use_push_constants_for_uniform_attrs =
+            r->use_push_constants_for_uniform_attrs;
+        key->vsh.glsl_opts.ubo_binding = VSH_UBO_BINDING;
+        break;
+    case VK_SHADER_STAGE_FRAGMENT_BIT:
+        key->psh.state = state->psh;
+        key->psh.glsl_opts.vulkan = true;
+        key->psh.glsl_opts.texture_component_swizzle =
+            !r->image_view_format_swizzle;
+        key->psh.glsl_opts.ubo_binding = PSH_UBO_BINDING;
+        key->psh.glsl_opts.tex_binding = PSH_TEX_BINDING;
+        break;
+    default:
+        assert(!"Invalid shader module kind");
+    }
+}
+
 static void shader_cache_entry_init(Lru *lru, LruNode *node, const void *state)
 {
     PGRAPHVkState *r = container_of(lru, PGRAPHVkState, shader_cache);
@@ -268,36 +302,64 @@ static void shader_cache_entry_init(Lru *lru, LruNode *node, const void *state)
         r->enabled_physical_device_features.geometryShader &&
         pgraph_glsl_need_geom(&binding->state.geom);
     if (need_geometry_shader) {
-        memset(&key, 0, sizeof(key));
-        key.kind = VK_SHADER_STAGE_GEOMETRY_BIT;
-        key.geom.state = binding->state.geom;
-        key.geom.glsl_opts.vulkan = true;
+        build_shader_module_key(r, &binding->state,
+                                VK_SHADER_STAGE_GEOMETRY_BIT, true, &key);
         binding->geom.module_info = get_and_ref_shader_module_for_key(r, &key);
     } else {
         binding->geom.module_info = NULL;
     }
 
-    memset(&key, 0, sizeof(key));
-    key.kind = VK_SHADER_STAGE_VERTEX_BIT;
-    key.vsh.state = binding->state.vsh;
-    key.vsh.glsl_opts.vulkan = true;
-    key.vsh.glsl_opts.prefix_outputs = need_geometry_shader;
-    key.vsh.glsl_opts.use_push_constants_for_uniform_attrs =
-        r->use_push_constants_for_uniform_attrs;
-    key.vsh.glsl_opts.ubo_binding = VSH_UBO_BINDING;
+    build_shader_module_key(r, &binding->state, VK_SHADER_STAGE_VERTEX_BIT,
+                            need_geometry_shader, &key);
     binding->vsh.module_info = get_and_ref_shader_module_for_key(r, &key);
 
-    memset(&key, 0, sizeof(key));
-    key.kind = VK_SHADER_STAGE_FRAGMENT_BIT;
-    key.psh.state = binding->state.psh;
-    key.psh.glsl_opts.vulkan = true;
-    key.psh.glsl_opts.texture_component_swizzle =
-        !r->image_view_format_swizzle;
-    key.psh.glsl_opts.ubo_binding = PSH_UBO_BINDING;
-    key.psh.glsl_opts.tex_binding = PSH_TEX_BINDING;
+    build_shader_module_key(r, &binding->state, VK_SHADER_STAGE_FRAGMENT_BIT,
+                            need_geometry_shader, &key);
     binding->psh.module_info = get_and_ref_shader_module_for_key(r, &key);
 
     update_shader_uniform_locs(binding);
+}
+
+VkShaderModule pgraph_vk_prewarm_shader_module(PGRAPHVkState *r,
+                                               const ShaderState *state,
+                                               VkShaderStageFlagBits stage,
+                                               bool need_geometry_shader)
+{
+    ShaderModuleCacheKey key;
+    build_shader_module_key(r, state, stage, need_geometry_shader, &key);
+
+    MString *code;
+    switch (key.kind) {
+    case VK_SHADER_STAGE_VERTEX_BIT:
+        code = pgraph_glsl_gen_vsh(&key.vsh.state, key.vsh.glsl_opts);
+        break;
+    case VK_SHADER_STAGE_GEOMETRY_BIT:
+        code = pgraph_glsl_gen_geom(&key.geom.state, key.geom.glsl_opts);
+        break;
+    case VK_SHADER_STAGE_FRAGMENT_BIT:
+        code = pgraph_glsl_gen_psh(&key.psh.state, key.psh.glsl_opts);
+        break;
+    default:
+        return VK_NULL_HANDLE;
+    }
+
+    GByteArray *spirv =
+        pgraph_vk_lookup_spv(r, key.kind, mstring_get_str(code));
+    mstring_unref(code);
+    if (spirv == NULL) {
+        return VK_NULL_HANDLE;
+    }
+
+    VkShaderModuleCreateInfo create_info = {
+        .sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO,
+        .codeSize = spirv->len,
+        .pCode = (uint32_t *)spirv->data,
+    };
+    VkShaderModule module = VK_NULL_HANDLE;
+    VkResult result =
+        vkCreateShaderModule(r->device, &create_info, NULL, &module);
+    g_byte_array_unref(spirv);
+    return result == VK_SUCCESS ? module : VK_NULL_HANDLE;
 }
 
 static void shader_cache_entry_post_evict(Lru *lru, LruNode *node)
