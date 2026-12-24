@@ -69,7 +69,10 @@ On Linux and macOS, use the executable name without `.exe`.
 
 `--benchmark` is a headless run with a fixed frame budget so repeated runs are
 comparable. With no limit it stops after 600 presented frames; `--frames` or
-`--seconds` still takes precedence.
+`--seconds` still takes precedence. The counters-only sink used by headless
+runs keeps the historical continuous presentation pace, so an unchanged guest
+picture still advances the presented-frame counter; normal window and
+full-pixel paths wait for a new guest frame or surface update instead.
 
 ```text
 XGrid.exe --benchmark --disc "D:\Games\Halo.iso" --summary bench.json

@@ -529,16 +529,18 @@ int xgrid_present_resolve_frame_limit(int configured, double display_hz)
     if (configured > 0) {
         return configured <= XGRID_FRAME_LIMIT_MAX ? configured : 0;
     }
-    if (configured != XGRID_FRAME_LIMIT_AUTO ||
-        !(display_hz > 0.0)) {
+    if (configured != XGRID_FRAME_LIMIT_AUTO) {
         return 0;
+    }
+    if (!(display_hz >= 1.0)) {
+        return XGRID_FRAME_LIMIT_FALLBACK;
     }
     if (display_hz >= (double)XGRID_FRAME_LIMIT_MAX) {
         return XGRID_FRAME_LIMIT_MAX;
     }
 
     resolved = (int)(display_hz + 0.5);
-    return resolved > 0 ? resolved : 0;
+    return resolved > 0 ? resolved : XGRID_FRAME_LIMIT_FALLBACK;
 }
 
 void xgrid_present_set_frame_skip(bool enabled)

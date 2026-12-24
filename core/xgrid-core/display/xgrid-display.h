@@ -227,6 +227,8 @@ bool xgrid_present_geometry(int *integer_scale, int *overscan);
 #define XGRID_FRAME_LIMIT_AUTO (-1)
 /** Highest fixed frame-rate limit accepted by the presentation settings. */
 #define XGRID_FRAME_LIMIT_MAX 1000
+/** Auto fallback when the display refresh is unknown or invalid. */
+#define XGRID_FRAME_LIMIT_FALLBACK 60
 
 /**
  * Selects the presentation frame-rate limit. 0 means unlimited (the render
@@ -250,9 +252,10 @@ int xgrid_present_frame_limit(void);
 /**
  * Resolves a configured frame-rate limit to the effective cap in frames per
  * second. Fixed limits pass through, 0 stays unlimited, and Auto (-1) rounds
- * display_hz to the nearest whole Hz (clamped to 1..1000). Auto stays
- * unlimited while the display refresh is unknown (display_hz <= 0) and
- * re-resolves on the next call after the display reports one.
+ * display_hz to the nearest whole Hz (clamped to 1..1000). Auto falls back to
+ * XGRID_FRAME_LIMIT_FALLBACK (60) while the display refresh is unknown or
+ * unusable (display_hz < 1) and re-resolves on the next call after the display
+ * reports one.
  */
 int xgrid_present_resolve_frame_limit(int configured, double display_hz);
 

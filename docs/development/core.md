@@ -449,8 +449,8 @@ returns the active backend name, `AUDIO BACKEND <name>` and
 `AUDIO DEVICE <name>` record a choice for the next launch, and `AUDIO REOPEN`
 re-resolves the running WASAPI endpoint. `PRESENT_FPS_LIMIT` accepts `-1` for
 Auto (follow the active display refresh and re-resolve on display or fullscreen
-changes; unknown refresh stays unlimited), `0` for the historical unlimited
-pace, or a `1..1000` frames-per-second cap. Frame skipping
+changes; unknown refresh falls back to 60 fps), `0` for the historical
+unlimited pace, or a `1..1000` frames-per-second cap. Frame skipping
 drops missed presentation deadlines instead of presenting a catch-up burst and
 only applies with an effective limit. The core draws the frame-rate and diagnostics
 overlays itself when the shell selects them; they are presentation features and

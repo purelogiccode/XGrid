@@ -37,6 +37,13 @@ typedef struct XemuOverlayFrame {
 } XemuOverlayFrame;
 
 /**
+ * Returns true when an enabled overlay (or a speed badge that is visible or
+ * just changed) needs a periodic presented frame to refresh or clear itself.
+ * Does not count or rasterise a presentation.
+ */
+bool xemu_overlay_refresh_due(void);
+
+/**
  * Counts one presented frame and returns the panel to composite over it.
  *
  * Called once per presented frame on the presenter's thread, after the picture

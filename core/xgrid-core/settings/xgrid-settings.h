@@ -19,6 +19,7 @@
 
 #include <stdbool.h>
 #include <stddef.h>
+#include <stdint.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -172,6 +173,13 @@ void xgrid_setting_emit_one(XGridSettingKey key);
 
 /** Emits a `config` event for every key. */
 void xgrid_setting_emit_all(void);
+
+/**
+ * Returns a monotonic counter that changes whenever a setting layer is stored,
+ * cleared or reset. The render loop uses it to notice live presentation
+ * setting changes without polling every key.
+ */
+uint64_t xgrid_settings_revision(void);
 
 #ifdef __cplusplus
 }

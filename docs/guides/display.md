@@ -138,9 +138,13 @@ These belong to the emulator and affect the picture before the final blit:
   Screenshots and recordings read the SDR display image, so they are unchanged.
 - **Frame-rate limit** - how often the core presents the latest guest frame.
   **Auto** is the default for new settings; it follows the active display
-  refresh and re-resolves when the display or fullscreen mode changes, staying
-  unlimited only while the refresh is unknown. **Unlimited** presents as fast
-  as the host allows; **60 fps** is a fixed real-time target.
+  refresh and re-resolves when the display or fullscreen mode changes, falling
+  back to 60 fps while the refresh is unknown. **Unlimited** presents new guest
+  frames as fast as the host allows; **60 fps** is a fixed real-time target.
+  An unchanged picture is not re-presented: the core waits for a new guest
+  frame, surface update or capture/overlay refresh, so an idle screen stays
+  idle. The counters-only headless benchmark sink keeps the historical
+  continuous presentation pace for throughput comparisons.
   At normal speed the guest clock is unchanged; fast-forward scales both the
   guest virtual clock and the limit. The core also draws a speed badge
   (`Fast-forward x4`/`x8` and a brief `Normal speed (1x)` on return).

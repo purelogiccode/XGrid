@@ -682,6 +682,8 @@ void pgraph_vk_init_display(PGRAPHState *pg);
 void pgraph_vk_finalize_display(PGRAPHState *pg);
 void pgraph_vk_render_display(PGRAPHState *pg);
 
+bool pgraph_vk_has_framebuffer_surface(NV2AState *d);
+
 /**
  * Fills @p frame with the current display image for a presentation sink.
  * Returns false when no display image exists yet.

@@ -37,7 +37,23 @@ void nv2a_context_select_renderer(void);
 /** Prints the compiled renderer ids, one per line, for build manifests. */
 void pgraph_renderers_print(void);
 void nv2a_context_init(void);
-bool nv2a_get_framebuffer_surface(XGridFrameSurface *surface);
+bool nv2a_get_framebuffer_surface(XGridFrameSurface *surface,
+                                  bool request_render);
+/** Returns true when a 3D surface currently covers the display scanout. */
+bool nv2a_has_framebuffer_surface(void);
+/** Wakes the presentation loop without implying a picture change. */
+void nv2a_note_display_update(void);
+/** Returns the monotonic wake generation for the wait below. */
+uint64_t nv2a_get_display_update_generation(void);
+/** Returns the monotonic generation of renderer state changes that need a redraw. */
+uint64_t nv2a_get_state_update_generation(void);
+/** Returns the monotonic guest frame-flip generation. */
+uint64_t nv2a_get_guest_flip_generation(void);
+/**
+ * Waits up to @p timeout_ms for a display update newer than @p generation.
+ * Returns true when the generation changed.
+ */
+bool nv2a_wait_for_display_update(uint64_t generation, int timeout_ms);
 /**
  * Uploads a CPU-side VGA/2D frame and publishes the backend display image.
  * The source uses XGRID_FRAME_KIND_MEMORY and one of the RGBA/BGRA/RGB565

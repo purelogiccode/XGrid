@@ -1349,6 +1349,22 @@ void pgraph_vk_finalize_display(PGRAPHState *pg)
     destroy_descriptor_pool(pg);
 }
 
+bool pgraph_vk_has_framebuffer_surface(NV2AState *d)
+{
+    VGADisplayParams vga_display_params;
+    SurfaceBinding *surface;
+    bool active;
+
+    qemu_mutex_lock(&d->pgraph.lock);
+    d->vga.get_params(&d->vga, &vga_display_params);
+    surface = pgraph_vk_surface_get_within(
+        d, d->pcrtc.start + vga_display_params.line_offset);
+    active = surface != NULL && surface->color && surface->width &&
+             surface->height;
+    qemu_mutex_unlock(&d->pgraph.lock);
+    return active;
+}
+
 void pgraph_vk_render_display(PGRAPHState *pg)
 {
     NV2AState *d = container_of(pg, NV2AState, pgraph);

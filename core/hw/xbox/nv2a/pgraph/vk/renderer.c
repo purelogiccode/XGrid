@@ -88,6 +88,7 @@ static void pgraph_vk_flush(NV2AState *d)
 
     qatomic_set(&d->pgraph.flush_pending, false);
     qemu_event_set(&d->pgraph.flush_complete);
+    pgraph_note_display_update(&d->pgraph);
 }
 
 static void pgraph_vk_sync(NV2AState *d)
@@ -225,6 +226,7 @@ const PGRAPHRenderer pgraph_vk_renderer = {
         .set_surface_scale_factor = pgraph_vk_set_surface_scale_factor,
         .get_surface_scale_factor = pgraph_vk_get_surface_scale_factor,
         .get_framebuffer_surface = pgraph_vk_get_framebuffer_surface,
+        .has_framebuffer_surface = pgraph_vk_has_framebuffer_surface,
         .present_vga_begin = pgraph_vk_present_vga_begin,
         .present_vga_end = pgraph_vk_present_vga_end,
         .get_gpu_properties = pgraph_vk_get_gpu_properties,

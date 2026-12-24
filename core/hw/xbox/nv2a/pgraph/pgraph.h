@@ -146,6 +146,7 @@ typedef struct PGRAPHRenderer {
         unsigned int (*get_surface_scale_factor)(NV2AState *d);
         bool (*get_framebuffer_surface)(NV2AState *d,
                                           XGridFrameSurface *surface);
+        bool (*has_framebuffer_surface)(NV2AState *d);
         bool (*present_vga_begin)(NV2AState *d, uint32_t width, uint32_t height,
                                   bool source_changed, uint8_t **staging,
                                   size_t *staging_size);
@@ -270,6 +271,13 @@ typedef struct PGRAPHState {
     bool sync_pending;
     QemuEvent sync_complete;
 
+    bool display_update_ready;
+    QemuMutex display_update_lock;
+    QemuCond display_update_cond;
+    uint64_t display_update_generation;
+    uint64_t state_update_generation;
+    uint64_t guest_flip_generation;
+
     XGridFrameMailbox frame_mailbox;
     bool framebuffer_in_use;
 
@@ -301,6 +309,7 @@ typedef struct PGRAPHState {
 void pgraph_init(NV2AState *d);
 void pgraph_init_thread(NV2AState *d);
 void pgraph_destroy(PGRAPHState *pg);
+void pgraph_note_display_update(PGRAPHState *pg);
 void pgraph_context_switch(NV2AState *d, unsigned int channel_id);
 void pgraph_process_pending(NV2AState *d);
 bool pgraph_process_pending_reports(NV2AState *d);

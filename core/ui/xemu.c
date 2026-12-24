@@ -77,6 +77,7 @@
 #include "hw/xbox/nv2a/debug.h"
 #include "hw/xbox/nv2a/debug_gl.h"
 #include "ui/xemu-notifications.h"
+#include "ui/xemu-overlay.h"
 
 #include <stb_image.h>
 #include <locale.h>
@@ -229,6 +230,18 @@ struct xemu_console {
     QKbdState *kbd;
     uint32_t vga_surface_generation;
     uint32_t vga_presented_generation;
+    uint32_t vga_handled_generation;
+    uint64_t guest_flip_seen;
+    uint64_t state_update_seen;
+
+    /* Persistent OpenGL texture for the VGA/2D fallback path. */
+    GLuint vga_texture;
+    DisplaySurface *vga_texture_surface;
+    int vga_texture_width;
+    int vga_texture_height;
+    int vga_texture_stride;
+    pixman_format_code_t vga_texture_format;
+    const void *vga_texture_data;
 };
 
 #ifdef _WIN32
@@ -439,7 +452,7 @@ static void xemu_main_loop_unlock(void)
  * display texture, so the request is latched here and served after the next
  * presented frame.
  */
-static bool screenshot_pending;
+static int screenshot_pending;
 
 /*
  * The GL present path hands the display texture back to the renderer one
@@ -450,7 +463,8 @@ static GLsync g_present_sync;
 
 void xemu_request_screenshot(void)
 {
-    screenshot_pending = true;
+    qatomic_set(&screenshot_pending, 1);
+    nv2a_note_display_update();
 }
 
 static struct xemu_console *get_scon_from_window(uint32_t window_id)
@@ -1171,9 +1185,28 @@ static void mouse_define(DisplayChangeListener *dcl,
     }
 }
 
-static void xb_surface_gl_create_texture(DisplaySurface *surface)
+static bool xb_surface_gl_prepare_texture(struct xemu_console *scon,
+                                          DisplaySurface *surface,
+                                          uint32_t vga_generation)
 {
+    bool layout_changed;
+    bool upload;
+
     assert(QEMU_IS_ALIGNED(surface_stride(surface), surface_bytes_per_pixel(surface)));
+
+    layout_changed =
+        scon->vga_texture == 0 || scon->vga_texture_surface != surface ||
+        scon->vga_texture_width != surface_width(surface) ||
+        scon->vga_texture_height != surface_height(surface) ||
+        scon->vga_texture_stride != surface_stride(surface) ||
+        scon->vga_texture_format != surface_format(surface) ||
+        scon->vga_texture_data != surface_data(surface);
+    upload = layout_changed ||
+             scon->vga_presented_generation != vga_generation;
+
+    if (!upload && scon->vga_texture != 0) {
+        return true;
+    }
 
     switch (surface_format(surface)) {
     case PIXMAN_BE_b8g8r8x8:
@@ -1194,10 +1227,13 @@ static void xb_surface_gl_create_texture(DisplaySurface *surface)
         g_assert_not_reached();
     }
 
-    if (!surface->texture) {
-        glGenTextures(1, &surface->texture);
+    if (scon->vga_texture == 0) {
+        glGenTextures(1, &scon->vga_texture);
+        if (scon->vga_texture == 0) {
+            return false;
+        }
     }
-    glBindTexture(GL_TEXTURE_2D, surface->texture);
+    glBindTexture(GL_TEXTURE_2D, scon->vga_texture);
     glPixelStorei(GL_UNPACK_ROW_LENGTH_EXT,
                   surface_stride(surface) / surface_bytes_per_pixel(surface));
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB,
@@ -1209,6 +1245,15 @@ static void xb_surface_gl_create_texture(DisplaySurface *surface)
 
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+
+    scon->vga_texture_surface = surface;
+    scon->vga_texture_width = surface_width(surface);
+    scon->vga_texture_height = surface_height(surface);
+    scon->vga_texture_stride = surface_stride(surface);
+    scon->vga_texture_format = surface_format(surface);
+    scon->vga_texture_data = surface_data(surface);
+    scon->vga_presented_generation = vga_generation;
+    return true;
 }
 
 static uint32_t xgrid_frame_format_from_pixman(pixman_format_code_t format)
@@ -1246,6 +1291,7 @@ static void gl_switch(DisplayChangeListener *dcl,
     struct xemu_console *scon = container_of(dcl, struct xemu_console, dcl);
     scon->surface = new_surface;
     qatomic_fetch_add(&scon->vga_surface_generation, 1);
+    nv2a_note_display_update();
 }
 
 static void gl_gfx_update(DisplayChangeListener *dcl, int x, int y, int w, int h)
@@ -1256,6 +1302,7 @@ static void gl_gfx_update(DisplayChangeListener *dcl, int x, int y, int w, int h
     (void)h;
     struct xemu_console *scon = container_of(dcl, struct xemu_console, dcl);
     qatomic_fetch_add(&scon->vga_surface_generation, 1);
+    nv2a_note_display_update();
 }
 
 static float update_avg(float avg, float ms, float r) {
@@ -1363,10 +1410,11 @@ static void report_stats(void)
  * XGrid presentation pacing.
  *
  * The guest's vblank thread decides when new guest frames exist; this loop
- * decides how often the core presents the latest one. Without a limit the
- * historical behavior is kept: every loop iteration presents. With a limit the
- * loop waits for the next deadline, and frame skipping can drop a missed
- * backlog so a slow host is not presented a burst of stale frames.
+ * decides how often the core presents the latest one. With a limit the loop
+ * waits for the next deadline, and frame skipping can drop a missed backlog so
+ * a slow host is not presented a burst of stale frames. Unlimited and idle
+ * screens wait for a new guest frame/update; the counters-only benchmark sink
+ * keeps the historical every-iteration presentation pace.
  *
  * The limit scales with fast-forward: a 60 fps choice presents up to 240 fps at
  * 4x so fast-forward still looks like fast-forward instead of a 60 fps slideshow.
@@ -1411,8 +1459,9 @@ static int64_t present_delay_ns(int64_t now)
     return present_next_ns > now ? present_next_ns - now : 0;
 }
 
-static bool present_due(int64_t now)
+static bool present_due(int64_t now, uint32_t *late_us)
 {
+    *late_us = 0;
     if (present_interval_ns <= 0) {
         return true;
     }
@@ -1424,8 +1473,8 @@ static bool present_due(int64_t now)
     }
 
     if (now > present_next_ns) {
-        uint64_t late_us = (uint64_t)(now - present_next_ns) / 1000u;
-        xgrid_present_note_late((uint32_t)MIN(late_us, UINT32_MAX));
+        uint64_t late = (uint64_t)(now - present_next_ns) / 1000u;
+        *late_us = (uint32_t)MIN(late, UINT32_MAX);
     }
 
     /*
@@ -1453,6 +1502,30 @@ static void present_advance(int64_t now)
     if (xgrid_present_frame_skip() && present_next_ns < now) {
         present_next_ns = now + present_interval_ns;
     }
+}
+
+static void present_skip(int64_t now)
+{
+    if (present_interval_ns <= 0) {
+        present_next_ns = 0;
+        return;
+    }
+    if (present_next_ns == 0) {
+        present_next_ns = now;
+    }
+    present_next_ns += present_interval_ns;
+    if (present_next_ns <= now) {
+        present_next_ns = now + present_interval_ns;
+    }
+}
+
+static bool xemu_wait_display_update(uint64_t generation, int timeout_ms)
+{
+    if (nv2a_current_machine() == NULL) {
+        SDL_DelayPrecise((int64_t)timeout_ms * 1000000LL);
+        return false;
+    }
+    return nv2a_wait_for_display_update(generation, timeout_ms);
 }
 
 /*
@@ -1632,46 +1705,69 @@ static bool xgrid_hash_frame_surface(const XGridFrameSurface *surface,
     return true;
 }
 
+static bool xemu_poll_present_sync(struct xemu_console *scon)
+{
+    if (g_present_sync == NULL) {
+        return true;
+    }
+    if (scon->winctx == NULL) {
+        glDeleteSync(g_present_sync);
+        g_present_sync = NULL;
+        nv2a_release_framebuffer_surface();
+        return true;
+    }
+
+    SDL_GL_MakeCurrent(scon->real_window, scon->winctx);
+    GLenum status =
+        glClientWaitSync(g_present_sync, GL_SYNC_FLUSH_COMMANDS_BIT, 0);
+    if (status == GL_ALREADY_SIGNALED ||
+        status == GL_CONDITION_SATISFIED || status == GL_WAIT_FAILED) {
+        glDeleteSync(g_present_sync);
+        g_present_sync = NULL;
+        nv2a_release_framebuffer_surface();
+        return true;
+    }
+    return false;
+}
+
+static void xemu_mark_display_consumed(struct xemu_console *scon,
+                                       uint64_t state_generation,
+                                       uint64_t flip_generation,
+                                       uint32_t vga_generation)
+{
+    scon->state_update_seen = state_generation;
+    scon->guest_flip_seen = flip_generation;
+    scon->vga_handled_generation = vga_generation;
+}
+
 /**
  * Renders the main interface. Usually called from the main thread,
  * but may sometimes be called from another thread.
  *
  * Returns true when the picture was presented. A concurrent render (the
  * resize/expose watch) reports false so the pacer still owns the deadline.
+ * @p request_render allows a host-side renderer sync when no fresh mailbox
+ * frame exists; false is used for VGA/2D updates so they never redraw an
+ * unchanged 3D surface.
  */
-static bool gl_render_frame(struct xemu_console *scon)
+static bool gl_render_frame(struct xemu_console *scon, bool request_render)
 {
     static bool rendering;
     if (qatomic_xchg(&rendering, true) || qatomic_read(&qemu_exiting)) {
         return false;
     }
 
-    if (g_present_sync != NULL) {
-        if (scon->winctx == NULL) {
-            glDeleteSync(g_present_sync);
-            g_present_sync = NULL;
-            nv2a_release_framebuffer_surface();
-        } else {
-            GLenum status;
-
-            SDL_GL_MakeCurrent(scon->real_window, scon->winctx);
-            status =
-                glClientWaitSync(g_present_sync, GL_SYNC_FLUSH_COMMANDS_BIT, 0);
-            if (status == GL_ALREADY_SIGNALED ||
-                status == GL_CONDITION_SATISFIED || status == GL_WAIT_FAILED) {
-                glDeleteSync(g_present_sync);
-                g_present_sync = NULL;
-                nv2a_release_framebuffer_surface();
-            } else {
-                /* The previous present is still sampling the texture. */
-                qatomic_set(&rendering, false);
-                return false;
-            }
-        }
+    if (!xemu_poll_present_sync(scon)) {
+        /* The previous present is still sampling the texture. */
+        qatomic_set(&rendering, false);
+        return false;
     }
 
+    uint64_t state_generation = nv2a_get_state_update_generation();
+    uint64_t flip_generation = nv2a_get_guest_flip_generation();
+    uint32_t vga_generation = qatomic_read(&scon->vga_surface_generation);
+
     bool flip_required = false;
-    bool release_surface_texture = false;
 
     /* XXX: Note that this bypasses the usual VGA path in order to quickly
      * get the surface. This is simple and fast, at the cost of accuracy.
@@ -1684,7 +1780,8 @@ static bool gl_render_frame(struct xemu_console *scon)
      * to the framebuffer, fall back to the VGA path.
      */
     XGridFrameSurface frame_surface;
-    bool have_surface = nv2a_get_framebuffer_surface(&frame_surface);
+    bool have_surface =
+        nv2a_get_framebuffer_surface(&frame_surface, request_render);
     bool vulkan_frame =
         have_surface && frame_surface.kind == XGRID_FRAME_KIND_VULKAN_IMAGE;
     GLuint tex = (have_surface && !vulkan_frame) ? (GLuint)frame_surface.handle
@@ -1707,8 +1804,6 @@ static bool gl_render_frame(struct xemu_console *scon)
         source.stride = surface_stride(scon->surface);
         source.size = (size_t)source.stride * source.height;
         source.memory = surface_data(scon->surface);
-        uint32_t vga_generation =
-            qatomic_read(&scon->vga_surface_generation);
         bool source_changed =
             vga_generation != scon->vga_presented_generation;
         if (source.format != XGRID_FRAME_FORMAT_UNKNOWN &&
@@ -1723,6 +1818,8 @@ static bool gl_render_frame(struct xemu_console *scon)
     if (!vulkan_frame && scon->winctx == NULL) {
         /* A Vulkan launch must never enter the GL path without a context. */
         nv2a_release_framebuffer_surface();
+        xemu_mark_display_consumed(scon, state_generation, flip_generation,
+                                   vga_generation);
         qatomic_set(&rendering, false);
         return false;
     }
@@ -1744,13 +1841,20 @@ static bool gl_render_frame(struct xemu_console *scon)
 
         if (tex == 0) {
             xemu_main_loop_lock();
-            // FIXME: Don't upload if notdirty
-            xb_surface_gl_create_texture(scon->surface);
-            tex = scon->surface->texture;
-            scon->surface->texture = 0;
-            flip_required = true;
-            release_surface_texture = true;
+            if (scon->surface != NULL &&
+                xb_surface_gl_prepare_texture(scon, scon->surface,
+                                              vga_generation)) {
+                tex = scon->vga_texture;
+            }
             xemu_main_loop_unlock();
+            if (tex == 0) {
+                nv2a_release_framebuffer_surface();
+                xemu_mark_display_consumed(scon, state_generation,
+                                           flip_generation, vga_generation);
+                qatomic_set(&rendering, false);
+                return false;
+            }
+            flip_required = true;
         }
 
         if (frame_surface.kind == XGRID_FRAME_KIND_NONE) {
@@ -1788,10 +1892,7 @@ static bool gl_render_frame(struct xemu_console *scon)
     xemu_main_loop_lock();
     int present_w = 0, present_h = 0;
     SDL_GetWindowSizeInPixels(m_window, &present_w, &present_h);
-    bool take_screenshot = screenshot_pending;
-    if (take_screenshot) {
-        screenshot_pending = false;
-    }
+    bool take_screenshot = qatomic_xchg(&screenshot_pending, 0) != 0;
     if (vulkan_frame) {
         /*
          * Keep the BQL off the Vulkan present. The guest keeps running while
@@ -1866,10 +1967,6 @@ static bool gl_render_frame(struct xemu_console *scon)
                                        0);
         }
         capture_noted = true;
-    }
-
-    if (release_surface_texture) {
-        glDeleteTextures(1, &tex);
     }
 
     if (xgrid_display_enabled()) {
@@ -1967,6 +2064,8 @@ static bool gl_render_frame(struct xemu_console *scon)
     }
 
     xgrid_internal_stats_tick();
+    xemu_mark_display_consumed(scon, state_generation, flip_generation,
+                               vga_generation);
     qatomic_set(&rendering, false);
 
 #if DEBUG_XEMU_C
@@ -1993,9 +2092,9 @@ static bool event_watch_callback(void *userdata, SDL_Event *event)
             }
         }
 #endif
-        gl_render_frame(scon);
+        gl_render_frame(scon, true);
     } else if (event->type == SDL_EVENT_WINDOW_EXPOSED) {
-        gl_render_frame(scon);
+        gl_render_frame(scon, true);
     }
 
     return true; // Ignored
@@ -2385,6 +2484,10 @@ static void display_finalize(void)
             g_present_sync = NULL;
         }
         nv2a_release_framebuffer_surface();
+        if (scon_list != NULL && scon_list[0].vga_texture != 0) {
+            glDeleteTextures(1, &scon_list[0].vga_texture);
+            scon_list[0].vga_texture = 0;
+        }
         xemu_present_cleanup();
         SDL_GL_MakeCurrent(NULL, NULL);
         SDL_GL_DestroyContext(m_context);
@@ -2761,6 +2864,8 @@ static bool xemu_lifecycle_run(void *opaque, char *error, size_t size)
 {
     XemuRunState *state = opaque;
     struct xemu_console *scon = state->scon;
+    uint64_t settings_revision = xgrid_settings_revision();
+    int64_t next_no_flip_probe_ns = 0;
 
     (void)error;
     (void)size;
@@ -2774,6 +2879,12 @@ static bool xemu_lifecycle_run(void *opaque, char *error, size_t size)
         poll_events(scon);
         if (m_context != NULL) {
             xgrid_frame_sink_capture_poll();
+        }
+        xgrid_internal_stats_tick();
+        bool counters_only = xgrid_display_counters_only();
+        if (!counters_only) {
+            /* Reap a signaled GL present fence while the loop is otherwise idle. */
+            (void)xemu_poll_present_sync(scon);
         }
 
         /*
@@ -2793,8 +2904,120 @@ static bool xemu_lifecycle_run(void *opaque, char *error, size_t size)
             now = qemu_clock_get_ns(QEMU_CLOCK_REALTIME);
         }
 
-        if (present_due(now) && gl_render_frame(scon)) {
+        /*
+         * The counters-only benchmark sink measures presentation throughput
+         * and counts every published frame, so it keeps presenting even when
+         * the guest picture is unchanged.
+         */
+        if (counters_only) {
+            uint32_t late_us = 0;
+            if (present_due(now, &late_us)) {
+                if (late_us > 0) {
+                    xgrid_present_note_late(late_us);
+                }
+                if (gl_render_frame(scon, true)) {
+                    present_advance(now);
+                }
+            }
+            continue;
+        }
+
+        uint64_t current_settings = xgrid_settings_revision();
+        bool settings_changed = current_settings != settings_revision;
+        uint64_t update_generation = nv2a_get_display_update_generation();
+        uint64_t state_generation = nv2a_get_state_update_generation();
+        uint64_t flip_generation = nv2a_get_guest_flip_generation();
+        uint32_t vga_generation =
+            qatomic_read(&scon->vga_surface_generation);
+        bool flip_update = flip_generation != scon->guest_flip_seen;
+        bool vga_update = vga_generation != scon->vga_handled_generation;
+        bool other_update = state_generation != scon->state_update_seen;
+        bool forced = settings_changed;
+        uint64_t frame_hash_generation;
+
+        if (qatomic_read(&screenshot_pending) ||
+            xgrid_display_frame_hash_pending(&frame_hash_generation) ||
+            xgrid_record_wants_frame() || xemu_overlay_refresh_due()) {
+            forced = true;
+        }
+
+        /*
+         * Some still scenes draw 3D content without ever submitting a flip;
+         * keep an initial/low-rate probe for them until the title flips once.
+         */
+        if (flip_generation == 0 && now >= next_no_flip_probe_ns) {
+            forced = true;
+            next_no_flip_probe_ns = now + 250000000LL;
+        }
+
+        bool has_3d_surface = (flip_update || vga_update) &&
+                              nv2a_has_framebuffer_surface();
+
+        /*
+         * VGA/2D dirty notifications can coincide with 3D rendering because
+         * surface writes also mark the VGA dirty client. Consume them without
+         * presenting unless there is no active 3D display surface.
+         */
+        if (vga_update && !flip_update && !other_update && !forced &&
+            has_3d_surface) {
+            scon->vga_handled_generation = vga_generation;
+            vga_update = false;
+        }
+
+        /*
+         * A VGA-mode title can call the flip method without the 2D surface
+         * changing. Let the VGA dirty generation drive presentation instead
+         * of re-presenting the same 2D picture twice.
+         */
+        if (flip_update && !vga_update && !other_update && !forced &&
+            !has_3d_surface) {
+            scon->guest_flip_seen = flip_generation;
+            flip_update = false;
+        }
+
+        bool has_content = flip_update || other_update || vga_update || forced;
+        bool request_render = forced || other_update ||
+                              (flip_update && has_3d_surface);
+
+        if (present_interval_ns > 0) {
+            uint32_t late_us = 0;
+            if (!present_due(now, &late_us)) {
+                continue;
+            }
+            if (!has_content) {
+                present_skip(now);
+                continue;
+            }
+            if (!xemu_poll_present_sync(scon)) {
+                xemu_wait_display_update(update_generation, 1);
+                continue;
+            }
+            bool presented = gl_render_frame(scon, request_render);
+            if (presented && late_us > 0) {
+                xgrid_present_note_late(late_us);
+            }
+            if (settings_changed) {
+                settings_revision = current_settings;
+            }
             present_advance(now);
+            continue;
+        }
+
+        if (!has_content) {
+            int timeout_ms = xgrid_record_is_active() ? 2 : 16;
+            xemu_wait_display_update(update_generation, timeout_ms);
+            continue;
+        }
+        if (!xemu_poll_present_sync(scon)) {
+            xemu_wait_display_update(update_generation, 1);
+            continue;
+        }
+        bool presented = gl_render_frame(scon, request_render);
+        if (settings_changed) {
+            settings_revision = current_settings;
+        }
+        if (!presented) {
+            xemu_wait_display_update(update_generation, 1);
         }
     }
 

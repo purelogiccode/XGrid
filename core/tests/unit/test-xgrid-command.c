@@ -144,9 +144,11 @@ static void test_frame_limit_resolution(void)
     g_assert_cmpint(xgrid_present_resolve_frame_limit(-1, 59.94), ==, 60);
     g_assert_cmpint(xgrid_present_resolve_frame_limit(-1, 119.88), ==, 120);
     g_assert_cmpint(xgrid_present_resolve_frame_limit(-1, 165.0), ==, 165);
-    g_assert_cmpint(xgrid_present_resolve_frame_limit(-1, 0.0), ==, 0);
-    g_assert_cmpint(xgrid_present_resolve_frame_limit(-1, -1.0), ==, 0);
-    g_assert_cmpint(xgrid_present_resolve_frame_limit(-1, 0.1), ==, 0);
+    g_assert_cmpint(xgrid_present_resolve_frame_limit(-1, 0.0), ==, 60);
+    g_assert_cmpint(xgrid_present_resolve_frame_limit(-1, -1.0), ==, 60);
+    g_assert_cmpint(xgrid_present_resolve_frame_limit(-1, 0.1), ==, 60);
+    g_assert_cmpint(xgrid_present_resolve_frame_limit(-1, 1.0), ==, 1);
+    g_assert_cmpint(xgrid_present_resolve_frame_limit(-1, 29.97), ==, 30);
     g_assert_cmpint(xgrid_present_resolve_frame_limit(-1, 5000.0), ==,
                     XGRID_FRAME_LIMIT_MAX);
     g_assert_cmpint(xgrid_present_resolve_frame_limit(0, 144.0), ==, 0);
@@ -162,6 +164,27 @@ static void test_frame_limit_resolution(void)
     g_assert_cmpint(xgrid_present_frame_limit(), ==, 0);
     g_assert_cmpint(xgrid_present_set_frame_limit(60), ==, 0);
     g_assert_cmpint(xgrid_present_frame_limit(), ==, 60);
+    xgrid_setting_reset();
+}
+
+static void test_settings_revision(void)
+{
+    uint64_t before = xgrid_settings_revision();
+
+    xgrid_setting_reset();
+    g_assert_cmpuint(xgrid_settings_revision(), >, before);
+
+    before = xgrid_settings_revision();
+    g_assert_true(xgrid_setting_set(XGRID_SETTING_PRESENT_FILTER,
+                                    XGRID_FILTER_NEAREST,
+                                    XGRID_SETTING_COMMAND));
+    g_assert_cmpuint(xgrid_settings_revision(), >, before);
+
+    before = xgrid_settings_revision();
+    g_assert_true(xgrid_setting_clear(XGRID_SETTING_PRESENT_FILTER,
+                                      XGRID_SETTING_COMMAND));
+    g_assert_cmpuint(xgrid_settings_revision(), >, before);
+
     xgrid_setting_reset();
 }
 
@@ -200,6 +223,8 @@ int main(int argc, char **argv)
                     test_frame_limit_resolution);
     g_test_add_func("/xgrid/command/stats-saturation",
                     test_stats_counter_saturation);
+    g_test_add_func("/xgrid/command/settings-revision",
+                    test_settings_revision);
 
     return g_test_run();
 }

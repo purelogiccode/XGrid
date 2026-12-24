@@ -285,9 +285,16 @@ void pgraph_renderers_print(void)
 
 void pgraph_init(NV2AState *d)
 {
+    PGRAPHState *pg = &d->pgraph;
+
+    qemu_mutex_init(&pg->display_update_lock);
+    qemu_cond_init(&pg->display_update_cond);
+    pg->display_update_generation = 0;
+    pg->state_update_generation = 0;
+    pg->guest_flip_generation = 0;
+    pg->display_update_ready = true;
     xgrid_context_set_machine(xgrid_context_current(), d);
 
-    PGRAPHState *pg = &d->pgraph;
     qemu_mutex_init(&pg->lock);
     qemu_mutex_init(&pg->renderer_lock);
     qemu_event_init(&pg->sync_complete, false);
@@ -450,12 +457,176 @@ void pgraph_destroy(PGRAPHState *pg)
        pg->renderer->ops.finalize(d);
     }
 
+    if (pg->display_update_ready) {
+        qemu_mutex_lock(&pg->display_update_lock);
+        pg->display_update_ready = false;
+        qemu_cond_broadcast(&pg->display_update_cond);
+        qemu_mutex_unlock(&pg->display_update_lock);
+        qemu_cond_destroy(&pg->display_update_cond);
+        qemu_mutex_destroy(&pg->display_update_lock);
+    }
+
     xgrid_frame_mailbox_destroy(&pg->frame_mailbox);
     qemu_mutex_destroy(&pg->lock);
     xgrid_context_set_machine(xgrid_context_current(), NULL);
 }
 
-bool nv2a_get_framebuffer_surface(XGridFrameSurface *surface)
+void pgraph_note_display_update(PGRAPHState *pg)
+{
+    if (pg == NULL || !pg->display_update_ready) {
+        return;
+    }
+
+    qemu_mutex_lock(&pg->display_update_lock);
+    if (pg->display_update_ready) {
+        pg->display_update_generation++;
+        pg->state_update_generation++;
+        qemu_cond_broadcast(&pg->display_update_cond);
+    }
+    qemu_mutex_unlock(&pg->display_update_lock);
+}
+
+static void pgraph_note_guest_flip(PGRAPHState *pg)
+{
+    if (pg == NULL || !pg->display_update_ready) {
+        return;
+    }
+
+    qemu_mutex_lock(&pg->display_update_lock);
+    if (pg->display_update_ready) {
+        pg->guest_flip_generation++;
+        pg->display_update_generation++;
+        qemu_cond_broadcast(&pg->display_update_cond);
+    }
+    qemu_mutex_unlock(&pg->display_update_lock);
+}
+
+void nv2a_note_display_update(void)
+{
+    NV2AState *d = nv2a_current_machine();
+    PGRAPHState *pg;
+
+    if (d == NULL) {
+        return;
+    }
+    pg = &d->pgraph;
+    if (!pg->display_update_ready) {
+        return;
+    }
+    qemu_mutex_lock(&pg->display_update_lock);
+    if (pg->display_update_ready) {
+        pg->display_update_generation++;
+        qemu_cond_broadcast(&pg->display_update_cond);
+    }
+    qemu_mutex_unlock(&pg->display_update_lock);
+}
+
+uint64_t nv2a_get_display_update_generation(void)
+{
+    NV2AState *d = nv2a_current_machine();
+    PGRAPHState *pg;
+    uint64_t generation = 0;
+
+    if (d == NULL) {
+        return 0;
+    }
+    pg = &d->pgraph;
+    if (!pg->display_update_ready) {
+        return 0;
+    }
+    qemu_mutex_lock(&pg->display_update_lock);
+    if (pg->display_update_ready) {
+        generation = pg->display_update_generation;
+    }
+    qemu_mutex_unlock(&pg->display_update_lock);
+    return generation;
+}
+
+uint64_t nv2a_get_state_update_generation(void)
+{
+    NV2AState *d = nv2a_current_machine();
+    PGRAPHState *pg;
+    uint64_t generation = 0;
+
+    if (d == NULL) {
+        return 0;
+    }
+    pg = &d->pgraph;
+    if (!pg->display_update_ready) {
+        return 0;
+    }
+    qemu_mutex_lock(&pg->display_update_lock);
+    if (pg->display_update_ready) {
+        generation = pg->state_update_generation;
+    }
+    qemu_mutex_unlock(&pg->display_update_lock);
+    return generation;
+}
+
+uint64_t nv2a_get_guest_flip_generation(void)
+{
+    NV2AState *d = nv2a_current_machine();
+    PGRAPHState *pg;
+    uint64_t generation = 0;
+
+    if (d == NULL) {
+        return 0;
+    }
+    pg = &d->pgraph;
+    if (!pg->display_update_ready) {
+        return 0;
+    }
+    qemu_mutex_lock(&pg->display_update_lock);
+    if (pg->display_update_ready) {
+        generation = pg->guest_flip_generation;
+    }
+    qemu_mutex_unlock(&pg->display_update_lock);
+    return generation;
+}
+
+bool nv2a_wait_for_display_update(uint64_t generation, int timeout_ms)
+{
+    NV2AState *d = nv2a_current_machine();
+    PGRAPHState *pg;
+    bool updated;
+
+    if (d == NULL) {
+        return false;
+    }
+    pg = &d->pgraph;
+    if (!pg->display_update_ready) {
+        return false;
+    }
+
+    qemu_mutex_lock(&pg->display_update_lock);
+    updated = pg->display_update_generation != generation;
+    if (!updated && timeout_ms > 0 && pg->display_update_ready) {
+        qemu_cond_timedwait(&pg->display_update_cond,
+                            &pg->display_update_lock, timeout_ms);
+        updated = pg->display_update_generation != generation;
+    }
+    qemu_mutex_unlock(&pg->display_update_lock);
+    return updated;
+}
+
+bool nv2a_has_framebuffer_surface(void)
+{
+    NV2AState *d = nv2a_current_machine();
+    PGRAPHState *pg;
+
+    if (d == NULL) {
+        return false;
+    }
+    pg = &d->pgraph;
+    if (pg->renderer == NULL ||
+        pg->renderer->ops.has_framebuffer_surface == NULL) {
+        return false;
+    }
+    return pg->renderer->ops.has_framebuffer_surface(d);
+}
+
+bool nv2a_get_framebuffer_surface(XGridFrameSurface *surface,
+                                  bool request_render)
 {
     NV2AState *d = nv2a_current_machine();
     PGRAPHState *pg;
@@ -491,6 +662,15 @@ bool nv2a_get_framebuffer_surface(XGridFrameSurface *surface)
      */
     if (xgrid_frame_mailbox_acquire(&pg->frame_mailbox, surface)) {
         return true;
+    }
+
+    if (!request_render) {
+        /*
+         * A normal VGA/2D update must not make the renderer redraw an
+         * unchanged 3D surface. The caller releases the claim when its
+         * fallback presentation finishes.
+         */
+        return false;
     }
 
     /*
@@ -1158,8 +1338,13 @@ DEF_METHOD(NV097, SET_FLIP_READ)
 
 DEF_METHOD(NV097, SET_FLIP_WRITE)
 {
+    uint32_t old = PG_GET_MASK(NV_PGRAPH_SURFACE, NV_PGRAPH_SURFACE_WRITE_3D);
+
     PG_SET_MASK(NV_PGRAPH_SURFACE, NV_PGRAPH_SURFACE_WRITE_3D,
              parameter);
+    if (old != PG_GET_MASK(NV_PGRAPH_SURFACE, NV_PGRAPH_SURFACE_WRITE_3D)) {
+        pgraph_note_guest_flip(pg);
+    }
 }
 
 DEF_METHOD(NV097, SET_FLIP_MODULO)
@@ -1192,6 +1377,7 @@ DEF_METHOD(NV097, FLIP_INCREMENT_WRITE)
      * dropped.
      */
     qatomic_set(&pg->sync_pending, true);
+    pgraph_note_guest_flip(pg);
 }
 
 DEF_METHOD(NV097, FLIP_STALL)
@@ -3486,6 +3672,7 @@ void pgraph_process_pending(NV2AState *d)
         qatomic_set(&pg->renderer_switch_phase,
                     PGRAPH_RENDERER_SWITCH_PHASE_IDLE);
         qemu_event_set(&pg->renderer_switch_complete);
+        pgraph_note_display_update(pg);
     }
 }
 

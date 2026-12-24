@@ -70,8 +70,10 @@ built-in default. The core reports the winning values as `config` events.
   presentation mode actually selected after fallback.
 - **Frame-rate limit** - Auto is the default for new settings; it follows the
   active display refresh and re-resolves on display or fullscreen changes
-  (unknown refresh stays unlimited), or pick Unlimited or a fixed
-  30/60/90/120/144/240 fps cap on presentation. At normal
+  (unknown refresh falls back to 60 fps), or pick Unlimited or a fixed
+  30/60/90/120/144/240 fps cap on presentation. Unchanged frames are not
+  re-presented, so an idle screen waits for the next guest frame or surface
+  update; the counters-only headless benchmark keeps the continuous path. At normal
   speed the guest clock is unchanged; fast-forward scales both the guest virtual
   clock and the limit. The core also draws a speed badge
   (`Fast-forward x4`/`x8` and a brief `Normal speed (1x)` on return) over its

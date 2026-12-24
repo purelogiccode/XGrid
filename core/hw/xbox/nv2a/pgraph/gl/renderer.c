@@ -148,6 +148,7 @@ static void pgraph_gl_flush(NV2AState *d)
 
     qatomic_set(&d->pgraph.flush_pending, false);
     qemu_event_set(&d->pgraph.flush_complete);
+    pgraph_note_display_update(&d->pgraph);
 }
 
 static void pgraph_gl_process_pending(NV2AState *d)
@@ -252,6 +253,7 @@ const PGRAPHRenderer pgraph_gl_renderer = {
         .set_surface_scale_factor = pgraph_gl_set_surface_scale_factor,
         .get_surface_scale_factor = pgraph_gl_get_surface_scale_factor,
         .get_framebuffer_surface = pgraph_gl_get_framebuffer_surface,
+        .has_framebuffer_surface = pgraph_gl_has_framebuffer_surface,
         .get_gpu_properties = pgraph_gl_get_gpu_properties,
     }
 };

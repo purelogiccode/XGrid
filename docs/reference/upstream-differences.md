@@ -19,7 +19,7 @@ described in the guides.
 | Recorded upstream commit | `aa54c34cae1c09410d74c69a44210a9867fe2d16` (`core/XEMU_COMMIT`) |
 | Reviewed upstream commit | `9896f073e739a46102d8f4b97c7eaa3bac54c1aa` (`core/XEMU_REVIEWED_COMMIT`) |
 | XGrid-native code | `core/xgrid-core/` |
-| Upstream edit record | `core/xemu-patches/` (retained patches `0007`-`0207`; 202 files) |
+| Upstream edit record | `core/xemu-patches/` (retained patches `0007`-`0208`; 203 files) |
 | Ported arcade machine | `core/hw/xbox/chihiro/` |
 | Third-party notices | `THIRD_PARTY_NOTICES.md`, `docs/legal/licensing.md` |
 
@@ -32,7 +32,7 @@ comparison, not a claim that every changed line is listed.
 | Measure | Count |
 | --- | --- |
 | Existing upstream source/build files changed | 135 |
-| Patch files in the current record | 202 |
+| Patch files in the current record | 203 |
 | New Sega Chihiro files | 34 |
 | Files under `core/xgrid-core/` (including vendored libraries) | 214 |
 
@@ -231,8 +231,9 @@ read the current location from the map at the end of this page.
 | `0205-nv2a-lazy-lru-cache-pools.patch` | Add optional geometric growth to the LRU free pool before eviction, start the OpenGL shader/module caches and Vulkan module cache small and grow in chunks to a configurable 50k-entry cap, and create OpenGL element-cache buffers in growing chunks instead of 50,000 eagerly at startup | `include/qemu/lru.h`, `hw/xbox/nv2a/pgraph/gl/renderer.h`, `hw/xbox/nv2a/pgraph/gl/shaders.c`, `hw/xbox/nv2a/pgraph/gl/vertex.c`, `hw/xbox/nv2a/pgraph/vk/renderer.h`, `hw/xbox/nv2a/pgraph/vk/shaders.c` |
 | `0206-pvideo-overlay-dirty-upload-cache.patch` | Add a dedicated PVIDEO VRAM dirty-logging client, mark GPU surface/blit writes for it, and track per-overlay source metadata/color-key plus dirty pages in renderer upload caches so unchanged overlays skip conversion and GPU upload; reuse an OpenGL conversion scratch buffer | `include/exec/ramlist.h`, `system/memory.c`, `system/physmem.c`, `hw/xbox/nv2a/nv2a.c`, `hw/xbox/nv2a/pgraph/gl/blit.c`, `hw/xbox/nv2a/pgraph/gl/display.c`, `hw/xbox/nv2a/pgraph/gl/renderer.h`, `hw/xbox/nv2a/pgraph/gl/surface.c`, `hw/xbox/nv2a/pgraph/vk/blit.c`, `hw/xbox/nv2a/pgraph/vk/display.c`, `hw/xbox/nv2a/pgraph/vk/renderer.h`, `hw/xbox/nv2a/pgraph/vk/surface.c` |
 | `0207-pvideo-vga-async-locked-conversion.patch` | Track VGA surface update generations from the display listener, split the Vulkan VGA present into a two-phase begin/end so frame conversion runs in a per-display-slot persistent mapped staging buffer outside `pgraph.lock`, acquire only one display slot instead of draining all slots, reuse cached display frames when unchanged, and add a reusable caller-buffer RGBA8 conversion helper | `hw/xbox/nv2a/nv2a.h`, `hw/xbox/nv2a/pgraph/pgraph.c`, `hw/xbox/nv2a/pgraph/pgraph.h`, `hw/xbox/nv2a/pgraph/vk/display.c`, `hw/xbox/nv2a/pgraph/vk/renderer.c`, `hw/xbox/nv2a/pgraph/vk/renderer.h`, `ui/xemu.c` |
+| `0208-presentation-update-gating.patch` | Add NV2A display-update, renderer-state and guest-flip generations with a condition wait, expose a non-rendering active-3D-surface query, gate window/pixel presentation on new guest frames, VGA dirty updates, renderer state flushes and forced capture/overlay/settings refresh instead of spinning duplicate frames while keeping the counters-only benchmark sink continuous, and reuse a cached, dirty-tracked OpenGL VGA fallback texture | `hw/xbox/nv2a/nv2a.h`, `hw/xbox/nv2a/pgraph/gl/display.c`, `hw/xbox/nv2a/pgraph/gl/renderer.c`, `hw/xbox/nv2a/pgraph/gl/renderer.h`, `hw/xbox/nv2a/pgraph/pgraph.c`, `hw/xbox/nv2a/pgraph/pgraph.h`, `hw/xbox/nv2a/pgraph/vk/display.c`, `hw/xbox/nv2a/pgraph/vk/renderer.c`, `hw/xbox/nv2a/pgraph/vk/renderer.h`, `ui/xemu.c` |
 
-Later patch records 0056-0207 are kept in the same directory; this table is
+Later patch records 0056-0208 are kept in the same directory; this table is
 selective and the patch files are the authoritative provenance record.
 
 Some files appear in more than one patch because they carry more than one

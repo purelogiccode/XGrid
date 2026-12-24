@@ -63,11 +63,20 @@ stats overlay toggle is `present.stats-overlay` (`XGRID_STATS_OVERLAY`) or the
 The render loop in `ui/xemu.c` owns presentation pacing. `xgrid_present_frame_limit`
 returns 0 for the historical unlimited pace or a 1..1000 fps cap;
 `xgrid_present_frame_skip` chooses whether a late render drops its missed
-deadlines or catches up with a burst. The guest clock is untouched. Fast-forward
-multiplies the limit by the speed multiplier. The separate-process path passes
-the initial values through `XGRID_PRESENT_FILTER`, `XGRID_FPS_OVERLAY`,
-`XGRID_DIAGNOSTIC_OVERLAY`, `XGRID_STATS_OVERLAY`, `XGRID_FPS_LIMIT` and
-`XGRID_FRAME_SKIP`.
+deadlines or catches up with a burst. Auto resolves from the active display
+refresh and falls back to 60 fps when it is unknown. In normal window and pixel
+sink runs an unchanged picture is not re-presented: the loop waits on the NV2A
+display-update generation for a new guest flip, VGA/2D dirty update, renderer
+flush or forced request (screenshot, capture, frame hash, overlay refresh or
+live setting change). The renderer publishes a mailbox frame per guest flip and
+the VGA fallback keeps a reusable GL texture keyed by the surface update
+generation, so neither path re-converts or re-uploads an unchanged frame. The
+counters-only headless benchmark sink keeps the historical continuous
+presentation pace so presented-frame throughput benchmarks remain available. The
+guest clock is untouched. Fast-forward multiplies the limit by the speed
+multiplier. The separate-process path passes the initial values through
+`XGRID_PRESENT_FILTER`, `XGRID_FPS_OVERLAY`, `XGRID_DIAGNOSTIC_OVERLAY`,
+`XGRID_STATS_OVERLAY`, `XGRID_FPS_LIMIT` and `XGRID_FRAME_SKIP`.
 
 A headless benchmark that only reads the frame counter sets
 `present.sink-mode=1`; `xgrid_display_publish_counters()` then writes only the

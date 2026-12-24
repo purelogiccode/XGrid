@@ -535,6 +535,22 @@ void pgraph_gl_sync(NV2AState *d)
     qemu_event_set(&pg->sync_complete);
 }
 
+bool pgraph_gl_has_framebuffer_surface(NV2AState *d)
+{
+    VGADisplayParams vga_display_params;
+    SurfaceBinding *surface;
+    bool active;
+
+    qemu_mutex_lock(&d->pgraph.lock);
+    d->vga.get_params(&d->vga, &vga_display_params);
+    surface = pgraph_gl_surface_get_within(
+        d, d->pcrtc.start + vga_display_params.line_offset);
+    active = surface != NULL && surface->color && surface->width &&
+             surface->height;
+    qemu_mutex_unlock(&d->pgraph.lock);
+    return active;
+}
+
 bool pgraph_gl_get_framebuffer_surface(NV2AState *d, XGridFrameSurface *frame)
 {
     PGRAPHState *pg = &d->pgraph;

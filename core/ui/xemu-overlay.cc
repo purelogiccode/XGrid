@@ -65,6 +65,7 @@ static int g_last_speed = XGRID_SPEED_MIN;
 static int64_t g_speed_changed_us;
 
 static int64_t g_last_present_us;
+static int64_t g_last_overlay_present_us;
 static int64_t g_fps_window_us;
 static uint32_t g_fps_frames;
 static double g_present_fps;
@@ -779,6 +780,38 @@ static void overlay_speed_text(char *text, size_t size, int multiplier)
     xgrid_speed_format_label(text, size, multiplier);
 }
 
+bool xemu_overlay_refresh_due(void)
+{
+    int64_t now = g_get_monotonic_time();
+    bool fps = xgrid_present_overlay();
+    bool diagnostics = xgrid_present_diagnostic_overlay();
+    bool stats = xgrid_present_stats_overlay();
+    bool input = xgrid_present_input_overlay();
+    int speed = xgrid_speed_clamp(xemu_get_speed_multiplier());
+    bool speed_changed = !g_speed_initialized || speed != g_last_speed;
+    bool speed_notice =
+        speed > XGRID_SPEED_MIN ||
+        (g_speed_changed_us != 0 &&
+         now - g_speed_changed_us < XEMU_OVERLAY_SPEED_NOTICE_US);
+    bool active = fps || diagnostics || stats || input || speed_notice;
+
+    if (!active) {
+        /*
+         * One more presentation clears a badge or panel that was visible
+         * before it went away.
+         */
+        return g_overlay_visible;
+    }
+    if (g_pixels == NULL || !g_overlay_visible || speed_changed) {
+        return true;
+    }
+
+    XGridPresentOverlayOptions options;
+    xgrid_present_overlay_options(&options);
+    int interval_ms = options.interval_ms > 0 ? options.interval_ms : 250;
+    return now - g_last_overlay_present_us >= (int64_t)interval_ms * 1000;
+}
+
 bool xemu_overlay_frame(int surface_width, int surface_height,
                         int picture_width, int picture_height,
                         XemuOverlayFrame *frame)
@@ -821,6 +854,7 @@ bool xemu_overlay_frame(int surface_width, int surface_height,
         return false;
     }
 
+    g_last_overlay_present_us = now;
     bool overlay_shown = g_overlay_visible;
     g_overlay_visible = true;
     bool stats_mode = stats;
@@ -1005,6 +1039,7 @@ void xemu_overlay_shutdown(void)
     g_overlay_visible = false;
     g_stats_valid = false;
     g_last_present_us = 0;
+    g_last_overlay_present_us = 0;
     g_fps_window_us = 0;
     g_fps_frames = 0;
     g_present_fps = 0.0;

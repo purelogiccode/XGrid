@@ -105,16 +105,20 @@ The shell only passes the choice to the core. The core owns the render target.
 **Frame-rate limit** caps presented frames without changing the emulated
 machine's clock. **Auto** is the default for new settings; it follows the
 active display refresh and re-resolves when the display or fullscreen mode
-changes, staying unlimited only while the refresh is unknown. **60 fps** is a
-fixed real-time target on a 60 Hz display; **Unlimited** presents as fast as
-the host allows.
+changes, falling back to 60 fps while the refresh is unknown. **60 fps** is a
+fixed real-time target on a 60 Hz display; **Unlimited** presents new guest
+frames as fast as the host allows. The core does not re-present an unchanged
+picture, so an idle or paused screen waits for the next guest frame, surface
+update or capture/overlay refresh instead of spinning on duplicates. The
+counters-only headless benchmark sink keeps the historical continuous
+presentation pace so throughput comparisons remain available.
 The Activity header and diagnostics overlay show the configured limit and the
 resolved cap when Auto is active.
 
 **Skip missed frames** is on by default and drops late presentation deadlines
 instead of showing a burst of catch-up frames. It helps when a title cannot
 quite hold the chosen limit and the burst makes stutter worse. It has no effect
-while the limit is Unlimited (or Auto with no known display refresh).
+while the limit is Unlimited.
 
 **Vertical sync** is off by default for latency. Turn it on only if you see
 tearing and prefer a stable scanout to the lowest input latency.

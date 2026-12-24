@@ -58,9 +58,11 @@ Lower **Internal resolution scale** first when frames are slow:
 
 - **Frame-rate limit**: **Auto** is the default for new settings; it follows
   the active display refresh and re-resolves on display or fullscreen changes
-  (unknown refresh stays unlimited). **60 fps** is a fixed real-time target;
-  **Unlimited** presents as fast as the host allows. The guest clock is
-  unchanged.
+  (unknown refresh falls back to 60 fps). **60 fps** is a fixed real-time
+  target; **Unlimited** presents new guest frames as fast as the host allows
+  and waits instead of re-presenting an unchanged screen. The guest clock is
+  unchanged. The counters-only headless benchmark keeps the continuous
+  presentation path.
 - **Skip missed frames**: on by default; drops late deadlines instead of
   showing a catch-up burst when an effective limit is set. Use it when a title
   cannot quite hold the limit.

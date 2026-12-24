@@ -161,12 +161,15 @@ Presentation pacing is a core decision. The guest's vblank thread decides when
 new guest frames exist, paced from the guest VGA CRTC vertical total (50 Hz for
 625-line PAL50 modes, 60 Hz otherwise); the render loop decides how often the
 latest one is presented. A frame-rate limit, including **Auto** resolved from
-the active display refresh and re-resolved on display or fullscreen changes,
-and frame skipping therefore live in the core next
-to the filter, and the shell only selects them. At normal speed the guest clock
-is untouched, so a 60 fps limit changes the presentation rate, not the game
-speed; fast-forward scales both the guest virtual clock and the limit with the
-speed multiplier.
+the active display refresh and re-resolved on display or fullscreen changes
+(falling back to 60 fps when the refresh is unknown), and frame skipping
+therefore live in the core next to the filter, and the shell only selects
+them. An unchanged picture is not re-presented; the render loop waits for a new
+guest frame, surface update or capture/overlay refresh, while the counters-only
+headless benchmark sink keeps the historical continuous presentation pace. At
+normal speed the guest clock is untouched, so a 60 fps limit changes the
+presentation rate, not the game speed; fast-forward scales both the guest
+virtual clock and the limit with the speed multiplier.
 
 The presentation target is fully cleared and initialized before every blit. A
 clear only covers the scissor rectangle and writes enabled color channels, so

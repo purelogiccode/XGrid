@@ -230,19 +230,20 @@ Goal: maximum emulator performance across CPU, GPU, startup, frame pacing, media
 
 ## P0-9 Unlimited presentation can spin on duplicate frames
 
-- [ ] Stop presenting unchanged frames in a tight loop for `Unlimited` and unresolved-refresh cases.
+- [x] Stop presenting unchanged frames in a tight loop for `Unlimited` and unresolved-refresh cases.
+- Result:
+  - Added NV2A display-update, renderer-state and guest-flip generations with a condition wait (`nv2a_wait_for_display_update`) and a non-rendering active-3D-surface query (`nv2a_has_framebuffer_surface`). The render loop now presents only for new guest flips, VGA/2D dirty generations, renderer state flushes/switches, or forced requests (screenshot, frame hash, recording due, overlay/speed badge refresh, live setting revision). Pure VGA-mode flips are consumed without re-presenting unchanged 2D output, and VGA dirty notifications coinciding with an active 3D surface are skipped.
+  - Normal window and pixel-sink runs wait on the update generation when idle (16 ms housekeeping timeout, 2 ms while recording) instead of spinning `gl_render_frame`. A low-rate 4 Hz probe covers still 3D scenes that draw without submitting a flip until the first flip arrives. Idle-and-rendering GL present fences are reaped in the loop so the frame mailbox is released without waiting for a new guest frame.
+  - The `counters-only` headless benchmark sink intentionally keeps the historical continuous presentation pace so `--frames` and presented-frame throughput benchmarks remain available and unchanged.
+  - Auto frame-limit resolution now falls back to `XGRID_FRAME_LIMIT_FALLBACK` (60 fps) when the display refresh is unknown or invalid instead of resolving to unlimited; unit tests and user/reference docs and wiki were updated.
+  - OpenGL VGA fallback keeps a per-console texture cached by surface pointer, geometry, format and data pointer and uploads only when the VGA dirty generation changes, instead of creating, uploading and deleting a texture every frame. `xgrid_settings_revision()` tracks live presentation setting changes so commands re-present static screens.
+  - Patch record: `core/xemu-patches/0208-presentation-update-gating.patch`.
 - Evidence:
-  - `core/ui/xemu.c:2758-2776` runs event polling + `gl_render_frame()` continuously when `present_interval_ns <= 0`.
-  - Unlimited mode or Auto when display refresh is unknown can present the same latest guest surface repeatedly.
-  - VGA fallback at `core/ui/xemu.c:1729` uploads the whole 2D surface each time with a `FIXME: Don't upload if notdirty`.
-- Fix direction:
-  - Gate presentation on a new guest frame/surface dirty generation or wait on a frame-available event.
-  - Ensure Auto frame-limit resolution has a sane fallback when refresh is unknown.
-  - Add dirty tracking to the VGA fallback upload.
-- Acceptance:
-  - Idle/unchanged guest screen does not pin CPU/GPU in Unlimited mode.
-  - No added input/presentation latency for active games.
-  - Frame-rate/intended unlimited behavior remains available for benchmark paths.
+  - Normal hidden-window dashboard paused under `Unlimited` with the full pixel sink over 3 s: P0-8 baseline `OPENGL` 867.7 presented fps / 164.6% process CPU (4.953 CPU-s), `VULKAN` 69.6 fps / 88.0% CPU (2.641 CPU-s); P0-9 `OPENGL` 0 presented frames / 4.7-5.2% CPU (0.141-0.156 CPU-s), `VULKAN` 0 presented / 0.5-3.1% CPU (0.016-0.094 CPU-s) across repeated runs.
+  - Active dashboard over 2 s: `OPENGL` 59.8 presented fps and `VULKAN` 59.8 fps, matching the guest's 60 Hz flips; paused measurement immediately returns to 0 presented frames. `Auto` (-1, 165 Hz host) active was 59.8 fps and paused 0 frames.
+  - `scripts/render-parity-check.ps1 -SkipAnchors -SkipSnapshot` passed byte-identical (`EC7517F2...`); `scripts/snapshot-render-check.ps1 -Renderer OPENGL` and `-Renderer VULKAN` left the picture byte-identical; the animated dashboard capture (`frame-parity-check.ps1 -GuestFrames 600 -SkipAnchors`) still differs by animation phase between runs (equal channel means), so it remains a non-deterministic scene rather than an anchor.
+  - `scripts/core-benchmark.ps1 -GuestFrames 900 -Runs 1` passed the GuestFrames gate against `benchmarks/core-benchmark/win-x64.json` (`onePercentLowFps` 16 -> 17, p50 31.26 -> 25.78 ms, p99 61.12 -> 60.47 ms, `RESULT: PASS`).
+  - Native build/tests (29/29 unit, 8/8 Xbox), C# build/tests, `dotnet format`, InspectCode gate, and provenance/host-include/port checks passed.
 
 ## P0-10 OpenGL shader compile/cache/thread churn
 

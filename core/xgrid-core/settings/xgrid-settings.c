@@ -17,6 +17,7 @@
 #include "../events/xgrid-events.h"
 #include "xgrid-settings.h"
 
+#include <stdatomic.h>
 #include <string.h>
 
 typedef struct XGridSettingDef {
@@ -156,6 +157,12 @@ struct XGridSettings {
 
 static XGridSettings g_default_settings;
 static XGridSettings *g_current_settings;
+static atomic_uint_fast64_t g_settings_revision;
+
+static void xgrid_settings_changed(void)
+{
+    atomic_fetch_add_explicit(&g_settings_revision, 1, memory_order_relaxed);
+}
 
 static void xgrid_settings_init(XGridSettings *settings)
 {
@@ -535,6 +542,7 @@ bool xgrid_settings_set(XGridSettings *settings, XGridSettingKey key,
     layer->value = value;
     settings->cache[key].valid = false;
     qemu_mutex_unlock(&settings->lock);
+    xgrid_settings_changed();
     return true;
 }
 
@@ -563,6 +571,7 @@ bool xgrid_settings_clear(XGridSettings *settings, XGridSettingKey key,
     layer->value = 0;
     settings->cache[key].valid = false;
     qemu_mutex_unlock(&settings->lock);
+    xgrid_settings_changed();
     return true;
 }
 
@@ -588,6 +597,7 @@ void xgrid_settings_reset(XGridSettings *settings)
     memset(settings->cache, 0, sizeof(settings->cache));
     memset(settings->environment_parsed, 0,
            sizeof(settings->environment_parsed));
+    xgrid_settings_changed();
     memset(settings->environment_set, 0, sizeof(settings->environment_set));
     memset(settings->environment_value, 0,
            sizeof(settings->environment_value));
@@ -688,4 +698,10 @@ void xgrid_setting_emit_one(XGridSettingKey key)
 void xgrid_setting_emit_all(void)
 {
     xgrid_settings_emit_all(xgrid_settings_current());
+}
+
+uint64_t xgrid_settings_revision(void)
+{
+    return (uint64_t)atomic_load_explicit(&g_settings_revision,
+                                          memory_order_relaxed);
 }
