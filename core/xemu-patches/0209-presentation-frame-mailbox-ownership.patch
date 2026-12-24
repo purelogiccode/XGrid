@@ -1,0 +1,50 @@
+diff --git a/core/hw/xbox/nv2a/pgraph/gl/display.c b/core/hw/xbox/nv2a/pgraph/gl/display.c
+index 248e61ec..7bbecfb3 100644
+--- a/core/hw/xbox/nv2a/pgraph/gl/display.c
++++ b/core/hw/xbox/nv2a/pgraph/gl/display.c
+@@ -554,7 +554,6 @@ bool pgraph_gl_has_framebuffer_surface(NV2AState *d)
+ bool pgraph_gl_get_framebuffer_surface(NV2AState *d, XGridFrameSurface *frame)
+ {
+     PGRAPHState *pg = &d->pgraph;
+-    PGRAPHGLState *r = pg->gl_renderer_state;
+ 
+     qemu_mutex_lock(&d->pfifo.lock);
+     // FIXME: Possible race condition with pgraph, consider lock
+@@ -584,12 +583,11 @@ bool pgraph_gl_get_framebuffer_surface(NV2AState *d, XGridFrameSurface *frame)
+     qemu_mutex_unlock(&d->pfifo.lock);
+     qemu_event_wait(&d->pgraph.sync_complete);
+ 
+-    if (r->gl_display_buffer == 0) {
+-        return false;
+-    }
+-
+-    frame->kind = XGRID_FRAME_KIND_GL_TEXTURE;
+-    frame->handle = (intptr_t)r->gl_display_buffer;
+-    frame->fence = (uint64_t)(uintptr_t)r->gl_display_fence;
+-    return true;
++    /*
++     * The surface must come back through the mailbox so its display fence
++     * stays owned while the presenter waits on it. Handing out the renderer's
++     * current fence directly lets the next publish delete it under the
++     * presenter.
++     */
++    return xgrid_frame_mailbox_acquire(&pg->frame_mailbox, frame);
+ }
+diff --git a/core/hw/xbox/nv2a/pgraph/vk/renderer.c b/core/hw/xbox/nv2a/pgraph/vk/renderer.c
+index b77a1457..7756815a 100644
+--- a/core/hw/xbox/nv2a/pgraph/vk/renderer.c
++++ b/core/hw/xbox/nv2a/pgraph/vk/renderer.c
+@@ -198,7 +198,12 @@ static bool pgraph_vk_get_framebuffer_surface(NV2AState *d,
+     pfifo_kick(d);
+     qemu_mutex_unlock(&d->pfifo.lock);
+     qemu_event_wait(&d->pgraph.sync_complete);
+-    return pgraph_vk_get_display_frame(pg, frame);
++
++    /*
++     * Acquire the published frame from the mailbox so the display fence and
++     * image stay reserved until the presenter releases the surface.
++     */
++    return xgrid_frame_mailbox_acquire(&pg->frame_mailbox, frame);
+ }
+ 
+ const PGRAPHRenderer pgraph_vk_renderer = {

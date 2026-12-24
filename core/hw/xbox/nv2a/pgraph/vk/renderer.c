@@ -198,7 +198,12 @@ static bool pgraph_vk_get_framebuffer_surface(NV2AState *d,
     pfifo_kick(d);
     qemu_mutex_unlock(&d->pfifo.lock);
     qemu_event_wait(&d->pgraph.sync_complete);
-    return pgraph_vk_get_display_frame(pg, frame);
+
+    /*
+     * Acquire the published frame from the mailbox so the display fence and
+     * image stay reserved until the presenter releases the surface.
+     */
+    return xgrid_frame_mailbox_acquire(&pg->frame_mailbox, frame);
 }
 
 const PGRAPHRenderer pgraph_vk_renderer = {
