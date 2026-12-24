@@ -189,10 +189,15 @@ MString *pgraph_glsl_gen_vsh(const VshState *state, GenVshGlslOptions opts)
     for (int i = 0; i < ARRAY_SIZE(VshUniformInfo); i++) {
         const UniformInfo *info = &VshUniformInfo[i];
         const char *type_str = uniform_element_type_to_str[info->type];
-        if (i == VshUniform_inlineValue &&
-            (!state->uniform_attrs ||
-             opts.use_push_constants_for_uniform_attrs)) {
-            continue;
+        if (i == VshUniform_inlineValue) {
+            if (opts.vulkan) {
+                if (opts.use_push_constants_for_uniform_attrs) {
+                    continue;
+                }
+            } else if (!state->uniform_attrs ||
+                       opts.use_push_constants_for_uniform_attrs) {
+                continue;
+            }
         }
         if (info->count == 1) {
             mstring_append_fmt(uniforms, "%s%s %s;\n", u, type_str,

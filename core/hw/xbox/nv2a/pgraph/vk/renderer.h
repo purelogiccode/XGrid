@@ -90,6 +90,9 @@ typedef struct PipelineBinding {
     bool has_dynamic_line_width;
     bool usage_recorded;
     bool shared_layout;
+    bool uses_interpreter_shader;
+    bool async_pending;
+    uint64_t async_id;
 } PipelineBinding;
 
 typedef struct PGRAPHVkDrawDynamicState {
@@ -230,6 +233,9 @@ typedef struct ShaderBinding {
         ShaderModuleInfo *module_info;
         PshUniformLocs uniform_locs;
     } psh;
+    bool interp_fallback;
+    uint32_t *interp_config;
+    size_t interp_config_words;
 } ShaderBinding;
 
 typedef struct TextureKey {
@@ -444,6 +450,9 @@ typedef struct PGRAPHVkState {
     ShaderModuleInfo *quad_vert_module, *solid_frag_module;
     bool shader_bindings_changed;
     bool use_push_constants_for_uniform_attrs;
+    int interpreter_available;
+    ShaderModuleInfo *interp_vsh;
+    ShaderModuleInfo *interp_psh;
 
     Lru shader_module_cache;
     ShaderModuleCacheEntry *shader_module_cache_entries;
@@ -451,7 +460,12 @@ typedef struct PGRAPHVkState {
     // FIXME: Merge these into a structure
     uint64_t uniform_buffer_hashes[2];
     size_t uniform_buffer_offsets[2];
+    size_t interp_config_offset;
+    size_t interp_config_size;
     bool uniforms_changed;
+
+    GArray *retired_pipelines;
+    uint64_t next_pipeline_job_id;
 
     VkQueryPool query_pool;
     int max_queries_in_flight; // FIXME: Move out to constant
@@ -514,6 +528,8 @@ GByteArray *pgraph_vk_compile_glsl_to_spv(PGRAPHVkState *r,
                                           const char *glsl_source);
 GByteArray *pgraph_vk_lookup_spv(PGRAPHVkState *r, VkShaderStageFlagBits stage,
                                  const char *glsl);
+GByteArray *pgraph_vk_get_spv(PGRAPHVkState *r, VkShaderStageFlagBits stage,
+                              const char *glsl);
 VkShaderModule pgraph_vk_create_shader_module_from_spv(PGRAPHVkState *r,
                                                        GByteArray *spv);
 ShaderModuleInfo *pgraph_vk_create_shader_module_from_glsl(
@@ -633,6 +649,7 @@ void pgraph_vk_trim_texture_cache(PGRAPHState *pg);
 // shaders.c
 void pgraph_vk_init_shaders(PGRAPHState *pg);
 void pgraph_vk_finalize_shaders(PGRAPHState *pg);
+void pgraph_vk_build_interpreter_shaders(PGRAPHVkState *r);
 void pgraph_vk_update_descriptor_sets(PGRAPHState *pg);
 void pgraph_vk_bind_shaders(PGRAPHState *pg);
 VkShaderModule pgraph_vk_prewarm_shader_module(PGRAPHVkState *r,

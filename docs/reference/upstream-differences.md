@@ -19,7 +19,7 @@ described in the guides.
 | Recorded upstream commit | `aa54c34cae1c09410d74c69a44210a9867fe2d16` (`core/XEMU_COMMIT`) |
 | Reviewed upstream commit | `9896f073e739a46102d8f4b97c7eaa3bac54c1aa` (`core/XEMU_REVIEWED_COMMIT`) |
 | XGrid-native code | `core/xgrid-core/` |
-| Upstream edit record | `core/xemu-patches/` (retained patches `0007`-`0197`; 192 files) |
+| Upstream edit record | `core/xemu-patches/` (retained patches `0007`-`0199`; 194 files) |
 | Ported arcade machine | `core/hw/xbox/chihiro/` |
 | Third-party notices | `THIRD_PARTY_NOTICES.md`, `docs/legal/licensing.md` |
 
@@ -32,7 +32,7 @@ comparison, not a claim that every changed line is listed.
 | Measure | Count |
 | --- | --- |
 | Existing upstream source/build files changed | 133 |
-| Patch files in the current record | 192 |
+| Patch files in the current record | 194 |
 | New Sega Chihiro files | 34 |
 | Files under `core/xgrid-core/` (including vendored libraries) | 214 |
 
@@ -221,8 +221,10 @@ read the current location from the map at the end of this page.
 | `0195-core-stats-overlay.patch` | Add the core-drawn 5DO-style stats overlay (rolling presented-frame cadence window, nearest-rank percentiles, dropped-frame count, stage/audio/host lines and a frame-time graph with target and late-frame markers) | `ui/xemu-overlay.cc`, `tests/unit/meson.build` |
 | `0196-nv2a-vk-async-spirv-cache.patch` | Write generated Vulkan SPIR-V cache files on a worker thread through a bounded queue so shader compilation no longer blocks the render thread on disk I/O; drain queued writes on shutdown | `hw/xbox/nv2a/pgraph/vk/cache.c`, `hw/xbox/nv2a/pgraph/vk/glsl.c`, `hw/xbox/nv2a/pgraph/vk/renderer.h`, `hw/xbox/nv2a/pgraph/vk/shaders.c` |
 | `0197-nv2a-vk-pipeline-prewarm.patch` | Record the Vulkan pipeline states a title uses, persist the bounded list during play, and build the recorded pipelines and their shader modules on low-priority background workers in the next session from disk-cached SPIR-V, handing ready pipelines to the render thread without polluting the LRU until used | `hw/xbox/nv2a/pgraph/vk/draw.c`, `hw/xbox/nv2a/pgraph/vk/glsl.c`, `hw/xbox/nv2a/pgraph/vk/renderer.h`, `hw/xbox/nv2a/pgraph/vk/shaders.c` |
+| `0198-nv2a-vk-dynamic-state-gpl.patch` | Move pipeline state to extended dynamic state and dynamic vertex input, and build pipelines from cached graphics-pipeline-library parts | `hw/xbox/nv2a/pgraph/vk/draw.c`, `hw/xbox/nv2a/pgraph/vk/instance.c`, `hw/xbox/nv2a/pgraph/vk/renderer.h` |
+| `0199-nv2a-vk-hybrid-shaders.patch` | Draw supported programmable NV2A states with a generic interpreter pipeline (vertex steps and pixel combiner in a storage-buffer config) while specialized Vulkan pipelines build asynchronously on prewarm workers, then swap to the specialized pipeline; keep a synchronous specialized fallback if the interpreter pipeline cannot be created | `hw/xbox/nv2a/pgraph/glsl/interp.c`, `hw/xbox/nv2a/pgraph/glsl/interp.h`, `hw/xbox/nv2a/pgraph/glsl/meson.build`, `hw/xbox/nv2a/pgraph/glsl/vsh-prog.c`, `hw/xbox/nv2a/pgraph/glsl/vsh-prog.h`, `hw/xbox/nv2a/pgraph/glsl/vsh.c`, `hw/xbox/nv2a/pgraph/vk/buffer.c`, `hw/xbox/nv2a/pgraph/vk/draw.c`, `hw/xbox/nv2a/pgraph/vk/glsl.c`, `hw/xbox/nv2a/pgraph/vk/renderer.h`, `hw/xbox/nv2a/pgraph/vk/shaders.c` |
 
-Later patch records 0056-0197 are kept in the same directory; this table is
+Later patch records 0056-0199 are kept in the same directory; this table is
 selective and the patch files are the authoritative provenance record.
 
 Some files appear in more than one patch because they carry more than one
@@ -309,6 +311,7 @@ and Vulkan) instead of maintaining a Windows-only third one; patch
 | `audio/wasapiaudio.c` | Windows Audio Session API backend with shared/exclusive output, endpoint selection, device-loss recovery, an underrun counter and core statistics. Shared mode offers a 10/20 ms `IAudioClient3` low-latency period with an event-gated refill and a 50 ms fallback. |
 | `ui/xemu-run.h` | Fast-forward/shutdown entry points for the embedded core. |
 | `hw/xbox/nv2a/pgraph/vk/cache.c` | Digest-checked on-disk cache for Vulkan pipelines and generated SPIR-V modules. |
+| `hw/xbox/nv2a/pgraph/glsl/interp.c`, `.h` | Generic NV2A shader interpreter config packing and GLSL generators used for the Vulkan hybrid pipeline fallback. |
 | `XEMU_VERSION`, `XEMU_COMMIT` | Lineage base release and commit markers. |
 | `XEMU_REVIEWED_COMMIT` | Latest upstream commit reviewed for a selective port. |
 | `dependencies.json`, `msys2-packages.lock` | Native dependency inventory and the Windows build-host package lock. |

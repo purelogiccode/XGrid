@@ -21,10 +21,12 @@
 #include "qemu/fast-hash.h"
 #include "qemu/mstring.h"
 #include "renderer.h"
+#include "hw/xbox/nv2a/pgraph/glsl/interp.h"
 
 #define VSH_UBO_BINDING 0
 #define PSH_UBO_BINDING 1
 #define PSH_TEX_BINDING 2
+#define INTERP_CFG_BINDING PGRAPH_INTERP_CFG_BINDING
 
 const size_t MAX_UNIFORM_ATTR_VALUES_SIZE = NV2A_VERTEXSHADER_ATTRIBUTES * 4 * sizeof(float);
 
@@ -42,7 +44,11 @@ static void create_descriptor_pool(PGRAPHState *pg)
         {
             .type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
             .descriptorCount = NV2A_MAX_TEXTURES * num_sets,
-        }
+        },
+        {
+            .type = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
+            .descriptorCount = num_sets,
+        },
     };
 
     VkDescriptorPoolCreateInfo pool_info = {
@@ -68,7 +74,7 @@ static void create_descriptor_set_layout(PGRAPHState *pg)
 {
     PGRAPHVkState *r = pg->vk_renderer_state;
 
-    VkDescriptorSetLayoutBinding bindings[2 + NV2A_MAX_TEXTURES];
+    VkDescriptorSetLayoutBinding bindings[3 + NV2A_MAX_TEXTURES];
 
     bindings[0] = (VkDescriptorSetLayoutBinding){
         .binding = VSH_UBO_BINDING,
@@ -90,6 +96,13 @@ static void create_descriptor_set_layout(PGRAPHState *pg)
             .stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT,
         };
     }
+    bindings[2 + NV2A_MAX_TEXTURES] = (VkDescriptorSetLayoutBinding){
+        .binding = INTERP_CFG_BINDING,
+        .descriptorCount = 1,
+        .descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
+        .stageFlags = VK_SHADER_STAGE_VERTEX_BIT |
+                      VK_SHADER_STAGE_FRAGMENT_BIT,
+    };
     VkDescriptorSetLayoutCreateInfo layout_info = {
         .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO,
         .bindingCount = ARRAY_SIZE(bindings),
@@ -141,8 +154,20 @@ void pgraph_vk_update_descriptor_sets(PGRAPHState *pg)
 {
     PGRAPHVkState *r = pg->vk_renderer_state;
 
+    ShaderBinding *binding = r->shader_binding;
+    bool has_interp_config = binding->interp_fallback &&
+                             binding->interp_config != NULL &&
+                             binding->interp_config_words != 0;
+    uint32_t dummy_config = 0;
+    void *config_data = has_interp_config ? binding->interp_config :
+                                            &dummy_config;
+    VkDeviceSize config_size =
+        has_interp_config ?
+            (VkDeviceSize)binding->interp_config_words * sizeof(uint32_t) :
+            sizeof(dummy_config);
+
     bool need_uniform_write =
-        r->uniforms_changed ||
+        r->uniforms_changed || r->shader_bindings_changed ||
         !r->storage_buffers[BUFFER_UNIFORM_STAGING].buffer_offset;
 
     if (!(r->shader_bindings_changed || r->texture_bindings_changed ||
@@ -150,18 +175,22 @@ void pgraph_vk_update_descriptor_sets(PGRAPHState *pg)
         return; // Nothing changed
     }
 
-    ShaderBinding *binding = r->shader_binding;
     ShaderUniformLayout *layouts[] = { &binding->vsh.module_info->uniforms,
                                        &binding->psh.module_info->uniforms };
-    VkDeviceSize ubo_buffer_total_size = 0;
+    VkDeviceSize uniform_align =
+        r->device_props.limits.minUniformBufferOffsetAlignment;
+    VkDeviceSize storage_align =
+        r->device_props.limits.minStorageBufferOffsetAlignment;
+    VkDeviceSize ubo_buffer_total_size = config_size;
     for (int i = 0; i < ARRAY_SIZE(layouts); i++) {
-        ubo_buffer_total_size += layouts[i]->total_size;
+        ubo_buffer_total_size += layouts[i]->total_size + 2 * uniform_align;
     }
+    ubo_buffer_total_size += 2 * storage_align;
     bool need_ubo_staging_buffer_reset =
-        r->uniforms_changed &&
-        !pgraph_vk_buffer_has_space_for(pg, BUFFER_UNIFORM_STAGING,
-                                        ubo_buffer_total_size,
-                                        r->device_props.limits.minUniformBufferOffsetAlignment);
+        need_uniform_write &&
+        !pgraph_vk_buffer_has_space_for(
+            pg, BUFFER_UNIFORM_STAGING, ubo_buffer_total_size,
+            MAX(uniform_align, storage_align));
 
     bool need_descriptor_write_reset =
         (r->descriptor_set_index >= ARRAY_SIZE(r->descriptor_sets));
@@ -171,7 +200,7 @@ void pgraph_vk_update_descriptor_sets(PGRAPHState *pg)
         need_uniform_write = true;
     }
 
-    VkWriteDescriptorSet descriptor_writes[2 + NV2A_MAX_TEXTURES];
+    VkWriteDescriptorSet descriptor_writes[2 + NV2A_MAX_TEXTURES + 1];
 
     assert(r->descriptor_set_index < ARRAY_SIZE(r->descriptor_sets));
 
@@ -180,9 +209,13 @@ void pgraph_vk_update_descriptor_sets(PGRAPHState *pg)
             void *data = layouts[i]->allocation;
             VkDeviceSize size = layouts[i]->total_size;
             r->uniform_buffer_offsets[i] = pgraph_vk_append_to_buffer(
-                pg, BUFFER_UNIFORM_STAGING, &data, &size, 1,
-                r->device_props.limits.minUniformBufferOffsetAlignment);
+                pg, BUFFER_UNIFORM_STAGING, &data, &size, 1, uniform_align);
         }
+        VkDeviceSize cfg_size = config_size;
+        r->interp_config_offset = pgraph_vk_append_to_buffer(
+            pg, BUFFER_UNIFORM_STAGING, &config_data, &cfg_size, 1,
+            storage_align);
+        r->interp_config_size = cfg_size;
 
         r->uniforms_changed = false;
     }
@@ -223,7 +256,23 @@ void pgraph_vk_update_descriptor_sets(PGRAPHState *pg)
         };
     }
 
-    vkUpdateDescriptorSets(r->device, 6, descriptor_writes, 0, NULL);
+    VkDescriptorBufferInfo interp_config_info = {
+        .buffer = r->storage_buffers[BUFFER_UNIFORM].buffer,
+        .offset = r->interp_config_offset,
+        .range = r->interp_config_size,
+    };
+    descriptor_writes[2 + NV2A_MAX_TEXTURES] = (VkWriteDescriptorSet){
+        .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
+        .dstSet = r->descriptor_sets[r->descriptor_set_index],
+        .dstBinding = INTERP_CFG_BINDING,
+        .dstArrayElement = 0,
+        .descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
+        .descriptorCount = 1,
+        .pBufferInfo = &interp_config_info,
+    };
+
+    vkUpdateDescriptorSets(r->device, ARRAY_SIZE(descriptor_writes),
+                           descriptor_writes, 0, NULL);
 
     r->descriptor_set_index++;
 }
@@ -293,6 +342,10 @@ static void shader_cache_entry_init(Lru *lru, LruNode *node, const void *state)
     ShaderBinding *binding = container_of(node, ShaderBinding, node);
     memcpy(&binding->state, state, sizeof(ShaderState));
 
+    binding->interp_fallback = false;
+    binding->interp_config = NULL;
+    binding->interp_config_words = 0;
+
     NV2A_VK_DPRINTF("cache miss");
     nv2a_profile_inc_counter(NV2A_PROF_SHADER_GEN);
 
@@ -301,6 +354,27 @@ static void shader_cache_entry_init(Lru *lru, LruNode *node, const void *state)
     bool need_geometry_shader =
         r->enabled_physical_device_features.geometryShader &&
         pgraph_glsl_need_geom(&binding->state.geom);
+
+    if (qatomic_load_acquire(&r->interpreter_available) &&
+        pgraph_glsl_interp_can_use(&binding->state)) {
+        uint32_t *config = g_new0(uint32_t, PGRAPH_INTERP_CFG_WORDS);
+        if (pgraph_glsl_interp_build_config(
+                &binding->state, r->use_push_constants_for_uniform_attrs,
+                config, PGRAPH_INTERP_CFG_WORDS)) {
+            binding->interp_fallback = true;
+            binding->interp_config = config;
+            binding->interp_config_words = PGRAPH_INTERP_CFG_WORDS;
+            binding->geom.module_info = NULL;
+            binding->vsh.module_info = r->interp_vsh;
+            binding->psh.module_info = r->interp_psh;
+            pgraph_vk_ref_shader_module(binding->vsh.module_info);
+            pgraph_vk_ref_shader_module(binding->psh.module_info);
+            update_shader_uniform_locs(binding);
+            return;
+        }
+        g_free(config);
+    }
+
     if (need_geometry_shader) {
         build_shader_module_key(r, &binding->state,
                                 VK_SHADER_STAGE_GEOMETRY_BIT, true, &key);
@@ -344,7 +418,7 @@ VkShaderModule pgraph_vk_prewarm_shader_module(PGRAPHVkState *r,
     }
 
     GByteArray *spirv =
-        pgraph_vk_lookup_spv(r, key.kind, mstring_get_str(code));
+        pgraph_vk_get_spv(r, key.kind, mstring_get_str(code));
     mstring_unref(code);
     if (spirv == NULL) {
         return VK_NULL_HANDLE;
@@ -377,8 +451,13 @@ static void shader_cache_entry_post_evict(Lru *lru, LruNode *node)
     for (int i = 0; i < ARRAY_SIZE(modules); i++) {
         if (modules[i]) {
             pgraph_vk_unref_shader_module(r, modules[i]);
+            modules[i] = NULL;
         }
     }
+    g_free(snode->interp_config);
+    snode->interp_config = NULL;
+    snode->interp_config_words = 0;
+    snode->interp_fallback = false;
 }
 
 static bool shader_cache_entry_compare(Lru *lru, LruNode *node, const void *key)
@@ -541,6 +620,7 @@ static void update_shader_uniforms(PGRAPHState *pg)
                                        &binding->psh.module_info->uniforms };
 
     VshUniformValues vsh_values;
+    memset(&vsh_values, 0, sizeof(vsh_values));
     pgraph_glsl_set_vsh_uniform_values(pg, &binding->state.vsh,
                                   binding->vsh.uniform_locs, &vsh_values);
     apply_uniform_updates(&binding->vsh.module_info->uniforms, VshUniformInfo,
@@ -548,6 +628,7 @@ static void update_shader_uniforms(PGRAPHState *pg)
                           VshUniform__COUNT);
 
     PshUniformValues psh_values;
+    memset(&psh_values, 0, sizeof(psh_values));
     pgraph_glsl_set_psh_uniform_values(pg, binding->psh.uniform_locs,
                                        &psh_values);
     for (int i = 0; i < 4; i++) {
@@ -661,9 +742,74 @@ void pgraph_vk_bind_shaders(PGRAPHState *pg)
     NV2A_VK_DGROUP_END();
 }
 
+void pgraph_vk_build_interpreter_shaders(PGRAPHVkState *r)
+{
+    if (qatomic_load_acquire(&r->interpreter_available)) {
+        return;
+    }
+    if (!(r->extended_dynamic_state && r->vertex_input_dynamic_state &&
+          r->graphics_pipeline_library)) {
+        return;
+    }
+
+    GenInterpGlslOptions opts = {
+        .smooth_shading = true,
+        .use_push_constants = r->use_push_constants_for_uniform_attrs,
+        .vsh_ubo_binding = VSH_UBO_BINDING,
+        .psh_ubo_binding = PSH_UBO_BINDING,
+        .psh_tex_binding = PSH_TEX_BINDING,
+        .config_binding = INTERP_CFG_BINDING,
+    };
+
+    MString *vsh_code = pgraph_glsl_gen_interp_vsh(&opts);
+    ShaderModuleInfo *vsh = pgraph_vk_create_shader_module_from_glsl(
+        r, VK_SHADER_STAGE_VERTEX_BIT, mstring_get_str(vsh_code));
+    mstring_unref(vsh_code);
+
+    MString *psh_code = pgraph_glsl_gen_interp_psh(&opts);
+    ShaderModuleInfo *psh = pgraph_vk_create_shader_module_from_glsl(
+        r, VK_SHADER_STAGE_FRAGMENT_BIT, mstring_get_str(psh_code));
+    mstring_unref(psh_code);
+
+    if (!vsh || !psh) {
+        if (vsh) {
+            pgraph_vk_destroy_shader_module(r, vsh);
+        }
+        if (psh) {
+            pgraph_vk_destroy_shader_module(r, psh);
+        }
+        return;
+    }
+
+    pgraph_vk_ref_shader_module(vsh);
+    pgraph_vk_ref_shader_module(psh);
+    r->interp_vsh = vsh;
+    r->interp_psh = psh;
+    qatomic_store_release(&r->interpreter_available, 1);
+}
+
+static void finalize_interpreter_shaders(PGRAPHState *pg)
+{
+    PGRAPHVkState *r = pg->vk_renderer_state;
+
+    if (r->interp_vsh) {
+        pgraph_vk_unref_shader_module(r, r->interp_vsh);
+        r->interp_vsh = NULL;
+    }
+    if (r->interp_psh) {
+        pgraph_vk_unref_shader_module(r, r->interp_psh);
+        r->interp_psh = NULL;
+    }
+    qatomic_store_release(&r->interpreter_available, 0);
+}
+
 void pgraph_vk_init_shaders(PGRAPHState *pg)
 {
     PGRAPHVkState *r = pg->vk_renderer_state;
+
+    r->interpreter_available = 0;
+    r->interp_vsh = NULL;
+    r->interp_psh = NULL;
 
     pgraph_vk_init_glsl_compiler();
     pgraph_vk_cache_writer_start();
@@ -681,6 +827,7 @@ void pgraph_vk_finalize_shaders(PGRAPHState *pg)
 {
     pgraph_vk_cache_writer_stop();
     shader_cache_finalize(pg);
+    finalize_interpreter_shaders(pg);
     destroy_descriptor_sets(pg);
     destroy_descriptor_set_layout(pg);
     destroy_descriptor_pool(pg);

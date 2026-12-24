@@ -187,6 +187,9 @@ static void pipeline_cache_entry_init(Lru *lru, LruNode *node,
     snode->has_dynamic_line_width = false;
     snode->usage_recorded = false;
     snode->shared_layout = false;
+    snode->uses_interpreter_shader = false;
+    snode->async_pending = false;
+    snode->async_id = 0;
 }
 
 static void pipeline_cache_entry_post_evict(Lru *lru, LruNode *node)
@@ -200,8 +203,13 @@ static void pipeline_cache_entry_post_evict(Lru *lru, LruNode *node)
 
     qatomic_inc(&g_nv2a_stats.pipeline_cache_evictions);
 
-    vkDestroyPipeline(r->device, snode->pipeline, NULL);
+    if (snode->pipeline != VK_NULL_HANDLE) {
+        vkDestroyPipeline(r->device, snode->pipeline, NULL);
+    }
     snode->pipeline = VK_NULL_HANDLE;
+    snode->uses_interpreter_shader = false;
+    snode->async_pending = false;
+    snode->async_id = 0;
 
     if (!snode->shared_layout && snode->layout != VK_NULL_HANDLE) {
         vkDestroyPipelineLayout(r->device, snode->layout, NULL);
@@ -250,6 +258,10 @@ static void prewarm_record_pipeline(const PipelineKey *key,
                                     uint32_t num_bindings,
                                     uint32_t num_attributes);
 static void prewarm_persist_usage_async(void);
+static void prewarm_process_results(PGRAPHState *pg);
+static bool prewarm_enqueue_live(const PipelineKey *key,
+                                 uint32_t num_bindings,
+                                 uint32_t num_attributes, uint64_t id);
 static bool pipeline_usage_dirty;
 
 static void pipeline_cache_write_snapshot(VkDevice device,
@@ -388,6 +400,9 @@ static void init_pipeline_cache(PGRAPHState *pg)
 
     pipeline_cache_dirty = false;
     pipeline_cache_last_save_us = 0;
+    r->retired_pipelines =
+        g_array_new(false, false, sizeof(VkPipeline));
+    r->next_pipeline_job_id = 1;
     pipeline_cache_saver_start(r->device);
     if (r->graphics_pipeline_library) {
         gpl_parts_init();
@@ -404,6 +419,16 @@ static void finalize_pipeline_cache(PGRAPHState *pg)
     lru_flush(&r->pipeline_cache);
     g_free(r->pipeline_cache_entries);
     r->pipeline_cache_entries = NULL;
+
+    if (r->retired_pipelines) {
+        for (guint i = 0; i < r->retired_pipelines->len; i++) {
+            VkPipeline pipeline =
+                g_array_index(r->retired_pipelines, VkPipeline, i);
+            vkDestroyPipeline(r->device, pipeline, NULL);
+        }
+        g_array_free(r->retired_pipelines, true);
+        r->retired_pipelines = NULL;
+    }
 
     if (r->graphics_pipeline_library) {
         gpl_parts_finalize(r->device);
@@ -535,8 +560,8 @@ void pgraph_vk_init_pipelines(PGRAPHState *pg)
     PGRAPHVkState *r = pg->vk_renderer_state;
 
     init_pipeline_layouts(r);
-    init_pipeline_cache(pg);
     init_clear_shaders(pg);
+    init_pipeline_cache(pg);
     init_render_passes(r);
 
     VkSemaphoreCreateInfo semaphore_info = {
@@ -834,6 +859,7 @@ typedef struct GplPreKey {
     VkFrontFace front_face;
     VkPolygonMode polygon_mode;
     uint32_t push_attrs;
+    uint32_t interpreter;
 } GplPreKey;
 
 typedef struct GplFsKey {
@@ -843,6 +869,7 @@ typedef struct GplFsKey {
     uint32_t control_0;
     uint32_t control_1;
     uint32_t control_2;
+    uint32_t interpreter;
 } GplFsKey;
 
 typedef struct GplOutKey {
@@ -935,13 +962,13 @@ static bool create_pipeline_gpl(
     const VkPipelineShaderStageCreateInfo *vertex_stage,
     const VkPipelineShaderStageCreateInfo *geom_stage,
     const VkPipelineShaderStageCreateInfo *fragment_stage,
-    VkPipeline *out_pipeline)
+    bool interpreter, VkPipeline *out_pipeline)
 {
     const uint32_t push_attrs =
-        r->use_push_constants_for_uniform_attrs
-            ? (uint32_t)__builtin_popcount(
-                  key->shader_state.vsh.uniform_attrs)
-            : 0;
+        !r->use_push_constants_for_uniform_attrs ? 0 :
+        interpreter ? NV2A_VERTEXSHADER_ATTRIBUTES :
+                      (uint32_t)__builtin_popcount(
+                          key->shader_state.vsh.uniform_attrs);
     const bool color =
         key->render_pass_state.color_format != VK_FORMAT_UNDEFINED;
 
@@ -962,11 +989,14 @@ static bool create_pipeline_gpl(
 
     GplPreKey pre_key;
     memset(&pre_key, 0, sizeof(pre_key));
-    pre_key.vsh = key->shader_state.vsh;
-    pre_key.geom = key->shader_state.geom;
+    if (!interpreter) {
+        pre_key.vsh = key->shader_state.vsh;
+        pre_key.geom = key->shader_state.geom;
+    }
     pre_key.render_pass_state = key->render_pass_state;
     pre_key.polygon_mode = rasterizer->polygonMode;
     pre_key.push_attrs = push_attrs;
+    pre_key.interpreter = interpreter ? 1u : 0u;
     if (!r->extended_dynamic_state) {
         pre_key.cull_mode = rasterizer->cullMode;
         pre_key.front_face = rasterizer->frontFace;
@@ -974,9 +1004,12 @@ static bool create_pipeline_gpl(
 
     GplFsKey fs_key;
     memset(&fs_key, 0, sizeof(fs_key));
-    fs_key.psh = key->shader_state.psh;
+    if (!interpreter) {
+        fs_key.psh = key->shader_state.psh;
+    }
     fs_key.render_pass_state = key->render_pass_state;
     fs_key.push_attrs = push_attrs;
+    fs_key.interpreter = interpreter ? 1u : 0u;
     if (!r->extended_dynamic_state) {
         fs_key.control_0 = key->regs[PIPELINE_REG_CONTROL_0];
         fs_key.control_1 = key->regs[PIPELINE_REG_CONTROL_1];
@@ -1125,7 +1158,8 @@ static bool create_pipeline_from_key(PGRAPHVkState *r, VkPipelineCache cache,
                                      VkRenderPass render_pass,
                                      VkPipelineLayout *out_layout,
                                      VkPipeline *out_pipeline,
-                                     bool *out_has_dynamic_line_width)
+                                     bool *out_has_dynamic_line_width,
+                                     bool interpreter)
 {
     bool color = key->render_pass_state.color_format != VK_FORMAT_UNDEFINED;
     bool zeta = key->render_pass_state.zeta_format != VK_FORMAT_UNDEFINED;
@@ -1376,7 +1410,12 @@ static bool create_pipeline_from_key(PGRAPHVkState *r, VkPipelineCache cache,
         .pDynamicStates = dynamic_states,
     };
 
-    VkPipelineLayout layout = pipeline_layout_for_key(r, key);
+    VkPipelineLayout layout =
+        interpreter ?
+            (r->use_push_constants_for_uniform_attrs ?
+                 r->pipeline_layouts[NV2A_VERTEXSHADER_ATTRIBUTES] :
+                 r->pipeline_layouts[0]) :
+            pipeline_layout_for_key(r, key);
     if (layout == VK_NULL_HANDLE) {
         return false;
     }
@@ -1387,7 +1426,7 @@ static bool create_pipeline_from_key(PGRAPHVkState *r, VkPipelineCache cache,
             &input_assembly, &viewport_state, &rasterizer, &multisampling,
             &depth_stencil, &color_blending, &dynamic_state, &vertex_stage,
             geom_module != VK_NULL_HANDLE ? &geom_stage : NULL,
-            &fragment_stage, out_pipeline)) {
+            &fragment_stage, interpreter, out_pipeline)) {
         *out_layout = layout;
         if (out_has_dynamic_line_width) {
             *out_has_dynamic_line_width = has_dynamic_line_width;
@@ -1460,12 +1499,19 @@ static struct {
     uint64_t clock;
 } pipeline_usage;
 
+typedef struct PipelineJob {
+    PipelineRecordEntry record;
+    uint64_t id;
+    bool interp_init;
+} PipelineJob;
+
 typedef struct PrebuiltPipeline {
     PipelineKey key;
     uint64_t hash;
     VkPipeline pipeline;
     VkPipelineLayout layout;
     bool has_dynamic_line_width;
+    uint64_t id;
 } PrebuiltPipeline;
 
 typedef struct PrewarmWorker {
@@ -1479,6 +1525,7 @@ typedef struct PipelinePrewarm {
     QemuCond cond;
     PrewarmWorker workers[PREWARM_THREADS];
     GQueue jobs;
+    GQueue live_jobs;
     GQueue results;
     int result_count;
     bool started;
@@ -1486,12 +1533,19 @@ typedef struct PipelinePrewarm {
     bool compiled_any;
 } PipelinePrewarm;
 
+#define PIPELINE_JOB_QUEUE_MAX 4096u
+
 static PipelinePrewarm pipeline_prewarm;
 
 static PrebuiltPipeline *prewarm_build_pipeline(PrewarmWorker *worker,
-                                                const PipelineRecordEntry *entry)
+                                                const PipelineJob *job)
 {
     PGRAPHVkState *r = worker->r;
+    if (job->interp_init) {
+        pgraph_vk_build_interpreter_shaders(r);
+        return NULL;
+    }
+    const PipelineRecordEntry *entry = &job->record;
     const PipelineKey *key = &entry->key;
     VkShaderModule vsh = VK_NULL_HANDLE;
     VkShaderModule geom = VK_NULL_HANDLE;
@@ -1505,7 +1559,7 @@ static PrebuiltPipeline *prewarm_build_pipeline(PrewarmWorker *worker,
     if (key->clear ||
         entry->num_bindings > ARRAY_SIZE(key->binding_descriptions) ||
         entry->num_attributes > ARRAY_SIZE(key->attribute_descriptions)) {
-        return NULL;
+        goto out;
     }
 
     bool need_geometry_shader =
@@ -1539,7 +1593,7 @@ static PrebuiltPipeline *prewarm_build_pipeline(PrewarmWorker *worker,
     if (!create_pipeline_from_key(
             r, worker->cache, key, entry->num_bindings,
             entry->num_attributes, vsh, geom, psh, render_pass, &layout,
-            &pipeline, &has_dynamic_line_width)) {
+            &pipeline, &has_dynamic_line_width, false)) {
         goto out;
     }
 
@@ -1549,6 +1603,7 @@ static PrebuiltPipeline *prewarm_build_pipeline(PrewarmWorker *worker,
     result->pipeline = pipeline;
     result->layout = layout;
     result->has_dynamic_line_width = has_dynamic_line_width;
+    result->id = job->id;
     pipeline = VK_NULL_HANDLE;
 
 out:
@@ -1567,6 +1622,15 @@ out:
     if (psh != VK_NULL_HANDLE) {
         vkDestroyShaderModule(r->device, psh, NULL);
     }
+    if (result == NULL && job->id != 0 &&
+        !key->clear &&
+        entry->num_bindings <= ARRAY_SIZE(key->binding_descriptions) &&
+        entry->num_attributes <= ARRAY_SIZE(key->attribute_descriptions)) {
+        result = g_new0(PrebuiltPipeline, 1);
+        result->key = *key;
+        result->hash = fast_hash((void *)key, sizeof(*key));
+        result->id = job->id;
+    }
     return result;
 }
 
@@ -1577,14 +1641,17 @@ static void *prewarm_worker_thread(void *opaque)
 
     for (;;) {
         qemu_mutex_lock(&pw->lock);
-        while (!pw->stopping && g_queue_is_empty(&pw->jobs)) {
+        while (!pw->stopping && g_queue_is_empty(&pw->live_jobs) &&
+               g_queue_is_empty(&pw->jobs)) {
             qemu_cond_wait(&pw->cond, &pw->lock);
         }
         if (pw->stopping) {
             qemu_mutex_unlock(&pw->lock);
             break;
         }
-        PipelineRecordEntry *job = g_queue_pop_head(&pw->jobs);
+        PipelineJob *job = !g_queue_is_empty(&pw->live_jobs) ?
+                               g_queue_pop_head(&pw->live_jobs) :
+                               g_queue_pop_head(&pw->jobs);
         qemu_mutex_unlock(&pw->lock);
 
         PrebuiltPipeline *result = prewarm_build_pipeline(worker, job);
@@ -1593,7 +1660,9 @@ static void *prewarm_worker_thread(void *opaque)
             qemu_mutex_lock(&pw->lock);
             g_queue_push_tail(&pw->results, result);
             qatomic_inc(&pw->result_count);
-            pw->compiled_any = true;
+            if (result->pipeline != VK_NULL_HANDLE) {
+                pw->compiled_any = true;
+            }
             qemu_mutex_unlock(&pw->lock);
         }
     }
@@ -1625,10 +1694,10 @@ static void prewarm_load_usage(void)
 
     const guint8 *p = data->data + sizeof(header);
     for (uint32_t i = 0; i < header.count; i++) {
-        PipelineRecordEntry *entry = g_new(PipelineRecordEntry, 1);
-        memcpy(entry, p, sizeof(*entry));
-        p += sizeof(*entry);
-        g_queue_push_tail(&pipeline_prewarm.jobs, entry);
+        PipelineJob *job = g_new0(PipelineJob, 1);
+        memcpy(&job->record, p, sizeof(job->record));
+        p += sizeof(job->record);
+        g_queue_push_tail(&pipeline_prewarm.jobs, job);
     }
     g_byte_array_unref(data);
 }
@@ -1643,14 +1712,13 @@ static void prewarm_init(PGRAPHVkState *r, GByteArray *cache_data)
     qemu_mutex_init(&pipeline_prewarm.lock);
     qemu_cond_init(&pipeline_prewarm.cond);
     g_queue_init(&pipeline_prewarm.jobs);
+    g_queue_init(&pipeline_prewarm.live_jobs);
     g_queue_init(&pipeline_prewarm.results);
 
     prewarm_load_usage();
-    if (g_queue_is_empty(&pipeline_prewarm.jobs)) {
-        qemu_mutex_destroy(&pipeline_prewarm.lock);
-        qemu_cond_destroy(&pipeline_prewarm.cond);
-        return;
-    }
+    PipelineJob *interp_job = g_new0(PipelineJob, 1);
+    interp_job->interp_init = true;
+    g_queue_push_head(&pipeline_prewarm.live_jobs, interp_job);
 
     for (uint32_t i = 0; i < PREWARM_THREADS; i++) {
         PrewarmWorker *worker = &pipeline_prewarm.workers[i];
@@ -1737,7 +1805,8 @@ static PrebuiltPipeline *prewarm_take_result(uint64_t hash,
     GList *link = pipeline_prewarm.results.head;
     while (link != NULL) {
         PrebuiltPipeline *candidate = link->data;
-        if (candidate->hash == hash &&
+        if (candidate->pipeline != VK_NULL_HANDLE &&
+            candidate->hash == hash &&
             memcmp(&candidate->key, key, sizeof(*key)) == 0) {
             found = candidate;
             g_queue_delete_link(&pipeline_prewarm.results, link);
@@ -1748,6 +1817,131 @@ static PrebuiltPipeline *prewarm_take_result(uint64_t hash,
     }
     qemu_mutex_unlock(&pipeline_prewarm.lock);
     return found;
+}
+
+static bool prewarm_enqueue_live(const PipelineKey *key,
+                                 uint32_t num_bindings,
+                                 uint32_t num_attributes, uint64_t id)
+{
+    if (!pipeline_prewarm.started) {
+        return false;
+    }
+
+    qemu_mutex_lock(&pipeline_prewarm.lock);
+    bool room =
+        g_queue_get_length(&pipeline_prewarm.jobs) +
+            g_queue_get_length(&pipeline_prewarm.live_jobs) <
+        PIPELINE_JOB_QUEUE_MAX;
+    if (room) {
+        PipelineJob *job = g_new0(PipelineJob, 1);
+        job->record.key = *key;
+        job->record.num_bindings = num_bindings;
+        job->record.num_attributes = num_attributes;
+        job->id = id;
+        g_queue_push_tail(&pipeline_prewarm.live_jobs, job);
+        qemu_cond_signal(&pipeline_prewarm.cond);
+    }
+    qemu_mutex_unlock(&pipeline_prewarm.lock);
+    return room;
+}
+
+static void drain_retired_pipelines(PGRAPHVkState *r)
+{
+    if (!r->retired_pipelines || r->retired_pipelines->len == 0) {
+        return;
+    }
+    for (guint i = 0; i < r->retired_pipelines->len; i++) {
+        VkPipeline pipeline =
+            g_array_index(r->retired_pipelines, VkPipeline, i);
+        vkDestroyPipeline(r->device, pipeline, NULL);
+    }
+    g_array_set_size(r->retired_pipelines, 0);
+}
+
+static void retire_pipeline(PGRAPHVkState *r, VkPipeline pipeline)
+{
+    if (pipeline == VK_NULL_HANDLE) {
+        return;
+    }
+    if (!r->retired_pipelines) {
+        vkDestroyPipeline(r->device, pipeline, NULL);
+        return;
+    }
+    g_array_append_val(r->retired_pipelines, pipeline);
+}
+
+static void prewarm_process_results(PGRAPHState *pg)
+{
+    PGRAPHVkState *r = pg->vk_renderer_state;
+    if (qatomic_read(&pipeline_prewarm.result_count) == 0) {
+        return;
+    }
+
+    GQueue done = G_QUEUE_INIT;
+    qemu_mutex_lock(&pipeline_prewarm.lock);
+    GList *link = pipeline_prewarm.results.head;
+    while (link != NULL) {
+        GList *next = link->next;
+        PrebuiltPipeline *candidate = link->data;
+        if (candidate->id != 0) {
+            g_queue_delete_link(&pipeline_prewarm.results, link);
+            qatomic_dec(&pipeline_prewarm.result_count);
+            g_queue_push_tail(&done, candidate);
+        }
+        link = next;
+    }
+    qemu_mutex_unlock(&pipeline_prewarm.lock);
+
+    PrebuiltPipeline *result;
+    while ((result = g_queue_pop_head(&done)) != NULL) {
+        PipelineBinding *found = NULL;
+        unsigned int bin = lru_hash_to_bin(&r->pipeline_cache,
+                                           result->hash);
+        LruNode *iter;
+        QTAILQ_FOREACH(iter, &r->pipeline_cache.bins[bin], next_bin) {
+            if (iter->hash != result->hash) {
+                continue;
+            }
+            PipelineBinding *snode =
+                container_of(iter, PipelineBinding, node);
+            if (memcmp(&snode->key, &result->key, sizeof(PipelineKey)) ==
+                0) {
+                found = snode;
+                break;
+            }
+        }
+
+        if (found != NULL && found->async_pending &&
+            found->async_id == result->id) {
+            if (result->pipeline != VK_NULL_HANDLE) {
+                VkPipeline old = found->pipeline;
+                found->pipeline = result->pipeline;
+                found->layout = result->layout;
+                found->shared_layout = true;
+                found->has_dynamic_line_width =
+                    result->has_dynamic_line_width;
+                found->uses_interpreter_shader = false;
+                found->async_pending = false;
+                found->async_id = 0;
+                if (r->pipeline_binding == found) {
+                    r->pipeline_binding_changed = true;
+                }
+                retire_pipeline(r, old);
+                result->pipeline = VK_NULL_HANDLE;
+            } else {
+                found->async_pending = false;
+                found->async_id = 0;
+                fprintf(stderr,
+                        "nv2a: async specialized pipeline build failed; "
+                        "keeping interpreter pipeline\n");
+            }
+        }
+
+        if (result->pipeline != VK_NULL_HANDLE) {
+            vkDestroyPipeline(r->device, result->pipeline, NULL);
+        }
+        g_free(result);
+    }
 }
 
 static GByteArray *prewarm_usage_snapshot(void)
@@ -1833,17 +2027,24 @@ static void prewarm_shutdown(PGRAPHVkState *r)
             }
         }
 
-        PipelineRecordEntry *job;
+        PipelineJob *job;
+        while ((job = g_queue_pop_head(&pipeline_prewarm.live_jobs)) !=
+               NULL) {
+            g_free(job);
+        }
         while ((job = g_queue_pop_head(&pipeline_prewarm.jobs)) != NULL) {
             g_free(job);
         }
         PrebuiltPipeline *result;
         while ((result = g_queue_pop_head(&pipeline_prewarm.results)) !=
                NULL) {
-            vkDestroyPipeline(r->device, result->pipeline, NULL);
+            if (result->pipeline != VK_NULL_HANDLE) {
+                vkDestroyPipeline(r->device, result->pipeline, NULL);
+            }
             g_free(result);
         }
         g_queue_clear(&pipeline_prewarm.jobs);
+        g_queue_clear(&pipeline_prewarm.live_jobs);
         g_queue_clear(&pipeline_prewarm.results);
         qemu_mutex_destroy(&pipeline_prewarm.lock);
         qemu_cond_destroy(&pipeline_prewarm.cond);
@@ -2204,6 +2405,65 @@ static void init_pipeline_key(PGRAPHState *pg, PipelineKey *key)
     }
 }
 
+static void create_pipeline_sync_fallback(PGRAPHState *pg,
+                                          const PipelineKey *key,
+                                          uint32_t num_bindings,
+                                          uint32_t num_attributes,
+                                          VkRenderPass render_pass,
+                                          VkPipelineLayout *out_layout,
+                                          VkPipeline *out_pipeline,
+                                          bool *out_has_dynamic_line_width)
+{
+    PGRAPHVkState *r = pg->vk_renderer_state;
+    bool need_geometry_shader =
+        r->enabled_physical_device_features.geometryShader &&
+        pgraph_glsl_need_geom(&key->shader_state.geom);
+    VkShaderModule vsh = pgraph_vk_prewarm_shader_module(
+        r, &key->shader_state, VK_SHADER_STAGE_VERTEX_BIT,
+        need_geometry_shader);
+    VkShaderModule geom = VK_NULL_HANDLE;
+    VkShaderModule psh = VK_NULL_HANDLE;
+    bool created = false;
+
+    if (vsh == VK_NULL_HANDLE) {
+        goto out;
+    }
+    if (need_geometry_shader) {
+        geom = pgraph_vk_prewarm_shader_module(
+            r, &key->shader_state, VK_SHADER_STAGE_GEOMETRY_BIT, true);
+        if (geom == VK_NULL_HANDLE) {
+            goto out;
+        }
+    }
+    psh = pgraph_vk_prewarm_shader_module(
+        r, &key->shader_state, VK_SHADER_STAGE_FRAGMENT_BIT, false);
+    if (psh == VK_NULL_HANDLE) {
+        goto out;
+    }
+
+    int64_t pipeline_start = nv2a_profile_compile_begin();
+    created = create_pipeline_from_key(
+        r, r->vk_pipeline_cache, key, num_bindings, num_attributes, vsh,
+        geom, psh, render_pass, out_layout, out_pipeline,
+        out_has_dynamic_line_width, false);
+    nv2a_profile_pipeline_compile_end(pipeline_start);
+
+out:
+    if (geom != VK_NULL_HANDLE) {
+        vkDestroyShaderModule(r->device, geom, NULL);
+    }
+    if (vsh != VK_NULL_HANDLE) {
+        vkDestroyShaderModule(r->device, vsh, NULL);
+    }
+    if (psh != VK_NULL_HANDLE) {
+        vkDestroyShaderModule(r->device, psh, NULL);
+    }
+    if (!created) {
+        fprintf(stderr, "nv2a: Failed to create Vulkan pipeline\n");
+        abort();
+    }
+}
+
 static void create_pipeline(PGRAPHState *pg)
 {
     NV2A_VK_DGROUP_BEGIN("Creating pipeline");
@@ -2213,6 +2473,7 @@ static void create_pipeline(PGRAPHState *pg)
 
     pgraph_vk_bind_textures(d);
     pgraph_vk_bind_shaders(pg);
+    prewarm_process_results(pg);
 
     // FIXME: If nothing was dirty, don't even try creating the key or hashing.
     //        Just use the same pipeline.
@@ -2242,13 +2503,18 @@ static void create_pipeline(PGRAPHState *pg)
                 r->num_active_vertex_attribute_descriptions);
             snode->usage_recorded = true;
         }
-        r->pipeline_binding_changed = r->pipeline_binding != snode;
+        if (r->pipeline_binding != snode) {
+            r->pipeline_binding_changed = true;
+        }
         r->pipeline_binding = snode;
         NV2A_VK_DGROUP_END();
         return;
     }
 
     memcpy(&snode->key, &key, sizeof(key));
+    snode->uses_interpreter_shader = false;
+    snode->async_pending = false;
+    snode->async_id = 0;
 
     uint32_t num_bindings = r->num_active_vertex_binding_descriptions;
     uint32_t num_attributes = r->num_active_vertex_attribute_descriptions;
@@ -2264,6 +2530,48 @@ static void create_pipeline(PGRAPHState *pg)
         snode->has_dynamic_line_width = prebuilt->has_dynamic_line_width;
         snode->draw_time = pg->draw_time;
         g_free(prebuilt);
+    } else if (r->shader_binding->interp_fallback &&
+               qatomic_load_acquire(&r->interpreter_available)) {
+        qatomic_inc(&g_nv2a_stats.pipeline_cache_misses);
+        nv2a_profile_inc_counter(NV2A_PROF_PIPELINE_GEN);
+
+        VkPipelineLayout layout = VK_NULL_HANDLE;
+        VkPipeline pipeline = VK_NULL_HANDLE;
+        bool has_dynamic_line_width = false;
+        int64_t pipeline_start = nv2a_profile_compile_begin();
+        bool created = create_pipeline_from_key(
+            r, r->vk_pipeline_cache, &key, num_bindings, num_attributes,
+            r->interp_vsh->module, VK_NULL_HANDLE, r->interp_psh->module,
+            render_pass, &layout, &pipeline, &has_dynamic_line_width, true);
+        nv2a_profile_pipeline_compile_end(pipeline_start);
+        if (created) {
+            pgraph_vk_mark_pipeline_cache_dirty();
+            snode->pipeline = pipeline;
+            snode->layout = layout;
+            snode->shared_layout = true;
+            snode->render_pass = render_pass;
+            snode->has_dynamic_line_width = has_dynamic_line_width;
+            snode->draw_time = pg->draw_time;
+            snode->uses_interpreter_shader = true;
+
+            uint64_t id = r->next_pipeline_job_id++;
+            if (prewarm_enqueue_live(&key, num_bindings, num_attributes,
+                                     id)) {
+                snode->async_pending = true;
+                snode->async_id = id;
+            }
+        } else {
+            create_pipeline_sync_fallback(
+                pg, &key, num_bindings, num_attributes, render_pass,
+                &layout, &pipeline, &has_dynamic_line_width);
+            pgraph_vk_mark_pipeline_cache_dirty();
+            snode->pipeline = pipeline;
+            snode->layout = layout;
+            snode->shared_layout = true;
+            snode->render_pass = render_pass;
+            snode->has_dynamic_line_width = has_dynamic_line_width;
+            snode->draw_time = pg->draw_time;
+        }
     } else {
         NV2A_VK_DPRINTF("Cache miss");
         qatomic_inc(&g_nv2a_stats.pipeline_cache_misses);
@@ -2282,7 +2590,7 @@ static void create_pipeline(PGRAPHState *pg)
             r, r->vk_pipeline_cache, &key, num_bindings, num_attributes,
             r->shader_binding->vsh.module_info->module, geom_module,
             r->shader_binding->psh.module_info->module, render_pass, &layout,
-            &pipeline, &has_dynamic_line_width);
+            &pipeline, &has_dynamic_line_width, false);
         nv2a_profile_pipeline_compile_end(pipeline_start);
         if (!created) {
             fprintf(stderr, "nv2a: Failed to create Vulkan pipeline\n");
@@ -2401,8 +2709,10 @@ static void sync_staging_buffer(PGRAPHState *pg, VkCommandBuffer cmd,
         dst_stage_mask = VK_PIPELINE_STAGE_VERTEX_INPUT_BIT;
         break;
     case BUFFER_UNIFORM:
-        dst_access_mask = VK_ACCESS_UNIFORM_READ_BIT;
-        dst_stage_mask = VK_PIPELINE_STAGE_VERTEX_SHADER_BIT;
+        dst_access_mask =
+            VK_ACCESS_UNIFORM_READ_BIT | VK_ACCESS_SHADER_READ_BIT;
+        dst_stage_mask = VK_PIPELINE_STAGE_VERTEX_SHADER_BIT |
+                         VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
         break;
     default:
         assert(0);
@@ -2514,6 +2824,9 @@ void pgraph_vk_wait_command_buffer(PGRAPHState *pg)
     r->command_buffer_fence_pending = false;
     r->descriptor_set_index = 0;
     destroy_framebuffers(pg);
+    if (!r->in_command_buffer) {
+        drain_retired_pipelines(r);
+    }
 
     if (r->command_buffer_budget_pending) {
         r->command_buffer_budget_pending = false;
@@ -2619,6 +2932,7 @@ void pgraph_vk_finish(PGRAPHState *pg, FinishReason finish_reason)
                                      VK_TRUE, UINT64_MAX));
             r->descriptor_set_index = 0;
             destroy_framebuffers(pg);
+            drain_retired_pipelines(r);
 
             if (check_budget) {
                 pgraph_vk_check_memory_budget(pg);
@@ -2908,16 +3222,51 @@ static void apply_draw_dynamic_state(PGRAPHState *pg)
                 .offset = src->offset,
             };
         }
-        if (!ds->vertex_input_valid || ds->num_bindings != nb ||
-            ds->num_attributes != na ||
-            memcmp(ds->bindings, bindings, nb * sizeof(bindings[0])) != 0 ||
+        uint32_t out_nb = nb;
+        uint32_t out_na = na;
+        if (r->pipeline_binding && r->pipeline_binding->uses_interpreter_shader &&
+            na < NV2A_VERTEXSHADER_ATTRIBUTES &&
+            nb < NV2A_VERTEXSHADER_ATTRIBUTES) {
+            bool have_location[NV2A_VERTEXSHADER_ATTRIBUTES] = { false };
+            for (uint32_t i = 0; i < na; i++) {
+                uint32_t loc = attributes[i].location;
+                if (loc < NV2A_VERTEXSHADER_ATTRIBUTES) {
+                    have_location[loc] = true;
+                }
+            }
+            uint32_t dummy_binding = nb;
+            bindings[out_nb++] = (VkVertexInputBindingDescription2EXT){
+                .sType = VK_STRUCTURE_TYPE_VERTEX_INPUT_BINDING_DESCRIPTION_2_EXT,
+                .binding = dummy_binding,
+                .stride = 0,
+                .inputRate = VK_VERTEX_INPUT_RATE_VERTEX,
+                .divisor = 1,
+            };
+            for (uint32_t loc = 0; loc < NV2A_VERTEXSHADER_ATTRIBUTES; loc++) {
+                if (!have_location[loc]) {
+                    attributes[out_na++] =
+                        (VkVertexInputAttributeDescription2EXT){
+                            .sType = VK_STRUCTURE_TYPE_VERTEX_INPUT_ATTRIBUTE_DESCRIPTION_2_EXT,
+                            .location = loc,
+                            .binding = dummy_binding,
+                            .format = VK_FORMAT_R32G32B32A32_SFLOAT,
+                            .offset = 0,
+                        };
+                }
+            }
+        }
+        if (!ds->vertex_input_valid || ds->num_bindings != out_nb ||
+            ds->num_attributes != out_na ||
+            memcmp(ds->bindings, bindings,
+                   out_nb * sizeof(bindings[0])) != 0 ||
             memcmp(ds->attributes, attributes,
-                   na * sizeof(attributes[0])) != 0) {
-            vkCmdSetVertexInputEXT(cmd, nb, bindings, na, attributes);
+                   out_na * sizeof(attributes[0])) != 0) {
+            vkCmdSetVertexInputEXT(cmd, out_nb, bindings, out_na,
+                                   attributes);
             memcpy(ds->bindings, bindings, sizeof(bindings));
             memcpy(ds->attributes, attributes, sizeof(attributes));
-            ds->num_bindings = nb;
-            ds->num_attributes = na;
+            ds->num_bindings = out_nb;
+            ds->num_attributes = out_na;
             ds->vertex_input_valid = true;
         }
     }
@@ -3320,14 +3669,11 @@ static void bind_vertex_buffer(PGRAPHState *pg, uint16_t inline_map,
 {
     PGRAPHVkState *r = pg->vk_renderer_state;
 
-    if (r->num_active_vertex_binding_descriptions == 0) {
-        return;
-    }
-
     VkBuffer buffers[NV2A_VERTEXSHADER_ATTRIBUTES];
     VkDeviceSize offsets[NV2A_VERTEXSHADER_ATTRIBUTES];
+    uint32_t count = r->num_active_vertex_binding_descriptions;
 
-    for (int i = 0; i < r->num_active_vertex_binding_descriptions; i++) {
+    for (uint32_t i = 0; i < count; i++) {
         int attr_idx = r->vertex_attribute_descriptions[i].location;
         int buffer_idx = (inline_map & (1 << attr_idx)) ? BUFFER_VERTEX_INLINE :
                                                           BUFFER_VERTEX_RAM;
@@ -3335,9 +3681,20 @@ static void bind_vertex_buffer(PGRAPHState *pg, uint16_t inline_map,
         offsets[i] = offset + r->vertex_attribute_offsets[attr_idx];
     }
 
-    vkCmdBindVertexBuffers(r->command_buffer, 0,
-                           r->num_active_vertex_binding_descriptions, buffers,
-                           offsets);
+    if (r->pipeline_binding && r->pipeline_binding->uses_interpreter_shader &&
+        count < NV2A_VERTEXSHADER_ATTRIBUTES &&
+        r->num_active_vertex_attribute_descriptions <
+            NV2A_VERTEXSHADER_ATTRIBUTES) {
+        buffers[count] = r->storage_buffers[BUFFER_VERTEX_RAM].buffer;
+        offsets[count] = 0;
+        count++;
+    }
+
+    if (count == 0) {
+        return;
+    }
+
+    vkCmdBindVertexBuffers(r->command_buffer, 0, count, buffers, offsets);
 }
 
 static void bind_inline_vertex_buffer(PGRAPHState *pg, VkDeviceSize offset)

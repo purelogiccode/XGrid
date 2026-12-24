@@ -28,4 +28,8 @@ void pgraph_glsl_gen_vsh_prog(uint16_t version, const uint32_t *tokens,
                               unsigned int length, MString *header,
                               MString *body);
 
+/* Appends the arithmetic helpers of the vertex program generator for
+ * interpreter shaders that execute decoded vertex program steps. */
+void pgraph_glsl_append_vsh_prog_helpers(MString *header);
+
 #endif

@@ -1026,6 +1026,14 @@ static const char* vsh_header_lit =
     "}\n"
     "#define LIT(dest, mask, src) dest.mask = _LIT(_in(src)).mask\n";
 
+void pgraph_glsl_append_vsh_prog_helpers(MString *header)
+{
+    mstring_append(header, vsh_header_core);
+    mstring_append(header, vsh_header_exp2);
+    mstring_append(header, vsh_header_log2);
+    mstring_append(header, vsh_header_lit);
+}
+
 void pgraph_glsl_gen_vsh_prog(uint16_t version, const uint32_t *tokens,
                               unsigned int length, MString *header,
                               MString *body)

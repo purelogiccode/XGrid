@@ -26,7 +26,7 @@
 #include <stdio.h>
 
 /* Bump when the GLSL source generator or compiler settings change. */
-#define VK_SPV_CACHE_KEY_VERSION 2
+#define VK_SPV_CACHE_KEY_VERSION 3
 
 static const glslang_resource_t
     resource_limits = { .max_lights = 32,
@@ -134,20 +134,25 @@ static const glslang_resource_t
                             .general_constant_matrix_vector_indexing = 1,
                         } };
 
+static QemuMutex glslang_compile_lock;
+
 void pgraph_vk_init_glsl_compiler(void)
 {
+    qemu_mutex_init(&glslang_compile_lock);
     glslang_initialize_process();
 }
 
 void pgraph_vk_finalize_glsl_compiler(void)
 {
     glslang_finalize_process();
+    qemu_mutex_destroy(&glslang_compile_lock);
 }
 
 GByteArray *pgraph_vk_compile_glsl_to_spv(PGRAPHVkState *r,
                                           glslang_stage_t stage,
                                           const char *glsl_source)
 {
+    qemu_mutex_lock(&glslang_compile_lock);
     glslang_target_client_version_t client_version;
     glslang_target_language_version_t target_spv;
 
@@ -201,6 +206,7 @@ GByteArray *pgraph_vk_compile_glsl_to_spv(PGRAPHVkState *r,
                 glslang_shader_get_info_debug_log(shader), input.code);
         assert(!"glslang preprocess failed");
         glslang_shader_delete(shader);
+        qemu_mutex_unlock(&glslang_compile_lock);
         return NULL;
     }
 
@@ -215,6 +221,7 @@ GByteArray *pgraph_vk_compile_glsl_to_spv(PGRAPHVkState *r,
                 glslang_shader_get_preprocessed_code(shader));
         assert(!"glslang parse failed");
         glslang_shader_delete(shader);
+        qemu_mutex_unlock(&glslang_compile_lock);
         return NULL;
     }
 
@@ -232,6 +239,7 @@ GByteArray *pgraph_vk_compile_glsl_to_spv(PGRAPHVkState *r,
         assert(!"glslang link failed");
         glslang_program_delete(program);
         glslang_shader_delete(shader);
+        qemu_mutex_unlock(&glslang_compile_lock);
         return NULL;
     }
 
@@ -268,6 +276,7 @@ GByteArray *pgraph_vk_compile_glsl_to_spv(PGRAPHVkState *r,
 
     glslang_program_delete(program);
     glslang_shader_delete(shader);
+    qemu_mutex_unlock(&glslang_compile_lock);
 
     return g_byte_array_new_take(data, num_program_bytes);
 }
@@ -421,6 +430,23 @@ GByteArray *pgraph_vk_lookup_spv(PGRAPHVkState *r, VkShaderStageFlagBits stage,
     return spirv;
 }
 
+GByteArray *pgraph_vk_get_spv(PGRAPHVkState *r, VkShaderStageFlagBits stage,
+                              const char *glsl)
+{
+    GByteArray *spirv = pgraph_vk_lookup_spv(r, stage, glsl);
+    if (spirv == NULL) {
+        int64_t compile_start = nv2a_profile_compile_begin();
+        spirv = pgraph_vk_compile_glsl_to_spv(
+            r, vk_shader_stage_to_glslang_stage(stage), glsl);
+        nv2a_profile_shader_compile_end(compile_start);
+        if (spirv != NULL && spirv->len != 0) {
+            g_autofree char *name = spv_cache_name(r, stage, glsl);
+            pgraph_vk_cache_store_async(name, spirv->data, spirv->len);
+        }
+    }
+    return spirv;
+}
+
 ShaderModuleInfo *pgraph_vk_create_shader_module_from_glsl(
     PGRAPHVkState *r, VkShaderStageFlagBits stage, const char *glsl)
 {
@@ -428,18 +454,7 @@ ShaderModuleInfo *pgraph_vk_create_shader_module_from_glsl(
     info->refcnt = 0;
     info->glsl = strdup(glsl);
 
-    info->spirv = pgraph_vk_lookup_spv(r, stage, glsl);
-    if (info->spirv == NULL) {
-        int64_t compile_start = nv2a_profile_compile_begin();
-        info->spirv = pgraph_vk_compile_glsl_to_spv(
-            r, vk_shader_stage_to_glslang_stage(stage), glsl);
-        nv2a_profile_shader_compile_end(compile_start);
-        if (info->spirv != NULL && info->spirv->len != 0) {
-            g_autofree char *name = spv_cache_name(r, stage, glsl);
-            pgraph_vk_cache_store_async(name, info->spirv->data,
-                                        info->spirv->len);
-        }
-    }
+    info->spirv = pgraph_vk_get_spv(r, stage, glsl);
 
     info->module = pgraph_vk_create_shader_module_from_spv(r, info->spirv);
     init_layout_from_spv(info);
@@ -495,6 +510,7 @@ void pgraph_vk_destroy_shader_module(PGRAPHVkState *r, ShaderModuleInfo *info)
 VkShaderModule xgrid_vk_compile_display_shader(VkDevice device, bool fragment,
                                                const char *source)
 {
+    qemu_mutex_lock(&glslang_compile_lock);
     const glslang_input_t input = {
         .language = GLSLANG_SOURCE_GLSL,
         .stage = fragment ? GLSLANG_STAGE_FRAGMENT : GLSLANG_STAGE_VERTEX,
@@ -516,6 +532,7 @@ VkShaderModule xgrid_vk_compile_display_shader(VkDevice device, bool fragment,
         fprintf(stderr, "display GLSL preprocessing failed\n[INFO]: %s\n",
                 glslang_shader_get_info_log(shader));
         glslang_shader_delete(shader);
+        qemu_mutex_unlock(&glslang_compile_lock);
         return VK_NULL_HANDLE;
     }
 
@@ -523,6 +540,7 @@ VkShaderModule xgrid_vk_compile_display_shader(VkDevice device, bool fragment,
         fprintf(stderr, "display GLSL parsing failed\n[INFO]: %s\n",
                 glslang_shader_get_info_log(shader));
         glslang_shader_delete(shader);
+        qemu_mutex_unlock(&glslang_compile_lock);
         return VK_NULL_HANDLE;
     }
 
@@ -535,6 +553,7 @@ VkShaderModule xgrid_vk_compile_display_shader(VkDevice device, bool fragment,
                 glslang_program_get_info_log(program));
         glslang_program_delete(program);
         glslang_shader_delete(shader);
+        qemu_mutex_unlock(&glslang_compile_lock);
         return VK_NULL_HANDLE;
     }
 
@@ -562,5 +581,6 @@ VkShaderModule xgrid_vk_compile_display_shader(VkDevice device, bool fragment,
     g_free(words);
     glslang_program_delete(program);
     glslang_shader_delete(shader);
+    qemu_mutex_unlock(&glslang_compile_lock);
     return module;
 }
