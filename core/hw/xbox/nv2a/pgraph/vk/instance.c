@@ -399,11 +399,157 @@ static StringArray *get_required_device_extension_names(void)
     return extensions;
 }
 
+static bool vk_intel_windows_driver_before(
+    const VkPhysicalDeviceProperties *props, uint32_t rel_limit,
+    uint32_t build_limit)
+{
+#ifdef _WIN32
+    if (props->vendorID == 0x8086) {
+        const uint32_t rel = props->driverVersion >> 14;
+        const uint32_t build = props->driverVersion & 0x3FFFu;
+        return rel < rel_limit || (rel == rel_limit && build < build_limit);
+    }
+#endif
+    (void)props;
+    (void)rel_limit;
+    (void)build_limit;
+    return false;
+}
+
+static bool vk_vids_uncached_driver(const VkPhysicalDeviceProperties *props)
+{
+#ifdef _WIN32
+    return props->vendorID == 0x1002;
+#else
+    (void)props;
+    return false;
+#endif
+}
+
+static bool vk_amd_own_driver(PGRAPHVkState *r)
+{
+    if (r->device_props.vendorID != 0x1002) {
+        return false;
+    }
+    if (r->vk_api_version >= VK_API_VERSION_1_2 &&
+        vkGetPhysicalDeviceProperties2 != NULL) {
+        VkPhysicalDeviceDriverProperties driver_props = {
+            .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DRIVER_PROPERTIES,
+        };
+        VkPhysicalDeviceProperties2 props2 = {
+            .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2,
+            .pNext = &driver_props,
+        };
+        vkGetPhysicalDeviceProperties2(r->physical_device, &props2);
+        return driver_props.driverID == VK_DRIVER_ID_AMD_PROPRIETARY ||
+               driver_props.driverID == VK_DRIVER_ID_AMD_OPEN_SOURCE;
+    }
+#ifdef _WIN32
+    return true;
+#else
+    return false;
+#endif
+}
+
 static void add_optional_device_extension_names(
     PGRAPHState *pg, VkExtensionPropertiesArray *available_extensions,
     StringArray *enabled_extension_names)
 {
     PGRAPHVkState *r = pg->vk_renderer_state;
+
+    const bool has_eds1 = is_extension_available(
+        available_extensions, VK_EXT_EXTENDED_DYNAMIC_STATE_EXTENSION_NAME);
+    const bool has_vids = is_extension_available(
+        available_extensions, VK_EXT_VERTEX_INPUT_DYNAMIC_STATE_EXTENSION_NAME);
+    const bool has_gpl = is_extension_available(
+        available_extensions, VK_EXT_GRAPHICS_PIPELINE_LIBRARY_EXTENSION_NAME);
+    const bool has_pipeline_library = is_extension_available(
+        available_extensions, VK_KHR_PIPELINE_LIBRARY_EXTENSION_NAME);
+
+    const bool eds1_banned =
+        vk_intel_windows_driver_before(&r->device_props, 100, 9684);
+    const bool vids_banned =
+        vk_intel_windows_driver_before(&r->device_props, 101, 7092) ||
+        vk_vids_uncached_driver(&r->device_props);
+    const bool gpl_banned = vk_amd_own_driver(r);
+
+    VkPhysicalDeviceExtendedDynamicStateFeaturesEXT eds1_features = {
+        .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_EXTENDED_DYNAMIC_STATE_FEATURES_EXT,
+    };
+    VkPhysicalDeviceVertexInputDynamicStateFeaturesEXT vids_features = {
+        .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VERTEX_INPUT_DYNAMIC_STATE_FEATURES_EXT,
+    };
+    VkPhysicalDeviceGraphicsPipelineLibraryFeaturesEXT gpl_features = {
+        .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_GRAPHICS_PIPELINE_LIBRARY_FEATURES_EXT,
+    };
+
+    void *feature_next = NULL;
+    const bool query_eds1 = has_eds1 && !eds1_banned;
+    const bool query_vids = has_vids && !vids_banned;
+    const bool query_gpl =
+        has_gpl && has_pipeline_library && !gpl_banned;
+    if (query_eds1) {
+        eds1_features.pNext = feature_next;
+        feature_next = &eds1_features;
+    }
+    if (query_vids) {
+        vids_features.pNext = feature_next;
+        feature_next = &vids_features;
+    }
+    if (query_gpl) {
+        gpl_features.pNext = feature_next;
+        feature_next = &gpl_features;
+    }
+    if (feature_next != NULL && vkGetPhysicalDeviceFeatures2 != NULL) {
+        VkPhysicalDeviceFeatures2 feature_query = {
+            .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2,
+            .pNext = feature_next,
+        };
+        vkGetPhysicalDeviceFeatures2(r->physical_device, &feature_query);
+    }
+
+    r->extended_dynamic_state =
+        query_eds1 && eds1_features.extendedDynamicState == VK_TRUE &&
+        add_extension_if_available(
+            available_extensions, enabled_extension_names,
+            VK_EXT_EXTENDED_DYNAMIC_STATE_EXTENSION_NAME);
+
+    r->vertex_input_dynamic_state =
+        query_vids && vids_features.vertexInputDynamicState == VK_TRUE &&
+        add_extension_if_available(
+            available_extensions, enabled_extension_names,
+            VK_EXT_VERTEX_INPUT_DYNAMIC_STATE_EXTENSION_NAME);
+
+    bool gpl_ok = false;
+    if (query_gpl && gpl_features.graphicsPipelineLibrary == VK_TRUE &&
+        vkGetPhysicalDeviceProperties2 != NULL) {
+        VkPhysicalDeviceGraphicsPipelineLibraryPropertiesEXT gpl_props = {
+            .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_GRAPHICS_PIPELINE_LIBRARY_PROPERTIES_EXT,
+        };
+        VkPhysicalDeviceProperties2 props2 = {
+            .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2,
+            .pNext = &gpl_props,
+        };
+        vkGetPhysicalDeviceProperties2(r->physical_device, &props2);
+        gpl_ok = gpl_props.graphicsPipelineLibraryFastLinking == VK_TRUE;
+    }
+    if (gpl_ok &&
+        add_extension_if_available(available_extensions,
+                                   enabled_extension_names,
+                                   VK_EXT_GRAPHICS_PIPELINE_LIBRARY_EXTENSION_NAME) &&
+        add_extension_if_available(available_extensions,
+                                   enabled_extension_names,
+                                   VK_KHR_PIPELINE_LIBRARY_EXTENSION_NAME)) {
+        r->graphics_pipeline_library = true;
+    } else {
+        r->graphics_pipeline_library = false;
+    }
+    fprintf(stderr,
+            "Vulkan: extended dynamic state: %s; dynamic vertex input: %s; "
+            "pipeline libraries: %s\n",
+            r->extended_dynamic_state ? "on" : "off",
+            r->vertex_input_dynamic_state ? "on" : "off",
+            r->graphics_pipeline_library ? "on" : "off");
 
     r->custom_border_color_extension_enabled =
         add_extension_if_available(available_extensions, enabled_extension_names,
@@ -775,6 +921,31 @@ static bool create_logical_device(PGRAPHState *pg, Error **errp)
         next_struct = &present_id_features;
     }
 
+    VkPhysicalDeviceExtendedDynamicStateFeaturesEXT eds1_features = {
+        .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_EXTENDED_DYNAMIC_STATE_FEATURES_EXT,
+        .extendedDynamicState = VK_TRUE,
+    };
+    VkPhysicalDeviceVertexInputDynamicStateFeaturesEXT vids_features = {
+        .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VERTEX_INPUT_DYNAMIC_STATE_FEATURES_EXT,
+        .vertexInputDynamicState = VK_TRUE,
+    };
+    VkPhysicalDeviceGraphicsPipelineLibraryFeaturesEXT gpl_features = {
+        .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_GRAPHICS_PIPELINE_LIBRARY_FEATURES_EXT,
+        .graphicsPipelineLibrary = VK_TRUE,
+    };
+    if (r->extended_dynamic_state) {
+        eds1_features.pNext = next_struct;
+        next_struct = &eds1_features;
+    }
+    if (r->vertex_input_dynamic_state) {
+        vids_features.pNext = next_struct;
+        next_struct = &vids_features;
+    }
+    if (r->graphics_pipeline_library) {
+        gpl_features.pNext = next_struct;
+        next_struct = &gpl_features;
+    }
+
     r->shader_demote_to_helper_invocation = false;
 #ifdef VK_API_VERSION_1_3
     /*
@@ -847,6 +1018,8 @@ static bool create_logical_device(PGRAPHState *pg, Error **errp)
         error_setg(errp, "Failed to create logical device (%d)", result);
         return false;
     }
+
+    volkLoadDevice(r->device);
 
     vkGetDeviceQueue(r->device, indices.queue_family, 0, &r->queue);
     r->queue_family = indices.queue_family;

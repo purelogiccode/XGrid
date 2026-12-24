@@ -89,7 +89,32 @@ typedef struct PipelineBinding {
     unsigned int draw_time;
     bool has_dynamic_line_width;
     bool usage_recorded;
+    bool shared_layout;
 } PipelineBinding;
+
+typedef struct PGRAPHVkDrawDynamicState {
+    bool eds_valid;
+    VkCullModeFlags cull_mode;
+    VkFrontFace front_face;
+    VkBool32 depth_test_enable;
+    VkBool32 depth_write_enable;
+    VkCompareOp depth_compare_op;
+    VkBool32 stencil_test_enable;
+    VkStencilOp stencil_fail_op;
+    VkStencilOp stencil_pass_op;
+    VkStencilOp stencil_depth_fail_op;
+    VkCompareOp stencil_compare_op;
+    uint32_t stencil_compare_mask;
+    uint32_t stencil_write_mask;
+    uint32_t stencil_reference;
+    bool blend_valid;
+    float blend_constants[4];
+    bool vertex_input_valid;
+    uint32_t num_bindings;
+    uint32_t num_attributes;
+    VkVertexInputBindingDescription2EXT bindings[NV2A_VERTEXSHADER_ATTRIBUTES];
+    VkVertexInputAttributeDescription2EXT attributes[NV2A_VERTEXSHADER_ATTRIBUTES];
+} PGRAPHVkDrawDynamicState;
 
 enum Buffer {
     BUFFER_STAGING_DST,
@@ -324,6 +349,12 @@ typedef struct PGRAPHVkState {
     bool image_view_format_swizzle;
     /* True when SPIR-V 1.6 discard shaders may use OpDemoteToHelperInvocation. */
     bool shader_demote_to_helper_invocation;
+    /* VK_EXT_extended_dynamic_state */
+    bool extended_dynamic_state;
+    /* VK_EXT_vertex_input_dynamic_state */
+    bool vertex_input_dynamic_state;
+    /* VK_EXT_graphics_pipeline_library */
+    bool graphics_pipeline_library;
 
     VkPhysicalDevice physical_device;
     VkPhysicalDeviceFeatures enabled_physical_device_features;
@@ -368,6 +399,8 @@ typedef struct PGRAPHVkState {
     PipelineBinding *pipeline_cache_entries;
     PipelineBinding *pipeline_binding;
     bool pipeline_binding_changed;
+    VkPipelineLayout pipeline_layouts[NV2A_VERTEXSHADER_ATTRIBUTES + 1];
+    PGRAPHVkDrawDynamicState draw_dynamic_state;
 
     VkDescriptorPool descriptor_pool;
     VkDescriptorSetLayout descriptor_set_layout;

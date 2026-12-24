@@ -1,0 +1,1466 @@
+diff --git a/core/hw/xbox/nv2a/pgraph/vk/draw.c b/core/hw/xbox/nv2a/pgraph/vk/draw.c
+index 6b8ace59..735b4ab7 100644
+--- a/core/hw/xbox/nv2a/pgraph/vk/draw.c
++++ b/core/hw/xbox/nv2a/pgraph/vk/draw.c
+@@ -23,6 +23,11 @@
+ #include "ui/xemu-vk-present.h"
+ #include <math.h>
+ 
++static void init_pipeline_layouts(PGRAPHVkState *r);
++static void finalize_pipeline_layouts(PGRAPHVkState *r);
++static void gpl_parts_init(void);
++static void gpl_parts_finalize(VkDevice device);
++
+ void pgraph_vk_draw_begin(NV2AState *d)
+ {
+     PGRAPHState *pg = &d->pgraph;
+@@ -129,8 +134,7 @@ enum {
+ 
+ static VkPrimitiveTopology pipeline_key_topology(const PipelineKey *key)
+ {
+-    int polygon_mode = GET_MASK(key->regs[PIPELINE_REG_SETUPRASTER],
+-                                NV_PGRAPH_SETUPRASTER_FRONTFACEMODE);
++    int polygon_mode = key->shader_state.geom.polygon_front_mode;
+     int primitive_mode = key->shader_state.geom.primitive_mode;
+ 
+     if (primitive_mode == PRIM_TYPE_TRIANGLE_FAN ||
+@@ -180,7 +184,9 @@ static void pipeline_cache_entry_init(Lru *lru, LruNode *node,
+     snode->layout = VK_NULL_HANDLE;
+     snode->pipeline = VK_NULL_HANDLE;
+     snode->draw_time = 0;
++    snode->has_dynamic_line_width = false;
+     snode->usage_recorded = false;
++    snode->shared_layout = false;
+ }
+ 
+ static void pipeline_cache_entry_post_evict(Lru *lru, LruNode *node)
+@@ -197,7 +203,9 @@ static void pipeline_cache_entry_post_evict(Lru *lru, LruNode *node)
+     vkDestroyPipeline(r->device, snode->pipeline, NULL);
+     snode->pipeline = VK_NULL_HANDLE;
+ 
+-    vkDestroyPipelineLayout(r->device, snode->layout, NULL);
++    if (!snode->shared_layout && snode->layout != VK_NULL_HANDLE) {
++        vkDestroyPipelineLayout(r->device, snode->layout, NULL);
++    }
+     snode->layout = VK_NULL_HANDLE;
+ }
+ 
+@@ -208,6 +216,13 @@ static bool pipeline_cache_entry_compare(Lru *lru, LruNode *node,
+     return memcmp(&snode->key, key, sizeof(PipelineKey));
+ }
+ 
++static void pgraph_vk_invalidate_draw_dynamic_state(PGRAPHVkState *r)
++{
++    r->draw_dynamic_state.eds_valid = false;
++    r->draw_dynamic_state.blend_valid = false;
++    r->draw_dynamic_state.vertex_input_valid = false;
++}
++
+ /*
+  * Pipeline-cache snapshots are merged into a scratch cache, serialized and
+  * written to disk by a worker thread so a multi-megabyte cache write or the
+@@ -374,6 +389,9 @@ static void init_pipeline_cache(PGRAPHState *pg)
+     pipeline_cache_dirty = false;
+     pipeline_cache_last_save_us = 0;
+     pipeline_cache_saver_start(r->device);
++    if (r->graphics_pipeline_library) {
++        gpl_parts_init();
++    }
+     prewarm_init(r, cache_data);
+ }
+ 
+@@ -387,6 +405,10 @@ static void finalize_pipeline_cache(PGRAPHState *pg)
+     g_free(r->pipeline_cache_entries);
+     r->pipeline_cache_entries = NULL;
+ 
++    if (r->graphics_pipeline_library) {
++        gpl_parts_finalize(r->device);
++    }
++
+     pipeline_cache_saver_stop();
+     if (pipeline_cache_dirty && r->vk_pipeline_cache != VK_NULL_HANDLE) {
+         VkPipelineCache snapshot = pipeline_cache_snapshot_live(r);
+@@ -512,6 +534,7 @@ void pgraph_vk_init_pipelines(PGRAPHState *pg)
+ {
+     PGRAPHVkState *r = pg->vk_renderer_state;
+ 
++    init_pipeline_layouts(r);
+     init_pipeline_cache(pg);
+     init_clear_shaders(pg);
+     init_render_passes(r);
+@@ -535,6 +558,7 @@ void pgraph_vk_finalize_pipelines(PGRAPHState *pg)
+ 
+     finalize_clear_shaders(pg);
+     finalize_pipeline_cache(pg);
++    finalize_pipeline_layouts(r);
+     finalize_render_passes(r);
+ 
+     vkDestroyFence(r->device, r->command_buffer_fence, NULL);
+@@ -671,6 +695,426 @@ static VkRenderPass get_render_pass(PGRAPHVkState *r, RenderPassState *state)
+     return add_new_render_pass(r, state);
+ }
+ 
++static uint32_t pipeline_capability_mask(const PGRAPHVkState *r)
++{
++    uint32_t mask = 0;
++    if (r->extended_dynamic_state) {
++        mask |= 1u << 0;
++    }
++    if (r->vertex_input_dynamic_state) {
++        mask |= 1u << 1;
++    }
++    if (r->graphics_pipeline_library) {
++        mask |= 1u << 2;
++    }
++    if (r->enabled_physical_device_features.wideLines) {
++        mask |= 1u << 3;
++    }
++    if (r->enabled_physical_device_features.geometryShader) {
++        mask |= 1u << 4;
++    }
++    if (r->enabled_physical_device_features.logicOp) {
++        mask |= 1u << 5;
++    }
++    return mask;
++}
++
++static void init_pipeline_layouts(PGRAPHVkState *r)
++{
++    const int max_attrs = r->use_push_constants_for_uniform_attrs
++                              ? NV2A_VERTEXSHADER_ATTRIBUTES
++                              : 0;
++    for (int i = 0; i <= max_attrs; i++) {
++        VkPushConstantRange range;
++        VkPipelineLayoutCreateInfo info = {
++            .sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO,
++            .setLayoutCount = 1,
++            .pSetLayouts = &r->descriptor_set_layout,
++        };
++        if (i > 0) {
++            range = (VkPushConstantRange){
++                .stageFlags = VK_SHADER_STAGE_VERTEX_BIT,
++                .offset = 0,
++                .size = (uint32_t)(i * 4 * sizeof(float)),
++            };
++            info.pushConstantRangeCount = 1;
++            info.pPushConstantRanges = &range;
++        }
++        VK_CHECK(vkCreatePipelineLayout(r->device, &info, NULL,
++                                        &r->pipeline_layouts[i]));
++    }
++}
++
++static void finalize_pipeline_layouts(PGRAPHVkState *r)
++{
++    for (int i = 0; i <= NV2A_VERTEXSHADER_ATTRIBUTES; i++) {
++        if (r->pipeline_layouts[i] != VK_NULL_HANDLE) {
++            vkDestroyPipelineLayout(r->device, r->pipeline_layouts[i], NULL);
++            r->pipeline_layouts[i] = VK_NULL_HANDLE;
++        }
++    }
++}
++
++static VkPipelineLayout pipeline_layout_for_key(PGRAPHVkState *r,
++                                                const PipelineKey *key)
++{
++    int attrs = 0;
++    if (r->use_push_constants_for_uniform_attrs) {
++        attrs = __builtin_popcount(key->shader_state.vsh.uniform_attrs);
++        if (attrs > NV2A_VERTEXSHADER_ATTRIBUTES) {
++            attrs = 0;
++        }
++    }
++    return r->pipeline_layouts[attrs];
++}
++
++enum {
++    GPL_PART_VI,
++    GPL_PART_PRE,
++    GPL_PART_FS,
++    GPL_PART_OUT,
++    GPL_PART_COUNT,
++};
++
++#define GPL_PART_TABLE_SIZE 4096u
++
++typedef struct GplPartCache {
++    QemuMutex lock;
++    bool initialized;
++    uint64_t hashes[GPL_PART_COUNT][GPL_PART_TABLE_SIZE];
++    VkPipeline pipelines[GPL_PART_COUNT][GPL_PART_TABLE_SIZE];
++    uint32_t counts[GPL_PART_COUNT];
++} GplPartCache;
++
++static GplPartCache gpl_part_cache;
++
++static void gpl_parts_init(void)
++{
++    memset(&gpl_part_cache, 0, sizeof(gpl_part_cache));
++    qemu_mutex_init(&gpl_part_cache.lock);
++    gpl_part_cache.initialized = true;
++}
++
++static void gpl_parts_finalize(VkDevice device)
++{
++    if (!gpl_part_cache.initialized) {
++        return;
++    }
++    for (unsigned kind = 0; kind < GPL_PART_COUNT; kind++) {
++        for (unsigned i = 0; i < GPL_PART_TABLE_SIZE; i++) {
++            if (gpl_part_cache.hashes[kind][i] != 0) {
++                vkDestroyPipeline(device, gpl_part_cache.pipelines[kind][i],
++                                  NULL);
++            }
++        }
++    }
++    qemu_mutex_destroy(&gpl_part_cache.lock);
++    memset(&gpl_part_cache, 0, sizeof(gpl_part_cache));
++}
++
++static uint64_t gpl_part_hash(const void *key, size_t size)
++{
++    uint64_t hash = fast_hash(key, size);
++    return hash ? hash : 1;
++}
++
++typedef struct GplViKey {
++    VkPrimitiveTopology topology;
++    uint32_t num_bindings;
++    uint32_t num_attributes;
++    VkVertexInputBindingDescription bindings[NV2A_VERTEXSHADER_ATTRIBUTES];
++    VkVertexInputAttributeDescription attributes[NV2A_VERTEXSHADER_ATTRIBUTES];
++} GplViKey;
++
++typedef struct GplPreKey {
++    VshState vsh;
++    GeomState geom;
++    RenderPassState render_pass_state;
++    VkCullModeFlags cull_mode;
++    VkFrontFace front_face;
++    VkPolygonMode polygon_mode;
++    uint32_t push_attrs;
++} GplPreKey;
++
++typedef struct GplFsKey {
++    PshState psh;
++    RenderPassState render_pass_state;
++    uint32_t push_attrs;
++    uint32_t control_0;
++    uint32_t control_1;
++    uint32_t control_2;
++} GplFsKey;
++
++typedef struct GplOutKey {
++    RenderPassState render_pass_state;
++    uint32_t blend;
++    uint32_t color_write_mask;
++    uint32_t push_attrs;
++    uint32_t color;
++} GplOutKey;
++
++static VkPipeline gpl_part_get(PGRAPHVkState *r, VkPipelineCache cache,
++                               unsigned kind, uint64_t hash,
++                               const VkGraphicsPipelineCreateInfo *ci)
++{
++    const uint32_t mask = GPL_PART_TABLE_SIZE - 1;
++    if (!gpl_part_cache.initialized) {
++        return VK_NULL_HANDLE;
++    }
++
++    qemu_mutex_lock(&gpl_part_cache.lock);
++    for (uint32_t n = 0, i = (uint32_t)hash & mask; n < GPL_PART_TABLE_SIZE;
++         n++, i = (i + 1) & mask) {
++        const uint64_t stored = gpl_part_cache.hashes[kind][i];
++        if (stored == 0) {
++            break;
++        }
++        if (stored == hash) {
++            VkPipeline pipeline = gpl_part_cache.pipelines[kind][i];
++            qemu_mutex_unlock(&gpl_part_cache.lock);
++            return pipeline;
++        }
++    }
++    const bool room =
++        gpl_part_cache.counts[kind] < (GPL_PART_TABLE_SIZE * 3) / 4;
++    qemu_mutex_unlock(&gpl_part_cache.lock);
++    if (!room) {
++        return VK_NULL_HANDLE;
++    }
++
++    VkPipeline pipeline = VK_NULL_HANDLE;
++    if (vkCreateGraphicsPipelines(r->device, cache, 1, ci, NULL, &pipeline) !=
++        VK_SUCCESS) {
++        return VK_NULL_HANDLE;
++    }
++
++    qemu_mutex_lock(&gpl_part_cache.lock);
++    VkPipeline existing = VK_NULL_HANDLE;
++    uint32_t insert = GPL_PART_TABLE_SIZE;
++    for (uint32_t n = 0, i = (uint32_t)hash & mask; n < GPL_PART_TABLE_SIZE;
++         n++, i = (i + 1) & mask) {
++        const uint64_t stored = gpl_part_cache.hashes[kind][i];
++        if (stored == hash) {
++            existing = gpl_part_cache.pipelines[kind][i];
++            break;
++        }
++        if (stored == 0) {
++            insert = i;
++            break;
++        }
++    }
++    if (existing != VK_NULL_HANDLE) {
++        qemu_mutex_unlock(&gpl_part_cache.lock);
++        vkDestroyPipeline(r->device, pipeline, NULL);
++        return existing;
++    }
++    if (insert == GPL_PART_TABLE_SIZE ||
++        gpl_part_cache.counts[kind] >= (GPL_PART_TABLE_SIZE * 3) / 4) {
++        qemu_mutex_unlock(&gpl_part_cache.lock);
++        vkDestroyPipeline(r->device, pipeline, NULL);
++        return VK_NULL_HANDLE;
++    }
++    gpl_part_cache.hashes[kind][insert] = hash;
++    gpl_part_cache.pipelines[kind][insert] = pipeline;
++    gpl_part_cache.counts[kind]++;
++    qemu_mutex_unlock(&gpl_part_cache.lock);
++    return pipeline;
++}
++
++static bool create_pipeline_gpl(
++    PGRAPHVkState *r, VkPipelineCache cache, const PipelineKey *key,
++    VkRenderPass render_pass, VkPipelineLayout layout,
++    const VkPipelineVertexInputStateCreateInfo *vertex_input,
++    const VkPipelineInputAssemblyStateCreateInfo *input_assembly,
++    const VkPipelineViewportStateCreateInfo *viewport,
++    const VkPipelineRasterizationStateCreateInfo *rasterizer,
++    const VkPipelineMultisampleStateCreateInfo *multisampling,
++    const VkPipelineDepthStencilStateCreateInfo *depth_stencil,
++    const VkPipelineColorBlendStateCreateInfo *color_blending,
++    const VkPipelineDynamicStateCreateInfo *dynamic_state,
++    const VkPipelineShaderStageCreateInfo *vertex_stage,
++    const VkPipelineShaderStageCreateInfo *geom_stage,
++    const VkPipelineShaderStageCreateInfo *fragment_stage,
++    VkPipeline *out_pipeline)
++{
++    const uint32_t push_attrs =
++        r->use_push_constants_for_uniform_attrs
++            ? (uint32_t)__builtin_popcount(
++                  key->shader_state.vsh.uniform_attrs)
++            : 0;
++    const bool color =
++        key->render_pass_state.color_format != VK_FORMAT_UNDEFINED;
++
++    GplViKey vi_key;
++    memset(&vi_key, 0, sizeof(vi_key));
++    vi_key.topology = input_assembly->topology;
++    if (!r->vertex_input_dynamic_state) {
++        vi_key.num_bindings = MIN(vertex_input->vertexBindingDescriptionCount,
++                                  (uint32_t)NV2A_VERTEXSHADER_ATTRIBUTES);
++        vi_key.num_attributes =
++            MIN(vertex_input->vertexAttributeDescriptionCount,
++                (uint32_t)NV2A_VERTEXSHADER_ATTRIBUTES);
++        memcpy(vi_key.bindings, vertex_input->pVertexBindingDescriptions,
++               vi_key.num_bindings * sizeof(vi_key.bindings[0]));
++        memcpy(vi_key.attributes, vertex_input->pVertexAttributeDescriptions,
++               vi_key.num_attributes * sizeof(vi_key.attributes[0]));
++    }
++
++    GplPreKey pre_key;
++    memset(&pre_key, 0, sizeof(pre_key));
++    pre_key.vsh = key->shader_state.vsh;
++    pre_key.geom = key->shader_state.geom;
++    pre_key.render_pass_state = key->render_pass_state;
++    pre_key.polygon_mode = rasterizer->polygonMode;
++    pre_key.push_attrs = push_attrs;
++    if (!r->extended_dynamic_state) {
++        pre_key.cull_mode = rasterizer->cullMode;
++        pre_key.front_face = rasterizer->frontFace;
++    }
++
++    GplFsKey fs_key;
++    memset(&fs_key, 0, sizeof(fs_key));
++    fs_key.psh = key->shader_state.psh;
++    fs_key.render_pass_state = key->render_pass_state;
++    fs_key.push_attrs = push_attrs;
++    if (!r->extended_dynamic_state) {
++        fs_key.control_0 = key->regs[PIPELINE_REG_CONTROL_0];
++        fs_key.control_1 = key->regs[PIPELINE_REG_CONTROL_1];
++        fs_key.control_2 = key->regs[PIPELINE_REG_CONTROL_2];
++    }
++
++    GplOutKey out_key;
++    memset(&out_key, 0, sizeof(out_key));
++    out_key.render_pass_state = key->render_pass_state;
++    out_key.blend = key->regs[PIPELINE_REG_BLEND];
++    out_key.color_write_mask =
++        color_blending->attachmentCount > 0
++            ? color_blending->pAttachments[0].colorWriteMask
++            : 0;
++    out_key.push_attrs = push_attrs;
++    out_key.color = color ? 1 : 0;
++
++    VkPipelineShaderStageCreateInfo pre_stages[2];
++    pre_stages[0] = *vertex_stage;
++    uint32_t pre_stage_count = 1;
++    if (geom_stage != NULL && geom_stage->module != VK_NULL_HANDLE) {
++        pre_stages[1] = *geom_stage;
++        pre_stage_count = 2;
++    }
++    VkPipelineShaderStageCreateInfo fs_stage = *fragment_stage;
++
++    VkGraphicsPipelineLibraryCreateInfoEXT vi_lib = {
++        .sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_LIBRARY_CREATE_INFO_EXT,
++        .flags = VK_GRAPHICS_PIPELINE_LIBRARY_VERTEX_INPUT_INTERFACE_BIT_EXT,
++    };
++    VkGraphicsPipelineCreateInfo vi_ci = {
++        .sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO,
++        .pNext = &vi_lib,
++        .flags = VK_PIPELINE_CREATE_LIBRARY_BIT_KHR,
++        .pVertexInputState = vertex_input,
++        .pInputAssemblyState = input_assembly,
++        .pDynamicState = dynamic_state,
++    };
++
++    VkGraphicsPipelineLibraryCreateInfoEXT pre_lib = {
++        .sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_LIBRARY_CREATE_INFO_EXT,
++        .flags = VK_GRAPHICS_PIPELINE_LIBRARY_PRE_RASTERIZATION_SHADERS_BIT_EXT,
++    };
++    VkGraphicsPipelineCreateInfo pre_ci = {
++        .sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO,
++        .pNext = &pre_lib,
++        .flags = VK_PIPELINE_CREATE_LIBRARY_BIT_KHR,
++        .stageCount = pre_stage_count,
++        .pStages = pre_stages,
++        .pViewportState = viewport,
++        .pRasterizationState = rasterizer,
++        .pDynamicState = dynamic_state,
++        .layout = layout,
++        .renderPass = render_pass,
++        .subpass = 0,
++    };
++
++    VkGraphicsPipelineLibraryCreateInfoEXT fs_lib = {
++        .sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_LIBRARY_CREATE_INFO_EXT,
++        .flags = VK_GRAPHICS_PIPELINE_LIBRARY_FRAGMENT_SHADER_BIT_EXT,
++    };
++    VkGraphicsPipelineCreateInfo fs_ci = {
++        .sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO,
++        .pNext = &fs_lib,
++        .flags = VK_PIPELINE_CREATE_LIBRARY_BIT_KHR,
++        .stageCount = 1,
++        .pStages = &fs_stage,
++        .pMultisampleState = multisampling,
++        .pDepthStencilState = depth_stencil,
++        .pDynamicState = dynamic_state,
++        .layout = layout,
++        .renderPass = render_pass,
++        .subpass = 0,
++    };
++
++    VkGraphicsPipelineLibraryCreateInfoEXT out_lib = {
++        .sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_LIBRARY_CREATE_INFO_EXT,
++        .flags = VK_GRAPHICS_PIPELINE_LIBRARY_FRAGMENT_OUTPUT_INTERFACE_BIT_EXT,
++    };
++    VkGraphicsPipelineCreateInfo out_ci = {
++        .sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO,
++        .pNext = &out_lib,
++        .flags = VK_PIPELINE_CREATE_LIBRARY_BIT_KHR,
++        .pColorBlendState = color_blending,
++        .pMultisampleState = multisampling,
++        .pDynamicState = dynamic_state,
++        .layout = layout,
++        .renderPass = render_pass,
++        .subpass = 0,
++    };
++
++    VkPipeline libs[GPL_PART_COUNT] = { VK_NULL_HANDLE };
++    libs[GPL_PART_VI] =
++        gpl_part_get(r, cache, GPL_PART_VI,
++                     gpl_part_hash(&vi_key, sizeof(vi_key)), &vi_ci);
++    if (libs[GPL_PART_VI] == VK_NULL_HANDLE) {
++        return false;
++    }
++    libs[GPL_PART_PRE] = gpl_part_get(
++        r, cache, GPL_PART_PRE, gpl_part_hash(&pre_key, sizeof(pre_key)),
++        &pre_ci);
++    if (libs[GPL_PART_PRE] == VK_NULL_HANDLE) {
++        return false;
++    }
++    libs[GPL_PART_FS] =
++        gpl_part_get(r, cache, GPL_PART_FS,
++                     gpl_part_hash(&fs_key, sizeof(fs_key)), &fs_ci);
++    if (libs[GPL_PART_FS] == VK_NULL_HANDLE) {
++        return false;
++    }
++    libs[GPL_PART_OUT] =
++        gpl_part_get(r, cache, GPL_PART_OUT,
++                     gpl_part_hash(&out_key, sizeof(out_key)), &out_ci);
++    if (libs[GPL_PART_OUT] == VK_NULL_HANDLE) {
++        return false;
++    }
++
++    VkPipelineLibraryCreateInfoKHR library_info = {
++        .sType = VK_STRUCTURE_TYPE_PIPELINE_LIBRARY_CREATE_INFO_KHR,
++        .libraryCount = GPL_PART_COUNT,
++        .pLibraries = libs,
++    };
++    VkGraphicsPipelineCreateInfo link_info = {
++        .sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO,
++        .pNext = &library_info,
++        .layout = layout,
++        .basePipelineHandle = VK_NULL_HANDLE,
++        .basePipelineIndex = -1,
++    };
++    VkPipeline pipeline = VK_NULL_HANDLE;
++    if (vkCreateGraphicsPipelines(r->device, cache, 1, &link_info, NULL,
++                                  &pipeline) != VK_SUCCESS) {
++        return false;
++    }
++    *out_pipeline = pipeline;
++    return true;
++}
++
+ static bool create_pipeline_from_key(PGRAPHVkState *r, VkPipelineCache cache,
+                                      const PipelineKey *key,
+                                      uint32_t num_bindings,
+@@ -685,52 +1129,58 @@ static bool create_pipeline_from_key(PGRAPHVkState *r, VkPipelineCache cache,
+ {
+     bool color = key->render_pass_state.color_format != VK_FORMAT_UNDEFINED;
+     bool zeta = key->render_pass_state.zeta_format != VK_FORMAT_UNDEFINED;
++    const bool eds1 = r->extended_dynamic_state;
++    const bool vids = r->vertex_input_dynamic_state;
+     uint32_t control_0 = key->regs[PIPELINE_REG_CONTROL_0];
+     uint32_t control_1 = key->regs[PIPELINE_REG_CONTROL_1];
+     uint32_t control_2 = key->regs[PIPELINE_REG_CONTROL_2];
+     uint32_t blend = key->regs[PIPELINE_REG_BLEND];
+-    bool depth_test = control_0 & NV_PGRAPH_CONTROL_0_ZENABLE;
+-    bool depth_write = !!(control_0 & NV_PGRAPH_CONTROL_0_ZWRITEENABLE);
+-    bool stencil_test = control_1 & NV_PGRAPH_CONTROL_1_STENCIL_TEST_ENABLE;
++    bool depth_test = !eds1 && (control_0 & NV_PGRAPH_CONTROL_0_ZENABLE);
++    bool depth_write =
++        !eds1 && !!(control_0 & NV_PGRAPH_CONTROL_0_ZWRITEENABLE);
++    bool stencil_test =
++        !eds1 && (control_1 & NV_PGRAPH_CONTROL_1_STENCIL_TEST_ENABLE);
++
++    VkPipelineShaderStageCreateInfo vertex_stage = {
++        .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
++        .stage = VK_SHADER_STAGE_VERTEX_BIT,
++        .module = vsh_module,
++        .pName = "main",
++    };
++    VkPipelineShaderStageCreateInfo geom_stage = {
++        .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
++        .stage = VK_SHADER_STAGE_GEOMETRY_BIT,
++        .module = geom_module,
++        .pName = "main",
++    };
++    VkPipelineShaderStageCreateInfo fragment_stage = {
++        .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
++        .stage = VK_SHADER_STAGE_FRAGMENT_BIT,
++        .module = psh_module,
++        .pName = "main",
++    };
+ 
+     int num_active_shader_stages = 0;
+     VkPipelineShaderStageCreateInfo shader_stages[3];
+-
+-    shader_stages[num_active_shader_stages++] =
+-        (VkPipelineShaderStageCreateInfo){
+-            .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
+-            .stage = VK_SHADER_STAGE_VERTEX_BIT,
+-            .module = vsh_module,
+-            .pName = "main",
+-        };
++    shader_stages[num_active_shader_stages++] = vertex_stage;
+     if (geom_module != VK_NULL_HANDLE) {
+-        shader_stages[num_active_shader_stages++] =
+-            (VkPipelineShaderStageCreateInfo){
+-                .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
+-                .stage = VK_SHADER_STAGE_GEOMETRY_BIT,
+-                .module = geom_module,
+-                .pName = "main",
+-            };
++        shader_stages[num_active_shader_stages++] = geom_stage;
+     }
+-    shader_stages[num_active_shader_stages++] =
+-        (VkPipelineShaderStageCreateInfo){
+-            .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
+-            .stage = VK_SHADER_STAGE_FRAGMENT_BIT,
+-            .module = psh_module,
+-            .pName = "main",
+-        };
++    shader_stages[num_active_shader_stages++] = fragment_stage;
+ 
+     VkPipelineVertexInputStateCreateInfo vertex_input = {
+         .sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO,
+-        .vertexBindingDescriptionCount = num_bindings,
+-        .pVertexBindingDescriptions = key->binding_descriptions,
+-        .vertexAttributeDescriptionCount = num_attributes,
+-        .pVertexAttributeDescriptions = key->attribute_descriptions,
++        .vertexBindingDescriptionCount = vids ? 0 : num_bindings,
++        .pVertexBindingDescriptions = vids ? NULL : key->binding_descriptions,
++        .vertexAttributeDescriptionCount = vids ? 0 : num_attributes,
++        .pVertexAttributeDescriptions =
++            vids ? NULL : key->attribute_descriptions,
+     };
+ 
++    VkPrimitiveTopology topology = pipeline_key_topology(key);
+     VkPipelineInputAssemblyStateCreateInfo input_assembly = {
+         .sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO,
+-        .topology = pipeline_key_topology(key),
++        .topology = topology,
+         .primitiveRestartEnable = XGRID_VK_PRIMITIVE_RESTART,
+     };
+ 
+@@ -747,19 +1197,26 @@ static bool create_pipeline_from_key(PGRAPHVkState *r, VkPipelineCache cache,
+         .polygonMode = pgraph_polygon_mode_vk_map[key->shader_state.geom
+                                                       .polygon_front_mode],
+         .lineWidth = 1.0f,
+-        .frontFace = (key->regs[PIPELINE_REG_SETUPRASTER] &
+-                      NV_PGRAPH_SETUPRASTER_FRONTFACE) ?
+-                         VK_FRONT_FACE_COUNTER_CLOCKWISE :
+-                         VK_FRONT_FACE_CLOCKWISE,
++        .frontFace = VK_FRONT_FACE_CLOCKWISE,
+         .depthBiasEnable = VK_FALSE,
+     };
+ 
+-    if (key->regs[PIPELINE_REG_SETUPRASTER] &
+-        NV_PGRAPH_SETUPRASTER_CULLENABLE) {
+-        uint32_t cull_face = GET_MASK(key->regs[PIPELINE_REG_SETUPRASTER],
+-                                      NV_PGRAPH_SETUPRASTER_CULLCTRL);
+-        assert(cull_face < ARRAY_SIZE(pgraph_cull_face_vk_map));
+-        rasterizer.cullMode = pgraph_cull_face_vk_map[cull_face];
++    if (!eds1) {
++        rasterizer.frontFace =
++            (key->regs[PIPELINE_REG_SETUPRASTER] &
++             NV_PGRAPH_SETUPRASTER_FRONTFACE) ?
++                VK_FRONT_FACE_COUNTER_CLOCKWISE :
++                VK_FRONT_FACE_CLOCKWISE;
++        if (key->regs[PIPELINE_REG_SETUPRASTER] &
++            NV_PGRAPH_SETUPRASTER_CULLENABLE) {
++            uint32_t cull_face = GET_MASK(
++                key->regs[PIPELINE_REG_SETUPRASTER],
++                NV_PGRAPH_SETUPRASTER_CULLCTRL);
++            assert(cull_face < ARRAY_SIZE(pgraph_cull_face_vk_map));
++            rasterizer.cullMode = pgraph_cull_face_vk_map[cull_face];
++        } else {
++            rasterizer.cullMode = VK_CULL_MODE_NONE;
++        }
+     } else {
+         rasterizer.cullMode = VK_CULL_MODE_NONE;
+     }
+@@ -773,6 +1230,10 @@ static bool create_pipeline_from_key(PGRAPHVkState *r, VkPipelineCache cache,
+     VkPipelineDepthStencilStateCreateInfo depth_stencil = {
+         .sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO,
+         .depthWriteEnable = depth_write ? VK_TRUE : VK_FALSE,
++        .front = { VK_STENCIL_OP_KEEP, VK_STENCIL_OP_KEEP,
++                   VK_STENCIL_OP_KEEP, VK_COMPARE_OP_ALWAYS, 0xFF, 0xFF, 0 },
++        .back = { VK_STENCIL_OP_KEEP, VK_STENCIL_OP_KEEP,
++                  VK_STENCIL_OP_KEEP, VK_COMPARE_OP_ALWAYS, 0xFF, 0xFF, 0 },
+     };
+ 
+     if (depth_test) {
+@@ -830,8 +1291,6 @@ static bool create_pipeline_from_key(PGRAPHVkState *r, VkPipelineCache cache,
+         .colorWriteMask = write_mask,
+     };
+ 
+-    float blend_constant[4] = { 0, 0, 0, 0 };
+-
+     if (blend & NV_PGRAPH_BLEND_EN) {
+         color_blend_attachment.blendEnable = VK_TRUE;
+ 
+@@ -854,9 +1313,6 @@ static bool create_pipeline_from_key(PGRAPHVkState *r, VkPipelineCache cache,
+             pgraph_blend_equation_vk_map[equation];
+         color_blend_attachment.alphaBlendOp =
+             pgraph_blend_equation_vk_map[equation];
+-
+-        uint32_t blend_color = key->regs[PIPELINE_REG_BLENDCOLOR];
+-        pgraph_argb_pack32_to_rgba_float(blend_color, blend_constant);
+     }
+ 
+     VkBool32 logic_op_enable = VK_FALSE;
+@@ -876,23 +1332,43 @@ static bool create_pipeline_from_key(PGRAPHVkState *r, VkPipelineCache cache,
+         .logicOp = logic_op,
+         .attachmentCount = color ? 1 : 0,
+         .pAttachments = color ? &color_blend_attachment : NULL,
+-        .blendConstants = { blend_constant[0], blend_constant[1],
+-                            blend_constant[2], blend_constant[3] },
++        .blendConstants = { 0.0f, 0.0f, 0.0f, 0.0f },
+     };
+ 
+-    VkDynamicState dynamic_states[3] = { VK_DYNAMIC_STATE_VIEWPORT,
+-                                         VK_DYNAMIC_STATE_SCISSOR };
+-    int num_dynamic_states = 2;
+-
++    VkDynamicState dynamic_states[16];
++    int num_dynamic_states = 0;
++    dynamic_states[num_dynamic_states++] = VK_DYNAMIC_STATE_VIEWPORT;
++    dynamic_states[num_dynamic_states++] = VK_DYNAMIC_STATE_SCISSOR;
++    dynamic_states[num_dynamic_states++] = VK_DYNAMIC_STATE_BLEND_CONSTANTS;
+     bool has_dynamic_line_width =
+-        (r->enabled_physical_device_features.wideLines == VK_TRUE) &&
+-        (key->shader_state.geom.polygon_front_mode == POLY_MODE_LINE ||
+-         key->shader_state.geom.primitive_mode == PRIM_TYPE_LINES ||
+-         key->shader_state.geom.primitive_mode == PRIM_TYPE_LINE_LOOP ||
+-         key->shader_state.geom.primitive_mode == PRIM_TYPE_LINE_STRIP);
++        r->enabled_physical_device_features.wideLines == VK_TRUE;
+     if (has_dynamic_line_width) {
+         dynamic_states[num_dynamic_states++] = VK_DYNAMIC_STATE_LINE_WIDTH;
+     }
++    if (eds1) {
++        dynamic_states[num_dynamic_states++] = VK_DYNAMIC_STATE_CULL_MODE;
++        dynamic_states[num_dynamic_states++] = VK_DYNAMIC_STATE_FRONT_FACE;
++        dynamic_states[num_dynamic_states++] =
++            VK_DYNAMIC_STATE_DEPTH_TEST_ENABLE;
++        dynamic_states[num_dynamic_states++] =
++            VK_DYNAMIC_STATE_DEPTH_WRITE_ENABLE;
++        dynamic_states[num_dynamic_states++] =
++            VK_DYNAMIC_STATE_DEPTH_COMPARE_OP;
++        dynamic_states[num_dynamic_states++] =
++            VK_DYNAMIC_STATE_STENCIL_TEST_ENABLE;
++        dynamic_states[num_dynamic_states++] = VK_DYNAMIC_STATE_STENCIL_OP;
++        dynamic_states[num_dynamic_states++] =
++            VK_DYNAMIC_STATE_STENCIL_COMPARE_MASK;
++        dynamic_states[num_dynamic_states++] =
++            VK_DYNAMIC_STATE_STENCIL_WRITE_MASK;
++        dynamic_states[num_dynamic_states++] =
++            VK_DYNAMIC_STATE_STENCIL_REFERENCE;
++    }
++    if (vids) {
++        dynamic_states[num_dynamic_states++] =
++            VK_DYNAMIC_STATE_VERTEX_INPUT_EXT;
++    }
++    assert(num_dynamic_states <= ARRAY_SIZE(dynamic_states));
+ 
+     VkPipelineDynamicStateCreateInfo dynamic_state = {
+         .sType = VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO,
+@@ -900,38 +1376,30 @@ static bool create_pipeline_from_key(PGRAPHVkState *r, VkPipelineCache cache,
+         .pDynamicStates = dynamic_states,
+     };
+ 
+-    VkPipelineLayoutCreateInfo pipeline_layout_info = {
+-        .sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO,
+-        .setLayoutCount = 1,
+-        .pSetLayouts = &r->descriptor_set_layout,
+-    };
+-
+-    VkPushConstantRange push_constant_range;
+-    if (r->use_push_constants_for_uniform_attrs) {
+-        int num_uniform_attributes =
+-            __builtin_popcount(key->shader_state.vsh.uniform_attrs);
+-        if (num_uniform_attributes) {
+-            push_constant_range = (VkPushConstantRange){
+-                .stageFlags = VK_SHADER_STAGE_VERTEX_BIT,
+-                .offset = 0,
+-                .size = num_uniform_attributes * 4 * sizeof(float),
+-            };
+-            pipeline_layout_info.pushConstantRangeCount = 1;
+-            pipeline_layout_info.pPushConstantRanges = &push_constant_range;
+-        }
++    VkPipelineLayout layout = pipeline_layout_for_key(r, key);
++    if (layout == VK_NULL_HANDLE) {
++        return false;
+     }
+ 
+-    VkPipelineLayout layout = VK_NULL_HANDLE;
+-    if (vkCreatePipelineLayout(r->device, &pipeline_layout_info, NULL,
+-                               &layout) != VK_SUCCESS) {
+-        return false;
++    if (r->graphics_pipeline_library &&
++        create_pipeline_gpl(
++            r, cache, key, render_pass, layout, &vertex_input,
++            &input_assembly, &viewport_state, &rasterizer, &multisampling,
++            &depth_stencil, &color_blending, &dynamic_state, &vertex_stage,
++            geom_module != VK_NULL_HANDLE ? &geom_stage : NULL,
++            &fragment_stage, out_pipeline)) {
++        *out_layout = layout;
++        if (out_has_dynamic_line_width) {
++            *out_has_dynamic_line_width = has_dynamic_line_width;
++        }
++        return true;
+     }
+ 
+     VkGraphicsPipelineCreateInfo pipeline_create_info = {
+         .sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO,
+         .stageCount = num_active_shader_stages,
+         .pStages = shader_stages,
+-        .pVertexInputState = &vertex_input,
++        .pVertexInputState = vids ? NULL : &vertex_input,
+         .pInputAssemblyState = &input_assembly,
+         .pViewportState = &viewport_state,
+         .pRasterizationState = &rasterizer,
+@@ -943,11 +1411,11 @@ static bool create_pipeline_from_key(PGRAPHVkState *r, VkPipelineCache cache,
+         .renderPass = render_pass,
+         .subpass = 0,
+         .basePipelineHandle = VK_NULL_HANDLE,
++        .basePipelineIndex = -1,
+     };
+     VkPipeline pipeline = VK_NULL_HANDLE;
+     if (vkCreateGraphicsPipelines(r->device, cache, 1, &pipeline_create_info,
+                                   NULL, &pipeline) != VK_SUCCESS) {
+-        vkDestroyPipelineLayout(r->device, layout, NULL);
+         return false;
+     }
+ 
+@@ -960,11 +1428,13 @@ static bool create_pipeline_from_key(PGRAPHVkState *r, VkPipelineCache cache,
+ }
+ 
+ #define PIPELINE_RECORD_MAGIC 0x50525658u
+-#define PIPELINE_RECORD_VERSION 1u
++#define PIPELINE_RECORD_VERSION 2u
+ #define PIPELINE_RECORD_MAX 512u
+ #define PIPELINE_RECORD_FILE "pipeline-usage.bin"
+ #define PREWARM_THREADS 2u
+ 
++static uint32_t pipeline_record_caps;
++
+ typedef struct PipelineRecordHeader {
+     uint32_t magic;
+     uint32_t version;
+@@ -1080,15 +1550,11 @@ static PrebuiltPipeline *prewarm_build_pipeline(PrewarmWorker *worker,
+     result->layout = layout;
+     result->has_dynamic_line_width = has_dynamic_line_width;
+     pipeline = VK_NULL_HANDLE;
+-    layout = VK_NULL_HANDLE;
+ 
+ out:
+     if (pipeline != VK_NULL_HANDLE) {
+         vkDestroyPipeline(r->device, pipeline, NULL);
+     }
+-    if (layout != VK_NULL_HANDLE) {
+-        vkDestroyPipelineLayout(r->device, layout, NULL);
+-    }
+     if (render_pass != VK_NULL_HANDLE) {
+         vkDestroyRenderPass(r->device, render_pass, NULL);
+     }
+@@ -1149,6 +1615,7 @@ static void prewarm_load_usage(void)
+     memcpy(&header, data->data, sizeof(header));
+     if (header.magic != PIPELINE_RECORD_MAGIC ||
+         header.version != PIPELINE_RECORD_VERSION ||
++        header.reserved != pipeline_record_caps ||
+         header.count > PIPELINE_RECORD_MAX ||
+         data->len != sizeof(header) +
+                          (size_t)header.count * sizeof(PipelineRecordEntry)) {
+@@ -1170,6 +1637,7 @@ static void prewarm_init(PGRAPHVkState *r, GByteArray *cache_data)
+ {
+     memset(&pipeline_usage, 0, sizeof(pipeline_usage));
+     pipeline_usage_dirty = false;
++    pipeline_record_caps = pipeline_capability_mask(r);
+     memset(&pipeline_prewarm, 0, sizeof(pipeline_prewarm));
+ 
+     qemu_mutex_init(&pipeline_prewarm.lock);
+@@ -1292,7 +1760,7 @@ static GByteArray *prewarm_usage_snapshot(void)
+         .magic = PIPELINE_RECORD_MAGIC,
+         .version = PIPELINE_RECORD_VERSION,
+         .count = pipeline_usage.count,
+-        .reserved = 0,
++        .reserved = pipeline_record_caps,
+     };
+     size_t size = sizeof(header) +
+                   (size_t)pipeline_usage.count *
+@@ -1373,7 +1841,6 @@ static void prewarm_shutdown(PGRAPHVkState *r)
+         while ((result = g_queue_pop_head(&pipeline_prewarm.results)) !=
+                NULL) {
+             vkDestroyPipeline(r->device, result->pipeline, NULL);
+-            vkDestroyPipelineLayout(r->device, result->layout, NULL);
+             g_free(result);
+         }
+         g_queue_clear(&pipeline_prewarm.jobs);
+@@ -1625,7 +2092,9 @@ static void create_clear_pipeline(PGRAPHState *pg)
+ 
+     snode->pipeline = pipeline;
+     snode->layout = layout;
++    snode->shared_layout = false;
+     snode->render_pass = pipeline_info.renderPass;
++    snode->has_dynamic_line_width = false;
+     snode->draw_time = pg->draw_time;
+ 
+     r->pipeline_binding = snode;
+@@ -1656,27 +2125,32 @@ static bool check_pipeline_dirty(PGRAPHState *pg)
+         return true;
+     }
+ 
+-    const unsigned int regs[] = {
+-        NV_PGRAPH_BLEND,       NV_PGRAPH_BLENDCOLOR,  NV_PGRAPH_CONTROL_0,
+-        NV_PGRAPH_CONTROL_1,   NV_PGRAPH_CONTROL_2,   NV_PGRAPH_CONTROL_3,
+-        NV_PGRAPH_SETUPRASTER, NV_PGRAPH_ZOFFSETBIAS, NV_PGRAPH_ZOFFSETFACTOR,
+-    };
++    unsigned int regs[5];
++    int num_regs = 0;
++    regs[num_regs++] = NV_PGRAPH_BLEND;
++    regs[num_regs++] = NV_PGRAPH_CONTROL_0;
++    if (!r->extended_dynamic_state) {
++        regs[num_regs++] = NV_PGRAPH_CONTROL_1;
++        regs[num_regs++] = NV_PGRAPH_CONTROL_2;
++        regs[num_regs++] = NV_PGRAPH_SETUPRASTER;
++    }
+ 
+-    for (int i = 0; i < ARRAY_SIZE(regs); i++) {
++    for (int i = 0; i < num_regs; i++) {
+         if (pgraph_is_reg_dirty(pg, regs[i])) {
+             return true;
+         }
+     }
+ 
+     // FIXME: Use dirty bits instead
+-    if (memcmp(r->vertex_attribute_descriptions,
+-               r->pipeline_binding->key.attribute_descriptions,
+-               r->num_active_vertex_attribute_descriptions *
+-                   sizeof(r->vertex_attribute_descriptions[0])) ||
+-        memcmp(r->vertex_binding_descriptions,
+-               r->pipeline_binding->key.binding_descriptions,
+-               r->num_active_vertex_binding_descriptions *
+-                   sizeof(r->vertex_binding_descriptions[0]))) {
++    if (!r->vertex_input_dynamic_state &&
++        (memcmp(r->vertex_attribute_descriptions,
++                r->pipeline_binding->key.attribute_descriptions,
++                r->num_active_vertex_attribute_descriptions *
++                    sizeof(r->vertex_attribute_descriptions[0])) ||
++         memcmp(r->vertex_binding_descriptions,
++                r->pipeline_binding->key.binding_descriptions,
++                r->num_active_vertex_binding_descriptions *
++                    sizeof(r->vertex_binding_descriptions[0])))) {
+         return true;
+     }
+ 
+@@ -1692,15 +2166,15 @@ static void init_pipeline_key(PGRAPHState *pg, PipelineKey *key)
+     memset(key, 0, sizeof(*key));
+     init_render_pass_state(pg, &key->render_pass_state);
+     memcpy(&key->shader_state, &r->shader_binding->state, sizeof(ShaderState));
+-    memcpy(key->binding_descriptions, r->vertex_binding_descriptions,
+-           sizeof(key->binding_descriptions[0]) *
+-               r->num_active_vertex_binding_descriptions);
+-    memcpy(key->attribute_descriptions, r->vertex_attribute_descriptions,
+-           sizeof(key->attribute_descriptions[0]) *
+-               r->num_active_vertex_attribute_descriptions);
+-
+-    // FIXME: Register masking
+-    // FIXME: Use more dynamic state updates
++    if (!r->vertex_input_dynamic_state) {
++        memcpy(key->binding_descriptions, r->vertex_binding_descriptions,
++               sizeof(key->binding_descriptions[0]) *
++                   r->num_active_vertex_binding_descriptions);
++        memcpy(key->attribute_descriptions, r->vertex_attribute_descriptions,
++               sizeof(key->attribute_descriptions[0]) *
++                   r->num_active_vertex_attribute_descriptions);
++    }
++
+     const int regs[] = {
+         NV_PGRAPH_BLEND,       NV_PGRAPH_BLENDCOLOR,  NV_PGRAPH_CONTROL_0,
+         NV_PGRAPH_CONTROL_1,   NV_PGRAPH_CONTROL_2,   NV_PGRAPH_CONTROL_3,
+@@ -1710,6 +2184,24 @@ static void init_pipeline_key(PGRAPHState *pg, PipelineKey *key)
+     for (int i = 0; i < ARRAY_SIZE(regs); i++) {
+         key->regs[i] = pgraph_reg_r(pg, regs[i]);
+     }
++
++    /* Blend constants are always dynamic. */
++    key->regs[PIPELINE_REG_BLENDCOLOR] = 0;
++    /* Unused by the pipeline. */
++    key->regs[PIPELINE_REG_CONTROL_3] = 0;
++    key->regs[PIPELINE_REG_ZOFFSETBIAS] = 0;
++    key->regs[PIPELINE_REG_ZOFFSETFACTOR] = 0;
++
++    if (r->extended_dynamic_state) {
++        key->regs[PIPELINE_REG_CONTROL_0] &=
++            NV_PGRAPH_CONTROL_0_RED_WRITE_ENABLE |
++            NV_PGRAPH_CONTROL_0_GREEN_WRITE_ENABLE |
++            NV_PGRAPH_CONTROL_0_BLUE_WRITE_ENABLE |
++            NV_PGRAPH_CONTROL_0_ALPHA_WRITE_ENABLE;
++        key->regs[PIPELINE_REG_CONTROL_1] = 0;
++        key->regs[PIPELINE_REG_CONTROL_2] = 0;
++        key->regs[PIPELINE_REG_SETUPRASTER] = 0;
++    }
+ }
+ 
+ static void create_pipeline(PGRAPHState *pg)
+@@ -1767,6 +2259,7 @@ static void create_pipeline(PGRAPHState *pg)
+         qatomic_inc(&g_nv2a_stats.pipeline_cache_hits);
+         snode->pipeline = prebuilt->pipeline;
+         snode->layout = prebuilt->layout;
++        snode->shared_layout = true;
+         snode->render_pass = render_pass;
+         snode->has_dynamic_line_width = prebuilt->has_dynamic_line_width;
+         snode->draw_time = pg->draw_time;
+@@ -1799,6 +2292,7 @@ static void create_pipeline(PGRAPHState *pg)
+ 
+         snode->pipeline = pipeline;
+         snode->layout = layout;
++        snode->shared_layout = true;
+         snode->render_pass = render_pass;
+         snode->has_dynamic_line_width = has_dynamic_line_width;
+         snode->draw_time = pg->draw_time;
+@@ -2156,6 +2650,7 @@ void pgraph_vk_begin_command_buffer(PGRAPHState *pg)
+                         r->max_queries_in_flight);
+     r->command_buffer_start_time = pg->draw_time;
+     r->in_command_buffer = true;
++    pgraph_vk_invalidate_draw_dynamic_state(r);
+ }
+ 
+ // FIXME: Refactor below
+@@ -2181,6 +2676,7 @@ VkCommandBuffer pgraph_vk_begin_nondraw_commands(PGRAPHState *pg)
+     PGRAPHVkState *r = pg->vk_renderer_state;
+     pgraph_vk_ensure_command_buffer(pg);
+     pgraph_vk_ensure_not_in_render_pass(pg);
++    pgraph_vk_invalidate_draw_dynamic_state(r);
+     return r->command_buffer;
+ }
+ 
+@@ -2255,6 +2751,178 @@ static float clamp_line_width_to_device_limits(PGRAPHState *pg, float width)
+     return fminf(fmaxf(min_width, width), max_width);
+ }
+ 
++static void apply_draw_dynamic_state(PGRAPHState *pg)
++{
++    PGRAPHVkState *r = pg->vk_renderer_state;
++    PGRAPHVkDrawDynamicState *ds = &r->draw_dynamic_state;
++    VkCommandBuffer cmd = r->command_buffer;
++
++    if (r->extended_dynamic_state) {
++        uint32_t setup_raster = pgraph_reg_r(pg, NV_PGRAPH_SETUPRASTER);
++        uint32_t control_0 = pgraph_reg_r(pg, NV_PGRAPH_CONTROL_0);
++        uint32_t control_1 = pgraph_reg_r(pg, NV_PGRAPH_CONTROL_1);
++        uint32_t control_2 = pgraph_reg_r(pg, NV_PGRAPH_CONTROL_2);
++
++        VkCullModeFlags cull_mode = VK_CULL_MODE_NONE;
++        if (setup_raster & NV_PGRAPH_SETUPRASTER_CULLENABLE) {
++            uint32_t cull_face = GET_MASK(
++                setup_raster, NV_PGRAPH_SETUPRASTER_CULLCTRL);
++            assert(cull_face < ARRAY_SIZE(pgraph_cull_face_vk_map));
++            cull_mode = pgraph_cull_face_vk_map[cull_face];
++        }
++        VkFrontFace front_face =
++            (setup_raster & NV_PGRAPH_SETUPRASTER_FRONTFACE) ?
++                VK_FRONT_FACE_COUNTER_CLOCKWISE :
++                VK_FRONT_FACE_CLOCKWISE;
++
++        VkBool32 depth_test =
++            !!(control_0 & NV_PGRAPH_CONTROL_0_ZENABLE);
++        VkBool32 depth_write =
++            !!(control_0 & NV_PGRAPH_CONTROL_0_ZWRITEENABLE);
++        VkCompareOp depth_compare_op = VK_COMPARE_OP_ALWAYS;
++        if (depth_test) {
++            uint32_t depth_func =
++                GET_MASK(control_0, NV_PGRAPH_CONTROL_0_ZFUNC);
++            assert(depth_func < ARRAY_SIZE(pgraph_depth_func_vk_map));
++            depth_compare_op = pgraph_depth_func_vk_map[depth_func];
++        }
++
++        VkBool32 stencil_test =
++            !!(control_1 & NV_PGRAPH_CONTROL_1_STENCIL_TEST_ENABLE);
++        VkStencilOp fail_op = VK_STENCIL_OP_KEEP;
++        VkStencilOp pass_op = VK_STENCIL_OP_KEEP;
++        VkStencilOp depth_fail_op = VK_STENCIL_OP_KEEP;
++        VkCompareOp stencil_compare_op = VK_COMPARE_OP_ALWAYS;
++        uint32_t mask_read = 0xFF;
++        uint32_t mask_write = 0xFF;
++        uint32_t stencil_ref = 0;
++        if (stencil_test) {
++            uint32_t stencil_func =
++                GET_MASK(control_1, NV_PGRAPH_CONTROL_1_STENCIL_FUNC);
++            stencil_ref =
++                GET_MASK(control_1, NV_PGRAPH_CONTROL_1_STENCIL_REF);
++            mask_read = GET_MASK(
++                control_1, NV_PGRAPH_CONTROL_1_STENCIL_MASK_READ);
++            mask_write = GET_MASK(
++                control_1, NV_PGRAPH_CONTROL_1_STENCIL_MASK_WRITE);
++            uint32_t op_fail = GET_MASK(
++                control_2, NV_PGRAPH_CONTROL_2_STENCIL_OP_FAIL);
++            uint32_t op_zfail = GET_MASK(
++                control_2, NV_PGRAPH_CONTROL_2_STENCIL_OP_ZFAIL);
++            uint32_t op_zpass = GET_MASK(
++                control_2, NV_PGRAPH_CONTROL_2_STENCIL_OP_ZPASS);
++            assert(stencil_func < ARRAY_SIZE(pgraph_stencil_func_vk_map));
++            assert(op_fail < ARRAY_SIZE(pgraph_stencil_op_vk_map));
++            assert(op_zfail < ARRAY_SIZE(pgraph_stencil_op_vk_map));
++            assert(op_zpass < ARRAY_SIZE(pgraph_stencil_op_vk_map));
++            fail_op = pgraph_stencil_op_vk_map[op_fail];
++            pass_op = pgraph_stencil_op_vk_map[op_zpass];
++            depth_fail_op = pgraph_stencil_op_vk_map[op_zfail];
++            stencil_compare_op = pgraph_stencil_func_vk_map[stencil_func];
++        }
++
++        if (!ds->eds_valid || ds->cull_mode != cull_mode ||
++            ds->front_face != front_face ||
++            ds->depth_test_enable != depth_test ||
++            ds->depth_write_enable != depth_write ||
++            ds->depth_compare_op != depth_compare_op ||
++            ds->stencil_test_enable != stencil_test ||
++            ds->stencil_fail_op != fail_op ||
++            ds->stencil_pass_op != pass_op ||
++            ds->stencil_depth_fail_op != depth_fail_op ||
++            ds->stencil_compare_op != stencil_compare_op ||
++            ds->stencil_compare_mask != mask_read ||
++            ds->stencil_write_mask != mask_write ||
++            ds->stencil_reference != stencil_ref) {
++            vkCmdSetCullMode(cmd, cull_mode);
++            vkCmdSetFrontFace(cmd, front_face);
++            vkCmdSetDepthTestEnable(cmd, depth_test);
++            vkCmdSetDepthWriteEnable(cmd, depth_write);
++            vkCmdSetDepthCompareOp(cmd, depth_compare_op);
++            vkCmdSetStencilTestEnable(cmd, stencil_test);
++            vkCmdSetStencilOp(cmd, VK_STENCIL_FACE_FRONT_AND_BACK, fail_op,
++                              pass_op, depth_fail_op, stencil_compare_op);
++            vkCmdSetStencilCompareMask(cmd, VK_STENCIL_FACE_FRONT_AND_BACK,
++                                       mask_read);
++            vkCmdSetStencilWriteMask(cmd, VK_STENCIL_FACE_FRONT_AND_BACK,
++                                     mask_write);
++            vkCmdSetStencilReference(cmd, VK_STENCIL_FACE_FRONT_AND_BACK,
++                                     stencil_ref);
++            ds->cull_mode = cull_mode;
++            ds->front_face = front_face;
++            ds->depth_test_enable = depth_test;
++            ds->depth_write_enable = depth_write;
++            ds->depth_compare_op = depth_compare_op;
++            ds->stencil_test_enable = stencil_test;
++            ds->stencil_fail_op = fail_op;
++            ds->stencil_pass_op = pass_op;
++            ds->stencil_depth_fail_op = depth_fail_op;
++            ds->stencil_compare_op = stencil_compare_op;
++            ds->stencil_compare_mask = mask_read;
++            ds->stencil_write_mask = mask_write;
++            ds->stencil_reference = stencil_ref;
++            ds->eds_valid = true;
++        }
++    }
++
++    float blend_constants[4];
++    pgraph_argb_pack32_to_rgba_float(
++        pgraph_reg_r(pg, NV_PGRAPH_BLENDCOLOR), blend_constants);
++    if (!ds->blend_valid ||
++        memcmp(ds->blend_constants, blend_constants,
++               sizeof(blend_constants)) != 0) {
++        vkCmdSetBlendConstants(cmd, blend_constants);
++        memcpy(ds->blend_constants, blend_constants,
++               sizeof(blend_constants));
++        ds->blend_valid = true;
++    }
++
++    if (r->vertex_input_dynamic_state) {
++        VkVertexInputBindingDescription2EXT bindings[NV2A_VERTEXSHADER_ATTRIBUTES];
++        VkVertexInputAttributeDescription2EXT attributes[NV2A_VERTEXSHADER_ATTRIBUTES];
++        memset(bindings, 0, sizeof(bindings));
++        memset(attributes, 0, sizeof(attributes));
++        uint32_t nb = MIN((uint32_t)r->num_active_vertex_binding_descriptions,
++                          (uint32_t)NV2A_VERTEXSHADER_ATTRIBUTES);
++        uint32_t na = MIN((uint32_t)r->num_active_vertex_attribute_descriptions,
++                          (uint32_t)NV2A_VERTEXSHADER_ATTRIBUTES);
++        for (uint32_t i = 0; i < nb; i++) {
++            const VkVertexInputBindingDescription *src =
++                &r->vertex_binding_descriptions[i];
++            bindings[i] = (VkVertexInputBindingDescription2EXT){
++                .sType = VK_STRUCTURE_TYPE_VERTEX_INPUT_BINDING_DESCRIPTION_2_EXT,
++                .binding = src->binding,
++                .stride = src->stride,
++                .inputRate = src->inputRate,
++                .divisor = 1,
++            };
++        }
++        for (uint32_t i = 0; i < na; i++) {
++            const VkVertexInputAttributeDescription *src =
++                &r->vertex_attribute_descriptions[i];
++            attributes[i] = (VkVertexInputAttributeDescription2EXT){
++                .sType = VK_STRUCTURE_TYPE_VERTEX_INPUT_ATTRIBUTE_DESCRIPTION_2_EXT,
++                .location = src->location,
++                .binding = src->binding,
++                .format = src->format,
++                .offset = src->offset,
++            };
++        }
++        if (!ds->vertex_input_valid || ds->num_bindings != nb ||
++            ds->num_attributes != na ||
++            memcmp(ds->bindings, bindings, nb * sizeof(bindings[0])) != 0 ||
++            memcmp(ds->attributes, attributes,
++                   na * sizeof(attributes[0])) != 0) {
++            vkCmdSetVertexInputEXT(cmd, nb, bindings, na, attributes);
++            memcpy(ds->bindings, bindings, sizeof(bindings));
++            memcpy(ds->attributes, attributes, sizeof(attributes));
++            ds->num_bindings = nb;
++            ds->num_attributes = na;
++            ds->vertex_input_valid = true;
++        }
++    }
++}
++
+ static void begin_draw(PGRAPHState *pg)
+ {
+     PGRAPHVkState *r = pg->vk_renderer_state;
+@@ -2329,6 +2997,7 @@ static void begin_draw(PGRAPHState *pg)
+     }
+ 
+     if (!pg->clearing) {
++        apply_draw_dynamic_state(pg);
+         bind_descriptor_sets(pg);
+         push_vertex_attr_values(pg);
+     }
+@@ -2609,6 +3278,7 @@ void pgraph_vk_clear_surface(NV2AState *d, uint32_t parameter)
+     end_draw(pg);
+     pgraph_vk_end_debug_marker(r, r->command_buffer);
+ 
++    pgraph_vk_invalidate_draw_dynamic_state(r);
+     pg->clearing = false;
+ 
+     pgraph_vk_set_surface_dirty(pg, write_color, write_zeta);
+diff --git a/core/hw/xbox/nv2a/pgraph/vk/instance.c b/core/hw/xbox/nv2a/pgraph/vk/instance.c
+index c14523cf..99e31d56 100644
+--- a/core/hw/xbox/nv2a/pgraph/vk/instance.c
++++ b/core/hw/xbox/nv2a/pgraph/vk/instance.c
+@@ -399,12 +399,158 @@ static StringArray *get_required_device_extension_names(void)
+     return extensions;
+ }
+ 
++static bool vk_intel_windows_driver_before(
++    const VkPhysicalDeviceProperties *props, uint32_t rel_limit,
++    uint32_t build_limit)
++{
++#ifdef _WIN32
++    if (props->vendorID == 0x8086) {
++        const uint32_t rel = props->driverVersion >> 14;
++        const uint32_t build = props->driverVersion & 0x3FFFu;
++        return rel < rel_limit || (rel == rel_limit && build < build_limit);
++    }
++#endif
++    (void)props;
++    (void)rel_limit;
++    (void)build_limit;
++    return false;
++}
++
++static bool vk_vids_uncached_driver(const VkPhysicalDeviceProperties *props)
++{
++#ifdef _WIN32
++    return props->vendorID == 0x1002;
++#else
++    (void)props;
++    return false;
++#endif
++}
++
++static bool vk_amd_own_driver(PGRAPHVkState *r)
++{
++    if (r->device_props.vendorID != 0x1002) {
++        return false;
++    }
++    if (r->vk_api_version >= VK_API_VERSION_1_2 &&
++        vkGetPhysicalDeviceProperties2 != NULL) {
++        VkPhysicalDeviceDriverProperties driver_props = {
++            .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DRIVER_PROPERTIES,
++        };
++        VkPhysicalDeviceProperties2 props2 = {
++            .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2,
++            .pNext = &driver_props,
++        };
++        vkGetPhysicalDeviceProperties2(r->physical_device, &props2);
++        return driver_props.driverID == VK_DRIVER_ID_AMD_PROPRIETARY ||
++               driver_props.driverID == VK_DRIVER_ID_AMD_OPEN_SOURCE;
++    }
++#ifdef _WIN32
++    return true;
++#else
++    return false;
++#endif
++}
++
+ static void add_optional_device_extension_names(
+     PGRAPHState *pg, VkExtensionPropertiesArray *available_extensions,
+     StringArray *enabled_extension_names)
+ {
+     PGRAPHVkState *r = pg->vk_renderer_state;
+ 
++    const bool has_eds1 = is_extension_available(
++        available_extensions, VK_EXT_EXTENDED_DYNAMIC_STATE_EXTENSION_NAME);
++    const bool has_vids = is_extension_available(
++        available_extensions, VK_EXT_VERTEX_INPUT_DYNAMIC_STATE_EXTENSION_NAME);
++    const bool has_gpl = is_extension_available(
++        available_extensions, VK_EXT_GRAPHICS_PIPELINE_LIBRARY_EXTENSION_NAME);
++    const bool has_pipeline_library = is_extension_available(
++        available_extensions, VK_KHR_PIPELINE_LIBRARY_EXTENSION_NAME);
++
++    const bool eds1_banned =
++        vk_intel_windows_driver_before(&r->device_props, 100, 9684);
++    const bool vids_banned =
++        vk_intel_windows_driver_before(&r->device_props, 101, 7092) ||
++        vk_vids_uncached_driver(&r->device_props);
++    const bool gpl_banned = vk_amd_own_driver(r);
++
++    VkPhysicalDeviceExtendedDynamicStateFeaturesEXT eds1_features = {
++        .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_EXTENDED_DYNAMIC_STATE_FEATURES_EXT,
++    };
++    VkPhysicalDeviceVertexInputDynamicStateFeaturesEXT vids_features = {
++        .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VERTEX_INPUT_DYNAMIC_STATE_FEATURES_EXT,
++    };
++    VkPhysicalDeviceGraphicsPipelineLibraryFeaturesEXT gpl_features = {
++        .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_GRAPHICS_PIPELINE_LIBRARY_FEATURES_EXT,
++    };
++
++    void *feature_next = NULL;
++    const bool query_eds1 = has_eds1 && !eds1_banned;
++    const bool query_vids = has_vids && !vids_banned;
++    const bool query_gpl =
++        has_gpl && has_pipeline_library && !gpl_banned;
++    if (query_eds1) {
++        eds1_features.pNext = feature_next;
++        feature_next = &eds1_features;
++    }
++    if (query_vids) {
++        vids_features.pNext = feature_next;
++        feature_next = &vids_features;
++    }
++    if (query_gpl) {
++        gpl_features.pNext = feature_next;
++        feature_next = &gpl_features;
++    }
++    if (feature_next != NULL && vkGetPhysicalDeviceFeatures2 != NULL) {
++        VkPhysicalDeviceFeatures2 feature_query = {
++            .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2,
++            .pNext = feature_next,
++        };
++        vkGetPhysicalDeviceFeatures2(r->physical_device, &feature_query);
++    }
++
++    r->extended_dynamic_state =
++        query_eds1 && eds1_features.extendedDynamicState == VK_TRUE &&
++        add_extension_if_available(
++            available_extensions, enabled_extension_names,
++            VK_EXT_EXTENDED_DYNAMIC_STATE_EXTENSION_NAME);
++
++    r->vertex_input_dynamic_state =
++        query_vids && vids_features.vertexInputDynamicState == VK_TRUE &&
++        add_extension_if_available(
++            available_extensions, enabled_extension_names,
++            VK_EXT_VERTEX_INPUT_DYNAMIC_STATE_EXTENSION_NAME);
++
++    bool gpl_ok = false;
++    if (query_gpl && gpl_features.graphicsPipelineLibrary == VK_TRUE &&
++        vkGetPhysicalDeviceProperties2 != NULL) {
++        VkPhysicalDeviceGraphicsPipelineLibraryPropertiesEXT gpl_props = {
++            .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_GRAPHICS_PIPELINE_LIBRARY_PROPERTIES_EXT,
++        };
++        VkPhysicalDeviceProperties2 props2 = {
++            .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2,
++            .pNext = &gpl_props,
++        };
++        vkGetPhysicalDeviceProperties2(r->physical_device, &props2);
++        gpl_ok = gpl_props.graphicsPipelineLibraryFastLinking == VK_TRUE;
++    }
++    if (gpl_ok &&
++        add_extension_if_available(available_extensions,
++                                   enabled_extension_names,
++                                   VK_EXT_GRAPHICS_PIPELINE_LIBRARY_EXTENSION_NAME) &&
++        add_extension_if_available(available_extensions,
++                                   enabled_extension_names,
++                                   VK_KHR_PIPELINE_LIBRARY_EXTENSION_NAME)) {
++        r->graphics_pipeline_library = true;
++    } else {
++        r->graphics_pipeline_library = false;
++    }
++    fprintf(stderr,
++            "Vulkan: extended dynamic state: %s; dynamic vertex input: %s; "
++            "pipeline libraries: %s\n",
++            r->extended_dynamic_state ? "on" : "off",
++            r->vertex_input_dynamic_state ? "on" : "off",
++            r->graphics_pipeline_library ? "on" : "off");
++
+     r->custom_border_color_extension_enabled =
+         add_extension_if_available(available_extensions, enabled_extension_names,
+                                    VK_EXT_CUSTOM_BORDER_COLOR_EXTENSION_NAME);
+@@ -775,6 +921,31 @@ static bool create_logical_device(PGRAPHState *pg, Error **errp)
+         next_struct = &present_id_features;
+     }
+ 
++    VkPhysicalDeviceExtendedDynamicStateFeaturesEXT eds1_features = {
++        .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_EXTENDED_DYNAMIC_STATE_FEATURES_EXT,
++        .extendedDynamicState = VK_TRUE,
++    };
++    VkPhysicalDeviceVertexInputDynamicStateFeaturesEXT vids_features = {
++        .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VERTEX_INPUT_DYNAMIC_STATE_FEATURES_EXT,
++        .vertexInputDynamicState = VK_TRUE,
++    };
++    VkPhysicalDeviceGraphicsPipelineLibraryFeaturesEXT gpl_features = {
++        .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_GRAPHICS_PIPELINE_LIBRARY_FEATURES_EXT,
++        .graphicsPipelineLibrary = VK_TRUE,
++    };
++    if (r->extended_dynamic_state) {
++        eds1_features.pNext = next_struct;
++        next_struct = &eds1_features;
++    }
++    if (r->vertex_input_dynamic_state) {
++        vids_features.pNext = next_struct;
++        next_struct = &vids_features;
++    }
++    if (r->graphics_pipeline_library) {
++        gpl_features.pNext = next_struct;
++        next_struct = &gpl_features;
++    }
++
+     r->shader_demote_to_helper_invocation = false;
+ #ifdef VK_API_VERSION_1_3
+     /*
+@@ -848,6 +1019,8 @@ static bool create_logical_device(PGRAPHState *pg, Error **errp)
+         return false;
+     }
+ 
++    volkLoadDevice(r->device);
++
+     vkGetDeviceQueue(r->device, indices.queue_family, 0, &r->queue);
+     r->queue_family = indices.queue_family;
+ 
+diff --git a/core/hw/xbox/nv2a/pgraph/vk/renderer.h b/core/hw/xbox/nv2a/pgraph/vk/renderer.h
+index 9a146e02..9ba2f345 100644
+--- a/core/hw/xbox/nv2a/pgraph/vk/renderer.h
++++ b/core/hw/xbox/nv2a/pgraph/vk/renderer.h
+@@ -89,8 +89,33 @@ typedef struct PipelineBinding {
+     unsigned int draw_time;
+     bool has_dynamic_line_width;
+     bool usage_recorded;
++    bool shared_layout;
+ } PipelineBinding;
+ 
++typedef struct PGRAPHVkDrawDynamicState {
++    bool eds_valid;
++    VkCullModeFlags cull_mode;
++    VkFrontFace front_face;
++    VkBool32 depth_test_enable;
++    VkBool32 depth_write_enable;
++    VkCompareOp depth_compare_op;
++    VkBool32 stencil_test_enable;
++    VkStencilOp stencil_fail_op;
++    VkStencilOp stencil_pass_op;
++    VkStencilOp stencil_depth_fail_op;
++    VkCompareOp stencil_compare_op;
++    uint32_t stencil_compare_mask;
++    uint32_t stencil_write_mask;
++    uint32_t stencil_reference;
++    bool blend_valid;
++    float blend_constants[4];
++    bool vertex_input_valid;
++    uint32_t num_bindings;
++    uint32_t num_attributes;
++    VkVertexInputBindingDescription2EXT bindings[NV2A_VERTEXSHADER_ATTRIBUTES];
++    VkVertexInputAttributeDescription2EXT attributes[NV2A_VERTEXSHADER_ATTRIBUTES];
++} PGRAPHVkDrawDynamicState;
++
+ enum Buffer {
+     BUFFER_STAGING_DST,
+     BUFFER_STAGING_SRC,
+@@ -324,6 +349,12 @@ typedef struct PGRAPHVkState {
+     bool image_view_format_swizzle;
+     /* True when SPIR-V 1.6 discard shaders may use OpDemoteToHelperInvocation. */
+     bool shader_demote_to_helper_invocation;
++    /* VK_EXT_extended_dynamic_state */
++    bool extended_dynamic_state;
++    /* VK_EXT_vertex_input_dynamic_state */
++    bool vertex_input_dynamic_state;
++    /* VK_EXT_graphics_pipeline_library */
++    bool graphics_pipeline_library;
+ 
+     VkPhysicalDevice physical_device;
+     VkPhysicalDeviceFeatures enabled_physical_device_features;
+@@ -368,6 +399,8 @@ typedef struct PGRAPHVkState {
+     PipelineBinding *pipeline_cache_entries;
+     PipelineBinding *pipeline_binding;
+     bool pipeline_binding_changed;
++    VkPipelineLayout pipeline_layouts[NV2A_VERTEXSHADER_ATTRIBUTES + 1];
++    PGRAPHVkDrawDynamicState draw_dynamic_state;
+ 
+     VkDescriptorPool descriptor_pool;
+     VkDescriptorSetLayout descriptor_set_layout;
