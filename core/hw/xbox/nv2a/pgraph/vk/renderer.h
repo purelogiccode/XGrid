@@ -701,7 +701,7 @@ void pgraph_vk_clear_surface(NV2AState *d, uint32_t parameter);
 void pgraph_vk_draw_begin(NV2AState *d);
 void pgraph_vk_draw_end(NV2AState *d);
 void pgraph_vk_finish(PGRAPHState *pg, FinishReason why);
-/* Waits for a deferred PRESENTING submit and finishes its cleanup. */
+/* Waits for a deferred PRESENTING/FLIP_STALL submit and finishes cleanup. */
 void pgraph_vk_wait_command_buffer(PGRAPHState *pg);
 void pgraph_vk_flush_draw(NV2AState *d);
 void pgraph_vk_begin_command_buffer(PGRAPHState *pg);

@@ -19,7 +19,7 @@ described in the guides.
 | Recorded upstream commit | `aa54c34cae1c09410d74c69a44210a9867fe2d16` (`core/XEMU_COMMIT`) |
 | Reviewed upstream commit | `9896f073e739a46102d8f4b97c7eaa3bac54c1aa` (`core/XEMU_REVIEWED_COMMIT`) |
 | XGrid-native code | `core/xgrid-core/` |
-| Upstream edit record | `core/xemu-patches/` (retained patches `0007`-`0200`; 195 files) |
+| Upstream edit record | `core/xemu-patches/` (retained patches `0007`-`0201`; 195 files) |
 | Ported arcade machine | `core/hw/xbox/chihiro/` |
 | Third-party notices | `THIRD_PARTY_NOTICES.md`, `docs/legal/licensing.md` |
 
@@ -32,7 +32,7 @@ comparison, not a claim that every changed line is listed.
 | Measure | Count |
 | --- | --- |
 | Existing upstream source/build files changed | 135 |
-| Patch files in the current record | 195 |
+| Patch files in the current record | 196 |
 | New Sega Chihiro files | 34 |
 | Files under `core/xgrid-core/` (including vendored libraries) | 214 |
 
@@ -224,8 +224,9 @@ read the current location from the map at the end of this page.
 | `0198-nv2a-vk-dynamic-state-gpl.patch` | Move pipeline state to extended dynamic state and dynamic vertex input, and build pipelines from cached graphics-pipeline-library parts | `hw/xbox/nv2a/pgraph/vk/draw.c`, `hw/xbox/nv2a/pgraph/vk/instance.c`, `hw/xbox/nv2a/pgraph/vk/renderer.h` |
 | `0199-nv2a-vk-hybrid-shaders.patch` | Draw supported programmable NV2A states with a generic interpreter pipeline (vertex steps and pixel combiner in a storage-buffer config) while specialized Vulkan pipelines build asynchronously on prewarm workers, then swap to the specialized pipeline; keep a synchronous specialized fallback if the interpreter pipeline cannot be created | `hw/xbox/nv2a/pgraph/glsl/interp.c`, `hw/xbox/nv2a/pgraph/glsl/interp.h`, `hw/xbox/nv2a/pgraph/glsl/meson.build`, `hw/xbox/nv2a/pgraph/glsl/vsh-prog.c`, `hw/xbox/nv2a/pgraph/glsl/vsh-prog.h`, `hw/xbox/nv2a/pgraph/glsl/vsh.c`, `hw/xbox/nv2a/pgraph/vk/buffer.c`, `hw/xbox/nv2a/pgraph/vk/draw.c`, `hw/xbox/nv2a/pgraph/vk/glsl.c`, `hw/xbox/nv2a/pgraph/vk/renderer.h`, `hw/xbox/nv2a/pgraph/vk/shaders.c` |
 | `0200-nv2a-vk-debug-overrides.patch` | Add debug-only Vulkan capability and driver-quirk overrides: parse `-name` capability disables and `+name`/`-name`/`all` quirk overrides from `display.vulkan.debug_caps`/`debug_quirks` or environment, resolve driver-default workarounds, apply them to extension/feature selection, hybrid interpreter, display tiling and present paths, and log the effective configuration; add the parser unit test | `config_spec.yml`, `hw/xbox/nv2a/pgraph/vk/display.c`, `hw/xbox/nv2a/pgraph/vk/draw.c`, `hw/xbox/nv2a/pgraph/vk/instance.c`, `hw/xbox/nv2a/pgraph/vk/meson.build`, `hw/xbox/nv2a/pgraph/vk/overrides.c`, `hw/xbox/nv2a/pgraph/vk/overrides.h`, `hw/xbox/nv2a/pgraph/vk/renderer.h`, `hw/xbox/nv2a/pgraph/vk/shaders.c`, `tests/unit/meson.build`, `tests/unit/test-xgrid-vk-overrides.c` |
+| `0201-nv2a-vk-async-flip-stall.patch` | Leave the Vulkan `FLIP_STALL` frame-boundary submit in flight instead of waiting its fence on the guest/PFIFO thread; reap the deferred fence when the command buffer is reused and poll it non-blockingly while ZPASS reports are pending | `hw/xbox/nv2a/pgraph/vk/draw.c`, `hw/xbox/nv2a/pgraph/vk/renderer.h`, `hw/xbox/nv2a/pgraph/vk/reports.c` |
 
-Later patch records 0056-0200 are kept in the same directory; this table is
+Later patch records 0056-0201 are kept in the same directory; this table is
 selective and the patch files are the authoritative provenance record.
 
 Some files appear in more than one patch because they carry more than one

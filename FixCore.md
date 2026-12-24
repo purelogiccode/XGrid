@@ -1,0 +1,529 @@
+# FixCore — Core Performance Audit and Work Plan
+
+Legend:
+
+- `[ ]` To investigate / fix / benchmark
+- `[x]` Already verified as done or confirmed as a non-issue (do not regress)
+
+Goal: maximum emulator performance across CPU, GPU, startup, frame pacing, media and recording. Work through one item at a time, measure before and after, and commit each logical fix separately.
+
+## Rules for every fix
+
+- [ ] Establish a focused measurement before changing code.
+- [ ] Keep hot paths allocation-free and avoid adding per-frame copies.
+- [ ] Pin behavior with a regression/unit test where practical.
+- [ ] Run `scripts/core-benchmark.ps1` before/after for core changes.
+- [ ] Check the core stats overlay metrics: guest frame time p50/p95/p99/1% low, present lateness, `last_stall_time`, pipeline/shader cache hits/misses, queue submit waits, VRAM/memory usage.
+- [ ] Run required gates: solution build/tests, `dotnet format`, `jb inspectcode`, native build/tests, `scripts/native-test.ps1`, provenance/host/port checks.
+- [ ] Update docs/wiki and patch records only when behavior, settings, or upstream files change.
+- [ ] Keep one logical change per commit; push `--all` and `--tags`; `scripts/git-audit.ps1` must report `CLEAN`.
+
+---
+
+# P0 — Highest-impact stalls
+
+## P0-1 Vulkan `FLIP_STALL` waits for the GPU every frame
+
+- [x] Remove the synchronous host fence wait from the normal Vulkan flip-stall/frame-boundary path.
+- Result:
+  - `FLIP_STALL` now uses the deferred command-buffer fence path; the fence is reaped when the command buffer is reused instead of blocking the guest/PFIFO thread at every flip.
+  - ZPASS reports poll the deferred fence with `vkGetFenceStatus()` instead of blocking, with `pgraph_vk_wait_command_buffer()` used only once the fence has signaled.
+  - Validated with OpenGL benchmark gate (`PASS`), Vulkan benchmark runs, still-scene OpenGL/Vulkan render parity (`PASS`, byte-identical), and Vulkan snapshot render check (`PASS`, byte-identical).
+  - Patch record: `core/xemu-patches/0201-nv2a-vk-async-flip-stall.patch`.
+- Evidence:
+  - `core/hw/xbox/nv2a/pgraph/pgraph.c:1136-1143` runs `NV097_FLIP_STALL` from the guest frame path.
+  - `core/hw/xbox/nv2a/pgraph/vk/renderer.c:143-147` calls `pgraph_vk_finish(VK_FINISH_REASON_FLIP_STALL)`.
+  - `core/hw/xbox/nv2a/pgraph/vk/draw.c:2845-2942` waits the previous deferred submit and then calls `vkWaitForFences(..., UINT64_MAX)` at `2935` for every non-`PRESENTING` finish while `pgraph.lock` is held.
+  - OpenGL only issues `glFlush()` on the equivalent path (`core/hw/xbox/nv2a/pgraph/gl/renderer.c:128-140`).
+- Fix direction:
+  - Keep the frame-end submit asynchronous.
+  - Use multiple command buffers/fences in flight or defer waits until the command buffer/resources are actually reused.
+  - Avoid holding `pgraph.lock` across any eventual wait.
+- Acceptance:
+  - No `vkWaitForFences(..., UINT64_MAX)` on every guest flip.
+  - Improved p99 / 1% low and reduced render-thread stall time.
+  - Same visual output and frame timing under benchmark and still-scene checks.
+
+## P0-2 Vulkan auxiliary submissions drain the whole queue with `vkQueueWaitIdle`
+
+- [ ] Replace single-time command `vkQueueSubmit` + `vkQueueWaitIdle` with batched recording or a fenced async ring.
+- Evidence:
+  - `core/hw/xbox/nv2a/pgraph/vk/command.c:90-110` submits `aux_command_buffer` and calls `vkQueueWaitIdle(r->queue)` at line 106 while holding `xemu_vk_queue_lock`.
+  - The same queue lock is used by the presenter (`core/ui/xemu-vk-present.cc:1095-1098`, `3167-3169`, `3198-3200`, `3412-3414`), so render-thread uploads block presentation too.
+  - Call sites:
+    - texture uploads: `vk/texture.c:556`, `1005`
+    - surface download/create/upload: `vk/surface.c:221`, `847`, `1048`
+    - PVIDEO overlay: `vk/display.c:168`, `1348`
+    - other single-time cleanup/handoff: `vk/draw.c:2872`
+- Fix direction:
+  - Record uploads/downloads into the active frame command buffer where legal.
+  - Or use a ring of auxiliary command buffers/staging buffers with per-submit fences instead of `vkQueueWaitIdle`.
+  - Consider a dedicated transfer queue where supported.
+  - Track image layouts to remove redundant transitions.
+- Acceptance:
+  - No `vkQueueWaitIdle` on per-frame/per-upload hot paths.
+  - Render thread and presenter no longer block behind full-queue drains.
+  - No validation errors; still-scene/render parity passes.
+
+## P0-3 Vulkan presenter blocks after `vkQueuePresentKHR`
+
+- [ ] Eliminate the per-frame presenter CPU wait after present, or move it so it overlaps pacing/CPU work safely.
+- Evidence:
+  - `core/ui/xemu-vk-present.cc:3104` waits the previous fence before reusing presenter resources; descriptor writes occur before that wait.
+  - `core/ui/xemu-vk-present.cc:3216` waits `p.fence` with `UINT64_MAX` immediately after `vkQueuePresentKHR`.
+  - The end-of-frame wait is relying on preventing descriptor updates from racing the previous frame.
+- Fix direction:
+  - Move the fence wait to the start of the next `xemu_vk_present_frame()` before any descriptor update.
+  - Or double-buffer presenter descriptor sets/command buffers so the CPU can proceed without waiting for the prior filter pass.
+  - Make descriptor reuse safe without serializing presentation.
+- Acceptance:
+  - CPU does not wait for GPU filter completion at the end of every `xemu_vk_present_frame()`.
+  - Frame pacing delay overlaps GPU work.
+  - No descriptor-in-use validation errors; visual output unchanged.
+
+## P0-4 Vulkan display handoff host waits
+
+- [ ] Remove or overlap per-frame display fence and previous render-submit waits.
+- Evidence:
+  - `core/hw/xbox/nv2a/pgraph/vk/display.c:799-809` performs `vkWaitForFences(..., UINT64_MAX)` for the previous display fence.
+  - It is called from `vk/display.c:1110` and defensively from `begin_display_commands()` at `816`.
+  - `vk/display.c:835-865` makes the renderer display submit wait on presenter completion semaphores; combined with the host display fence wait, presenter pacing stalls the render thread.
+  - `vk/draw.c:2826` / `3023` waits the previous deferred `PRESENTING` submit fence at the start of the next pre-draw.
+- Fix direction:
+  - Double-buffer display images/command buffers and use timeline semaphores or per-slot fences.
+  - Avoid waiting on the previous display pass before starting the next renderer frame whenever the target image is not being overwritten.
+  - Keep resource lifetime tied to command-buffer slots.
+- Acceptance:
+  - No full-device/queue fence wait on the normal display handoff path.
+  - Reduced render-thread stall and present lateness.
+  - Still-scene parity passes; no image corruption or validation errors.
+
+## P0-5 Vulkan eagerly reserves ~4.7 GiB of buffers
+
+- [ ] Replace eager fixed multi-hundred-MiB allocations with lazy/growable buffers sized to actual use.
+- Evidence:
+  - `core/hw/xbox/nv2a/pgraph/vk/buffer.c:63-157` creates all persistent storage buffers at init:
+    - staging SRC/DST: 2 x 64 MiB host-mapped
+    - compute SRC/DST: 2 x 800 MiB device
+    - index/index staging: 2 x ~200 MiB
+    - vertex inline / staging: 2 x ~1.28 GiB (one device, one host-mapped)
+    - vertex RAM: roughly VRAM-sized host-mapped
+    - uniform/staging: 2 x 8 MiB
+  - Total is roughly 4.7 GiB of reservations before rendering.
+  - Large uploads flush/invalidate whole allocations with `VMA_WHOLE_SIZE` (`vk/display.c:159-161`, `vk/texture.c:548-550`, `vk/surface.c:473-475`, `1045-1046`).
+  - Agent audit specifically flags the compute/vertex-inline pools and whole-size flushes as VRAM/OOM and startup risks.
+- Fix direction:
+  - Allocate compute conversion buffers only when the depth/stencil compute path is used.
+  - Grow vertex-inline and staging arenas from small initial sizes to observed high-water marks.
+  - Share/recycle host staging buffers as a ring.
+  - Flush/invalidate only the used range.
+  - Verify with VMA budget stats and real GPU memory tools.
+- Acceptance:
+  - Baseline rendered scene works with substantially lower startup memory.
+  - 4–8 GiB GPU systems do not hit allocation failures or VRAM thrashing.
+  - First-frame time and steady-state memory improve or remain equal.
+
+## P0-6 Huge eager shader/resource pools
+
+- [ ] Bound, lazy-allocate, or remove the 50k-entry shader/LRU pools and 51,200 GL buffer objects at startup.
+- Evidence:
+  - OpenGL allocates 50,000 `ShaderBinding` entries and 50,000 `ShaderModuleCacheEntry` entries at startup (`core/hw/xbox/nv2a/pgraph/gl/shaders.c:613-636`). Each carries large shader-state keys.
+  - OpenGL calls `glGenBuffers` for 51,200 element-cache buffers at startup (`gl/vertex.c:258-272`).
+  - Vulkan allocates 50,000 `ShaderModuleCacheEntry` entries eagerly (`vk/shaders.c:535-544`).
+- Fix direction:
+  - Start with small fixed caches and grow geometrically to a configurable upper bound.
+  - Reduce cache key size where possible.
+  - Create GL buffer objects from a smaller free pool, growing on demand.
+  - Measure startup time, working set, commit charge and driver memory.
+- Acceptance:
+  - Startup shader/resource memory drops drastically.
+  - Shader-heavy workloads still hit cache with acceptable LRU limits.
+  - First-frame/startup time improves without runtime hitches.
+
+## P0-7 PVIDEO overlay conversion and upload every frame
+
+- [ ] Add dirty tracking and reusable conversion buffers; merge Vulkan upload into display command buffer.
+- Evidence:
+  - OpenGL `vk/...` equivalent: `core/hw/xbox/nv2a/pgraph/gl/display.c:192-271` allocates `width * height * 4` per frame, converts YUY2 pixel-by-pixel, uploads with `glTexImage2D`, frees every frame.
+  - Vulkan `core/hw/xbox/nv2a/pgraph/vk/display.c:137-207` maps staging, converts, submits single-time command buffer and waits idle every frame when enabled; comment notes missing dirty tracking.
+- Fix direction:
+  - Reuse a persistent conversion scratch buffer.
+  - Track overlay base/offset/stride/dimensions/color-key and VRAM dirty pages; skip upload when unchanged.
+  - Record upload in the display command buffer.
+  - Consider GPU shader conversion if CPU conversion remains hot.
+- Acceptance:
+  - Static overlays upload once, not every frame.
+  - Video overlays avoid per-frame heap allocation/queue drain.
+  - Overlay visual parity and compositing behavior unchanged.
+
+## P0-8 Vulkan VGA/2D fallback conversion under `pgraph.lock`
+
+- [ ] Eliminate full-frame CPU allocation/conversion and lock scope on VGA/2D presentation.
+- Evidence:
+  - `core/hw/xbox/nv2a/pgraph/vk/display.c:1157-1308` waits previous display fence, calls `xgrid_frame_copy_rgba8()` (full-frame allocation + scalar conversion), maps staging and copies full frame, submits display command buffer.
+  - Caller holds `pgraph.lock` across present (`core/hw/xbox/nv2a/pgraph/pgraph.c:542-552`).
+  - `core/xgrid-core/display/xgrid-frame.c:12-79` performs scalar per-pixel RGBA conversion.
+- Fix direction:
+  - Reuse surface-conversion buffers.
+  - Add dirty/change tracking for the VGA framebuffer.
+  - Use row/SIMD conversion; avoid allocating per frame.
+  - Narrow or remove lock scope around CPU conversion and submit.
+- Acceptance:
+  - Boot/dashboard/2D scenes do not allocate full-frame buffers every frame.
+  - Guest PGRAPH MMIO is not blocked for conversion/copy duration.
+  - VGA output visual parity passes.
+
+## P0-9 Unlimited presentation can spin on duplicate frames
+
+- [ ] Stop presenting unchanged frames in a tight loop for `Unlimited` and unresolved-refresh cases.
+- Evidence:
+  - `core/ui/xemu.c:2758-2776` runs event polling + `gl_render_frame()` continuously when `present_interval_ns <= 0`.
+  - Unlimited mode or Auto when display refresh is unknown can present the same latest guest surface repeatedly.
+  - VGA fallback at `core/ui/xemu.c:1729` uploads the whole 2D surface each time with a `FIXME: Don't upload if notdirty`.
+- Fix direction:
+  - Gate presentation on a new guest frame/surface dirty generation or wait on a frame-available event.
+  - Ensure Auto frame-limit resolution has a sane fallback when refresh is unknown.
+  - Add dirty tracking to the VGA fallback upload.
+- Acceptance:
+  - Idle/unchanged guest screen does not pin CPU/GPU in Unlimited mode.
+  - No added input/presentation latency for active games.
+  - Frame-rate/intended unlimited behavior remains available for benchmark paths.
+
+## P0-10 OpenGL shader compile/cache/thread churn
+
+- [ ] Move OpenGL compile/cache work off the render thread where possible and replace per-shader threads with one bounded worker.
+- Evidence:
+  - `core/hw/xbox/nv2a/pgraph/gl/shaders.c:200-262` compiles, links and validates synchronously on the render thread.
+  - `gl/shaders.c:328-384` loads program binaries, validates and resolves uniforms synchronously.
+  - `gl/shaders.c:737-769` creates a new `QemuThread` per generated shader to write its binary; threads are only joined on cache eviction (`569-588`).
+  - `gl/shaders.c:876-943` holds `shader_cache_lock` across cache work and binding.
+- Fix direction:
+  - Use `KHR_parallel_shader_compile` / available async compile support.
+  - Prewarm common fixed-function/programmable shader states.
+  - Use one bounded cache-writer worker and queue.
+  - Avoid holding cache mutex across disk I/O; preload off-thread into CPU cache.
+- Acceptance:
+  - First-use shader hitches reduce.
+  - No per-shader OS thread creation.
+  - Cache behavior remains bounded and corruption-safe.
+
+---
+
+# P1 — High-value steady-state improvements
+
+## P1-1 OpenGL query report polling holds `pfifo.lock`
+
+- [ ] Replace 1 ms polling under the PFIFO lock with event/fence-driven completion or poll outside the guest lock.
+- Evidence:
+  - `core/hw/xbox/nv2a/pfifo.c:534-559` holds `pfifo.lock` across `pgraph_process_pending_reports()` and a 1 ms `qemu_cond_timedwait`.
+  - `core/hw/xbox/nv2a/pgraph/gl/reports.c:127-171` polls `GL_QUERY_RESULT_AVAILABLE` for every query each wakeup.
+- Fix direction:
+  - Use query availability polling on a render-thread timer/deferred task without holding `pfifo.lock`.
+  - Or use fences/available callbacks / fewer polling wakeups.
+- Acceptance:
+  - Guest PFIFO MMIO is not blocked by pending report polling.
+  - Report results remain correct and timely.
+
+## P1-2 Vulkan query report allocations and forced drains
+
+- [ ] Pool query reports/results and avoid forcing command-buffer drains for query completion.
+- Evidence:
+  - `core/hw/xbox/nv2a/pgraph/vk/reports.c:55-84` `g_malloc` per report/clear.
+  - `reports.c:86-146` allocates `query_results` each drain and uses `VK_QUERY_RESULT_WAIT_BIT` with a redundant `VK_NOT_READY` loop.
+  - `reports.c:148-162` calls `pgraph_vk_finish(VK_FINISH_REASON_STALLED)` if a report is queued during an active command buffer.
+- Fix direction:
+  - Fixed-size/pooled query report nodes and result buffers.
+  - Delay query read/reset until fence completion without draining mid-frame.
+  - Preallocate report storage like the GL query pool work.
+- Acceptance:
+  - No per-report heap allocations or synchronization drains in report-heavy scenes.
+  - Correct zpass values.
+
+## P1-3 Vulkan descriptor/uniform churn and fixed cap drains
+
+- [ ] Cache/upload only changed uniforms and descriptors; avoid draining when the 1024 descriptor-set ring fills.
+- Evidence:
+  - `vk/shaders.c:610-664` zeroes/fills full VSH/PSH uniform value structs and hashes UBO allocations per draw.
+  - `vk/shaders.c:207-275` appends full layouts/config into staging and rewrites all texture/UBO/config descriptors via `vkUpdateDescriptorSets` whenever state changes.
+  - `vk/shaders.c:195-201` calls `pgraph_vk_finish(NEED_BUFFER_SPACE)` when the 1024 descriptor-set array is exhausted.
+  - `vk/draw.c:2648-2657` issues descriptor-set bind each draw even when unchanged.
+- Fix direction:
+  - Dirty-flag individual uniforms/slots; upload only changed ranges.
+  - Use persistent/ring descriptor sets with dynamic offsets where possible.
+  - Double-buffer or grow descriptor ring without full GPU drain; avoid redundant binds.
+- Acceptance:
+  - Reduced CPU per draw and no periodic descriptor-cap drains.
+  - Draw-heavy title frame time/p99 improves.
+
+## P1-4 Vulkan framebuffer churn and 50-framebuffer drain
+
+- [ ] Cache/pool framebuffers across fence waits and remove the 50-entry drain.
+- Evidence:
+  - `vk/draw.c:2080-2115` creates `VkFramebuffer` per render pass and `destroy_framebuffers()` destroys all of them on every wait (`2818-2843`, `2935-2940`).
+  - `vk/draw.c:198-201` / `2072-2074` drains on the 50-framebuffer limit.
+- Fix direction:
+  - Pool framebuffers keyed by render pass, image views and dimensions.
+  - Recycle per-command-buffer generation without blocking the GPU.
+- Acceptance:
+  - No per-frame `vkCreateFramebuffer`/`vkDestroyFramebuffer` churn.
+  - No fixed-cap drain hitches.
+
+## P1-5 Vulkan fan/polygon index allocation per draw
+
+- [ ] Replace per-draw index allocations/copies with a reusable growable scratch arena.
+- Evidence:
+  - `vk/draw.c:77-120` uses `g_new` in `build_fan_indices()` / `build_fan_indices_from_elements()`.
+  - `vk/draw.c:3936-3964` allocates combined indices and per-draw fan arrays, then frees; later paths do the same at `4012-4052`, `4083-4116`, `4149-4186`.
+- Fix direction:
+  - Persistent worker/scratch `GArray` or fixed memory arena reused per frame/batch.
+  - Generate directly into the staging-backed index buffer where possible.
+- Acceptance:
+  - No heap allocation per fan/polygon draw.
+  - Draw-heavy fan/2D/HUD workloads improve.
+
+## P1-6 Vulkan SPIR-V cache lookup and compilation on render thread
+
+- [ ] Offload synchronous cache disk reads/SHA/glslang compilation and avoid blocking the render thread on the global compile lock.
+- Evidence:
+  - `vk/glsl.c:406-447` formats full GLSL into key, hashes, reads cache from disk synchronously; misses compile synchronously and then queue async write.
+  - `vk/cache.c:87-142` read path does file read + SHA-256 on caller.
+  - `vk/glsl.c:151-279` uses one global `glslang_compile_lock`.
+  - `vk/shaders.c:469-501` generates GLSL and creates shader module synchronously.
+  - `vk/cache.c:264-293` allocates/copies SPIR-V while holding writer lock on caller.
+- Fix direction:
+  - Preload/read cache entries on workers; use lightweight keys/dirty tags to avoid full-source hashing on render thread.
+  - Use worker compilation queue; keep render thread on interpreter/synchronous fallback only when necessary.
+  - Avoid holding writer lock across large copies.
+- Acceptance:
+  - New-shader encounters cause fewer render-thread stalls.
+  - Cache-hit paths do no disk/SHA work on render thread.
+
+## P1-7 Vulkan first-use pipeline creation and prewarm contention
+
+- [ ] Remove remaining synchronous pipeline creation on first use where possible.
+- Evidence:
+  - `vk/draw.c:2527-2610` uses prewarmed result if ready; otherwise calls `create_pipeline_from_key()` synchronously, including interpreter fallback pipeline at `2542-2550` and normal pipeline at `2592-2598`.
+  - `vk/draw.c:1672-1753` prewarm workers share `glslang_compile_lock` with render thread (`glsl.c:137`, `155`, `513`).
+- Fix direction:
+  - Precreate interpreter fallback pipeline per required render-pass/layout combination or reuse a smaller pipeline variant.
+  - Widen prewarm coverage; avoid blocking render thread on worker-held compile lock.
+  - Evaluate pipeline layout/shader module reuse and async pipeline creation paths (GPL parts already present).
+- Acceptance:
+  - No synchronous specialized pipeline compile on common first-use states in prewarmed sessions.
+  - Reduced first-encounter stutter.
+
+## P1-8 Vulkan pipeline/usage cache snapshots on render thread
+
+- [ ] Move remaining pipeline-cache merge/snapshot preparation off the render thread.
+- Evidence:
+  - `vk/renderer.c:101` calls `pgraph_vk_save_pipeline_cache()` from `pgraph_vk_sync()` every presented frame.
+  - `vk/draw.c:344-361` snapshots live pipeline cache via `vkCreatePipelineCache` + `vkMergePipelineCaches` on render thread.
+  - `vk/draw.c:1976-1988` builds large usage snapshot `GByteArray` on render thread; `vk/cache.c:264-293` copies it again under writer lock.
+- Fix direction:
+  - Snapshot/merge under lock only briefly, hand immutable data to worker; avoid full pipeline-key copies on render thread if possible.
+  - Benchmark cache sizes and flush cadence.
+- Acceptance:
+  - No periodic 10-second render-thread hitch from cache snapshots.
+  - Cache persistence still works on shutdown.
+
+## P1-9 Vulkan/GL texture upload conversion, hashing and allocation
+
+- [ ] Reduce CPU conversion/allocation and avoid full-texture hashing on hot texture updates.
+- Evidence:
+  - `vk/texture.c:193-393` allocates per-level converted/decoded data.
+  - `vk/texture.c:480-597` allocates `VkBufferImageCopy[]`, copies all levels into staging, submits a single-time command buffer with wait-idle, frees decoded data.
+  - `vk/texture.c:1216-1238` hashes entire source texture on potentially dirty/draw-time paths.
+  - GL equivalents: `gl/texture.c:579`, `664` allocate per texture level; `gl/texture.c:397-404` hashes full texture; other conversions allocate temp buffers.
+- Fix direction:
+  - Reuse scratch/decoded buffers across uploads.
+  - SIMD/row-wise conversion and swizzle where possible; avoid full hash when dirty-page tracking suffices.
+  - Merge upload command buffers (depends on P0-2).
+  - Consider GPU-side swizzle/conversion where supported.
+- Acceptance:
+  - Lower CPU/allocator overhead on dynamic/streamed textures.
+  - Visual parity.
+
+## P1-10 Surface download/readback stalls
+
+- [ ] Remove synchronous readback waits and per-download temporary allocations where possible.
+- Evidence:
+  - OpenGL `core/hw/xbox/nv2a/pgraph/gl/surface.c:739-820` binds FBO and calls `glo_readpixels()` (sync `glReadPixels` in `thirdparty/gloffscreen/common.c:34-68`); allocates/reallocs swizzle/scale buffers at `779-787`.
+  - GL callers include surface access callbacks (`gl/surface.c:481-488`), eviction (`612-627`) and texture bind overlap.
+  - Vulkan `vk/surface.c:166-491` transitions, copies, submits single-time command buffer, waits idle at `466`, maps/invalidates/copies; `vk/surface.c:518-534`, `563-606` block callers on `downloads_complete`.
+- Fix direction:
+  - Use persistent PBO/staging buffers and asynchronous readback where guest timing allows.
+  - Avoid waiting under `pgraph.lock`.
+  - Broaden direct GPU surface-to-texture/blit fast paths to avoid readback.
+  - Reuse swizzle/scale buffers.
+- Acceptance:
+  - Fewer GPU pipeline drains on blits/rendered surfaces and save/load/snapshot paths.
+  - No stale surface data.
+
+## P1-11 OpenGL per-draw texture state churn
+
+- [ ] Cache active texture unit/bind/state and remove redundant binds and anisotropy calls.
+- Evidence:
+  - `gl/texture.c:190-193` sets anisotropy unconditionally on active textures.
+  - `gl/texture.c:219-240` loops all 4 stages, calls `glActiveTexture` each, and `bind_null_texture()` issues up to 4 binds per disabled stage per draw.
+  - `gl/texture.c:335-347` active path re-binds and applies parameters every draw.
+- Fix direction:
+  - Track current active unit/bindings and parameter cache; skip unchanged calls.
+  - Reduce disabled-unit binds to necessary units only.
+- Acceptance:
+  - Lower driver call count on draw-heavy GL titles.
+  - No texture state leakage.
+
+## P1-12 Per-draw dynamic state churn
+
+- [ ] Cache dynamic vertex-input state / uniform state and skip identical submissions.
+- Evidence:
+  - `vk/draw.c:3198-3276` constructs/memsets `VkVertexInputBindingDescription2EXT[16]` and `VkVertexInputAttributeDescription2EXT[16]` and memcmps each draw.
+  - `vk/draw.c:2648-2657` binds descriptor set each draw even when unchanged.
+  - GL `gl/shaders.c:831-874` zeroes full uniform value arrays and compares every uniform each draw.
+- Fix direction:
+  - Dirty-bit/dirty-generation gating for vertex input, descriptors, uniforms.
+  - Cache assembled arrays and update only on relevant PGRAPH register changes.
+- Acceptance:
+  - Reduced CPU per draw in both backends; high-draw-rate improvement.
+
+## P1-13 OpenGL per-frame context switches and fence overhead
+
+- [ ] Reduce GL context switches and sync overhead per presented frame.
+- Evidence:
+  - `gl/display.c:415-447` calls `glo_set_current()` twice per frame, creates/wait upload fence, `glFlush()`, `glWaitSync`, creates display fence.
+  - `glo_set_current()` is `SDL_GL_MakeCurrent()` (`core/ui/xemu-gl-context.c:87-94`).
+  - `gl/renderer.c:142-183` runs sync path while holding `pgraph.lock`.
+- Fix direction:
+  - Keep a single context/use shared context with reliable fence sync where safe; avoid redundant switches.
+  - Measure driver overhead on representative GL titles; prioritize only if profiling shows it.
+- Acceptance:
+  - Lower per-frame driver overhead and simpler locking without GL errors.
+
+## P1-14 OpenGL/Vulkan display scale/unswizzle temporary buffers
+
+- [ ] Reuse scale/unswizzle/repack buffers instead of allocating per upload/download.
+- Evidence:
+  - GL `gl/surface.c:969`, `984`, `999-1008` allocates/realocs scale/unswizzle buffers per upload; `xv` scaling loops on CPU.
+  - Vulkan does upscale/downscale via GPU blit (`vk/surface.c:240-281`, `1245-1285`) but still uses staging waits (P0-2).
+- Fix direction:
+  - Persistent scratch arenas sized to max seen surface; dirty-track to skip uploads; implement SIMD row expand/shrink.
+- Acceptance:
+  - No per-upload heap allocation or full CPU scaling when avoidable.
+
+---
+
+# P2 — Media, CPU, build and secondary tuning
+
+## P2-1 Compressed-media decode cache linear scans and prefetch lock
+
+- [ ] Replace linear scans with hash/direct-map + LRU list and reduce lock wait behind in-flight prefetch.
+- Evidence:
+  - `core/xgrid-core/block/xgrid-decode-cache.c` `find_entry`, `find_invalid`, `evict_oldest` scan up to `capacity` entries under `cache->lock`.
+  - Guest misses acquire `decode_lock` while prefetch worker may hold it; random seek can wait up to one in-flight decode.
+- Fix direction:
+  - Hash/direct-mapped lookup; free-list + LRU list for eviction.
+  - Cancel or avoid blocking on in-flight prefetch; keep decode lock scope minimal.
+- Acceptance:
+  - Lower CPU per block lookup and lower latency on CHD/CCI/ZArchive random seeks.
+  - Tests for read-ahead/seek semantics remain green.
+
+## P2-2 Non-TCG forced surface upload path
+
+- [ ] Audit the `!tcg_enabled()` forced full-surface upload path used outside default TCG execution.
+- Evidence:
+  - `gl/display.c:415` and `vk/display.c:879` pass `force = !tcg_enabled()`.
+  - On TCG product path this is false; only relevant if hardware acceleration/non-TCG path is used.
+- Fix direction:
+  - Verify whether any product configuration can set `tcg_enabled() == false`; if not, document as developer-only.
+  - If supported, fix upload forcing/dirty tracking rather than re-uploading full surface every frame.
+- Acceptance:
+  - Product TCG path unaffected; no accidental regression if non-TCG path is enabled.
+
+## P2-3 Display settings mutex calls per frame
+
+- [ ] Reduce repeated settings getter locks on render/overlay path if profiling shows measurable overhead.
+- Evidence:
+  - `xgrid-core/display/xgrid-display.c:309-327` calls six `xgrid_setting_get()` calls per overlay options read.
+  - `xgrid-display.c:162-198`, `520-552` repeatedly read settings via `xgrid_setting_get()`; each locks `settings->lock` (`xgrid-settings.c:484-497`).
+- Fix direction:
+  - Batch settings reads behind a cached immutable snapshot updated on control changes.
+- Acceptance:
+  - Fewer mutex acquisitions per presented frame; low priority unless profile shows contention.
+
+## P2-4 Headless pixel-mode full-frame copies
+
+- [ ] Optimize pixel-mode shared-memory sink if headless screenshots/recording need it.
+- Evidence:
+  - `xgrid-display.c:863-895` row-wise memcpy with reversal; `897-930` scalar RGBA->BGRA conversion; `xgrid-frame.c:12-79` full-frame allocation/conversion.
+  - Counters-only mode already avoids pixel copy (`xgrid-display.c:848-861`); normal benchmark path is unaffected.
+- Fix direction:
+  - SIMD row conversion, reuse buffer, direct swizzled copy; keep counters-only path unchanged.
+- Acceptance:
+  - Faster pixel-mode headless output without slowing the benchmark counters-only path.
+
+## P2-5 Release build profile: LTO, assertions, QOM debug, hardening flags
+
+- [ ] Benchmark aggressive release build profiles while preserving reproducibility and correctness.
+- Evidence:
+  - Current Windows core build shows `optimization=2`, `debug=true`, `b_ndebug=false`, `qom_cast_debug=true`, `b_lto=false`.
+  - `core/meson.build:719-738` enables `-ftrivial-auto-var-init=zero` and `-fzero-call-used-regs=used-gpr`.
+  - `scripts/build-native-xemu.ps1` supports `-Lto`, and nightly CI builds LTO, but the default shipping build does not enable it.
+  - `CONFIG_QOM_CAST_DEBUG` adds runtime cast checks in device/MMIO hot paths (`core/qom/object.c`).
+- Fix direction:
+  - Measure LTO release core first.
+  - Measure `-Dqom_cast_debug=false` release variant.
+  - Investigate assertion profile (`b_ndebug=true` / standard `assert`) while respecting QEMU's `G_DISABLE_ASSERT` unsupported guard.
+  - Evaluate the runtime cost of the hardening flags on TCG/NV2A hot paths; retain separate debug/sanitizer builds.
+  - Consider PGO if reproducible build tooling supports it.
+- Acceptance:
+  - Document measured gains/losses; do not regress security/sanitizer coverage.
+  - Keep candidate changes separately benchmarked and reversible.
+
+## P2-6 Shell/UI polling overhead (low priority)
+
+- [ ] Coalesce redundant shell statistics/event polling only if profiling shows measurable core impact.
+- Evidence:
+  - Core subscribes shell stats at 100 ms; shell monitor polls events every 250 ms and processes each queued `StatsTick`, which calls `PollCoreStatistics()` and sends a `STATS` request per queued tick.
+  - Shell pad timer polls every 16 ms and UI tick every 100 ms. This is small relative to core rendering, but can be coalesced.
+- Fix direction:
+  - Process only latest `StatsTick` and request one `STATS` snapshot per monitor batch.
+  - Avoid unnecessary formatting when Activity page is not visible.
+- Acceptance:
+  - Lower managed CPU/GC overhead; no core frame-rate impact expected from default shell.
+
+---
+
+# Verified done / non-issues (do not regress)
+
+- [x] Shell never receives, copies, filters or redraws the console picture; presentation stays core-owned.
+- [x] OpenGL normal display path uses fences instead of flip-time `glFinish`; remaining `glFinish` calls are failure fallbacks.
+- [x] Vulkan SPIR-V/pipeline cache writes are asynchronous.
+- [x] Vulkan pipeline prewarm workers and hybrid interpreter async pipeline fallback exist.
+- [x] Media decode block cache and sequential read-ahead worker exist for CHD/CCI/ZArchive.
+- [x] Recording uses a bounded asynchronous encode queue and capture lease ring rather than blocking the render thread.
+- [x] WASAPI low-latency path, event-gated refills, and underrun counters exist.
+- [x] Counters-only headless display sink avoids pixel readback/copy and is the preferred benchmark path.
+- [x] Auto frame-limit resolution, frame-skip pacing, and core-drawn overlays are already in place.
+- [x] `pgraph_vk_check_memory_budget()` is currently compiled empty; no hidden hot-path budget work there.
+- [x] Vulkan debug markers are gated behind validation-layer debug support, not enabled on normal path.
+- [x] Recording/replay capture path avoids copying pixels on the render thread; headless/shell pixel copy paths are not hot paths when counters-only or normal window presentation is used.
+
+---
+
+# Execution order for maximum performance
+
+- [ ] 1. P0-1 Vulkan `FLIP_STALL` async frame boundary.
+- [ ] 2. P0-2 Vulkan auxiliary command buffer ring/batching (remove `vkQueueWaitIdle`).
+- [ ] 3. P0-3 Presenter fence wait overlap / descriptor double-buffering.
+- [ ] 4. P0-4 Vulkan display handoff double-buffering/timeline sync.
+- [ ] 5. P0-5 Vulkan eager buffer memory reduction.
+- [ ] 6. P0-6 Shader/resource pool lazy sizing.
+- [ ] 7. P0-7 PVIDEO overlay dirty tracking.
+- [ ] 8. P0-8 Vulkan VGA conversion reuse/async/dirty tracking.
+- [ ] 9. P0-9 Unlimited duplicate-frame presentation gating.
+- [ ] 10. P0-10 OpenGL shader compile/cache worker redesign.
+- [ ] 11. P1-1..P1-10 steady-state stalls and per-draw CPU reductions in measured order.
+- [ ] 12. P1-11..P1-14 state/context/temporary buffer tuning.
+- [ ] 13. P2-1..P2-6 media, build profile and low-priority tuning.
+- [ ] 14. Final full benchmark matrix: OpenGL and Vulkan, 1x and higher scale, still-scene, boot/headless, recording, save-state, CHD/CCI/ZArchive, Windows x64 target.
+- [ ] 15. Run all gates, update docs/wiki/release notes as needed, push all branches/tags, verify `scripts/git-audit.ps1` → `CLEAN`.

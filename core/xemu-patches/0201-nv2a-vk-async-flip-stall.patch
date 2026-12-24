@@ -1,0 +1,105 @@
+diff --git a/core/hw/xbox/nv2a/pgraph/vk/draw.c b/core/hw/xbox/nv2a/pgraph/vk/draw.c
+index 5fd0c50d..73e1a6d1 100644
+--- a/core/hw/xbox/nv2a/pgraph/vk/draw.c
++++ b/core/hw/xbox/nv2a/pgraph/vk/draw.c
+@@ -2842,21 +2842,29 @@ void pgraph_vk_wait_command_buffer(PGRAPHState *pg)
+     pgraph_vk_compute_finish_complete(r);
+ }
+ 
++static bool finish_defers_host_wait(FinishReason finish_reason)
++{
++    return finish_reason == VK_FINISH_REASON_PRESENTING ||
++           finish_reason == VK_FINISH_REASON_FLIP_STALL;
++}
++
+ void pgraph_vk_finish(PGRAPHState *pg, FinishReason finish_reason)
+ {
+     PGRAPHVkState *r = pg->vk_renderer_state;
+     bool deferred_cleanup = false;
+     bool submitted = false;
++    bool defer_wait = finish_defers_host_wait(finish_reason);
+ 
+     assert(!r->in_draw);
+     assert(r->debug_depth == 0);
+ 
+     /*
+-     * A PRESENTING submit is left in flight so the display pass can queue
+-     * behind it without a host wait. Every other finish drains the previous
+-     * submit before it reuses the command buffer or its resources.
++     * A PRESENTING or FLIP_STALL submit is left in flight so the display pass
++     * can queue behind it without a host wait. The deferred fence is reaped
++     * only when the command buffer or its resources are reused. Every other
++     * finish drains the previous submit before it reuses them.
+      */
+-    if (finish_reason != VK_FINISH_REASON_PRESENTING) {
++    if (!defer_wait) {
+         deferred_cleanup = r->command_buffer_fence_pending;
+         pgraph_vk_wait_command_buffer(pg);
+     }
+@@ -2923,11 +2931,12 @@ void pgraph_vk_finish(PGRAPHState *pg, FinishReason finish_reason)
+         r->in_command_buffer = false;
+         submitted = true;
+ 
+-        if (finish_reason == VK_FINISH_REASON_PRESENTING) {
++        if (defer_wait) {
+             /*
+-             * The display pass is submitted on the same queue immediately
+-             * after this call. Defer the host wait and the resource reuse to
+-             * the next command-buffer use.
++             * The display pass may be submitted on the same queue immediately
++             * after a PRESENTING submit, and a frame-end FLIP_STALL must not
++             * stall the guest/PFIFO thread. Defer the host wait and resource
++             * reuse to the next command-buffer use.
+              */
+             r->command_buffer_fence_pending = true;
+             r->command_buffer_budget_pending = check_budget;
+diff --git a/core/hw/xbox/nv2a/pgraph/vk/renderer.h b/core/hw/xbox/nv2a/pgraph/vk/renderer.h
+index 61a415a0..140383f9 100644
+--- a/core/hw/xbox/nv2a/pgraph/vk/renderer.h
++++ b/core/hw/xbox/nv2a/pgraph/vk/renderer.h
+@@ -701,7 +701,7 @@ void pgraph_vk_clear_surface(NV2AState *d, uint32_t parameter);
+ void pgraph_vk_draw_begin(NV2AState *d);
+ void pgraph_vk_draw_end(NV2AState *d);
+ void pgraph_vk_finish(PGRAPHState *pg, FinishReason why);
+-/* Waits for a deferred PRESENTING submit and finishes its cleanup. */
++/* Waits for a deferred PRESENTING/FLIP_STALL submit and finishes cleanup. */
+ void pgraph_vk_wait_command_buffer(PGRAPHState *pg);
+ void pgraph_vk_flush_draw(NV2AState *d);
+ void pgraph_vk_begin_command_buffer(PGRAPHState *pg);
+diff --git a/core/hw/xbox/nv2a/pgraph/vk/reports.c b/core/hw/xbox/nv2a/pgraph/vk/reports.c
+index f1bd6ff6..5394f52d 100644
+--- a/core/hw/xbox/nv2a/pgraph/vk/reports.c
++++ b/core/hw/xbox/nv2a/pgraph/vk/reports.c
+@@ -153,10 +153,30 @@ bool pgraph_vk_process_pending_reports(NV2AState *d)
+     uint32_t *dma_get = &d->pfifo.regs[NV_PFIFO_CACHE1_DMA_GET];
+     uint32_t *dma_put = &d->pfifo.regs[NV_PFIFO_CACHE1_DMA_PUT];
+ 
+-    if (*dma_get == *dma_put && r->in_command_buffer &&
+-        !QSIMPLEQ_EMPTY(&r->report_queue)) {
++    if (*dma_get != *dma_put || QSIMPLEQ_EMPTY(&r->report_queue)) {
++        return false;
++    }
++
++    if (r->in_command_buffer) {
+         pgraph_vk_finish(pg, VK_FINISH_REASON_STALLED);
++        return false;
++    }
++
++    /*
++     * A deferred PRESENTING or FLIP_STALL submit owns the query results until
++     * its fence signals. Poll without blocking the PFIFO thread so an
++     * unrelated upload or present wait cannot hold up guest MMIO.
++     */
++    if (!r->command_buffer_fence_pending) {
++        return false;
++    }
++
++    VkResult status = vkGetFenceStatus(r->device, r->command_buffer_fence);
++    if (status == VK_NOT_READY) {
++        return true;
+     }
++    VK_CHECK(status);
+ 
++    pgraph_vk_wait_command_buffer(pg);
+     return false;
+ }
