@@ -1,0 +1,379 @@
+diff --git a/core/hw/xbox/nv2a/pgraph/gl/renderer.h b/core/hw/xbox/nv2a/pgraph/gl/renderer.h
+index cc4c1407..ef48c1aa 100644
+--- a/core/hw/xbox/nv2a/pgraph/gl/renderer.h
++++ b/core/hw/xbox/nv2a/pgraph/gl/renderer.h
+@@ -217,7 +217,7 @@ typedef struct PGRAPHGLState {
+     GLsync gl_display_fence;
+ 
+     Lru element_cache;
+-    VertexLruNode *element_cache_entries;
++    GPtrArray *element_cache_chunks;
+     GLuint gl_inline_array_buffer;
+     GLuint gl_memory_buffer;
+     GLuint gl_vertex_array;
+@@ -235,7 +235,7 @@ typedef struct PGRAPHGLState {
+     TextureLruNode *texture_cache_entries;
+ 
+     Lru shader_cache;
+-    ShaderBinding *shader_cache_entries;
++    GPtrArray *shader_cache_chunks;
+     ShaderBinding *shader_binding;
+     QemuMutex shader_cache_lock;
+     QemuThread shader_disk_thread;
+@@ -252,7 +252,7 @@ typedef struct PGRAPHGLState {
+     bool uniform_cache_valid;
+ 
+     Lru shader_module_cache;
+-    ShaderModuleCacheEntry *shader_module_cache_entries;
++    GPtrArray *shader_module_cache_chunks;
+ 
+     unsigned int zpass_pixel_count_result;
+     unsigned int gl_zpass_pixel_count_query_count;
+diff --git a/core/hw/xbox/nv2a/pgraph/gl/shaders.c b/core/hw/xbox/nv2a/pgraph/gl/shaders.c
+index 15e68bc9..957e9365 100644
+--- a/core/hw/xbox/nv2a/pgraph/gl/shaders.c
++++ b/core/hw/xbox/nv2a/pgraph/gl/shaders.c
+@@ -594,6 +594,52 @@ static bool shader_cache_entry_compare(Lru *lru, LruNode *node, const void *key)
+     return memcmp(&binding->state, key, sizeof(ShaderState));
+ }
+ 
++#ifndef XGRID_SHADER_CACHE_MAX_ENTRIES
++#define XGRID_SHADER_CACHE_MAX_ENTRIES (50 * 1024)
++#endif
++#define SHADER_CACHE_INITIAL_SIZE 256
++#define SHADER_MODULE_CACHE_INITIAL_SIZE 256
++
++static bool shader_cache_grow(Lru *lru)
++{
++    PGRAPHGLState *r = container_of(lru, PGRAPHGLState, shader_cache);
++    size_t total = lru->num_used + lru->num_free;
++    if (total >= XGRID_SHADER_CACHE_MAX_ENTRIES) {
++        return false;
++    }
++
++    size_t add = MIN(total ? total : SHADER_CACHE_INITIAL_SIZE,
++                     XGRID_SHADER_CACHE_MAX_ENTRIES - total);
++    ShaderBinding *entries = g_malloc0_n(add, sizeof(ShaderBinding));
++    assert(entries != NULL);
++    g_ptr_array_add(r->shader_cache_chunks, entries);
++    for (size_t i = 0; i < add; i++) {
++        lru_add_free(lru, &entries[i].node);
++    }
++    return true;
++}
++
++static bool shader_module_cache_grow(Lru *lru)
++{
++    PGRAPHGLState *r =
++        container_of(lru, PGRAPHGLState, shader_module_cache);
++    size_t total = lru->num_used + lru->num_free;
++    if (total >= XGRID_SHADER_CACHE_MAX_ENTRIES) {
++        return false;
++    }
++
++    size_t add = MIN(total ? total : SHADER_MODULE_CACHE_INITIAL_SIZE,
++                     XGRID_SHADER_CACHE_MAX_ENTRIES - total);
++    ShaderModuleCacheEntry *entries =
++        g_malloc0_n(add, sizeof(ShaderModuleCacheEntry));
++    assert(entries != NULL);
++    g_ptr_array_add(r->shader_module_cache_chunks, entries);
++    for (size_t i = 0; i < add; i++) {
++        lru_add_free(lru, &entries[i].node);
++    }
++    return true;
++}
++
+ void pgraph_gl_init_shaders(PGRAPHState *pg)
+ {
+     PGRAPHGLState *r = pg->gl_renderer_state;
+@@ -610,35 +656,25 @@ void pgraph_gl_init_shaders(PGRAPHState *pg)
+ 
+     shader_create_cache_folder();
+ 
+-    /* FIXME: Make this configurable */
+-    const size_t shader_cache_size = 50*1024;
+     lru_init(&r->shader_cache);
+-    r->shader_cache_entries = malloc(shader_cache_size * sizeof(ShaderBinding));
+-    assert(r->shader_cache_entries != NULL);
+-    for (int i = 0; i < shader_cache_size; i++) {
+-        lru_add_free(&r->shader_cache, &r->shader_cache_entries[i].node);
+-    }
+-
++    r->shader_cache_chunks = g_ptr_array_new_with_free_func(g_free);
+     r->shader_cache.init_node = shader_cache_entry_init;
+     r->shader_cache.compare_nodes = shader_cache_entry_compare;
+     r->shader_cache.post_node_evict = shader_cache_entry_post_evict;
++    r->shader_cache.grow = shader_cache_grow;
++    assert(shader_cache_grow(&r->shader_cache));
+ 
+     qemu_thread_create(&r->shader_disk_thread, "pgraph.renderer_state->shader_cache",
+                        shader_reload_lru_from_disk, pg, QEMU_THREAD_JOINABLE);
+ 
+-    /* FIXME: Make this configurable */
+-    const size_t shader_module_cache_size = 50*1024;
+     lru_init(&r->shader_module_cache);
+-    r->shader_module_cache_entries =
+-        g_malloc_n(shader_module_cache_size, sizeof(ShaderModuleCacheEntry));
+-    assert(r->shader_module_cache_entries != NULL);
+-    for (int i = 0; i < shader_module_cache_size; i++) {
+-        lru_add_free(&r->shader_module_cache, &r->shader_module_cache_entries[i].node);
+-    }
+-
++    r->shader_module_cache_chunks =
++        g_ptr_array_new_with_free_func(g_free);
+     r->shader_module_cache.init_node = shader_module_cache_entry_init;
+     r->shader_module_cache.compare_nodes = shader_module_cache_entry_compare;
+     r->shader_module_cache.post_node_evict = shader_module_cache_entry_post_evict;
++    r->shader_module_cache.grow = shader_module_cache_grow;
++    assert(shader_module_cache_grow(&r->shader_module_cache));
+ }
+ 
+ void pgraph_gl_finalize_shaders(PGRAPHState *pg)
+@@ -647,12 +683,13 @@ void pgraph_gl_finalize_shaders(PGRAPHState *pg)
+ 
+     // Clear out shader cache
+     pgraph_gl_shader_write_cache_reload_list(pg); // FIXME: also flushes, rename for clarity
+-    free(r->shader_cache_entries);
+-    r->shader_cache_entries = NULL;
++    lru_flush(&r->shader_cache);
++    g_ptr_array_free(r->shader_cache_chunks, true);
++    r->shader_cache_chunks = NULL;
+ 
+     lru_flush(&r->shader_module_cache);
+-    g_free(r->shader_module_cache_entries);
+-    r->shader_module_cache_entries = NULL;
++    g_ptr_array_free(r->shader_module_cache_chunks, true);
++    r->shader_module_cache_chunks = NULL;
+ 
+     qemu_mutex_destroy(&r->shader_cache_lock);
+ }
+diff --git a/core/hw/xbox/nv2a/pgraph/gl/vertex.c b/core/hw/xbox/nv2a/pgraph/gl/vertex.c
+index 01942f94..9056e689 100644
+--- a/core/hw/xbox/nv2a/pgraph/gl/vertex.c
++++ b/core/hw/xbox/nv2a/pgraph/gl/vertex.c
+@@ -255,7 +255,37 @@ static bool vertex_cache_entry_compare(Lru *lru, LruNode *node, const void *key)
+     return memcmp(&vnode->key, key, sizeof(VertexKey));
+ }
+ 
+-static const size_t element_cache_size = 50*1024;
++#ifndef XGRID_SHADER_CACHE_MAX_ENTRIES
++#define XGRID_SHADER_CACHE_MAX_ENTRIES (50 * 1024)
++#endif
++#define ELEMENT_CACHE_INITIAL_SIZE 512
++#define ELEMENT_CACHE_MAX_GROW 2048
++
++static bool element_cache_grow(Lru *lru)
++{
++    PGRAPHGLState *r = container_of(lru, PGRAPHGLState, element_cache);
++    size_t total = lru->num_used + lru->num_free;
++    if (total >= XGRID_SHADER_CACHE_MAX_ENTRIES) {
++        return false;
++    }
++
++    size_t add = MIN(total ? total : ELEMENT_CACHE_INITIAL_SIZE,
++                     XGRID_SHADER_CACHE_MAX_ENTRIES - total);
++    add = MIN(add, ELEMENT_CACHE_MAX_GROW);
++
++    VertexLruNode *entries = g_malloc0_n(add, sizeof(VertexLruNode));
++    assert(entries != NULL);
++    GLuint *buffers = g_new(GLuint, add);
++    glGenBuffers((GLsizei)add, buffers);
++    for (size_t i = 0; i < add; i++) {
++        entries[i].gl_buffer = buffers[i];
++        lru_add_free(lru, &entries[i].node);
++    }
++    g_free(buffers);
++    g_ptr_array_add(r->element_cache_chunks, entries);
++    ASSERT_NO_GL_ERROR();
++    return true;
++}
+ 
+ void pgraph_gl_init_buffers(NV2AState *d)
+ {
+@@ -263,17 +293,11 @@ void pgraph_gl_init_buffers(NV2AState *d)
+     PGRAPHGLState *r = pg->gl_renderer_state;
+ 
+     lru_init(&r->element_cache);
+-    r->element_cache_entries = g_malloc_n(element_cache_size, sizeof(VertexLruNode));
+-    assert(r->element_cache_entries != NULL);
+-    GLuint element_cache_buffers[element_cache_size];
+-    glGenBuffers(element_cache_size, element_cache_buffers);
+-    for (int i = 0; i < element_cache_size; i++) {
+-        r->element_cache_entries[i].gl_buffer = element_cache_buffers[i];
+-        lru_add_free(&r->element_cache, &r->element_cache_entries[i].node);
+-    }
+-
++    r->element_cache_chunks = g_ptr_array_new_with_free_func(g_free);
+     r->element_cache.init_node = vertex_cache_entry_init;
+     r->element_cache.compare_nodes = vertex_cache_entry_compare;
++    r->element_cache.grow = element_cache_grow;
++    assert(element_cache_grow(&r->element_cache));
+ 
+     GLint max_vertex_attributes;
+     glGetIntegerv(GL_MAX_VERTEX_ATTRIBS, &max_vertex_attributes);
+@@ -297,15 +321,26 @@ void pgraph_gl_finalize_buffers(PGRAPHState *pg)
+ {
+     PGRAPHGLState *r = pg->gl_renderer_state;
+ 
+-    GLuint element_cache_buffers[element_cache_size];
+-    for (int i = 0; i < element_cache_size; i++) {
+-        element_cache_buffers[i] = r->element_cache_entries[i].gl_buffer;
++    size_t element_cache_count =
++        r->element_cache.num_used + r->element_cache.num_free;
++    if (element_cache_count > 0) {
++        GLuint *element_cache_buffers = g_new(GLuint, element_cache_count);
++        size_t count = 0;
++        LruNode *node;
++        QTAILQ_FOREACH(node, &r->element_cache.global, next_global) {
++            VertexLruNode *vnode =
++                container_of(node, VertexLruNode, node);
++            element_cache_buffers[count++] = vnode->gl_buffer;
++        }
++        if (count > 0) {
++            glDeleteBuffers((GLsizei)count, element_cache_buffers);
++        }
++        g_free(element_cache_buffers);
+     }
+-    glDeleteBuffers(element_cache_size, element_cache_buffers);
+     lru_flush(&r->element_cache);
+ 
+-    g_free(r->element_cache_entries);
+-    r->element_cache_entries = NULL;
++    g_ptr_array_free(r->element_cache_chunks, true);
++    r->element_cache_chunks = NULL;
+ 
+     glDeleteBuffers(NV2A_VERTEXSHADER_ATTRIBUTES, r->gl_inline_buffer);
+     memset(r->gl_inline_buffer, 0, sizeof(r->gl_inline_buffer));
+diff --git a/core/hw/xbox/nv2a/pgraph/vk/renderer.h b/core/hw/xbox/nv2a/pgraph/vk/renderer.h
+index 3b872330..d0be8b85 100644
+--- a/core/hw/xbox/nv2a/pgraph/vk/renderer.h
++++ b/core/hw/xbox/nv2a/pgraph/vk/renderer.h
+@@ -488,7 +488,7 @@ typedef struct PGRAPHVkState {
+     ShaderModuleInfo *interp_psh;
+ 
+     Lru shader_module_cache;
+-    ShaderModuleCacheEntry *shader_module_cache_entries;
++    GPtrArray *shader_module_cache_chunks;
+ 
+     // FIXME: Merge these into a structure
+     uint64_t uniform_buffer_hashes[2];
+diff --git a/core/hw/xbox/nv2a/pgraph/vk/shaders.c b/core/hw/xbox/nv2a/pgraph/vk/shaders.c
+index 457b6912..c900bb3b 100644
+--- a/core/hw/xbox/nv2a/pgraph/vk/shaders.c
++++ b/core/hw/xbox/nv2a/pgraph/vk/shaders.c
+@@ -526,6 +526,31 @@ static bool shader_module_cache_entry_compare(Lru *lru, LruNode *node,
+     return memcmp(&module->key, key, sizeof(ShaderModuleCacheKey));
+ }
+ 
++#ifndef XGRID_SHADER_CACHE_MAX_ENTRIES
++#define XGRID_SHADER_CACHE_MAX_ENTRIES (50 * 1024)
++#endif
++#define SHADER_MODULE_CACHE_INITIAL_SIZE 512
++
++static bool shader_module_cache_grow(Lru *lru)
++{
++    PGRAPHVkState *r = container_of(lru, PGRAPHVkState, shader_module_cache);
++    size_t total = lru->num_used + lru->num_free;
++    if (total >= XGRID_SHADER_CACHE_MAX_ENTRIES) {
++        return false;
++    }
++
++    size_t add = MIN(total ? total : SHADER_MODULE_CACHE_INITIAL_SIZE,
++                     XGRID_SHADER_CACHE_MAX_ENTRIES - total);
++    ShaderModuleCacheEntry *entries =
++        g_malloc0_n(add, sizeof(ShaderModuleCacheEntry));
++    assert(entries != NULL);
++    g_ptr_array_add(r->shader_module_cache_chunks, entries);
++    for (size_t i = 0; i < add; i++) {
++        lru_add_free(lru, &entries[i].node);
++    }
++    return true;
++}
++
+ static void shader_cache_init(PGRAPHState *pg)
+ {
+     PGRAPHVkState *r = pg->vk_renderer_state;
+@@ -541,21 +566,15 @@ static void shader_cache_init(PGRAPHState *pg)
+     r->shader_cache.compare_nodes = shader_cache_entry_compare;
+     r->shader_cache.post_node_evict = shader_cache_entry_post_evict;
+ 
+-    /* FIXME: Make this configurable */
+-    const size_t shader_module_cache_size = 50 * 1024;
+     lru_init(&r->shader_module_cache);
+-    r->shader_module_cache_entries =
+-        g_malloc_n(shader_module_cache_size, sizeof(ShaderModuleCacheEntry));
+-    assert(r->shader_module_cache_entries != NULL);
+-    for (int i = 0; i < shader_module_cache_size; i++) {
+-        lru_add_free(&r->shader_module_cache,
+-                     &r->shader_module_cache_entries[i].node);
+-    }
+-
++    r->shader_module_cache_chunks =
++        g_ptr_array_new_with_free_func(g_free);
+     r->shader_module_cache.init_node = shader_module_cache_entry_init;
+     r->shader_module_cache.compare_nodes = shader_module_cache_entry_compare;
+     r->shader_module_cache.post_node_evict =
+         shader_module_cache_entry_post_evict;
++    r->shader_module_cache.grow = shader_module_cache_grow;
++    assert(shader_module_cache_grow(&r->shader_module_cache));
+ }
+ 
+ static void shader_cache_finalize(PGRAPHState *pg)
+@@ -567,8 +586,8 @@ static void shader_cache_finalize(PGRAPHState *pg)
+     r->shader_cache_entries = NULL;
+ 
+     lru_flush(&r->shader_module_cache);
+-    g_free(r->shader_module_cache_entries);
+-    r->shader_module_cache_entries = NULL;
++    g_ptr_array_free(r->shader_module_cache_chunks, true);
++    r->shader_module_cache_chunks = NULL;
+ }
+ 
+ static bool shader_cache_contains(PGRAPHVkState *r, uint64_t hash,
+diff --git a/core/include/qemu/lru.h b/core/include/qemu/lru.h
+index 91abb31d..296f5212 100644
+--- a/core/include/qemu/lru.h
++++ b/core/include/qemu/lru.h
+@@ -54,6 +54,9 @@ struct Lru {
+ 	/* Optional. Called before eviction. Return `false` to prevent eviction. */
+ 	bool (*pre_node_evict)(Lru *lru, LruNode *node);
+ 
++	/* Optional. Called when no free node exists. Return `true` if it added free nodes. */
++	bool (*grow)(Lru *lru);
++
+ 	/* Optional. Called after eviction. Reclaim any associated resources. */
+ 	void (*post_node_evict)(Lru *lru, LruNode *node);
+ };
+@@ -68,6 +71,7 @@ void lru_init(Lru *lru)
+ 	lru->init_node = NULL;
+ 	lru->compare_nodes = NULL;
+ 	lru->pre_node_evict = NULL;
++	lru->grow = NULL;
+ 	lru->post_node_evict = NULL;
+ 	lru->num_free = 0;
+ 	lru->num_used = 0;
+@@ -147,13 +151,19 @@ LruNode *lru_get_one_free(Lru *lru)
+ {
+ 	LruNode *found;
+ 
+-	QTAILQ_FOREACH_REVERSE(found, &lru->global, next_global) {
+-		if (!lru_is_node_in_use(lru, found)) {
+-			return found;
++	for (;;) {
++		QTAILQ_FOREACH_REVERSE(found, &lru->global, next_global) {
++			if (!lru_is_node_in_use(lru, found)) {
++				return found;
++			}
++		}
++
++		if (lru->grow && lru->grow(lru)) {
++			continue;
+ 		}
+-	}
+ 
+-	return lru_evict_one(lru);
++		return lru_evict_one(lru);
++	}
+ }
+ 
+ static inline

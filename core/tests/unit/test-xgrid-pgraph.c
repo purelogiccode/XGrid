@@ -5,8 +5,100 @@
  */
 
 #include "qemu/osdep.h"
+#include "qemu/lru.h"
 
 #include "../../hw/xbox/nv2a/pgraph/blit-clip.h"
+
+typedef struct TestLruNode {
+    LruNode node;
+    int key;
+} TestLruNode;
+
+static TestLruNode *test_lru_chunks[4];
+static size_t test_lru_chunk_count;
+static size_t test_lru_grow_calls;
+static size_t test_lru_evictions;
+
+static void test_lru_node_init(Lru *lru, LruNode *node, const void *key)
+{
+    (void)lru;
+    ((TestLruNode *)node)->key = *(const int *)key;
+}
+
+static bool test_lru_node_compare(Lru *lru, LruNode *node, const void *key)
+{
+    (void)lru;
+    return ((TestLruNode *)node)->key != *(const int *)key;
+}
+
+static void test_lru_node_post_evict(Lru *lru, LruNode *node)
+{
+    (void)lru;
+    (void)node;
+    test_lru_evictions++;
+}
+
+static bool test_lru_grow(Lru *lru)
+{
+    size_t total = lru->num_used + lru->num_free;
+    if (total >= 4) {
+        return false;
+    }
+
+    size_t add = MIN(total ? total : 2, (size_t)4 - total);
+    TestLruNode *chunk = g_new0(TestLruNode, add);
+    test_lru_chunks[test_lru_chunk_count++] = chunk;
+    for (size_t i = 0; i < add; i++) {
+        lru_add_free(lru, &chunk[i].node);
+    }
+    test_lru_grow_calls++;
+    return true;
+}
+
+static void test_lru_grows_and_evicts(void)
+{
+    Lru lru;
+    lru_init(&lru);
+    lru.init_node = test_lru_node_init;
+    lru.compare_nodes = test_lru_node_compare;
+    lru.post_node_evict = test_lru_node_post_evict;
+    lru.grow = test_lru_grow;
+
+    test_lru_chunk_count = 0;
+    test_lru_grow_calls = 0;
+    test_lru_evictions = 0;
+
+    g_assert_true(test_lru_grow(&lru));
+    g_assert_cmpuint(test_lru_grow_calls, ==, 1);
+    g_assert_cmpuint(lru.num_free, ==, 2);
+
+    for (int key = 0; key < 4; key++) {
+        LruNode *node = lru_lookup(&lru, (uint64_t)key + 1, &key);
+        g_assert_cmpint(((TestLruNode *)node)->key, ==, key);
+    }
+
+    g_assert_cmpuint(test_lru_grow_calls, ==, 2);
+    g_assert_cmpuint(lru.num_used, ==, 4);
+    g_assert_cmpuint(lru.num_free, ==, 0);
+    g_assert_cmpuint(test_lru_evictions, ==, 0);
+
+    int key = 4;
+    LruNode *node = lru_lookup(&lru, 5, &key);
+    g_assert_cmpint(((TestLruNode *)node)->key, ==, 4);
+    g_assert_cmpuint(test_lru_grow_calls, ==, 2);
+    g_assert_cmpuint(lru.num_used, ==, 4);
+    g_assert_cmpuint(test_lru_evictions, ==, 1);
+
+    node = lru_lookup(&lru, 5, &key);
+    g_assert_cmpint(((TestLruNode *)node)->key, ==, 4);
+    g_assert_cmpuint(test_lru_evictions, ==, 1);
+
+    lru_flush(&lru);
+    for (size_t i = 0; i < test_lru_chunk_count; i++) {
+        g_free(test_lru_chunks[i]);
+        test_lru_chunks[i] = NULL;
+    }
+}
 
 static void test_inside_no_clip(void)
 {
@@ -73,6 +165,8 @@ static void test_single_pixel_clip(void)
 int main(int argc, char **argv)
 {
     g_test_init(&argc, &argv, NULL);
+    g_test_add_func("/xgrid/lru/grow-and-evict",
+                    test_lru_grows_and_evicts);
     g_test_add_func("/xgrid/pgraph/blit-clip/inside",
                     test_inside_no_clip);
     g_test_add_func("/xgrid/pgraph/blit-clip/partial",

@@ -255,7 +255,37 @@ static bool vertex_cache_entry_compare(Lru *lru, LruNode *node, const void *key)
     return memcmp(&vnode->key, key, sizeof(VertexKey));
 }
 
-static const size_t element_cache_size = 50*1024;
+#ifndef XGRID_SHADER_CACHE_MAX_ENTRIES
+#define XGRID_SHADER_CACHE_MAX_ENTRIES (50 * 1024)
+#endif
+#define ELEMENT_CACHE_INITIAL_SIZE 512
+#define ELEMENT_CACHE_MAX_GROW 2048
+
+static bool element_cache_grow(Lru *lru)
+{
+    PGRAPHGLState *r = container_of(lru, PGRAPHGLState, element_cache);
+    size_t total = lru->num_used + lru->num_free;
+    if (total >= XGRID_SHADER_CACHE_MAX_ENTRIES) {
+        return false;
+    }
+
+    size_t add = MIN(total ? total : ELEMENT_CACHE_INITIAL_SIZE,
+                     XGRID_SHADER_CACHE_MAX_ENTRIES - total);
+    add = MIN(add, ELEMENT_CACHE_MAX_GROW);
+
+    VertexLruNode *entries = g_malloc0_n(add, sizeof(VertexLruNode));
+    assert(entries != NULL);
+    GLuint *buffers = g_new(GLuint, add);
+    glGenBuffers((GLsizei)add, buffers);
+    for (size_t i = 0; i < add; i++) {
+        entries[i].gl_buffer = buffers[i];
+        lru_add_free(lru, &entries[i].node);
+    }
+    g_free(buffers);
+    g_ptr_array_add(r->element_cache_chunks, entries);
+    ASSERT_NO_GL_ERROR();
+    return true;
+}
 
 void pgraph_gl_init_buffers(NV2AState *d)
 {
@@ -263,17 +293,11 @@ void pgraph_gl_init_buffers(NV2AState *d)
     PGRAPHGLState *r = pg->gl_renderer_state;
 
     lru_init(&r->element_cache);
-    r->element_cache_entries = g_malloc_n(element_cache_size, sizeof(VertexLruNode));
-    assert(r->element_cache_entries != NULL);
-    GLuint element_cache_buffers[element_cache_size];
-    glGenBuffers(element_cache_size, element_cache_buffers);
-    for (int i = 0; i < element_cache_size; i++) {
-        r->element_cache_entries[i].gl_buffer = element_cache_buffers[i];
-        lru_add_free(&r->element_cache, &r->element_cache_entries[i].node);
-    }
-
+    r->element_cache_chunks = g_ptr_array_new_with_free_func(g_free);
     r->element_cache.init_node = vertex_cache_entry_init;
     r->element_cache.compare_nodes = vertex_cache_entry_compare;
+    r->element_cache.grow = element_cache_grow;
+    assert(element_cache_grow(&r->element_cache));
 
     GLint max_vertex_attributes;
     glGetIntegerv(GL_MAX_VERTEX_ATTRIBS, &max_vertex_attributes);
@@ -297,15 +321,26 @@ void pgraph_gl_finalize_buffers(PGRAPHState *pg)
 {
     PGRAPHGLState *r = pg->gl_renderer_state;
 
-    GLuint element_cache_buffers[element_cache_size];
-    for (int i = 0; i < element_cache_size; i++) {
-        element_cache_buffers[i] = r->element_cache_entries[i].gl_buffer;
+    size_t element_cache_count =
+        r->element_cache.num_used + r->element_cache.num_free;
+    if (element_cache_count > 0) {
+        GLuint *element_cache_buffers = g_new(GLuint, element_cache_count);
+        size_t count = 0;
+        LruNode *node;
+        QTAILQ_FOREACH(node, &r->element_cache.global, next_global) {
+            VertexLruNode *vnode =
+                container_of(node, VertexLruNode, node);
+            element_cache_buffers[count++] = vnode->gl_buffer;
+        }
+        if (count > 0) {
+            glDeleteBuffers((GLsizei)count, element_cache_buffers);
+        }
+        g_free(element_cache_buffers);
     }
-    glDeleteBuffers(element_cache_size, element_cache_buffers);
     lru_flush(&r->element_cache);
 
-    g_free(r->element_cache_entries);
-    r->element_cache_entries = NULL;
+    g_ptr_array_free(r->element_cache_chunks, true);
+    r->element_cache_chunks = NULL;
 
     glDeleteBuffers(NV2A_VERTEXSHADER_ATTRIBUTES, r->gl_inline_buffer);
     memset(r->gl_inline_buffer, 0, sizeof(r->gl_inline_buffer));

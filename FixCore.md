@@ -156,7 +156,15 @@ Goal: maximum emulator performance across CPU, GPU, startup, frame pacing, media
 
 ## P0-6 Huge eager shader/resource pools
 
-- [ ] Bound, lazy-allocate, or remove the 50k-entry shader/LRU pools and 51,200 GL buffer objects at startup.
+- [x] Bound, lazy-allocate, or remove the 50k-entry shader/LRU pools and 51,200 GL buffer objects at startup.
+- Result:
+  - Added an optional `grow` callback to `Lru`; when no free node is available the cache grows geometrically until its configurable entry cap (`XGRID_SHADER_CACHE_MAX_ENTRIES`, default 50k) and only then evicts the least-recently-used entry. Nodes are allocated in chunks and freed at finalize.
+  - OpenGL shader bindings start at 256 entries, OpenGL shader modules start at 256 entries, and Vulkan shader modules start at 512 entries instead of all three caches allocating 50,000 entries eagerly.
+  - The OpenGL element cache starts at 512 entries and creates GL buffer objects only in growth chunks (up to 2048 per chunk), reusing the buffer object when an entry is reused; startup no longer calls `glGenBuffers` for 51,200 buffers.
+  - Added an LRU growth/eviction unit test in `test-xgrid-pgraph`; verified the cache grows before evicting, stops at its cap, and reuses the evicted node.
+  - Measured on the fixed 900-guest-frame scene under the same host load: OpenGL core peak private memory dropped from 2563.6 MiB to 2301.9 MiB, peak working set from 736.2 MiB to 459.6 MiB, and first-frame time from 1.77 s to 1.62 s (single measurement; FPS noise within host-load variation). Vulkan peak private memory dropped from 2397.7 MiB to 2280.0 MiB and peak working set from 640.2 MiB to 390.3 MiB; 3-run Vulkan benchmarks recorded 151.6/160.8/161.1 fps with p99 69.1/68.4/65.5 ms.
+  - Native build/tests (including the new LRU growth/eviction test), C# build/tests, `dotnet format`, InspectCode gate and provenance/host-include/port checks passed.
+  - Patch record: `core/xemu-patches/0205-nv2a-lazy-lru-cache-pools.patch`.
 - Evidence:
   - OpenGL allocates 50,000 `ShaderBinding` entries and 50,000 `ShaderModuleCacheEntry` entries at startup (`core/hw/xbox/nv2a/pgraph/gl/shaders.c:613-636`). Each carries large shader-state keys.
   - OpenGL calls `glGenBuffers` for 51,200 element-cache buffers at startup (`gl/vertex.c:258-272`).

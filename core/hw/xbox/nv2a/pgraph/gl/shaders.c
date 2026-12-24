@@ -594,6 +594,52 @@ static bool shader_cache_entry_compare(Lru *lru, LruNode *node, const void *key)
     return memcmp(&binding->state, key, sizeof(ShaderState));
 }
 
+#ifndef XGRID_SHADER_CACHE_MAX_ENTRIES
+#define XGRID_SHADER_CACHE_MAX_ENTRIES (50 * 1024)
+#endif
+#define SHADER_CACHE_INITIAL_SIZE 256
+#define SHADER_MODULE_CACHE_INITIAL_SIZE 256
+
+static bool shader_cache_grow(Lru *lru)
+{
+    PGRAPHGLState *r = container_of(lru, PGRAPHGLState, shader_cache);
+    size_t total = lru->num_used + lru->num_free;
+    if (total >= XGRID_SHADER_CACHE_MAX_ENTRIES) {
+        return false;
+    }
+
+    size_t add = MIN(total ? total : SHADER_CACHE_INITIAL_SIZE,
+                     XGRID_SHADER_CACHE_MAX_ENTRIES - total);
+    ShaderBinding *entries = g_malloc0_n(add, sizeof(ShaderBinding));
+    assert(entries != NULL);
+    g_ptr_array_add(r->shader_cache_chunks, entries);
+    for (size_t i = 0; i < add; i++) {
+        lru_add_free(lru, &entries[i].node);
+    }
+    return true;
+}
+
+static bool shader_module_cache_grow(Lru *lru)
+{
+    PGRAPHGLState *r =
+        container_of(lru, PGRAPHGLState, shader_module_cache);
+    size_t total = lru->num_used + lru->num_free;
+    if (total >= XGRID_SHADER_CACHE_MAX_ENTRIES) {
+        return false;
+    }
+
+    size_t add = MIN(total ? total : SHADER_MODULE_CACHE_INITIAL_SIZE,
+                     XGRID_SHADER_CACHE_MAX_ENTRIES - total);
+    ShaderModuleCacheEntry *entries =
+        g_malloc0_n(add, sizeof(ShaderModuleCacheEntry));
+    assert(entries != NULL);
+    g_ptr_array_add(r->shader_module_cache_chunks, entries);
+    for (size_t i = 0; i < add; i++) {
+        lru_add_free(lru, &entries[i].node);
+    }
+    return true;
+}
+
 void pgraph_gl_init_shaders(PGRAPHState *pg)
 {
     PGRAPHGLState *r = pg->gl_renderer_state;
@@ -610,35 +656,25 @@ void pgraph_gl_init_shaders(PGRAPHState *pg)
 
     shader_create_cache_folder();
 
-    /* FIXME: Make this configurable */
-    const size_t shader_cache_size = 50*1024;
     lru_init(&r->shader_cache);
-    r->shader_cache_entries = malloc(shader_cache_size * sizeof(ShaderBinding));
-    assert(r->shader_cache_entries != NULL);
-    for (int i = 0; i < shader_cache_size; i++) {
-        lru_add_free(&r->shader_cache, &r->shader_cache_entries[i].node);
-    }
-
+    r->shader_cache_chunks = g_ptr_array_new_with_free_func(g_free);
     r->shader_cache.init_node = shader_cache_entry_init;
     r->shader_cache.compare_nodes = shader_cache_entry_compare;
     r->shader_cache.post_node_evict = shader_cache_entry_post_evict;
+    r->shader_cache.grow = shader_cache_grow;
+    assert(shader_cache_grow(&r->shader_cache));
 
     qemu_thread_create(&r->shader_disk_thread, "pgraph.renderer_state->shader_cache",
                        shader_reload_lru_from_disk, pg, QEMU_THREAD_JOINABLE);
 
-    /* FIXME: Make this configurable */
-    const size_t shader_module_cache_size = 50*1024;
     lru_init(&r->shader_module_cache);
-    r->shader_module_cache_entries =
-        g_malloc_n(shader_module_cache_size, sizeof(ShaderModuleCacheEntry));
-    assert(r->shader_module_cache_entries != NULL);
-    for (int i = 0; i < shader_module_cache_size; i++) {
-        lru_add_free(&r->shader_module_cache, &r->shader_module_cache_entries[i].node);
-    }
-
+    r->shader_module_cache_chunks =
+        g_ptr_array_new_with_free_func(g_free);
     r->shader_module_cache.init_node = shader_module_cache_entry_init;
     r->shader_module_cache.compare_nodes = shader_module_cache_entry_compare;
     r->shader_module_cache.post_node_evict = shader_module_cache_entry_post_evict;
+    r->shader_module_cache.grow = shader_module_cache_grow;
+    assert(shader_module_cache_grow(&r->shader_module_cache));
 }
 
 void pgraph_gl_finalize_shaders(PGRAPHState *pg)
@@ -647,12 +683,13 @@ void pgraph_gl_finalize_shaders(PGRAPHState *pg)
 
     // Clear out shader cache
     pgraph_gl_shader_write_cache_reload_list(pg); // FIXME: also flushes, rename for clarity
-    free(r->shader_cache_entries);
-    r->shader_cache_entries = NULL;
+    lru_flush(&r->shader_cache);
+    g_ptr_array_free(r->shader_cache_chunks, true);
+    r->shader_cache_chunks = NULL;
 
     lru_flush(&r->shader_module_cache);
-    g_free(r->shader_module_cache_entries);
-    r->shader_module_cache_entries = NULL;
+    g_ptr_array_free(r->shader_module_cache_chunks, true);
+    r->shader_module_cache_chunks = NULL;
 
     qemu_mutex_destroy(&r->shader_cache_lock);
 }

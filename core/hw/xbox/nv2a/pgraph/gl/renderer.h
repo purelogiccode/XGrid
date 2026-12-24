@@ -217,7 +217,7 @@ typedef struct PGRAPHGLState {
     GLsync gl_display_fence;
 
     Lru element_cache;
-    VertexLruNode *element_cache_entries;
+    GPtrArray *element_cache_chunks;
     GLuint gl_inline_array_buffer;
     GLuint gl_memory_buffer;
     GLuint gl_vertex_array;
@@ -235,7 +235,7 @@ typedef struct PGRAPHGLState {
     TextureLruNode *texture_cache_entries;
 
     Lru shader_cache;
-    ShaderBinding *shader_cache_entries;
+    GPtrArray *shader_cache_chunks;
     ShaderBinding *shader_binding;
     QemuMutex shader_cache_lock;
     QemuThread shader_disk_thread;
@@ -252,7 +252,7 @@ typedef struct PGRAPHGLState {
     bool uniform_cache_valid;
 
     Lru shader_module_cache;
-    ShaderModuleCacheEntry *shader_module_cache_entries;
+    GPtrArray *shader_module_cache_chunks;
 
     unsigned int zpass_pixel_count_result;
     unsigned int gl_zpass_pixel_count_query_count;

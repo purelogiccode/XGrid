@@ -54,6 +54,9 @@ struct Lru {
 	/* Optional. Called before eviction. Return `false` to prevent eviction. */
 	bool (*pre_node_evict)(Lru *lru, LruNode *node);
 
+	/* Optional. Called when no free node exists. Return `true` if it added free nodes. */
+	bool (*grow)(Lru *lru);
+
 	/* Optional. Called after eviction. Reclaim any associated resources. */
 	void (*post_node_evict)(Lru *lru, LruNode *node);
 };
@@ -68,6 +71,7 @@ void lru_init(Lru *lru)
 	lru->init_node = NULL;
 	lru->compare_nodes = NULL;
 	lru->pre_node_evict = NULL;
+	lru->grow = NULL;
 	lru->post_node_evict = NULL;
 	lru->num_free = 0;
 	lru->num_used = 0;
@@ -147,13 +151,19 @@ LruNode *lru_get_one_free(Lru *lru)
 {
 	LruNode *found;
 
-	QTAILQ_FOREACH_REVERSE(found, &lru->global, next_global) {
-		if (!lru_is_node_in_use(lru, found)) {
-			return found;
+	for (;;) {
+		QTAILQ_FOREACH_REVERSE(found, &lru->global, next_global) {
+			if (!lru_is_node_in_use(lru, found)) {
+				return found;
+			}
 		}
-	}
 
-	return lru_evict_one(lru);
+		if (lru->grow && lru->grow(lru)) {
+			continue;
+		}
+
+		return lru_evict_one(lru);
+	}
 }
 
 static inline

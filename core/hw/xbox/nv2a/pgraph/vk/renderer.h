@@ -488,7 +488,7 @@ typedef struct PGRAPHVkState {
     ShaderModuleInfo *interp_psh;
 
     Lru shader_module_cache;
-    ShaderModuleCacheEntry *shader_module_cache_entries;
+    GPtrArray *shader_module_cache_chunks;
 
     // FIXME: Merge these into a structure
     uint64_t uniform_buffer_hashes[2];

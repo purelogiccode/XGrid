@@ -526,6 +526,31 @@ static bool shader_module_cache_entry_compare(Lru *lru, LruNode *node,
     return memcmp(&module->key, key, sizeof(ShaderModuleCacheKey));
 }
 
+#ifndef XGRID_SHADER_CACHE_MAX_ENTRIES
+#define XGRID_SHADER_CACHE_MAX_ENTRIES (50 * 1024)
+#endif
+#define SHADER_MODULE_CACHE_INITIAL_SIZE 512
+
+static bool shader_module_cache_grow(Lru *lru)
+{
+    PGRAPHVkState *r = container_of(lru, PGRAPHVkState, shader_module_cache);
+    size_t total = lru->num_used + lru->num_free;
+    if (total >= XGRID_SHADER_CACHE_MAX_ENTRIES) {
+        return false;
+    }
+
+    size_t add = MIN(total ? total : SHADER_MODULE_CACHE_INITIAL_SIZE,
+                     XGRID_SHADER_CACHE_MAX_ENTRIES - total);
+    ShaderModuleCacheEntry *entries =
+        g_malloc0_n(add, sizeof(ShaderModuleCacheEntry));
+    assert(entries != NULL);
+    g_ptr_array_add(r->shader_module_cache_chunks, entries);
+    for (size_t i = 0; i < add; i++) {
+        lru_add_free(lru, &entries[i].node);
+    }
+    return true;
+}
+
 static void shader_cache_init(PGRAPHState *pg)
 {
     PGRAPHVkState *r = pg->vk_renderer_state;
@@ -541,21 +566,15 @@ static void shader_cache_init(PGRAPHState *pg)
     r->shader_cache.compare_nodes = shader_cache_entry_compare;
     r->shader_cache.post_node_evict = shader_cache_entry_post_evict;
 
-    /* FIXME: Make this configurable */
-    const size_t shader_module_cache_size = 50 * 1024;
     lru_init(&r->shader_module_cache);
-    r->shader_module_cache_entries =
-        g_malloc_n(shader_module_cache_size, sizeof(ShaderModuleCacheEntry));
-    assert(r->shader_module_cache_entries != NULL);
-    for (int i = 0; i < shader_module_cache_size; i++) {
-        lru_add_free(&r->shader_module_cache,
-                     &r->shader_module_cache_entries[i].node);
-    }
-
+    r->shader_module_cache_chunks =
+        g_ptr_array_new_with_free_func(g_free);
     r->shader_module_cache.init_node = shader_module_cache_entry_init;
     r->shader_module_cache.compare_nodes = shader_module_cache_entry_compare;
     r->shader_module_cache.post_node_evict =
         shader_module_cache_entry_post_evict;
+    r->shader_module_cache.grow = shader_module_cache_grow;
+    assert(shader_module_cache_grow(&r->shader_module_cache));
 }
 
 static void shader_cache_finalize(PGRAPHState *pg)
@@ -567,8 +586,8 @@ static void shader_cache_finalize(PGRAPHState *pg)
     r->shader_cache_entries = NULL;
 
     lru_flush(&r->shader_module_cache);
-    g_free(r->shader_module_cache_entries);
-    r->shader_module_cache_entries = NULL;
+    g_ptr_array_free(r->shader_module_cache_chunks, true);
+    r->shader_module_cache_chunks = NULL;
 }
 
 static bool shader_cache_contains(PGRAPHVkState *r, uint64_t hash,
