@@ -7,13 +7,14 @@
  * XGridFrameSurface. This sink owns the window surface, the swapchain, the
  * filter pass and the readback paths for that image.
  *
- * Synchronization: the renderer completes the display image before it
- * publishes the frame (its single-time command path waits for the queue), so
- * the image arrives in SHADER_READ_ONLY_OPTIMAL with no work in flight. The
- * presenter submits on its own queue with its own command pool and fence and
- * waits for that fence before returning. The next guest frame therefore cannot
- * overwrite an image the GPU is still sampling. This is deliberately a
- * queue-idle handoff, not a shared-queue submit.
+ * Synchronization: the renderer publishes the display image as an
+ * XGridFrameSurface with a display-pass fence, and the presenter waits that
+ * fence before sampling it. The presenter leaves its filter/present submission
+ * in flight and waits its own fence at the start of the next frame before
+ * touching the display view, descriptors, parameters, command buffer or overlay
+ * resources, so host pacing overlaps the GPU work. The display handoff back to
+ * the renderer is ordered through the present_done semaphore ring; this is not
+ * a shared-queue submit.
  */
 
 #include "qemu/osdep.h"
@@ -1164,8 +1165,8 @@ bool ensure_overlay_staging(VkDeviceSize size)
 
 /*
  * Records the upload of a changed overlay panel. Called before the render pass
- * on the frame's command buffer; the previous submission is fenced, so the
- * staging buffer and image are free.
+ * on the frame's command buffer; the previous filter pass was waited at the
+ * start of this frame, so the staging buffer and image are free.
  */
 bool record_overlay_upload(VkCommandBuffer cmd, const XemuOverlayFrame *overlay)
 {
@@ -2999,8 +3000,26 @@ extern "C" bool xemu_vk_present_frame(const XGridFrameSurface *frame,
         return false;
     }
 
-    if (!create_device_state(frame->vulkan) || !wait_display_fence(frame) ||
-        !ensure_display_view(frame)) {
+    if (!create_device_state(frame->vulkan)) {
+        return false;
+    }
+
+    /*
+     * Reap the previous filter pass before touching the display view,
+     * descriptor sets, parameter buffer, command buffer or overlay resources.
+     * Waiting at the start of the next frame lets the host pacing delay
+     * overlap the GPU filter and presentation work instead of blocking at the
+     * end of the previous xemu_vk_present_frame() call.
+     */
+    VkResult fence_result =
+        vkWaitForFences(p.device, 1, &p.fence, VK_TRUE, UINT64_MAX);
+    if (fence_result != VK_SUCCESS) {
+        p.failed = true;
+        log_error("Vulkan present fence failed", fence_result);
+        return false;
+    }
+
+    if (!wait_display_fence(frame) || !ensure_display_view(frame)) {
         return false;
     }
 
@@ -3101,13 +3120,6 @@ extern "C" bool xemu_vk_present_frame(const XGridFrameSurface *frame,
                          kParamsStride);
     }
 
-    if (vkWaitForFences(p.device, 1, &p.fence, VK_TRUE, UINT64_MAX) !=
-        VK_SUCCESS) {
-        p.failed = true;
-        return false;
-    }
-    vkResetFences(p.device, 1, &p.fence);
-
     if (wait_for_present() == VK_ERROR_OUT_OF_DATE_KHR) {
         return ensure_swapchain(width, height, true);
     }
@@ -3164,8 +3176,18 @@ extern "C" bool xemu_vk_present_frame(const XGridFrameSurface *frame,
         sent_present_done = true;
     }
 
+    /*
+     * Reset the fence only immediately before the submit that signals it, so
+     * an early return above leaves the fence signaled for the next frame.
+     */
+    VkResult result = vkResetFences(p.device, 1, &p.fence);
+    if (result != VK_SUCCESS) {
+        p.failed = true;
+        log_error("Vulkan present fence reset failed", result);
+        return false;
+    }
     xemu_vk_queue_lock();
-    VkResult result = vkQueueSubmit(p.queue, 1, &submit, p.fence);
+    result = vkQueueSubmit(p.queue, 1, &submit, p.fence);
     xemu_vk_queue_unlock();
     if (result == VK_SUCCESS && sent_present_done) {
         p.present_done_count++;
@@ -3210,16 +3232,10 @@ extern "C" bool xemu_vk_present_frame(const XGridFrameSurface *frame,
     }
 
     /*
-     * Keep the host ordered with this presentation pass. The queue-level
-     * handoff back to the renderer is the present_done semaphore above.
+     * The filter pass is left in flight until the start-of-frame fence wait.
+     * The queue-level handoff back to the renderer is the present_done
+     * semaphore above; the host pacing delay overlaps the GPU work.
      */
-    result = vkWaitForFences(p.device, 1, &p.fence, VK_TRUE, UINT64_MAX);
-    if (result != VK_SUCCESS) {
-        p.failed = true;
-        log_error("Vulkan present fence failed", result);
-        return false;
-    }
-
     if (!p.logged_present) {
         p.logged_present = true;
         fprintf(stderr, "[vk present] first frame presented\n");

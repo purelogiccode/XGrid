@@ -74,7 +74,13 @@ Goal: maximum emulator performance across CPU, GPU, startup, frame pacing, media
 
 ## P0-3 Vulkan presenter blocks after `vkQueuePresentKHR`
 
-- [ ] Eliminate the per-frame presenter CPU wait after present, or move it so it overlaps pacing/CPU work safely.
+- [x] Eliminate the per-frame presenter CPU wait after present, or move it so it overlaps pacing/CPU work safely.
+- Result:
+  - `xemu_vk_present_frame()` now waits the previous filter-pass fence at the start of the frame, before touching the display view, descriptor sets, parameter buffer, command buffer or overlay resources.
+  - Removed the `vkWaitForFences(..., UINT64_MAX)` immediately after `vkQueuePresentKHR`; the call returns right after queuing presentation so the host pacing delay overlaps GPU filter/presentation work.
+  - Fence reset now happens only immediately before `vkQueueSubmit`, so early returns on swapchain acquire/present out-of-date paths leave the fence signaled for the next frame.
+  - Validated with still-scene OpenGL/Vulkan render parity (`PASS`, byte-identical), Vulkan snapshot render check (`PASS`, byte-identical), and Vulkan benchmark runs under heavy concurrent host load (median 122.3 -> 135.0 fps, p99 255.4 -> 171.4 ms, 1% low 4 -> 6 fps).
+  - `core/ui/xemu-vk-present.cc` is XGrid-native (not in the upstream baseline), so no upstream patch record is added.
 - Evidence:
   - `core/ui/xemu-vk-present.cc:3104` waits the previous fence before reusing presenter resources; descriptor writes occur before that wait.
   - `core/ui/xemu-vk-present.cc:3216` waits `p.fence` with `UINT64_MAX` immediately after `vkQueuePresentKHR`.
