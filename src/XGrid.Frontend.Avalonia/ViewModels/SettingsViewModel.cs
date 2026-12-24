@@ -1771,9 +1771,9 @@ public sealed partial class SettingsViewModel : PageViewModel
 
     partial void OnLibraryHoverPreviewsChanged(bool value)
     {
-        if (Shell.Library.HoverPreviews != value)
+        if (Shell.Library is { } library && library.HoverPreviews != value)
         {
-            Shell.Library.HoverPreviews = value;
+            library.HoverPreviews = value;
         }
     }
 

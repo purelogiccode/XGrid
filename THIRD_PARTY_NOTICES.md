@@ -189,7 +189,7 @@ offer is the one described in "The emulation core" above.
 | CHDSharp | MIT | CHD image support (`XGrid.Storage`) and the Chihiro GD-ROM converter (`XGrid.XboxFs`). |
 | Silk.NET.OpenGL | MIT | OpenGL backend (`XGrid.GpuGl`). |
 | NAudio | MIT | Live WASAPI audio sink (`XGrid.Audio`, Windows). |
-| Avalonia (Desktop/Fluent/Inter) | MIT | Desktop frontend. |
+| Avalonia (Desktop/Fluent/Inter/Headless) | MIT | Desktop frontend and shell test harness. |
 | CommunityToolkit.Mvvm | MIT | Desktop frontend MVVM. |
 | Serilog | Apache-2.0 | Structured diagnostic logging (`XGrid.Diagnostics`). |
 | Serilog.Sinks.Console / File / Debug | Apache-2.0 | Console, rolling-file and debugger sinks. |
