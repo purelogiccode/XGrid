@@ -318,6 +318,7 @@ typedef struct PGRAPHVkDisplayState {
         VkImageView image_view[2];
         VmaAllocation allocation[2];
         VkSampler sampler[2];
+        XGridPvideoUploadCache cache[2];
     } pvideo;
 
     int width, height;

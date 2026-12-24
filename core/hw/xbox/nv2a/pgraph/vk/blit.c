@@ -273,6 +273,8 @@ void pgraph_vk_image_blit(NV2AState *d)
                                    DIRTY_MEMORY_NV2A_TEX);
     memory_region_set_client_dirty(d->vram, dest_addr, clipped_dest_size,
                                    DIRTY_MEMORY_NV2A);
+    memory_region_set_client_dirty(d->vram, dest_addr, clipped_dest_size,
+                                   DIRTY_MEMORY_PVIDEO);
 
     if (pgraph_vk_mark_surfaces_in_range_for_upload(d, dest_addr,
                                                     clipped_dest_size)) {

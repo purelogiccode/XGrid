@@ -134,6 +134,43 @@ static void test_overlay_enable_and_sizes(void)
     g_assert_cmpint(state.in_height, ==, 240);
 }
 
+static void test_overlay_upload_cache(void)
+{
+    uint32_t regs[0x1000] = { 0 };
+    XGridPvideoOverlayState state;
+    XGridPvideoUploadCache cache = { 0 };
+
+    set_overlay_regs(regs, 0, 0x1000, 0x2000, 0x500, 320, 240, 640, 480,
+                     false);
+    regs[NV_PVIDEO_COLOR_KEY] = 0x00123456;
+    regs[NV_PVIDEO_BUFFER] = NV_PVIDEO_BUFFER_0_USE;
+    xgrid_pvideo_parse_overlay(regs, 0, &state);
+
+    g_assert_false(xgrid_pvideo_upload_cache_matches(&cache, &state));
+    xgrid_pvideo_upload_cache_update(&cache, &state);
+    g_assert_true(xgrid_pvideo_upload_cache_matches(&cache, &state));
+
+    state.color_key = 0x00abcdef;
+    g_assert_false(xgrid_pvideo_upload_cache_matches(&cache, &state));
+    xgrid_pvideo_upload_cache_update(&cache, &state);
+    g_assert_true(xgrid_pvideo_upload_cache_matches(&cache, &state));
+
+    state.base += 0x1000;
+    g_assert_false(xgrid_pvideo_upload_cache_matches(&cache, &state));
+    xgrid_pvideo_upload_cache_update(&cache, &state);
+    g_assert_true(xgrid_pvideo_upload_cache_matches(&cache, &state));
+
+    state.pitch += 0x40;
+    g_assert_false(xgrid_pvideo_upload_cache_matches(&cache, &state));
+    xgrid_pvideo_upload_cache_update(&cache, &state);
+    g_assert_true(xgrid_pvideo_upload_cache_matches(&cache, &state));
+
+    state.in_width += 2;
+    g_assert_false(xgrid_pvideo_upload_cache_matches(&cache, &state));
+    xgrid_pvideo_upload_cache_update(&cache, &state);
+    g_assert_true(xgrid_pvideo_upload_cache_matches(&cache, &state));
+}
+
 static void test_overlay_reset(void)
 {
     uint32_t regs[0x1000] = { 0 };
@@ -160,6 +197,8 @@ int main(int argc, char **argv)
                     test_overlay_registers);
     g_test_add_func("/xgrid/pvideo/enable-and-sizes",
                     test_overlay_enable_and_sizes);
+    g_test_add_func("/xgrid/pvideo/upload-cache",
+                    test_overlay_upload_cache);
     g_test_add_func("/xgrid/pvideo/reset", test_overlay_reset);
     return g_test_run();
 }

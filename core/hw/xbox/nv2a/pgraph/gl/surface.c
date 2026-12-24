@@ -842,6 +842,9 @@ static void surface_download(NV2AState *d, SurfaceBinding *surface, bool force)
     memory_region_set_client_dirty(d->vram, surface->vram_addr,
                                    surface->pitch * surface->height,
                                    DIRTY_MEMORY_NV2A);
+    memory_region_set_client_dirty(d->vram, surface->vram_addr,
+                                   surface->pitch * surface->height,
+                                   DIRTY_MEMORY_PVIDEO);
 
     surface->download_pending = false;
     surface->draw_dirty = false;
@@ -1589,4 +1592,6 @@ void pgraph_gl_reset_after_load(NV2AState *d)
     pgraph_gl_mark_textures_possibly_dirty(d, 0, memory_region_size(d->vram));
     pgraph_gl_invalidate_memory_buffer(d);
     pgraph_gl_invalidate_draw_state(pg);
+    memset(&r->disp_rndr.pvideo_cache, 0,
+           sizeof(r->disp_rndr.pvideo_cache));
 }

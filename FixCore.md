@@ -181,7 +181,15 @@ Goal: maximum emulator performance across CPU, GPU, startup, frame pacing, media
 
 ## P0-7 PVIDEO overlay conversion and upload every frame
 
-- [ ] Add dirty tracking and reusable conversion buffers; merge Vulkan upload into display command buffer.
+- [x] Add dirty tracking and reusable conversion buffers; merge Vulkan upload into display command buffer.
+- Result:
+  - Added `DIRTY_MEMORY_PVIDEO` as a dedicated VRAM dirty-logging client so CPU/TCG writes and PGRAPH surface downloads/blits mark overlay pages without consuming the NV2A/NV2A_TEX dirty bits. PVIDEO rendering consumes and clears only its own bits.
+  - Added a shared per-overlay upload cache keyed by source base/limit/offset, pitch/format, input dimensions and color key. Unchanged overlays with clean VRAM pages skip both conversion and GPU upload; changed metadata forces a refresh. Overlapping overlay ranges are handled conservatively.
+  - OpenGL now reuses a growable persistent RGBA conversion scratch buffer instead of allocating and freeing a full frame every display pass; unchanged static overlays skip conversion and `glTexImage2D` entirely.
+  - Vulkan uses the same dirty/metadata skip path, reuses its persistent staging arena and asynchronous auxiliary ring for changed frames (no per-frame heap allocation or queue drain), and updates the cache only after a successful upload. The upload remains in the auxiliary ring rather than the display command buffer because the ring avoids sharing a single pvideo image across in-flight display slots.
+  - Added a unit test for the upload-cache key/metadata matching. Validated with `test-xgrid-pvideo` (4/4), still-scene OpenGL/Vulkan render parity (`PASS`, byte-identical), Vulkan snapshot render check (`PASS`, byte-identical), and native Vulkan benchmark runs under host load.
+  - Native build/tests (29/29 unit including PVIDEO, 8/8 Xbox), C# build/tests, `dotnet format`, InspectCode gate and provenance/host-include/port checks passed.
+  - Patch record: `core/xemu-patches/0206-pvideo-overlay-dirty-upload-cache.patch`.
 - Evidence:
   - OpenGL `vk/...` equivalent: `core/hw/xbox/nv2a/pgraph/gl/display.c:192-271` allocates `width * height * 4` per frame, converts YUY2 pixel-by-pixel, uploads with `glTexImage2D`, frees every frame.
   - Vulkan `core/hw/xbox/nv2a/pgraph/vk/display.c:137-207` maps staging, converts, submits single-time command buffer and waits idle every frame when enabled; comment notes missing dirty tracking.

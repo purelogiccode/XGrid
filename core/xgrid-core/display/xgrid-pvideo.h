@@ -34,6 +34,48 @@ typedef struct XGridPvideoOverlayState {
     uint32_t color_key;
 } XGridPvideoOverlayState;
 
+typedef struct XGridPvideoUploadCache {
+    bool valid;
+    uint64_t base;
+    uint64_t limit;
+    uint64_t offset;
+    uint32_t pitch;
+    uint32_t format;
+    int width;
+    int height;
+    bool color_key_enabled;
+    uint32_t color_key;
+} XGridPvideoUploadCache;
+
+static inline bool xgrid_pvideo_upload_cache_matches(
+    const XGridPvideoUploadCache *cache,
+    const XGridPvideoOverlayState *state)
+{
+    return cache->valid && cache->base == state->base &&
+           cache->limit == state->limit && cache->offset == state->offset &&
+           cache->pitch == state->pitch && cache->format == state->format &&
+           cache->width == state->in_width &&
+           cache->height == state->in_height &&
+           cache->color_key_enabled == state->color_key_enabled &&
+           cache->color_key == state->color_key;
+}
+
+static inline void xgrid_pvideo_upload_cache_update(
+    XGridPvideoUploadCache *cache,
+    const XGridPvideoOverlayState *state)
+{
+    cache->valid = true;
+    cache->base = state->base;
+    cache->limit = state->limit;
+    cache->offset = state->offset;
+    cache->pitch = state->pitch;
+    cache->format = state->format;
+    cache->width = state->in_width;
+    cache->height = state->in_height;
+    cache->color_key_enabled = state->color_key_enabled;
+    cache->color_key = state->color_key;
+}
+
 /*
  * Decodes one of the two PVIDEO overlay register sets from the NV2A PVIDEO
  * register file. The overlay registers use a four-byte stride per overlay

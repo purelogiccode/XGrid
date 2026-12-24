@@ -34,6 +34,7 @@
 #include "hw/xbox/nv2a/pgraph/surface.h"
 #include "hw/xbox/nv2a/pgraph/texture.h"
 #include "hw/xbox/nv2a/pgraph/glsl/shaders.h"
+#include "xgrid-core/display/xgrid-pvideo.h"
 
 #include "gloffscreen.h"
 #include "constants.h"
@@ -287,6 +288,9 @@ typedef struct PGRAPHGLState {
         GLint pvideo_color_key_enable_loc[2];
         GLint pvideo_color_key_loc[2];
         GLint palette_loc[256];
+        uint8_t *pvideo_scratch;
+        size_t pvideo_scratch_size;
+        XGridPvideoUploadCache pvideo_cache[XGRID_PVIDEO_OVERLAY_COUNT];
     } disp_rndr;
 
     GLfloat supported_aliased_line_width_range[2];

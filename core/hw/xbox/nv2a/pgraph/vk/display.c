@@ -41,6 +41,55 @@ static uint8_t *convert_texture_data__CR8YB8CB8YA8(uint8_t *data_out,
     return data_out;
 }
 
+static void pvideo_consume_dirty(NV2AState *d,
+                                 const XGridPvideoOverlayState *states,
+                                 bool *dirty)
+{
+    hwaddr start[XGRID_PVIDEO_OVERLAY_COUNT] = { 0 };
+    hwaddr size[XGRID_PVIDEO_OVERLAY_COUNT] = { 0 };
+    bool active[XGRID_PVIDEO_OVERLAY_COUNT] = { false };
+    hwaddr vram_size = memory_region_size(d->vram);
+
+    for (int i = 0; i < XGRID_PVIDEO_OVERLAY_COUNT; i++) {
+        dirty[i] = false;
+        if (!states[i].enabled) {
+            continue;
+        }
+
+        start[i] = states[i].base + states[i].offset;
+        uint64_t bytes = (uint64_t)states[i].pitch * states[i].in_height;
+        if (bytes == 0) {
+            bytes = (uint64_t)states[i].in_width * 2 * states[i].in_height;
+        }
+        if (start[i] >= vram_size) {
+            continue;
+        }
+        if (bytes > vram_size - start[i]) {
+            bytes = vram_size - start[i];
+        }
+        size[i] = bytes;
+        if (size[i] == 0) {
+            continue;
+        }
+        active[i] = true;
+        dirty[i] = memory_region_test_and_clear_dirty(
+            d->vram, start[i], size[i], DIRTY_MEMORY_PVIDEO);
+    }
+
+    /*
+     * The dirty bits were consumed per range; if the two overlays overlap,
+     * a change in the overlap makes both overlays conservatively dirty.
+     */
+    if (active[0] && active[1]) {
+        hwaddr end0 = start[0] + size[0];
+        hwaddr end1 = start[1] + size[1];
+        if (start[0] < end1 && start[1] < end0 && (dirty[0] || dirty[1])) {
+            dirty[0] = true;
+            dirty[1] = true;
+        }
+    }
+}
+
 static void destroy_pvideo_image(PGRAPHState *pg, int index)
 {
     PGRAPHVkState *r = pg->vk_renderer_state;
@@ -962,10 +1011,23 @@ static void render_display(PGRAPHState *pg, SurfaceBinding *surface)
 
     pgraph_vk_upload_surface_data(d, surface, !tcg_enabled());
 
+    XGridPvideoOverlayState states[XGRID_PVIDEO_OVERLAY_COUNT];
+    bool dirty[XGRID_PVIDEO_OVERLAY_COUNT];
     for (int i = 0; i < XGRID_PVIDEO_OVERLAY_COUNT; i++) {
-        disp->pvideo.state[i] = get_pvideo_state(pg, i);
-        if (disp->pvideo.state[i].enabled) {
-            upload_pvideo_image(pg, i, &disp->pvideo.state[i]);
+        states[i] = get_pvideo_state(pg, i);
+    }
+    pvideo_consume_dirty(d, states, dirty);
+
+    for (int i = 0; i < XGRID_PVIDEO_OVERLAY_COUNT; i++) {
+        disp->pvideo.state[i] = states[i];
+        if (!states[i].enabled) {
+            continue;
+        }
+        if (dirty[i] || !xgrid_pvideo_upload_cache_matches(
+                             &disp->pvideo.cache[i], &states[i])) {
+            upload_pvideo_image(pg, i, &states[i]);
+            xgrid_pvideo_upload_cache_update(&disp->pvideo.cache[i],
+                                             &states[i]);
         }
     }
 

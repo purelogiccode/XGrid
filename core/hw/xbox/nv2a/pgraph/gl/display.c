@@ -185,27 +185,80 @@ void pgraph_gl_finalize_display(PGRAPHState *pg)
 
     glDeleteTextures(XGRID_PVIDEO_OVERLAY_COUNT, r->disp_rndr.pvideo_tex);
     memset(r->disp_rndr.pvideo_tex, 0, sizeof(r->disp_rndr.pvideo_tex));
+    g_free(r->disp_rndr.pvideo_scratch);
+    r->disp_rndr.pvideo_scratch = NULL;
+    r->disp_rndr.pvideo_scratch_size = 0;
+    memset(r->disp_rndr.pvideo_cache, 0, sizeof(r->disp_rndr.pvideo_cache));
 
     glo_set_current(g_nv2a_context_render);
 }
 
-static uint8_t *convert_texture_data__CR8YB8CB8YA8(const uint8_t *data,
+static uint8_t *convert_texture_data__CR8YB8CB8YA8(uint8_t *data_out,
+                                                   const uint8_t *data,
                                                    unsigned int width,
                                                    unsigned int height,
                                                    unsigned int pitch)
 {
-    uint8_t *converted_data = (uint8_t *)g_malloc(width * height * 4);
     int x, y;
     for (y = 0; y < height; y++) {
         const uint8_t *line = &data[y * pitch];
         const uint32_t row_offset = y * width;
         for (x = 0; x < width; x++) {
-            uint8_t *pixel = &converted_data[(row_offset + x) * 4];
+            uint8_t *pixel = &data_out[(row_offset + x) * 4];
             convert_yuy2_to_rgb(line, x, &pixel[0], &pixel[1], &pixel[2]);
             pixel[3] = 255;
         }
     }
-    return converted_data;
+    return data_out;
+}
+
+static void pvideo_consume_dirty(NV2AState *d,
+                                 const XGridPvideoOverlayState *states,
+                                 bool *dirty)
+{
+    hwaddr start[XGRID_PVIDEO_OVERLAY_COUNT] = { 0 };
+    hwaddr size[XGRID_PVIDEO_OVERLAY_COUNT] = { 0 };
+    bool active[XGRID_PVIDEO_OVERLAY_COUNT] = { false };
+    hwaddr vram_size = memory_region_size(d->vram);
+
+    for (int i = 0; i < XGRID_PVIDEO_OVERLAY_COUNT; i++) {
+        dirty[i] = false;
+        if (!states[i].enabled) {
+            continue;
+        }
+
+        start[i] = states[i].base + states[i].offset;
+        uint64_t bytes = (uint64_t)states[i].pitch * states[i].in_height;
+        if (bytes == 0) {
+            bytes = (uint64_t)states[i].in_width * 2 * states[i].in_height;
+        }
+        if (start[i] >= vram_size) {
+            continue;
+        }
+        if (bytes > vram_size - start[i]) {
+            bytes = vram_size - start[i];
+        }
+        size[i] = bytes;
+        if (size[i] == 0) {
+            continue;
+        }
+        active[i] = true;
+        dirty[i] = memory_region_test_and_clear_dirty(
+            d->vram, start[i], size[i], DIRTY_MEMORY_PVIDEO);
+    }
+
+    /*
+     * The dirty bits were consumed per range; if the two overlays overlap,
+     * a change in the overlap makes both overlays conservatively dirty.
+     */
+    if (active[0] && active[1]) {
+        hwaddr end0 = start[0] + size[0];
+        hwaddr end1 = start[1] + size[1];
+        if (start[0] < end1 && start[1] < end0 && (dirty[0] || dirty[1])) {
+            dirty[0] = true;
+            dirty[1] = true;
+        }
+    }
 }
 
 static void render_display_pvideo_overlay(NV2AState *d)
@@ -213,25 +266,36 @@ static void render_display_pvideo_overlay(NV2AState *d)
     PGRAPHState *pg = &d->pgraph;
     PGRAPHGLState *r = pg->gl_renderer_state;
 
+    XGridPvideoOverlayState states[XGRID_PVIDEO_OVERLAY_COUNT];
+    bool dirty[XGRID_PVIDEO_OVERLAY_COUNT];
+
     for (int i = 0; i < XGRID_PVIDEO_OVERLAY_COUNT; i++) {
-        XGridPvideoOverlayState state;
-        xgrid_pvideo_parse_overlay(d->pvideo.regs, i, &state);
-        glUniform1ui(r->disp_rndr.pvideo_enable_loc[i], state.enabled);
-        if (!state.enabled) {
+        xgrid_pvideo_parse_overlay(d->pvideo.regs, i, &states[i]);
+        if (states[i].enabled) {
+            assert(states[i].format ==
+                   NV_PVIDEO_FORMAT_COLOR_LE_CR8YB8CB8YA8);
+            assert(states[i].offset +
+                       (uint64_t)states[i].pitch * states[i].in_height <=
+                   states[i].limit);
+            hwaddr end = states[i].base + states[i].offset +
+                         (uint64_t)states[i].pitch * states[i].in_height;
+            assert(end <= memory_region_size(d->vram));
+        }
+    }
+
+    pvideo_consume_dirty(d, states, dirty);
+
+    for (int i = 0; i < XGRID_PVIDEO_OVERLAY_COUNT; i++) {
+        XGridPvideoOverlayState *state = &states[i];
+        glUniform1ui(r->disp_rndr.pvideo_enable_loc[i], state->enabled);
+        if (!state->enabled) {
             continue;
         }
 
-        assert(state.format == NV_PVIDEO_FORMAT_COLOR_LE_CR8YB8CB8YA8);
-        assert(state.offset + (uint64_t)state.pitch * state.in_height <=
-               state.limit);
-        hwaddr end = state.base + state.offset +
-                     (uint64_t)state.pitch * state.in_height;
-        assert(end <= memory_region_size(d->vram));
-
-        unsigned int out_x = state.out_x;
-        unsigned int out_y = state.out_y;
-        unsigned int out_width = state.out_width;
-        unsigned int out_height = state.out_height;
+        unsigned int out_x = state->out_x;
+        unsigned int out_y = state->out_y;
+        unsigned int out_width = state->out_width;
+        unsigned int out_height = state->out_height;
         pgraph_apply_scaling_factor(pg, &out_x, &out_y);
         pgraph_apply_scaling_factor(pg, &out_width, &out_height);
 
@@ -248,25 +312,46 @@ static void render_display_pvideo_overlay(NV2AState *d)
         /* Hardware clamps the last input row/column at the output edge. */
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-        uint8_t *tex_rgba = convert_texture_data__CR8YB8CB8YA8(
-            d->vram_ptr + state.base + state.offset, state.in_width,
-            state.in_height, state.pitch);
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, state.in_width,
-                     state.in_height, 0, GL_RGBA, GL_UNSIGNED_BYTE, tex_rgba);
-        g_free(tex_rgba);
+
+        if (dirty[i] ||
+            !xgrid_pvideo_upload_cache_matches(
+                &r->disp_rndr.pvideo_cache[i], state)) {
+            size_t needed =
+                (size_t)state->in_width * state->in_height * 4;
+            if (r->disp_rndr.pvideo_scratch_size < needed) {
+                size_t new_size = needed;
+                if (r->disp_rndr.pvideo_scratch_size > 0) {
+                    new_size = MAX(needed, r->disp_rndr.pvideo_scratch_size +
+                                               r->disp_rndr.pvideo_scratch_size /
+                                                   2);
+                }
+                r->disp_rndr.pvideo_scratch =
+                    g_realloc(r->disp_rndr.pvideo_scratch, new_size);
+                r->disp_rndr.pvideo_scratch_size = new_size;
+            }
+            uint8_t *tex_rgba = convert_texture_data__CR8YB8CB8YA8(
+                r->disp_rndr.pvideo_scratch,
+                d->vram_ptr + state->base + state->offset, state->in_width,
+                state->in_height, state->pitch);
+            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, state->in_width,
+                         state->in_height, 0, GL_RGBA, GL_UNSIGNED_BYTE,
+                         tex_rgba);
+            xgrid_pvideo_upload_cache_update(
+                &r->disp_rndr.pvideo_cache[i], state);
+        }
         glUniform1i(r->disp_rndr.pvideo_tex_loc[i], unit);
-        glUniform2f(r->disp_rndr.pvideo_in_pos_loc[i], state.in_s / 16.f,
-                    state.in_t / 8.f);
+        glUniform2f(r->disp_rndr.pvideo_in_pos_loc[i], state->in_s / 16.f,
+                    state->in_t / 8.f);
         glUniform4f(r->disp_rndr.pvideo_pos_loc[i], out_x, out_y, out_width,
                     out_height);
-        glUniform3f(r->disp_rndr.pvideo_scale_loc[i], state.scale_x,
-                    state.scale_y, 1.0f / pg->surface_scale_factor);
+        glUniform3f(r->disp_rndr.pvideo_scale_loc[i], state->scale_x,
+                    state->scale_y, 1.0f / pg->surface_scale_factor);
         glUniform1ui(r->disp_rndr.pvideo_color_key_enable_loc[i],
-                     state.color_key_enabled);
+                     state->color_key_enabled);
         glUniform3f(r->disp_rndr.pvideo_color_key_loc[i],
-                    ((state.color_key >> 16) & 0xFF) / 255.0f,
-                    ((state.color_key >> 8) & 0xFF) / 255.0f,
-                    (state.color_key & 0xFF) / 255.0f);
+                    ((state->color_key >> 16) & 0xFF) / 255.0f,
+                    ((state->color_key >> 8) & 0xFF) / 255.0f,
+                    (state->color_key & 0xFF) / 255.0f);
     }
 }
 
