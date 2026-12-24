@@ -41,6 +41,7 @@
 #include "debug.h"
 #include "constants.h"
 #include "glsl.h"
+#include "overrides.h"
 
 /*
  * Metal always enables primitive restart; MoltenVK rejects a pipeline that
@@ -342,6 +343,10 @@ typedef struct PGRAPHVkState {
     VkDebugUtilsMessengerEXT debug_messenger;
     int debug_depth;
 
+    /* Debug capability/quirks overrides, resolved during device setup. */
+    uint32_t disabled_capabilities;
+    uint32_t quirks;
+
     bool debug_utils_extension_enabled;
     bool custom_border_color_extension_enabled;
     bool memory_budget_extension_enabled;
@@ -482,6 +487,18 @@ typedef struct PGRAPHVkState {
     PGRAPHVkDisplayState display;
     PGRAPHVkComputeState compute;
 } PGRAPHVkState;
+
+static inline bool pgraph_vk_cap_disabled(const PGRAPHVkState *r,
+                                          PGRAPHVkCapability capability)
+{
+    return (r->disabled_capabilities & PGRAPH_VK_CAP_BIT(capability)) != 0;
+}
+
+static inline bool pgraph_vk_quirk(const PGRAPHVkState *r,
+                                   PGRAPHVkQuirk quirk)
+{
+    return (r->quirks & PGRAPH_VK_QUIRK_BIT(quirk)) != 0;
+}
 
 // renderer.c
 void pgraph_vk_check_memory_budget(PGRAPHState *pg);

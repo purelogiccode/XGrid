@@ -1438,7 +1438,7 @@ static bool create_pipeline_from_key(PGRAPHVkState *r, VkPipelineCache cache,
         .sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO,
         .stageCount = num_active_shader_stages,
         .pStages = shader_stages,
-        .pVertexInputState = vids ? NULL : &vertex_input,
+        .pVertexInputState = &vertex_input,
         .pInputAssemblyState = &input_assembly,
         .pViewportState = &viewport_state,
         .pRasterizationState = &rasterizer,
@@ -1716,9 +1716,13 @@ static void prewarm_init(PGRAPHVkState *r, GByteArray *cache_data)
     g_queue_init(&pipeline_prewarm.results);
 
     prewarm_load_usage();
-    PipelineJob *interp_job = g_new0(PipelineJob, 1);
-    interp_job->interp_init = true;
-    g_queue_push_head(&pipeline_prewarm.live_jobs, interp_job);
+    if (!pgraph_vk_quirk(r, PGRAPH_VK_QUIRK_NO_INTERP) &&
+        r->extended_dynamic_state && r->vertex_input_dynamic_state &&
+        r->graphics_pipeline_library) {
+        PipelineJob *interp_job = g_new0(PipelineJob, 1);
+        interp_job->interp_init = true;
+        g_queue_push_head(&pipeline_prewarm.live_jobs, interp_job);
+    }
 
     for (uint32_t i = 0; i < PREWARM_THREADS; i++) {
         PrewarmWorker *worker = &pipeline_prewarm.workers[i];

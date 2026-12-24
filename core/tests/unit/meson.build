@@ -121,6 +121,9 @@ tests = {
     '../../hw/xbox/nv2a/pgraph/glsl/vsh.c',
   ],
   'test-xgrid-pgraph': [],
+  'test-xgrid-vk-overrides': [
+    '../../hw/xbox/nv2a/pgraph/vk/overrides.c',
+  ],
 }
 
 if have_system or have_tools

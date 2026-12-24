@@ -67,6 +67,48 @@ Connect a gdb session to `127.0.0.1:1234` with the 32-bit x86 architecture.
 Ghidra's gdb connector and IDA's Remote GDB debugger both work with the same
 `-S`/continue/detach flow.
 
+## Vulkan debug capability and quirk overrides
+
+The Vulkan backend has debug-only overrides for testing lower-tier paths and
+driver workarounds. They are off by default, read once when the device is
+created, and are not exposed in the shell UI. Set the environment before
+starting XGrid so the core child process inherits it:
+
+```powershell
+$env:XGRID_VK_DEBUG_CAPS = '-gpl,-swizzle'
+$env:XGRID_VK_DEBUG_QUIRKS = '+no_interp'
+```
+
+Or launch the core directly with `-config_path` and use the keys in
+`[display.vulkan]`:
+
+```toml
+[display.vulkan]
+debug_caps = '-gpl,-swizzle'
+debug_quirks = '+no_interp'
+```
+
+A non-empty environment variable overrides the TOML key. Tokens are comma- or
+space-separated; unknown or malformed tokens are logged and ignored.
+
+- `debug_caps`: `-name` disables a capability; `-all` disables all. Names:
+  `eds1` (extended dynamic state), `vids` (dynamic vertex input), `gpl`
+  (graphics pipeline library), `cbc` (custom border color), `mem_budget`
+  (memory budget), `present_id`, `present_wait`, `swizzle` (image-view
+  component swizzle; the pixel shader applies it), and `vk13` (cap at Vulkan
+  1.2 / SPIR-V 1.5 without shader helper demotion). Each has a renderer
+  fallback; the hybrid interpreter requires `eds1`, `vids` and `gpl`.
+- `debug_quirks`: `+name` or `name` enables, `-name` disables, and `all`,
+  `+all`, `-all` cover every quirk. Quirks start from driver defaults:
+  `no_eds1` (old Intel Windows), `no_vids` (old Intel Windows and AMD on
+  Windows), `no_gpl` (AMD proprietary/open-source), `no_interp` (off by
+  default; disables the hybrid interpreter), and `linear_display` (on by
+  default; `-linear_display` prefers optimal display tiling where supported).
+
+The core logs the effective settings as `Vulkan: quirks: ...`,
+`Vulkan: extended dynamic state: ...`, `Vulkan: capabilities: ...`, and
+`Vulkan: debug capabilities disabled: ...` in `<data>/xemu/xgrid.log`.
+
 ## RenderDoc frame capture
 
 The core compiles RenderDoc in-application API support and exposes an

@@ -227,6 +227,10 @@ static bool create_instance(PGRAPHState *pg, Error **errp)
         error_setg(errp, "Vulkan 1.1 or higher is required");
         return false;
     }
+    if (pgraph_vk_cap_disabled(r, PGRAPH_VK_CAP_VK13) &&
+        instance_version > VK_API_VERSION_1_2) {
+        instance_version = VK_API_VERSION_1_2;
+    }
     r->vk_api_version = instance_version;
 
     VkApplicationInfo app_info = {
@@ -451,6 +455,71 @@ static bool vk_amd_own_driver(PGRAPHVkState *r)
 #endif
 }
 
+static const char *vk_debug_caps_spec(void)
+{
+    const char *env = getenv("XGRID_VK_DEBUG_CAPS");
+    if (env != NULL && env[0] != '\0') {
+        return env;
+    }
+    return g_config.display.vulkan.debug_caps;
+}
+
+static const char *vk_debug_quirks_spec(void)
+{
+    const char *env = getenv("XGRID_VK_DEBUG_QUIRKS");
+    if (env != NULL && env[0] != '\0') {
+        return env;
+    }
+    return g_config.display.vulkan.debug_quirks;
+}
+
+static void init_debug_capabilities(PGRAPHState *pg)
+{
+    PGRAPHVkState *r = pg->vk_renderer_state;
+
+    r->disabled_capabilities = pgraph_vk_parse_disabled_capabilities(
+        vk_debug_caps_spec());
+    if (r->disabled_capabilities != 0) {
+        char names[160];
+        pgraph_vk_format_disabled_capabilities(r->disabled_capabilities, names,
+                                               sizeof(names));
+        fprintf(stderr, "Vulkan: debug capabilities disabled: %s\n", names);
+    }
+}
+
+static void init_debug_quirks(PGRAPHState *pg)
+{
+    PGRAPHVkState *r = pg->vk_renderer_state;
+    uint32_t defaults = PGRAPH_VK_QUIRK_BIT(PGRAPH_VK_QUIRK_LINEAR_DISPLAY);
+
+    if (vk_intel_windows_driver_before(&r->device_props, 100, 9684)) {
+        defaults |= PGRAPH_VK_QUIRK_BIT(PGRAPH_VK_QUIRK_NO_EDS1);
+    }
+    if (vk_intel_windows_driver_before(&r->device_props, 101, 7092) ||
+        vk_vids_uncached_driver(&r->device_props)) {
+        defaults |= PGRAPH_VK_QUIRK_BIT(PGRAPH_VK_QUIRK_NO_VIDS);
+    }
+    if (vk_amd_own_driver(r)) {
+        defaults |= PGRAPH_VK_QUIRK_BIT(PGRAPH_VK_QUIRK_NO_GPL);
+    }
+
+    const char *spec = vk_debug_quirks_spec();
+    r->quirks = pgraph_vk_apply_quirks(defaults, spec);
+
+    char active[128];
+    pgraph_vk_format_quirks(r->quirks, active, sizeof(active));
+    if (spec != NULL && spec[0] != '\0') {
+        char driver_defaults[128];
+        pgraph_vk_format_quirks(defaults, driver_defaults,
+                                sizeof(driver_defaults));
+        fprintf(stderr,
+                "Vulkan: quirks: %s (driver defaults: %s; overrides: %s)\n",
+                active, driver_defaults, spec);
+    } else {
+        fprintf(stderr, "Vulkan: quirks: %s\n", active);
+    }
+}
+
 static void add_optional_device_extension_names(
     PGRAPHState *pg, VkExtensionPropertiesArray *available_extensions,
     StringArray *enabled_extension_names)
@@ -467,11 +536,14 @@ static void add_optional_device_extension_names(
         available_extensions, VK_KHR_PIPELINE_LIBRARY_EXTENSION_NAME);
 
     const bool eds1_banned =
-        vk_intel_windows_driver_before(&r->device_props, 100, 9684);
+        pgraph_vk_cap_disabled(r, PGRAPH_VK_CAP_EDS1) ||
+        pgraph_vk_quirk(r, PGRAPH_VK_QUIRK_NO_EDS1);
     const bool vids_banned =
-        vk_intel_windows_driver_before(&r->device_props, 101, 7092) ||
-        vk_vids_uncached_driver(&r->device_props);
-    const bool gpl_banned = vk_amd_own_driver(r);
+        pgraph_vk_cap_disabled(r, PGRAPH_VK_CAP_VIDS) ||
+        pgraph_vk_quirk(r, PGRAPH_VK_QUIRK_NO_VIDS);
+    const bool gpl_banned =
+        pgraph_vk_cap_disabled(r, PGRAPH_VK_CAP_GPL) ||
+        pgraph_vk_quirk(r, PGRAPH_VK_QUIRK_NO_GPL);
 
     VkPhysicalDeviceExtendedDynamicStateFeaturesEXT eds1_features = {
         .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_EXTENDED_DYNAMIC_STATE_FEATURES_EXT,
@@ -552,21 +624,26 @@ static void add_optional_device_extension_names(
             r->graphics_pipeline_library ? "on" : "off");
 
     r->custom_border_color_extension_enabled =
+        !pgraph_vk_cap_disabled(r, PGRAPH_VK_CAP_CBC) &&
         add_extension_if_available(available_extensions, enabled_extension_names,
                                    VK_EXT_CUSTOM_BORDER_COLOR_EXTENSION_NAME);
 
-    r->memory_budget_extension_enabled = add_extension_if_available(
-        available_extensions, enabled_extension_names,
-        VK_EXT_MEMORY_BUDGET_EXTENSION_NAME);
+    r->memory_budget_extension_enabled =
+        !pgraph_vk_cap_disabled(r, PGRAPH_VK_CAP_MEMORY_BUDGET) &&
+        add_extension_if_available(available_extensions,
+                                   enabled_extension_names,
+                                   VK_EXT_MEMORY_BUDGET_EXTENSION_NAME);
 
     if (xemu_vk_present_requested() &&
+        !pgraph_vk_cap_disabled(r, PGRAPH_VK_CAP_PRESENT_ID) &&
         is_extension_available(available_extensions,
                                VK_KHR_PRESENT_ID_EXTENSION_NAME)) {
         const char *present_id = VK_KHR_PRESENT_ID_EXTENSION_NAME;
         g_array_append_val(enabled_extension_names, present_id);
         r->present_id_extension_enabled = true;
 
-        if (is_extension_available(available_extensions,
+        if (!pgraph_vk_cap_disabled(r, PGRAPH_VK_CAP_PRESENT_WAIT) &&
+            is_extension_available(available_extensions,
                                    VK_KHR_PRESENT_WAIT_EXTENSION_NAME)) {
             const char *present_wait = VK_KHR_PRESENT_WAIT_EXTENSION_NAME;
             g_array_append_val(enabled_extension_names, present_wait);
@@ -760,6 +837,8 @@ static bool create_logical_device(PGRAPHState *pg, Error **errp)
     PGRAPHVkState *r = pg->vk_renderer_state;
     VkResult result;
 
+    init_debug_quirks(pg);
+
     QueueFamilyIndices indices =
         pgraph_vk_find_queue_families(r->physical_device);
 
@@ -872,11 +951,15 @@ static bool create_logical_device(PGRAPHState *pg, Error **errp)
         vkGetPhysicalDeviceFeatures2(r->physical_device, &features2);
         r->image_view_format_swizzle =
             portability_features.imageViewFormatSwizzle == VK_TRUE;
-        if (!r->image_view_format_swizzle) {
-            fprintf(stderr,
-                    "Vulkan: image-view component swizzle is unavailable; "
-                    "the pixel shader applies the texture swizzle\n");
-        }
+    }
+
+    if (pgraph_vk_cap_disabled(r, PGRAPH_VK_CAP_IMAGE_VIEW_SWIZZLE)) {
+        r->image_view_format_swizzle = false;
+    }
+    if (!r->image_view_format_swizzle) {
+        fprintf(stderr,
+                "Vulkan: image-view component swizzle is unavailable or "
+                "disabled; the pixel shader applies the texture swizzle\n");
     }
 
     void *next_struct = NULL;
@@ -1031,6 +1114,16 @@ static bool create_logical_device(PGRAPHState *pg, Error **errp)
         r->present_queue_ready = true;
     }
 
+    fprintf(stderr,
+            "Vulkan: capabilities: vk13=%s swizzle=%s cbc=%s mem_budget=%s "
+            "present_id=%s present_wait=%s\n",
+            r->shader_demote_to_helper_invocation ? "on" : "off",
+            r->image_view_format_swizzle ? "on" : "off",
+            r->custom_border_color_extension_enabled ? "on" : "off",
+            r->memory_budget_extension_enabled ? "on" : "off",
+            r->present_id_extension_enabled ? "on" : "off",
+            r->present_wait_extension_enabled ? "on" : "off");
+
     return true;
 }
 
@@ -1084,6 +1177,8 @@ static bool init_allocator(PGRAPHState *pg, Error **errp)
 
 void pgraph_vk_init_instance(PGRAPHState *pg, Error **errp)
 {
+    init_debug_capabilities(pg);
+
     if (create_instance(pg, errp) &&
         select_physical_device(pg, errp) &&
         create_logical_device(pg, errp) &&

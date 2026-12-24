@@ -74,7 +74,9 @@ backtrace text; the minidump file itself stays local.
 - core start, stop and exit codes;
 - settings read/write failures, corrupt settings files and their backups;
 - media and display failures, with exception and stack trace at debug level;
-- warning and error events from the shell and the emulator hosting layer.
+- warning and error events from the shell and the emulator hosting layer;
+- Vulkan capability, quirk and debug-override lines when a debug override is
+  selected (see [Developer mode](developer-mode.md#vulkan-debug-capability-and-quirk-overrides)).
 
 Hot emulator paths check `Log.IsEnabled` before formatting, so the rolling file
 does not slow down normal execution. A caught exception is logged before it is

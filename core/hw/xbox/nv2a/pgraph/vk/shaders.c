@@ -747,6 +747,9 @@ void pgraph_vk_build_interpreter_shaders(PGRAPHVkState *r)
     if (qatomic_load_acquire(&r->interpreter_available)) {
         return;
     }
+    if (pgraph_vk_quirk(r, PGRAPH_VK_QUIRK_NO_INTERP)) {
+        return;
+    }
     if (!(r->extended_dynamic_state && r->vertex_input_dynamic_state &&
           r->graphics_pipeline_library)) {
         return;
@@ -810,6 +813,11 @@ void pgraph_vk_init_shaders(PGRAPHState *pg)
     r->interpreter_available = 0;
     r->interp_vsh = NULL;
     r->interp_psh = NULL;
+
+    if (pgraph_vk_quirk(r, PGRAPH_VK_QUIRK_NO_INTERP)) {
+        fprintf(stderr,
+                "Vulkan: hybrid interpreter disabled (quirk no_interp)\n");
+    }
 
     pgraph_vk_init_glsl_compiler();
     pgraph_vk_cache_writer_start();

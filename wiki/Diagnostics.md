@@ -38,7 +38,8 @@ debug-level frontend/native diagnostics.
 
 The core writes `<data>/xemu/xgrid.log`. The shell captures the core process's
 stdout and stderr on every host, so raw QEMU output is in that file on Linux and
-macOS too.
+macOS too. When Vulkan debug capability or quirk overrides are selected, the
+core logs the effective configuration there; see [Developer mode](Developer-Mode).
 
 The core's `DIAGNOSTICS` command returns build identity, OS, CPU, renderer,
 graphics device, recent structured events and the newest crash report. A

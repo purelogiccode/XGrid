@@ -19,7 +19,7 @@ described in the guides.
 | Recorded upstream commit | `aa54c34cae1c09410d74c69a44210a9867fe2d16` (`core/XEMU_COMMIT`) |
 | Reviewed upstream commit | `9896f073e739a46102d8f4b97c7eaa3bac54c1aa` (`core/XEMU_REVIEWED_COMMIT`) |
 | XGrid-native code | `core/xgrid-core/` |
-| Upstream edit record | `core/xemu-patches/` (retained patches `0007`-`0199`; 194 files) |
+| Upstream edit record | `core/xemu-patches/` (retained patches `0007`-`0200`; 195 files) |
 | Ported arcade machine | `core/hw/xbox/chihiro/` |
 | Third-party notices | `THIRD_PARTY_NOTICES.md`, `docs/legal/licensing.md` |
 
@@ -31,8 +31,8 @@ comparison, not a claim that every changed line is listed.
 
 | Measure | Count |
 | --- | --- |
-| Existing upstream source/build files changed | 133 |
-| Patch files in the current record | 194 |
+| Existing upstream source/build files changed | 135 |
+| Patch files in the current record | 195 |
 | New Sega Chihiro files | 34 |
 | Files under `core/xgrid-core/` (including vendored libraries) | 214 |
 
@@ -223,8 +223,9 @@ read the current location from the map at the end of this page.
 | `0197-nv2a-vk-pipeline-prewarm.patch` | Record the Vulkan pipeline states a title uses, persist the bounded list during play, and build the recorded pipelines and their shader modules on low-priority background workers in the next session from disk-cached SPIR-V, handing ready pipelines to the render thread without polluting the LRU until used | `hw/xbox/nv2a/pgraph/vk/draw.c`, `hw/xbox/nv2a/pgraph/vk/glsl.c`, `hw/xbox/nv2a/pgraph/vk/renderer.h`, `hw/xbox/nv2a/pgraph/vk/shaders.c` |
 | `0198-nv2a-vk-dynamic-state-gpl.patch` | Move pipeline state to extended dynamic state and dynamic vertex input, and build pipelines from cached graphics-pipeline-library parts | `hw/xbox/nv2a/pgraph/vk/draw.c`, `hw/xbox/nv2a/pgraph/vk/instance.c`, `hw/xbox/nv2a/pgraph/vk/renderer.h` |
 | `0199-nv2a-vk-hybrid-shaders.patch` | Draw supported programmable NV2A states with a generic interpreter pipeline (vertex steps and pixel combiner in a storage-buffer config) while specialized Vulkan pipelines build asynchronously on prewarm workers, then swap to the specialized pipeline; keep a synchronous specialized fallback if the interpreter pipeline cannot be created | `hw/xbox/nv2a/pgraph/glsl/interp.c`, `hw/xbox/nv2a/pgraph/glsl/interp.h`, `hw/xbox/nv2a/pgraph/glsl/meson.build`, `hw/xbox/nv2a/pgraph/glsl/vsh-prog.c`, `hw/xbox/nv2a/pgraph/glsl/vsh-prog.h`, `hw/xbox/nv2a/pgraph/glsl/vsh.c`, `hw/xbox/nv2a/pgraph/vk/buffer.c`, `hw/xbox/nv2a/pgraph/vk/draw.c`, `hw/xbox/nv2a/pgraph/vk/glsl.c`, `hw/xbox/nv2a/pgraph/vk/renderer.h`, `hw/xbox/nv2a/pgraph/vk/shaders.c` |
+| `0200-nv2a-vk-debug-overrides.patch` | Add debug-only Vulkan capability and driver-quirk overrides: parse `-name` capability disables and `+name`/`-name`/`all` quirk overrides from `display.vulkan.debug_caps`/`debug_quirks` or environment, resolve driver-default workarounds, apply them to extension/feature selection, hybrid interpreter, display tiling and present paths, and log the effective configuration; add the parser unit test | `config_spec.yml`, `hw/xbox/nv2a/pgraph/vk/display.c`, `hw/xbox/nv2a/pgraph/vk/draw.c`, `hw/xbox/nv2a/pgraph/vk/instance.c`, `hw/xbox/nv2a/pgraph/vk/meson.build`, `hw/xbox/nv2a/pgraph/vk/overrides.c`, `hw/xbox/nv2a/pgraph/vk/overrides.h`, `hw/xbox/nv2a/pgraph/vk/renderer.h`, `hw/xbox/nv2a/pgraph/vk/shaders.c`, `tests/unit/meson.build`, `tests/unit/test-xgrid-vk-overrides.c` |
 
-Later patch records 0056-0199 are kept in the same directory; this table is
+Later patch records 0056-0200 are kept in the same directory; this table is
 selective and the patch files are the authoritative provenance record.
 
 Some files appear in more than one patch because they carry more than one
@@ -312,6 +313,8 @@ and Vulkan) instead of maintaining a Windows-only third one; patch
 | `ui/xemu-run.h` | Fast-forward/shutdown entry points for the embedded core. |
 | `hw/xbox/nv2a/pgraph/vk/cache.c` | Digest-checked on-disk cache for Vulkan pipelines and generated SPIR-V modules. |
 | `hw/xbox/nv2a/pgraph/glsl/interp.c`, `.h` | Generic NV2A shader interpreter config packing and GLSL generators used for the Vulkan hybrid pipeline fallback. |
+| `hw/xbox/nv2a/pgraph/vk/overrides.c`, `.h` | Debug-only Vulkan capability and driver-quirk override parser, defaults/override masks and log formatting. |
+| `tests/unit/test-xgrid-vk-overrides.c` | Unit test for the Vulkan debug override parser. |
 | `XEMU_VERSION`, `XEMU_COMMIT` | Lineage base release and commit markers. |
 | `XEMU_REVIEWED_COMMIT` | Latest upstream commit reviewed for a selective port. |
 | `dependencies.json`, `msys2-packages.lock` | Native dependency inventory and the Windows build-host package lock. |

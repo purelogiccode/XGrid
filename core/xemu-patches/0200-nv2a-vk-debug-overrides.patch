@@ -1,0 +1,862 @@
+diff --git a/core/config_spec.yml b/core/config_spec.yml
+index 32fb1136..c835b246 100644
+--- a/core/config_spec.yml
++++ b/core/config_spec.yml
+@@ -234,6 +234,14 @@ display:
+     debug_shaders: bool
+     assert_on_validation_msg: bool
+     preferred_physical_device: string
++    # Developer diagnostic overrides read when the Vulkan device is created.
++    # Caps are "-name" entries to disable, quirks are "+name"/"-name" entries.
++    debug_caps:
++      type: string
++      default: ""
++    debug_quirks:
++      type: string
++      default: ""
+   quality:
+     surface_scale:
+       type: integer
+diff --git a/core/hw/xbox/nv2a/pgraph/vk/display.c b/core/hw/xbox/nv2a/pgraph/vk/display.c
+index 34d35329..ec5d3696 100644
+--- a/core/hw/xbox/nv2a/pgraph/vk/display.c
++++ b/core/hw/xbox/nv2a/pgraph/vk/display.c
+@@ -592,7 +592,8 @@ static void create_display_image(PGRAPHState *pg, int width, int height)
+      * back. Linear tiling is preferred when the format supports all three:
+      * the NVIDIA driver loses the device on an optimal-tiled display image in
+      * this render pass. Optimal tiling remains the fallback for formats that
+-     * cannot be linear colour attachments.
++     * cannot be linear colour attachments, and can be selected for A/B tests
++     * with the linear_display quirk off.
+      */
+     const VkFormatFeatureFlags display_features =
+         VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT |
+@@ -603,11 +604,20 @@ static void create_display_image(PGRAPHState *pg, int width, int height)
+     vkGetPhysicalDeviceFormatProperties(r->physical_device,
+                                         VK_FORMAT_R8G8B8A8_UNORM,
+                                         &format_properties);
+-    VkImageTiling tiling =
++    const bool linear_supported =
+         (format_properties.linearTilingFeatures & display_features) ==
+-                display_features
+-            ? VK_IMAGE_TILING_LINEAR
+-            : VK_IMAGE_TILING_OPTIMAL;
++        display_features;
++    const bool optimal_supported =
++        (format_properties.optimalTilingFeatures & display_features) ==
++        display_features;
++    VkImageTiling tiling;
++    if (pgraph_vk_quirk(r, PGRAPH_VK_QUIRK_LINEAR_DISPLAY)) {
++        tiling = linear_supported ? VK_IMAGE_TILING_LINEAR
++                                  : VK_IMAGE_TILING_OPTIMAL;
++    } else {
++        tiling = optimal_supported ? VK_IMAGE_TILING_OPTIMAL
++                                   : VK_IMAGE_TILING_LINEAR;
++    }
+ 
+     // Create image
+     VkImageCreateInfo image_create_info = {
+diff --git a/core/hw/xbox/nv2a/pgraph/vk/draw.c b/core/hw/xbox/nv2a/pgraph/vk/draw.c
+index d4bcb98b..5fd0c50d 100644
+--- a/core/hw/xbox/nv2a/pgraph/vk/draw.c
++++ b/core/hw/xbox/nv2a/pgraph/vk/draw.c
+@@ -1438,7 +1438,7 @@ static bool create_pipeline_from_key(PGRAPHVkState *r, VkPipelineCache cache,
+         .sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO,
+         .stageCount = num_active_shader_stages,
+         .pStages = shader_stages,
+-        .pVertexInputState = vids ? NULL : &vertex_input,
++        .pVertexInputState = &vertex_input,
+         .pInputAssemblyState = &input_assembly,
+         .pViewportState = &viewport_state,
+         .pRasterizationState = &rasterizer,
+@@ -1716,9 +1716,13 @@ static void prewarm_init(PGRAPHVkState *r, GByteArray *cache_data)
+     g_queue_init(&pipeline_prewarm.results);
+ 
+     prewarm_load_usage();
+-    PipelineJob *interp_job = g_new0(PipelineJob, 1);
+-    interp_job->interp_init = true;
+-    g_queue_push_head(&pipeline_prewarm.live_jobs, interp_job);
++    if (!pgraph_vk_quirk(r, PGRAPH_VK_QUIRK_NO_INTERP) &&
++        r->extended_dynamic_state && r->vertex_input_dynamic_state &&
++        r->graphics_pipeline_library) {
++        PipelineJob *interp_job = g_new0(PipelineJob, 1);
++        interp_job->interp_init = true;
++        g_queue_push_head(&pipeline_prewarm.live_jobs, interp_job);
++    }
+ 
+     for (uint32_t i = 0; i < PREWARM_THREADS; i++) {
+         PrewarmWorker *worker = &pipeline_prewarm.workers[i];
+diff --git a/core/hw/xbox/nv2a/pgraph/vk/instance.c b/core/hw/xbox/nv2a/pgraph/vk/instance.c
+index 99e31d56..3ce28338 100644
+--- a/core/hw/xbox/nv2a/pgraph/vk/instance.c
++++ b/core/hw/xbox/nv2a/pgraph/vk/instance.c
+@@ -227,6 +227,10 @@ static bool create_instance(PGRAPHState *pg, Error **errp)
+         error_setg(errp, "Vulkan 1.1 or higher is required");
+         return false;
+     }
++    if (pgraph_vk_cap_disabled(r, PGRAPH_VK_CAP_VK13) &&
++        instance_version > VK_API_VERSION_1_2) {
++        instance_version = VK_API_VERSION_1_2;
++    }
+     r->vk_api_version = instance_version;
+ 
+     VkApplicationInfo app_info = {
+@@ -451,6 +455,71 @@ static bool vk_amd_own_driver(PGRAPHVkState *r)
+ #endif
+ }
+ 
++static const char *vk_debug_caps_spec(void)
++{
++    const char *env = getenv("XGRID_VK_DEBUG_CAPS");
++    if (env != NULL && env[0] != '\0') {
++        return env;
++    }
++    return g_config.display.vulkan.debug_caps;
++}
++
++static const char *vk_debug_quirks_spec(void)
++{
++    const char *env = getenv("XGRID_VK_DEBUG_QUIRKS");
++    if (env != NULL && env[0] != '\0') {
++        return env;
++    }
++    return g_config.display.vulkan.debug_quirks;
++}
++
++static void init_debug_capabilities(PGRAPHState *pg)
++{
++    PGRAPHVkState *r = pg->vk_renderer_state;
++
++    r->disabled_capabilities = pgraph_vk_parse_disabled_capabilities(
++        vk_debug_caps_spec());
++    if (r->disabled_capabilities != 0) {
++        char names[160];
++        pgraph_vk_format_disabled_capabilities(r->disabled_capabilities, names,
++                                               sizeof(names));
++        fprintf(stderr, "Vulkan: debug capabilities disabled: %s\n", names);
++    }
++}
++
++static void init_debug_quirks(PGRAPHState *pg)
++{
++    PGRAPHVkState *r = pg->vk_renderer_state;
++    uint32_t defaults = PGRAPH_VK_QUIRK_BIT(PGRAPH_VK_QUIRK_LINEAR_DISPLAY);
++
++    if (vk_intel_windows_driver_before(&r->device_props, 100, 9684)) {
++        defaults |= PGRAPH_VK_QUIRK_BIT(PGRAPH_VK_QUIRK_NO_EDS1);
++    }
++    if (vk_intel_windows_driver_before(&r->device_props, 101, 7092) ||
++        vk_vids_uncached_driver(&r->device_props)) {
++        defaults |= PGRAPH_VK_QUIRK_BIT(PGRAPH_VK_QUIRK_NO_VIDS);
++    }
++    if (vk_amd_own_driver(r)) {
++        defaults |= PGRAPH_VK_QUIRK_BIT(PGRAPH_VK_QUIRK_NO_GPL);
++    }
++
++    const char *spec = vk_debug_quirks_spec();
++    r->quirks = pgraph_vk_apply_quirks(defaults, spec);
++
++    char active[128];
++    pgraph_vk_format_quirks(r->quirks, active, sizeof(active));
++    if (spec != NULL && spec[0] != '\0') {
++        char driver_defaults[128];
++        pgraph_vk_format_quirks(defaults, driver_defaults,
++                                sizeof(driver_defaults));
++        fprintf(stderr,
++                "Vulkan: quirks: %s (driver defaults: %s; overrides: %s)\n",
++                active, driver_defaults, spec);
++    } else {
++        fprintf(stderr, "Vulkan: quirks: %s\n", active);
++    }
++}
++
+ static void add_optional_device_extension_names(
+     PGRAPHState *pg, VkExtensionPropertiesArray *available_extensions,
+     StringArray *enabled_extension_names)
+@@ -467,11 +536,14 @@ static void add_optional_device_extension_names(
+         available_extensions, VK_KHR_PIPELINE_LIBRARY_EXTENSION_NAME);
+ 
+     const bool eds1_banned =
+-        vk_intel_windows_driver_before(&r->device_props, 100, 9684);
++        pgraph_vk_cap_disabled(r, PGRAPH_VK_CAP_EDS1) ||
++        pgraph_vk_quirk(r, PGRAPH_VK_QUIRK_NO_EDS1);
+     const bool vids_banned =
+-        vk_intel_windows_driver_before(&r->device_props, 101, 7092) ||
+-        vk_vids_uncached_driver(&r->device_props);
+-    const bool gpl_banned = vk_amd_own_driver(r);
++        pgraph_vk_cap_disabled(r, PGRAPH_VK_CAP_VIDS) ||
++        pgraph_vk_quirk(r, PGRAPH_VK_QUIRK_NO_VIDS);
++    const bool gpl_banned =
++        pgraph_vk_cap_disabled(r, PGRAPH_VK_CAP_GPL) ||
++        pgraph_vk_quirk(r, PGRAPH_VK_QUIRK_NO_GPL);
+ 
+     VkPhysicalDeviceExtendedDynamicStateFeaturesEXT eds1_features = {
+         .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_EXTENDED_DYNAMIC_STATE_FEATURES_EXT,
+@@ -552,21 +624,26 @@ static void add_optional_device_extension_names(
+             r->graphics_pipeline_library ? "on" : "off");
+ 
+     r->custom_border_color_extension_enabled =
++        !pgraph_vk_cap_disabled(r, PGRAPH_VK_CAP_CBC) &&
+         add_extension_if_available(available_extensions, enabled_extension_names,
+                                    VK_EXT_CUSTOM_BORDER_COLOR_EXTENSION_NAME);
+ 
+-    r->memory_budget_extension_enabled = add_extension_if_available(
+-        available_extensions, enabled_extension_names,
+-        VK_EXT_MEMORY_BUDGET_EXTENSION_NAME);
++    r->memory_budget_extension_enabled =
++        !pgraph_vk_cap_disabled(r, PGRAPH_VK_CAP_MEMORY_BUDGET) &&
++        add_extension_if_available(available_extensions,
++                                   enabled_extension_names,
++                                   VK_EXT_MEMORY_BUDGET_EXTENSION_NAME);
+ 
+     if (xemu_vk_present_requested() &&
++        !pgraph_vk_cap_disabled(r, PGRAPH_VK_CAP_PRESENT_ID) &&
+         is_extension_available(available_extensions,
+                                VK_KHR_PRESENT_ID_EXTENSION_NAME)) {
+         const char *present_id = VK_KHR_PRESENT_ID_EXTENSION_NAME;
+         g_array_append_val(enabled_extension_names, present_id);
+         r->present_id_extension_enabled = true;
+ 
+-        if (is_extension_available(available_extensions,
++        if (!pgraph_vk_cap_disabled(r, PGRAPH_VK_CAP_PRESENT_WAIT) &&
++            is_extension_available(available_extensions,
+                                    VK_KHR_PRESENT_WAIT_EXTENSION_NAME)) {
+             const char *present_wait = VK_KHR_PRESENT_WAIT_EXTENSION_NAME;
+             g_array_append_val(enabled_extension_names, present_wait);
+@@ -760,6 +837,8 @@ static bool create_logical_device(PGRAPHState *pg, Error **errp)
+     PGRAPHVkState *r = pg->vk_renderer_state;
+     VkResult result;
+ 
++    init_debug_quirks(pg);
++
+     QueueFamilyIndices indices =
+         pgraph_vk_find_queue_families(r->physical_device);
+ 
+@@ -872,11 +951,15 @@ static bool create_logical_device(PGRAPHState *pg, Error **errp)
+         vkGetPhysicalDeviceFeatures2(r->physical_device, &features2);
+         r->image_view_format_swizzle =
+             portability_features.imageViewFormatSwizzle == VK_TRUE;
+-        if (!r->image_view_format_swizzle) {
+-            fprintf(stderr,
+-                    "Vulkan: image-view component swizzle is unavailable; "
+-                    "the pixel shader applies the texture swizzle\n");
+-        }
++    }
++
++    if (pgraph_vk_cap_disabled(r, PGRAPH_VK_CAP_IMAGE_VIEW_SWIZZLE)) {
++        r->image_view_format_swizzle = false;
++    }
++    if (!r->image_view_format_swizzle) {
++        fprintf(stderr,
++                "Vulkan: image-view component swizzle is unavailable or "
++                "disabled; the pixel shader applies the texture swizzle\n");
+     }
+ 
+     void *next_struct = NULL;
+@@ -1031,6 +1114,16 @@ static bool create_logical_device(PGRAPHState *pg, Error **errp)
+         r->present_queue_ready = true;
+     }
+ 
++    fprintf(stderr,
++            "Vulkan: capabilities: vk13=%s swizzle=%s cbc=%s mem_budget=%s "
++            "present_id=%s present_wait=%s\n",
++            r->shader_demote_to_helper_invocation ? "on" : "off",
++            r->image_view_format_swizzle ? "on" : "off",
++            r->custom_border_color_extension_enabled ? "on" : "off",
++            r->memory_budget_extension_enabled ? "on" : "off",
++            r->present_id_extension_enabled ? "on" : "off",
++            r->present_wait_extension_enabled ? "on" : "off");
++
+     return true;
+ }
+ 
+@@ -1084,6 +1177,8 @@ static bool init_allocator(PGRAPHState *pg, Error **errp)
+ 
+ void pgraph_vk_init_instance(PGRAPHState *pg, Error **errp)
+ {
++    init_debug_capabilities(pg);
++
+     if (create_instance(pg, errp) &&
+         select_physical_device(pg, errp) &&
+         create_logical_device(pg, errp) &&
+diff --git a/core/hw/xbox/nv2a/pgraph/vk/meson.build b/core/hw/xbox/nv2a/pgraph/vk/meson.build
+index 40b73b6b..98b88f79 100644
+--- a/core/hw/xbox/nv2a/pgraph/vk/meson.build
++++ b/core/hw/xbox/nv2a/pgraph/vk/meson.build
+@@ -13,6 +13,7 @@ specific_ss.add([volk, libglslang, vma, vulkan, spirv_reflect,
+ 		'gpuprops.c',
+ 		'image.c',
+ 		'instance.c',
++		'overrides.c',
+ 		'renderer.c',
+ 		'reports.c',
+ 		'shaders.c',
+diff --git a/core/hw/xbox/nv2a/pgraph/vk/overrides.c b/core/hw/xbox/nv2a/pgraph/vk/overrides.c
+new file mode 100644
+index 00000000..277228f6
+--- /dev/null
++++ b/core/hw/xbox/nv2a/pgraph/vk/overrides.c
+@@ -0,0 +1,218 @@
++/*
++ * Geforce NV2A PGRAPH Vulkan Renderer - debug capability and quirk overrides.
++ *
++ * Copyright (c) 2026 XGrid contributors
++ *
++ * This library is free software; you can redistribute it and/or
++ * modify it under the terms of the GNU Lesser General Public
++ * License as published by the Free Software Foundation; either
++ * version 2.1 of the License, or (at your option) any later version.
++ *
++ * This library is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
++ * Lesser General Public License for more details.
++ *
++ * You should have received a copy of the GNU Lesser General Public
++ * License along with this library; if not, see <http://www.gnu.org/licenses/>.
++ */
++
++#include "qemu/osdep.h"
++#include "overrides.h"
++
++#include <stdio.h>
++#include <string.h>
++
++static const char *const g_capability_names[PGRAPH_VK_CAP__COUNT] = {
++    [PGRAPH_VK_CAP_EDS1] = "eds1",
++    [PGRAPH_VK_CAP_VIDS] = "vids",
++    [PGRAPH_VK_CAP_GPL] = "gpl",
++    [PGRAPH_VK_CAP_CBC] = "cbc",
++    [PGRAPH_VK_CAP_MEMORY_BUDGET] = "mem_budget",
++    [PGRAPH_VK_CAP_PRESENT_ID] = "present_id",
++    [PGRAPH_VK_CAP_PRESENT_WAIT] = "present_wait",
++    [PGRAPH_VK_CAP_IMAGE_VIEW_SWIZZLE] = "swizzle",
++    [PGRAPH_VK_CAP_VK13] = "vk13",
++};
++
++static const char *const g_quirk_names[PGRAPH_VK_QUIRK__COUNT] = {
++    [PGRAPH_VK_QUIRK_NO_EDS1] = "no_eds1",
++    [PGRAPH_VK_QUIRK_NO_VIDS] = "no_vids",
++    [PGRAPH_VK_QUIRK_NO_GPL] = "no_gpl",
++    [PGRAPH_VK_QUIRK_NO_INTERP] = "no_interp",
++    [PGRAPH_VK_QUIRK_LINEAR_DISPLAY] = "linear_display",
++};
++
++G_STATIC_ASSERT(PGRAPH_VK_CAP__COUNT <= 32);
++G_STATIC_ASSERT(PGRAPH_VK_QUIRK__COUNT <= 32);
++
++const char *pgraph_vk_capability_name(PGRAPHVkCapability capability)
++{
++    if ((unsigned int)capability >= PGRAPH_VK_CAP__COUNT) {
++        return NULL;
++    }
++    return g_capability_names[capability];
++}
++
++const char *pgraph_vk_quirk_name(PGRAPHVkQuirk quirk)
++{
++    if ((unsigned int)quirk >= PGRAPH_VK_QUIRK__COUNT) {
++        return NULL;
++    }
++    return g_quirk_names[quirk];
++}
++
++bool pgraph_vk_capability_from_name(const char *name,
++                                    PGRAPHVkCapability *capability)
++{
++    if (name == NULL || capability == NULL) {
++        return false;
++    }
++
++    for (unsigned int i = 0; i < PGRAPH_VK_CAP__COUNT; i++) {
++        if (strcmp(name, g_capability_names[i]) == 0) {
++            *capability = (PGRAPHVkCapability)i;
++            return true;
++        }
++    }
++    return false;
++}
++
++bool pgraph_vk_quirk_from_name(const char *name, PGRAPHVkQuirk *quirk)
++{
++    if (name == NULL || quirk == NULL) {
++        return false;
++    }
++
++    for (unsigned int i = 0; i < PGRAPH_VK_QUIRK__COUNT; i++) {
++        if (strcmp(name, g_quirk_names[i]) == 0) {
++            *quirk = (PGRAPHVkQuirk)i;
++            return true;
++        }
++    }
++    return false;
++}
++
++uint32_t pgraph_vk_parse_disabled_capabilities(const char *spec)
++{
++    uint32_t disabled = 0;
++
++    if (spec == NULL || spec[0] == '\0') {
++        return 0;
++    }
++
++    g_autofree char *copy = g_strdup(spec);
++    for (char *save = NULL, *token = strtok_r(copy, ", \t\r\n", &save);
++         token != NULL; token = strtok_r(NULL, ", \t\r\n", &save)) {
++        if (token[0] != '-' || token[1] == '\0') {
++            fprintf(stderr,
++                    "Vulkan: debug capability token '%s' ignored (use -name)\n",
++                    token);
++            continue;
++        }
++
++        const char *name = token + 1;
++        if (strcmp(name, "all") == 0) {
++            disabled |= PGRAPH_VK_CAP_ALL;
++            continue;
++        }
++
++        PGRAPHVkCapability capability;
++        if (!pgraph_vk_capability_from_name(name, &capability)) {
++            fprintf(stderr, "Vulkan: unknown debug capability '%s' ignored\n",
++                    name);
++            continue;
++        }
++        disabled |= PGRAPH_VK_CAP_BIT(capability);
++    }
++
++    return disabled;
++}
++
++uint32_t pgraph_vk_apply_quirks(uint32_t defaults, const char *spec)
++{
++    uint32_t quirks = defaults & PGRAPH_VK_QUIRK_ALL;
++
++    if (spec == NULL || spec[0] == '\0') {
++        return quirks;
++    }
++
++    g_autofree char *copy = g_strdup(spec);
++    for (char *save = NULL, *token = strtok_r(copy, ", \t\r\n", &save);
++         token != NULL; token = strtok_r(NULL, ", \t\r\n", &save)) {
++        const bool enable = token[0] != '-';
++        const char *name =
++            (token[0] == '+' || token[0] == '-') ? token + 1 : token;
++
++        if (name[0] == '\0') {
++            fprintf(stderr,
++                    "Vulkan: debug quirk token '%s' ignored (use +/-name)\n",
++                    token);
++            continue;
++        }
++
++        if (strcmp(name, "all") == 0) {
++            if (enable) {
++                quirks |= PGRAPH_VK_QUIRK_ALL;
++            } else {
++                quirks &= ~PGRAPH_VK_QUIRK_ALL;
++            }
++            continue;
++        }
++
++        PGRAPHVkQuirk quirk;
++        if (!pgraph_vk_quirk_from_name(name, &quirk)) {
++            fprintf(stderr, "Vulkan: unknown debug quirk '%s' ignored\n", name);
++            continue;
++        }
++
++        if (enable) {
++            quirks |= PGRAPH_VK_QUIRK_BIT(quirk);
++        } else {
++            quirks &= ~PGRAPH_VK_QUIRK_BIT(quirk);
++        }
++    }
++
++    return quirks;
++}
++
++static void format_mask(const char *const *names, unsigned int count,
++                        uint32_t mask, char *buf, size_t size)
++{
++    if (buf == NULL || size == 0) {
++        return;
++    }
++
++    size_t used = 0;
++    for (unsigned int i = 0; i < count; i++) {
++        if ((mask & (1u << i)) == 0) {
++            continue;
++        }
++        int written = snprintf(buf + used, size - used, "%s%s",
++                               used != 0 ? "," : "", names[i]);
++        if (written < 0) {
++            break;
++        }
++        if ((size_t)written >= size - used) {
++            return;
++        }
++        used += (size_t)written;
++    }
++
++    if (used == 0) {
++        snprintf(buf, size, "none");
++    }
++}
++
++void pgraph_vk_format_disabled_capabilities(uint32_t disabled, char *buf,
++                                            size_t size)
++{
++    format_mask(g_capability_names, PGRAPH_VK_CAP__COUNT,
++                disabled & PGRAPH_VK_CAP_ALL, buf, size);
++}
++
++void pgraph_vk_format_quirks(uint32_t quirks, char *buf, size_t size)
++{
++    format_mask(g_quirk_names, PGRAPH_VK_QUIRK__COUNT,
++                quirks & PGRAPH_VK_QUIRK_ALL, buf, size);
++}
+diff --git a/core/hw/xbox/nv2a/pgraph/vk/overrides.h b/core/hw/xbox/nv2a/pgraph/vk/overrides.h
+new file mode 100644
+index 00000000..ce53701e
+--- /dev/null
++++ b/core/hw/xbox/nv2a/pgraph/vk/overrides.h
+@@ -0,0 +1,91 @@
++/*
++ * Geforce NV2A PGRAPH Vulkan Renderer
++ *
++ * Copyright (c) 2026 XGrid contributors
++ *
++ * This library is free software; you can redistribute it and/or
++ * modify it under the terms of the GNU Lesser General Public
++ * License as published by the Free Software Foundation; either
++ * version 2.1 of the License, or (at your option) any later version.
++ *
++ * This library is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
++ * Lesser General Public License for more details.
++ *
++ * You should have received a copy of the GNU Lesser General Public
++ * License along with this library; if not, see <http://www.gnu.org/licenses/>.
++ */
++
++#ifndef HW_XBOX_NV2A_PGRAPH_VK_OVERRIDES_H
++#define HW_XBOX_NV2A_PGRAPH_VK_OVERRIDES_H
++
++#include <stdbool.h>
++#include <stddef.h>
++#include <stdint.h>
++
++/*
++ * Debug-only Vulkan capability and driver-quirk overrides.
++ *
++ * These are read once during device initialization. A capability override
++ * turns a detected feature off so the corresponding fallback can be tested.
++ * A quirk override changes the default driver workarounds. Neither changes
++ * normal rendering unless selected.
++ */
++typedef enum PGRAPHVkCapability {
++    PGRAPH_VK_CAP_EDS1 = 0,
++    PGRAPH_VK_CAP_VIDS,
++    PGRAPH_VK_CAP_GPL,
++    PGRAPH_VK_CAP_CBC,
++    PGRAPH_VK_CAP_MEMORY_BUDGET,
++    PGRAPH_VK_CAP_PRESENT_ID,
++    PGRAPH_VK_CAP_PRESENT_WAIT,
++    PGRAPH_VK_CAP_IMAGE_VIEW_SWIZZLE,
++    PGRAPH_VK_CAP_VK13,
++    PGRAPH_VK_CAP__COUNT,
++} PGRAPHVkCapability;
++
++typedef enum PGRAPHVkQuirk {
++    PGRAPH_VK_QUIRK_NO_EDS1 = 0,
++    PGRAPH_VK_QUIRK_NO_VIDS,
++    PGRAPH_VK_QUIRK_NO_GPL,
++    PGRAPH_VK_QUIRK_NO_INTERP,
++    PGRAPH_VK_QUIRK_LINEAR_DISPLAY,
++    PGRAPH_VK_QUIRK__COUNT,
++} PGRAPHVkQuirk;
++
++#define PGRAPH_VK_CAP_BIT(capability) (1u << (capability))
++#define PGRAPH_VK_CAP_ALL ((1u << PGRAPH_VK_CAP__COUNT) - 1u)
++#define PGRAPH_VK_QUIRK_BIT(quirk) (1u << (quirk))
++#define PGRAPH_VK_QUIRK_ALL ((1u << PGRAPH_VK_QUIRK__COUNT) - 1u)
++
++const char *pgraph_vk_capability_name(PGRAPHVkCapability capability);
++const char *pgraph_vk_quirk_name(PGRAPHVkQuirk quirk);
++bool pgraph_vk_capability_from_name(const char *name,
++                                    PGRAPHVkCapability *capability);
++bool pgraph_vk_quirk_from_name(const char *name, PGRAPHVkQuirk *quirk);
++
++/*
++ * Parses a comma- or space-separated list of capabilities to disable, each
++ * written as "-name" ("-all" disables every capability). Returns the disabled
++ * capability mask. Unknown or malformed tokens are logged and ignored.
++ */
++uint32_t pgraph_vk_parse_disabled_capabilities(const char *spec);
++
++/*
++ * Applies quirk overrides to the driver default mask. Tokens are separated by
++ * commas or spaces: "+name" or "name" enables a quirk, "-name" disables it,
++ * and "all"/"+all"/"-all" operate on every quirk. Returns the effective mask.
++ * Unknown or malformed tokens are logged and ignored.
++ */
++uint32_t pgraph_vk_apply_quirks(uint32_t defaults, const char *spec);
++
++/*
++ * Formats masks as comma-separated names, or "none" when empty.
++ * The output is always NUL-terminated when size is non-zero.
++ */
++void pgraph_vk_format_disabled_capabilities(uint32_t disabled, char *buf,
++                                            size_t size);
++void pgraph_vk_format_quirks(uint32_t quirks, char *buf, size_t size);
++
++#endif /* HW_XBOX_NV2A_PGRAPH_VK_OVERRIDES_H */
+diff --git a/core/hw/xbox/nv2a/pgraph/vk/renderer.h b/core/hw/xbox/nv2a/pgraph/vk/renderer.h
+index fb73c766..61a415a0 100644
+--- a/core/hw/xbox/nv2a/pgraph/vk/renderer.h
++++ b/core/hw/xbox/nv2a/pgraph/vk/renderer.h
+@@ -41,6 +41,7 @@
+ #include "debug.h"
+ #include "constants.h"
+ #include "glsl.h"
++#include "overrides.h"
+ 
+ /*
+  * Metal always enables primitive restart; MoltenVK rejects a pipeline that
+@@ -342,6 +343,10 @@ typedef struct PGRAPHVkState {
+     VkDebugUtilsMessengerEXT debug_messenger;
+     int debug_depth;
+ 
++    /* Debug capability/quirks overrides, resolved during device setup. */
++    uint32_t disabled_capabilities;
++    uint32_t quirks;
++
+     bool debug_utils_extension_enabled;
+     bool custom_border_color_extension_enabled;
+     bool memory_budget_extension_enabled;
+@@ -483,6 +488,18 @@ typedef struct PGRAPHVkState {
+     PGRAPHVkComputeState compute;
+ } PGRAPHVkState;
+ 
++static inline bool pgraph_vk_cap_disabled(const PGRAPHVkState *r,
++                                          PGRAPHVkCapability capability)
++{
++    return (r->disabled_capabilities & PGRAPH_VK_CAP_BIT(capability)) != 0;
++}
++
++static inline bool pgraph_vk_quirk(const PGRAPHVkState *r,
++                                   PGRAPHVkQuirk quirk)
++{
++    return (r->quirks & PGRAPH_VK_QUIRK_BIT(quirk)) != 0;
++}
++
+ // renderer.c
+ void pgraph_vk_check_memory_budget(PGRAPHState *pg);
+ 
+diff --git a/core/hw/xbox/nv2a/pgraph/vk/shaders.c b/core/hw/xbox/nv2a/pgraph/vk/shaders.c
+index 1f1bd7dc..7b7b9105 100644
+--- a/core/hw/xbox/nv2a/pgraph/vk/shaders.c
++++ b/core/hw/xbox/nv2a/pgraph/vk/shaders.c
+@@ -747,6 +747,9 @@ void pgraph_vk_build_interpreter_shaders(PGRAPHVkState *r)
+     if (qatomic_load_acquire(&r->interpreter_available)) {
+         return;
+     }
++    if (pgraph_vk_quirk(r, PGRAPH_VK_QUIRK_NO_INTERP)) {
++        return;
++    }
+     if (!(r->extended_dynamic_state && r->vertex_input_dynamic_state &&
+           r->graphics_pipeline_library)) {
+         return;
+@@ -811,6 +814,11 @@ void pgraph_vk_init_shaders(PGRAPHState *pg)
+     r->interp_vsh = NULL;
+     r->interp_psh = NULL;
+ 
++    if (pgraph_vk_quirk(r, PGRAPH_VK_QUIRK_NO_INTERP)) {
++        fprintf(stderr,
++                "Vulkan: hybrid interpreter disabled (quirk no_interp)\n");
++    }
++
+     pgraph_vk_init_glsl_compiler();
+     pgraph_vk_cache_writer_start();
+     create_descriptor_pool(pg);
+diff --git a/core/tests/unit/meson.build b/core/tests/unit/meson.build
+index 7004c68e..00958bf5 100644
+--- a/core/tests/unit/meson.build
++++ b/core/tests/unit/meson.build
+@@ -121,6 +121,9 @@ tests = {
+     '../../hw/xbox/nv2a/pgraph/glsl/vsh.c',
+   ],
+   'test-xgrid-pgraph': [],
++  'test-xgrid-vk-overrides': [
++    '../../hw/xbox/nv2a/pgraph/vk/overrides.c',
++  ],
+ }
+ 
+ if have_system or have_tools
+diff --git a/core/tests/unit/test-xgrid-vk-overrides.c b/core/tests/unit/test-xgrid-vk-overrides.c
+new file mode 100644
+index 00000000..bc78b439
+--- /dev/null
++++ b/core/tests/unit/test-xgrid-vk-overrides.c
+@@ -0,0 +1,160 @@
++/*
++ * XGrid Vulkan debug capability and quirk override parser tests.
++ *
++ * SPDX-License-Identifier: GPL-2.0-or-later
++ */
++
++#include "qemu/osdep.h"
++
++#include "../../hw/xbox/nv2a/pgraph/vk/overrides.h"
++
++static void test_names(void)
++{
++    PGRAPHVkCapability cap = PGRAPH_VK_CAP__COUNT;
++    PGRAPHVkQuirk quirk = PGRAPH_VK_QUIRK__COUNT;
++
++    g_assert_cmpstr(pgraph_vk_capability_name(PGRAPH_VK_CAP_EDS1), ==, "eds1");
++    g_assert_cmpstr(pgraph_vk_capability_name(PGRAPH_VK_CAP_VIDS), ==, "vids");
++    g_assert_cmpstr(pgraph_vk_capability_name(PGRAPH_VK_CAP_GPL), ==, "gpl");
++    g_assert_cmpstr(pgraph_vk_capability_name(PGRAPH_VK_CAP_CBC), ==, "cbc");
++    g_assert_cmpstr(pgraph_vk_capability_name(PGRAPH_VK_CAP_MEMORY_BUDGET), ==,
++                    "mem_budget");
++    g_assert_cmpstr(pgraph_vk_capability_name(PGRAPH_VK_CAP_PRESENT_ID), ==,
++                    "present_id");
++    g_assert_cmpstr(pgraph_vk_capability_name(PGRAPH_VK_CAP_PRESENT_WAIT), ==,
++                    "present_wait");
++    g_assert_cmpstr(pgraph_vk_capability_name(PGRAPH_VK_CAP_IMAGE_VIEW_SWIZZLE),
++                    ==, "swizzle");
++    g_assert_cmpstr(pgraph_vk_capability_name(PGRAPH_VK_CAP_VK13), ==, "vk13");
++    g_assert_null(pgraph_vk_capability_name(PGRAPH_VK_CAP__COUNT));
++
++    g_assert_cmpstr(pgraph_vk_quirk_name(PGRAPH_VK_QUIRK_NO_EDS1), ==,
++                    "no_eds1");
++    g_assert_cmpstr(pgraph_vk_quirk_name(PGRAPH_VK_QUIRK_NO_VIDS), ==,
++                    "no_vids");
++    g_assert_cmpstr(pgraph_vk_quirk_name(PGRAPH_VK_QUIRK_NO_GPL), ==, "no_gpl");
++    g_assert_cmpstr(pgraph_vk_quirk_name(PGRAPH_VK_QUIRK_NO_INTERP), ==,
++                    "no_interp");
++    g_assert_cmpstr(pgraph_vk_quirk_name(PGRAPH_VK_QUIRK_LINEAR_DISPLAY), ==,
++                    "linear_display");
++    g_assert_null(pgraph_vk_quirk_name(PGRAPH_VK_QUIRK__COUNT));
++
++    g_assert_true(pgraph_vk_capability_from_name("vids", &cap));
++    g_assert_cmpint(cap, ==, PGRAPH_VK_CAP_VIDS);
++    g_assert_false(pgraph_vk_capability_from_name("vids_extra", &cap));
++    g_assert_false(pgraph_vk_capability_from_name(NULL, &cap));
++
++    g_assert_true(pgraph_vk_quirk_from_name("no_interp", &quirk));
++    g_assert_cmpint(quirk, ==, PGRAPH_VK_QUIRK_NO_INTERP);
++    g_assert_false(pgraph_vk_quirk_from_name("no", &quirk));
++    g_assert_false(pgraph_vk_quirk_from_name(NULL, &quirk));
++}
++
++static void test_capabilities_parse(void)
++{
++    const uint32_t eds1 = PGRAPH_VK_CAP_BIT(PGRAPH_VK_CAP_EDS1);
++    const uint32_t vids = PGRAPH_VK_CAP_BIT(PGRAPH_VK_CAP_VIDS);
++    const uint32_t gpl = PGRAPH_VK_CAP_BIT(PGRAPH_VK_CAP_GPL);
++    const uint32_t cbc = PGRAPH_VK_CAP_BIT(PGRAPH_VK_CAP_CBC);
++
++    g_assert_cmpuint(pgraph_vk_parse_disabled_capabilities(NULL), ==, 0);
++    g_assert_cmpuint(pgraph_vk_parse_disabled_capabilities(""), ==, 0);
++    g_assert_cmpuint(pgraph_vk_parse_disabled_capabilities(" ,\t\n"), ==, 0);
++    g_assert_cmpuint(pgraph_vk_parse_disabled_capabilities("-eds1"), ==, eds1);
++    g_assert_cmpuint(pgraph_vk_parse_disabled_capabilities("-eds1,-vids -gpl"),
++                     ==, eds1 | vids | gpl);
++    g_assert_cmpuint(pgraph_vk_parse_disabled_capabilities("-cbc,-cbc"), ==,
++                     cbc);
++    g_assert_cmpuint(pgraph_vk_parse_disabled_capabilities("-all"), ==,
++                     PGRAPH_VK_CAP_ALL);
++    g_assert_cmpuint(pgraph_vk_parse_disabled_capabilities("-all,-eds1"), ==,
++                     PGRAPH_VK_CAP_ALL);
++
++    /* Malformed or unknown tokens are ignored rather than failing launch. */
++    g_assert_cmpuint(pgraph_vk_parse_disabled_capabilities("eds1"), ==, 0);
++    g_assert_cmpuint(pgraph_vk_parse_disabled_capabilities("+eds1"), ==, 0);
++    g_assert_cmpuint(pgraph_vk_parse_disabled_capabilities("-"), ==, 0);
++    g_assert_cmpuint(pgraph_vk_parse_disabled_capabilities("-bogus"), ==, 0);
++    g_assert_cmpuint(pgraph_vk_parse_disabled_capabilities("-bogus,-vids"), ==,
++                     vids);
++}
++
++static void test_quirks_apply(void)
++{
++    const uint32_t no_eds1 = PGRAPH_VK_QUIRK_BIT(PGRAPH_VK_QUIRK_NO_EDS1);
++    const uint32_t no_vids = PGRAPH_VK_QUIRK_BIT(PGRAPH_VK_QUIRK_NO_VIDS);
++    const uint32_t no_gpl = PGRAPH_VK_QUIRK_BIT(PGRAPH_VK_QUIRK_NO_GPL);
++    const uint32_t no_interp = PGRAPH_VK_QUIRK_BIT(PGRAPH_VK_QUIRK_NO_INTERP);
++    const uint32_t linear_display =
++        PGRAPH_VK_QUIRK_BIT(PGRAPH_VK_QUIRK_LINEAR_DISPLAY);
++
++    g_assert_cmpuint(pgraph_vk_apply_quirks(0, NULL), ==, 0);
++    g_assert_cmpuint(pgraph_vk_apply_quirks(no_gpl, ""), ==, no_gpl);
++    g_assert_cmpuint(pgraph_vk_apply_quirks(no_gpl, "+no_gpl"), ==, no_gpl);
++    g_assert_cmpuint(pgraph_vk_apply_quirks(no_gpl, "-no_gpl"), ==, 0);
++    g_assert_cmpuint(pgraph_vk_apply_quirks(0, "no_gpl"), ==, no_gpl);
++    g_assert_cmpuint(pgraph_vk_apply_quirks(0, "+no_gpl, no_interp\tno_vids"),
++                     ==, no_gpl | no_interp | no_vids);
++
++    /* Later tokens win over earlier ones for the same name. */
++    g_assert_cmpuint(pgraph_vk_apply_quirks(0, "+no_gpl,-no_gpl,+no_gpl"), ==,
++                     no_gpl);
++    g_assert_cmpuint(pgraph_vk_apply_quirks(no_gpl, "-no_gpl,+no_gpl"), ==,
++                     no_gpl);
++
++    g_assert_cmpuint(pgraph_vk_apply_quirks(0, "all"), ==, PGRAPH_VK_QUIRK_ALL);
++    g_assert_cmpuint(pgraph_vk_apply_quirks(0, "+all"), ==,
++                     PGRAPH_VK_QUIRK_ALL);
++    g_assert_cmpuint(pgraph_vk_apply_quirks(PGRAPH_VK_QUIRK_ALL, "-all"), ==,
++                     0);
++    g_assert_cmpuint(pgraph_vk_apply_quirks(linear_display, "-all,+no_interp"),
++                     ==, no_interp);
++    g_assert_cmpuint(pgraph_vk_apply_quirks(no_eds1, "+all,-linear_display"),
++                     ==, PGRAPH_VK_QUIRK_ALL & ~linear_display);
++
++    /* Unknown or malformed tokens leave the defaults intact. */
++    g_assert_cmpuint(pgraph_vk_apply_quirks(no_gpl, "+bogus,-bogus"), ==,
++                     no_gpl);
++    g_assert_cmpuint(pgraph_vk_apply_quirks(no_gpl, "+,-"), ==, no_gpl);
++}
++
++static void test_format(void)
++{
++    char buf[64];
++
++    pgraph_vk_format_disabled_capabilities(0, buf, sizeof(buf));
++    g_assert_cmpstr(buf, ==, "none");
++
++    pgraph_vk_format_disabled_capabilities(
++        PGRAPH_VK_CAP_BIT(PGRAPH_VK_CAP_VIDS) |
++            PGRAPH_VK_CAP_BIT(PGRAPH_VK_CAP_GPL),
++        buf, sizeof(buf));
++    g_assert_cmpstr(buf, ==, "vids,gpl");
++
++    pgraph_vk_format_quirks(0, buf, sizeof(buf));
++    g_assert_cmpstr(buf, ==, "none");
++
++    pgraph_vk_format_quirks(
++        PGRAPH_VK_QUIRK_BIT(PGRAPH_VK_QUIRK_NO_GPL) |
++            PGRAPH_VK_QUIRK_BIT(PGRAPH_VK_QUIRK_LINEAR_DISPLAY),
++        buf, sizeof(buf));
++    g_assert_cmpstr(buf, ==, "no_gpl,linear_display");
++
++    /* Truncation stays NUL-terminated. */
++    memset(buf, 'x', sizeof(buf));
++    pgraph_vk_format_quirks(PGRAPH_VK_QUIRK_ALL, buf, 8);
++    g_assert_cmpuint(strlen(buf), <, 8);
++    g_assert_cmpstr(buf, ==, "no_eds1");
++}
++
++int main(int argc, char **argv)
++{
++    g_test_init(&argc, &argv, NULL);
++
++    g_test_add_func("/xgrid/vk/overrides/names", test_names);
++    g_test_add_func("/xgrid/vk/overrides/caps", test_capabilities_parse);
++    g_test_add_func("/xgrid/vk/overrides/quirks", test_quirks_apply);
++    g_test_add_func("/xgrid/vk/overrides/format", test_format);
++
++    return g_test_run();
++}

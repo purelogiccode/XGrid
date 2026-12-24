@@ -234,6 +234,14 @@ display:
     debug_shaders: bool
     assert_on_validation_msg: bool
     preferred_physical_device: string
+    # Developer diagnostic overrides read when the Vulkan device is created.
+    # Caps are "-name" entries to disable, quirks are "+name"/"-name" entries.
+    debug_caps:
+      type: string
+      default: ""
+    debug_quirks:
+      type: string
+      default: ""
   quality:
     surface_scale:
       type: integer

@@ -553,6 +553,17 @@ deltas), the input-size cap and the register reset. The shader test also checks
 the generated programmable vertex-shader helper set and that the ILU tables are
 only emitted when the program uses them.
 
+The Vulkan debug override parser has a native test:
+
+```powershell
+ninja -C core/build tests/unit/test-xgrid-vk-overrides.exe
+core/build/tests/unit/test-xgrid-vk-overrides.exe
+```
+
+It checks the capability and quirk names, `-name`/`+name`/`-name`/`all`
+parsing, left-to-right overrides, malformed-token rejection, defaults
+preservation and formatted log masks.
+
 The event ring has a native test:
 
 ```powershell

@@ -46,6 +46,7 @@ $tests = @(
     'test-xgrid-video-timing'
     'test-xgrid-pvideo'
     'test-xgrid-pgraph'
+    'test-xgrid-vk-overrides'
     'test-xgrid-media-worker'
     'test-xgrid-fuzz'
     'test-xgrid-fuzz-block'

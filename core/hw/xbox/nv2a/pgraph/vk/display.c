@@ -592,7 +592,8 @@ static void create_display_image(PGRAPHState *pg, int width, int height)
      * back. Linear tiling is preferred when the format supports all three:
      * the NVIDIA driver loses the device on an optimal-tiled display image in
      * this render pass. Optimal tiling remains the fallback for formats that
-     * cannot be linear colour attachments.
+     * cannot be linear colour attachments, and can be selected for A/B tests
+     * with the linear_display quirk off.
      */
     const VkFormatFeatureFlags display_features =
         VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT |
@@ -603,11 +604,20 @@ static void create_display_image(PGRAPHState *pg, int width, int height)
     vkGetPhysicalDeviceFormatProperties(r->physical_device,
                                         VK_FORMAT_R8G8B8A8_UNORM,
                                         &format_properties);
-    VkImageTiling tiling =
+    const bool linear_supported =
         (format_properties.linearTilingFeatures & display_features) ==
-                display_features
-            ? VK_IMAGE_TILING_LINEAR
-            : VK_IMAGE_TILING_OPTIMAL;
+        display_features;
+    const bool optimal_supported =
+        (format_properties.optimalTilingFeatures & display_features) ==
+        display_features;
+    VkImageTiling tiling;
+    if (pgraph_vk_quirk(r, PGRAPH_VK_QUIRK_LINEAR_DISPLAY)) {
+        tiling = linear_supported ? VK_IMAGE_TILING_LINEAR
+                                  : VK_IMAGE_TILING_OPTIMAL;
+    } else {
+        tiling = optimal_supported ? VK_IMAGE_TILING_OPTIMAL
+                                   : VK_IMAGE_TILING_LINEAR;
+    }
 
     // Create image
     VkImageCreateInfo image_create_info = {

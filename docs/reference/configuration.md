@@ -328,6 +328,25 @@ Vulkan swapchain mode, and `present.hdr-mode` selects the HDR output: `0` off,
 boolean is still accepted as an alias for HDR10. HDR falls back to the other
 HDR format or to SDR when the surface does not list a matching format.
 
+### Vulkan debug overrides
+
+Two developer-only string keys under `[display.vulkan]` disable detected
+Vulkan capabilities or change driver workarounds for one run:
+
+```toml
+[display.vulkan]
+debug_caps = '-gpl,-swizzle'
+debug_quirks = '+no_interp'
+```
+
+The shell never writes these keys. Set them in a configuration passed to a
+directly launched core with `-config_path`, or use the
+`XGRID_VK_DEBUG_CAPS` and `XGRID_VK_DEBUG_QUIRKS` environment variables; a
+non-empty environment value overrides the TOML value. They are read once when
+the Vulkan device is created. Unknown or malformed tokens are logged and
+ignored. The accepted capability and quirk names, fallback behavior and log
+lines are listed in [Developer mode](../guides/developer-mode.md#vulkan-debug-capability-and-quirk-overrides).
+
 ### Core capability manifest
 
 `xgrid-core.json` beside the core reports the compiled backends:
@@ -374,6 +393,8 @@ fall back.
 | `XGRID_PRESENT_PAPER_WHITE` | HDR paper-white level in nits (100-1000). |
 | `XGRID_PRESENT_PEAK_WHITE` | HDR peak-white level in nits (400-4000). |
 | `XGRID_PRESENT_TONE_MAP` | HDR highlight mapping: `clip` or `soft`. |
+| `XGRID_VK_DEBUG_CAPS` | Debug-only Vulkan capability override: comma- or space-separated `-name` entries disable detected features (`eds1`, `vids`, `gpl`, `cbc`, `mem_budget`, `present_id`, `present_wait`, `swizzle`, `vk13`, or `-all`). Overrides `display.vulkan.debug_caps`; see [Developer mode](../guides/developer-mode.md#vulkan-debug-capability-and-quirk-overrides). |
+| `XGRID_VK_DEBUG_QUIRKS` | Debug-only Vulkan driver-quirk override: `+name` or `name` enables and `-name` disables `no_eds1`, `no_vids`, `no_gpl`, `no_interp` or `linear_display` (`all`, `+all` or `-all` for every quirk). Overrides `display.vulkan.debug_quirks`. |
 | `XGRID_LOG_DIRECTORY` | Log folder (default: `XGrid/logs` under the per-user local application data). |
 | `XGRID_LOG_LEVEL` | Minimum Serilog level: `Verbose`, `Debug`, `Information`, `Warning`, `Error`, `Fatal`. |
 | `XGRID_FRONTEND_TRACE` | `1` enables debug-level frontend and native-surface diagnostics. |
