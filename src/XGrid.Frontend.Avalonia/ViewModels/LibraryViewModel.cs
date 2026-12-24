@@ -43,6 +43,7 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
     private CancellationTokenSource? _scanCts;
     private CancellationTokenSource? _iconSaveCts;
     private CancellationTokenSource? _searchCts;
+    private CancellationTokenSource? _coverCts;
     private CoverService? _coverService;
     private int _scanGeneration;
     private string _playSessionKey = string.Empty;
@@ -249,178 +250,195 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
         OnPropertyChanged(nameof(HasNoFolders));
 
         _scanCts?.Cancel();
-        _scanCts?.Dispose();
+        _coverCts?.Cancel();
         var cts = new CancellationTokenSource();
         _scanCts = cts;
+        CancellationToken cancellationToken = cts.Token;
         int generation = ++_scanGeneration;
         ScanProgressText = string.Empty;
 
-        _coverService?.Dispose();
-        _coverService = null;
-        IsResolvingCovers = false;
-        CoverStatusText = string.Empty;
-        string coverDirectory = ResolveCoverDirectory();
-        string chihiroCoverDirectory = ResolveChihiroCoverDirectory();
-        CoverMatchOptions matchOptions = CreateMatchOptions();
-
-        if (folders.Length == 0)
+        try
         {
-            ClearItems();
-            IsScanning = false;
-            ScanProgressText = string.Empty;
-            StatusText = Localizer.Translate("ui.no_folders_configured_yet");
+            _coverService?.Dispose();
+            _coverService = null;
+            IsResolvingCovers = false;
             CoverStatusText = string.Empty;
-            NotifyViewState();
-            return;
-        }
+            string coverDirectory = ResolveCoverDirectory();
+            string chihiroCoverDirectory = ResolveChihiroCoverDirectory();
+            CoverMatchOptions matchOptions = CreateMatchOptions();
 
-        LogStateProblem();
-        LoadSavedView();
-        await EnsureRenderCatalogAsync(cts.Token).ConfigureAwait(true);
-
-        IsScanning = true;
-        StatusText = Localizer.Translate(
-            useCache ? "ui.loading_game_list" : "ui.scanning_game_list");
-        NotifyViewState();
-
-        List<GameEntry>? cachedEntries = null;
-        if (useCache)
-        {
-            try
+            if (folders.Length == 0)
             {
-                (bool found, List<GameEntry> entries) = await Task.Run(
-                        () =>
-                        {
-                            bool loaded = _cache.TryLoad(
-                                folders,
-                                coverDirectory,
-                                chihiroCoverDirectory,
-                                matchOptions,
-                                out List<GameEntry> cached);
-                            return (loaded, cached);
-                        },
-                        cts.Token)
-                    .ConfigureAwait(true);
-                if (cts.IsCancellationRequested || generation != _scanGeneration)
+                ClearItems();
+                IsScanning = false;
+                ScanProgressText = string.Empty;
+                StatusText = Localizer.Translate("ui.no_folders_configured_yet");
+                CoverStatusText = string.Empty;
+                NotifyViewState();
+                return;
+            }
+
+            LogStateProblem();
+            LoadSavedView();
+            await EnsureRenderCatalogAsync(cancellationToken).ConfigureAwait(true);
+            if (cancellationToken.IsCancellationRequested || generation != _scanGeneration)
+            {
+                return;
+            }
+
+            IsScanning = true;
+            StatusText = Localizer.Translate(
+                useCache ? "ui.loading_game_list" : "ui.scanning_game_list");
+            NotifyViewState();
+
+            List<GameEntry>? cachedEntries = null;
+            if (useCache)
+            {
+                try
                 {
+                    (bool found, List<GameEntry> entries) = await Task.Run(
+                            () =>
+                            {
+                                bool loaded = _cache.TryLoad(
+                                    folders,
+                                    coverDirectory,
+                                    chihiroCoverDirectory,
+                                    matchOptions,
+                                    out List<GameEntry> cached);
+                                return (loaded, cached);
+                            },
+                            cancellationToken)
+                        .ConfigureAwait(true);
+                    if (cancellationToken.IsCancellationRequested || generation != _scanGeneration)
+                    {
+                        IsScanning = false;
+                        ScanProgressText = string.Empty;
+                        return;
+                    }
+
+                    if (found)
+                    {
+                        cachedEntries = entries;
+                        ReplaceItems(entries);
+                        ApplyView();
+                    }
+                }
+                catch (OperationCanceledException exception)
+                {
+                    Log.Debug(exception, "The cached library scan was cancelled");
                     IsScanning = false;
                     ScanProgressText = string.Empty;
                     return;
                 }
+            }
 
-                if (found)
+            if (cachedEntries is null)
+            {
+                ClearItems();
+            }
+
+            StatusText = folders.Length == 1
+                ? Localizer.Translate(cachedEntries is null
+                    ? "ui.scanning_one_folder"
+                    : "ui.refreshing_one_folder")
+                : Localizer.Format(
+                    cachedEntries is null ? "ui.scanning_folders" : "ui.refreshing_folders",
+                    folders.Length);
+            NotifyViewState();
+            var scanProgress = new Progress<LibraryScanUpdate>(update =>
+                OnScanProgress(update, generation, showEntries: cachedEntries is null, cancellationToken));
+            try
+            {
+                List<GameEntry> scanned = await Task.Run(
+                        () => GameLibraryService.Scan(
+                            folders,
+                            coverDirectory,
+                            resolveTitleIds: false,
+                            coverOptions: matchOptions,
+                            chihiroCoversDirectory: chihiroCoverDirectory,
+                            progress: scanProgress,
+                            cancellationToken: cancellationToken),
+                        cancellationToken)
+                    .ConfigureAwait(true);
+                if (cancellationToken.IsCancellationRequested || generation != _scanGeneration)
                 {
-                    cachedEntries = entries;
-                    ReplaceItems(entries);
+                    return;
+                }
+
+                bool unchanged = cachedEntries is not null && SameEntries(cachedEntries, scanned);
+                if (!unchanged)
+                {
+                    ReplaceItems(scanned);
                     ApplyView();
                 }
+
+                if (scanned.Count == 0)
+                {
+                    StatusText = Localizer.Translate("ui.no_games_found_add_folder");
+                }
+                else
+                {
+                    string key = scanned.Count == 1
+                        ? folders.Length == 1 ? "ui.one_game_in_one_folder" : "ui.one_game_in_folders"
+                        : folders.Length == 1 ? "ui.many_games_in_one_folder" : "ui.many_games_in_folders";
+                    StatusText = folders.Length == 1
+                        ? Localizer.Format(key, scanned.Count)
+                        : Localizer.Format(key, scanned.Count, folders.Length);
+                }
+                Shell.AddLog(LogLevel.Info, "Library scan: " + StatusText, category: LogCategory.Library);
+                _cache.Save(folders, coverDirectory, chihiroCoverDirectory, matchOptions, scanned);
+                _ = ResolveOnlineCoversAsync(scanned, generation);
             }
             catch (OperationCanceledException exception)
             {
-                Log.Debug(exception, "The cached library scan was cancelled");
-                IsScanning = false;
-                ScanProgressText = string.Empty;
-                return;
+                Log.Debug(exception, "The library scan was cancelled");
+                if (generation == _scanGeneration)
+                {
+                    StatusText = Localizer.Format("ui.scan_cancelled", _all.Count);
+                    Shell.AddLog(
+                        LogLevel.Info,
+                        "Library scan cancelled; showing " + _all.Count + " games found so far.",
+                        category: LogCategory.Library);
+                }
             }
-        }
-
-        if (cachedEntries is null)
-        {
-            ClearItems();
-        }
-
-        StatusText = folders.Length == 1
-            ? Localizer.Translate(cachedEntries is null
-                ? "ui.scanning_one_folder"
-                : "ui.refreshing_one_folder")
-            : Localizer.Format(
-                cachedEntries is null ? "ui.scanning_folders" : "ui.refreshing_folders",
-                folders.Length);
-        NotifyViewState();
-        var scanProgress = new Progress<LibraryScanUpdate>(update =>
-            OnScanProgress(update, generation, cts, showEntries: cachedEntries is null));
-        try
-        {
-            List<GameEntry> scanned = await Task.Run(
-                    () => GameLibraryService.Scan(
-                        folders,
-                        coverDirectory,
-                        resolveTitleIds: false,
-                        coverOptions: matchOptions,
-                        chihiroCoversDirectory: chihiroCoverDirectory,
-                        progress: scanProgress,
-                        cancellationToken: cts.Token),
-                    cts.Token)
-                .ConfigureAwait(true);
-            if (cts.IsCancellationRequested || generation != _scanGeneration)
+            catch (Exception exception) when (exception is InvalidOperationException or IOException
+                                                  or UnauthorizedAccessException or ArgumentException
+                                                  or NotSupportedException)
             {
-                return;
+                StatusText = Localizer.Format("ui.scan_failed", exception.Message);
+                Shell.AddLog(LogLevel.Error, StatusText, category: LogCategory.Library);
             }
-
-            bool unchanged = cachedEntries is not null && SameEntries(cachedEntries, scanned);
-            if (!unchanged)
+            finally
             {
-                ReplaceItems(scanned);
-                ApplyView();
+                if (generation == _scanGeneration)
+                {
+                    IsScanning = false;
+                    ScanProgressText = string.Empty;
+                    NotifyViewState();
+                }
             }
-
-            if (scanned.Count == 0)
-            {
-                StatusText = Localizer.Translate("ui.no_games_found_add_folder");
-            }
-            else
-            {
-                string key = scanned.Count == 1
-                    ? folders.Length == 1 ? "ui.one_game_in_one_folder" : "ui.one_game_in_folders"
-                    : folders.Length == 1 ? "ui.many_games_in_one_folder" : "ui.many_games_in_folders";
-                StatusText = folders.Length == 1
-                    ? Localizer.Format(key, scanned.Count)
-                    : Localizer.Format(key, scanned.Count, folders.Length);
-            }
-            Shell.AddLog(LogLevel.Info, "Library scan: " + StatusText, category: LogCategory.Library);
-            _cache.Save(folders, coverDirectory, chihiroCoverDirectory, matchOptions, scanned);
-            _ = ResolveOnlineCoversAsync(scanned, generation, cts.Token);
-        }
-        catch (OperationCanceledException exception)
-        {
-            Log.Debug(exception, "The library scan was cancelled");
-            if (generation == _scanGeneration)
-            {
-                StatusText = Localizer.Format("ui.scan_cancelled", _all.Count);
-                Shell.AddLog(
-                    LogLevel.Info,
-                    "Library scan cancelled; showing " + _all.Count + " games found so far.",
-                    category: LogCategory.Library);
-            }
-        }
-        catch (Exception exception) when (exception is InvalidOperationException or IOException
-                                              or UnauthorizedAccessException or ArgumentException
-                                              or NotSupportedException)
-        {
-            StatusText = Localizer.Format("ui.scan_failed", exception.Message);
-            Shell.AddLog(LogLevel.Error, StatusText, category: LogCategory.Library);
         }
         finally
         {
-            if (generation == _scanGeneration)
+            if (ReferenceEquals(_scanCts, cts))
             {
-                IsScanning = false;
-                ScanProgressText = string.Empty;
-                NotifyViewState();
+                _scanCts = null;
             }
+
+            cts.Dispose();
         }
     }
 
     private void OnScanProgress(
         LibraryScanUpdate update,
         int generation,
-        CancellationTokenSource cts,
-        bool showEntries)
+        bool showEntries,
+        CancellationToken cancellationToken)
     {
         if (generation != _scanGeneration
-            || cts.IsCancellationRequested
+            || !IsScanning
             || update.Completed
-            || !IsScanning)
+            || cancellationToken.IsCancellationRequested)
         {
             return;
         }
@@ -690,14 +708,16 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
     public void Dispose()
     {
         _scanGeneration++;
+        // Each operation owns and disposes its source in its own continuation.
+        // Disposing here would make an in-flight scan or cover refresh observe
+        // a disposed token and report a spurious failure.
         _scanCts?.Cancel();
-        _scanCts?.Dispose();
         _scanCts = null;
+        _coverCts?.Cancel();
+        _coverCts = null;
         _iconSaveCts?.Cancel();
-        _iconSaveCts?.Dispose();
         _iconSaveCts = null;
         _searchCts?.Cancel();
-        _searchCts?.Dispose();
         _searchCts = null;
         _coverService?.Dispose();
         _coverService = null;
@@ -709,27 +729,39 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
     partial void OnSearchTextChanged(string value)
     {
         _searchCts?.Cancel();
-        _searchCts?.Dispose();
         var cts = new CancellationTokenSource();
         _searchCts = cts;
-        _ = ApplySearchAsync(cts.Token);
+        _ = ApplySearchAsync(cts);
     }
 
-    private async Task ApplySearchAsync(CancellationToken cancellationToken)
+    private async Task ApplySearchAsync(CancellationTokenSource cts)
     {
         try
         {
-            await Task.Delay(150, cancellationToken).ConfigureAwait(true);
-        }
-        catch (OperationCanceledException exception)
-        {
-            Log.Debug(exception, "The pending library search was superseded");
-            return;
-        }
+            CancellationToken cancellationToken = cts.Token;
+            try
+            {
+                await Task.Delay(150, cancellationToken).ConfigureAwait(true);
+            }
+            catch (OperationCanceledException exception)
+            {
+                Log.Debug(exception, "The pending library search was superseded");
+                return;
+            }
 
-        if (!cancellationToken.IsCancellationRequested)
+            if (!cancellationToken.IsCancellationRequested)
+            {
+                ApplyView();
+            }
+        }
+        finally
         {
-            ApplyView();
+            if (ReferenceEquals(_searchCts, cts))
+            {
+                _searchCts = null;
+            }
+
+            cts.Dispose();
         }
     }
 
@@ -922,10 +954,9 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
         OnPropertyChanged(nameof(CardWidth));
         OnPropertyChanged(nameof(CardImageHeight));
         _iconSaveCts?.Cancel();
-        _iconSaveCts?.Dispose();
         var cts = new CancellationTokenSource();
         _iconSaveCts = cts;
-        _ = PersistIconSizeAsync(clamped, cts.Token);
+        _ = PersistIconSizeAsync(clamped, cts);
     }
 
     // ReSharper disable once UnusedParameterInPartialMethod
@@ -972,42 +1003,60 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
         OnPropertyChanged(nameof(StatusTextLocalized));
     }
 
-    private async Task PersistIconSizeAsync(double value, CancellationToken cancellationToken)
+    private async Task PersistIconSizeAsync(double value, CancellationTokenSource cts)
     {
         try
         {
-            await Task.Delay(300, cancellationToken).ConfigureAwait(true);
-        }
-        catch (OperationCanceledException exception)
-        {
-            Log.Debug(exception, "The pending icon-size write was superseded");
-            return;
-        }
+            CancellationToken cancellationToken = cts.Token;
+            try
+            {
+                await Task.Delay(300, cancellationToken).ConfigureAwait(true);
+            }
+            catch (OperationCanceledException exception)
+            {
+                Log.Debug(exception, "The pending icon-size write was superseded");
+                return;
+            }
 
-        if (!cancellationToken.IsCancellationRequested)
+            if (!cancellationToken.IsCancellationRequested)
+            {
+                // The delay keeps a slider drag from writing settings.json on every tick.
+                Shell.Config.LibraryIconSize = value;
+                Shell.SaveLibraryState();
+            }
+        }
+        finally
         {
-            // The delay keeps a slider drag from writing settings.json on every tick.
-            Shell.Config.LibraryIconSize = value;
-            Shell.SaveLibraryState();
+            if (ReferenceEquals(_iconSaveCts, cts))
+            {
+                _iconSaveCts = null;
+            }
+
+            cts.Dispose();
         }
     }
 
     private async Task ResolveOnlineCoversAsync(
         IReadOnlyList<GameEntry> entries,
-        int generation,
-        CancellationToken cancellationToken)
+        int generation)
     {
         if (!Shell.Config.Covers.UseOnline)
         {
             return;
         }
 
+        _coverCts?.Cancel();
+        var cts = new CancellationTokenSource();
+        _coverCts = cts;
+        CancellationToken cancellationToken = cts.Token;
+        CoverService? coverService = null;
         IsResolvingCovers = true;
         CoverStatusText = Localizer.Translate("ui.refreshing_cover_catalog");
         try
         {
-            _coverService = new CoverService(CreateCoverOptions());
-            CoverCatalogRefreshResult refresh = await _coverService
+            coverService = new CoverService(CreateCoverOptions());
+            _coverService = coverService;
+            CoverCatalogRefreshResult refresh = await coverService
                 .RefreshCatalogAsync(force: false, cancellationToken)
                 .ConfigureAwait(true);
             if (generation != _scanGeneration)
@@ -1025,7 +1074,7 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
                 "ui.cover_catalog_status",
                 refresh.PackVersion,
                 refresh.CoverCount);
-            IReadOnlyList<CoverResolution> resolutions = await _coverService
+            IReadOnlyList<CoverResolution> resolutions = await coverService
                 .ResolveAllAsync(entries, cancellationToken)
                 .ConfigureAwait(true);
             if (generation != _scanGeneration)
@@ -1053,7 +1102,7 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
                         value.Total);
                 }
             });
-            CoverDownloadResult download = await _coverService
+            CoverDownloadResult download = await coverService
                 .DownloadMissingAsync(missing, progress, cancellationToken)
                 .ConfigureAwait(true);
             if (generation != _scanGeneration)
@@ -1090,7 +1139,11 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
                                               or NotSupportedException
                                               or ObjectDisposedException)
         {
-            Shell.AddLog(LogLevel.Warning, "Cover resolution failed; local covers remain available: " + exception.Message, category: LogCategory.Library);
+            Shell.AddLog(
+                LogLevel.Warning,
+                "Cover resolution failed; local covers remain available: " + exception.Message,
+                reportBug: false,
+                category: LogCategory.Library);
             CoverStatusText = Localizer.Translate("ui.online_covers_unavailable");
         }
         finally
@@ -1099,6 +1152,23 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
             {
                 IsResolvingCovers = false;
             }
+
+            if (ReferenceEquals(_coverCts, cts))
+            {
+                _coverCts = null;
+            }
+
+            if (coverService is not null)
+            {
+                if (ReferenceEquals(_coverService, coverService))
+                {
+                    _coverService = null;
+                }
+
+                coverService.Dispose();
+            }
+
+            cts.Dispose();
         }
     }
 
