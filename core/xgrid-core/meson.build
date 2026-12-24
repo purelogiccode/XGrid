@@ -91,6 +91,9 @@ system_ss.add(files(
   'audio/xgrid-host-audio-device.c',
 ))
 
+# Shared OpenGL helpers: validated shader cache record encoding.
+system_ss.add(files('gl/xgrid-shader-cache.c'))
+
 # Renderer-neutral frame surface and the presentation sink contract.
 system_ss.add(files(
   'display/xgrid-frame.c',

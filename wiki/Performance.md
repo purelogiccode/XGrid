@@ -43,8 +43,10 @@ The shell trims the oldest files when the whole cache exceeds 2 GiB, stopping
 at 80% of the budget. **Settings → Graphics** shows the current size and a
 **Clear cache** button. **Game info** adds a **This session** line with live
 shader and pipeline cache hits, misses, compile times and evictions while that
-title runs; Activity shows the same cache line for any running title. There is
-no pre-warm step because later sessions already reuse the disk cache.
+title runs; Activity shows the same cache line for any running title. On
+OpenGL, cached programs are prewarmed in the background on a shared context and
+one bounded worker writes updated binaries, so warm sessions do not load shader
+files on the render thread.
 
 ## Internal resolution
 

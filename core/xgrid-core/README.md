@@ -26,6 +26,7 @@ is a patch rebase, not a re-port.
 | `display/xgrid-display.c` | Presentation filter/overlay selection and the headless display sink. The core always owns the picture; the shell never presents frames. |
 | `diagnostics/xgrid-stats-overlay.c`, `.h` | Rolling presented-frame cadence window, nearest-rank percentile snapshot and 5DO-style stats overlay text format. |
 | `settings/xgrid-settings.c` | Runtime settings resolver: launch argument > command > environment > TOML > default, with the effective JSON and `config` events. |
+| `gl/xgrid-shader-cache.c`, `.h` | Bounded, validated serializer/parser for OpenGL shader cache records, shared with the background preload and cache writer; covered by `test-xgrid-shader-cache`. |
 | `input/xgrid-input.c` | Host input source: each Xbox port reads its pad record from the shell's section and feeds the input recorder/replayer. |
 | `input/xgrid-input-record.c` | `.xgin` input recorder and frame-aligned replayer for the four-pad stream. |
 | `xmu/xgrid-xmu.c` | Memory-unit attach/detach on controller expansion slots and the thread-safe attachment table read by the shell. |

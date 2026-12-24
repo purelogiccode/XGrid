@@ -120,6 +120,9 @@ tests = {
     '../../hw/xbox/nv2a/pgraph/glsl/vsh-prog.c',
     '../../hw/xbox/nv2a/pgraph/glsl/vsh.c',
   ],
+  'test-xgrid-shader-cache': [
+    '../../xgrid-core/gl/xgrid-shader-cache.c',
+  ],
   'test-xgrid-pgraph': [],
   'test-xgrid-vk-overrides': [
     '../../hw/xbox/nv2a/pgraph/vk/overrides.c',

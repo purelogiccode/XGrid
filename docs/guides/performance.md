@@ -71,10 +71,13 @@ when the certificate has no id, by the disc name and a stable hash that also
 covers the XBE stamp. An updated executable therefore starts with a fresh
 cache. OpenGL and Vulkan write their shaders and pipelines there.
 The first session for a title compiles; later sessions reuse the files and only
-build pipelines that are new. Cache files carry a digest or are replaced
-atomically and are discarded when unreadable, so a truncated or outdated file
-costs a rebuild rather than a failed launch. Deleting a folder is safe; the next
-session recreates it.
+build pipelines that are new. On OpenGL, cached programs are parsed, validated
+and prewarmed in the background on a shared context, while one bounded worker
+writes newly compiled binaries, so a warm launch avoids shader file I/O and
+program loading on the render thread. Cache files carry a digest or are
+validated and replaced atomically and are discarded when unreadable, so a
+truncated or outdated file costs a rebuild rather than a failed launch. Deleting
+a folder is safe; the next session recreates it.
 
 The shell keeps the whole `shader-cache/` tree under 2 GiB. When it grows past
 that budget, the oldest files are removed until the cache reaches 80%, so a

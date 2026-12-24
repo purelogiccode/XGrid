@@ -108,24 +108,19 @@ typedef struct ShaderModuleCacheEntry {
     GLuint gl_shader;
 } ShaderModuleCacheEntry;
 
+typedef struct ShaderUniformLocs {
+    PshUniformLocs psh;
+    VshUniformLocs vsh;
+} ShaderUniformLocs;
+
 typedef struct ShaderBinding {
     LruNode node;
     bool initialized;
 
-    bool cached;
-    void *program;
-    size_t program_size;
-    GLenum program_format;
     ShaderState state;
-    QemuThread *save_thread;
-
     GLuint gl_program;
     GLenum gl_primitive_mode;
-
-    struct {
-        PshUniformLocs psh;
-        VshUniformLocs vsh;
-    } uniform_locs;
+    ShaderUniformLocs uniform_locs;
 } ShaderBinding;
 
 typedef struct VertexKey {
@@ -239,7 +234,17 @@ typedef struct PGRAPHGLState {
     GPtrArray *shader_cache_chunks;
     ShaderBinding *shader_binding;
     QemuMutex shader_cache_lock;
+    QemuCond shader_cache_cond;
     QemuThread shader_disk_thread;
+    bool shader_worker_started;
+    bool shader_worker_stopping;
+    bool shader_worker_preload_done;
+    bool shader_worker_busy;
+    bool shader_preload_cancel;
+    GHashTable *shader_preload_table;
+    GArray *shader_preload_hashes;
+    GQueue shader_write_jobs;
+    size_t shader_write_job_bytes;
 
     /*
      * Last uniform values uploaded to the current program. The GL path has no
@@ -311,6 +316,7 @@ typedef struct PGRAPHGLState {
 
 extern GloContext *g_nv2a_context_render;
 extern GloContext *g_nv2a_context_display;
+extern GloContext *g_nv2a_context_shader;
 
 unsigned int pgraph_gl_bind_inline_array(NV2AState *d);
 void pgraph_gl_bind_shaders(PGRAPHState *pg);
@@ -362,8 +368,7 @@ unsigned int pgraph_gl_mark_surfaces_in_range_for_upload(NV2AState *d,
 void pgraph_gl_download_surfaces_in_range_if_dirty(PGRAPHState *pg,
                                                    hwaddr start, hwaddr size);
 void pgraph_gl_upload_surface_data(NV2AState *d, SurfaceBinding *surface, bool force);
-void pgraph_gl_shader_cache_to_disk(ShaderBinding *snode);
-bool pgraph_gl_shader_load_from_memory(ShaderBinding *snode);
+void pgraph_gl_shader_cache_to_disk(PGRAPHState *pg, ShaderBinding *snode);
 void pgraph_gl_shader_write_cache_reload_list(PGRAPHState *pg);
 void pgraph_gl_set_surface_scale_factor(NV2AState *d, unsigned int scale);
 unsigned int pgraph_gl_get_surface_scale_factor(NV2AState *d);

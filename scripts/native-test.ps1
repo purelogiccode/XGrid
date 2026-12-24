@@ -51,6 +51,7 @@ $tests = @(
     'test-xgrid-fuzz'
     'test-xgrid-fuzz-block'
     'test-xgrid-shaders'
+    'test-xgrid-shader-cache'
     'test-xgrid-record-avi'
     'test-xgrid-record-mp4'
     'test-xgrid-record-queue'

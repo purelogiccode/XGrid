@@ -28,6 +28,7 @@
 
 GloContext *g_nv2a_context_render;
 GloContext *g_nv2a_context_display;
+GloContext *g_nv2a_context_shader;
 
 static void early_context_init(void)
 {
@@ -39,6 +40,14 @@ static void early_context_init(void)
                               g_config.display.renderer,
                               "OpenGL context creation failed");
         return;
+    }
+
+    /*
+     * A shared context lets the shader worker load cached programs in the
+     * background while the render context stays on the guest thread.
+     */
+    if (g_nv2a_context_shader == NULL) {
+        g_nv2a_context_shader = glo_context_create();
     }
 
     // Note: Due to use of shared contexts, this must happen after some other
