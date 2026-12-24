@@ -47,9 +47,9 @@ typedef struct XGridPvideoUploadCache {
     uint32_t color_key;
 } XGridPvideoUploadCache;
 
-static inline bool xgrid_pvideo_upload_cache_matches(
-    const XGridPvideoUploadCache *cache,
-    const XGridPvideoOverlayState *state)
+static inline bool
+xgrid_pvideo_upload_cache_matches(const XGridPvideoUploadCache *cache,
+                                  const XGridPvideoOverlayState *state)
 {
     return cache->valid && cache->base == state->base &&
            cache->limit == state->limit && cache->offset == state->offset &&
@@ -60,9 +60,9 @@ static inline bool xgrid_pvideo_upload_cache_matches(
            cache->color_key == state->color_key;
 }
 
-static inline void xgrid_pvideo_upload_cache_update(
-    XGridPvideoUploadCache *cache,
-    const XGridPvideoOverlayState *state)
+static inline void
+xgrid_pvideo_upload_cache_update(XGridPvideoUploadCache *cache,
+                                 const XGridPvideoOverlayState *state)
 {
     cache->valid = true;
     cache->base = state->base;

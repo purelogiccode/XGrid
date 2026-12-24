@@ -284,9 +284,8 @@ XGridZarImage *xgrid_zar_image_open(const char *path, Error **errp)
         }
     }
 
-    s->cache =
-        xgrid_decode_cache_new(XGRIDZAR_BLOCK_SIZE,
-                               XGRID_DECODE_CACHE_MAX_BLOCKS);
+    s->cache = xgrid_decode_cache_new(XGRIDZAR_BLOCK_SIZE,
+                                      XGRID_DECODE_CACHE_MAX_BLOCKS);
     s->compressed = g_malloc(XGRIDZAR_BLOCK_SIZE + 1);
     if (s->cache == NULL) {
         error_setg(errp, "xgridzar: cannot allocate the block cache");
