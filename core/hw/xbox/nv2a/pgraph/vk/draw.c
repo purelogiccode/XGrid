@@ -2877,22 +2877,21 @@ void pgraph_vk_finish(PGRAPHState *pg, FinishReason finish_reason)
         }
         VK_CHECK(vkEndCommandBuffer(r->command_buffer));
 
-        VkCommandBuffer cmd = pgraph_vk_begin_single_time_commands(pg); // FIXME: Cleanup
+        VkCommandBuffer cmd = pgraph_vk_begin_sync_commands(pg);
         sync_staging_buffer(pg, cmd, BUFFER_INDEX_STAGING, BUFFER_INDEX);
         sync_staging_buffer(pg, cmd, BUFFER_VERTEX_INLINE_STAGING,
                                 BUFFER_VERTEX_INLINE);
         sync_staging_buffer(pg, cmd, BUFFER_UNIFORM_STAGING, BUFFER_UNIFORM);
         bitmap_clear(r->uploaded_bitmap, 0, r->bitmap_size);
         flush_memory_buffer(pg, cmd);
-        VK_CHECK(vkEndCommandBuffer(r->aux_command_buffer));
-        r->in_aux_command_buffer = false;
+        pgraph_vk_end_sync_commands(pg);
 
         VkPipelineStageFlags wait_stage = VK_PIPELINE_STAGE_ALL_COMMANDS_BIT;
         VkSubmitInfo submit_infos[] = {
             {
                 .sType = VK_STRUCTURE_TYPE_SUBMIT_INFO,
                 .commandBufferCount = 1,
-                .pCommandBuffers = &r->aux_command_buffer,
+                .pCommandBuffers = &r->sync_command_buffer,
                 .signalSemaphoreCount = 1,
                 .pSignalSemaphores = &r->command_buffer_semaphore,
             },

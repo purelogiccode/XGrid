@@ -315,6 +315,14 @@ typedef struct PGRAPHVkDisplayState {
     XGridVulkanFrameInfo frame_info;
 } PGRAPHVkDisplayState;
 
+#define PGRAPH_VK_AUX_SLOT_COUNT 8
+
+typedef struct PGRAPHVkAuxSlot {
+    VkCommandBuffer command_buffer;
+    VkFence fence;
+    bool in_use;
+} PGRAPHVkAuxSlot;
+
 typedef struct ComputePipelineKey {
     VkFormat host_fmt;
     bool pack;
@@ -382,7 +390,7 @@ typedef struct PGRAPHVkState {
     int present_queue_family;
     bool present_queue_ready;
     VkCommandPool command_pool;
-    VkCommandBuffer command_buffers[2];
+    VkCommandBuffer command_buffers[2 + PGRAPH_VK_AUX_SLOT_COUNT];
 
     VkCommandBuffer command_buffer;
     VkSemaphore command_buffer_semaphore;
@@ -393,8 +401,13 @@ typedef struct PGRAPHVkState {
     bool command_buffer_budget_pending;
     uint32_t submit_count;
 
-    VkCommandBuffer aux_command_buffer;
     bool in_aux_command_buffer;
+    VkCommandBuffer sync_command_buffer;
+    bool in_sync_command_buffer;
+    PGRAPHVkAuxSlot aux_slots[PGRAPH_VK_AUX_SLOT_COUNT];
+    int aux_slot_active;
+    int aux_slot_next;
+    int aux_slot_last_submitted;
 
     VkFramebuffer framebuffers[50];
     int framebuffer_index;
@@ -570,6 +583,12 @@ void pgraph_vk_init_command_buffers(PGRAPHState *pg);
 void pgraph_vk_finalize_command_buffers(PGRAPHState *pg);
 VkCommandBuffer pgraph_vk_begin_single_time_commands(PGRAPHState *pg);
 void pgraph_vk_end_single_time_commands(PGRAPHState *pg, VkCommandBuffer cmd);
+VkCommandBuffer pgraph_vk_begin_sync_commands(PGRAPHState *pg);
+void pgraph_vk_end_sync_commands(PGRAPHState *pg);
+void pgraph_vk_wait_last_aux_command(PGRAPHState *pg);
+void pgraph_vk_wait_aux_commands(PGRAPHState *pg);
+void pgraph_vk_wait_aux_in_flight(PGRAPHVkState *r);
+VkDeviceSize pgraph_vk_alloc_aux_staging(PGRAPHState *pg, VkDeviceSize size);
 
 // image.c
 void pgraph_vk_transition_image_layout(PGRAPHState *pg, VkCommandBuffer cmd,

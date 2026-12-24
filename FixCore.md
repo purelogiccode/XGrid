@@ -46,7 +46,14 @@ Goal: maximum emulator performance across CPU, GPU, startup, frame pacing, media
 
 ## P0-2 Vulkan auxiliary submissions drain the whole queue with `vkQueueWaitIdle`
 
-- [ ] Replace single-time command `vkQueueSubmit` + `vkQueueWaitIdle` with batched recording or a fenced async ring.
+- [x] Replace single-time command `vkQueueSubmit` + `vkQueueWaitIdle` with batched recording or a fenced async ring.
+- Result:
+  - Single-time uploads now submit through an 8-slot auxiliary command-buffer ring with per-slot fences. Submission no longer waits for the whole queue or holds `xemu_vk_queue_lock` during device work.
+  - Slot reuse first polls its fence and only waits when the ring is full; texture, surface, PVIDEO and dummy uploads overlap GPU execution and reuse non-overlapping slices of the staging source arena, resetting the arena only after retiring in-flight upload fences.
+  - Surface downloads and display-pixel readbacks wait only for their own auxiliary submit fence before the host reads staging memory. The main command-buffer staging sync keeps a dedicated command buffer, and finalization drains the main and auxiliary fences before destroying resources.
+  - Remaining `vkQueueWaitIdle` use is the one-time GPU-properties probe at renderer initialization.
+  - Validated with Vulkan benchmark runs (baseline median 154.6 fps, 76.0 ms p99; post-change fresh-cache runs 155-159 fps with p99 60.6-67.6 ms, with host-load noise in first-frame timing), OpenGL/Vulkan still-scene render parity (`PASS`, byte-identical), and Vulkan snapshot render check (`PASS`, byte-identical).
+  - Patch record: `core/xemu-patches/0202-nv2a-vk-async-aux-submissions.patch`.
 - Evidence:
   - `core/hw/xbox/nv2a/pgraph/vk/command.c:90-110` submits `aux_command_buffer` and calls `vkQueueWaitIdle(r->queue)` at line 106 while holding `xemu_vk_queue_lock`.
   - The same queue lock is used by the presenter (`core/ui/xemu-vk-present.cc:1095-1098`, `3167-3169`, `3198-3200`, `3412-3414`), so render-thread uploads block presentation too.

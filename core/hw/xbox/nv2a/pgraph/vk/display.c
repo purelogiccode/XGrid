@@ -46,6 +46,8 @@ static void destroy_pvideo_image(PGRAPHState *pg, int index)
     PGRAPHVkState *r = pg->vk_renderer_state;
     PGRAPHVkDisplayState *d = &r->display;
 
+    pgraph_vk_wait_aux_in_flight(r);
+
     if (d->pvideo.sampler[index] != VK_NULL_HANDLE) {
         vkDestroySampler(r->device, d->pvideo.sampler[index], NULL);
         d->pvideo.sampler[index] = VK_NULL_HANDLE;
@@ -147,18 +149,23 @@ static void upload_pvideo_image(PGRAPHState *pg, int index,
 
     // Copy texture data to mapped device buffer
     uint8_t *mapped_memory_ptr;
+    VkDeviceSize image_size =
+        (VkDeviceSize)state->in_width * state->in_height * 4;
+    VkDeviceSize staging_offset =
+        pgraph_vk_alloc_aux_staging(pg, image_size);
 
     VK_CHECK(vmaMapMemory(r->allocator,
                           r->storage_buffers[BUFFER_STAGING_SRC].allocation,
                           (void *)&mapped_memory_ptr));
 
     convert_texture_data__CR8YB8CB8YA8(
-        mapped_memory_ptr, d->vram_ptr + state->base + state->offset,
-        state->in_width, state->in_height, state->pitch);
+        mapped_memory_ptr + staging_offset,
+        d->vram_ptr + state->base + state->offset, state->in_width,
+        state->in_height, state->pitch);
 
     vmaFlushAllocation(r->allocator,
-                       r->storage_buffers[BUFFER_STAGING_SRC].allocation, 0,
-                       VK_WHOLE_SIZE);
+                       r->storage_buffers[BUFFER_STAGING_SRC].allocation,
+                       staging_offset, image_size);
 
     vmaUnmapMemory(r->allocator,
                    r->storage_buffers[BUFFER_STAGING_SRC].allocation);
@@ -185,7 +192,7 @@ static void upload_pvideo_image(PGRAPHState *pg, int index,
         VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
 
     VkBufferImageCopy region = {
-        .bufferOffset = 0,
+        .bufferOffset = staging_offset,
         .bufferRowLength = 0,
         .bufferImageHeight = 0,
         .imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT,
@@ -563,6 +570,8 @@ static void destroy_current_display_image(PGRAPHState *pg)
     if (d->image == VK_NULL_HANDLE) {
         return;
     }
+
+    pgraph_vk_wait_aux_in_flight(r);
 
     destroy_frame_buffer(pg);
 
@@ -1366,6 +1375,7 @@ uint8_t *pgraph_vk_read_display_pixels(PGRAPHState *pg, uint32_t *width,
                                       VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
                                       VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
     pgraph_vk_end_single_time_commands(pg, cmd);
+    pgraph_vk_wait_last_aux_command(pg);
 
     void *mapped = NULL;
     if (vkMapMemory(r->device, memory, 0, size, 0, &mapped) == VK_SUCCESS) {
