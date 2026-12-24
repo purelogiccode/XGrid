@@ -99,6 +99,26 @@ static void test_stride_padding(void)
     g_free(rgba);
 }
 
+static void test_reusable_destination(void)
+{
+    uint8_t pixels[] = { 10, 20, 30, 40, 50, 60, 70, 80 };
+    const uint8_t expected[] = { 30, 20, 10, 255, 70, 60, 50, 255 };
+    XGridFrameSurface surface =
+        make_surface(XGRID_FRAME_FORMAT_BGRA8, 2, 1, 8, pixels);
+    uint8_t out[sizeof(expected)] = { 0 };
+    size_t size = 0;
+
+    g_assert_true(
+        xgrid_frame_convert_rgba8_to(&surface, out, sizeof(out), &size));
+    g_assert_cmpuint(size, ==, sizeof(expected));
+    g_assert_cmpmem(out, size, expected, sizeof(expected));
+
+    surface.width = 3;
+    surface.stride = 12;
+    g_assert_false(xgrid_frame_convert_rgba8_to(&surface, out, sizeof(out),
+                                                NULL));
+}
+
 static void test_unsupported(void)
 {
     uint8_t pixels[] = { 1, 2, 3, 4 };
@@ -197,6 +217,8 @@ int main(int argc, char **argv)
     g_test_add_func("/xgrid/frame/rgba8-opaque", test_rgba8_is_opaque);
     g_test_add_func("/xgrid/frame/rgb565", test_rgb565);
     g_test_add_func("/xgrid/frame/stride-padding", test_stride_padding);
+    g_test_add_func("/xgrid/frame/reusable-destination",
+                    test_reusable_destination);
     g_test_add_func("/xgrid/frame/unsupported", test_unsupported);
     g_test_add_func("/xgrid/frame/sink-capture", test_sink_capture_dispatch);
 

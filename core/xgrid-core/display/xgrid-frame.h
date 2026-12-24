@@ -13,6 +13,7 @@
 #ifndef XGRID_FRAME_H
 #define XGRID_FRAME_H
 
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 
@@ -120,6 +121,15 @@ typedef struct XGridFrameSurface {
  * caller owns with g_free(), or NULL for an unsupported format or surface.
  */
 uint8_t *xgrid_frame_copy_rgba8(const XGridFrameSurface *source, size_t *size);
+
+/**
+ * Converts a memory-backed frame to tightly packed, top-down RGBA8 in a
+ * caller-provided buffer (reusable across frames). The buffer must hold at
+ * least width * height * 4 bytes. Returns false for an unsupported format,
+ * invalid surface or a buffer that is too small.
+ */
+bool xgrid_frame_convert_rgba8_to(const XGridFrameSurface *source, uint8_t *dst,
+                                  size_t dst_size, size_t *size);
 
 /** Initializes a surface to "no frame". */
 static inline void xgrid_frame_surface_init(XGridFrameSurface *surface)

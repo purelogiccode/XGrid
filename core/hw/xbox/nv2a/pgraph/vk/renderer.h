@@ -282,6 +282,10 @@ typedef struct PGRAPHVkDisplaySlot {
     VkFence fence;
     VkDescriptorSet descriptor_set;
     bool fence_pending;
+    VkBuffer vga_buffer;
+    VkDeviceMemory vga_memory;
+    VkDeviceSize vga_buffer_size;
+    uint8_t *vga_mapped;
 } PGRAPHVkDisplaySlot;
 
 typedef struct PGRAPHVkDisplayState {
@@ -307,9 +311,11 @@ typedef struct PGRAPHVkDisplayState {
     VkQueue last_submit_queue;
     VkSemaphore ready_semaphore;
     uint64_t generation;
-    VkBuffer vga_buffer;
-    VkDeviceMemory vga_memory;
-    VkDeviceSize vga_buffer_size;
+    bool vga_valid;
+    int vga_pending_slot;
+    int vga_pending_width;
+    int vga_pending_height;
+    VkDeviceSize vga_pending_size;
 
     struct {
         PvideoState state[2];
@@ -683,11 +689,15 @@ void pgraph_vk_render_display(PGRAPHState *pg);
 bool pgraph_vk_get_display_frame(PGRAPHState *pg, XGridFrameSurface *frame);
 
 /**
- * Uploads a CPU-side VGA/2D frame into the Vulkan display image and publishes
- * it as a frame surface. The source must be XGRID_FRAME_KIND_MEMORY.
+ * Two-phase VGA/2D upload. begin() either reports a cached display frame
+ * (staging == NULL) or reserves a display slot and returns its persistent
+ * mapped staging buffer so the caller can run conversion outside the pgraph
+ * lock; end() records and submits the copy, then fills @p frame.
  */
-bool pgraph_vk_present_vga(NV2AState *d, const XGridFrameSurface *source,
-                           XGridFrameSurface *surface);
+bool pgraph_vk_present_vga_begin(NV2AState *d, uint32_t width, uint32_t height,
+                                 bool source_changed, uint8_t **staging,
+                                 size_t *staging_size);
+bool pgraph_vk_present_vga_end(NV2AState *d, XGridFrameSurface *frame);
 
 /**
  * Copies the current display image into a freshly allocated RGBA8 buffer.

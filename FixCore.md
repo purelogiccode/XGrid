@@ -205,7 +205,15 @@ Goal: maximum emulator performance across CPU, GPU, startup, frame pacing, media
 
 ## P0-8 Vulkan VGA/2D fallback conversion under `pgraph.lock`
 
-- [ ] Eliminate full-frame CPU allocation/conversion and lock scope on VGA/2D presentation.
+- [x] Eliminate full-frame CPU allocation/conversion and lock scope on VGA/2D presentation.
+- Result:
+  - Added `xgrid_frame_convert_rgba8_to()` with row-wise 32-bit word conversion into a caller-provided buffer; `xgrid_frame_copy_rgba8()` now uses the same path. Multi-line VGA conversion unit coverage was added for the reusable destination.
+  - Added VGA surface update generation tracking in the display listener (`dpy_gfx_update` and surface switches) so the core knows when a VGA frame is unchanged; unchanged frames reuse the renderer's cached display frame without conversion or GPU copy.
+  - Split the Vulkan VGA present into `begin`/`end` phases. `begin` acquires one display slot (instead of draining every display slot with `wait_display_slots`) and returns a persistent, mapped, host-coherent staging buffer owned by that slot. `nv2a_present_vga_frame()` drops `pgraph.lock` while converting directly into that buffer, then reacquires it only to record/submit the copy and publish the mailbox frame.
+  - Staging buffers are allocated lazily once per display slot and reused; removed per-frame `vkMapMemory`/`vkUnmapMemory` and the full-frame `g_malloc`/conversion buffer. The 3D display path invalidates the VGA frame cache when it writes the shared display image.
+  - Validated with frame-conversion unit tests (7/7), still-scene OpenGL/Vulkan render parity (`PASS`, byte-identical), Vulkan snapshot render check (`PASS`, byte-identical), and dashboard VGA fallback captures; the dashboard animates between runs (the VGA path was active in the Vulkan log), so byte-for-byte dashboard comparison is not a stable anchor.
+  - Native build/tests (29/29 unit, 8/8 Xbox), C# build/tests, `dotnet format`, InspectCode gate and provenance/host-include/port checks passed.
+  - Patch record: `core/xemu-patches/0207-pvideo-vga-async-locked-conversion.patch`.
 - Evidence:
   - `core/hw/xbox/nv2a/pgraph/vk/display.c:1157-1308` waits previous display fence, calls `xgrid_frame_copy_rgba8()` (full-frame allocation + scalar conversion), maps staging and copies full frame, submits display command buffer.
   - Caller holds `pgraph.lock` across present (`core/hw/xbox/nv2a/pgraph/pgraph.c:542-552`).

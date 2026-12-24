@@ -294,6 +294,7 @@ void pgraph_init(NV2AState *d)
     qemu_event_init(&pg->flush_complete, false);
     xgrid_frame_mailbox_init(&pg->frame_mailbox);
     pg->framebuffer_in_use = false;
+    pg->vga_source_valid = false;
     qemu_event_init(&pg->renderer_switch_complete, false);
     pg->renderer_switch_phase = PGRAPH_RENDERER_SWITCH_PHASE_IDLE;
 
@@ -520,7 +521,7 @@ bool nv2a_get_framebuffer_surface(XGridFrameSurface *surface)
 }
 
 bool nv2a_present_vga_frame(const XGridFrameSurface *source,
-                            XGridFrameSurface *surface)
+                            bool source_changed, XGridFrameSurface *surface)
 {
     NV2AState *d = nv2a_current_machine();
     if (d == NULL || source == NULL || surface == NULL) {
@@ -528,30 +529,89 @@ bool nv2a_present_vga_frame(const XGridFrameSurface *source,
     }
 
     PGRAPHState *pg = &d->pgraph;
-    if (pg->renderer == NULL || pg->renderer->ops.present_vga == NULL) {
+    if (source->kind != XGRID_FRAME_KIND_MEMORY || source->memory == NULL ||
+        source->width == 0 || source->height == 0 || source->stride == 0) {
+        return false;
+    }
+    switch (source->format) {
+    case XGRID_FRAME_FORMAT_BGRA8:
+    case XGRID_FRAME_FORMAT_RGBA8:
+    case XGRID_FRAME_FORMAT_RGB565:
+        break;
+    default:
+        return false;
+    }
+    if ((uint64_t)source->width * 4 > SIZE_MAX / source->height) {
         return false;
     }
 
+    bool changed = source_changed || !pg->vga_source_valid ||
+                   pg->vga_source_width != source->width ||
+                   pg->vga_source_height != source->height ||
+                   pg->vga_source_stride != source->stride ||
+                   pg->vga_source_format != source->format;
     bool presented = false;
-    bool acquired = false;
+    const PGRAPHRenderer *renderer;
+    uint8_t *staging = NULL;
+    size_t staging_size = 0;
 
     /*
-     * Keep the pgraph lock across the mailbox handoff so a renderer publish
-     * cannot slip between publishing this VGA frame and marking it in use.
+     * Keep pgraph.lock only around renderer state and mailbox bookkeeping.
+     * The actual pixel conversion runs in the renderer's persistent mapped
+     * staging buffer after dropping the lock; mailbox publishing protects the
+     * renderer from switch/finalize while it runs.
      */
     qemu_mutex_lock(&pg->lock);
-    if (xgrid_frame_mailbox_begin_publish(&pg->frame_mailbox)) {
-        presented = pg->renderer->ops.present_vga(d, source, surface);
-        if (presented) {
-            xgrid_frame_mailbox_publish(&pg->frame_mailbox, surface);
-            acquired = xgrid_frame_mailbox_acquire(&pg->frame_mailbox, surface);
-        } else {
+    if (pg->renderer == NULL ||
+        pg->renderer->ops.present_vga_begin == NULL ||
+        pg->renderer->ops.present_vga_end == NULL ||
+        qatomic_read(&pg->renderer_switch_phase) !=
+            PGRAPH_RENDERER_SWITCH_PHASE_IDLE) {
+        qemu_mutex_unlock(&pg->lock);
+        return false;
+    }
+    if (!xgrid_frame_mailbox_begin_publish(&pg->frame_mailbox)) {
+        qemu_mutex_unlock(&pg->lock);
+        return false;
+    }
+
+    renderer = pg->renderer;
+    if (!renderer->ops.present_vga_begin(d, source->width, source->height,
+                                         changed, &staging, &staging_size)) {
+        xgrid_frame_mailbox_abort_publish(&pg->frame_mailbox);
+        qemu_mutex_unlock(&pg->lock);
+        return false;
+    }
+
+    if (staging != NULL) {
+        size_t converted_size = 0;
+        qemu_mutex_unlock(&pg->lock);
+        bool converted = xgrid_frame_convert_rgba8_to(
+            source, staging, staging_size, &converted_size);
+        qemu_mutex_lock(&pg->lock);
+        if (!converted || pg->renderer != renderer) {
             xgrid_frame_mailbox_abort_publish(&pg->frame_mailbox);
+            qemu_mutex_unlock(&pg->lock);
+            return false;
         }
+    }
+
+    if (renderer->ops.present_vga_end(d, surface)) {
+        xgrid_frame_mailbox_publish(&pg->frame_mailbox, surface);
+        presented = xgrid_frame_mailbox_acquire(&pg->frame_mailbox, surface);
+    } else {
+        xgrid_frame_mailbox_abort_publish(&pg->frame_mailbox);
     }
     qemu_mutex_unlock(&pg->lock);
 
-    return presented && acquired;
+    if (presented) {
+        pg->vga_source_valid = true;
+        pg->vga_source_width = source->width;
+        pg->vga_source_height = source->height;
+        pg->vga_source_stride = source->stride;
+        pg->vga_source_format = source->format;
+    }
+    return presented;
 }
 
 void nv2a_release_framebuffer_surface(void)

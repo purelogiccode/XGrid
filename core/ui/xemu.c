@@ -227,6 +227,8 @@ struct xemu_console {
     int ignore_hotkeys;
     SDL_GLContext winctx;
     QKbdState *kbd;
+    uint32_t vga_surface_generation;
+    uint32_t vga_presented_generation;
 };
 
 #ifdef _WIN32
@@ -1243,6 +1245,17 @@ static void gl_switch(DisplayChangeListener *dcl,
 {
     struct xemu_console *scon = container_of(dcl, struct xemu_console, dcl);
     scon->surface = new_surface;
+    qatomic_fetch_add(&scon->vga_surface_generation, 1);
+}
+
+static void gl_gfx_update(DisplayChangeListener *dcl, int x, int y, int w, int h)
+{
+    (void)x;
+    (void)y;
+    (void)w;
+    (void)h;
+    struct xemu_console *scon = container_of(dcl, struct xemu_console, dcl);
+    qatomic_fetch_add(&scon->vga_surface_generation, 1);
 }
 
 static float update_avg(float avg, float ms, float r) {
@@ -1694,10 +1707,16 @@ static bool gl_render_frame(struct xemu_console *scon)
         source.stride = surface_stride(scon->surface);
         source.size = (size_t)source.stride * source.height;
         source.memory = surface_data(scon->surface);
+        uint32_t vga_generation =
+            qatomic_read(&scon->vga_surface_generation);
+        bool source_changed =
+            vga_generation != scon->vga_presented_generation;
         if (source.format != XGRID_FRAME_FORMAT_UNKNOWN &&
-            nv2a_present_vga_frame(&source, &frame_surface)) {
+            nv2a_present_vga_frame(&source, source_changed,
+                                   &frame_surface)) {
             vulkan_frame = true;
             flip_required = true;
+            scon->vga_presented_generation = vga_generation;
         }
     }
 
@@ -2266,6 +2285,7 @@ static void display_early_init(DisplayOptions *o)
 static const DisplayChangeListenerOps dcl_gl_ops = {
     .dpy_name                = "xemu-gl",
     .dpy_gfx_switch          = gl_switch,
+    .dpy_gfx_update          = gl_gfx_update,
     .dpy_gfx_check_format    = xb_console_gl_check_format,
     .dpy_mouse_set           = mouse_warp,
     .dpy_cursor_define       = mouse_define,
@@ -2298,6 +2318,8 @@ static void display_init(DisplayState *ds, DisplayOptions *o)
         scon_list[i].dcl.ops = &dcl_gl_ops;
         scon_list[i].dcl.con = con;
         scon_list[i].kbd = qkbd_state_init(con);
+        scon_list[i].vga_surface_generation = 1;
+        scon_list[i].vga_presented_generation = 0;
         register_displaychangelistener(&scon_list[i].dcl);
 
 #if defined(SDL_VIDEO_DRIVER_WINDOWS)

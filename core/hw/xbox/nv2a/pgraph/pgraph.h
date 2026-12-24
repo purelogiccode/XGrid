@@ -146,8 +146,10 @@ typedef struct PGRAPHRenderer {
         unsigned int (*get_surface_scale_factor)(NV2AState *d);
         bool (*get_framebuffer_surface)(NV2AState *d,
                                           XGridFrameSurface *surface);
-        bool (*present_vga)(NV2AState *d, const XGridFrameSurface *source,
-                            XGridFrameSurface *surface);
+        bool (*present_vga_begin)(NV2AState *d, uint32_t width, uint32_t height,
+                                  bool source_changed, uint8_t **staging,
+                                  size_t *staging_size);
+        bool (*present_vga_end)(NV2AState *d, XGridFrameSurface *surface);
         GPUProperties *(*get_gpu_properties)(void);
     } ops;
 } PGRAPHRenderer;
@@ -270,6 +272,12 @@ typedef struct PGRAPHState {
 
     XGridFrameMailbox frame_mailbox;
     bool framebuffer_in_use;
+
+    bool vga_source_valid;
+    uint32_t vga_source_width;
+    uint32_t vga_source_height;
+    uint32_t vga_source_stride;
+    uint32_t vga_source_format;
 
     enum {
         PGRAPH_RENDERER_SWITCH_PHASE_IDLE,

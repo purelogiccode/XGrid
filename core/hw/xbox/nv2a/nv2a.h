@@ -40,11 +40,13 @@ void nv2a_context_init(void);
 bool nv2a_get_framebuffer_surface(XGridFrameSurface *surface);
 /**
  * Uploads a CPU-side VGA/2D frame and publishes the backend display image.
- * The source uses XGRID_FRAME_KIND_MEMORY and one of the RGBA/BGRA/BGR565
- * formats. Returns false when the selected backend has no VGA path.
+ * The source uses XGRID_FRAME_KIND_MEMORY and one of the RGBA/BGRA/RGB565
+ * formats. @p source_changed is false when the caller knows the source pixels
+ * are unchanged since the last successful publish. Returns false when the
+ * selected backend has no VGA path.
  */
 bool nv2a_present_vga_frame(const XGridFrameSurface *source,
-                            XGridFrameSurface *surface);
+                            bool source_changed, XGridFrameSurface *surface);
 void nv2a_release_framebuffer_surface(void);
 void nv2a_set_surface_scale_factor(unsigned int scale);
 unsigned int nv2a_get_surface_scale_factor(void);
