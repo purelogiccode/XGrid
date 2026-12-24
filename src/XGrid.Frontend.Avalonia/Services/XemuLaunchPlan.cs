@@ -287,7 +287,21 @@ public static class XemuLaunchPlan
 
         XemuLaunchSettings launch = Create(settings, discPath, 640, 480, workingDirectory);
         System.Collections.Generic.IReadOnlyList<string> errors = launch.Validate();
-        return errors.Count == 0 ? null : errors[0];
+        if (errors.Count > 0)
+        {
+            return errors[0];
+        }
+
+        if (!launch.IsChihiro)
+        {
+            string? storageProblem = StorageFileProbe.DescribeProblem(launch.HddPath);
+            if (storageProblem is not null)
+            {
+                return storageProblem;
+            }
+        }
+
+        return null;
     }
 
     /// <summary>

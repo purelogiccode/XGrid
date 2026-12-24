@@ -45,4 +45,19 @@ public sealed class XemuCoreSessionTests
         Assert.EndsWith("...", message, StringComparison.Ordinal);
         Assert.True(message.Length < 500);
     }
+
+    [Fact]
+    public void IsStorageConflict_RecognizesALockedHardDiskImage()
+    {
+        const string hdd = @"K:\RetroBat\saves\xbox\xbox_hdd.qcow2";
+        string tail =
+            "XGridCore.exe: -drive index=0,media=disk,file=" + hdd + ",locked=on,format=qcow2: "
+            + "Could not open '" + hdd + "': The process cannot access the file because it is being used by another process.";
+        string message = "The emulator exited unexpectedly (code 1). " + tail;
+
+        Assert.True(XemuCoreFaults.IsStorageConflict(message, tail, hdd));
+        Assert.True(XemuCoreFaults.IsStorageConflict("Could not open the image: sharing violation", null, hdd));
+        Assert.False(XemuCoreFaults.IsStorageConflict(
+            "The emulator exited unexpectedly (code 134). assertion failed", "assertion failed", hdd));
+    }
 }

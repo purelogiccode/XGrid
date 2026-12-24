@@ -2548,7 +2548,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         string? problem = XemuLaunchPlan.DescribeProblem(effective, game?.LaunchPath, workingDirectory);
         if (problem is not null)
         {
-            throw new InvalidOperationException(problem);
+            throw new XemuConfigurationException(problem);
         }
 
         // The core's game window is top-level, but matching the shell's client
@@ -6410,8 +6410,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     {
         Dispatcher.UIThread.Post(() =>
         {
+            bool storageConflict = e.Faulted
+                && XemuCoreFaults.IsStorageConflict(e.Message, e.LogTail, _activeHddPath);
             Library.CompletePlaySession();
-            History.CompleteSession(e.Faulted);
+            History.CompleteSession(e.Faulted && !storageConflict);
             EndNetplay();
             StopGamepadVibration();
             ApplySessionInput(Config.Input);
@@ -6469,19 +6471,25 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             OnPropertyChanged(nameof(EjectDiscHint));
             OnPropertyChanged(nameof(RunStateLabel));
             EjectDiscCommand.NotifyCanExecuteChanged();
-            StatusText = e.Faulted ? "Faulted" : "Powered off";
-            StatusDetail = e.Message;
-            CoreCrashDetails? crash = e.Faulted
+            StatusText = e.Faulted && !storageConflict ? "Faulted" : "Powered off";
+            StatusDetail = storageConflict ? XemuCoreFaults.StorageOpenProblem : e.Message;
+            CoreCrashDetails? crash = e.Faulted && !storageConflict
                 ? CrashReports.ReadNewest(
                     SettingsStore.ResolveDirectory(),
                     DateTimeOffset.UtcNow - e.Uptime - TimeSpan.FromSeconds(5))
                 : null;
             AddLog(
-                e.Faulted ? LogLevel.Error : LogLevel.Info,
-                e.Message,
-                nativeSummary: e.Faulted ? BuildCoreFaultSummary(e, crash) : null,
-                nativeStackTrace: e.Faulted ? crash?.StackTrace : null);
-            if (e.Faulted)
+                storageConflict ? LogLevel.Warning : e.Faulted ? LogLevel.Error : LogLevel.Info,
+                storageConflict ? XemuCoreFaults.StorageOpenProblem : e.Message,
+                reportBug: !storageConflict,
+                nativeSummary: e.Faulted && !storageConflict ? BuildCoreFaultSummary(e, crash) : null,
+                nativeStackTrace: e.Faulted && !storageConflict ? crash?.StackTrace : null);
+            if (storageConflict)
+            {
+                _crashGuard.AbortLaunch();
+                ShowToast(XemuCoreFaults.StorageOpenProblem);
+            }
+            else if (e.Faulted)
             {
                 if (RendererFallback.ShouldRestartWithOpenGl(
                         _activeRenderer, e.LogTail, e.Uptime))
@@ -6529,7 +6537,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 // destroy its window without waiting on this thread.
                 _window?.Close();
             }
-            else if (SessionPolicy.ShouldCloseAfterStop(Config, e.Faulted))
+            else if (SessionPolicy.ShouldCloseAfterStop(Config, e.Faulted && !storageConflict))
             {
                 _closeWhenStopped = true;
                 _window?.Close();

@@ -20,6 +20,8 @@ The core also writes `<data>/xemu/xgrid.log`.
 | Message | Fix |
 | --- | --- |
 | "Choose a BIOS image first." | Set **Settings → System → BIOS image**. |
+| "The MCPX boot ROM path is not set." or the EEPROM/hard-disk equivalent | Set the missing path in **Settings → System**; the launch is refused and Settings opens. |
+| "The hard-disk image could not be opened. Close any other emulator or program using it and try again." | Close the other emulator or program holding the image, then power on again. |
 | "The emulator binary was not found." | Set **Emulator binary**, `XGRID_CORE`, or build `core/dist`. |
 | The core opens its own window | The core always owns a top-level game window. |
 | Save-state entries disabled | The core control channel did not start; use a matching core build and check Activity. |

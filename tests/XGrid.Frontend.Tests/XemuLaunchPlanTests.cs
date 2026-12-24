@@ -895,6 +895,28 @@ public sealed class XemuLaunchPlanTests : IDisposable
     }
 
     [Fact]
+    public void DescribeProblem_ReportsAStorageImageHeldByAnotherProcess()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        string hdd = Path.Combine(_root, "firmware", "xbox_hdd.qcow2");
+        using (var holder = new FileStream(hdd, FileMode.Open, FileAccess.ReadWrite, FileShare.Read))
+        {
+            Assert.True(holder.CanWrite);
+            string? problem = XemuLaunchPlan.DescribeProblem(
+                Settings(), null, Path.Combine(_root, "work"));
+
+            Assert.NotNull(problem);
+            Assert.Contains("hard-disk", problem, StringComparison.OrdinalIgnoreCase);
+        }
+
+        Assert.Null(XemuLaunchPlan.DescribeProblem(Settings(), null, Path.Combine(_root, "work")));
+    }
+
+    [Fact]
     public void DescribeProblem_ReportsAMissingMcpxBootRom()
     {
         EmulatorSettings settings = Settings();

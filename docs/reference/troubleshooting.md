@@ -25,6 +25,8 @@ per-user local application-data folder elsewhere). See
 | Message | Cause | Fix |
 | --- | --- | --- |
 | “Choose a BIOS image first.” | No BIOS path, or the file is missing. | Set **Settings → System → BIOS image**. |
+| “The MCPX boot ROM path is not set.” or the EEPROM/hard-disk equivalent | A required firmware or storage image was not chosen and is not beside the core. | Set the missing path in **Settings → System**; the launch is refused and Settings opens. |
+| “The hard-disk image could not be opened. Close any other emulator or program using it and try again.” | Another emulator or process holds the hard-disk image open, or it is locked/read-only. | Close the other program and power on again; check the image's host permissions and read-only attribute. |
 | “The emulator binary was not found.” | The packaged core is missing and no path is set. | Set **Emulator binary**, set `XGRID_CORE`, or build `core/dist`. |
 | “Power-on failed: …” | Validation or process-start error. | Read the full message and the Activity log. |
 | The core opens its own window | The core always owns a top-level game window. | Use the game window; headless runs use the shared-memory sink instead. |
