@@ -7,14 +7,14 @@
  * XGridFrameSurface. This sink owns the window surface, the swapchain, the
  * filter pass and the readback paths for that image.
  *
- * Synchronization: the renderer publishes the display image as an
- * XGridFrameSurface with a display-pass fence, and the presenter waits that
- * fence before sampling it. The presenter leaves its filter/present submission
- * in flight and waits its own fence at the start of the next frame before
- * touching the display view, descriptors, parameters, command buffer or overlay
- * resources, so host pacing overlaps the GPU work. The display handoff back to
- * the renderer is ordered through the present_done semaphore ring; this is not
- * a shared-queue submit.
+ * Synchronization: the renderer publishes the display image with a timeline
+ * semaphore value when available (otherwise the display-pass fence) and the
+ * presenter waits that value in its filter submit before sampling the image.
+ * The presenter leaves its filter/present submission in flight and waits its
+ * own fence at the start of the next frame before touching the display view,
+ * descriptors, parameters, command buffer or overlay resources, so host pacing
+ * overlaps the GPU work. The display handoff back to the renderer is ordered
+ * through the present_done semaphore ring; this is not a shared-queue submit.
  */
 
 #include "qemu/osdep.h"
@@ -1652,6 +1652,25 @@ bool ensure_display_view(const XGridFrameSurface *frame)
            VK_SUCCESS;
 }
 
+struct FrameReady {
+    VkSemaphore semaphore = VK_NULL_HANDLE;
+    uint64_t value = 0;
+};
+
+FrameReady get_frame_ready(const XGridFrameSurface *frame)
+{
+    FrameReady ready;
+
+    if (frame != nullptr && frame->vulkan != nullptr &&
+        frame->vulkan->ready_semaphore != 0 &&
+        frame->vulkan->ready_value != 0) {
+        ready.semaphore = reinterpret_cast<VkSemaphore>(
+            static_cast<uintptr_t>(frame->vulkan->ready_semaphore));
+        ready.value = frame->vulkan->ready_value;
+    }
+    return ready;
+}
+
 bool wait_display_fence(const XGridFrameSurface *frame)
 {
     Presenter &p = g_presenter;
@@ -2699,7 +2718,9 @@ bool read_display_pixels(const XGridFrameSurface *frame, bool flip,
         return false;
     }
 
-    if (!wait_display_fence(frame)) {
+    FrameReady frame_ready = get_frame_ready(frame);
+    if (frame_ready.semaphore == VK_NULL_HANDLE &&
+        !wait_display_fence(frame)) {
         return false;
     }
 
@@ -2732,6 +2753,18 @@ bool read_display_pixels(const XGridFrameSurface *frame, bool flip,
     submit.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
     submit.commandBufferCount = 1;
     submit.pCommandBuffers = &slot->command;
+    VkPipelineStageFlags ready_wait_stage = VK_PIPELINE_STAGE_ALL_COMMANDS_BIT;
+    VkTimelineSemaphoreSubmitInfo timeline_info = {};
+    if (frame_ready.semaphore != VK_NULL_HANDLE) {
+        submit.waitSemaphoreCount = 1;
+        submit.pWaitSemaphores = &frame_ready.semaphore;
+        submit.pWaitDstStageMask = &ready_wait_stage;
+        timeline_info.sType =
+            VK_STRUCTURE_TYPE_TIMELINE_SEMAPHORE_SUBMIT_INFO;
+        timeline_info.waitSemaphoreValueCount = 1;
+        timeline_info.pWaitSemaphoreValues = &frame_ready.value;
+        submit.pNext = &timeline_info;
+    }
     xemu_vk_queue_lock();
     VkResult submit_result = vkQueueSubmit(p.queue, 1, &submit, slot->fence);
     xemu_vk_queue_unlock();
@@ -3019,7 +3052,12 @@ extern "C" bool xemu_vk_present_frame(const XGridFrameSurface *frame,
         return false;
     }
 
-    if (!wait_display_fence(frame) || !ensure_display_view(frame)) {
+    FrameReady frame_ready = get_frame_ready(frame);
+    if (frame_ready.semaphore == VK_NULL_HANDLE &&
+        !wait_display_fence(frame)) {
+        return false;
+    }
+    if (!ensure_display_view(frame)) {
         return false;
     }
 
@@ -3146,19 +3184,34 @@ extern "C" bool xemu_vk_present_frame(const XGridFrameSurface *frame,
     record_frame(p.command_buffer, image_index, fsr, screen_off, scale,
                  fsr_width, fsr_height, overlay_ptr);
 
-    VkPipelineStageFlags wait_stage =
-        VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+    VkSemaphore wait_semaphores[2] = { p.image_available,
+                                       frame_ready.semaphore };
+    VkPipelineStageFlags wait_stages[2] = {
+        VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+        VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
+    };
     VkSemaphore signal_semaphores[2] = { p.render_finished, VK_NULL_HANDLE };
+    uint64_t wait_values[2] = { 0, frame_ready.value };
+    uint64_t signal_values[2] = { 0, 0 };
+    VkTimelineSemaphoreSubmitInfo timeline_info = {};
 
     VkSubmitInfo submit = {};
     submit.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
-    submit.waitSemaphoreCount = 1;
-    submit.pWaitSemaphores = &p.image_available;
-    submit.pWaitDstStageMask = &wait_stage;
+    submit.waitSemaphoreCount =
+        frame_ready.semaphore != VK_NULL_HANDLE ? 2 : 1;
+    submit.pWaitSemaphores = wait_semaphores;
+    submit.pWaitDstStageMask = wait_stages;
     submit.commandBufferCount = 1;
     submit.pCommandBuffers = &p.command_buffer;
     submit.signalSemaphoreCount = 1;
     submit.pSignalSemaphores = signal_semaphores;
+    if (frame_ready.semaphore != VK_NULL_HANDLE) {
+        timeline_info.sType =
+            VK_STRUCTURE_TYPE_TIMELINE_SEMAPHORE_SUBMIT_INFO;
+        timeline_info.waitSemaphoreValueCount = submit.waitSemaphoreCount;
+        timeline_info.pWaitSemaphoreValues = wait_values;
+        submit.pNext = &timeline_info;
+    }
 
     /*
      * Hand the display image back to the renderer. Repeated presents of the
@@ -3174,6 +3227,10 @@ extern "C" bool xemu_vk_present_frame(const XGridFrameSurface *frame,
                         XEMU_VK_PRESENT_DONE_MAX;
         signal_semaphores[submit.signalSemaphoreCount++] = p.present_done[slot];
         sent_present_done = true;
+    }
+    if (frame_ready.semaphore != VK_NULL_HANDLE) {
+        timeline_info.signalSemaphoreValueCount = submit.signalSemaphoreCount;
+        timeline_info.pSignalSemaphoreValues = signal_values;
     }
 
     /*
@@ -3353,7 +3410,12 @@ extern "C" bool xemu_vk_present_capture(const XGridFrameSurface *frame,
         p.shutting_down.load(std::memory_order_acquire)) {
         return false;
     }
-    if (!create_device_state(frame->vulkan) || !wait_display_fence(frame)) {
+    if (!create_device_state(frame->vulkan)) {
+        return false;
+    }
+    FrameReady frame_ready = get_frame_ready(frame);
+    if (frame_ready.semaphore == VK_NULL_HANDLE &&
+        !wait_display_fence(frame)) {
         return false;
     }
 
@@ -3423,6 +3485,21 @@ extern "C" bool xemu_vk_present_capture(const XGridFrameSurface *frame,
     VkSemaphore signal_semaphore = p.present_done[semaphore_slot];
     submit.signalSemaphoreCount = 1;
     submit.pSignalSemaphores = &signal_semaphore;
+    VkPipelineStageFlags ready_wait_stage = VK_PIPELINE_STAGE_ALL_COMMANDS_BIT;
+    VkTimelineSemaphoreSubmitInfo timeline_info = {};
+    uint64_t signal_value = 0;
+    if (frame_ready.semaphore != VK_NULL_HANDLE) {
+        submit.waitSemaphoreCount = 1;
+        submit.pWaitSemaphores = &frame_ready.semaphore;
+        submit.pWaitDstStageMask = &ready_wait_stage;
+        timeline_info.sType =
+            VK_STRUCTURE_TYPE_TIMELINE_SEMAPHORE_SUBMIT_INFO;
+        timeline_info.waitSemaphoreValueCount = 1;
+        timeline_info.pWaitSemaphoreValues = &frame_ready.value;
+        timeline_info.signalSemaphoreValueCount = 1;
+        timeline_info.pSignalSemaphoreValues = &signal_value;
+        submit.pNext = &timeline_info;
+    }
 
     vkResetFences(p.device, 1, &slot->fence);
     xemu_vk_queue_lock();

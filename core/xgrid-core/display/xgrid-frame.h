@@ -19,8 +19,8 @@
 /** Frame surface layout version. Version 2 adds the Vulkan description. */
 #define XGRID_FRAME_SURFACE_VERSION 2u
 
-/** Vulkan frame description version. Version 2 adds present-wait support. */
-#define XGRID_VULKAN_FRAME_INFO_VERSION 2u
+/** Vulkan frame description version. Version 3 adds timeline display readiness. */
+#define XGRID_VULKAN_FRAME_INFO_VERSION 3u
 
 /** Image layout of a published Vulkan frame. */
 typedef enum XGridFrameLayout {
@@ -58,6 +58,10 @@ typedef struct XGridVulkanFrameInfo {
     uint32_t present_id_supported;
     /** VK_KHR_present_wait is enabled on the device. */
     uint32_t present_wait_supported;
+    /** Timeline semaphore signaled with @c ready_value when the frame is ready, or 0. */
+    uint64_t ready_semaphore;
+    /** Counter value signaled on @c ready_semaphore when the frame is ready. */
+    uint64_t ready_value;
 } XGridVulkanFrameInfo;
 
 /** The native object behind a frame surface. */

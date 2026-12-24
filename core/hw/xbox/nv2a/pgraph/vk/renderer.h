@@ -275,12 +275,20 @@ typedef struct QueryReport {
 
 typedef XGridPvideoOverlayState PvideoState;
 
+#define PGRAPH_VK_DISPLAY_SLOT_COUNT 4
+
+typedef struct PGRAPHVkDisplaySlot {
+    VkCommandBuffer command_buffer;
+    VkFence fence;
+    VkDescriptorSet descriptor_set;
+    bool fence_pending;
+} PGRAPHVkDisplaySlot;
+
 typedef struct PGRAPHVkDisplayState {
     ShaderModuleInfo *display_frag;
 
     VkDescriptorPool descriptor_pool;
     VkDescriptorSetLayout descriptor_set_layout;
-    VkDescriptorSet descriptor_set;
 
     VkPipelineLayout pipeline_layout;
     VkPipeline pipeline;
@@ -291,10 +299,14 @@ typedef struct PGRAPHVkDisplayState {
     VkImage image;
     VkImageView image_view;
     VkDeviceMemory memory;
+    VkImageLayout image_layout;
     VkSampler sampler;
-    VkCommandBuffer command_buffer;
-    VkFence fence;
-    bool fence_pending;
+    PGRAPHVkDisplaySlot slots[PGRAPH_VK_DISPLAY_SLOT_COUNT];
+    int next_slot;
+    int current_slot;
+    VkQueue last_submit_queue;
+    VkSemaphore ready_semaphore;
+    uint64_t generation;
     VkBuffer vga_buffer;
     VkDeviceMemory vga_memory;
     VkDeviceSize vga_buffer_size;
@@ -368,6 +380,8 @@ typedef struct PGRAPHVkState {
     bool image_view_format_swizzle;
     /* True when SPIR-V 1.6 discard shaders may use OpDemoteToHelperInvocation. */
     bool shader_demote_to_helper_invocation;
+    /* True when timeline semaphores are available for display handoff. */
+    bool timeline_semaphore_enabled;
     /* VK_EXT_extended_dynamic_state */
     bool extended_dynamic_state;
     /* VK_EXT_vertex_input_dynamic_state */

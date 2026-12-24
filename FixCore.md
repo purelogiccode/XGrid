@@ -96,7 +96,15 @@ Goal: maximum emulator performance across CPU, GPU, startup, frame pacing, media
 
 ## P0-4 Vulkan display handoff host waits
 
-- [ ] Remove or overlap per-frame display fence and previous render-submit waits.
+- [x] Remove or overlap per-frame display fence and previous render-submit waits.
+- Result:
+  - Replaced the single Vulkan display command buffer/fence/descriptor set with a 4-slot ring. Slot reuse polls its fence and only waits that slot when it is still busy, while descriptor sets and command buffers stay tied to the slot.
+  - Enabled Vulkan 1.2 `timelineSemaphore` when available. Display submissions signal a monotonic timeline value after the display pass, and the frame description (version 3) publishes that semaphore/value; the presenter waits the value in its filter/readback submit on the GPU instead of blocking the host on the display fence.
+  - Removed the per-frame renderer display-fence wait from `pgraph_vk_render_display()` and command recording. Display-image layout is tracked across frames, and rare resize/recreation, VGA fallback and teardown still drain the display slots and device safely.
+  - Presenter screenshot, capture and headless readback submissions now wait the frame-ready timeline value instead of host-waiting the display fence, then wait only their own readback fence where CPU consumption requires it. The display-fence host wait remains only as a fallback when timeline semaphores are unavailable.
+  - Validated with still-scene OpenGL/Vulkan render parity (`PASS`, byte-identical), Vulkan snapshot render check (`PASS`, byte-identical), and Vulkan benchmark runs under heavy host load (P0-3 median 135.0 fps / 171.4 ms p99; P0-4 runs 108-160 fps with p99 75.8-140.9 ms across samples).
+  - Native build/tests (8/8), C# build/tests (all green), `dotnet format`, InspectCode gate and provenance/host-include/port checks passed.
+  - Patch record: `core/xemu-patches/0203-nv2a-vk-display-timeline-handoff.patch`.
 - Evidence:
   - `core/hw/xbox/nv2a/pgraph/vk/display.c:799-809` performs `vkWaitForFences(..., UINT64_MAX)` for the previous display fence.
   - It is called from `vk/display.c:1110` and defensively from `begin_display_commands()` at `816`.

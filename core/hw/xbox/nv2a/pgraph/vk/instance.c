@@ -1077,6 +1077,36 @@ static bool create_logical_device(PGRAPHState *pg, Error **errp)
         next_struct = &custom_border_features;
     }
 
+    r->timeline_semaphore_enabled = false;
+#ifdef VK_API_VERSION_1_2
+    VkPhysicalDeviceVulkan12Features timeline_features = {
+        .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES,
+    };
+    if (r->vk_api_version >= VK_API_VERSION_1_2) {
+        VkPhysicalDeviceVulkan12Features available_vulkan12_features = {
+            .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES,
+        };
+        VkPhysicalDeviceFeatures2 features2 = {
+            .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2,
+            .pNext = &available_vulkan12_features,
+        };
+
+        vkGetPhysicalDeviceFeatures2(r->physical_device, &features2);
+        if (available_vulkan12_features.timelineSemaphore) {
+            timeline_features.timelineSemaphore = VK_TRUE;
+            r->timeline_semaphore_enabled = true;
+        } else {
+            fprintf(stderr,
+                    "Warning: timelineSemaphore is unavailable; waiting on "
+                    "display fences at the handoff\n");
+        }
+    }
+    if (r->timeline_semaphore_enabled) {
+        timeline_features.pNext = next_struct;
+        next_struct = &timeline_features;
+    }
+#endif
+
     VkDeviceCreateInfo device_create_info = {
         .sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO,
         .queueCreateInfoCount = 1,

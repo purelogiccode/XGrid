@@ -273,14 +273,14 @@ static void create_descriptor_pool(PGRAPHState *pg)
 
     VkDescriptorPoolSize pool_sizes = {
         .type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
-        .descriptorCount = 3,
+        .descriptorCount = 3 * PGRAPH_VK_DISPLAY_SLOT_COUNT,
     };
 
     VkDescriptorPoolCreateInfo pool_info = {
         .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO,
         .poolSizeCount = 1,
         .pPoolSizes = &pool_sizes,
-        .maxSets = 1,
+        .maxSets = PGRAPH_VK_DISPLAY_SLOT_COUNT,
         .flags = VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT,
     };
     VK_CHECK(vkCreateDescriptorPool(r->device, &pool_info, NULL,
@@ -331,16 +331,24 @@ static void create_descriptor_sets(PGRAPHState *pg)
 {
     PGRAPHVkState *r = pg->vk_renderer_state;
 
-    VkDescriptorSetLayout layout = r->display.descriptor_set_layout;
+    VkDescriptorSetLayout layouts[PGRAPH_VK_DISPLAY_SLOT_COUNT];
+    VkDescriptorSet sets[PGRAPH_VK_DISPLAY_SLOT_COUNT];
+
+    for (int i = 0; i < PGRAPH_VK_DISPLAY_SLOT_COUNT; i++) {
+        layouts[i] = r->display.descriptor_set_layout;
+    }
 
     VkDescriptorSetAllocateInfo alloc_info = {
         .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO,
         .descriptorPool = r->display.descriptor_pool,
-        .descriptorSetCount = 1,
-        .pSetLayouts = &layout,
+        .descriptorSetCount = ARRAY_SIZE(layouts),
+        .pSetLayouts = layouts,
     };
-    VK_CHECK(vkAllocateDescriptorSets(r->device, &alloc_info,
-                                      &r->display.descriptor_set));
+    VK_CHECK(vkAllocateDescriptorSets(r->device, &alloc_info, sets));
+
+    for (int i = 0; i < PGRAPH_VK_DISPLAY_SLOT_COUNT; i++) {
+        r->display.slots[i].descriptor_set = sets[i];
+    }
 }
 
 static void create_render_pass(PGRAPHState *pg)
@@ -584,7 +592,45 @@ static void destroy_current_display_image(PGRAPHState *pg)
     vkFreeMemory(r->device, d->memory, NULL);
     d->memory = VK_NULL_HANDLE;
 
+    d->image_layout = VK_IMAGE_LAYOUT_UNDEFINED;
     d->draw_time = 0;
+}
+
+static void wait_display_slots(PGRAPHState *pg)
+{
+    PGRAPHVkState *r = pg->vk_renderer_state;
+    PGRAPHVkDisplayState *disp = &r->display;
+
+    for (int i = 0; i < PGRAPH_VK_DISPLAY_SLOT_COUNT; i++) {
+        PGRAPHVkDisplaySlot *slot = &disp->slots[i];
+        if (slot->fence_pending) {
+            VK_CHECK(vkWaitForFences(r->device, 1, &slot->fence, VK_TRUE,
+                                     UINT64_MAX));
+            slot->fence_pending = false;
+        }
+    }
+}
+
+static int acquire_display_slot(PGRAPHState *pg)
+{
+    PGRAPHVkState *r = pg->vk_renderer_state;
+    PGRAPHVkDisplayState *disp = &r->display;
+    int index = disp->next_slot;
+    PGRAPHVkDisplaySlot *slot = &disp->slots[index];
+
+    if (slot->fence_pending) {
+        VkResult status = vkGetFenceStatus(r->device, slot->fence);
+        if (status == VK_NOT_READY) {
+            VK_CHECK(vkWaitForFences(r->device, 1, &slot->fence, VK_TRUE,
+                                     UINT64_MAX));
+        } else {
+            VK_CHECK(status);
+        }
+        slot->fence_pending = false;
+    }
+
+    disp->next_slot = (index + 1) % PGRAPH_VK_DISPLAY_SLOT_COUNT;
+    return index;
 }
 
 static void create_display_image(PGRAPHState *pg, int width, int height)
@@ -593,6 +639,15 @@ static void create_display_image(PGRAPHState *pg, int width, int height)
     PGRAPHVkDisplayState *d = &r->display;
 
     if (r->display.image != VK_NULL_HANDLE) {
+        wait_display_slots(pg);
+        /*
+         * The presenter samples this image on another queue. Recreating it is
+         * a rare resolution/mode change, so drain the device before freeing
+         * the old image and its view.
+         */
+        xemu_vk_queue_lock();
+        vkDeviceWaitIdle(r->device);
+        xemu_vk_queue_unlock();
         destroy_current_display_image(pg);
     }
 
@@ -679,13 +734,17 @@ static void create_display_image(PGRAPHState *pg, int width, int height)
 
     d->width = image_create_info.extent.width;
     d->height = image_create_info.extent.height;
+    d->image_layout = VK_IMAGE_LAYOUT_UNDEFINED;
 
     create_frame_buffer(pg);
 }
 
-static void update_descriptor_set(PGRAPHState *pg, SurfaceBinding *surface)
+static void update_descriptor_set(PGRAPHState *pg, int slot_index,
+                                  SurfaceBinding *surface)
 {
     PGRAPHVkState *r = pg->vk_renderer_state;
+    VkDescriptorSet descriptor_set =
+        r->display.slots[slot_index].descriptor_set;
 
     VkDescriptorImageInfo image_infos[3];
     VkWriteDescriptorSet descriptor_writes[3];
@@ -698,7 +757,7 @@ static void update_descriptor_set(PGRAPHState *pg, SurfaceBinding *surface)
     };
     descriptor_writes[0] = (VkWriteDescriptorSet){
         .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
-        .dstSet = r->display.descriptor_set,
+        .dstSet = descriptor_set,
         .dstBinding = 0,
         .dstArrayElement = 0,
         .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
@@ -725,7 +784,7 @@ static void update_descriptor_set(PGRAPHState *pg, SurfaceBinding *surface)
         }
         descriptor_writes[binding] = (VkWriteDescriptorSet){
             .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
-            .dstSet = r->display.descriptor_set,
+            .dstSet = descriptor_set,
             .dstBinding = binding,
             .dstArrayElement = 0,
             .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
@@ -805,41 +864,31 @@ static void update_uniforms(PGRAPHState *pg, SurfaceBinding *surface)
     uniform1uiv(l, uniform_index(l, "pvideo_flags"), 1, &pvideo_flags);
 }
 
-static void wait_display_fence(PGRAPHState *pg)
+static VkCommandBuffer begin_display_commands(PGRAPHState *pg, int slot_index)
 {
     PGRAPHVkState *r = pg->vk_renderer_state;
     PGRAPHVkDisplayState *disp = &r->display;
+    PGRAPHVkDisplaySlot *slot = &disp->slots[slot_index];
 
-    if (disp->fence_pending) {
-        VK_CHECK(
-            vkWaitForFences(r->device, 1, &disp->fence, VK_TRUE, UINT64_MAX));
-        disp->fence_pending = false;
-    }
-}
-
-static VkCommandBuffer begin_display_commands(PGRAPHState *pg)
-{
-    PGRAPHVkState *r = pg->vk_renderer_state;
-    PGRAPHVkDisplayState *disp = &r->display;
-
-    wait_display_fence(pg);
+    assert(!slot->fence_pending);
 
     VkCommandBufferBeginInfo begin_info = {
         .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO,
         .flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT,
     };
-    VK_CHECK(vkBeginCommandBuffer(disp->command_buffer, &begin_info));
-    return disp->command_buffer;
+    VK_CHECK(vkBeginCommandBuffer(slot->command_buffer, &begin_info));
+    return slot->command_buffer;
 }
 
-static void end_display_commands(PGRAPHState *pg, VkCommandBuffer cmd,
-                                 VkQueue queue)
+static void end_display_commands(PGRAPHState *pg, int slot_index,
+                                 VkCommandBuffer cmd, VkQueue queue)
 {
     PGRAPHVkState *r = pg->vk_renderer_state;
     PGRAPHVkDisplayState *disp = &r->display;
+    PGRAPHVkDisplaySlot *slot = &disp->slots[slot_index];
 
     VK_CHECK(vkEndCommandBuffer(cmd));
-    VK_CHECK(vkResetFences(r->device, 1, &disp->fence));
+    VK_CHECK(vkResetFences(r->device, 1, &slot->fence));
 
     /*
      * The presenter samples the display image on its own queue. Wait for the
@@ -848,6 +897,7 @@ static void end_display_commands(PGRAPHState *pg, VkCommandBuffer cmd,
      */
     VkSemaphore present_wait[XEMU_VK_PRESENT_DONE_MAX];
     VkPipelineStageFlags present_wait_stages[XEMU_VK_PRESENT_DONE_MAX];
+    uint64_t present_wait_values[XEMU_VK_PRESENT_DONE_MAX] = { 0 };
     uint32_t present_wait_count = 0;
     uint64_t present_done = 0;
 
@@ -867,10 +917,32 @@ static void end_display_commands(PGRAPHState *pg, VkCommandBuffer cmd,
         .commandBufferCount = 1,
         .pCommandBuffers = &cmd,
     };
+
+    VkTimelineSemaphoreSubmitInfo timeline_info = {
+        .sType = VK_STRUCTURE_TYPE_TIMELINE_SEMAPHORE_SUBMIT_INFO,
+    };
+    uint64_t ready_value = disp->generation + 1;
+    if (r->timeline_semaphore_enabled) {
+        timeline_info.waitSemaphoreValueCount = present_wait_count;
+        timeline_info.pWaitSemaphoreValues =
+            present_wait_count ? present_wait_values : NULL;
+        timeline_info.signalSemaphoreValueCount = 1;
+        timeline_info.pSignalSemaphoreValues = &ready_value;
+        submit_info.pNext = &timeline_info;
+        submit_info.signalSemaphoreCount = 1;
+        submit_info.pSignalSemaphores = &disp->ready_semaphore;
+    }
+
     xemu_vk_queue_lock();
-    VK_CHECK(vkQueueSubmit(queue, 1, &submit_info, disp->fence));
+    VK_CHECK(vkQueueSubmit(queue, 1, &submit_info, slot->fence));
     xemu_vk_queue_unlock();
-    disp->fence_pending = true;
+
+    if (r->timeline_semaphore_enabled) {
+        disp->generation = ready_value;
+    }
+    slot->fence_pending = true;
+    disp->current_slot = slot_index;
+    disp->last_submit_queue = queue;
     nv2a_profile_inc_counter(NV2A_PROF_QUEUE_SUBMIT_5);
 }
 
@@ -885,6 +957,14 @@ static void render_display(PGRAPHState *pg, SurfaceBinding *surface)
         pgraph_vk_finish(pg, VK_FINISH_REASON_PRESENTING);
     }
 
+    if (disp->current_slot >= 0 && disp->last_submit_queue != r->queue) {
+        /*
+         * A preceding VGA display pass submitted on the present queue still
+         * owns the shared display image; drain it before 3D display work.
+         */
+        wait_display_slots(pg);
+    }
+
     pgraph_vk_upload_surface_data(d, surface, !tcg_enabled());
 
     for (int i = 0; i < XGRID_PVIDEO_OVERLAY_COUNT; i++) {
@@ -895,9 +975,16 @@ static void render_display(PGRAPHState *pg, SurfaceBinding *surface)
     }
 
     update_uniforms(pg, surface);
-    update_descriptor_set(pg, surface);
 
-    VkCommandBuffer cmd = begin_display_commands(pg);
+    if (!r->timeline_semaphore_enabled) {
+        wait_display_slots(pg);
+    }
+
+    int slot_index = acquire_display_slot(pg);
+    PGRAPHVkDisplaySlot *slot = &disp->slots[slot_index];
+    update_descriptor_set(pg, slot_index, surface);
+
+    VkCommandBuffer cmd = begin_display_commands(pg, slot_index);
     pgraph_vk_begin_debug_marker(r, cmd, RGBA_YELLOW,
         "Display Surface %08"HWADDR_PRIx, surface->vram_addr);
 
@@ -907,7 +994,8 @@ static void render_display(PGRAPHState *pg, SurfaceBinding *surface)
                                       VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
     pgraph_vk_transition_image_layout(
         pg, cmd, disp->image, VK_FORMAT_R8G8B8A8_UNORM,
-        VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+        disp->image_layout, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+    disp->image_layout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
 
     VkRenderPassBeginInfo render_pass_begin_info = {
         .sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO,
@@ -922,7 +1010,7 @@ static void render_display(PGRAPHState *pg, SurfaceBinding *surface)
                       disp->pipeline);
 
     vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
-                            disp->pipeline_layout, 0, 1, &disp->descriptor_set,
+                            disp->pipeline_layout, 0, 1, &slot->descriptor_set,
                             0, NULL);
 
     VkViewport viewport = {
@@ -971,12 +1059,13 @@ static void render_display(PGRAPHState *pg, SurfaceBinding *surface)
                                       VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
 
     pgraph_vk_transition_image_layout(pg, cmd, disp->image,
-                                      VK_FORMAT_R8G8B8_UNORM,
+                                      VK_FORMAT_R8G8B8A8_UNORM,
                                       VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
                                       VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+    disp->image_layout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
 
     pgraph_vk_end_debug_marker(r, cmd);
-    end_display_commands(pg, cmd, r->queue);
+    end_display_commands(pg, slot_index, cmd, r->queue);
 
     disp->draw_time = surface->draw_time;
 }
@@ -1023,35 +1112,60 @@ void pgraph_vk_init_display(PGRAPHState *pg)
     create_display_pipeline(pg);
     create_surface_sampler(pg);
 
+    r->display.next_slot = 0;
+    r->display.current_slot = -1;
+    r->display.last_submit_queue = VK_NULL_HANDLE;
+    r->display.image_layout = VK_IMAGE_LAYOUT_UNDEFINED;
+    r->display.generation = 0;
+    r->display.ready_semaphore = VK_NULL_HANDLE;
+
     VkFenceCreateInfo fence_info = {
         .sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO,
         .flags = VK_FENCE_CREATE_SIGNALED_BIT,
     };
-    VK_CHECK(vkCreateFence(r->device, &fence_info, NULL, &r->display.fence));
-    r->display.fence_pending = false;
-    r->display.vga_buffer = VK_NULL_HANDLE;
-    r->display.vga_memory = VK_NULL_HANDLE;
-    r->display.vga_buffer_size = 0;
-
     VkCommandBufferAllocateInfo command_info = {
         .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO,
         .commandPool = r->command_pool,
         .level = VK_COMMAND_BUFFER_LEVEL_PRIMARY,
-        .commandBufferCount = 1,
+        .commandBufferCount = PGRAPH_VK_DISPLAY_SLOT_COUNT,
     };
+    VkCommandBuffer command_buffers[PGRAPH_VK_DISPLAY_SLOT_COUNT];
     VK_CHECK(vkAllocateCommandBuffers(r->device, &command_info,
-                                      &r->display.command_buffer));
+                                      command_buffers));
+    for (int i = 0; i < PGRAPH_VK_DISPLAY_SLOT_COUNT; i++) {
+        PGRAPHVkDisplaySlot *slot = &r->display.slots[i];
+        slot->command_buffer = command_buffers[i];
+        slot->fence_pending = false;
+        VK_CHECK(vkCreateFence(r->device, &fence_info, NULL, &slot->fence));
+    }
+
+    if (r->timeline_semaphore_enabled) {
+        VkSemaphoreTypeCreateInfo type_info = {
+            .sType = VK_STRUCTURE_TYPE_SEMAPHORE_TYPE_CREATE_INFO,
+            .semaphoreType = VK_SEMAPHORE_TYPE_TIMELINE,
+            .initialValue = 0,
+        };
+        VkSemaphoreCreateInfo semaphore_info = {
+            .sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO,
+            .pNext = &type_info,
+        };
+        VK_CHECK(vkCreateSemaphore(r->device, &semaphore_info, NULL,
+                                   &r->display.ready_semaphore));
+    }
+
+    r->display.vga_buffer = VK_NULL_HANDLE;
+    r->display.vga_memory = VK_NULL_HANDLE;
+    r->display.vga_buffer_size = 0;
 }
 
 void pgraph_vk_finalize_display(PGRAPHState *pg)
 {
     PGRAPHVkState *r = pg->vk_renderer_state;
 
-    if (r->display.fence_pending) {
-        VK_CHECK(vkWaitForFences(r->device, 1, &r->display.fence, VK_TRUE,
-                                 UINT64_MAX));
-        r->display.fence_pending = false;
-    }
+    wait_display_slots(pg);
+    xemu_vk_queue_lock();
+    vkDeviceWaitIdle(r->device);
+    xemu_vk_queue_unlock();
 
     for (int i = 0; i < XGRID_PVIDEO_OVERLAY_COUNT; i++) {
         destroy_pvideo_image(pg, i);
@@ -1072,16 +1186,26 @@ void pgraph_vk_finalize_display(PGRAPHState *pg)
     }
     r->display.vga_buffer_size = 0;
 
-    if (r->display.command_buffer != VK_NULL_HANDLE) {
-        vkFreeCommandBuffers(r->device, r->command_pool, 1,
-                             &r->display.command_buffer);
-        r->display.command_buffer = VK_NULL_HANDLE;
+    VkCommandBuffer command_buffers[PGRAPH_VK_DISPLAY_SLOT_COUNT];
+    for (int i = 0; i < PGRAPH_VK_DISPLAY_SLOT_COUNT; i++) {
+        PGRAPHVkDisplaySlot *slot = &r->display.slots[i];
+        command_buffers[i] = slot->command_buffer;
+        slot->command_buffer = VK_NULL_HANDLE;
+        if (slot->fence != VK_NULL_HANDLE) {
+            vkDestroyFence(r->device, slot->fence, NULL);
+            slot->fence = VK_NULL_HANDLE;
+        }
+        slot->descriptor_set = VK_NULL_HANDLE;
+        slot->fence_pending = false;
     }
+    vkFreeCommandBuffers(r->device, r->command_pool,
+                         PGRAPH_VK_DISPLAY_SLOT_COUNT, command_buffers);
 
-    if (r->display.fence != VK_NULL_HANDLE) {
-        vkDestroyFence(r->device, r->display.fence, NULL);
-        r->display.fence = VK_NULL_HANDLE;
+    if (r->display.ready_semaphore != VK_NULL_HANDLE) {
+        vkDestroySemaphore(r->device, r->display.ready_semaphore, NULL);
+        r->display.ready_semaphore = VK_NULL_HANDLE;
     }
+    r->display.current_slot = -1;
 
     destroy_surface_sampler(pg);
     destroy_display_pipeline(pg);
@@ -1116,7 +1240,6 @@ void pgraph_vk_render_display(PGRAPHState *pg)
     pgraph_apply_scaling_factor(pg, &width, &height);
 
     PGRAPHVkDisplayState *disp = &r->display;
-    wait_display_fence(pg);
     if (!disp->image || disp->width != width || disp->height != height) {
         create_display_image(pg, width, height);
     }
@@ -1139,6 +1262,11 @@ static void update_frame_info(PGRAPHState *pg)
     info->present_queue = r->present_queue_ready ? r->present_queue : NULL;
     info->present_id_supported = r->present_id_extension_enabled ? 1 : 0;
     info->present_wait_supported = r->present_wait_extension_enabled ? 1 : 0;
+    info->ready_semaphore =
+        r->timeline_semaphore_enabled
+            ? (uint64_t)(uintptr_t)r->display.ready_semaphore
+            : 0;
+    info->ready_value = r->timeline_semaphore_enabled ? r->display.generation : 0;
 }
 
 bool pgraph_vk_get_display_frame(PGRAPHState *pg, XGridFrameSurface *frame)
@@ -1158,7 +1286,9 @@ bool pgraph_vk_get_display_frame(PGRAPHState *pg, XGridFrameSurface *frame)
     frame->height = (uint32_t)d->height;
     frame->stride = (uint32_t)d->width * 4;
     frame->handle = (intptr_t)d->image;
-    frame->fence = (uint64_t)(uintptr_t)d->fence;
+    frame->fence = d->current_slot >= 0
+                       ? (uint64_t)(uintptr_t)d->slots[d->current_slot].fence
+                       : 0;
     frame->vulkan = &d->frame_info;
     return true;
 }
@@ -1187,10 +1317,10 @@ bool pgraph_vk_present_vga(NV2AState *d, const XGridFrameSurface *source,
     }
 
     /*
-     * The previous display pass may still be reading the current image and
-     * staging buffer. Wait before either can be recreated or rewritten.
+     * The previous display passes may still be reading the current image and
+     * the VGA staging buffer. Wait before either can be recreated or rewritten.
      */
-    wait_display_fence(pg);
+    wait_display_slots(pg);
 
     if (disp->image == VK_NULL_HANDLE || disp->width != (int)width ||
         disp->height != (int)height) {
@@ -1269,7 +1399,8 @@ bool pgraph_vk_present_vga(NV2AState *d, const XGridFrameSurface *source,
     vkUnmapMemory(r->device, disp->vga_memory);
     g_free(rgba);
 
-    VkCommandBuffer cmd = begin_display_commands(pg);
+    int slot_index = acquire_display_slot(pg);
+    VkCommandBuffer cmd = begin_display_commands(pg, slot_index);
     VkBufferMemoryBarrier host_barrier = {
         .sType = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER,
         .srcAccessMask = VK_ACCESS_HOST_WRITE_BIT,
@@ -1285,8 +1416,9 @@ bool pgraph_vk_present_vga(NV2AState *d, const XGridFrameSurface *source,
                          &host_barrier, 0, NULL);
 
     pgraph_vk_transition_image_layout(
-        pg, cmd, disp->image, VK_FORMAT_R8G8B8A8_UNORM,
-        VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+        pg, cmd, disp->image, VK_FORMAT_R8G8B8A8_UNORM, disp->image_layout,
+        VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+    disp->image_layout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
     VkBufferImageCopy region = {
         .imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT,
         .imageSubresource.layerCount = 1,
@@ -1300,7 +1432,8 @@ bool pgraph_vk_present_vga(NV2AState *d, const XGridFrameSurface *source,
                                       VK_FORMAT_R8G8B8A8_UNORM,
                                       VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
                                       VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
-    end_display_commands(pg, cmd,
+    disp->image_layout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+    end_display_commands(pg, slot_index, cmd,
                          r->present_queue_ready ? r->present_queue : r->queue);
 
     if (!pgraph_vk_get_display_frame(pg, surface)) {
@@ -1329,6 +1462,8 @@ uint8_t *pgraph_vk_read_display_pixels(PGRAPHState *pg, uint32_t *width,
     if (d->image == VK_NULL_HANDLE || d->width <= 0 || d->height <= 0) {
         return NULL;
     }
+
+    wait_display_slots(pg);
 
     size = (VkDeviceSize)d->width * d->height * 4;
 
