@@ -2741,25 +2741,44 @@ static void sync_staging_buffer(PGRAPHState *pg, VkCommandBuffer cmd,
 static void flush_memory_buffer(PGRAPHState *pg, VkCommandBuffer cmd)
 {
     PGRAPHVkState *r = pg->vk_renderer_state;
+    StorageBuffer *buffer = &r->storage_buffers[BUFFER_VERTEX_RAM];
 
-    VK_CHECK(vmaFlushAllocation(
-        r->allocator, r->storage_buffers[BUFFER_VERTEX_RAM].allocation, 0,
-        VK_WHOLE_SIZE));
+    if (buffer->buffer == VK_NULL_HANDLE) {
+        bitmap_clear(r->uploaded_bitmap, 0, r->bitmap_size);
+        return;
+    }
 
-    VkBufferMemoryBarrier barrier = {
-        .sType = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER,
-        .srcAccessMask = VK_ACCESS_HOST_WRITE_BIT,
-        .dstAccessMask = VK_ACCESS_VERTEX_ATTRIBUTE_READ_BIT,
-        .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-        .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-        .buffer = r->storage_buffers[BUFFER_VERTEX_RAM].buffer,
-        .offset = 0,
-        .size = VK_WHOLE_SIZE,
-    };
+    size_t bit = find_next_bit(r->uploaded_bitmap, r->bitmap_size, 0);
+    while (bit < r->bitmap_size) {
+        size_t end_bit =
+            find_next_zero_bit(r->uploaded_bitmap, r->bitmap_size, bit);
+        VkDeviceSize offset = (VkDeviceSize)bit * TARGET_PAGE_SIZE;
+        VkDeviceSize end = MIN((VkDeviceSize)end_bit * TARGET_PAGE_SIZE,
+                               buffer->buffer_size);
+        if (end > offset) {
+            VkDeviceSize size = end - offset;
+            VK_CHECK(vmaFlushAllocation(r->allocator, buffer->allocation,
+                                        offset, size));
 
-    vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_HOST_BIT,
-                         VK_PIPELINE_STAGE_VERTEX_INPUT_BIT, 0, 0, NULL, 1,
-                         &barrier, 0, NULL);
+            VkBufferMemoryBarrier barrier = {
+                .sType = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER,
+                .srcAccessMask = VK_ACCESS_HOST_WRITE_BIT,
+                .dstAccessMask = VK_ACCESS_VERTEX_ATTRIBUTE_READ_BIT,
+                .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+                .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+                .buffer = buffer->buffer,
+                .offset = offset,
+                .size = size,
+            };
+
+            vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_HOST_BIT,
+                                 VK_PIPELINE_STAGE_VERTEX_INPUT_BIT, 0, 0,
+                                 NULL, 1, &barrier, 0, NULL);
+        }
+        bit = find_next_bit(r->uploaded_bitmap, r->bitmap_size, end_bit);
+    }
+
+    bitmap_clear(r->uploaded_bitmap, 0, r->bitmap_size);
 }
 
 static void begin_render_pass(PGRAPHState *pg)
@@ -2882,7 +2901,6 @@ void pgraph_vk_finish(PGRAPHState *pg, FinishReason finish_reason)
         sync_staging_buffer(pg, cmd, BUFFER_VERTEX_INLINE_STAGING,
                                 BUFFER_VERTEX_INLINE);
         sync_staging_buffer(pg, cmd, BUFFER_UNIFORM_STAGING, BUFFER_UNIFORM);
-        bitmap_clear(r->uploaded_bitmap, 0, r->bitmap_size);
         flush_memory_buffer(pg, cmd);
         pgraph_vk_end_sync_commands(pg);
 
@@ -3445,6 +3463,9 @@ static void sync_vertex_ram_buffer(PGRAPHState *pg)
     // Align sync requirements to page boundaries
     NV2A_VK_DGROUP_BEGIN("Sync vertex RAM buffer");
 
+    bool vertex_ram_was_ready = r->vertex_ram_ready;
+    pgraph_vk_ensure_vertex_ram_buffer(pg);
+
     for (int i = 0; i < r->num_vertex_ram_buffer_syncs; i++) {
         NV2A_VK_DPRINTF("Need to sync vertex memory @%" HWADDR_PRIx
                         ", %" HWADDR_PRIx " bytes",
@@ -3506,8 +3527,10 @@ static void sync_vertex_ram_buffer(PGRAPHState *pg)
         if (memory_region_test_and_clear_dirty(d->vram, addr, size,
                                                DIRTY_MEMORY_NV2A)) {
             NV2A_VK_DPRINTF("Memory dirty. Synchronizing...");
-            pgraph_vk_update_vertex_ram_buffer(pg, addr, d->vram_ptr + addr,
-                                               size);
+            if (vertex_ram_was_ready) {
+                pgraph_vk_update_vertex_ram_buffer(pg, addr,
+                                                   d->vram_ptr + addr, size);
+            }
         }
     }
 
@@ -3685,6 +3708,24 @@ static void bind_vertex_buffer(PGRAPHState *pg, uint16_t inline_map,
     VkDeviceSize offsets[NV2A_VERTEXSHADER_ATTRIBUTES];
     uint32_t count = r->num_active_vertex_binding_descriptions;
 
+    bool needs_vertex_ram = false;
+    for (uint32_t i = 0; i < count; i++) {
+        int attr_idx = r->vertex_attribute_descriptions[i].location;
+        if (!(inline_map & (1 << attr_idx))) {
+            needs_vertex_ram = true;
+            break;
+        }
+    }
+    if (r->pipeline_binding && r->pipeline_binding->uses_interpreter_shader &&
+        count < NV2A_VERTEXSHADER_ATTRIBUTES &&
+        r->num_active_vertex_attribute_descriptions <
+            NV2A_VERTEXSHADER_ATTRIBUTES) {
+        needs_vertex_ram = true;
+    }
+    if (needs_vertex_ram) {
+        pgraph_vk_ensure_vertex_ram_buffer(pg);
+    }
+
     for (uint32_t i = 0; i < count; i++) {
         int attr_idx = r->vertex_attribute_descriptions[i].location;
         int buffer_idx = (inline_map & (1 << attr_idx)) ? BUFFER_VERTEX_INLINE :
@@ -3743,7 +3784,7 @@ void pgraph_vk_set_surface_dirty(PGRAPHState *pg, bool color, bool zeta)
 static bool ensure_buffer_space(PGRAPHState *pg, int index, VkDeviceSize size)
 {
     if (!pgraph_vk_buffer_has_space_for(pg, index, size, 1)) {
-        pgraph_vk_finish(pg, VK_FINISH_REASON_NEED_BUFFER_SPACE);
+        pgraph_vk_ensure_staging_space(pg, index, size, 1);
         return true;
     }
 
@@ -3870,8 +3911,8 @@ static void copy_remapped_attributes_to_inline_buffer(PGRAPHState *pg,
         return;
     }
 
-    assert(pgraph_vk_buffer_has_space_for(pg, BUFFER_VERTEX_INLINE_STAGING,
-                                          remap.buffer_space_required, 256));
+    assert(buffer->buffer_offset + remap.buffer_space_required <=
+           buffer->buffer_size);
 
     // FIXME: SIMD memcpy
     // FIXME: Caching

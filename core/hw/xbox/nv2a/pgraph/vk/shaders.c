@@ -186,17 +186,24 @@ void pgraph_vk_update_descriptor_sets(PGRAPHState *pg)
         ubo_buffer_total_size += layouts[i]->total_size + 2 * uniform_align;
     }
     ubo_buffer_total_size += 2 * storage_align;
-    bool need_ubo_staging_buffer_reset =
-        need_uniform_write &&
-        !pgraph_vk_buffer_has_space_for(
-            pg, BUFFER_UNIFORM_STAGING, ubo_buffer_total_size,
-            MAX(uniform_align, storage_align));
 
     bool need_descriptor_write_reset =
         (r->descriptor_set_index >= ARRAY_SIZE(r->descriptor_sets));
 
-    if (need_descriptor_write_reset || need_ubo_staging_buffer_reset) {
+    if (need_descriptor_write_reset) {
         pgraph_vk_finish(pg, VK_FINISH_REASON_NEED_BUFFER_SPACE);
+        need_uniform_write = true;
+    }
+
+    if (need_uniform_write &&
+        !pgraph_vk_buffer_has_space_for(
+            pg, BUFFER_UNIFORM_STAGING, ubo_buffer_total_size,
+            MAX(uniform_align, storage_align))) {
+        if (r->in_command_buffer || r->command_buffer_fence_pending) {
+            pgraph_vk_finish(pg, VK_FINISH_REASON_NEED_BUFFER_SPACE);
+        } else {
+            r->storage_buffers[BUFFER_UNIFORM_STAGING].buffer_offset = 0;
+        }
         need_uniform_write = true;
     }
 
@@ -205,6 +212,8 @@ void pgraph_vk_update_descriptor_sets(PGRAPHState *pg)
     assert(r->descriptor_set_index < ARRAY_SIZE(r->descriptor_sets));
 
     if (need_uniform_write) {
+        pgraph_vk_ensure_buffer_capacity(pg, BUFFER_UNIFORM_STAGING,
+                                         ubo_buffer_total_size);
         for (int i = 0; i < ARRAY_SIZE(layouts); i++) {
             void *data = layouts[i]->allocation;
             VkDeviceSize size = layouts[i]->total_size;

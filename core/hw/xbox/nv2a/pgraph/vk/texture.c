@@ -500,18 +500,13 @@ static void upload_texture_image(PGRAPHState *pg, int texture_idx,
         }
     }
 
-    assert(texture_data_size <=
-           r->storage_buffers[BUFFER_STAGING_SRC].buffer_size);
-
     VkDeviceSize staging_offset =
         pgraph_vk_alloc_aux_staging(pg, texture_data_size);
 
     // Copy texture data to mapped device buffer
-    uint8_t *mapped_memory_ptr;
-
-    VK_CHECK(vmaMapMemory(r->allocator,
-                          r->storage_buffers[BUFFER_STAGING_SRC].allocation,
-                          (void *)&mapped_memory_ptr));
+    assert(r->storage_buffers[BUFFER_STAGING_SRC].mapped);
+    uint8_t *mapped_memory_ptr =
+        r->storage_buffers[BUFFER_STAGING_SRC].mapped;
 
     int num_regions = num_layers * state->levels;
     g_autofree VkBufferImageCopy *regions =
@@ -552,9 +547,6 @@ static void upload_texture_image(PGRAPHState *pg, int texture_idx,
     vmaFlushAllocation(r->allocator,
                        r->storage_buffers[BUFFER_STAGING_SRC].allocation,
                        staging_offset, texture_data_size);
-
-    vmaUnmapMemory(r->allocator,
-                   r->storage_buffers[BUFFER_STAGING_SRC].allocation);
 
     // FIXME: Use nondraw. Need to fill and copy tex buffer at once
     VkCommandBuffer cmd = pgraph_vk_begin_single_time_commands(pg);
@@ -624,17 +616,36 @@ static void copy_zeta_surface_to_texture(PGRAPHState *pg, SurfaceBinding *surfac
     trace_nv2a_pgraph_surface_render_to_texture(
         surface->vram_addr, surface->width, surface->height);
 
-    VkCommandBuffer cmd = pgraph_vk_begin_nondraw_commands(pg);
-    pgraph_vk_begin_debug_marker(r, cmd, RGBA_GREEN, __func__);
-
     unsigned int scaled_width = surface->width,
                  scaled_height = surface->height;
     pgraph_apply_scaling_factor(pg, &scaled_width, &scaled_height);
 
-    size_t copied_image_size =
-        scaled_width * scaled_height * surface->host_fmt.host_bytes_per_pixel;
     size_t stencil_buffer_offset = 0;
     size_t stencil_buffer_size = 0;
+    size_t dst_image_size =
+        (size_t)scaled_width * scaled_height *
+        surface->host_fmt.host_bytes_per_pixel;
+    if (surface->host_fmt.aspect & VK_IMAGE_ASPECT_STENCIL_BIT) {
+        stencil_buffer_offset = ROUND_UP(
+            (size_t)scaled_width * scaled_height * 4,
+            r->device_props.limits.minStorageBufferOffsetAlignment);
+        stencil_buffer_size = (size_t)scaled_width * scaled_height;
+    }
+    size_t dst_required = dst_image_size;
+    if (stencil_buffer_size) {
+        dst_required =
+            MAX(dst_required, stencil_buffer_offset + stencil_buffer_size);
+    }
+    size_t packed_image_size = (size_t)scaled_width * scaled_height * 4;
+
+    pgraph_vk_ensure_buffer_capacity(pg, BUFFER_COMPUTE_DST, dst_required);
+    if (use_compute_to_convert_depth_stencil) {
+        pgraph_vk_ensure_buffer_capacity(pg, BUFFER_COMPUTE_SRC,
+                                         packed_image_size);
+    }
+
+    VkCommandBuffer cmd = pgraph_vk_begin_nondraw_commands(pg);
+    pgraph_vk_begin_debug_marker(r, cmd, RGBA_GREEN, __func__);
 
     int num_regions = 0;
     VkBufferImageCopy regions[2];
@@ -651,12 +662,6 @@ static void copy_zeta_surface_to_texture(PGRAPHState *pg, SurfaceBinding *surfac
     };
 
     if (surface->host_fmt.aspect & VK_IMAGE_ASPECT_STENCIL_BIT) {
-        stencil_buffer_offset =
-            ROUND_UP(scaled_width * scaled_height * 4,
-                     r->device_props.limits.minStorageBufferOffsetAlignment);
-        stencil_buffer_size = scaled_width * scaled_height;
-        copied_image_size += stencil_buffer_size;
-
         regions[num_regions++] = (VkBufferImageCopy){
             .bufferOffset = stencil_buffer_offset,
             .bufferRowLength = 0, // Tightly packed
@@ -670,7 +675,7 @@ static void copy_zeta_surface_to_texture(PGRAPHState *pg, SurfaceBinding *surfac
         };
     }
     StorageBuffer *dst_storage_buffer = &r->storage_buffers[BUFFER_COMPUTE_DST];
-    assert(dst_storage_buffer->buffer_size >= copied_image_size);
+    assert(dst_storage_buffer->buffer_size >= dst_required);
 
     pgraph_vk_transition_image_layout(
         pg, cmd, surface->image, surface->host_fmt.vk_format,
@@ -690,8 +695,6 @@ static void copy_zeta_surface_to_texture(PGRAPHState *pg, SurfaceBinding *surfac
     VkBuffer texture_source_buffer;
 
     if (use_compute_to_convert_depth_stencil) {
-        size_t packed_image_size = scaled_width * scaled_height * 4;
-
         VkBufferMemoryBarrier pre_pack_src_barrier = {
             .sType = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER,
             .srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT,
@@ -990,23 +993,19 @@ static void create_dummy_texture(PGRAPHState *pg)
                              &texture_sampler));
 
     // Copy texture data to mapped device buffer
-    uint8_t *mapped_memory_ptr;
     size_t texture_data_size =
         image_create_info.extent.width * image_create_info.extent.height;
     VkDeviceSize staging_offset =
         pgraph_vk_alloc_aux_staging(pg, texture_data_size);
 
-    VK_CHECK(vmaMapMemory(r->allocator,
-                          r->storage_buffers[BUFFER_STAGING_SRC].allocation,
-                          (void *)&mapped_memory_ptr));
+    assert(r->storage_buffers[BUFFER_STAGING_SRC].mapped);
+    uint8_t *mapped_memory_ptr =
+        r->storage_buffers[BUFFER_STAGING_SRC].mapped;
     memset(mapped_memory_ptr + staging_offset, 0xff, texture_data_size);
 
     vmaFlushAllocation(r->allocator,
                        r->storage_buffers[BUFFER_STAGING_SRC].allocation,
                        staging_offset, texture_data_size);
-
-    vmaUnmapMemory(r->allocator,
-                   r->storage_buffers[BUFFER_STAGING_SRC].allocation);
 
     VkCommandBuffer cmd = pgraph_vk_begin_single_time_commands(pg);
     pgraph_vk_begin_debug_marker(r, cmd, RGBA_GREEN, __func__);

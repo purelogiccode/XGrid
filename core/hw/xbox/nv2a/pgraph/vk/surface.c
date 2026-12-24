@@ -201,6 +201,42 @@ static void download_surface_to_buffer(NV2AState *d, SurfaceBinding *surface,
 
     bool downscale = (pg->surface_scale_factor != 1);
 
+    unsigned int scaled_width = surface->width,
+                 scaled_height = surface->height;
+    pgraph_apply_scaling_factor(pg, &scaled_width, &scaled_height);
+
+    size_t downloaded_image_size = surface->host_fmt.host_bytes_per_pixel *
+                                   surface->width * surface->height;
+    size_t staging_used_size = downloaded_image_size;
+    if (use_compute_to_convert_depth_stencil_format) {
+        size_t depth_size = (size_t)scaled_width * scaled_height * 4;
+        size_t compute_dst_size = depth_size;
+        if (surface->host_fmt.aspect & VK_IMAGE_ASPECT_STENCIL_BIT) {
+            size_t stencil_offset = ROUND_UP(
+                depth_size,
+                r->device_props.limits.minStorageBufferOffsetAlignment);
+            compute_dst_size =
+                stencil_offset + (size_t)scaled_width * scaled_height;
+        }
+        size_t packed_size =
+            downscale ?
+                (size_t)surface->width * surface->height * 4 :
+                (size_t)scaled_width * scaled_height * 4;
+        pgraph_vk_ensure_buffer_capacity(pg, BUFFER_COMPUTE_DST,
+                                         compute_dst_size);
+        pgraph_vk_ensure_buffer_capacity(pg, BUFFER_COMPUTE_SRC,
+                                         packed_size);
+        staging_used_size = MAX(downloaded_image_size, packed_size);
+    } else {
+        size_t copy_width = downscale ? surface->width : scaled_width;
+        size_t copy_height = downscale ? surface->height : scaled_height;
+        size_t copy_size = (size_t)copy_width * copy_height *
+                           surface->host_fmt.host_bytes_per_pixel;
+        staging_used_size = MAX(downloaded_image_size, copy_size);
+    }
+    pgraph_vk_ensure_buffer_capacity(pg, BUFFER_STAGING_DST,
+                                     staging_used_size);
+
     trace_nv2a_pgraph_surface_download(
         surface->color ? "COLOR" : "ZETA",
         surface->swizzle ? "sz" : "lin", surface->vram_addr,
@@ -217,10 +253,6 @@ static void download_surface_to_buffer(NV2AState *d, SurfaceBinding *surface,
         swizzle_buf = (uint8_t *)g_malloc(surface->size);
         gl_read_buf = swizzle_buf;
     }
-
-    unsigned int scaled_width = surface->width,
-                 scaled_height = surface->height;
-    pgraph_apply_scaling_factor(pg, &scaled_width, &scaled_height);
 
     VkCommandBuffer cmd = pgraph_vk_begin_single_time_commands(pg);
     pgraph_vk_begin_debug_marker(r, cmd, RGBA_RED, __func__);
@@ -305,11 +337,6 @@ static void download_surface_to_buffer(NV2AState *d, SurfaceBinding *surface,
     //
     // Copy image to staging buffer, or to compute_dst if we need to pack it
     //
-
-    size_t downloaded_image_size = surface->host_fmt.host_bytes_per_pixel *
-                                   surface->width * surface->height;
-    assert((downloaded_image_size) <=
-           r->storage_buffers[BUFFER_STAGING_DST].buffer_size);
 
     int copy_buffer_idx = use_compute_to_convert_depth_stencil_format ?
                              BUFFER_COMPUTE_DST :
@@ -470,21 +497,16 @@ static void download_surface_to_buffer(NV2AState *d, SurfaceBinding *surface,
     pgraph_vk_end_single_time_commands(pg, cmd);
     pgraph_vk_wait_last_aux_command(pg);
 
-    void *mapped_memory_ptr = NULL;
-    VK_CHECK(vmaMapMemory(r->allocator,
-                          r->storage_buffers[BUFFER_STAGING_DST].allocation,
-                          &mapped_memory_ptr));
+    StorageBuffer *staging_dst = &r->storage_buffers[BUFFER_STAGING_DST];
+    assert(staging_dst->mapped);
+    void *mapped_memory_ptr = staging_dst->mapped;
 
-    vmaInvalidateAllocation(r->allocator,
-                            r->storage_buffers[BUFFER_STAGING_DST].allocation,
-                            0, VK_WHOLE_SIZE);
+    vmaInvalidateAllocation(r->allocator, staging_dst->allocation, 0,
+                            staging_used_size);
 
     memcpy_image(gl_read_buf, mapped_memory_ptr, surface->pitch,
                  surface->width * surface->fmt.bytes_per_pixel,
                  surface->height);
-
-    vmaUnmapMemory(r->allocator,
-                   r->storage_buffers[BUFFER_STAGING_DST].allocation);
 
     if (surface->swizzle) {
         // FIXME: Swizzle in shader
@@ -1030,14 +1052,27 @@ void pgraph_vk_upload_surface_data(NV2AState *d, SurfaceBinding *surface,
     StorageBuffer *copy_buffer = &r->storage_buffers[BUFFER_STAGING_SRC];
     size_t uploaded_image_size = surface->height * surface->width *
                                  surface->fmt.bytes_per_pixel;
-    assert(uploaded_image_size <= copy_buffer->buffer_size);
 
     bool use_compute_to_convert_depth_stencil_format =
         surface->host_fmt.vk_format == VK_FORMAT_D24_UNORM_S8_UINT ||
         surface->host_fmt.vk_format == VK_FORMAT_D32_SFLOAT_S8_UINT;
 
+    unsigned int scaled_width = surface->width, scaled_height = surface->height;
+    pgraph_apply_scaling_factor(pg, &scaled_width, &scaled_height);
+
+    size_t unpacked_size = 0;
     if (use_compute_to_convert_depth_stencil_format) {
         pgraph_vk_wait_aux_commands(pg);
+        size_t num_pixels = (size_t)scaled_width * scaled_height;
+        size_t unpacked_depth_image_size = num_pixels * 4;
+        unpacked_size =
+            ROUND_UP(unpacked_depth_image_size,
+                     r->device_props.limits.minStorageBufferOffsetAlignment) +
+            num_pixels;
+        pgraph_vk_ensure_buffer_capacity(pg, BUFFER_COMPUTE_DST,
+                                         uploaded_image_size);
+        pgraph_vk_ensure_buffer_capacity(pg, BUFFER_COMPUTE_SRC,
+                                         unpacked_size);
     }
 
     bool no_conversion_necessary =
@@ -1048,17 +1083,15 @@ void pgraph_vk_upload_surface_data(NV2AState *d, SurfaceBinding *surface,
     VkDeviceSize staging_offset =
         pgraph_vk_alloc_aux_staging(pg, uploaded_image_size);
 
-    void *mapped_memory_ptr = NULL;
-    VK_CHECK(vmaMapMemory(r->allocator, copy_buffer->allocation,
-                          &mapped_memory_ptr));
+    assert(copy_buffer->mapped);
+    uint8_t *mapped_memory_ptr = copy_buffer->mapped;
 
-    memcpy_image((uint8_t *)mapped_memory_ptr + staging_offset, gl_read_buf,
+    memcpy_image(mapped_memory_ptr + staging_offset, gl_read_buf,
                  surface->width * surface->fmt.bytes_per_pixel, surface->pitch,
                  surface->height);
 
     vmaFlushAllocation(r->allocator, copy_buffer->allocation, staging_offset,
                        uploaded_image_size);
-    vmaUnmapMemory(r->allocator, copy_buffer->allocation);
 
     VkCommandBuffer cmd = pgraph_vk_begin_single_time_commands(pg);
     pgraph_vk_begin_debug_marker(r, cmd, RGBA_RED, __func__);
@@ -1098,9 +1131,6 @@ void pgraph_vk_upload_surface_data(NV2AState *d, SurfaceBinding *surface,
     }
 
 
-    unsigned int scaled_width = surface->width, scaled_height = surface->height;
-    pgraph_apply_scaling_factor(pg, &scaled_width, &scaled_height);
-
     if (use_compute_to_convert_depth_stencil_format) {
 
         //
@@ -1116,11 +1146,8 @@ void pgraph_vk_upload_surface_data(NV2AState *d, SurfaceBinding *surface,
                         r->storage_buffers[BUFFER_COMPUTE_DST].buffer, 1,
                         &buffer_copy_region);
 
-        size_t num_pixels = scaled_width * scaled_height;
+        size_t num_pixels = (size_t)scaled_width * scaled_height;
         size_t unpacked_depth_image_size = num_pixels * 4;
-        size_t unpacked_stencil_image_size = num_pixels;
-        size_t unpacked_size =
-            unpacked_depth_image_size + unpacked_stencil_image_size;
 
         VkBufferMemoryBarrier post_copy_src_barrier = {
             .sType = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER,

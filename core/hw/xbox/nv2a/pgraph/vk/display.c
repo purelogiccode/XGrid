@@ -148,27 +148,22 @@ static void upload_pvideo_image(PGRAPHState *pg, int index,
     // FIXME: Dirty tracking. We don't necessarily need to upload so much.
 
     // Copy texture data to mapped device buffer
-    uint8_t *mapped_memory_ptr;
     VkDeviceSize image_size =
         (VkDeviceSize)state->in_width * state->in_height * 4;
     VkDeviceSize staging_offset =
         pgraph_vk_alloc_aux_staging(pg, image_size);
 
-    VK_CHECK(vmaMapMemory(r->allocator,
-                          r->storage_buffers[BUFFER_STAGING_SRC].allocation,
-                          (void *)&mapped_memory_ptr));
+    StorageBuffer *staging = &r->storage_buffers[BUFFER_STAGING_SRC];
+    assert(staging->mapped);
+    uint8_t *mapped_memory_ptr = staging->mapped;
 
     convert_texture_data__CR8YB8CB8YA8(
         mapped_memory_ptr + staging_offset,
         d->vram_ptr + state->base + state->offset, state->in_width,
         state->in_height, state->pitch);
 
-    vmaFlushAllocation(r->allocator,
-                       r->storage_buffers[BUFFER_STAGING_SRC].allocation,
-                       staging_offset, image_size);
-
-    vmaUnmapMemory(r->allocator,
-                   r->storage_buffers[BUFFER_STAGING_SRC].allocation);
+    vmaFlushAllocation(r->allocator, staging->allocation, staging_offset,
+                       image_size);
 
     // FIXME: Merge with display renderer command buffer
 

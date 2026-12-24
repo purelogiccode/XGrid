@@ -42,6 +42,28 @@ VkDeviceSize pgraph_vk_update_vertex_inline_buffer(PGRAPHState *pg, void **data,
                                       sizes, count, 1);
 }
 
+void pgraph_vk_ensure_vertex_ram_buffer(PGRAPHState *pg)
+{
+    PGRAPHVkState *r = pg->vk_renderer_state;
+
+    if (r->vertex_ram_ready) {
+        return;
+    }
+
+    NV2AState *d = container_of(pg, NV2AState, pgraph);
+    size_t vram_size = memory_region_size(d->vram);
+
+    pgraph_vk_ensure_buffer_capacity(pg, BUFFER_VERTEX_RAM, vram_size);
+
+    StorageBuffer *buffer = &r->storage_buffers[BUFFER_VERTEX_RAM];
+    assert(buffer->mapped);
+    assert(buffer->buffer_size >= vram_size);
+
+    memcpy(buffer->mapped, d->vram_ptr, vram_size);
+    bitmap_set(r->uploaded_bitmap, 0, r->bitmap_size);
+    r->vertex_ram_ready = true;
+}
+
 void pgraph_vk_update_vertex_ram_buffer(PGRAPHState *pg, hwaddr offset,
                                         void *data, VkDeviceSize size)
 {
@@ -53,15 +75,22 @@ void pgraph_vk_update_vertex_ram_buffer(PGRAPHState *pg, hwaddr offset,
     size_t end_bit = TARGET_PAGE_ALIGN(offset + size) / TARGET_PAGE_SIZE;
     size_t nbits = end_bit - start_bit;
 
-    if (find_next_bit(r->uploaded_bitmap, start_bit + nbits, start_bit) <
-        end_bit) {
+    if (r->vertex_ram_ready &&
+        find_next_bit(r->uploaded_bitmap, start_bit + nbits, start_bit) <
+            end_bit) {
         // Vertex data changed while building the draw list. Finish drawing
         // before updating RAM buffer.
         pgraph_vk_finish(pg, VK_FINISH_REASON_VERTEX_BUFFER_DIRTY);
     }
 
+    pgraph_vk_ensure_vertex_ram_buffer(pg);
+
     nv2a_profile_inc_counter(NV2A_PROF_GEOM_BUFFER_UPDATE_1);
-    memcpy(r->storage_buffers[BUFFER_VERTEX_RAM].mapped + offset, data, size);
+
+    StorageBuffer *buffer = &r->storage_buffers[BUFFER_VERTEX_RAM];
+    assert(buffer->mapped);
+    assert(offset + size <= buffer->buffer_size);
+    memcpy(buffer->mapped + offset, data, size);
 
     bitmap_set(r->uploaded_bitmap, start_bit, nbits);
 }

@@ -246,7 +246,9 @@ VkDeviceSize pgraph_vk_alloc_aux_staging(PGRAPHState *pg, VkDeviceSize size)
     StorageBuffer *buffer = &r->storage_buffers[BUFFER_STAGING_SRC];
 
     assert(size > 0);
-    assert(size <= buffer->buffer_size);
+    if (buffer->buffer_size < size) {
+        pgraph_vk_ensure_buffer_capacity(pg, BUFFER_STAGING_SRC, size);
+    }
 
     VkDeviceSize alignment = MAX(
         (VkDeviceSize)16,

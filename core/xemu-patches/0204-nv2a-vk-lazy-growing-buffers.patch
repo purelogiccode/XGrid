@@ -1,0 +1,1041 @@
+diff --git a/core/hw/xbox/nv2a/pgraph/vk/buffer.c b/core/hw/xbox/nv2a/pgraph/vk/buffer.c
+index b012f9c5..fa3cafd9 100644
+--- a/core/hw/xbox/nv2a/pgraph/vk/buffer.c
++++ b/core/hw/xbox/nv2a/pgraph/vk/buffer.c
+@@ -19,10 +19,19 @@
+ 
+ #include "renderer.h"
+ 
++static bool storage_buffer_wants_mapping(const StorageBuffer *buffer)
++{
++    return (buffer->alloc_info.flags &
++            (VMA_ALLOCATION_CREATE_HOST_ACCESS_RANDOM_BIT |
++             VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT)) != 0;
++}
++
+ static void create_buffer(PGRAPHState *pg, StorageBuffer *buffer)
+ {
+     PGRAPHVkState *r = pg->vk_renderer_state;
+ 
++    assert(buffer->buffer_size > 0);
++
+     VkBufferCreateInfo buffer_create_info = {
+         .sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
+         .size = buffer->buffer_size,
+@@ -32,15 +41,192 @@ static void create_buffer(PGRAPHState *pg, StorageBuffer *buffer)
+     VK_CHECK(vmaCreateBuffer(r->allocator, &buffer_create_info,
+                              &buffer->alloc_info, &buffer->buffer,
+                              &buffer->allocation, NULL));
++
++    buffer->mapped = NULL;
++    if (storage_buffer_wants_mapping(buffer)) {
++        VK_CHECK(vmaMapMemory(r->allocator, buffer->allocation,
++                              (void **)&buffer->mapped));
++    }
+ }
+ 
+ static void destroy_buffer(PGRAPHState *pg, StorageBuffer *buffer)
+ {
+     PGRAPHVkState *r = pg->vk_renderer_state;
+ 
++    if (buffer->allocation == NULL) {
++        assert(buffer->buffer == VK_NULL_HANDLE);
++        buffer->buffer_size = 0;
++        buffer->buffer_offset = 0;
++        buffer->mapped = NULL;
++        return;
++    }
++
++    if (buffer->mapped) {
++        vmaUnmapMemory(r->allocator, buffer->allocation);
++        buffer->mapped = NULL;
++    }
+     vmaDestroyBuffer(r->allocator, buffer->buffer, buffer->allocation);
+     buffer->buffer = VK_NULL_HANDLE;
+-    buffer->allocation = VK_NULL_HANDLE;
++    buffer->allocation = NULL;
++    buffer->buffer_size = 0;
++    buffer->buffer_offset = 0;
++}
++
++static VkDeviceSize storage_buffer_initial_size(int index)
++{
++    switch (index) {
++    case BUFFER_STAGING_SRC:
++    case BUFFER_STAGING_DST:
++    case BUFFER_COMPUTE_SRC:
++    case BUFFER_COMPUTE_DST:
++    case BUFFER_VERTEX_INLINE:
++    case BUFFER_VERTEX_INLINE_STAGING:
++        return 1024 * 1024;
++    case BUFFER_INDEX:
++    case BUFFER_INDEX_STAGING:
++    case BUFFER_UNIFORM:
++    case BUFFER_UNIFORM_STAGING:
++        return 256 * 1024;
++    case BUFFER_VERTEX_RAM:
++    default:
++        return 4096;
++    }
++}
++
++static VkDeviceSize storage_buffer_grow_size(int index, VkDeviceSize current,
++                                             VkDeviceSize required)
++{
++    VkDeviceSize new_size =
++        MAX(required, storage_buffer_initial_size(index));
++
++    if (current > 0 && current < new_size) {
++        VkDeviceSize grown = current;
++        while (grown < new_size) {
++            VkDeviceSize next = grown + grown / 2;
++            if (next <= grown) {
++                grown = new_size;
++                break;
++            }
++            grown = next;
++        }
++        new_size = MAX(grown, required);
++    }
++
++    return ROUND_UP(new_size, 64 * 1024);
++}
++
++static int storage_buffer_partner(int index)
++{
++    switch (index) {
++    case BUFFER_INDEX:
++        return BUFFER_INDEX_STAGING;
++    case BUFFER_INDEX_STAGING:
++        return BUFFER_INDEX;
++    case BUFFER_VERTEX_INLINE:
++        return BUFFER_VERTEX_INLINE_STAGING;
++    case BUFFER_VERTEX_INLINE_STAGING:
++        return BUFFER_VERTEX_INLINE;
++    case BUFFER_UNIFORM:
++        return BUFFER_UNIFORM_STAGING;
++    case BUFFER_UNIFORM_STAGING:
++        return BUFFER_UNIFORM;
++    default:
++        return -1;
++    }
++}
++
++static bool storage_buffer_is_staging_pair_source(int index)
++{
++    return index == BUFFER_INDEX_STAGING ||
++           index == BUFFER_VERTEX_INLINE_STAGING ||
++           index == BUFFER_UNIFORM_STAGING;
++}
++
++static void drain_buffer_replacement(PGRAPHState *pg, int index)
++{
++    PGRAPHVkState *r = pg->vk_renderer_state;
++
++    switch (index) {
++    case BUFFER_STAGING_SRC:
++    case BUFFER_STAGING_DST:
++        /*
++         * Host staging buffers are read or written by asynchronous auxiliary
++         * submissions. Wait those fences before replacing the allocation.
++         */
++        pgraph_vk_wait_aux_commands(pg);
++        break;
++    case BUFFER_COMPUTE_SRC:
++    case BUFFER_COMPUTE_DST:
++        if (r->in_command_buffer) {
++            pgraph_vk_finish(pg, VK_FINISH_REASON_NEED_BUFFER_SPACE);
++        } else {
++            pgraph_vk_wait_command_buffer(pg);
++        }
++        pgraph_vk_wait_aux_commands(pg);
++        break;
++    default:
++        /*
++         * Main command-buffer buffers are referenced by the recording or
++         * submitted command buffer. Finish/wait it before replacing them.
++         */
++        if (r->in_command_buffer) {
++            pgraph_vk_finish(pg, VK_FINISH_REASON_NEED_BUFFER_SPACE);
++        } else {
++            pgraph_vk_wait_command_buffer(pg);
++        }
++        break;
++    }
++}
++
++static void grow_buffer(PGRAPHState *pg, int index, VkDeviceSize required)
++{
++    PGRAPHVkState *r = pg->vk_renderer_state;
++    StorageBuffer *buffer = &r->storage_buffers[index];
++
++    if (required <= buffer->buffer_size) {
++        return;
++    }
++
++    VkDeviceSize new_size =
++        storage_buffer_grow_size(index, buffer->buffer_size, required);
++
++    destroy_buffer(pg, buffer);
++    buffer->buffer_size = new_size;
++    buffer->buffer_offset = 0;
++    create_buffer(pg, buffer);
++}
++
++void pgraph_vk_ensure_buffer_capacity(PGRAPHState *pg, int index,
++                                      VkDeviceSize required)
++{
++    PGRAPHVkState *r = pg->vk_renderer_state;
++
++    assert(index >= 0 && index < BUFFER_COUNT);
++    if (required == 0) {
++        return;
++    }
++
++    StorageBuffer *buffer = &r->storage_buffers[index];
++    if (buffer->buffer_size >= required) {
++        return;
++    }
++
++    if (buffer->buffer != VK_NULL_HANDLE) {
++        drain_buffer_replacement(pg, index);
++    }
++    grow_buffer(pg, index, required);
++
++    if (storage_buffer_is_staging_pair_source(index)) {
++        int partner = storage_buffer_partner(index);
++        assert(partner >= 0);
++        StorageBuffer *dst = &r->storage_buffers[partner];
++        if (dst->buffer_size < buffer->buffer_size) {
++            if (dst->buffer != VK_NULL_HANDLE) {
++                drain_buffer_replacement(pg, partner);
++            }
++            grow_buffer(pg, partner, buffer->buffer_size);
++        }
++    }
+ }
+ 
+ void pgraph_vk_init_buffers(NV2AState *d)
+@@ -48,8 +234,6 @@ void pgraph_vk_init_buffers(NV2AState *d)
+     PGRAPHState *pg = &d->pgraph;
+     PGRAPHVkState *r = pg->vk_renderer_state;
+ 
+-    // FIXME: Profile buffer sizes
+-
+     VmaAllocationCreateInfo host_alloc_create_info = {
+         .usage = VMA_MEMORY_USAGE_AUTO_PREFER_HOST,
+         .flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_RANDOM_BIT |
+@@ -60,101 +244,66 @@ void pgraph_vk_init_buffers(NV2AState *d)
+         .flags = VMA_ALLOCATION_CREATE_DEDICATED_MEMORY_BIT
+     };
+ 
++    /*
++     * All storage buffers start empty and grow to the observed high-water
++     * mark on first use. This avoids reserving several GiB of host/device
++     * memory before a scene has used any of it.
++     */
+     r->storage_buffers[BUFFER_STAGING_DST] = (StorageBuffer){
+         .alloc_info = host_alloc_create_info,
+         .usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+-        .buffer_size = 4096 * 4096 * 4,
+     };
+-
+     r->storage_buffers[BUFFER_STAGING_SRC] = (StorageBuffer){
+         .alloc_info = host_alloc_create_info,
+         .usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
+-        .buffer_size = r->storage_buffers[BUFFER_STAGING_DST].buffer_size,
+     };
+-
+     r->storage_buffers[BUFFER_COMPUTE_DST] = (StorageBuffer){
+         .alloc_info = device_alloc_create_info,
+         .usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT |
+                  VK_BUFFER_USAGE_TRANSFER_SRC_BIT |
+                  VK_BUFFER_USAGE_STORAGE_BUFFER_BIT,
+-        .buffer_size = (1024 * 10) * (1024 * 10) * 8,
+     };
+-
+     r->storage_buffers[BUFFER_COMPUTE_SRC] = (StorageBuffer){
+         .alloc_info = device_alloc_create_info,
+         .usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT |
+                  VK_BUFFER_USAGE_STORAGE_BUFFER_BIT,
+-        .buffer_size = r->storage_buffers[BUFFER_COMPUTE_DST].buffer_size,
+     };
+-
+     r->storage_buffers[BUFFER_INDEX] = (StorageBuffer){
+         .alloc_info = device_alloc_create_info,
+         .usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT |
+                  VK_BUFFER_USAGE_INDEX_BUFFER_BIT,
+-        .buffer_size = sizeof(pg->inline_elements) * 100,
+     };
+-
+     r->storage_buffers[BUFFER_INDEX_STAGING] = (StorageBuffer){
+         .alloc_info = host_alloc_create_info,
+         .usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
+-        .buffer_size = r->storage_buffers[BUFFER_INDEX].buffer_size,
+     };
+-
+-    // FIXME: Don't assume that we can render with host mapped buffer
+     r->storage_buffers[BUFFER_VERTEX_RAM] = (StorageBuffer){
+         .alloc_info = host_alloc_create_info,
+         .usage = VK_BUFFER_USAGE_VERTEX_BUFFER_BIT,
+-        .buffer_size = memory_region_size(d->vram),
+     };
+-
+-    r->bitmap_size = memory_region_size(d->vram) / 4096;
+-    r->uploaded_bitmap = bitmap_new(r->bitmap_size);
+-    bitmap_clear(r->uploaded_bitmap, 0, r->bitmap_size);
+-
+     r->storage_buffers[BUFFER_VERTEX_INLINE] = (StorageBuffer){
+         .alloc_info = device_alloc_create_info,
+         .usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT |
+                  VK_BUFFER_USAGE_VERTEX_BUFFER_BIT,
+-        .buffer_size = NV2A_VERTEXSHADER_ATTRIBUTES * NV2A_MAX_BATCH_LENGTH *
+-                       4 * sizeof(float) * 10,
+     };
+-
+     r->storage_buffers[BUFFER_VERTEX_INLINE_STAGING] = (StorageBuffer){
+         .alloc_info = host_alloc_create_info,
+         .usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
+-        .buffer_size = r->storage_buffers[BUFFER_VERTEX_INLINE].buffer_size,
+     };
+-
+     r->storage_buffers[BUFFER_UNIFORM] = (StorageBuffer){
+         .alloc_info = device_alloc_create_info,
+         .usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT |
+                  VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT |
+                  VK_BUFFER_USAGE_STORAGE_BUFFER_BIT,
+-        .buffer_size = 8 * 1024 * 1024,
+     };
+-
+     r->storage_buffers[BUFFER_UNIFORM_STAGING] = (StorageBuffer){
+         .alloc_info = host_alloc_create_info,
+         .usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
+-        .buffer_size = r->storage_buffers[BUFFER_UNIFORM].buffer_size,
+     };
+ 
+-    for (int i = 0; i < BUFFER_COUNT; i++) {
+-        create_buffer(pg, &r->storage_buffers[i]);
+-    }
+-
+-    // FIXME: Add fallback path for device using host mapped memory
+-
+-    int buffers_to_map[] = { BUFFER_VERTEX_RAM,
+-                             BUFFER_INDEX_STAGING,
+-                             BUFFER_VERTEX_INLINE_STAGING,
+-                             BUFFER_UNIFORM_STAGING };
+-
+-    for (int i = 0; i < ARRAY_SIZE(buffers_to_map); i++) {
+-        VK_CHECK(vmaMapMemory(
+-            r->allocator, r->storage_buffers[buffers_to_map[i]].allocation,
+-            (void **)&r->storage_buffers[buffers_to_map[i]].mapped));
+-    }
++    r->bitmap_size = memory_region_size(d->vram) / 4096;
++    r->uploaded_bitmap = bitmap_new(r->bitmap_size);
++    bitmap_clear(r->uploaded_bitmap, 0, r->bitmap_size);
+ }
+ 
+ void pgraph_vk_finalize_buffers(NV2AState *d)
+@@ -163,9 +312,6 @@ void pgraph_vk_finalize_buffers(NV2AState *d)
+     PGRAPHVkState *r = pg->vk_renderer_state;
+ 
+     for (int i = 0; i < BUFFER_COUNT; i++) {
+-        if (r->storage_buffers[i].mapped) {
+-            vmaUnmapMemory(r->allocator, r->storage_buffers[i].allocation);
+-        }
+         destroy_buffer(pg, &r->storage_buffers[i]);
+     }
+ 
+@@ -182,6 +328,24 @@ bool pgraph_vk_buffer_has_space_for(PGRAPHState *pg, int index,
+     return (ROUND_UP(b->buffer_offset, alignment) + size) <= b->buffer_size;
+ }
+ 
++void pgraph_vk_ensure_staging_space(PGRAPHState *pg, int index,
++                                    VkDeviceSize size,
++                                    VkDeviceAddress alignment)
++{
++    if (pgraph_vk_buffer_has_space_for(pg, index, size, alignment)) {
++        return;
++    }
++
++    PGRAPHVkState *r = pg->vk_renderer_state;
++    if (r->in_command_buffer || r->command_buffer_fence_pending) {
++        pgraph_vk_finish(pg, VK_FINISH_REASON_NEED_BUFFER_SPACE);
++    }
++
++    StorageBuffer *b = &r->storage_buffers[index];
++    b->buffer_offset = 0;
++    pgraph_vk_ensure_buffer_capacity(pg, index, size);
++}
++
+ VkDeviceSize pgraph_vk_append_to_buffer(PGRAPHState *pg, int index, void **data,
+                                         VkDeviceSize *sizes, size_t count,
+                                         VkDeviceAddress alignment)
+diff --git a/core/hw/xbox/nv2a/pgraph/vk/command.c b/core/hw/xbox/nv2a/pgraph/vk/command.c
+index 731b252b..ec76876f 100644
+--- a/core/hw/xbox/nv2a/pgraph/vk/command.c
++++ b/core/hw/xbox/nv2a/pgraph/vk/command.c
+@@ -246,7 +246,9 @@ VkDeviceSize pgraph_vk_alloc_aux_staging(PGRAPHState *pg, VkDeviceSize size)
+     StorageBuffer *buffer = &r->storage_buffers[BUFFER_STAGING_SRC];
+ 
+     assert(size > 0);
+-    assert(size <= buffer->buffer_size);
++    if (buffer->buffer_size < size) {
++        pgraph_vk_ensure_buffer_capacity(pg, BUFFER_STAGING_SRC, size);
++    }
+ 
+     VkDeviceSize alignment = MAX(
+         (VkDeviceSize)16,
+diff --git a/core/hw/xbox/nv2a/pgraph/vk/display.c b/core/hw/xbox/nv2a/pgraph/vk/display.c
+index d8d235c0..f5612c55 100644
+--- a/core/hw/xbox/nv2a/pgraph/vk/display.c
++++ b/core/hw/xbox/nv2a/pgraph/vk/display.c
+@@ -148,27 +148,22 @@ static void upload_pvideo_image(PGRAPHState *pg, int index,
+     // FIXME: Dirty tracking. We don't necessarily need to upload so much.
+ 
+     // Copy texture data to mapped device buffer
+-    uint8_t *mapped_memory_ptr;
+     VkDeviceSize image_size =
+         (VkDeviceSize)state->in_width * state->in_height * 4;
+     VkDeviceSize staging_offset =
+         pgraph_vk_alloc_aux_staging(pg, image_size);
+ 
+-    VK_CHECK(vmaMapMemory(r->allocator,
+-                          r->storage_buffers[BUFFER_STAGING_SRC].allocation,
+-                          (void *)&mapped_memory_ptr));
++    StorageBuffer *staging = &r->storage_buffers[BUFFER_STAGING_SRC];
++    assert(staging->mapped);
++    uint8_t *mapped_memory_ptr = staging->mapped;
+ 
+     convert_texture_data__CR8YB8CB8YA8(
+         mapped_memory_ptr + staging_offset,
+         d->vram_ptr + state->base + state->offset, state->in_width,
+         state->in_height, state->pitch);
+ 
+-    vmaFlushAllocation(r->allocator,
+-                       r->storage_buffers[BUFFER_STAGING_SRC].allocation,
+-                       staging_offset, image_size);
+-
+-    vmaUnmapMemory(r->allocator,
+-                   r->storage_buffers[BUFFER_STAGING_SRC].allocation);
++    vmaFlushAllocation(r->allocator, staging->allocation, staging_offset,
++                       image_size);
+ 
+     // FIXME: Merge with display renderer command buffer
+ 
+diff --git a/core/hw/xbox/nv2a/pgraph/vk/draw.c b/core/hw/xbox/nv2a/pgraph/vk/draw.c
+index bd4313ec..2ad833b0 100644
+--- a/core/hw/xbox/nv2a/pgraph/vk/draw.c
++++ b/core/hw/xbox/nv2a/pgraph/vk/draw.c
+@@ -2741,25 +2741,44 @@ static void sync_staging_buffer(PGRAPHState *pg, VkCommandBuffer cmd,
+ static void flush_memory_buffer(PGRAPHState *pg, VkCommandBuffer cmd)
+ {
+     PGRAPHVkState *r = pg->vk_renderer_state;
++    StorageBuffer *buffer = &r->storage_buffers[BUFFER_VERTEX_RAM];
+ 
+-    VK_CHECK(vmaFlushAllocation(
+-        r->allocator, r->storage_buffers[BUFFER_VERTEX_RAM].allocation, 0,
+-        VK_WHOLE_SIZE));
++    if (buffer->buffer == VK_NULL_HANDLE) {
++        bitmap_clear(r->uploaded_bitmap, 0, r->bitmap_size);
++        return;
++    }
+ 
+-    VkBufferMemoryBarrier barrier = {
+-        .sType = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER,
+-        .srcAccessMask = VK_ACCESS_HOST_WRITE_BIT,
+-        .dstAccessMask = VK_ACCESS_VERTEX_ATTRIBUTE_READ_BIT,
+-        .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+-        .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+-        .buffer = r->storage_buffers[BUFFER_VERTEX_RAM].buffer,
+-        .offset = 0,
+-        .size = VK_WHOLE_SIZE,
+-    };
++    size_t bit = find_next_bit(r->uploaded_bitmap, r->bitmap_size, 0);
++    while (bit < r->bitmap_size) {
++        size_t end_bit =
++            find_next_zero_bit(r->uploaded_bitmap, r->bitmap_size, bit);
++        VkDeviceSize offset = (VkDeviceSize)bit * TARGET_PAGE_SIZE;
++        VkDeviceSize end = MIN((VkDeviceSize)end_bit * TARGET_PAGE_SIZE,
++                               buffer->buffer_size);
++        if (end > offset) {
++            VkDeviceSize size = end - offset;
++            VK_CHECK(vmaFlushAllocation(r->allocator, buffer->allocation,
++                                        offset, size));
++
++            VkBufferMemoryBarrier barrier = {
++                .sType = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER,
++                .srcAccessMask = VK_ACCESS_HOST_WRITE_BIT,
++                .dstAccessMask = VK_ACCESS_VERTEX_ATTRIBUTE_READ_BIT,
++                .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
++                .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
++                .buffer = buffer->buffer,
++                .offset = offset,
++                .size = size,
++            };
+ 
+-    vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_HOST_BIT,
+-                         VK_PIPELINE_STAGE_VERTEX_INPUT_BIT, 0, 0, NULL, 1,
+-                         &barrier, 0, NULL);
++            vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_HOST_BIT,
++                                 VK_PIPELINE_STAGE_VERTEX_INPUT_BIT, 0, 0,
++                                 NULL, 1, &barrier, 0, NULL);
++        }
++        bit = find_next_bit(r->uploaded_bitmap, r->bitmap_size, end_bit);
++    }
++
++    bitmap_clear(r->uploaded_bitmap, 0, r->bitmap_size);
+ }
+ 
+ static void begin_render_pass(PGRAPHState *pg)
+@@ -2882,7 +2901,6 @@ void pgraph_vk_finish(PGRAPHState *pg, FinishReason finish_reason)
+         sync_staging_buffer(pg, cmd, BUFFER_VERTEX_INLINE_STAGING,
+                                 BUFFER_VERTEX_INLINE);
+         sync_staging_buffer(pg, cmd, BUFFER_UNIFORM_STAGING, BUFFER_UNIFORM);
+-        bitmap_clear(r->uploaded_bitmap, 0, r->bitmap_size);
+         flush_memory_buffer(pg, cmd);
+         pgraph_vk_end_sync_commands(pg);
+ 
+@@ -3445,6 +3463,9 @@ static void sync_vertex_ram_buffer(PGRAPHState *pg)
+     // Align sync requirements to page boundaries
+     NV2A_VK_DGROUP_BEGIN("Sync vertex RAM buffer");
+ 
++    bool vertex_ram_was_ready = r->vertex_ram_ready;
++    pgraph_vk_ensure_vertex_ram_buffer(pg);
++
+     for (int i = 0; i < r->num_vertex_ram_buffer_syncs; i++) {
+         NV2A_VK_DPRINTF("Need to sync vertex memory @%" HWADDR_PRIx
+                         ", %" HWADDR_PRIx " bytes",
+@@ -3506,8 +3527,10 @@ static void sync_vertex_ram_buffer(PGRAPHState *pg)
+         if (memory_region_test_and_clear_dirty(d->vram, addr, size,
+                                                DIRTY_MEMORY_NV2A)) {
+             NV2A_VK_DPRINTF("Memory dirty. Synchronizing...");
+-            pgraph_vk_update_vertex_ram_buffer(pg, addr, d->vram_ptr + addr,
+-                                               size);
++            if (vertex_ram_was_ready) {
++                pgraph_vk_update_vertex_ram_buffer(pg, addr,
++                                                   d->vram_ptr + addr, size);
++            }
+         }
+     }
+ 
+@@ -3685,6 +3708,24 @@ static void bind_vertex_buffer(PGRAPHState *pg, uint16_t inline_map,
+     VkDeviceSize offsets[NV2A_VERTEXSHADER_ATTRIBUTES];
+     uint32_t count = r->num_active_vertex_binding_descriptions;
+ 
++    bool needs_vertex_ram = false;
++    for (uint32_t i = 0; i < count; i++) {
++        int attr_idx = r->vertex_attribute_descriptions[i].location;
++        if (!(inline_map & (1 << attr_idx))) {
++            needs_vertex_ram = true;
++            break;
++        }
++    }
++    if (r->pipeline_binding && r->pipeline_binding->uses_interpreter_shader &&
++        count < NV2A_VERTEXSHADER_ATTRIBUTES &&
++        r->num_active_vertex_attribute_descriptions <
++            NV2A_VERTEXSHADER_ATTRIBUTES) {
++        needs_vertex_ram = true;
++    }
++    if (needs_vertex_ram) {
++        pgraph_vk_ensure_vertex_ram_buffer(pg);
++    }
++
+     for (uint32_t i = 0; i < count; i++) {
+         int attr_idx = r->vertex_attribute_descriptions[i].location;
+         int buffer_idx = (inline_map & (1 << attr_idx)) ? BUFFER_VERTEX_INLINE :
+@@ -3743,7 +3784,7 @@ void pgraph_vk_set_surface_dirty(PGRAPHState *pg, bool color, bool zeta)
+ static bool ensure_buffer_space(PGRAPHState *pg, int index, VkDeviceSize size)
+ {
+     if (!pgraph_vk_buffer_has_space_for(pg, index, size, 1)) {
+-        pgraph_vk_finish(pg, VK_FINISH_REASON_NEED_BUFFER_SPACE);
++        pgraph_vk_ensure_staging_space(pg, index, size, 1);
+         return true;
+     }
+ 
+@@ -3870,8 +3911,8 @@ static void copy_remapped_attributes_to_inline_buffer(PGRAPHState *pg,
+         return;
+     }
+ 
+-    assert(pgraph_vk_buffer_has_space_for(pg, BUFFER_VERTEX_INLINE_STAGING,
+-                                          remap.buffer_space_required, 256));
++    assert(buffer->buffer_offset + remap.buffer_space_required <=
++           buffer->buffer_size);
+ 
+     // FIXME: SIMD memcpy
+     // FIXME: Caching
+diff --git a/core/hw/xbox/nv2a/pgraph/vk/renderer.c b/core/hw/xbox/nv2a/pgraph/vk/renderer.c
+index d28db701..f1508c03 100644
+--- a/core/hw/xbox/nv2a/pgraph/vk/renderer.c
++++ b/core/hw/xbox/nv2a/pgraph/vk/renderer.c
+@@ -44,9 +44,6 @@ static void pgraph_vk_init(NV2AState *d, Error **errp)
+     pgraph_vk_init_compute(pg);
+     pgraph_vk_init_display(pg);
+ 
+-    pgraph_vk_update_vertex_ram_buffer(&d->pgraph, 0, d->vram_ptr,
+-                                   memory_region_size(d->vram));
+-
+     pgraph_vk_determine_gpu_properties(d);
+ }
+ 
+@@ -74,12 +71,15 @@ static void pgraph_vk_finalize(NV2AState *d)
+ static void pgraph_vk_flush(NV2AState *d)
+ {
+     PGRAPHState *pg = &d->pgraph;
++    PGRAPHVkState *r = pg->vk_renderer_state;
+ 
+     pgraph_vk_finish(pg, VK_FINISH_REASON_FLUSH);
+     pgraph_vk_surface_flush(d);
+     pgraph_vk_mark_textures_possibly_dirty(d, 0, memory_region_size(d->vram));
+-    pgraph_vk_update_vertex_ram_buffer(&d->pgraph, 0, d->vram_ptr,
+-                                       memory_region_size(d->vram));
++    if (r->vertex_ram_ready) {
++        pgraph_vk_update_vertex_ram_buffer(&d->pgraph, 0, d->vram_ptr,
++                                           memory_region_size(d->vram));
++    }
+     for (int i = 0; i < 4; i++) {
+         pg->texture_dirty[i] = true;
+     }
+diff --git a/core/hw/xbox/nv2a/pgraph/vk/renderer.h b/core/hw/xbox/nv2a/pgraph/vk/renderer.h
+index 8968ee0d..3b872330 100644
+--- a/core/hw/xbox/nv2a/pgraph/vk/renderer.h
++++ b/core/hw/xbox/nv2a/pgraph/vk/renderer.h
+@@ -451,6 +451,7 @@ typedef struct PGRAPHVkState {
+     size_t num_vertex_ram_buffer_syncs;
+     unsigned long *uploaded_bitmap;
+     size_t bitmap_size;
++    bool vertex_ram_ready;
+ 
+     VkVertexInputAttributeDescription vertex_attribute_descriptions[NV2A_VERTEXSHADER_ATTRIBUTES];
+     int vertex_attribute_to_description_location[NV2A_VERTEXSHADER_ATTRIBUTES];
+@@ -588,6 +589,11 @@ void pgraph_vk_finalize_buffers(NV2AState *d);
+ bool pgraph_vk_buffer_has_space_for(PGRAPHState *pg, int index,
+                                     VkDeviceSize size,
+                                     VkDeviceAddress alignment);
++void pgraph_vk_ensure_buffer_capacity(PGRAPHState *pg, int index,
++                                      VkDeviceSize required);
++void pgraph_vk_ensure_staging_space(PGRAPHState *pg, int index,
++                                    VkDeviceSize size,
++                                    VkDeviceAddress alignment);
+ VkDeviceSize pgraph_vk_append_to_buffer(PGRAPHState *pg, int index, void **data,
+                                         VkDeviceSize *sizes, size_t count,
+                                         VkDeviceAddress alignment);
+@@ -619,6 +625,7 @@ void pgraph_vk_bind_vertex_attributes(NV2AState *d, unsigned int min_element,
+ void pgraph_vk_bind_vertex_attributes_inline(NV2AState *d);
+ void pgraph_vk_update_vertex_ram_buffer(PGRAPHState *pg, hwaddr offset, void *data,
+                                     VkDeviceSize size);
++void pgraph_vk_ensure_vertex_ram_buffer(PGRAPHState *pg);
+ VkDeviceSize pgraph_vk_update_index_buffer(PGRAPHState *pg, void *data,
+                                            VkDeviceSize size);
+ VkDeviceSize pgraph_vk_update_vertex_inline_buffer(PGRAPHState *pg, void **data,
+diff --git a/core/hw/xbox/nv2a/pgraph/vk/shaders.c b/core/hw/xbox/nv2a/pgraph/vk/shaders.c
+index 7b7b9105..457b6912 100644
+--- a/core/hw/xbox/nv2a/pgraph/vk/shaders.c
++++ b/core/hw/xbox/nv2a/pgraph/vk/shaders.c
+@@ -186,25 +186,34 @@ void pgraph_vk_update_descriptor_sets(PGRAPHState *pg)
+         ubo_buffer_total_size += layouts[i]->total_size + 2 * uniform_align;
+     }
+     ubo_buffer_total_size += 2 * storage_align;
+-    bool need_ubo_staging_buffer_reset =
+-        need_uniform_write &&
+-        !pgraph_vk_buffer_has_space_for(
+-            pg, BUFFER_UNIFORM_STAGING, ubo_buffer_total_size,
+-            MAX(uniform_align, storage_align));
+ 
+     bool need_descriptor_write_reset =
+         (r->descriptor_set_index >= ARRAY_SIZE(r->descriptor_sets));
+ 
+-    if (need_descriptor_write_reset || need_ubo_staging_buffer_reset) {
++    if (need_descriptor_write_reset) {
+         pgraph_vk_finish(pg, VK_FINISH_REASON_NEED_BUFFER_SPACE);
+         need_uniform_write = true;
+     }
+ 
++    if (need_uniform_write &&
++        !pgraph_vk_buffer_has_space_for(
++            pg, BUFFER_UNIFORM_STAGING, ubo_buffer_total_size,
++            MAX(uniform_align, storage_align))) {
++        if (r->in_command_buffer || r->command_buffer_fence_pending) {
++            pgraph_vk_finish(pg, VK_FINISH_REASON_NEED_BUFFER_SPACE);
++        } else {
++            r->storage_buffers[BUFFER_UNIFORM_STAGING].buffer_offset = 0;
++        }
++        need_uniform_write = true;
++    }
++
+     VkWriteDescriptorSet descriptor_writes[2 + NV2A_MAX_TEXTURES + 1];
+ 
+     assert(r->descriptor_set_index < ARRAY_SIZE(r->descriptor_sets));
+ 
+     if (need_uniform_write) {
++        pgraph_vk_ensure_buffer_capacity(pg, BUFFER_UNIFORM_STAGING,
++                                         ubo_buffer_total_size);
+         for (int i = 0; i < ARRAY_SIZE(layouts); i++) {
+             void *data = layouts[i]->allocation;
+             VkDeviceSize size = layouts[i]->total_size;
+diff --git a/core/hw/xbox/nv2a/pgraph/vk/surface.c b/core/hw/xbox/nv2a/pgraph/vk/surface.c
+index 537f82b1..9020db98 100644
+--- a/core/hw/xbox/nv2a/pgraph/vk/surface.c
++++ b/core/hw/xbox/nv2a/pgraph/vk/surface.c
+@@ -201,6 +201,42 @@ static void download_surface_to_buffer(NV2AState *d, SurfaceBinding *surface,
+ 
+     bool downscale = (pg->surface_scale_factor != 1);
+ 
++    unsigned int scaled_width = surface->width,
++                 scaled_height = surface->height;
++    pgraph_apply_scaling_factor(pg, &scaled_width, &scaled_height);
++
++    size_t downloaded_image_size = surface->host_fmt.host_bytes_per_pixel *
++                                   surface->width * surface->height;
++    size_t staging_used_size = downloaded_image_size;
++    if (use_compute_to_convert_depth_stencil_format) {
++        size_t depth_size = (size_t)scaled_width * scaled_height * 4;
++        size_t compute_dst_size = depth_size;
++        if (surface->host_fmt.aspect & VK_IMAGE_ASPECT_STENCIL_BIT) {
++            size_t stencil_offset = ROUND_UP(
++                depth_size,
++                r->device_props.limits.minStorageBufferOffsetAlignment);
++            compute_dst_size =
++                stencil_offset + (size_t)scaled_width * scaled_height;
++        }
++        size_t packed_size =
++            downscale ?
++                (size_t)surface->width * surface->height * 4 :
++                (size_t)scaled_width * scaled_height * 4;
++        pgraph_vk_ensure_buffer_capacity(pg, BUFFER_COMPUTE_DST,
++                                         compute_dst_size);
++        pgraph_vk_ensure_buffer_capacity(pg, BUFFER_COMPUTE_SRC,
++                                         packed_size);
++        staging_used_size = MAX(downloaded_image_size, packed_size);
++    } else {
++        size_t copy_width = downscale ? surface->width : scaled_width;
++        size_t copy_height = downscale ? surface->height : scaled_height;
++        size_t copy_size = (size_t)copy_width * copy_height *
++                           surface->host_fmt.host_bytes_per_pixel;
++        staging_used_size = MAX(downloaded_image_size, copy_size);
++    }
++    pgraph_vk_ensure_buffer_capacity(pg, BUFFER_STAGING_DST,
++                                     staging_used_size);
++
+     trace_nv2a_pgraph_surface_download(
+         surface->color ? "COLOR" : "ZETA",
+         surface->swizzle ? "sz" : "lin", surface->vram_addr,
+@@ -218,10 +254,6 @@ static void download_surface_to_buffer(NV2AState *d, SurfaceBinding *surface,
+         gl_read_buf = swizzle_buf;
+     }
+ 
+-    unsigned int scaled_width = surface->width,
+-                 scaled_height = surface->height;
+-    pgraph_apply_scaling_factor(pg, &scaled_width, &scaled_height);
+-
+     VkCommandBuffer cmd = pgraph_vk_begin_single_time_commands(pg);
+     pgraph_vk_begin_debug_marker(r, cmd, RGBA_RED, __func__);
+ 
+@@ -306,11 +338,6 @@ static void download_surface_to_buffer(NV2AState *d, SurfaceBinding *surface,
+     // Copy image to staging buffer, or to compute_dst if we need to pack it
+     //
+ 
+-    size_t downloaded_image_size = surface->host_fmt.host_bytes_per_pixel *
+-                                   surface->width * surface->height;
+-    assert((downloaded_image_size) <=
+-           r->storage_buffers[BUFFER_STAGING_DST].buffer_size);
+-
+     int copy_buffer_idx = use_compute_to_convert_depth_stencil_format ?
+                              BUFFER_COMPUTE_DST :
+                              BUFFER_STAGING_DST;
+@@ -470,22 +497,17 @@ static void download_surface_to_buffer(NV2AState *d, SurfaceBinding *surface,
+     pgraph_vk_end_single_time_commands(pg, cmd);
+     pgraph_vk_wait_last_aux_command(pg);
+ 
+-    void *mapped_memory_ptr = NULL;
+-    VK_CHECK(vmaMapMemory(r->allocator,
+-                          r->storage_buffers[BUFFER_STAGING_DST].allocation,
+-                          &mapped_memory_ptr));
++    StorageBuffer *staging_dst = &r->storage_buffers[BUFFER_STAGING_DST];
++    assert(staging_dst->mapped);
++    void *mapped_memory_ptr = staging_dst->mapped;
+ 
+-    vmaInvalidateAllocation(r->allocator,
+-                            r->storage_buffers[BUFFER_STAGING_DST].allocation,
+-                            0, VK_WHOLE_SIZE);
++    vmaInvalidateAllocation(r->allocator, staging_dst->allocation, 0,
++                            staging_used_size);
+ 
+     memcpy_image(gl_read_buf, mapped_memory_ptr, surface->pitch,
+                  surface->width * surface->fmt.bytes_per_pixel,
+                  surface->height);
+ 
+-    vmaUnmapMemory(r->allocator,
+-                   r->storage_buffers[BUFFER_STAGING_DST].allocation);
+-
+     if (surface->swizzle) {
+         // FIXME: Swizzle in shader
+         swizzle_rect(swizzle_buf, surface->width, surface->height, pixels,
+@@ -1030,14 +1052,27 @@ void pgraph_vk_upload_surface_data(NV2AState *d, SurfaceBinding *surface,
+     StorageBuffer *copy_buffer = &r->storage_buffers[BUFFER_STAGING_SRC];
+     size_t uploaded_image_size = surface->height * surface->width *
+                                  surface->fmt.bytes_per_pixel;
+-    assert(uploaded_image_size <= copy_buffer->buffer_size);
+ 
+     bool use_compute_to_convert_depth_stencil_format =
+         surface->host_fmt.vk_format == VK_FORMAT_D24_UNORM_S8_UINT ||
+         surface->host_fmt.vk_format == VK_FORMAT_D32_SFLOAT_S8_UINT;
+ 
++    unsigned int scaled_width = surface->width, scaled_height = surface->height;
++    pgraph_apply_scaling_factor(pg, &scaled_width, &scaled_height);
++
++    size_t unpacked_size = 0;
+     if (use_compute_to_convert_depth_stencil_format) {
+         pgraph_vk_wait_aux_commands(pg);
++        size_t num_pixels = (size_t)scaled_width * scaled_height;
++        size_t unpacked_depth_image_size = num_pixels * 4;
++        unpacked_size =
++            ROUND_UP(unpacked_depth_image_size,
++                     r->device_props.limits.minStorageBufferOffsetAlignment) +
++            num_pixels;
++        pgraph_vk_ensure_buffer_capacity(pg, BUFFER_COMPUTE_DST,
++                                         uploaded_image_size);
++        pgraph_vk_ensure_buffer_capacity(pg, BUFFER_COMPUTE_SRC,
++                                         unpacked_size);
+     }
+ 
+     bool no_conversion_necessary =
+@@ -1048,17 +1083,15 @@ void pgraph_vk_upload_surface_data(NV2AState *d, SurfaceBinding *surface,
+     VkDeviceSize staging_offset =
+         pgraph_vk_alloc_aux_staging(pg, uploaded_image_size);
+ 
+-    void *mapped_memory_ptr = NULL;
+-    VK_CHECK(vmaMapMemory(r->allocator, copy_buffer->allocation,
+-                          &mapped_memory_ptr));
++    assert(copy_buffer->mapped);
++    uint8_t *mapped_memory_ptr = copy_buffer->mapped;
+ 
+-    memcpy_image((uint8_t *)mapped_memory_ptr + staging_offset, gl_read_buf,
++    memcpy_image(mapped_memory_ptr + staging_offset, gl_read_buf,
+                  surface->width * surface->fmt.bytes_per_pixel, surface->pitch,
+                  surface->height);
+ 
+     vmaFlushAllocation(r->allocator, copy_buffer->allocation, staging_offset,
+                        uploaded_image_size);
+-    vmaUnmapMemory(r->allocator, copy_buffer->allocation);
+ 
+     VkCommandBuffer cmd = pgraph_vk_begin_single_time_commands(pg);
+     pgraph_vk_begin_debug_marker(r, cmd, RGBA_RED, __func__);
+@@ -1098,9 +1131,6 @@ void pgraph_vk_upload_surface_data(NV2AState *d, SurfaceBinding *surface,
+     }
+ 
+ 
+-    unsigned int scaled_width = surface->width, scaled_height = surface->height;
+-    pgraph_apply_scaling_factor(pg, &scaled_width, &scaled_height);
+-
+     if (use_compute_to_convert_depth_stencil_format) {
+ 
+         //
+@@ -1116,11 +1146,8 @@ void pgraph_vk_upload_surface_data(NV2AState *d, SurfaceBinding *surface,
+                         r->storage_buffers[BUFFER_COMPUTE_DST].buffer, 1,
+                         &buffer_copy_region);
+ 
+-        size_t num_pixels = scaled_width * scaled_height;
++        size_t num_pixels = (size_t)scaled_width * scaled_height;
+         size_t unpacked_depth_image_size = num_pixels * 4;
+-        size_t unpacked_stencil_image_size = num_pixels;
+-        size_t unpacked_size =
+-            unpacked_depth_image_size + unpacked_stencil_image_size;
+ 
+         VkBufferMemoryBarrier post_copy_src_barrier = {
+             .sType = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER,
+diff --git a/core/hw/xbox/nv2a/pgraph/vk/texture.c b/core/hw/xbox/nv2a/pgraph/vk/texture.c
+index 1912c543..cbb47ea0 100644
+--- a/core/hw/xbox/nv2a/pgraph/vk/texture.c
++++ b/core/hw/xbox/nv2a/pgraph/vk/texture.c
+@@ -500,18 +500,13 @@ static void upload_texture_image(PGRAPHState *pg, int texture_idx,
+         }
+     }
+ 
+-    assert(texture_data_size <=
+-           r->storage_buffers[BUFFER_STAGING_SRC].buffer_size);
+-
+     VkDeviceSize staging_offset =
+         pgraph_vk_alloc_aux_staging(pg, texture_data_size);
+ 
+     // Copy texture data to mapped device buffer
+-    uint8_t *mapped_memory_ptr;
+-
+-    VK_CHECK(vmaMapMemory(r->allocator,
+-                          r->storage_buffers[BUFFER_STAGING_SRC].allocation,
+-                          (void *)&mapped_memory_ptr));
++    assert(r->storage_buffers[BUFFER_STAGING_SRC].mapped);
++    uint8_t *mapped_memory_ptr =
++        r->storage_buffers[BUFFER_STAGING_SRC].mapped;
+ 
+     int num_regions = num_layers * state->levels;
+     g_autofree VkBufferImageCopy *regions =
+@@ -553,9 +548,6 @@ static void upload_texture_image(PGRAPHState *pg, int texture_idx,
+                        r->storage_buffers[BUFFER_STAGING_SRC].allocation,
+                        staging_offset, texture_data_size);
+ 
+-    vmaUnmapMemory(r->allocator,
+-                   r->storage_buffers[BUFFER_STAGING_SRC].allocation);
+-
+     // FIXME: Use nondraw. Need to fill and copy tex buffer at once
+     VkCommandBuffer cmd = pgraph_vk_begin_single_time_commands(pg);
+     pgraph_vk_begin_debug_marker(r, cmd, RGBA_GREEN, __func__);
+@@ -624,17 +616,36 @@ static void copy_zeta_surface_to_texture(PGRAPHState *pg, SurfaceBinding *surfac
+     trace_nv2a_pgraph_surface_render_to_texture(
+         surface->vram_addr, surface->width, surface->height);
+ 
+-    VkCommandBuffer cmd = pgraph_vk_begin_nondraw_commands(pg);
+-    pgraph_vk_begin_debug_marker(r, cmd, RGBA_GREEN, __func__);
+-
+     unsigned int scaled_width = surface->width,
+                  scaled_height = surface->height;
+     pgraph_apply_scaling_factor(pg, &scaled_width, &scaled_height);
+ 
+-    size_t copied_image_size =
+-        scaled_width * scaled_height * surface->host_fmt.host_bytes_per_pixel;
+     size_t stencil_buffer_offset = 0;
+     size_t stencil_buffer_size = 0;
++    size_t dst_image_size =
++        (size_t)scaled_width * scaled_height *
++        surface->host_fmt.host_bytes_per_pixel;
++    if (surface->host_fmt.aspect & VK_IMAGE_ASPECT_STENCIL_BIT) {
++        stencil_buffer_offset = ROUND_UP(
++            (size_t)scaled_width * scaled_height * 4,
++            r->device_props.limits.minStorageBufferOffsetAlignment);
++        stencil_buffer_size = (size_t)scaled_width * scaled_height;
++    }
++    size_t dst_required = dst_image_size;
++    if (stencil_buffer_size) {
++        dst_required =
++            MAX(dst_required, stencil_buffer_offset + stencil_buffer_size);
++    }
++    size_t packed_image_size = (size_t)scaled_width * scaled_height * 4;
++
++    pgraph_vk_ensure_buffer_capacity(pg, BUFFER_COMPUTE_DST, dst_required);
++    if (use_compute_to_convert_depth_stencil) {
++        pgraph_vk_ensure_buffer_capacity(pg, BUFFER_COMPUTE_SRC,
++                                         packed_image_size);
++    }
++
++    VkCommandBuffer cmd = pgraph_vk_begin_nondraw_commands(pg);
++    pgraph_vk_begin_debug_marker(r, cmd, RGBA_GREEN, __func__);
+ 
+     int num_regions = 0;
+     VkBufferImageCopy regions[2];
+@@ -651,12 +662,6 @@ static void copy_zeta_surface_to_texture(PGRAPHState *pg, SurfaceBinding *surfac
+     };
+ 
+     if (surface->host_fmt.aspect & VK_IMAGE_ASPECT_STENCIL_BIT) {
+-        stencil_buffer_offset =
+-            ROUND_UP(scaled_width * scaled_height * 4,
+-                     r->device_props.limits.minStorageBufferOffsetAlignment);
+-        stencil_buffer_size = scaled_width * scaled_height;
+-        copied_image_size += stencil_buffer_size;
+-
+         regions[num_regions++] = (VkBufferImageCopy){
+             .bufferOffset = stencil_buffer_offset,
+             .bufferRowLength = 0, // Tightly packed
+@@ -670,7 +675,7 @@ static void copy_zeta_surface_to_texture(PGRAPHState *pg, SurfaceBinding *surfac
+         };
+     }
+     StorageBuffer *dst_storage_buffer = &r->storage_buffers[BUFFER_COMPUTE_DST];
+-    assert(dst_storage_buffer->buffer_size >= copied_image_size);
++    assert(dst_storage_buffer->buffer_size >= dst_required);
+ 
+     pgraph_vk_transition_image_layout(
+         pg, cmd, surface->image, surface->host_fmt.vk_format,
+@@ -690,8 +695,6 @@ static void copy_zeta_surface_to_texture(PGRAPHState *pg, SurfaceBinding *surfac
+     VkBuffer texture_source_buffer;
+ 
+     if (use_compute_to_convert_depth_stencil) {
+-        size_t packed_image_size = scaled_width * scaled_height * 4;
+-
+         VkBufferMemoryBarrier pre_pack_src_barrier = {
+             .sType = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER,
+             .srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT,
+@@ -990,24 +993,20 @@ static void create_dummy_texture(PGRAPHState *pg)
+                              &texture_sampler));
+ 
+     // Copy texture data to mapped device buffer
+-    uint8_t *mapped_memory_ptr;
+     size_t texture_data_size =
+         image_create_info.extent.width * image_create_info.extent.height;
+     VkDeviceSize staging_offset =
+         pgraph_vk_alloc_aux_staging(pg, texture_data_size);
+ 
+-    VK_CHECK(vmaMapMemory(r->allocator,
+-                          r->storage_buffers[BUFFER_STAGING_SRC].allocation,
+-                          (void *)&mapped_memory_ptr));
++    assert(r->storage_buffers[BUFFER_STAGING_SRC].mapped);
++    uint8_t *mapped_memory_ptr =
++        r->storage_buffers[BUFFER_STAGING_SRC].mapped;
+     memset(mapped_memory_ptr + staging_offset, 0xff, texture_data_size);
+ 
+     vmaFlushAllocation(r->allocator,
+                        r->storage_buffers[BUFFER_STAGING_SRC].allocation,
+                        staging_offset, texture_data_size);
+ 
+-    vmaUnmapMemory(r->allocator,
+-                   r->storage_buffers[BUFFER_STAGING_SRC].allocation);
+-
+     VkCommandBuffer cmd = pgraph_vk_begin_single_time_commands(pg);
+     pgraph_vk_begin_debug_marker(r, cmd, RGBA_GREEN, __func__);
+ 
+diff --git a/core/hw/xbox/nv2a/pgraph/vk/vertex.c b/core/hw/xbox/nv2a/pgraph/vk/vertex.c
+index 40a88238..0f542e1c 100644
+--- a/core/hw/xbox/nv2a/pgraph/vk/vertex.c
++++ b/core/hw/xbox/nv2a/pgraph/vk/vertex.c
+@@ -42,6 +42,28 @@ VkDeviceSize pgraph_vk_update_vertex_inline_buffer(PGRAPHState *pg, void **data,
+                                       sizes, count, 1);
+ }
+ 
++void pgraph_vk_ensure_vertex_ram_buffer(PGRAPHState *pg)
++{
++    PGRAPHVkState *r = pg->vk_renderer_state;
++
++    if (r->vertex_ram_ready) {
++        return;
++    }
++
++    NV2AState *d = container_of(pg, NV2AState, pgraph);
++    size_t vram_size = memory_region_size(d->vram);
++
++    pgraph_vk_ensure_buffer_capacity(pg, BUFFER_VERTEX_RAM, vram_size);
++
++    StorageBuffer *buffer = &r->storage_buffers[BUFFER_VERTEX_RAM];
++    assert(buffer->mapped);
++    assert(buffer->buffer_size >= vram_size);
++
++    memcpy(buffer->mapped, d->vram_ptr, vram_size);
++    bitmap_set(r->uploaded_bitmap, 0, r->bitmap_size);
++    r->vertex_ram_ready = true;
++}
++
+ void pgraph_vk_update_vertex_ram_buffer(PGRAPHState *pg, hwaddr offset,
+                                         void *data, VkDeviceSize size)
+ {
+@@ -53,15 +75,22 @@ void pgraph_vk_update_vertex_ram_buffer(PGRAPHState *pg, hwaddr offset,
+     size_t end_bit = TARGET_PAGE_ALIGN(offset + size) / TARGET_PAGE_SIZE;
+     size_t nbits = end_bit - start_bit;
+ 
+-    if (find_next_bit(r->uploaded_bitmap, start_bit + nbits, start_bit) <
+-        end_bit) {
++    if (r->vertex_ram_ready &&
++        find_next_bit(r->uploaded_bitmap, start_bit + nbits, start_bit) <
++            end_bit) {
+         // Vertex data changed while building the draw list. Finish drawing
+         // before updating RAM buffer.
+         pgraph_vk_finish(pg, VK_FINISH_REASON_VERTEX_BUFFER_DIRTY);
+     }
+ 
++    pgraph_vk_ensure_vertex_ram_buffer(pg);
++
+     nv2a_profile_inc_counter(NV2A_PROF_GEOM_BUFFER_UPDATE_1);
+-    memcpy(r->storage_buffers[BUFFER_VERTEX_RAM].mapped + offset, data, size);
++
++    StorageBuffer *buffer = &r->storage_buffers[BUFFER_VERTEX_RAM];
++    assert(buffer->mapped);
++    assert(offset + size <= buffer->buffer_size);
++    memcpy(buffer->mapped + offset, data, size);
+ 
+     bitmap_set(r->uploaded_bitmap, start_bit, nbits);
+ }

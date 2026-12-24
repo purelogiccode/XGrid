@@ -19,7 +19,7 @@ described in the guides.
 | Recorded upstream commit | `aa54c34cae1c09410d74c69a44210a9867fe2d16` (`core/XEMU_COMMIT`) |
 | Reviewed upstream commit | `9896f073e739a46102d8f4b97c7eaa3bac54c1aa` (`core/XEMU_REVIEWED_COMMIT`) |
 | XGrid-native code | `core/xgrid-core/` |
-| Upstream edit record | `core/xemu-patches/` (retained patches `0007`-`0203`; 198 files) |
+| Upstream edit record | `core/xemu-patches/` (retained patches `0007`-`0204`; 199 files) |
 | Ported arcade machine | `core/hw/xbox/chihiro/` |
 | Third-party notices | `THIRD_PARTY_NOTICES.md`, `docs/legal/licensing.md` |
 
@@ -32,7 +32,7 @@ comparison, not a claim that every changed line is listed.
 | Measure | Count |
 | --- | --- |
 | Existing upstream source/build files changed | 135 |
-| Patch files in the current record | 198 |
+| Patch files in the current record | 199 |
 | New Sega Chihiro files | 34 |
 | Files under `core/xgrid-core/` (including vendored libraries) | 214 |
 
@@ -227,8 +227,9 @@ read the current location from the map at the end of this page.
 | `0201-nv2a-vk-async-flip-stall.patch` | Leave the Vulkan `FLIP_STALL` frame-boundary submit in flight instead of waiting its fence on the guest/PFIFO thread; reap the deferred fence when the command buffer is reused and poll it non-blockingly while ZPASS reports are pending | `hw/xbox/nv2a/pgraph/vk/draw.c`, `hw/xbox/nv2a/pgraph/vk/renderer.h`, `hw/xbox/nv2a/pgraph/vk/reports.c` |
 | `0202-nv2a-vk-async-aux-submissions.patch` | Replace Vulkan auxiliary `vkQueueSubmit` + `vkQueueWaitIdle` with an 8-slot fenced command-buffer ring and ranged staging-source arena; overlap texture, surface, PVIDEO and dummy uploads, wait only on the producing fence for host readbacks, and drain auxiliary slots at resource teardown and finalize | `hw/xbox/nv2a/pgraph/vk/command.c`, `hw/xbox/nv2a/pgraph/vk/display.c`, `hw/xbox/nv2a/pgraph/vk/draw.c`, `hw/xbox/nv2a/pgraph/vk/renderer.c`, `hw/xbox/nv2a/pgraph/vk/renderer.h`, `hw/xbox/nv2a/pgraph/vk/surface.c`, `hw/xbox/nv2a/pgraph/vk/texture.c` |
 | `0203-nv2a-vk-display-timeline-handoff.patch` | Enable timeline semaphores where available, replace the Vulkan display command buffer/fence/descriptor set with a 4-slot ring, track display image layout, publish frame readiness through a monotonic timeline value in the frame surface ABI, and remove per-frame renderer/presenter host display-fence waits with host-fence fallback | `hw/xbox/nv2a/pgraph/vk/display.c`, `hw/xbox/nv2a/pgraph/vk/instance.c`, `hw/xbox/nv2a/pgraph/vk/renderer.h` |
+| `0204-nv2a-vk-lazy-growing-buffers.patch` | Allocate Vulkan storage buffers lazily and grow them geometrically to observed high-water marks, map host buffers persistently, allocate compute buffers only for depth/stencil paths, defer the vertex RAM mirror copy until first vertex use, and flush/invalidate only used ranges instead of whole allocations | `hw/xbox/nv2a/pgraph/vk/buffer.c`, `hw/xbox/nv2a/pgraph/vk/command.c`, `hw/xbox/nv2a/pgraph/vk/display.c`, `hw/xbox/nv2a/pgraph/vk/draw.c`, `hw/xbox/nv2a/pgraph/vk/renderer.c`, `hw/xbox/nv2a/pgraph/vk/renderer.h`, `hw/xbox/nv2a/pgraph/vk/shaders.c`, `hw/xbox/nv2a/pgraph/vk/surface.c`, `hw/xbox/nv2a/pgraph/vk/texture.c`, `hw/xbox/nv2a/pgraph/vk/vertex.c` |
 
-Later patch records 0056-0203 are kept in the same directory; this table is
+Later patch records 0056-0204 are kept in the same directory; this table is
 selective and the patch files are the authoritative provenance record.
 
 Some files appear in more than one patch because they carry more than one

@@ -44,9 +44,6 @@ static void pgraph_vk_init(NV2AState *d, Error **errp)
     pgraph_vk_init_compute(pg);
     pgraph_vk_init_display(pg);
 
-    pgraph_vk_update_vertex_ram_buffer(&d->pgraph, 0, d->vram_ptr,
-                                   memory_region_size(d->vram));
-
     pgraph_vk_determine_gpu_properties(d);
 }
 
@@ -74,12 +71,15 @@ static void pgraph_vk_finalize(NV2AState *d)
 static void pgraph_vk_flush(NV2AState *d)
 {
     PGRAPHState *pg = &d->pgraph;
+    PGRAPHVkState *r = pg->vk_renderer_state;
 
     pgraph_vk_finish(pg, VK_FINISH_REASON_FLUSH);
     pgraph_vk_surface_flush(d);
     pgraph_vk_mark_textures_possibly_dirty(d, 0, memory_region_size(d->vram));
-    pgraph_vk_update_vertex_ram_buffer(&d->pgraph, 0, d->vram_ptr,
-                                       memory_region_size(d->vram));
+    if (r->vertex_ram_ready) {
+        pgraph_vk_update_vertex_ram_buffer(&d->pgraph, 0, d->vram_ptr,
+                                           memory_region_size(d->vram));
+    }
     for (int i = 0; i < 4; i++) {
         pg->texture_dirty[i] = true;
     }

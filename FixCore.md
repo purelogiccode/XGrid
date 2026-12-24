@@ -121,7 +121,17 @@ Goal: maximum emulator performance across CPU, GPU, startup, frame pacing, media
 
 ## P0-5 Vulkan eagerly reserves ~4.7 GiB of buffers
 
-- [ ] Replace eager fixed multi-hundred-MiB allocations with lazy/growable buffers sized to actual use.
+- [x] Replace eager fixed multi-hundred-MiB allocations with lazy/growable buffers sized to actual use.
+- Result:
+  - All Vulkan storage buffers start unallocated. Host-visible buffers are mapped once on creation; every buffer grows geometrically (1.5x) from a small per-buffer initial size to the observed high-water mark. Paired staging/destination buffers grow together, and growth drains only the command/auxiliary submissions that can reference the old allocation.
+  - `BUFFER_COMPUTE_SRC`/`DST` are allocated only when a depth/stencil compute path or zeta-to-texture copy actually needs them, sized to the current surface. The eager 2 x 800 MiB reservations are gone.
+  - The vertex RAM mirror is allocated and copied from VRAM on first 3D vertex use instead of at renderer init; VGA/2D startup never pays for it. The full-VRAM flush path only refreshes it when it has been initialized.
+  - Host staging uploads/downloads use persistent mappings, and the auxiliary upload ring grows on demand without per-call map/unmap overhead.
+  - Whole-allocation flush/invalidate was replaced: staging downloads invalidate only the used range, and vertex RAM host writes are tracked by page bitmap and flushed/synchronized only for written ranges instead of `VMA_WHOLE_SIZE` over the full allocation on every submit.
+  - Measured on the fixed 900-guest-frame Vulkan scene under the same host load: core peak private memory dropped from 7084.6 MiB to 2398.0 MiB; peak GPU dedicated memory dropped from 3262.2 MiB to 183.1 MiB; peak GPU shared memory dropped from 1702.4 MiB to 96.6 MiB; first-frame time dropped from 2.14 s to 1.07 s (single measurement).
+  - Validated with still-scene OpenGL/Vulkan render parity (`PASS`, byte-identical) and Vulkan snapshot render check (`PASS`, byte-identical); 3-run Vulkan benchmark after the change recorded 137.3/139.2/153.4 fps, with first-frame times 1.28/0.93/1.05 s under variable host load. Final measurement after the staging rebuild showed 2397.7 MiB private / 183.1 MiB GPU dedicated / 96.6 MiB GPU shared and 1.17 s first-frame time.
+  - Native build/tests (8/8), C# build/tests, `dotnet format`, InspectCode gate and provenance/host-include/port checks passed.
+  - Patch record: `core/xemu-patches/0204-nv2a-vk-lazy-growing-buffers.patch`.
 - Evidence:
   - `core/hw/xbox/nv2a/pgraph/vk/buffer.c:63-157` creates all persistent storage buffers at init:
     - staging SRC/DST: 2 x 64 MiB host-mapped
