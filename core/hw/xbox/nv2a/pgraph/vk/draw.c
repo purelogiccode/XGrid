@@ -1552,19 +1552,19 @@ static PrebuiltPipeline *prewarm_build_pipeline(PrewarmWorker *worker,
 
     vsh = pgraph_vk_prewarm_shader_module(
         r, &key->shader_state, VK_SHADER_STAGE_VERTEX_BIT,
-        need_geometry_shader);
+        need_geometry_shader, true);
     if (vsh == VK_NULL_HANDLE) {
         goto out;
     }
     if (need_geometry_shader) {
         geom = pgraph_vk_prewarm_shader_module(
-            r, &key->shader_state, VK_SHADER_STAGE_GEOMETRY_BIT, true);
+            r, &key->shader_state, VK_SHADER_STAGE_GEOMETRY_BIT, true, true);
         if (geom == VK_NULL_HANDLE) {
             goto out;
         }
     }
     psh = pgraph_vk_prewarm_shader_module(
-        r, &key->shader_state, VK_SHADER_STAGE_FRAGMENT_BIT, false);
+        r, &key->shader_state, VK_SHADER_STAGE_FRAGMENT_BIT, false, true);
     if (psh == VK_NULL_HANDLE) {
         goto out;
     }
@@ -2594,7 +2594,7 @@ static void create_pipeline_sync_fallback(PGRAPHState *pg,
         pgraph_glsl_need_geom(&key->shader_state.geom);
     VkShaderModule vsh = pgraph_vk_prewarm_shader_module(
         r, &key->shader_state, VK_SHADER_STAGE_VERTEX_BIT,
-        need_geometry_shader);
+        need_geometry_shader, false);
     VkShaderModule geom = VK_NULL_HANDLE;
     VkShaderModule psh = VK_NULL_HANDLE;
     bool created = false;
@@ -2604,13 +2604,14 @@ static void create_pipeline_sync_fallback(PGRAPHState *pg,
     }
     if (need_geometry_shader) {
         geom = pgraph_vk_prewarm_shader_module(
-            r, &key->shader_state, VK_SHADER_STAGE_GEOMETRY_BIT, true);
+            r, &key->shader_state, VK_SHADER_STAGE_GEOMETRY_BIT, true,
+            false);
         if (geom == VK_NULL_HANDLE) {
             goto out;
         }
     }
     psh = pgraph_vk_prewarm_shader_module(
-        r, &key->shader_state, VK_SHADER_STAGE_FRAGMENT_BIT, false);
+        r, &key->shader_state, VK_SHADER_STAGE_FRAGMENT_BIT, false, false);
     if (psh == VK_NULL_HANDLE) {
         goto out;
     }

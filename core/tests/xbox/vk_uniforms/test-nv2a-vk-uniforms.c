@@ -25,6 +25,20 @@ const BasicColorFormatInfo kelvin_color_format_info_map[66] = {
 static unsigned int vsh_set_calls;
 static unsigned int psh_set_calls;
 
+static struct {
+    unsigned int get_spv_keyed_calls;
+    VkShaderStageFlagBits last_spv_stage;
+    uint64_t last_spv_hash;
+    bool last_spv_background;
+    unsigned int create_module_keyed_calls;
+    VkShaderStageFlagBits last_module_stage;
+    uint64_t last_module_hash;
+    bool last_module_background;
+    char *last_module_glsl;
+} fake_spv;
+
+static ShaderModuleInfo fake_module_info;
+
 static void test_set_clip_range(PGRAPHState *pg, float clip[4])
 {
     uint32_t zmin = pgraph_reg_r(pg, NV_PGRAPH_ZCLIPMIN);
@@ -248,7 +262,7 @@ static MString *fake_gen_vsh(const VshState *state, GenVshGlslOptions glsl_opts)
 {
     (void)state;
     (void)glsl_opts;
-    return NULL;
+    return mstring_from_str("#version 450\nvoid main() {}\n");
 }
 
 static MString *fake_gen_geom(const GeomState *state,
@@ -256,26 +270,26 @@ static MString *fake_gen_geom(const GeomState *state,
 {
     (void)state;
     (void)glsl_opts;
-    return NULL;
+    return mstring_from_str("#version 450\nvoid main() {}\n");
 }
 
 static MString *fake_gen_psh(const PshState *state, GenPshGlslOptions glsl_opts)
 {
     (void)state;
     (void)glsl_opts;
-    return NULL;
+    return mstring_from_str("#version 450\nvoid main() {}\n");
 }
 
 static MString *fake_gen_interp_vsh(const GenInterpGlslOptions *opts)
 {
     (void)opts;
-    return NULL;
+    return mstring_from_str("#version 450\nvoid main() {}\n");
 }
 
 static MString *fake_gen_interp_psh(const GenInterpGlslOptions *opts)
 {
     (void)opts;
-    return NULL;
+    return mstring_from_str("#version 450\nvoid main() {}\n");
 }
 
 MString *pgraph_glsl_gen_vsh(const VshState *state, GenVshGlslOptions glsl_opts)
@@ -391,12 +405,17 @@ GByteArray *pgraph_vk_compile_glsl_to_spv(PGRAPHVkState *r,
     return NULL;
 }
 
-GByteArray *pgraph_vk_lookup_spv(PGRAPHVkState *r, VkShaderStageFlagBits stage,
-                                 const char *glsl)
+GByteArray *pgraph_vk_get_spv_keyed(PGRAPHVkState *r,
+                                    VkShaderStageFlagBits stage,
+                                    const char *glsl, uint64_t source_hash,
+                                    bool background)
 {
     (void)r;
-    (void)stage;
     (void)glsl;
+    fake_spv.get_spv_keyed_calls++;
+    fake_spv.last_spv_stage = stage;
+    fake_spv.last_spv_hash = source_hash;
+    fake_spv.last_spv_background = background;
     return NULL;
 }
 
@@ -417,13 +436,27 @@ VkShaderModule pgraph_vk_create_shader_module_from_spv(PGRAPHVkState *r,
     return VK_NULL_HANDLE;
 }
 
+ShaderModuleInfo *pgraph_vk_create_shader_module_from_glsl_keyed(
+    PGRAPHVkState *r, VkShaderStageFlagBits stage, const char *glsl,
+    uint64_t source_hash, bool background)
+{
+    (void)r;
+    fake_spv.create_module_keyed_calls++;
+    fake_spv.last_module_stage = stage;
+    fake_spv.last_module_hash = source_hash;
+    fake_spv.last_module_background = background;
+    g_free(fake_spv.last_module_glsl);
+    fake_spv.last_module_glsl = g_strdup(glsl);
+    return &fake_module_info;
+}
+
 ShaderModuleInfo *pgraph_vk_create_shader_module_from_glsl(
     PGRAPHVkState *r, VkShaderStageFlagBits stage, const char *glsl)
 {
     (void)r;
     (void)stage;
     (void)glsl;
-    return NULL;
+    return &fake_module_info;
 }
 
 void pgraph_vk_ref_shader_module(ShaderModuleInfo *info)
@@ -1281,6 +1314,61 @@ static void test_descriptor_dynamic_offsets_and_pool_growth(void)
     test_state_destroy(ts);
 }
 
+static void reset_fake_spv(void)
+{
+    g_free(fake_spv.last_module_glsl);
+    memset(&fake_spv, 0, sizeof(fake_spv));
+}
+
+static void test_shader_module_keys_and_prewarm_priority(void)
+{
+    TestState *ts = test_state_new();
+    PGRAPHVkState *r = &ts->r;
+    ShaderState state;
+    memset(&state, 0, sizeof(state));
+    r->enabled_physical_device_features.geometryShader = VK_FALSE;
+    r->use_push_constants_for_uniform_attrs = true;
+    r->image_view_format_swizzle = true;
+
+    ShaderModuleCacheKey key;
+    build_shader_module_key(r, &state, VK_SHADER_STAGE_VERTEX_BIT, false,
+                            &key);
+    uint64_t expected_hash = fast_hash((void *)&key, sizeof(key));
+
+    reset_fake_spv();
+    ShaderModuleCacheEntry entry;
+    memset(&entry, 0, sizeof(entry));
+    entry.node.hash = 0x1122334455667788ULL;
+    shader_module_cache_entry_init(&r->shader_module_cache, &entry.node,
+                                   &key);
+    g_assert_cmpuint(fake_spv.create_module_keyed_calls, ==, 1);
+    g_assert_true(fake_spv.last_module_hash == entry.node.hash);
+    g_assert_cmpuint(fake_spv.last_module_stage, ==, key.kind);
+    g_assert_false(fake_spv.last_module_background);
+    g_assert_cmpstr(fake_spv.last_module_glsl, ==,
+                    "#version 450\nvoid main() {}\n");
+
+    reset_fake_spv();
+    VkShaderModule module = pgraph_vk_prewarm_shader_module(
+        r, &state, VK_SHADER_STAGE_VERTEX_BIT, false, true);
+    g_assert_true(module == VK_NULL_HANDLE);
+    g_assert_cmpuint(fake_spv.get_spv_keyed_calls, ==, 1);
+    g_assert_true(fake_spv.last_spv_hash == expected_hash);
+    g_assert_cmpuint(fake_spv.last_spv_stage, ==,
+                     VK_SHADER_STAGE_VERTEX_BIT);
+    g_assert_true(fake_spv.last_spv_background);
+
+    reset_fake_spv();
+    module = pgraph_vk_prewarm_shader_module(
+        r, &state, VK_SHADER_STAGE_VERTEX_BIT, false, false);
+    g_assert_true(module == VK_NULL_HANDLE);
+    g_assert_cmpuint(fake_spv.get_spv_keyed_calls, ==, 1);
+    g_assert_false(fake_spv.last_spv_background);
+
+    reset_fake_spv();
+    test_state_destroy(ts);
+}
+
 int main(int argc, char **argv)
 {
     g_test_init(&argc, &argv, NULL);
@@ -1299,5 +1387,7 @@ int main(int argc, char **argv)
                     test_uniform_dirty_masks_cover_sources);
     g_test_add_func("/nv2a/vk-uniforms/dynamic-offsets-and-pool-growth",
                     test_descriptor_dynamic_offsets_and_pool_growth);
+    g_test_add_func("/nv2a/vk-uniforms/shader-module-keys-and-prewarm-priority",
+                    test_shader_module_keys_and_prewarm_priority);
     return g_test_run();
 }

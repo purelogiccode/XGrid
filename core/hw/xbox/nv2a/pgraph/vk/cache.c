@@ -135,10 +135,8 @@ GByteArray *pgraph_vk_cache_load(const char *name)
         return NULL;
     }
 
-    payload = g_malloc(payload_size);
-    memcpy(payload, data + VK_CACHE_HEADER_SIZE, payload_size);
-    g_free(file_data);
-    return g_byte_array_new_take(payload, payload_size);
+    memmove(file_data, payload, payload_size);
+    return g_byte_array_new_take((guint8 *)file_data, payload_size);
 }
 
 bool pgraph_vk_cache_store(const char *name, const void *data, size_t size)
@@ -265,6 +263,7 @@ bool pgraph_vk_cache_store_async(const char *name, const void *data,
                                  size_t size)
 {
     VkCacheWriteJob *job;
+    bool room;
 
     if (name == NULL || name[0] == '\0' || data == NULL || size == 0 ||
         size > VK_CACHE_MAX_FILE_SIZE - VK_CACHE_HEADER_SIZE) {
@@ -274,21 +273,30 @@ bool pgraph_vk_cache_store_async(const char *name, const void *data,
         return pgraph_vk_cache_store(name, data, size);
     }
 
+    /* Copy before taking the writer lock so large SPIR-V payloads cannot
+     * stall the writer thread or other producers. */
+    job = g_new(VkCacheWriteJob, 1);
+    job->name = g_strdup(name);
+    job->size = size;
+    job->data = g_malloc(size);
+    memcpy(job->data, data, size);
+
     qemu_mutex_lock(&vk_cache_writer.lock);
-    bool room = g_queue_get_length(&vk_cache_writer.jobs) <
-                    VK_CACHE_WRITER_MAX_JOBS &&
-                vk_cache_writer.queued_bytes + size <=
-                    VK_CACHE_WRITER_MAX_BYTES;
+    room = !vk_cache_writer.stopping &&
+           g_queue_get_length(&vk_cache_writer.jobs) <
+               VK_CACHE_WRITER_MAX_JOBS &&
+           vk_cache_writer.queued_bytes + size <= VK_CACHE_WRITER_MAX_BYTES;
     if (room) {
-        job = g_new(VkCacheWriteJob, 1);
-        job->name = g_strdup(name);
-        job->size = size;
-        job->data = g_malloc(size);
-        memcpy(job->data, data, size);
         g_queue_push_tail(&vk_cache_writer.jobs, job);
         vk_cache_writer.queued_bytes += size;
         qemu_cond_signal(&vk_cache_writer.cond);
     }
     qemu_mutex_unlock(&vk_cache_writer.lock);
+
+    if (!room) {
+        g_free(job->name);
+        g_free(job->data);
+        g_free(job);
+    }
     return room;
 }

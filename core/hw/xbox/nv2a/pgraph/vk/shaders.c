@@ -473,7 +473,8 @@ static void shader_cache_entry_init(Lru *lru, LruNode *node, const void *state)
 VkShaderModule pgraph_vk_prewarm_shader_module(PGRAPHVkState *r,
                                                const ShaderState *state,
                                                VkShaderStageFlagBits stage,
-                                               bool need_geometry_shader)
+                                               bool need_geometry_shader,
+                                               bool background)
 {
     ShaderModuleCacheKey key;
     build_shader_module_key(r, state, stage, need_geometry_shader, &key);
@@ -493,8 +494,10 @@ VkShaderModule pgraph_vk_prewarm_shader_module(PGRAPHVkState *r,
         return VK_NULL_HANDLE;
     }
 
+    uint64_t source_hash = fast_hash((void *)&key, sizeof(key));
     GByteArray *spirv =
-        pgraph_vk_get_spv(r, key.kind, mstring_get_str(code));
+        pgraph_vk_get_spv_keyed(r, key.kind, mstring_get_str(code),
+                                source_hash, background);
     mstring_unref(code);
     if (spirv == NULL) {
         return VK_NULL_HANDLE;
@@ -575,8 +578,8 @@ static void shader_module_cache_entry_init(Lru *lru, LruNode *node,
         code = NULL;
     }
 
-    module->module_info = pgraph_vk_create_shader_module_from_glsl(
-        r, module->key.kind, mstring_get_str(code));
+    module->module_info = pgraph_vk_create_shader_module_from_glsl_keyed(
+        r, module->key.kind, mstring_get_str(code), node->hash, false);
     pgraph_vk_ref_shader_module(module->module_info);
     mstring_unref(code);
 }
@@ -1281,8 +1284,8 @@ void pgraph_vk_init_shaders(PGRAPHState *pg)
                 "Vulkan: hybrid interpreter disabled (quirk no_interp)\n");
     }
 
-    pgraph_vk_init_glsl_compiler();
     pgraph_vk_cache_writer_start();
+    pgraph_vk_init_glsl_compiler();
     r->uniform_cache_valid = false;
     r->uniform_cache_binding = NULL;
     r->uniform_cache_hash = 0;
@@ -1303,10 +1306,10 @@ void pgraph_vk_init_shaders(PGRAPHState *pg)
 
 void pgraph_vk_finalize_shaders(PGRAPHState *pg)
 {
-    pgraph_vk_cache_writer_stop();
     shader_cache_finalize(pg);
     finalize_interpreter_shaders(pg);
+    pgraph_vk_finalize_glsl_compiler();
+    pgraph_vk_cache_writer_stop();
     destroy_descriptor_sets(pg);
     destroy_descriptor_set_layout(pg);
-    pgraph_vk_finalize_glsl_compiler();
 }

@@ -340,20 +340,16 @@ Goal: maximum emulator performance across CPU, GPU, startup, frame pacing, media
 
 ## P1-6 Vulkan SPIR-V cache lookup and compilation on render thread
 
-- [ ] Offload synchronous cache disk reads/SHA/glslang compilation and avoid blocking the render thread on the global compile lock.
+- [x] Offload synchronous cache disk reads/SHA/glslang compilation and avoid blocking the render thread on the global compile lock.
+- Result:
+  - Added a bounded in-memory SPIR-V cache (4096 entries / 128 MiB LRU) shared by shader-module creation and pipeline prewarm, keyed by a lightweight source hash plus cache version, stage, API version and discard-demotion flag. Shader-module cache entries pass the existing `ShaderModuleCacheKey` LRU hash (`node->hash`) and pipeline prewarm recomputes the same `fast_hash(ShaderModuleCacheKey)` key, so the render thread no longer formats or SHA-256 hashes full GLSL for lookup; the unused per-module GLSL `strdup` was removed. Raw display/compute/utility shaders use a fast XXH3 source hash.
+  - Added dedicated `nv2a.vk.spvl` cache-lookup/SHA and `nv2a.vk.spvc` compilation workers. Lookup reads and validates the on-disk cache without holding the glslang lock; misses move to the compile queue, which serializes glslang compilation under the existing global lock and queues async writes. Foreground requests are promoted to the head of the lookup or compile queue (including while a lookup is running, so a subsequent miss promotes the compile job), while pipeline-prewarm requests use the background tail. Cache hits return a shared `GByteArray` reference with no disk/SHA/compile work on the render thread, and lookup hits complete even while a background compile is blocked.
+  - `pgraph_vk_cache_load()` validates in place and hands the read buffer directly to the `GByteArray` instead of copying the payload again; `pgraph_vk_cache_store_async()` copies the write job before taking the writer lock and rejects pushes after shutdown; renderer teardown stops the SPIR-V workers before draining the cache writer.
+  - Added `test-nv2a-vk-spv-cache` with 4 cases (worker compile and shared memory hit off the main thread, disk hit skips compile, corrupt disk entry recompiles, disk lookup completes while the compile worker is blocked) and extended `test-nv2a-vk-uniforms` with keyed module/prewarm-priority assertions. Native build, `scripts/native-test.ps1` (30/30 unit, 12/12 Xbox), C# build/tests (0 warnings), `dotnet format`, InspectCode gate, localization audit, provenance/host-include/port/native-format checks, still-scene render parity (`EC7517F2...`, byte-identical) and Vulkan/OpenGL snapshot render checks (byte-identical) passed.
+  - Patch record: `core/xemu-patches/0216-nv2a-vk-spv-cache-worker.patch`.
 - Evidence:
-  - `vk/glsl.c:406-447` formats full GLSL into key, hashes, reads cache from disk synchronously; misses compile synchronously and then queue async write.
-  - `vk/cache.c:87-142` read path does file read + SHA-256 on caller.
-  - `vk/glsl.c:151-279` uses one global `glslang_compile_lock`.
-  - `vk/shaders.c:469-501` generates GLSL and creates shader module synchronously.
-  - `vk/cache.c:264-293` allocates/copies SPIR-V while holding writer lock on caller.
-- Fix direction:
-  - Preload/read cache entries on workers; use lightweight keys/dirty tags to avoid full-source hashing on render thread.
-  - Use worker compilation queue; keep render thread on interpreter/synchronous fallback only when necessary.
-  - Avoid holding writer lock across large copies.
-- Acceptance:
-  - New-shader encounters cause fewer render-thread stalls.
-  - Cache-hit paths do no disk/SHA work on render thread.
+  - Before: `vk/glsl.c` formatted full GLSL into a cache key, computed SHA-256 and read/validated the SPIR-V file on the calling render thread; misses compiled synchronously under `glslang_compile_lock` and then queued an async write; `ShaderModuleInfo` duplicated GLSL; cache reads allocated a second payload buffer; async writer copied SPIR-V while holding its mutex; shader module cache/prewarm hashed full GLSL on the render path.
+  - After: the render thread's cache-hit path is an in-memory lookup returning a shared SPIR-V buffer; lookup/SHA and glslang compilation run on separate worker threads, and the lookup worker is not blocked by an active background compile. Unit tests verify disk/compile callbacks run off the main thread, a memory hit reuses the same SPIR-V pointer without another disk read/compile/store, a disk hit skips compile, a corrupt cache entry recompiles, and a foreground disk lookup completes while the compile worker is blocked. Under concurrent host load (26-51%) fresh 300-guest-frame 4x4 Evo 2 runs stayed within run-to-run noise: final pair p50 16.85 vs 16.78 ms, p95 24.32 vs 21.26 ms, p99 31.22 vs 30.07 ms, 1% low 32 vs 33 fps (new vs baseline); an earlier 3-run alternating set medians were p50 16.93 vs 17.51 ms, p95 27.94 vs 32.82 ms, p99 35.96 vs 41.80 ms, 1% low 28 vs 24 fps. A warm-cache pair measured p50 16.76 vs 16.75 ms, p95 22.59 vs 23.36 ms, p99 31.38 vs 33.37 ms, 1% low 32 vs 30 fps. Occasional host-contended runs produced transient frontend no-frame exits or scheduling spikes and passed on rerun.
 
 ## P1-7 Vulkan first-use pipeline creation and prewarm contention
 

@@ -1,0 +1,1392 @@
+diff --git a/core/hw/xbox/nv2a/pgraph/vk/cache.c b/core/hw/xbox/nv2a/pgraph/vk/cache.c
+index fa4320f2..24e6f39b 100644
+--- a/core/hw/xbox/nv2a/pgraph/vk/cache.c
++++ b/core/hw/xbox/nv2a/pgraph/vk/cache.c
+@@ -135,10 +135,8 @@ GByteArray *pgraph_vk_cache_load(const char *name)
+         return NULL;
+     }
+ 
+-    payload = g_malloc(payload_size);
+-    memcpy(payload, data + VK_CACHE_HEADER_SIZE, payload_size);
+-    g_free(file_data);
+-    return g_byte_array_new_take(payload, payload_size);
++    memmove(file_data, payload, payload_size);
++    return g_byte_array_new_take((guint8 *)file_data, payload_size);
+ }
+ 
+ bool pgraph_vk_cache_store(const char *name, const void *data, size_t size)
+@@ -265,6 +263,7 @@ bool pgraph_vk_cache_store_async(const char *name, const void *data,
+                                  size_t size)
+ {
+     VkCacheWriteJob *job;
++    bool room;
+ 
+     if (name == NULL || name[0] == '\0' || data == NULL || size == 0 ||
+         size > VK_CACHE_MAX_FILE_SIZE - VK_CACHE_HEADER_SIZE) {
+@@ -274,21 +273,30 @@ bool pgraph_vk_cache_store_async(const char *name, const void *data,
+         return pgraph_vk_cache_store(name, data, size);
+     }
+ 
++    /* Copy before taking the writer lock so large SPIR-V payloads cannot
++     * stall the writer thread or other producers. */
++    job = g_new(VkCacheWriteJob, 1);
++    job->name = g_strdup(name);
++    job->size = size;
++    job->data = g_malloc(size);
++    memcpy(job->data, data, size);
++
+     qemu_mutex_lock(&vk_cache_writer.lock);
+-    bool room = g_queue_get_length(&vk_cache_writer.jobs) <
+-                    VK_CACHE_WRITER_MAX_JOBS &&
+-                vk_cache_writer.queued_bytes + size <=
+-                    VK_CACHE_WRITER_MAX_BYTES;
++    room = !vk_cache_writer.stopping &&
++           g_queue_get_length(&vk_cache_writer.jobs) <
++               VK_CACHE_WRITER_MAX_JOBS &&
++           vk_cache_writer.queued_bytes + size <= VK_CACHE_WRITER_MAX_BYTES;
+     if (room) {
+-        job = g_new(VkCacheWriteJob, 1);
+-        job->name = g_strdup(name);
+-        job->size = size;
+-        job->data = g_malloc(size);
+-        memcpy(job->data, data, size);
+         g_queue_push_tail(&vk_cache_writer.jobs, job);
+         vk_cache_writer.queued_bytes += size;
+         qemu_cond_signal(&vk_cache_writer.cond);
+     }
+     qemu_mutex_unlock(&vk_cache_writer.lock);
++
++    if (!room) {
++        g_free(job->name);
++        g_free(job->data);
++        g_free(job);
++    }
+     return room;
+ }
+diff --git a/core/hw/xbox/nv2a/pgraph/vk/draw.c b/core/hw/xbox/nv2a/pgraph/vk/draw.c
+index 0a9aa86e..4fef16c3 100644
+--- a/core/hw/xbox/nv2a/pgraph/vk/draw.c
++++ b/core/hw/xbox/nv2a/pgraph/vk/draw.c
+@@ -1552,19 +1552,19 @@ static PrebuiltPipeline *prewarm_build_pipeline(PrewarmWorker *worker,
+ 
+     vsh = pgraph_vk_prewarm_shader_module(
+         r, &key->shader_state, VK_SHADER_STAGE_VERTEX_BIT,
+-        need_geometry_shader);
++        need_geometry_shader, true);
+     if (vsh == VK_NULL_HANDLE) {
+         goto out;
+     }
+     if (need_geometry_shader) {
+         geom = pgraph_vk_prewarm_shader_module(
+-            r, &key->shader_state, VK_SHADER_STAGE_GEOMETRY_BIT, true);
++            r, &key->shader_state, VK_SHADER_STAGE_GEOMETRY_BIT, true, true);
+         if (geom == VK_NULL_HANDLE) {
+             goto out;
+         }
+     }
+     psh = pgraph_vk_prewarm_shader_module(
+-        r, &key->shader_state, VK_SHADER_STAGE_FRAGMENT_BIT, false);
++        r, &key->shader_state, VK_SHADER_STAGE_FRAGMENT_BIT, false, true);
+     if (psh == VK_NULL_HANDLE) {
+         goto out;
+     }
+@@ -2594,7 +2594,7 @@ static void create_pipeline_sync_fallback(PGRAPHState *pg,
+         pgraph_glsl_need_geom(&key->shader_state.geom);
+     VkShaderModule vsh = pgraph_vk_prewarm_shader_module(
+         r, &key->shader_state, VK_SHADER_STAGE_VERTEX_BIT,
+-        need_geometry_shader);
++        need_geometry_shader, false);
+     VkShaderModule geom = VK_NULL_HANDLE;
+     VkShaderModule psh = VK_NULL_HANDLE;
+     bool created = false;
+@@ -2604,13 +2604,14 @@ static void create_pipeline_sync_fallback(PGRAPHState *pg,
+     }
+     if (need_geometry_shader) {
+         geom = pgraph_vk_prewarm_shader_module(
+-            r, &key->shader_state, VK_SHADER_STAGE_GEOMETRY_BIT, true);
++            r, &key->shader_state, VK_SHADER_STAGE_GEOMETRY_BIT, true,
++            false);
+         if (geom == VK_NULL_HANDLE) {
+             goto out;
+         }
+     }
+     psh = pgraph_vk_prewarm_shader_module(
+-        r, &key->shader_state, VK_SHADER_STAGE_FRAGMENT_BIT, false);
++        r, &key->shader_state, VK_SHADER_STAGE_FRAGMENT_BIT, false, false);
+     if (psh == VK_NULL_HANDLE) {
+         goto out;
+     }
+diff --git a/core/hw/xbox/nv2a/pgraph/vk/glsl.c b/core/hw/xbox/nv2a/pgraph/vk/glsl.c
+index add3e4bf..9f6055f7 100644
+--- a/core/hw/xbox/nv2a/pgraph/vk/glsl.c
++++ b/core/hw/xbox/nv2a/pgraph/vk/glsl.c
+@@ -18,6 +18,7 @@
+  */
+ 
+ #include "ui/xemu-settings.h"
++#include "qemu/fast-hash.h"
+ #include "renderer.h"
+ #include "glsl-compile.h"
+ 
+@@ -28,6 +29,15 @@
+ /* Bump when the GLSL source generator or compiler settings change. */
+ #define VK_SPV_CACHE_KEY_VERSION 3
+ 
++static void spv_cache_init(void);
++static void spv_cache_finalize(void);
++static glslang_stage_t
++vk_shader_stage_to_glslang_stage(VkShaderStageFlagBits stage);
++static GByteArray *compile_glsl_to_spv_impl(glslang_stage_t stage,
++                                            const char *glsl_source,
++                                            uint32_t vk_api_version,
++                                            bool demote_to_helper_invocation);
++
+ static const glslang_resource_t
+     resource_limits = { .max_lights = 32,
+                         .max_clip_planes = 6,
+@@ -140,37 +150,40 @@ void pgraph_vk_init_glsl_compiler(void)
+ {
+     qemu_mutex_init(&glslang_compile_lock);
+     glslang_initialize_process();
++    spv_cache_init();
+ }
+ 
+ void pgraph_vk_finalize_glsl_compiler(void)
+ {
++    spv_cache_finalize();
+     glslang_finalize_process();
+     qemu_mutex_destroy(&glslang_compile_lock);
+ }
+ 
+-GByteArray *pgraph_vk_compile_glsl_to_spv(PGRAPHVkState *r,
+-                                          glslang_stage_t stage,
+-                                          const char *glsl_source)
++static GByteArray *compile_glsl_to_spv_impl(glslang_stage_t stage,
++                                            const char *glsl_source,
++                                            uint32_t vk_api_version,
++                                            bool demote_to_helper_invocation)
+ {
+     qemu_mutex_lock(&glslang_compile_lock);
+     glslang_target_client_version_t client_version;
+     glslang_target_language_version_t target_spv;
+ 
+ #ifdef VK_API_VERSION_1_4
+-    if (r->shader_demote_to_helper_invocation &&
+-        r->vk_api_version >= VK_API_VERSION_1_4) {
++    if (demote_to_helper_invocation &&
++        vk_api_version >= VK_API_VERSION_1_4) {
+         client_version = GLSLANG_TARGET_VULKAN_1_4;
+         target_spv = GLSLANG_TARGET_SPV_1_6;
+     } else
+ #endif
+ #ifdef VK_API_VERSION_1_3
+-    if (r->shader_demote_to_helper_invocation &&
+-        r->vk_api_version >= VK_API_VERSION_1_3) {
++    if (demote_to_helper_invocation &&
++        vk_api_version >= VK_API_VERSION_1_3) {
+         client_version = GLSLANG_TARGET_VULKAN_1_3;
+         target_spv = GLSLANG_TARGET_SPV_1_6;
+     } else
+ #endif
+-    if (r->vk_api_version >= VK_API_VERSION_1_2) {
++    if (vk_api_version >= VK_API_VERSION_1_2) {
+         client_version = GLSLANG_TARGET_VULKAN_1_2;
+         target_spv = GLSLANG_TARGET_SPV_1_5;
+     } else {
+@@ -281,6 +294,14 @@ GByteArray *pgraph_vk_compile_glsl_to_spv(PGRAPHVkState *r,
+     return g_byte_array_new_take(data, num_program_bytes);
+ }
+ 
++GByteArray *pgraph_vk_compile_glsl_to_spv(PGRAPHVkState *r,
++                                          glslang_stage_t stage,
++                                          const char *glsl_source)
++{
++    return compile_glsl_to_spv_impl(stage, glsl_source, r->vk_api_version,
++                                    r->shader_demote_to_helper_invocation);
++}
++
+ VkShaderModule pgraph_vk_create_shader_module_from_spv(PGRAPHVkState *r, GByteArray *spv)
+ {
+     VkShaderModuleCreateInfo create_info = {
+@@ -403,64 +424,426 @@ static glslang_stage_t vk_shader_stage_to_glslang_stage(VkShaderStageFlagBits st
+     }
+ }
+ 
+-static char *spv_cache_name(PGRAPHVkState *r, VkShaderStageFlagBits stage,
+-                            const char *glsl)
++#define VK_SPV_MEM_CACHE_MAX_ENTRIES 4096u
++#define VK_SPV_MEM_CACHE_MAX_BYTES (128u * 1024 * 1024)
++
++typedef struct SpvCacheKey {
++    uint64_t source_hash;
++    uint32_t version;
++    uint32_t stage;
++    uint32_t vk_api_version;
++    uint32_t flags;
++} SpvCacheKey;
++
++typedef enum SpvCachePhase {
++    SPV_CACHE_PHASE_LOOKUP,
++    SPV_CACHE_PHASE_COMPILE,
++} SpvCachePhase;
++
++typedef struct SpvCacheEntry {
++    SpvCacheKey key;
++    char *glsl;
++    GByteArray *spirv;
++    SpvCachePhase phase;
++    bool done;
++    bool high_priority;
++    bool running;
++    bool queued;
++    GList *queue_link;
++    int refcnt;
++    QTAILQ_ENTRY(SpvCacheEntry) lru_next;
++} SpvCacheEntry;
++
++typedef struct SpvCacheState {
++    QemuMutex lock;
++    QemuCond work_cond;
++    QemuCond done_cond;
++    GHashTable *entries;
++    GQueue lookup_queue;
++    GQueue compile_queue;
++    QTAILQ_HEAD(, SpvCacheEntry) lru;
++    QemuThread lookup_thread;
++    QemuThread compile_thread;
++    bool started;
++    bool stopping;
++    size_t entry_count;
++    size_t total_bytes;
++} SpvCacheState;
++
++static SpvCacheState spv_cache;
++
++static guint spv_cache_key_hash(gconstpointer data)
+ {
+-    g_autofree char *key = g_strdup_printf(
+-        "%u:%u:%u:%d:%s", VK_SPV_CACHE_KEY_VERSION, stage, r->vk_api_version,
+-        r->shader_demote_to_helper_invocation, glsl);
+-    g_autofree char *hash =
+-        g_compute_checksum_for_string(G_CHECKSUM_SHA256, key, -1);
+-    return g_strdup_printf("spirv-%s.spv", hash);
++    const SpvCacheKey *key = data;
++    uint64_t hash = fast_hash((const guint8 *)key, sizeof(*key));
++    return (guint)(hash ^ (hash >> 32));
+ }
+ 
+-GByteArray *pgraph_vk_lookup_spv(PGRAPHVkState *r, VkShaderStageFlagBits stage,
+-                                 const char *glsl)
++static gboolean spv_cache_key_equal(gconstpointer a, gconstpointer b)
+ {
+-    g_autofree char *name = spv_cache_name(r, stage, glsl);
++    return memcmp(a, b, sizeof(SpvCacheKey)) == 0;
++}
++
++static void spv_cache_entry_unref_locked(SpvCacheEntry *entry)
++{
++    assert(entry->refcnt > 0);
++    if (--entry->refcnt == 0) {
++        g_free(entry->glsl);
++        if (entry->spirv != NULL) {
++            g_byte_array_unref(entry->spirv);
++        }
++        g_free(entry);
++    }
++}
++
++static bool spv_cache_is_valid(const GByteArray *spirv)
++{
++    return spirv != NULL && spirv->len >= sizeof(uint32_t) &&
++           spirv->len % sizeof(uint32_t) == 0 &&
++           ((const uint32_t *)spirv->data)[0] == 0x07230203u;
++}
++
++static char *spv_cache_name_for_key(const SpvCacheKey *key, const char *glsl)
++{
++    g_autoptr(GChecksum) checksum = g_checksum_new(G_CHECKSUM_SHA256);
++    g_autofree char *header = g_strdup_printf(
++        "%u:%u:%u:%d:", key->version, key->stage, key->vk_api_version,
++        (key->flags & 1u) != 0);
++
++    g_checksum_update(checksum, (const guchar *)header, strlen(header));
++    g_checksum_update(checksum, (const guchar *)glsl, strlen(glsl));
++    return g_strdup_printf("spirv-%s.spv", g_checksum_get_string(checksum));
++}
++
++static void spv_cache_evict_locked(void)
++{
++    while (spv_cache.entry_count > VK_SPV_MEM_CACHE_MAX_ENTRIES ||
++           spv_cache.total_bytes > VK_SPV_MEM_CACHE_MAX_BYTES) {
++        SpvCacheEntry *victim = QTAILQ_LAST(&spv_cache.lru);
++        if (victim == NULL) {
++            break;
++        }
++        QTAILQ_REMOVE(&spv_cache.lru, victim, lru_next);
++        spv_cache.entry_count--;
++        spv_cache.total_bytes -= victim->spirv->len;
++        g_hash_table_remove(spv_cache.entries, &victim->key);
++        spv_cache_entry_unref_locked(victim);
++    }
++}
++
++static GQueue *spv_cache_phase_queue_locked(SpvCachePhase phase)
++{
++    return phase == SPV_CACHE_PHASE_LOOKUP ? &spv_cache.lookup_queue :
++                                             &spv_cache.compile_queue;
++}
++
++static void spv_cache_enqueue_locked(SpvCacheEntry *entry, SpvCachePhase phase)
++{
++    GQueue *queue = spv_cache_phase_queue_locked(phase);
++
++    entry->phase = phase;
++    entry->queued = true;
++    if (entry->high_priority) {
++        g_queue_push_head(queue, entry);
++        entry->queue_link = queue->head;
++    } else {
++        g_queue_push_tail(queue, entry);
++        entry->queue_link = queue->tail;
++    }
++    qemu_cond_broadcast(&spv_cache.work_cond);
++}
++
++static void spv_cache_promote_locked(SpvCacheEntry *entry)
++{
++    if (entry->high_priority) {
++        return;
++    }
++    entry->high_priority = true;
++    if (!entry->queued || entry->running || entry->queue_link == NULL) {
++        return;
++    }
++    GQueue *queue = spv_cache_phase_queue_locked(entry->phase);
++    g_queue_delete_link(queue, entry->queue_link);
++    g_queue_push_head(queue, entry);
++    entry->queue_link = queue->head;
++}
++
++static void spv_cache_complete_locked(SpvCacheEntry *entry, GByteArray *spirv)
++{
++    entry->spirv = spirv;
++    entry->done = true;
++    entry->running = false;
++    entry->queued = false;
++    if (spirv != NULL) {
++        QTAILQ_INSERT_HEAD(&spv_cache.lru, entry, lru_next);
++        spv_cache.entry_count++;
++        spv_cache.total_bytes += spirv->len;
++        spv_cache_evict_locked();
++    } else {
++        g_hash_table_remove(spv_cache.entries, &entry->key);
++        spv_cache_entry_unref_locked(entry);
++    }
++    qemu_cond_broadcast(&spv_cache.done_cond);
++}
++
++static void spv_cache_lookup_process(SpvCacheEntry *entry)
++{
++    g_autofree char *name = spv_cache_name_for_key(&entry->key, entry->glsl);
+     GByteArray *spirv = pgraph_vk_cache_load(name);
++    if (spirv != NULL && !spv_cache_is_valid(spirv)) {
++        g_byte_array_unref(spirv);
++        spirv = NULL;
++    }
+ 
+-    if (spirv != NULL &&
+-        (spirv->len < sizeof(uint32_t) ||
+-         spirv->len % sizeof(uint32_t) != 0 ||
+-         ((const uint32_t *)spirv->data)[0] != 0x07230203u)) {
++    qemu_mutex_lock(&spv_cache.lock);
++    entry->running = false;
++    if (spirv != NULL || spv_cache.stopping) {
++        spv_cache_complete_locked(entry, spirv);
++        spv_cache_entry_unref_locked(entry);
++        qemu_mutex_unlock(&spv_cache.lock);
++        return;
++    }
++    spv_cache_enqueue_locked(entry, SPV_CACHE_PHASE_COMPILE);
++    spv_cache_entry_unref_locked(entry);
++    qemu_mutex_unlock(&spv_cache.lock);
++}
++
++static void spv_cache_compile_process(SpvCacheEntry *entry)
++{
++    glslang_stage_t stage = vk_shader_stage_to_glslang_stage(
++        (VkShaderStageFlagBits)entry->key.stage);
++    int64_t compile_start = nv2a_profile_compile_begin();
++    GByteArray *spirv = compile_glsl_to_spv_impl(
++        stage, entry->glsl, entry->key.vk_api_version,
++        (entry->key.flags & 1u) != 0);
++    nv2a_profile_shader_compile_end(compile_start);
++    if (spirv != NULL && spirv->len != 0) {
++        g_autofree char *name =
++            spv_cache_name_for_key(&entry->key, entry->glsl);
++        pgraph_vk_cache_store_async(name, spirv->data, spirv->len);
++    } else if (spirv != NULL) {
+         g_byte_array_unref(spirv);
+         spirv = NULL;
+     }
+-    return spirv;
++
++    qemu_mutex_lock(&spv_cache.lock);
++    entry->running = false;
++    spv_cache_complete_locked(entry, spirv);
++    spv_cache_entry_unref_locked(entry);
++    qemu_mutex_unlock(&spv_cache.lock);
+ }
+ 
+-GByteArray *pgraph_vk_get_spv(PGRAPHVkState *r, VkShaderStageFlagBits stage,
+-                              const char *glsl)
++static void *spv_cache_worker_thread(void *opaque)
++{
++    bool is_compile = opaque != NULL;
++    GQueue *queue = is_compile ? &spv_cache.compile_queue :
++                                 &spv_cache.lookup_queue;
++
++    for (;;) {
++        qemu_mutex_lock(&spv_cache.lock);
++        while (!spv_cache.stopping && g_queue_is_empty(queue)) {
++            qemu_cond_wait(&spv_cache.work_cond, &spv_cache.lock);
++        }
++        if (spv_cache.stopping) {
++            SpvCacheEntry *entry;
++            while ((entry = g_queue_pop_head(queue)) != NULL) {
++                entry->queued = false;
++                entry->queue_link = NULL;
++                spv_cache_complete_locked(entry, NULL);
++            }
++            qemu_mutex_unlock(&spv_cache.lock);
++            break;
++        }
++        SpvCacheEntry *entry = g_queue_pop_head(queue);
++        entry->queued = false;
++        entry->queue_link = NULL;
++        entry->running = true;
++        entry->refcnt++;
++        qemu_mutex_unlock(&spv_cache.lock);
++
++        if (is_compile) {
++            spv_cache_compile_process(entry);
++        } else {
++            spv_cache_lookup_process(entry);
++        }
++    }
++    return NULL;
++}
++
++static void spv_cache_init(void)
++{
++    memset(&spv_cache, 0, sizeof(spv_cache));
++    qemu_mutex_init(&spv_cache.lock);
++    qemu_cond_init(&spv_cache.work_cond);
++    qemu_cond_init(&spv_cache.done_cond);
++    spv_cache.entries =
++        g_hash_table_new(spv_cache_key_hash, spv_cache_key_equal);
++    g_queue_init(&spv_cache.lookup_queue);
++    g_queue_init(&spv_cache.compile_queue);
++    QTAILQ_INIT(&spv_cache.lru);
++    qemu_thread_create(&spv_cache.lookup_thread, "nv2a.vk.spvl",
++                       spv_cache_worker_thread, (void *)(uintptr_t)0,
++                       QEMU_THREAD_JOINABLE);
++    qemu_thread_create(&spv_cache.compile_thread, "nv2a.vk.spvc",
++                       spv_cache_worker_thread, (void *)(uintptr_t)1,
++                       QEMU_THREAD_JOINABLE);
++    spv_cache.started = true;
++}
++
++static void spv_cache_finalize(void)
+ {
+-    GByteArray *spirv = pgraph_vk_lookup_spv(r, stage, glsl);
+-    if (spirv == NULL) {
+-        int64_t compile_start = nv2a_profile_compile_begin();
+-        spirv = pgraph_vk_compile_glsl_to_spv(
+-            r, vk_shader_stage_to_glslang_stage(stage), glsl);
+-        nv2a_profile_shader_compile_end(compile_start);
+-        if (spirv != NULL && spirv->len != 0) {
+-            g_autofree char *name = spv_cache_name(r, stage, glsl);
+-            pgraph_vk_cache_store_async(name, spirv->data, spirv->len);
++    if (!spv_cache.started) {
++        return;
++    }
++
++    qemu_mutex_lock(&spv_cache.lock);
++    spv_cache.stopping = true;
++    qemu_cond_broadcast(&spv_cache.work_cond);
++    qemu_cond_broadcast(&spv_cache.done_cond);
++    qemu_mutex_unlock(&spv_cache.lock);
++    qemu_thread_join(&spv_cache.lookup_thread);
++    qemu_thread_join(&spv_cache.compile_thread);
++
++    GPtrArray *entries = g_ptr_array_new();
++    GHashTableIter iter;
++    gpointer value;
++    g_hash_table_iter_init(&iter, spv_cache.entries);
++    while (g_hash_table_iter_next(&iter, NULL, &value)) {
++        g_ptr_array_add(entries, value);
++    }
++    g_hash_table_destroy(spv_cache.entries);
++    spv_cache.entries = NULL;
++    g_queue_clear(&spv_cache.lookup_queue);
++    g_queue_clear(&spv_cache.compile_queue);
++    for (guint i = 0; i < entries->len; i++) {
++        spv_cache_entry_unref_locked(g_ptr_array_index(entries, i));
++    }
++    g_ptr_array_free(entries, true);
++
++    spv_cache.entry_count = 0;
++    spv_cache.total_bytes = 0;
++    spv_cache.started = false;
++    qemu_mutex_destroy(&spv_cache.lock);
++    qemu_cond_destroy(&spv_cache.work_cond);
++    qemu_cond_destroy(&spv_cache.done_cond);
++}
++
++static GByteArray *spv_cache_request(PGRAPHVkState *r,
++                                     VkShaderStageFlagBits stage,
++                                     const char *glsl, uint64_t source_hash,
++                                     bool background)
++{
++    SpvCacheKey key;
++    memset(&key, 0, sizeof(key));
++    key.source_hash = source_hash;
++    key.version = VK_SPV_CACHE_KEY_VERSION;
++    key.stage = (uint32_t)stage;
++    key.vk_api_version = r->vk_api_version;
++    key.flags = r->shader_demote_to_helper_invocation ? 1u : 0u;
++
++    if (!spv_cache.started) {
++        g_autofree char *name = spv_cache_name_for_key(&key, glsl);
++        GByteArray *spirv = pgraph_vk_cache_load(name);
++        if (spirv != NULL && !spv_cache_is_valid(spirv)) {
++            g_byte_array_unref(spirv);
++            spirv = NULL;
++        }
++        if (spirv == NULL) {
++            glslang_stage_t glslang_stage =
++                vk_shader_stage_to_glslang_stage(stage);
++            int64_t compile_start = nv2a_profile_compile_begin();
++            spirv = compile_glsl_to_spv_impl(
++                glslang_stage, glsl, r->vk_api_version,
++                r->shader_demote_to_helper_invocation);
++            nv2a_profile_shader_compile_end(compile_start);
++            if (spirv != NULL && spirv->len != 0) {
++                pgraph_vk_cache_store_async(name, spirv->data, spirv->len);
++            }
+         }
++        return spirv;
+     }
++
++    qemu_mutex_lock(&spv_cache.lock);
++    SpvCacheEntry *entry = g_hash_table_lookup(spv_cache.entries, &key);
++    if (entry != NULL && entry->done) {
++        if (entry->spirv != NULL) {
++            QTAILQ_REMOVE(&spv_cache.lru, entry, lru_next);
++            QTAILQ_INSERT_HEAD(&spv_cache.lru, entry, lru_next);
++            GByteArray *spirv = g_byte_array_ref(entry->spirv);
++            qemu_mutex_unlock(&spv_cache.lock);
++            return spirv;
++        }
++        g_hash_table_remove(spv_cache.entries, &entry->key);
++        spv_cache_entry_unref_locked(entry);
++        entry = NULL;
++    }
++
++    if (entry == NULL) {
++        entry = g_new0(SpvCacheEntry, 1);
++        entry->key = key;
++        entry->glsl = g_strdup(glsl);
++        entry->refcnt = 1;
++        entry->high_priority = !background;
++        g_hash_table_insert(spv_cache.entries, &entry->key, entry);
++        spv_cache_enqueue_locked(entry, SPV_CACHE_PHASE_LOOKUP);
++    } else if (!background) {
++        spv_cache_promote_locked(entry);
++    }
++
++    entry->refcnt++;
++    while (!entry->done) {
++        qemu_cond_wait(&spv_cache.done_cond, &spv_cache.lock);
++    }
++    GByteArray *spirv =
++        entry->spirv != NULL ? g_byte_array_ref(entry->spirv) : NULL;
++    spv_cache_entry_unref_locked(entry);
++    qemu_mutex_unlock(&spv_cache.lock);
+     return spirv;
+ }
+ 
+-ShaderModuleInfo *pgraph_vk_create_shader_module_from_glsl(
+-    PGRAPHVkState *r, VkShaderStageFlagBits stage, const char *glsl)
++static uint64_t spv_source_hash(const char *glsl)
++{
++    return fast_hash((const uint8_t *)glsl, strlen(glsl));
++}
++
++GByteArray *pgraph_vk_get_spv_keyed(PGRAPHVkState *r,
++                                    VkShaderStageFlagBits stage,
++                                    const char *glsl, uint64_t source_hash,
++                                    bool background)
++{
++    return spv_cache_request(r, stage, glsl, source_hash, background);
++}
++
++GByteArray *pgraph_vk_get_spv(PGRAPHVkState *r, VkShaderStageFlagBits stage,
++                              const char *glsl)
++{
++    return pgraph_vk_get_spv_keyed(r, stage, glsl, spv_source_hash(glsl),
++                                   false);
++}
++
++ShaderModuleInfo *pgraph_vk_create_shader_module_from_glsl_keyed(
++    PGRAPHVkState *r, VkShaderStageFlagBits stage, const char *glsl,
++    uint64_t source_hash, bool background)
+ {
+     ShaderModuleInfo *info = g_malloc0(sizeof(*info));
+     info->refcnt = 0;
+-    info->glsl = strdup(glsl);
+ 
+-    info->spirv = pgraph_vk_get_spv(r, stage, glsl);
++    info->spirv =
++        pgraph_vk_get_spv_keyed(r, stage, glsl, source_hash, background);
++    assert(info->spirv != NULL);
+ 
+     info->module = pgraph_vk_create_shader_module_from_spv(r, info->spirv);
+     init_layout_from_spv(info);
+     return info;
+ }
+ 
++ShaderModuleInfo *pgraph_vk_create_shader_module_from_glsl(
++    PGRAPHVkState *r, VkShaderStageFlagBits stage, const char *glsl)
++{
++    return pgraph_vk_create_shader_module_from_glsl_keyed(
++        r, stage, glsl, spv_source_hash(glsl), false);
++}
++
+ static void finalize_uniform_layout(ShaderUniformLayout *layout)
+ {
+     for (int i = 0; i < layout->num_uniforms; i++) {
+@@ -489,9 +872,6 @@ void pgraph_vk_unref_shader_module(PGRAPHVkState *r, ShaderModuleInfo *info)
+ void pgraph_vk_destroy_shader_module(PGRAPHVkState *r, ShaderModuleInfo *info)
+ {
+     assert(info->refcnt == 0);
+-    if (info->glsl) {
+-        free(info->glsl);
+-    }
+     finalize_uniform_layout(&info->uniforms);
+     finalize_uniform_layout(&info->push_constants);
+     free(info->descriptor_sets);
+diff --git a/core/hw/xbox/nv2a/pgraph/vk/renderer.h b/core/hw/xbox/nv2a/pgraph/vk/renderer.h
+index feee06b1..64f09440 100644
+--- a/core/hw/xbox/nv2a/pgraph/vk/renderer.h
++++ b/core/hw/xbox/nv2a/pgraph/vk/renderer.h
+@@ -187,7 +187,6 @@ typedef struct SurfaceBinding {
+ 
+ typedef struct ShaderModuleInfo {
+     int refcnt;
+-    char *glsl;
+     GByteArray *spirv;
+     VkShaderModule module;
+     SpvReflectShaderModule reflect_module;
+@@ -606,12 +605,17 @@ void pgraph_vk_finalize_glsl_compiler(void);
+ GByteArray *pgraph_vk_compile_glsl_to_spv(PGRAPHVkState *r,
+                                           glslang_stage_t stage,
+                                           const char *glsl_source);
+-GByteArray *pgraph_vk_lookup_spv(PGRAPHVkState *r, VkShaderStageFlagBits stage,
+-                                 const char *glsl);
++GByteArray *pgraph_vk_get_spv_keyed(PGRAPHVkState *r,
++                                    VkShaderStageFlagBits stage,
++                                    const char *glsl, uint64_t source_hash,
++                                    bool background);
+ GByteArray *pgraph_vk_get_spv(PGRAPHVkState *r, VkShaderStageFlagBits stage,
+                               const char *glsl);
+ VkShaderModule pgraph_vk_create_shader_module_from_spv(PGRAPHVkState *r,
+                                                        GByteArray *spv);
++ShaderModuleInfo *pgraph_vk_create_shader_module_from_glsl_keyed(
++    PGRAPHVkState *r, VkShaderStageFlagBits stage, const char *glsl,
++    uint64_t source_hash, bool background);
+ ShaderModuleInfo *pgraph_vk_create_shader_module_from_glsl(
+     PGRAPHVkState *r, VkShaderStageFlagBits stage, const char *glsl);
+ void pgraph_vk_ref_shader_module(ShaderModuleInfo *info);
+@@ -752,7 +756,8 @@ void pgraph_vk_post_load(NV2AState *d);
+ VkShaderModule pgraph_vk_prewarm_shader_module(PGRAPHVkState *r,
+                                                const ShaderState *state,
+                                                VkShaderStageFlagBits stage,
+-                                               bool need_geometry_shader);
++                                               bool need_geometry_shader,
++                                               bool background);
+ 
+ // reports.c
+ void pgraph_vk_init_reports(PGRAPHState *pg);
+diff --git a/core/hw/xbox/nv2a/pgraph/vk/shaders.c b/core/hw/xbox/nv2a/pgraph/vk/shaders.c
+index b5e8a7a2..4ed933be 100644
+--- a/core/hw/xbox/nv2a/pgraph/vk/shaders.c
++++ b/core/hw/xbox/nv2a/pgraph/vk/shaders.c
+@@ -473,7 +473,8 @@ static void shader_cache_entry_init(Lru *lru, LruNode *node, const void *state)
+ VkShaderModule pgraph_vk_prewarm_shader_module(PGRAPHVkState *r,
+                                                const ShaderState *state,
+                                                VkShaderStageFlagBits stage,
+-                                               bool need_geometry_shader)
++                                               bool need_geometry_shader,
++                                               bool background)
+ {
+     ShaderModuleCacheKey key;
+     build_shader_module_key(r, state, stage, need_geometry_shader, &key);
+@@ -493,8 +494,10 @@ VkShaderModule pgraph_vk_prewarm_shader_module(PGRAPHVkState *r,
+         return VK_NULL_HANDLE;
+     }
+ 
++    uint64_t source_hash = fast_hash((void *)&key, sizeof(key));
+     GByteArray *spirv =
+-        pgraph_vk_get_spv(r, key.kind, mstring_get_str(code));
++        pgraph_vk_get_spv_keyed(r, key.kind, mstring_get_str(code),
++                                source_hash, background);
+     mstring_unref(code);
+     if (spirv == NULL) {
+         return VK_NULL_HANDLE;
+@@ -575,8 +578,8 @@ static void shader_module_cache_entry_init(Lru *lru, LruNode *node,
+         code = NULL;
+     }
+ 
+-    module->module_info = pgraph_vk_create_shader_module_from_glsl(
+-        r, module->key.kind, mstring_get_str(code));
++    module->module_info = pgraph_vk_create_shader_module_from_glsl_keyed(
++        r, module->key.kind, mstring_get_str(code), node->hash, false);
+     pgraph_vk_ref_shader_module(module->module_info);
+     mstring_unref(code);
+ }
+@@ -1281,8 +1284,8 @@ void pgraph_vk_init_shaders(PGRAPHState *pg)
+                 "Vulkan: hybrid interpreter disabled (quirk no_interp)\n");
+     }
+ 
+-    pgraph_vk_init_glsl_compiler();
+     pgraph_vk_cache_writer_start();
++    pgraph_vk_init_glsl_compiler();
+     r->uniform_cache_valid = false;
+     r->uniform_cache_binding = NULL;
+     r->uniform_cache_hash = 0;
+@@ -1303,10 +1306,10 @@ void pgraph_vk_init_shaders(PGRAPHState *pg)
+ 
+ void pgraph_vk_finalize_shaders(PGRAPHState *pg)
+ {
+-    pgraph_vk_cache_writer_stop();
+     shader_cache_finalize(pg);
+     finalize_interpreter_shaders(pg);
++    pgraph_vk_finalize_glsl_compiler();
++    pgraph_vk_cache_writer_stop();
+     destroy_descriptor_sets(pg);
+     destroy_descriptor_set_layout(pg);
+-    pgraph_vk_finalize_glsl_compiler();
+ }
+diff --git a/core/tests/xbox/meson.build b/core/tests/xbox/meson.build
+index f7b2e70b..9ec9c5b7 100644
+--- a/core/tests/xbox/meson.build
++++ b/core/tests/xbox/meson.build
+@@ -1,6 +1,7 @@
+ subdir('gl_reports')
+ if vulkan.found()
+   subdir('vk_reports')
++  subdir('vk_spv_cache')
+   subdir('vk_uniforms')
+ endif
+ subdir('glsl_point_size')
+diff --git a/core/tests/xbox/vk_spv_cache/meson.build b/core/tests/xbox/vk_spv_cache/meson.build
+new file mode 100644
+index 00000000..656d7332
+--- /dev/null
++++ b/core/tests/xbox/vk_spv_cache/meson.build
+@@ -0,0 +1,33 @@
++test_nv2a_vk_spv_cache = executable(
++  'test-nv2a-vk-spv-cache',
++  files(
++    'test-nv2a-vk-spv-cache.c',
++  ),
++  c_args: [
++    '-DCOMPILING_PER_TARGET',
++    '-DCONFIG_TARGET="i386-softmmu-config-target.h"',
++    '-DCONFIG_DEVICES="i386-softmmu-config-devices.h"',
++  ],
++  include_directories: [
++    include_directories('../../..'),
++    include_directories('../../../target/i386'),
++    include_directories('../../../hw/xbox/nv2a/pgraph'),
++    include_directories('../../../hw/xbox/nv2a/pgraph/vk'),
++    include_directories('../../../hw/xbox/nv2a/pgraph/thirdparty/gloffscreen'),
++  ],
++  dependencies: [qemuutil, vulkan, volk, libglslang, vma, spirv_reflect],
++  build_by_default: false,
++)
++
++test_env = environment()
++if host_os == 'darwin'
++  macos_arch = host_machine.cpu() == 'aarch64' ? 'arm64' : host_machine.cpu()
++  test_env.prepend('DYLD_FALLBACK_LIBRARY_PATH', meson.project_source_root() / 'macos-libs' / macos_arch / 'opt/local/lib')
++  test_env.prepend('DYLD_LIBRARY_PATH', meson.project_source_root() / 'macos-libs' / macos_arch / 'opt/local/lib')
++endif
++
++test('test-nv2a-vk-spv-cache', test_nv2a_vk_spv_cache,
++     args: ['--tap', '-k'],
++     protocol: 'tap',
++     env: test_env,
++     suite: ['xbox'])
+diff --git a/core/tests/xbox/vk_spv_cache/test-nv2a-vk-spv-cache.c b/core/tests/xbox/vk_spv_cache/test-nv2a-vk-spv-cache.c
+new file mode 100644
+index 00000000..c53227b8
+--- /dev/null
++++ b/core/tests/xbox/vk_spv_cache/test-nv2a-vk-spv-cache.c
+@@ -0,0 +1,370 @@
++/*
++ * Unit tests for the Xbox NV2A Vulkan SPIR-V memory cache and worker.
++ *
++ * SPDX-License-Identifier: GPL-2.0-or-later
++ */
++
++#include "qemu/osdep.h"
++#include <glib.h>
++#include "hw/xbox/nv2a/nv2a_int.h"
++#include "renderer.h"
++#include "ui/xemu-settings.h"
++
++static struct config test_config;
++
++struct config *xemu_config(void)
++{
++    return &test_config;
++}
++
++typedef enum FakeCacheLoadMode {
++    FAKE_CACHE_LOAD_MISS,
++    FAKE_CACHE_LOAD_HIT,
++    FAKE_CACHE_LOAD_CORRUPT,
++} FakeCacheLoadMode;
++
++static struct {
++    FakeCacheLoadMode load_mode;
++    GByteArray *load_data;
++    unsigned int load_calls;
++    unsigned int store_calls;
++    unsigned int compile_calls;
++    char *last_name;
++    size_t last_store_size;
++    QemuThread load_thread;
++} fake;
++
++static GMutex fake_block_mutex;
++static GCond fake_block_cond;
++static bool fake_block_compile;
++static bool fake_compile_blocked;
++static bool fake_release_compile;
++
++static GMutex fake_done_mutex;
++static GCond fake_done_cond;
++
++static void reset_fake(void)
++{
++    g_free(fake.last_name);
++    fake.last_name = NULL;
++    fake.load_mode = FAKE_CACHE_LOAD_MISS;
++    fake.load_data = NULL;
++    fake.load_calls = 0;
++    fake.store_calls = 0;
++    fake.compile_calls = 0;
++    fake.last_store_size = 0;
++}
++
++GByteArray *pgraph_vk_cache_load(const char *name)
++{
++    fake.load_calls++;
++    g_free(fake.last_name);
++    fake.last_name = g_strdup(name);
++    qemu_thread_get_self(&fake.load_thread);
++
++    switch (fake.load_mode) {
++    case FAKE_CACHE_LOAD_MISS:
++        return NULL;
++    case FAKE_CACHE_LOAD_CORRUPT: {
++        GByteArray *spirv = g_byte_array_new();
++        const guint8 bad[] = { 0x01, 0x02, 0x03, 0x04 };
++        g_byte_array_append(spirv, bad, sizeof(bad));
++        return spirv;
++    }
++    case FAKE_CACHE_LOAD_HIT:
++        return g_byte_array_new_take(g_memdup2(fake.load_data->data,
++                                               fake.load_data->len),
++                                     fake.load_data->len);
++    }
++    g_assert_not_reached();
++}
++
++bool pgraph_vk_cache_store_async(const char *name, const void *data,
++                                 size_t size)
++{
++    (void)name;
++    (void)data;
++    fake.store_calls++;
++    fake.last_store_size = size;
++    return true;
++}
++
++int64_t nv2a_profile_compile_begin(void)
++{
++    if (fake_block_compile) {
++        g_mutex_lock(&fake_block_mutex);
++        fake_compile_blocked = true;
++        g_cond_broadcast(&fake_block_cond);
++        while (!fake_release_compile) {
++            g_cond_wait(&fake_block_cond, &fake_block_mutex);
++        }
++        g_mutex_unlock(&fake_block_mutex);
++    }
++    fake.compile_calls++;
++    return 0;
++}
++
++void nv2a_profile_shader_compile_end(int64_t start_us)
++{
++    (void)start_us;
++}
++
++void xgrid_event_emit_code(uint32_t type, uint32_t level, uint32_t code,
++                           const char *subsystem, int32_t value,
++                           const char *message)
++{
++    (void)type;
++    (void)level;
++    (void)code;
++    (void)subsystem;
++    (void)value;
++    (void)message;
++}
++
++#include "hw/xbox/nv2a/pgraph/vk/glsl.c"
++
++static QemuThread main_thread;
++
++static bool same_thread(const QemuThread *a, const QemuThread *b)
++{
++#ifdef _WIN32
++    return a->tid == b->tid;
++#else
++    return pthread_equal(a->thread, b->thread) != 0;
++#endif
++}
++
++static void assert_valid_spirv(const GByteArray *spirv)
++{
++    g_assert_nonnull(spirv);
++    g_assert_cmpuint(spirv->len, >=, sizeof(uint32_t));
++    g_assert_cmpuint(spirv->len % sizeof(uint32_t), ==, 0);
++    g_assert_cmphex(((const uint32_t *)spirv->data)[0], ==, 0x07230203u);
++}
++
++static const char *const trivial_vertex_glsl =
++    "#version 450\n"
++    "void main()\n"
++    "{\n"
++    "    gl_Position = vec4(0.0);\n"
++    "}\n";
++
++static void test_spv_cache_worker_compile_and_memory_hit(void)
++{
++    PGRAPHVkState *r = g_new0(PGRAPHVkState, 1);
++    r->vk_api_version = VK_API_VERSION_1_1;
++
++    reset_fake();
++    fake.load_mode = FAKE_CACHE_LOAD_MISS;
++    GByteArray *first = pgraph_vk_get_spv_keyed(
++        r, VK_SHADER_STAGE_VERTEX_BIT, trivial_vertex_glsl,
++        0x1111222233334444ULL, false);
++    assert_valid_spirv(first);
++    g_assert_cmpuint(fake.load_calls, ==, 1);
++    g_assert_cmpuint(fake.compile_calls, ==, 1);
++    g_assert_cmpuint(fake.store_calls, ==, 1);
++    g_assert_cmpuint(fake.last_store_size, ==, first->len);
++    g_assert_nonnull(fake.last_name);
++    g_assert_true(g_str_has_prefix(fake.last_name, "spirv-"));
++    g_assert_true(g_str_has_suffix(fake.last_name, ".spv"));
++    g_assert_false(same_thread(&fake.load_thread, &main_thread));
++
++    GByteArray *second = pgraph_vk_get_spv_keyed(
++        r, VK_SHADER_STAGE_VERTEX_BIT, trivial_vertex_glsl,
++        0x1111222233334444ULL, true);
++    g_assert_true(second == first);
++    g_assert_cmpuint(fake.load_calls, ==, 1);
++    g_assert_cmpuint(fake.compile_calls, ==, 1);
++    g_assert_cmpuint(fake.store_calls, ==, 1);
++
++    g_byte_array_unref(second);
++    g_byte_array_unref(first);
++    g_free(r);
++}
++
++static void test_spv_cache_disk_hit_skips_compile(void)
++{
++    PGRAPHVkState *r = g_new0(PGRAPHVkState, 1);
++    r->vk_api_version = VK_API_VERSION_1_1;
++
++    GByteArray *spirv = g_byte_array_new();
++    const uint32_t words[] = { 0x07230203u, 0x00010000u, 0, 1 };
++    g_byte_array_append(spirv, (const guint8 *)words, sizeof(words));
++
++    reset_fake();
++    fake.load_mode = FAKE_CACHE_LOAD_HIT;
++    fake.load_data = spirv;
++    GByteArray *loaded = pgraph_vk_get_spv_keyed(
++        r, VK_SHADER_STAGE_FRAGMENT_BIT, trivial_vertex_glsl,
++        0x5555666677778888ULL, false);
++    assert_valid_spirv(loaded);
++    g_assert_cmpuint(loaded->len, ==, sizeof(words));
++    g_assert_cmpuint(fake.load_calls, ==, 1);
++    g_assert_cmpuint(fake.compile_calls, ==, 0);
++    g_assert_cmpuint(fake.store_calls, ==, 0);
++
++    GByteArray *again = pgraph_vk_get_spv_keyed(
++        r, VK_SHADER_STAGE_FRAGMENT_BIT, trivial_vertex_glsl,
++        0x5555666677778888ULL, false);
++    g_assert_true(again == loaded);
++    g_assert_cmpuint(fake.load_calls, ==, 1);
++
++    g_byte_array_unref(again);
++    g_byte_array_unref(loaded);
++    g_byte_array_unref(spirv);
++    g_free(r);
++}
++
++static void test_spv_cache_corrupt_disk_entry_recompiles(void)
++{
++    PGRAPHVkState *r = g_new0(PGRAPHVkState, 1);
++    r->vk_api_version = VK_API_VERSION_1_1;
++
++    reset_fake();
++    fake.load_mode = FAKE_CACHE_LOAD_CORRUPT;
++    GByteArray *spirv = pgraph_vk_get_spv_keyed(
++        r, VK_SHADER_STAGE_VERTEX_BIT, trivial_vertex_glsl,
++        0x9999aaaabbbbccccULL, false);
++    assert_valid_spirv(spirv);
++    g_assert_cmpuint(fake.load_calls, ==, 1);
++    g_assert_cmpuint(fake.compile_calls, ==, 1);
++    g_assert_cmpuint(fake.store_calls, ==, 1);
++    g_byte_array_unref(spirv);
++    g_free(r);
++}
++
++typedef struct FakeRequest {
++    PGRAPHVkState *r;
++    VkShaderStageFlagBits stage;
++    const char *glsl;
++    uint64_t hash;
++    bool background;
++    GByteArray *result;
++    bool done;
++} FakeRequest;
++
++static void *fake_request_thread(void *opaque)
++{
++    FakeRequest *request = opaque;
++    request->result = pgraph_vk_get_spv_keyed(
++        request->r, request->stage, request->glsl, request->hash,
++        request->background);
++    g_mutex_lock(&fake_done_mutex);
++    request->done = true;
++    g_cond_broadcast(&fake_done_cond);
++    g_mutex_unlock(&fake_done_mutex);
++    return NULL;
++}
++
++static void wait_fake_request(FakeRequest *request)
++{
++    g_mutex_lock(&fake_done_mutex);
++    while (!request->done) {
++        g_cond_wait(&fake_done_cond, &fake_done_mutex);
++    }
++    g_mutex_unlock(&fake_done_mutex);
++}
++
++static void test_spv_cache_lookup_not_blocked_by_compile(void)
++{
++    PGRAPHVkState *r = g_new0(PGRAPHVkState, 1);
++    r->vk_api_version = VK_API_VERSION_1_1;
++
++    GByteArray *disk_data = g_byte_array_new();
++    const uint32_t words[] = { 0x07230203u, 0x00010000u, 0, 1 };
++    g_byte_array_append(disk_data, (const guint8 *)words, sizeof(words));
++
++    reset_fake();
++    fake.load_mode = FAKE_CACHE_LOAD_MISS;
++    fake_block_compile = true;
++    fake_compile_blocked = false;
++    fake_release_compile = false;
++
++    FakeRequest compile_request = {
++        .r = r,
++        .stage = VK_SHADER_STAGE_VERTEX_BIT,
++        .glsl = trivial_vertex_glsl,
++        .hash = 0xaaaaaaaaaaaaaaaaULL,
++        .background = true,
++    };
++    QemuThread compile_thread;
++    qemu_thread_create(&compile_thread, "fake.spv.compile",
++                       fake_request_thread, &compile_request,
++                       QEMU_THREAD_JOINABLE);
++
++    g_mutex_lock(&fake_block_mutex);
++    while (!fake_compile_blocked) {
++        g_cond_wait(&fake_block_cond, &fake_block_mutex);
++    }
++    g_mutex_unlock(&fake_block_mutex);
++
++    fake.load_mode = FAKE_CACHE_LOAD_HIT;
++    fake.load_data = disk_data;
++    fake.load_calls = 0;
++    fake.compile_calls = 0;
++    fake.store_calls = 0;
++
++    FakeRequest hit_request = {
++        .r = r,
++        .stage = VK_SHADER_STAGE_FRAGMENT_BIT,
++        .glsl = trivial_vertex_glsl,
++        .hash = 0xbbbbbbbbbbbbbbbbULL,
++        .background = false,
++    };
++    QemuThread hit_thread;
++    qemu_thread_create(&hit_thread, "fake.spv.hit", fake_request_thread,
++                       &hit_request, QEMU_THREAD_JOINABLE);
++    wait_fake_request(&hit_request);
++    qemu_thread_join(&hit_thread);
++    assert_valid_spirv(hit_request.result);
++    g_assert_cmpuint(fake.load_calls, ==, 1);
++    g_assert_cmpuint(fake.compile_calls, ==, 0);
++    g_assert_cmpuint(fake.store_calls, ==, 0);
++    g_byte_array_unref(hit_request.result);
++
++    g_mutex_lock(&fake_block_mutex);
++    fake_release_compile = true;
++    g_cond_broadcast(&fake_block_cond);
++    g_mutex_unlock(&fake_block_mutex);
++    wait_fake_request(&compile_request);
++    qemu_thread_join(&compile_thread);
++    assert_valid_spirv(compile_request.result);
++    g_assert_cmpuint(fake.compile_calls, ==, 1);
++    g_assert_cmpuint(fake.store_calls, ==, 1);
++    g_byte_array_unref(compile_request.result);
++
++    fake_block_compile = false;
++    fake.load_data = NULL;
++    reset_fake();
++    g_byte_array_unref(disk_data);
++    g_free(r);
++}
++
++int main(int argc, char **argv)
++{
++    g_test_init(&argc, &argv, NULL);
++    g_mutex_init(&fake_block_mutex);
++    g_cond_init(&fake_block_cond);
++    g_mutex_init(&fake_done_mutex);
++    g_cond_init(&fake_done_cond);
++    qemu_thread_get_self(&main_thread);
++    pgraph_vk_init_glsl_compiler();
++
++    g_test_add_func("/nv2a/vk-spv-cache/worker-compile-and-memory-hit",
++                    test_spv_cache_worker_compile_and_memory_hit);
++    g_test_add_func("/nv2a/vk-spv-cache/disk-hit-skips-compile",
++                    test_spv_cache_disk_hit_skips_compile);
++    g_test_add_func("/nv2a/vk-spv-cache/corrupt-disk-entry-recompiles",
++                    test_spv_cache_corrupt_disk_entry_recompiles);
++    g_test_add_func("/nv2a/vk-spv-cache/lookup-not-blocked-by-compile",
++                    test_spv_cache_lookup_not_blocked_by_compile);
++
++    int result = g_test_run();
++    pgraph_vk_finalize_glsl_compiler();
++    reset_fake();
++    g_mutex_clear(&fake_block_mutex);
++    g_cond_clear(&fake_block_cond);
++    g_mutex_clear(&fake_done_mutex);
++    g_cond_clear(&fake_done_cond);
++    return result;
++}
+diff --git a/core/tests/xbox/vk_uniforms/test-nv2a-vk-uniforms.c b/core/tests/xbox/vk_uniforms/test-nv2a-vk-uniforms.c
+index 6dcd5245..39a6ebcb 100644
+--- a/core/tests/xbox/vk_uniforms/test-nv2a-vk-uniforms.c
++++ b/core/tests/xbox/vk_uniforms/test-nv2a-vk-uniforms.c
+@@ -25,6 +25,20 @@ const BasicColorFormatInfo kelvin_color_format_info_map[66] = {
+ static unsigned int vsh_set_calls;
+ static unsigned int psh_set_calls;
+ 
++static struct {
++    unsigned int get_spv_keyed_calls;
++    VkShaderStageFlagBits last_spv_stage;
++    uint64_t last_spv_hash;
++    bool last_spv_background;
++    unsigned int create_module_keyed_calls;
++    VkShaderStageFlagBits last_module_stage;
++    uint64_t last_module_hash;
++    bool last_module_background;
++    char *last_module_glsl;
++} fake_spv;
++
++static ShaderModuleInfo fake_module_info;
++
+ static void test_set_clip_range(PGRAPHState *pg, float clip[4])
+ {
+     uint32_t zmin = pgraph_reg_r(pg, NV_PGRAPH_ZCLIPMIN);
+@@ -248,7 +262,7 @@ static MString *fake_gen_vsh(const VshState *state, GenVshGlslOptions glsl_opts)
+ {
+     (void)state;
+     (void)glsl_opts;
+-    return NULL;
++    return mstring_from_str("#version 450\nvoid main() {}\n");
+ }
+ 
+ static MString *fake_gen_geom(const GeomState *state,
+@@ -256,26 +270,26 @@ static MString *fake_gen_geom(const GeomState *state,
+ {
+     (void)state;
+     (void)glsl_opts;
+-    return NULL;
++    return mstring_from_str("#version 450\nvoid main() {}\n");
+ }
+ 
+ static MString *fake_gen_psh(const PshState *state, GenPshGlslOptions glsl_opts)
+ {
+     (void)state;
+     (void)glsl_opts;
+-    return NULL;
++    return mstring_from_str("#version 450\nvoid main() {}\n");
+ }
+ 
+ static MString *fake_gen_interp_vsh(const GenInterpGlslOptions *opts)
+ {
+     (void)opts;
+-    return NULL;
++    return mstring_from_str("#version 450\nvoid main() {}\n");
+ }
+ 
+ static MString *fake_gen_interp_psh(const GenInterpGlslOptions *opts)
+ {
+     (void)opts;
+-    return NULL;
++    return mstring_from_str("#version 450\nvoid main() {}\n");
+ }
+ 
+ MString *pgraph_glsl_gen_vsh(const VshState *state, GenVshGlslOptions glsl_opts)
+@@ -391,12 +405,17 @@ GByteArray *pgraph_vk_compile_glsl_to_spv(PGRAPHVkState *r,
+     return NULL;
+ }
+ 
+-GByteArray *pgraph_vk_lookup_spv(PGRAPHVkState *r, VkShaderStageFlagBits stage,
+-                                 const char *glsl)
++GByteArray *pgraph_vk_get_spv_keyed(PGRAPHVkState *r,
++                                    VkShaderStageFlagBits stage,
++                                    const char *glsl, uint64_t source_hash,
++                                    bool background)
+ {
+     (void)r;
+-    (void)stage;
+     (void)glsl;
++    fake_spv.get_spv_keyed_calls++;
++    fake_spv.last_spv_stage = stage;
++    fake_spv.last_spv_hash = source_hash;
++    fake_spv.last_spv_background = background;
+     return NULL;
+ }
+ 
+@@ -417,13 +436,27 @@ VkShaderModule pgraph_vk_create_shader_module_from_spv(PGRAPHVkState *r,
+     return VK_NULL_HANDLE;
+ }
+ 
++ShaderModuleInfo *pgraph_vk_create_shader_module_from_glsl_keyed(
++    PGRAPHVkState *r, VkShaderStageFlagBits stage, const char *glsl,
++    uint64_t source_hash, bool background)
++{
++    (void)r;
++    fake_spv.create_module_keyed_calls++;
++    fake_spv.last_module_stage = stage;
++    fake_spv.last_module_hash = source_hash;
++    fake_spv.last_module_background = background;
++    g_free(fake_spv.last_module_glsl);
++    fake_spv.last_module_glsl = g_strdup(glsl);
++    return &fake_module_info;
++}
++
+ ShaderModuleInfo *pgraph_vk_create_shader_module_from_glsl(
+     PGRAPHVkState *r, VkShaderStageFlagBits stage, const char *glsl)
+ {
+     (void)r;
+     (void)stage;
+     (void)glsl;
+-    return NULL;
++    return &fake_module_info;
+ }
+ 
+ void pgraph_vk_ref_shader_module(ShaderModuleInfo *info)
+@@ -1281,6 +1314,61 @@ static void test_descriptor_dynamic_offsets_and_pool_growth(void)
+     test_state_destroy(ts);
+ }
+ 
++static void reset_fake_spv(void)
++{
++    g_free(fake_spv.last_module_glsl);
++    memset(&fake_spv, 0, sizeof(fake_spv));
++}
++
++static void test_shader_module_keys_and_prewarm_priority(void)
++{
++    TestState *ts = test_state_new();
++    PGRAPHVkState *r = &ts->r;
++    ShaderState state;
++    memset(&state, 0, sizeof(state));
++    r->enabled_physical_device_features.geometryShader = VK_FALSE;
++    r->use_push_constants_for_uniform_attrs = true;
++    r->image_view_format_swizzle = true;
++
++    ShaderModuleCacheKey key;
++    build_shader_module_key(r, &state, VK_SHADER_STAGE_VERTEX_BIT, false,
++                            &key);
++    uint64_t expected_hash = fast_hash((void *)&key, sizeof(key));
++
++    reset_fake_spv();
++    ShaderModuleCacheEntry entry;
++    memset(&entry, 0, sizeof(entry));
++    entry.node.hash = 0x1122334455667788ULL;
++    shader_module_cache_entry_init(&r->shader_module_cache, &entry.node,
++                                   &key);
++    g_assert_cmpuint(fake_spv.create_module_keyed_calls, ==, 1);
++    g_assert_true(fake_spv.last_module_hash == entry.node.hash);
++    g_assert_cmpuint(fake_spv.last_module_stage, ==, key.kind);
++    g_assert_false(fake_spv.last_module_background);
++    g_assert_cmpstr(fake_spv.last_module_glsl, ==,
++                    "#version 450\nvoid main() {}\n");
++
++    reset_fake_spv();
++    VkShaderModule module = pgraph_vk_prewarm_shader_module(
++        r, &state, VK_SHADER_STAGE_VERTEX_BIT, false, true);
++    g_assert_true(module == VK_NULL_HANDLE);
++    g_assert_cmpuint(fake_spv.get_spv_keyed_calls, ==, 1);
++    g_assert_true(fake_spv.last_spv_hash == expected_hash);
++    g_assert_cmpuint(fake_spv.last_spv_stage, ==,
++                     VK_SHADER_STAGE_VERTEX_BIT);
++    g_assert_true(fake_spv.last_spv_background);
++
++    reset_fake_spv();
++    module = pgraph_vk_prewarm_shader_module(
++        r, &state, VK_SHADER_STAGE_VERTEX_BIT, false, false);
++    g_assert_true(module == VK_NULL_HANDLE);
++    g_assert_cmpuint(fake_spv.get_spv_keyed_calls, ==, 1);
++    g_assert_false(fake_spv.last_spv_background);
++
++    reset_fake_spv();
++    test_state_destroy(ts);
++}
++
+ int main(int argc, char **argv)
+ {
+     g_test_init(&argc, &argv, NULL);
+@@ -1299,5 +1387,7 @@ int main(int argc, char **argv)
+                     test_uniform_dirty_masks_cover_sources);
+     g_test_add_func("/nv2a/vk-uniforms/dynamic-offsets-and-pool-growth",
+                     test_descriptor_dynamic_offsets_and_pool_growth);
++    g_test_add_func("/nv2a/vk-uniforms/shader-module-keys-and-prewarm-priority",
++                    test_shader_module_keys_and_prewarm_priority);
+     return g_test_run();
+ }

@@ -187,7 +187,6 @@ typedef struct SurfaceBinding {
 
 typedef struct ShaderModuleInfo {
     int refcnt;
-    char *glsl;
     GByteArray *spirv;
     VkShaderModule module;
     SpvReflectShaderModule reflect_module;
@@ -606,12 +605,17 @@ void pgraph_vk_finalize_glsl_compiler(void);
 GByteArray *pgraph_vk_compile_glsl_to_spv(PGRAPHVkState *r,
                                           glslang_stage_t stage,
                                           const char *glsl_source);
-GByteArray *pgraph_vk_lookup_spv(PGRAPHVkState *r, VkShaderStageFlagBits stage,
-                                 const char *glsl);
+GByteArray *pgraph_vk_get_spv_keyed(PGRAPHVkState *r,
+                                    VkShaderStageFlagBits stage,
+                                    const char *glsl, uint64_t source_hash,
+                                    bool background);
 GByteArray *pgraph_vk_get_spv(PGRAPHVkState *r, VkShaderStageFlagBits stage,
                               const char *glsl);
 VkShaderModule pgraph_vk_create_shader_module_from_spv(PGRAPHVkState *r,
                                                        GByteArray *spv);
+ShaderModuleInfo *pgraph_vk_create_shader_module_from_glsl_keyed(
+    PGRAPHVkState *r, VkShaderStageFlagBits stage, const char *glsl,
+    uint64_t source_hash, bool background);
 ShaderModuleInfo *pgraph_vk_create_shader_module_from_glsl(
     PGRAPHVkState *r, VkShaderStageFlagBits stage, const char *glsl);
 void pgraph_vk_ref_shader_module(ShaderModuleInfo *info);
@@ -752,7 +756,8 @@ void pgraph_vk_post_load(NV2AState *d);
 VkShaderModule pgraph_vk_prewarm_shader_module(PGRAPHVkState *r,
                                                const ShaderState *state,
                                                VkShaderStageFlagBits stage,
-                                               bool need_geometry_shader);
+                                               bool need_geometry_shader,
+                                               bool background);
 
 // reports.c
 void pgraph_vk_init_reports(PGRAPHState *pg);
