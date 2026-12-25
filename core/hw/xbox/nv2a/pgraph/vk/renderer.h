@@ -271,7 +271,10 @@ typedef struct QueryReport {
     bool clear;
     uint32_t parameter;
     unsigned int query_count;
+    struct QueryReport *free_next;
 } QueryReport;
+
+typedef struct QueryReportPoolChunk QueryReportPoolChunk;
 
 typedef XGridPvideoOverlayState PvideoState;
 
@@ -513,7 +516,10 @@ typedef struct PGRAPHVkState {
     bool new_query_needed;
     bool query_in_flight;
     uint32_t zpass_pixel_count_result;
-    QSIMPLEQ_HEAD(, QueryReport) report_queue; // FIXME: Statically allocate
+    uint64_t *query_results;
+    QueryReportPoolChunk *report_chunks;
+    QueryReport *report_free_list;
+    QSIMPLEQ_HEAD(, QueryReport) report_queue;
 
     SurfaceFormatInfo kelvin_surface_zeta_vk_map[3];
 
@@ -746,6 +752,13 @@ typedef enum FinishReason {
     VK_FINISH_REASON_FLUSH,
     VK_FINISH_REASON_STALLED,
 } FinishReason;
+
+static inline bool pgraph_vk_finish_defers_host_wait(FinishReason finish_reason)
+{
+    return finish_reason == VK_FINISH_REASON_PRESENTING ||
+           finish_reason == VK_FINISH_REASON_FLIP_STALL ||
+           finish_reason == VK_FINISH_REASON_STALLED;
+}
 
 // draw.c
 void pgraph_vk_init_pipelines(PGRAPHState *pg);

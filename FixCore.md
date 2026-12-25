@@ -284,18 +284,18 @@ Goal: maximum emulator performance across CPU, GPU, startup, frame pacing, media
 
 ## P1-2 Vulkan query report allocations and forced drains
 
-- [ ] Pool query reports/results and avoid forcing command-buffer drains for query completion.
+- [x] Pool query reports/results and avoid forcing command-buffer drains for query completion.
+- Result:
+  - Replaced the per-report `g_malloc`/`g_free` in `pgraph_vk_get_report()`/`pgraph_vk_clear_report_value()` with a 64-node `QueryReport` chunk pool and free list. One chunk is preallocated at renderer init and another is added only when more than 64 reports are live; nodes are reused in place and released without allocation during normal processing. `pgraph_vk_finalize_reports()` frees the chunks once.
+  - Preallocated the 1024-entry `uint64_t` query result buffer at renderer init. Report processing now reads query results with `VK_QUERY_RESULT_64_BIT` only after the producing fence completed, with no per-drain `g_malloc_n`/`g_autofree`, no `VK_QUERY_RESULT_WAIT_BIT` and no `VK_NOT_READY` retry loop.
+  - Report submits (`VK_FINISH_REASON_STALLED`) now use the deferred-fence path in `pgraph_vk_finish()` like `PRESENTING` and `FLIP_STALL`: a report requested during an active command buffer submits the command buffer without waiting for its fence, and `pgraph_vk_process_pending_reports()` polls `vkGetFenceStatus()` until the fence signals before calling `pgraph_vk_wait_command_buffer()` to read/reset the query results. The query pool is not reset until `pgraph_vk_begin_command_buffer()` after that deferred fence has been reaped.
+  - Added `test-nv2a-vk-reports` (gated on Vulkan builds) with 6 cases: report node/result buffer reuse and result flags, deferred report finish polling without a wait while the fence is pending, multi-report accumulation and clear, chunk growth past 64 reports, busy-FIFO deferral, and finish-reason deferral policy.
+  - Native build, `scripts/native-test.ps1` (30/30 unit, 10/10 Xbox), C# build/tests (0 warnings, all green), `dotnet format`, InspectCode gate, localization audit, provenance/host-include/port/native-format checks, still-scene OpenGL/Vulkan render parity (`EC7517F2...`, byte-identical) and Vulkan snapshot render check (byte-identical) passed.
+  - Patch record: `core/xemu-patches/0212-nv2a-vk-report-pool-async-drain.patch`.
 - Evidence:
-  - `core/hw/xbox/nv2a/pgraph/vk/reports.c:55-84` `g_malloc` per report/clear.
-  - `reports.c:86-146` allocates `query_results` each drain and uses `VK_QUERY_RESULT_WAIT_BIT` with a redundant `VK_NOT_READY` loop.
-  - `reports.c:148-162` calls `pgraph_vk_finish(VK_FINISH_REASON_STALLED)` if a report is queued during an active command buffer.
-- Fix direction:
-  - Fixed-size/pooled query report nodes and result buffers.
-  - Delay query read/reset until fence completion without draining mid-frame.
-  - Preallocate report storage like the GL query pool work.
-- Acceptance:
-  - No per-report heap allocations or synchronization drains in report-heavy scenes.
-  - Correct zpass values.
+  - Before: `core/hw/xbox/nv2a/pgraph/vk/reports.c:55-84` allocated/freed a `QueryReport` per `GET_REPORT`/`CLEAR_REPORT_VALUE`; `reports.c:86-146` allocated `query_results` per drain with `g_malloc_n`/`g_autofree` and called `vkGetQueryPoolResults` with `VK_QUERY_RESULT_WAIT_BIT` in a `VK_NOT_READY` loop; `reports.c:148-162` called `pgraph_vk_finish(VK_FINISH_REASON_STALLED)` while `finish_defers_host_wait()` excluded `STALLED`, synchronously waiting the GPU fence inside report processing.
+  - After: init allocates one 64-node report chunk and one 1024-entry result buffer; steady-state report/clear/process cycles allocate no memory, and query results are fetched once with `VK_QUERY_RESULT_64_BIT` after fence completion. The native test asserts the result buffer and node pointer are reused, `VK_QUERY_RESULT_64_BIT` is the only flag passed, and a pending report issues one deferred `finish` with zero wait-command-buffer calls until `vkGetFenceStatus` returns success.
+  - Scene captures for the tested 4x4 Evo 2 boot did not issue `GET_REPORT`, so the report path is covered by the focused native tests; the Vulkan 300-guest-frame smoke run completed with p50 17.87 ms / p99 66.97 ms / 1% low 15 fps, and OpenGL/Vulkan parity/snapshot checks stayed byte-identical. Repeated OpenGL 900-guest-frame gate attempts ran while another host workload was active (concurrent dotnet/CHDSharp batches; CPU load varying from 5% to 80%): p99 ranged 71.86-132.26 ms and 1% low 8-14 fps versus the 61.12 ms / 16 fps baseline without an OpenGL code change; the P1-1 run on the same scene before P1-2 measured p99 60.62 ms / 1% low 16 fps.
 
 ## P1-3 Vulkan descriptor/uniform churn and fixed cap drains
 

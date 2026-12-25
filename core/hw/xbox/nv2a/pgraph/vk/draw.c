@@ -2861,27 +2861,22 @@ void pgraph_vk_wait_command_buffer(PGRAPHState *pg)
     pgraph_vk_compute_finish_complete(r);
 }
 
-static bool finish_defers_host_wait(FinishReason finish_reason)
-{
-    return finish_reason == VK_FINISH_REASON_PRESENTING ||
-           finish_reason == VK_FINISH_REASON_FLIP_STALL;
-}
-
 void pgraph_vk_finish(PGRAPHState *pg, FinishReason finish_reason)
 {
     PGRAPHVkState *r = pg->vk_renderer_state;
     bool deferred_cleanup = false;
     bool submitted = false;
-    bool defer_wait = finish_defers_host_wait(finish_reason);
+    bool defer_wait = pgraph_vk_finish_defers_host_wait(finish_reason);
 
     assert(!r->in_draw);
     assert(r->debug_depth == 0);
 
     /*
-     * A PRESENTING or FLIP_STALL submit is left in flight so the display pass
-     * can queue behind it without a host wait. The deferred fence is reaped
-     * only when the command buffer or its resources are reused. Every other
-     * finish drains the previous submit before it reuses them.
+     * A PRESENTING, FLIP_STALL or report STALLED submit is left in flight so
+     * the display pass can queue behind it without a host wait. The deferred
+     * fence is reaped only when the command buffer or its resources are
+     * reused. Every other finish drains the previous submit before it reuses
+     * them.
      */
     if (!defer_wait) {
         deferred_cleanup = r->command_buffer_fence_pending;
@@ -2951,9 +2946,9 @@ void pgraph_vk_finish(PGRAPHState *pg, FinishReason finish_reason)
         if (defer_wait) {
             /*
              * The display pass may be submitted on the same queue immediately
-             * after a PRESENTING submit, and a frame-end FLIP_STALL must not
-             * stall the guest/PFIFO thread. Defer the host wait and resource
-             * reuse to the next command-buffer use.
+             * after a PRESENTING submit, and a frame-end FLIP_STALL or report
+             * request must not stall the guest/PFIFO thread. Defer the host
+             * wait and resource reuse to the next command-buffer use.
              */
             r->command_buffer_fence_pending = true;
             r->command_buffer_budget_pending = check_budget;
