@@ -1,0 +1,53 @@
+diff --git a/core/hw/xbox/nv2a/pgraph/gl/renderer.c b/core/hw/xbox/nv2a/pgraph/gl/renderer.c
+index 52d1d37d..5213d546 100644
+--- a/core/hw/xbox/nv2a/pgraph/gl/renderer.c
++++ b/core/hw/xbox/nv2a/pgraph/gl/renderer.c
+@@ -20,6 +20,7 @@
+  */
+ 
+ #include "hw/xbox/nv2a/nv2a_int.h"
++#include "hw/xbox/nv2a/debug_gl.h"
+ #include "hw/xbox/nv2a/pgraph/pgraph.h"
+ #include "ui/xemu-settings.h"
+ #include "xgrid-core/events/xgrid-events.h"
+@@ -118,6 +119,7 @@ static void pgraph_gl_finalize(NV2AState *d)
+     PGRAPHState *pg = &d->pgraph;
+ 
+     glo_set_current(g_nv2a_context_render);
++    ASSERT_NO_GL_ERROR();
+ 
+     pgraph_gl_finalize_surfaces(pg);
+     pgraph_gl_finalize_shaders(pg);
+@@ -144,6 +146,7 @@ static void pgraph_gl_flip_stall(NV2AState *d)
+      * their own context before downloading.
+      */
+     glFlush();
++    ASSERT_NO_GL_ERROR();
+ }
+ 
+ static void pgraph_gl_flush(NV2AState *d)
+diff --git a/core/hw/xbox/nv2a/pgraph/gl/shaders.c b/core/hw/xbox/nv2a/pgraph/gl/shaders.c
+index 4fe3ba9b..9e55304d 100644
+--- a/core/hw/xbox/nv2a/pgraph/gl/shaders.c
++++ b/core/hw/xbox/nv2a/pgraph/gl/shaders.c
+@@ -1223,14 +1223,17 @@ static bool apply_uniform_updates(const UniformInfo *info, int *locs,
+         }
+     }
+ 
++#ifdef XEMU_DEBUG_BUILD
+     /*
+-     * Only query the GL error queue when this call actually issued commands;
+-     * glGetError() can be expensive in hot uniform paths, and a compare-only
+-     * pass cannot create a new error.
++     * Development builds keep the immediate check after a changed batch.
++     * Release builds drain the GL error queue at frame boundaries in
++     * pgraph_gl_flip_stall() and renderer finalization instead; glGetError()
++     * is too expensive to poll for every hot uniform update.
+      */
+     if (changed) {
+         ASSERT_NO_GL_ERROR();
+     }
++#endif
+     return changed || !compare_cache;
+ }
+ 

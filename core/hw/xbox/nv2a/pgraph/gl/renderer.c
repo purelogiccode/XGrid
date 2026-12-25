@@ -20,6 +20,7 @@
  */
 
 #include "hw/xbox/nv2a/nv2a_int.h"
+#include "hw/xbox/nv2a/debug_gl.h"
 #include "hw/xbox/nv2a/pgraph/pgraph.h"
 #include "ui/xemu-settings.h"
 #include "xgrid-core/events/xgrid-events.h"
@@ -118,6 +119,7 @@ static void pgraph_gl_finalize(NV2AState *d)
     PGRAPHState *pg = &d->pgraph;
 
     glo_set_current(g_nv2a_context_render);
+    ASSERT_NO_GL_ERROR();
 
     pgraph_gl_finalize_surfaces(pg);
     pgraph_gl_finalize_shaders(pg);
@@ -144,6 +146,7 @@ static void pgraph_gl_flip_stall(NV2AState *d)
      * their own context before downloading.
      */
     glFlush();
+    ASSERT_NO_GL_ERROR();
 }
 
 static void pgraph_gl_flush(NV2AState *d)

@@ -1223,14 +1223,17 @@ static bool apply_uniform_updates(const UniformInfo *info, int *locs,
         }
     }
 
+#ifdef XEMU_DEBUG_BUILD
     /*
-     * Only query the GL error queue when this call actually issued commands;
-     * glGetError() can be expensive in hot uniform paths, and a compare-only
-     * pass cannot create a new error.
+     * Development builds keep the immediate check after a changed batch.
+     * Release builds drain the GL error queue at frame boundaries in
+     * pgraph_gl_flip_stall() and renderer finalization instead; glGetError()
+     * is too expensive to poll for every hot uniform update.
      */
     if (changed) {
         ASSERT_NO_GL_ERROR();
     }
+#endif
     return changed || !compare_cache;
 }
 

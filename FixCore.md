@@ -574,6 +574,18 @@ Goal: maximum emulator performance across CPU, GPU, startup, frame pacing, media
   - Before: Windows ETW CPU sampling of a 300-frame `xgu-distance_fog_ffp` run attributed 1,331 of 17,931 XGridCore samples (7.42%) to `set_texture_sampler_uniforms`, mostly repeated `glGetUniformLocation` calls on shader binding switches. The single global uniform cache was invalidated whenever the binding changed, so alternating programs re-uploaded every used uniform.
   - After: the same 300-frame ETW profile shows `set_texture_sampler_uniforms` at 0 of 16,903 XGridCore samples (0.00%). On three alternating fresh-HDD `--frames 300` pairs, baseline core CPU averaged 18.75 s (18.34-19.02 s) versus 17.12 s (16.55-17.53 s) patched, 8.7% less core CPU per run; p50 stayed 16.6-16.7 ms on both, p95 was 18.84-19.02 ms baseline versus 18.39-18.56 ms patched, and p99 was 28.12-29.93 ms baseline versus 21.98-23.14 ms patched (guest frames 277-280). The remaining uniform-path cost is mostly `glGetError` for genuinely changed VSH constants.
 
+## P3-3 Frame-boundary OpenGL error polling
+
+- [x] Stop hot OpenGL uniform uploads from polling `glGetError()` after every changed batch; keep error detection at frame boundaries in release builds and immediate checks in development builds.
+- Result:
+  - `apply_uniform_updates()` now keeps its immediate `ASSERT_NO_GL_ERROR()` only under `XEMU_DEBUG_BUILD`; release builds do not cross into the driver for every changed VSH uniform batch.
+  - Release builds drain the sticky GL error queue once per guest flip in `pgraph_gl_flip_stall()` after `glFlush()`, and once at renderer finalization before tearing down GL objects. Existing per-frame display checks continue to cover the display pass; a uniform error remains pending until the next flip/finalize boundary.
+  - Recorded upstream edit `core/xemu-patches/0228-nv2a-gl-batch-error-checks.patch` and updated `docs/reference/upstream-differences.md` and `docs/development/core.md`.
+  - Validation: native `scripts/native-test.ps1` (30/30 unit, 14/14 Xbox), full solution build (0 warnings, 0 errors), full `dotnet test` (all suites pass, including 1196 frontend tests), `dotnet format --verify-no-changes`, InspectCode gate (0 new findings), localization audit, dependency manifest, tree provenance, host-include boundary, port manifest, native warning and native-format checks, `scripts/core-smoke.ps1` PASS, `scripts/headless-check.ps1` PASS (4804 frames in 31.54 s), render parity with `-BootSeconds 15 -SkipAnchors` PASS (GL and Vulkan snapshots byte-identical before/after load and cross-renderer `EC7517F2...`), `scripts/save-state-check.ps1` PASS (slot `xgrid-slot-FFFF0002-1`), recording check PASS on OpenGL and Vulkan (NVENC H.264 + 48 kHz stereo PCM, 0 ms start offset/drift), and `scripts/core-benchmark.ps1 -GuestFrames 300` PASS (p50 16.66 ms, p95 19.33 ms).
+- Evidence:
+  - Before: the P3-2 300-frame `xgu-distance_fog_ffp` ETW profile attributed 2,203 of 16,903 XGridCore samples (13.03%) to `apply_uniform_updates`, dominated by `glGetError()` after changed uniform uploads on each draw.
+  - After: a candidate 300-frame ETW profile attributed 132 of 16,969 samples (0.78%) to `apply_uniform_updates` (`pgraph_gl_bind_shaders` 2.05%, `pgraph_gl_draw_begin` 5.01%). On four alternating fresh-HDD `--frames 300` pairs, baseline core CPU averaged 17.87 s (17.11-18.83 s) versus 15.99 s (15.23-17.72 s) patched, 10.5% less core CPU per run; kernel time fell from 5.1-5.5 s to 3.2-3.8 s on clean runs. Patched p50 stayed 16.62-16.75 ms with p95 18.34-18.87 ms on clean runs; baseline suffered host-load p50/p95 spikes in several pairs.
+
 ---
 
 # Verified done / non-issues (do not regress)

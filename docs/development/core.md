@@ -177,7 +177,10 @@ switch; PSH uniforms are re-evaluated when the bound program changes because
 their register dirty flags are shared, while unchanged values are not
 re-uploaded and a compare-only pass does not poll `glGetError`. Snapshot load
 clears the table, and shader-cache initialization or eviction forgets any slot
-that referenced the binding.
+that referenced the binding. Release builds drain the OpenGL error queue at
+frame boundaries (`pgraph_gl_flip_stall()` after `glFlush()` and renderer
+finalization) instead of polling `glGetError()` after each changed uniform
+batch; `XEMU_DEBUG_BUILD` keeps the immediate per-batch check.
 
 Programmable vertex shaders implement the hardware exceptional-value rules in
 the generated GLSL: flush-to-zero arithmetic, saturating finite overflow,
