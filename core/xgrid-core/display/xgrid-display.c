@@ -308,22 +308,19 @@ int xgrid_display_request_frame_hash(uint32_t *hash, uint64_t *frame_count,
 
 void xgrid_present_overlay_options(XGridPresentOverlayOptions *options)
 {
+    int values[XGRID_SETTING__COUNT];
+
     if (options == NULL) {
         return;
     }
 
-    options->position =
-        xgrid_setting_get(XGRID_SETTING_PRESENT_OVERLAY_POSITION, NULL);
-    options->scale =
-        xgrid_setting_get(XGRID_SETTING_PRESENT_OVERLAY_SCALE, NULL);
-    options->opacity =
-        xgrid_setting_get(XGRID_SETTING_PRESENT_OVERLAY_OPACITY, NULL);
-    options->detail =
-        xgrid_setting_get(XGRID_SETTING_PRESENT_OVERLAY_DETAIL, NULL);
-    options->interval_ms =
-        xgrid_setting_get(XGRID_SETTING_PRESENT_OVERLAY_INTERVAL, NULL);
-    options->margin =
-        xgrid_setting_get(XGRID_SETTING_PRESENT_OVERLAY_MARGIN, NULL);
+    xgrid_setting_snapshot(values);
+    options->position = values[XGRID_SETTING_PRESENT_OVERLAY_POSITION];
+    options->scale = values[XGRID_SETTING_PRESENT_OVERLAY_SCALE];
+    options->opacity = values[XGRID_SETTING_PRESENT_OVERLAY_OPACITY];
+    options->detail = values[XGRID_SETTING_PRESENT_OVERLAY_DETAIL];
+    options->interval_ms = values[XGRID_SETTING_PRESENT_OVERLAY_INTERVAL];
+    options->margin = values[XGRID_SETTING_PRESENT_OVERLAY_MARGIN];
 }
 
 int xgrid_present_set_overlay_option(int option, int value)
@@ -466,19 +463,25 @@ int xgrid_present_set_color(int brightness, int contrast, int saturation,
 bool xgrid_present_color(int *brightness, int *contrast, int *saturation,
                          int *gamma)
 {
+    int values[XGRID_SETTING__COUNT];
+
+    if (brightness == NULL && contrast == NULL && saturation == NULL &&
+        gamma == NULL) {
+        return true;
+    }
+
+    xgrid_setting_snapshot(values);
     if (brightness != NULL) {
-        *brightness =
-            xgrid_setting_get(XGRID_SETTING_PRESENT_BRIGHTNESS, NULL);
+        *brightness = values[XGRID_SETTING_PRESENT_BRIGHTNESS];
     }
     if (contrast != NULL) {
-        *contrast = xgrid_setting_get(XGRID_SETTING_PRESENT_CONTRAST, NULL);
+        *contrast = values[XGRID_SETTING_PRESENT_CONTRAST];
     }
     if (saturation != NULL) {
-        *saturation =
-            xgrid_setting_get(XGRID_SETTING_PRESENT_SATURATION, NULL);
+        *saturation = values[XGRID_SETTING_PRESENT_SATURATION];
     }
     if (gamma != NULL) {
-        *gamma = xgrid_setting_get(XGRID_SETTING_PRESENT_GAMMA, NULL);
+        *gamma = values[XGRID_SETTING_PRESENT_GAMMA];
     }
     return true;
 }
@@ -497,12 +500,19 @@ int xgrid_present_set_geometry(int integer_scale, int overscan)
 
 bool xgrid_present_geometry(int *integer_scale, int *overscan)
 {
+    int values[XGRID_SETTING__COUNT];
+
+    if (integer_scale == NULL && overscan == NULL) {
+        return true;
+    }
+
+    xgrid_setting_snapshot(values);
     if (integer_scale != NULL) {
         *integer_scale =
-            xgrid_setting_get(XGRID_SETTING_PRESENT_INTEGER_SCALE, NULL) != 0;
+            values[XGRID_SETTING_PRESENT_INTEGER_SCALE] != 0;
     }
     if (overscan != NULL) {
-        *overscan = xgrid_setting_get(XGRID_SETTING_PRESENT_OVERSCAN, NULL);
+        *overscan = values[XGRID_SETTING_PRESENT_OVERSCAN];
     }
     return true;
 }

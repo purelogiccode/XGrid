@@ -11,6 +11,7 @@
  */
 
 #include "qemu/osdep.h"
+#include "qemu/processor.h"
 #include "qemu/thread.h"
 
 #include "../display/xgrid-display.h"
@@ -153,6 +154,16 @@ struct XGridSettings {
     bool environment_parsed[XGRID_SETTING__COUNT];
     bool environment_set[XGRID_SETTING__COUNT];
     int environment_value[XGRID_SETTING__COUNT];
+
+    /*
+     * Lock-free read snapshot. The settings lock serialises refreshes; a
+     * seqcount lets getters copy values without taking that lock.
+     */
+    atomic_uint snapshot_seq;
+    atomic_bool snapshot_valid;
+    atomic_uint_fast64_t snapshot_revision;
+    atomic_int snapshot_values[XGRID_SETTING__COUNT];
+    atomic_int snapshot_sources[XGRID_SETTING__COUNT];
 };
 
 static XGridSettings g_default_settings;
@@ -168,6 +179,13 @@ static void xgrid_settings_init(XGridSettings *settings)
 {
     if (g_once_init_enter(&settings->lock_once)) {
         qemu_mutex_init(&settings->lock);
+        atomic_init(&settings->snapshot_seq, 0);
+        atomic_init(&settings->snapshot_valid, false);
+        atomic_init(&settings->snapshot_revision, 0);
+        for (int i = 0; i < XGRID_SETTING__COUNT; i++) {
+            atomic_init(&settings->snapshot_values[i], 0);
+            atomic_init(&settings->snapshot_sources[i], 0);
+        }
         g_once_init_leave(&settings->lock_once, 1);
     }
 }
@@ -488,20 +506,121 @@ static void xgrid_settings_resolve(XGridSettings *settings,
     }
 }
 
+static void xgrid_settings_refresh_snapshot(XGridSettings *settings)
+{
+    qemu_mutex_lock(&settings->lock);
+    uint64_t revision = xgrid_settings_revision();
+    if (atomic_load_explicit(&settings->snapshot_valid,
+                             memory_order_acquire) &&
+        atomic_load_explicit(&settings->snapshot_revision,
+                             memory_order_acquire) == revision) {
+        qemu_mutex_unlock(&settings->lock);
+        return;
+    }
+
+    int values[XGRID_SETTING__COUNT];
+    int sources[XGRID_SETTING__COUNT];
+    for (int i = 0; i < XGRID_SETTING__COUNT; i++) {
+        XGridSettingSource source;
+        xgrid_settings_resolve(settings, (XGridSettingKey)i, &values[i],
+                               &source);
+        sources[i] = (int)source;
+    }
+
+    unsigned int seq = atomic_load_explicit(&settings->snapshot_seq,
+                                            memory_order_relaxed);
+    assert((seq & 1u) == 0);
+    atomic_store_explicit(&settings->snapshot_seq, seq + 1u,
+                          memory_order_seq_cst);
+    for (int i = 0; i < XGRID_SETTING__COUNT; i++) {
+        atomic_store_explicit(&settings->snapshot_values[i], values[i],
+                              memory_order_relaxed);
+        atomic_store_explicit(&settings->snapshot_sources[i], sources[i],
+                              memory_order_relaxed);
+    }
+    atomic_store_explicit(&settings->snapshot_revision, revision,
+                          memory_order_relaxed);
+    atomic_store_explicit(&settings->snapshot_valid, true,
+                          memory_order_relaxed);
+    atomic_store_explicit(&settings->snapshot_seq, seq + 2u,
+                          memory_order_seq_cst);
+    qemu_mutex_unlock(&settings->lock);
+}
+
+static void xgrid_settings_ensure_snapshot(XGridSettings *settings)
+{
+    uint64_t revision = xgrid_settings_revision();
+
+    if (atomic_load_explicit(&settings->snapshot_valid,
+                             memory_order_acquire) &&
+        atomic_load_explicit(&settings->snapshot_revision,
+                             memory_order_acquire) == revision) {
+        return;
+    }
+    xgrid_settings_refresh_snapshot(settings);
+}
+
 int xgrid_settings_get(XGridSettings *settings, XGridSettingKey key,
                        XGridSettingSource *source)
 {
-    int value = 0;
-
     if (settings == NULL || key >= XGRID_SETTING__COUNT) {
         return 0;
     }
 
     xgrid_settings_init(settings);
-    qemu_mutex_lock(&settings->lock);
-    xgrid_settings_resolve(settings, key, &value, source);
-    qemu_mutex_unlock(&settings->lock);
-    return value;
+    xgrid_settings_ensure_snapshot(settings);
+    for (;;) {
+        unsigned int begin = atomic_load_explicit(&settings->snapshot_seq,
+                                                  memory_order_seq_cst);
+        if (begin & 1u) {
+            cpu_relax();
+            continue;
+        }
+        int value = atomic_load_explicit(&settings->snapshot_values[key],
+                                         memory_order_seq_cst);
+        int source_value =
+            atomic_load_explicit(&settings->snapshot_sources[key],
+                                 memory_order_seq_cst);
+        unsigned int end = atomic_load_explicit(&settings->snapshot_seq,
+                                                memory_order_seq_cst);
+        if (begin == end) {
+            if (source != NULL) {
+                *source = (XGridSettingSource)source_value;
+            }
+            return value;
+        }
+    }
+}
+
+uint64_t xgrid_settings_snapshot(XGridSettings *settings,
+                                 int values[XGRID_SETTING__COUNT])
+{
+    if (settings == NULL || values == NULL) {
+        return 0;
+    }
+
+    xgrid_settings_init(settings);
+    xgrid_settings_ensure_snapshot(settings);
+    for (;;) {
+        unsigned int begin = atomic_load_explicit(&settings->snapshot_seq,
+                                                  memory_order_seq_cst);
+        if (begin & 1u) {
+            cpu_relax();
+            continue;
+        }
+        for (int i = 0; i < XGRID_SETTING__COUNT; i++) {
+            values[i] = atomic_load_explicit(&settings->snapshot_values[i],
+                                             memory_order_seq_cst);
+        }
+        uint64_t revision =
+            atomic_load_explicit(&settings->snapshot_revision,
+                                 memory_order_seq_cst);
+        unsigned int end = atomic_load_explicit(&settings->snapshot_seq,
+                                                memory_order_seq_cst);
+        if (begin == end) {
+            return revision;
+        }
+    }
 }
 
 static XGridSettingLayer *xgrid_settings_layer(XGridSettings *settings,
@@ -541,8 +660,8 @@ bool xgrid_settings_set(XGridSettings *settings, XGridSettingKey key,
     layer->set = true;
     layer->value = value;
     settings->cache[key].valid = false;
-    qemu_mutex_unlock(&settings->lock);
     xgrid_settings_changed();
+    qemu_mutex_unlock(&settings->lock);
     return true;
 }
 
@@ -570,8 +689,8 @@ bool xgrid_settings_clear(XGridSettings *settings, XGridSettingKey key,
     layer->set = false;
     layer->value = 0;
     settings->cache[key].valid = false;
-    qemu_mutex_unlock(&settings->lock);
     xgrid_settings_changed();
+    qemu_mutex_unlock(&settings->lock);
     return true;
 }
 
@@ -597,10 +716,10 @@ void xgrid_settings_reset(XGridSettings *settings)
     memset(settings->cache, 0, sizeof(settings->cache));
     memset(settings->environment_parsed, 0,
            sizeof(settings->environment_parsed));
-    xgrid_settings_changed();
     memset(settings->environment_set, 0, sizeof(settings->environment_set));
     memset(settings->environment_value, 0,
            sizeof(settings->environment_value));
+    xgrid_settings_changed();
     qemu_mutex_unlock(&settings->lock);
 }
 
@@ -609,7 +728,7 @@ char *xgrid_settings_to_json(XGridSettings *settings, size_t *length)
     GString *out = g_string_new("{\"version\":1,\"settings\":[");
 
     for (int i = 0; i < XGRID_SETTING__COUNT; i++) {
-        XGridSettingSource source;
+        XGridSettingSource source = XGRID_SETTING_DEFAULT;
         int value =
             xgrid_settings_get(settings, (XGridSettingKey)i, &source);
 
@@ -631,7 +750,7 @@ char *xgrid_settings_to_json(XGridSettings *settings, size_t *length)
 void xgrid_settings_emit_one(XGridSettings *settings, XGridSettingKey key)
 {
     char message[XGRID_EVENT_MESSAGE_MAX];
-    XGridSettingSource source;
+    XGridSettingSource source = XGRID_SETTING_DEFAULT;
     int value;
 
     if (settings == NULL || key >= XGRID_SETTING__COUNT) {
@@ -662,6 +781,11 @@ void xgrid_settings_emit_all(XGridSettings *settings)
 int xgrid_setting_get(XGridSettingKey key, XGridSettingSource *source)
 {
     return xgrid_settings_get(xgrid_settings_current(), key, source);
+}
+
+uint64_t xgrid_setting_snapshot(int values[XGRID_SETTING__COUNT])
+{
+    return xgrid_settings_snapshot(xgrid_settings_current(), values);
 }
 
 bool xgrid_setting_set(XGridSettingKey key, int value,

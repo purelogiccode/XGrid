@@ -25,7 +25,7 @@ is a patch rebase, not a re-port.
 | `display/xgrid-pvideo.c`, `.h` | PVIDEO overlay register decoding and reset for both overlay buffers (geometry, scale, format and the shared color key) shared by the GL and Vulkan display paths. |
 | `display/xgrid-display.c` | Presentation filter/overlay selection and the headless display sink. The core always owns the picture; the shell never presents frames. |
 | `diagnostics/xgrid-stats-overlay.c`, `.h` | Rolling presented-frame cadence window, nearest-rank percentile snapshot and 5DO-style stats overlay text format. |
-| `settings/xgrid-settings.c` | Runtime settings resolver: launch argument > command > environment > TOML > default, with the effective JSON and `config` events. |
+| `settings/xgrid-settings.c` | Runtime settings resolver: launch argument > command > environment > TOML > default, with a lock-free seqcount snapshot refreshed on changes, the effective JSON and `config` events. |
 | `gl/xgrid-shader-cache.c`, `.h` | Bounded, validated serializer/parser for OpenGL shader cache records, shared with the background preload and cache writer; covered by `test-xgrid-shader-cache`. |
 | `input/xgrid-input.c` | Host input source: each Xbox port reads its pad record from the shell's section and feeds the input recorder/replayer. |
 | `input/xgrid-input-record.c` | `.xgin` input recorder and frame-aligned replayer for the four-pad stream. |
@@ -97,6 +97,9 @@ Precedence is fixed:
 `XGRID_*` environment variables, then the TOML feed from `xemu-settings`, then
 the built-in default. Each layer keeps its own value, so clearing a command
 override falls back to the environment or TOML instead of a stale copy.
+The resolver publishes a seqcount-protected snapshot of all values and winning
+sources that is refreshed under the resolver lock only after a control change,
+so getters and batched presentation reads are lock-free in steady state.
 `CONFIG` returns the effective JSON with the winning source and every key emits
 one `config` event. `DIAGNOSTICS` returns build identity, OS/CPU, renderer and
 graphics device strings, the recent structured events and the newest crash

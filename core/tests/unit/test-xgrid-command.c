@@ -188,6 +188,65 @@ static void test_settings_revision(void)
     xgrid_setting_reset();
 }
 
+static void test_presentation_snapshot(void)
+{
+    int brightness, contrast, saturation, gamma;
+    int integer_scale, overscan;
+    XGridPresentOverlayOptions options;
+
+    xgrid_setting_reset();
+    g_assert_true(xgrid_setting_set(XGRID_SETTING_PRESENT_BRIGHTNESS, 20,
+                                    XGRID_SETTING_COMMAND));
+    g_assert_true(xgrid_setting_set(XGRID_SETTING_PRESENT_CONTRAST, -15,
+                                    XGRID_SETTING_COMMAND));
+    g_assert_true(xgrid_setting_set(XGRID_SETTING_PRESENT_SATURATION, 35,
+                                    XGRID_SETTING_COMMAND));
+    g_assert_true(xgrid_setting_set(XGRID_SETTING_PRESENT_GAMMA, 150,
+                                    XGRID_SETTING_COMMAND));
+    g_assert_true(xgrid_setting_set(XGRID_SETTING_PRESENT_INTEGER_SCALE, 1,
+                                    XGRID_SETTING_COMMAND));
+    g_assert_true(xgrid_setting_set(XGRID_SETTING_PRESENT_OVERSCAN, 10,
+                                    XGRID_SETTING_COMMAND));
+    g_assert_true(xgrid_setting_set(
+        XGRID_SETTING_PRESENT_OVERLAY_POSITION, 3, XGRID_SETTING_COMMAND));
+    g_assert_true(xgrid_setting_set(
+        XGRID_SETTING_PRESENT_OVERLAY_SCALE, 4, XGRID_SETTING_COMMAND));
+    g_assert_true(xgrid_setting_set(
+        XGRID_SETTING_PRESENT_OVERLAY_OPACITY, 90, XGRID_SETTING_COMMAND));
+    g_assert_true(xgrid_setting_set(
+        XGRID_SETTING_PRESENT_OVERLAY_DETAIL, 0, XGRID_SETTING_COMMAND));
+    g_assert_true(xgrid_setting_set(
+        XGRID_SETTING_PRESENT_OVERLAY_INTERVAL, 1000,
+        XGRID_SETTING_COMMAND));
+    g_assert_true(xgrid_setting_set(
+        XGRID_SETTING_PRESENT_OVERLAY_MARGIN, 0, XGRID_SETTING_COMMAND));
+
+    xgrid_present_color(&brightness, &contrast, &saturation, &gamma);
+    g_assert_cmpint(brightness, ==, 20);
+    g_assert_cmpint(contrast, ==, -15);
+    g_assert_cmpint(saturation, ==, 35);
+    g_assert_cmpint(gamma, ==, 150);
+
+    xgrid_present_geometry(&integer_scale, &overscan);
+    g_assert_cmpint(integer_scale, ==, 1);
+    g_assert_cmpint(overscan, ==, 10);
+
+    xgrid_present_overlay_options(&options);
+    g_assert_cmpint(options.position, ==, 3);
+    g_assert_cmpint(options.scale, ==, 4);
+    g_assert_cmpint(options.opacity, ==, 90);
+    g_assert_cmpint(options.detail, ==, 0);
+    g_assert_cmpint(options.interval_ms, ==, 1000);
+    g_assert_cmpint(options.margin, ==, 0);
+
+    g_assert_true(xgrid_setting_set(XGRID_SETTING_PRESENT_GAMMA, 220,
+                                    XGRID_SETTING_COMMAND));
+    xgrid_present_color(&brightness, &contrast, &saturation, &gamma);
+    g_assert_cmpint(gamma, ==, 220);
+    g_assert_cmpint(brightness, ==, 20);
+    xgrid_setting_reset();
+}
+
 static void test_stats_counter_saturation(void)
 {
     g_assert_cmpuint(xgrid_stats_saturate_u32(0), ==, 0);
@@ -225,6 +284,8 @@ int main(int argc, char **argv)
                     test_stats_counter_saturation);
     g_test_add_func("/xgrid/command/settings-revision",
                     test_settings_revision);
+    g_test_add_func("/xgrid/command/presentation-snapshot",
+                    test_presentation_snapshot);
 
     return g_test_run();
 }

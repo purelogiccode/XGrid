@@ -493,14 +493,16 @@ Goal: maximum emulator performance across CPU, GPU, startup, frame pacing, media
 
 ## P2-3 Display settings mutex calls per frame
 
-- [ ] Reduce repeated settings getter locks on render/overlay path if profiling shows measurable overhead.
+- [x] Reduce repeated settings getter locks on render/overlay path if profiling shows measurable overhead.
+- Result:
+  - Added a seqcount-protected lock-free snapshot of all effective settings values and winning sources to `XGridSettings`. The snapshot is built under the settings lock only when the settings revision changes (layers/control/env/TOML updates now bump the revision under the same lock); steady-state `xgrid_settings_get` reads the snapshot without taking the settings mutex.
+  - Added `xgrid_settings_snapshot` / `xgrid_setting_snapshot` batch APIs. `xgrid_present_overlay_options`, `xgrid_present_color` and `xgrid_present_geometry` now resolve their fields from one consistent snapshot copy instead of separate getter locks; frame-limit, frame-skip, filter and overlay flag getters used by the render loop are also lock-free.
+  - Added `test-xgrid-settings` snapshot/revision coverage and a `test-xgrid-command` presentation snapshot test covering colour, geometry and overlay style updates.
+  - Documentation updated in `docs/development/core.md` and `core/xgrid-core/README.md`.
 - Evidence:
-  - `xgrid-core/display/xgrid-display.c:309-327` calls six `xgrid_setting_get()` calls per overlay options read.
-  - `xgrid-display.c:162-198`, `520-552` repeatedly read settings via `xgrid_setting_get()`; each locks `settings->lock` (`xgrid-settings.c:484-497`).
-- Fix direction:
-  - Batch settings reads behind a cached immutable snapshot updated on control changes.
-- Acceptance:
-  - Fewer mutex acquisitions per presented frame; low priority unless profile shows contention.
+  - Before: every settings getter took `settings->lock`; a presented frame with the overlay active took 20 mutex locks across colour (4), geometry (2), filter (1), overlay flags (4), overlay style (6) and frame pacing (3); without overlay it still took 14.
+  - After: steady-state presentation reads take zero settings mutexes; one settings lock is taken only to rebuild the snapshot after a control change. A focused old-vs-new benchmark of the settings and display modules measured the common presented-frame getter set at roughly 125-154 -> 70-80 ns and the overlay-active set at roughly 170-223 -> 73-105 ns per frame (repeated runs), with no per-frame lock acquisitions.
+- Test gate: native `test-xgrid-settings` (10 subtests) and `test-xgrid-command` (11 subtests).
 
 ## P2-4 Headless pixel-mode full-frame copies
 

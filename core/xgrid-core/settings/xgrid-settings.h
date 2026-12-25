@@ -81,6 +81,16 @@ void xgrid_settings_select(XGridSettings *settings);
 int xgrid_settings_get(XGridSettings *settings, XGridSettingKey key,
                        XGridSettingSource *source);
 
+/**
+ * Copies all effective setting values from one consistent cached snapshot.
+ *
+ * The cache is refreshed under the settings lock only after a control change;
+ * steady-state reads are lock-free. Returns the settings revision represented
+ * by the copied snapshot, or 0 for invalid arguments.
+ */
+uint64_t xgrid_settings_snapshot(XGridSettings *settings,
+                                 int values[XGRID_SETTING__COUNT]);
+
 /** Stores one layer value in a resolver. */
 bool xgrid_settings_set(XGridSettings *settings, XGridSettingKey key,
                         int value, XGridSettingSource source);
@@ -112,6 +122,12 @@ void xgrid_settings_emit_all(XGridSettings *settings);
  * returns 0 and leaves the outputs untouched.
  */
 int xgrid_setting_get(XGridSettingKey key, XGridSettingSource *source);
+
+/**
+ * Copies the selected resolver's cached setting snapshot into @p values.
+ * Returns the settings revision represented by the snapshot.
+ */
+uint64_t xgrid_setting_snapshot(int values[XGRID_SETTING__COUNT]);
 
 /**
  * Stores one layer value. ENV and DEFAULT are read-only sources and are

@@ -274,7 +274,11 @@ Runtime settings resolve through five layers, highest first:
 `CONFIG` returns the effective configuration as JSON with the winning source
 for every key, and each key emits one `config` event. The resolver lives in
 `xgrid-core/settings/xgrid-settings.c`; display code reads it instead of
-keeping parallel atomics. The core-drawn overlay style is resolved the same way:
+keeping parallel atomics. The resolver publishes a consistent lock-free
+snapshot of all values and sources under a sequence lock, refreshed under the
+settings lock only when a control change bumps the settings revision. Steady
+state getters and batched presentation reads (colour, geometry, overlay style)
+therefore take no settings mutex. The core-drawn overlay style is resolved the same way:
 `present.overlay-position`, `-scale`, `-opacity`, `-detail`, `-interval` and
 `-margin` are command-layer settings, mirrored by `XGRID_OVERLAY_*` at launch
 and the `DISPLAY OVERLAY-*` control lines. They have no TOML key; the shell
