@@ -131,6 +131,14 @@ uint8_t *xgrid_frame_copy_rgba8(const XGridFrameSurface *source, size_t *size);
 bool xgrid_frame_convert_rgba8_to(const XGridFrameSurface *source, uint8_t *dst,
                                   size_t dst_size, size_t *size);
 
+/**
+ * Converts one tightly packed RGBA8 pixel row to BGRA8, swapping red and blue
+ * and preserving alpha. Both rows hold width * 4 bytes and may be unaligned.
+ * Uses SIMD where available; does nothing for a NULL row or zero width.
+ */
+void xgrid_frame_row_rgba8_to_bgra8(uint8_t *dst, const uint8_t *src,
+                                    uint32_t width);
+
 /** Initializes a surface to "no frame". */
 static inline void xgrid_frame_surface_init(XGridFrameSurface *surface)
 {

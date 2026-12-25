@@ -65,6 +65,24 @@ uint8_t *xemu_vk_present_read_pixels(const XGridFrameSurface *frame,
     return NULL;
 }
 
+bool xemu_vk_present_read_pixels_into(const XGridFrameSurface *frame,
+                                      bool flip, uint8_t *dst,
+                                      size_t dst_size, uint32_t *width,
+                                      uint32_t *height)
+{
+    (void)frame;
+    (void)flip;
+    (void)dst;
+    (void)dst_size;
+    if (width != NULL) {
+        *width = 0;
+    }
+    if (height != NULL) {
+        *height = 0;
+    }
+    return false;
+}
+
 uint8_t *xemu_vk_present_read_rgb(const XGridFrameSurface *frame,
                                   bool flip, int *width, int *height)
 {

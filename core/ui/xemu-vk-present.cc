@@ -2707,14 +2707,32 @@ static ReadbackSlot *reserve_readback_slot(bool wait_if_busy, bool lease)
     }
 }
 
-bool read_display_pixels(const XGridFrameSurface *frame, bool flip,
-                         std::vector<uint8_t> &pixels, uint32_t *width,
-                         uint32_t *height)
+static bool read_display_pixels_to(const XGridFrameSurface *frame, bool flip,
+                                   uint8_t *dst, size_t dst_size,
+                                   uint32_t *width, uint32_t *height)
 {
     Presenter &p = g_presenter;
 
-    if (p.failed || p.device == VK_NULL_HANDLE || frame == nullptr ||
-        frame->kind != XGRID_FRAME_KIND_VULKAN_IMAGE) {
+    if (width != nullptr) {
+        *width = 0;
+    }
+    if (height != nullptr) {
+        *height = 0;
+    }
+    if (dst == nullptr || p.failed || p.device == VK_NULL_HANDLE ||
+        frame == nullptr || frame->kind != XGRID_FRAME_KIND_VULKAN_IMAGE) {
+        return false;
+    }
+
+    uint32_t frame_width = frame->width;
+    uint32_t frame_height = frame->height;
+
+    if (frame_width == 0 || frame_height == 0 ||
+        (uint64_t)frame_width * 4u > SIZE_MAX / frame_height) {
+        return false;
+    }
+    size_t pixel_bytes = (size_t)frame_width * frame_height * 4u;
+    if (pixel_bytes > dst_size) {
         return false;
     }
 
@@ -2725,7 +2743,7 @@ bool read_display_pixels(const XGridFrameSurface *frame, bool flip,
     }
 
     VkImage image = frame_image(frame);
-    VkDeviceSize size = (VkDeviceSize)frame->width * frame->height * 4;
+    VkDeviceSize size = (VkDeviceSize)pixel_bytes;
 
     /*
      * Pick a slot whose fence is already signaled and that is not leased to
@@ -2746,8 +2764,8 @@ bool read_display_pixels(const XGridFrameSurface *frame, bool flip,
     VkDeviceMemory memory = slot->memory;
 
     vkResetFences(p.device, 1, &slot->fence);
-    record_readback_copy(slot->command, image, buffer, frame->width,
-                         frame->height);
+    record_readback_copy(slot->command, image, buffer, frame_width,
+                         frame_height);
 
     VkSubmitInfo submit = {};
     submit.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
@@ -2778,41 +2796,70 @@ bool read_display_pixels(const XGridFrameSurface *frame, bool flip,
     void *mapped = nullptr;
     bool ok = vkMapMemory(p.device, memory, 0, size, 0, &mapped) == VK_SUCCESS;
     if (ok) {
-        pixels.resize(size);
-        memcpy(pixels.data(), mapped, size);
-        vkUnmapMemory(p.device, memory);
+        const uint8_t *src = static_cast<const uint8_t *>(mapped);
+        size_t stride = (size_t)frame_width * 4u;
 
         /*
          * Native 3D display images are stored bottom-up; the VGA upload and
          * the GL fallback mark the frame as already flipped. Mirror the
          * presenter's rule: flip the readback exactly when the presenter
-         * would flip the picture (flip == false).
+         * would flip the picture (flip == false). Copy rows straight into the
+         * destination order instead of copying and swapping in place.
          */
         if (!flip) {
-            size_t stride = (size_t)frame->width * 4;
-            std::vector<uint8_t> row(stride);
-            for (uint32_t y = 0; y < frame->height / 2; y++) {
-                uint8_t *top = pixels.data() + (size_t)y * stride;
-                uint8_t *bottom =
-                    pixels.data() + (size_t)(frame->height - 1 - y) * stride;
-                memcpy(row.data(), top, stride);
-                memcpy(top, bottom, stride);
-                memcpy(bottom, row.data(), stride);
+            for (uint32_t y = 0; y < frame_height; y++) {
+                memcpy(dst + (size_t)y * stride,
+                       src + (size_t)(frame_height - 1u - y) * stride,
+                       stride);
             }
+        } else {
+            memcpy(dst, src, pixel_bytes);
         }
+        vkUnmapMemory(p.device, memory);
 
-        apply_present_color(pixels.data(),
-                            (size_t)frame->width * frame->height);
+        apply_present_color(dst, (size_t)frame_width * frame_height);
 
         if (width != nullptr) {
-            *width = frame->width;
+            *width = frame_width;
         }
         if (height != nullptr) {
-            *height = frame->height;
+            *height = frame_height;
         }
     }
 
     return ok;
+}
+
+static bool read_display_pixels(const XGridFrameSurface *frame, bool flip,
+                                std::vector<uint8_t> &pixels, uint32_t *width,
+                                uint32_t *height)
+{
+    uint32_t frame_width;
+    uint32_t frame_height;
+    size_t pixel_bytes;
+
+    if (width != nullptr) {
+        *width = 0;
+    }
+    if (height != nullptr) {
+        *height = 0;
+    }
+    if (frame == nullptr || frame->width == 0 || frame->height == 0) {
+        return false;
+    }
+    frame_width = frame->width;
+    frame_height = frame->height;
+    if ((uint64_t)frame_width * 4u > SIZE_MAX / frame_height) {
+        return false;
+    }
+    pixel_bytes = (size_t)frame_width * frame_height * 4u;
+    pixels.resize(pixel_bytes);
+    if (!read_display_pixels_to(frame, flip, pixels.data(), pixels.size(),
+                                width, height)) {
+        pixels.clear();
+        return false;
+    }
+    return true;
 }
 
 static const uint8_t *VkCaptureAcquire(void *opaque)
@@ -3324,22 +3371,25 @@ extern "C" bool xemu_vk_present_take_present_done(uint64_t *semaphore)
     return true;
 }
 
-extern "C" uint8_t *xemu_vk_present_read_pixels(
-    const XGridFrameSurface *frame, bool flip, uint32_t *width,
-    uint32_t *height)
+extern "C" bool xemu_vk_present_read_pixels_into(
+    const XGridFrameSurface *frame, bool flip, uint8_t *dst, size_t dst_size,
+    uint32_t *width, uint32_t *height)
 {
-    std::vector<uint8_t> pixels;
     uint32_t w = 0;
     uint32_t h = 0;
 
-    if (frame == nullptr || frame->vulkan == nullptr ||
+    if (width != nullptr) {
+        *width = 0;
+    }
+    if (height != nullptr) {
+        *height = 0;
+    }
+    if (frame == nullptr || frame->vulkan == nullptr || dst == nullptr ||
         !create_device_state(frame->vulkan) ||
-        !read_display_pixels(frame, flip, pixels, &w, &h)) {
-        return NULL;
+        !read_display_pixels_to(frame, flip, dst, dst_size, &w, &h)) {
+        return false;
     }
 
-    uint8_t *result = static_cast<uint8_t *>(g_malloc(pixels.size()));
-    memcpy(result, pixels.data(), pixels.size());
     if (width != nullptr) {
         *width = w;
     }
@@ -3349,6 +3399,51 @@ extern "C" uint8_t *xemu_vk_present_read_pixels(
     if (!g_presenter.logged_readback) {
         g_presenter.logged_readback = true;
         fprintf(stderr, "[vk present] readback %ux%u\n", w, h);
+    }
+    return true;
+}
+
+extern "C" uint8_t *xemu_vk_present_read_pixels(
+    const XGridFrameSurface *frame, bool flip, uint32_t *width,
+    uint32_t *height)
+{
+    uint32_t frame_width;
+    uint32_t frame_height;
+    uint32_t w = 0;
+    uint32_t h = 0;
+    size_t pixel_bytes;
+    uint8_t *result;
+
+    if (width != nullptr) {
+        *width = 0;
+    }
+    if (height != nullptr) {
+        *height = 0;
+    }
+    if (frame == nullptr || frame->vulkan == nullptr) {
+        return NULL;
+    }
+    frame_width = frame->width;
+    frame_height = frame->height;
+    if (frame_width == 0 || frame_height == 0 ||
+        (uint64_t)frame_width * 4u > SIZE_MAX / frame_height) {
+        return NULL;
+    }
+    pixel_bytes = (size_t)frame_width * frame_height * 4u;
+    result = static_cast<uint8_t *>(g_try_malloc(pixel_bytes));
+    if (result == nullptr) {
+        return NULL;
+    }
+    if (!xemu_vk_present_read_pixels_into(frame, flip, result, pixel_bytes,
+                                          &w, &h)) {
+        g_free(result);
+        return NULL;
+    }
+    if (width != nullptr) {
+        *width = w;
+    }
+    if (height != nullptr) {
+        *height = h;
     }
     return result;
 }

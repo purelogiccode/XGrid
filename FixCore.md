@@ -506,14 +506,17 @@ Goal: maximum emulator performance across CPU, GPU, startup, frame pacing, media
 
 ## P2-4 Headless pixel-mode full-frame copies
 
-- [ ] Optimize pixel-mode shared-memory sink if headless screenshots/recording need it.
+- [x] Optimize pixel-mode shared-memory sink if headless screenshots/recording need it.
+- Result:
+  - Added SSE2 row conversions in `xgrid-frame.c` for BGRA8-to-RGBA8 opaque, RGBA8-to-RGBA8 opaque and RGB565-to-RGBA8, and exported `xgrid_frame_row_rgba8_to_bgra8()` for the display sink; scalar tails keep the portable fallback.
+  - `xgrid_display_publish_rgba()` now swizzles each row directly into the shared section through that helper. `xgrid_display_publish()` keeps its reversed-row copy; the counters-only path is untouched.
+  - `ui/xemu.c` now reuses one grow-only CPU readback buffer for both GL and Vulkan full-pixel sink publication and TAS memory-surface hashing instead of allocating and freeing a full frame per publication; it is freed in `display_finalize()`.
+  - Added `xemu_vk_present_read_pixels_into()` (real Vulkan and stub) and refactored the Vulkan readback to copy mapped rows directly into top-down destination order without a `std::vector` frame copy or per-row temporary storage. The screenshot wrapper shares the same helper.
+  - Added unit coverage for every width 1..19 across BGRA8, RGBA8 and RGB565 with padded strides and unaligned row swizzles, plus a shared-memory sink test covering row reversal, RGBA-to-BGRA conversion with alpha preservation and header/counter updates.
+  - Validation: native `scripts/native-test.ps1` (30/30 unit, 14/14 Xbox), C# build/tests, `dotnet format`, InspectCode gate, localization, provenance/host-include/port/native-format checks, `scripts/render-parity-check.ps1` byte-identical (`EC7517F2...`) for GL/VK snapshot and cross-renderer, `scripts/display-sink-check.ps1` full-pixel GL sink PASS, Vulkan full-pixel sink produced `640x480 stride=2560 frame=3`, and `scripts/core-benchmark.ps1 -GuestFrames 300 -Runs 1` PASS (52.31 fps, p99 38.28 ms). Patch record: `core/xemu-patches/0225-ui-pixel-sink-readback-reuse.patch`.
 - Evidence:
-  - `xgrid-display.c:863-895` row-wise memcpy with reversal; `897-930` scalar RGBA->BGRA conversion; `xgrid-frame.c:12-79` full-frame allocation/conversion.
-  - Counters-only mode already avoids pixel copy (`xgrid-display.c:848-861`); normal benchmark path is unaffected.
-- Fix direction:
-  - SIMD row conversion, reuse buffer, direct swizzled copy; keep counters-only path unchanged.
-- Acceptance:
-  - Faster pixel-mode headless output without slowing the benchmark counters-only path.
+  - Before: `xgrid-display.c:875-907` copied rows reversed with memcpy, `xgrid-display.c:909-932` converted RGBA-to-BGRA scalar per byte, and `xgrid-frame.c:39-124` converted frames scalar per pixel. `ui/xemu.c` allocated/freed a full frame per GL sink readback and the Vulkan readback copied mapped memory into a vector, flipped it in place with a row temporary, allocated a result buffer and copied again before the scalar sink conversion.
+  - After: focused 1280x720 old-vs-new benchmark (three alternating runs per binary) measured `publish` 63.4 -> 62.7 us/frame (memory-bound reversed copy unchanged), `publish_rgba` 569 -> 121 us/frame (~4.7x), BGRA8-to-RGBA8 564 -> 120 us/frame (~4.7x), RGBA8 opaque 207 -> 64 us/frame (~3.2x), RGB565-to-RGBA8 1123 -> 280 us/frame (~4.0x), and counters-only 14.4 -> 14.4 ns/frame (unchanged), with identical destination hash `4735cf68492d974e`. The Vulkan sink path also drops the intermediate vector and full-frame copy; the GL path no longer allocates or frees a frame buffer per publication.
 
 ## P2-5 Release build profile: LTO, assertions, QOM debug, hardening flags
 

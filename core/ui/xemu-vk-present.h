@@ -13,6 +13,7 @@
 #define XEMU_VK_PRESENT_H
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 #ifdef __cplusplus
@@ -72,6 +73,16 @@ bool xemu_vk_present_screenshot(const struct XGridFrameSurface *frame,
 uint8_t *xemu_vk_present_read_pixels(const struct XGridFrameSurface *frame,
                                      bool flip, uint32_t *width,
                                      uint32_t *height);
+
+/**
+ * Copies one Vulkan frame into a caller-provided top-down RGBA8 buffer.
+ * @p dst_size must hold at least the frame's width * height * 4 bytes.
+ * Returns false when the frame, device, destination or buffer size is invalid.
+ */
+bool xemu_vk_present_read_pixels_into(const struct XGridFrameSurface *frame,
+                                      bool flip, uint8_t *dst,
+                                      size_t dst_size, uint32_t *width,
+                                      uint32_t *height);
 
 /**
  * Copies one Vulkan frame into a newly allocated top-down RGB8 buffer.

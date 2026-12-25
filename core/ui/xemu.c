@@ -461,6 +461,30 @@ static int screenshot_pending;
  */
 static GLsync g_present_sync;
 
+/*
+ * Reusable CPU pixels for the full-pixel display sink and TAS frame hashing.
+ * The render loop serializes both users, so one grow-only buffer avoids
+ * allocating and freeing a full frame on every publication.
+ */
+static uint8_t *g_pixel_scratch;
+static size_t g_pixel_scratch_size;
+
+static uint8_t *xemu_pixel_scratch(size_t size)
+{
+    if (size == 0) {
+        return NULL;
+    }
+    if (g_pixel_scratch_size < size) {
+        uint8_t *grown = g_try_realloc(g_pixel_scratch, size);
+        if (grown == NULL) {
+            return NULL;
+        }
+        g_pixel_scratch = grown;
+        g_pixel_scratch_size = size;
+    }
+    return g_pixel_scratch;
+}
+
 void xemu_request_screenshot(void)
 {
     qatomic_set(&screenshot_pending, 1);
@@ -1677,16 +1701,26 @@ static bool xgrid_hash_frame_surface(const XGridFrameSurface *surface,
     }
 
     if (surface->kind == XGRID_FRAME_KIND_MEMORY) {
-        size_t size = 0;
-        uint8_t *rgba = xgrid_frame_copy_rgba8(surface, &size);
-        if (rgba == NULL || surface->width == 0 || surface->height == 0) {
-            g_free(rgba);
+        uint64_t pixel_bytes =
+            (uint64_t)surface->width * surface->height * 4u;
+        size_t converted_size = 0;
+        uint8_t *rgba;
+
+        if (surface->width == 0 || surface->height == 0 ||
+            pixel_bytes > SIZE_MAX) {
             return false;
         }
-        *hash = xgrid_hash_rgba(offset, rgba, size / 4);
+        rgba = xemu_pixel_scratch((size_t)pixel_bytes);
+        if (rgba == NULL ||
+            !xgrid_frame_convert_rgba8_to(surface, rgba,
+                                          (size_t)pixel_bytes,
+                                          &converted_size) ||
+            converted_size == 0) {
+            return false;
+        }
+        *hash = xgrid_hash_rgba(offset, rgba, converted_size / 4);
         *width = surface->width;
         *height = surface->height;
-        g_free(rgba);
         return true;
     }
 
@@ -1983,13 +2017,21 @@ static bool gl_render_frame(struct xemu_console *scon, bool request_render)
             }
         } else if (vulkan_frame) {
             int64_t capture_start = g_get_monotonic_time();
-            uint32_t sink_w = 0, sink_h = 0;
-            uint8_t *sink_pixels = xemu_vk_present_read_pixels(
-                &frame_surface, flip_required, &sink_w, &sink_h);
-            if (sink_pixels != NULL) {
+            uint32_t sink_w = frame_surface.width;
+            uint32_t sink_h = frame_surface.height;
+            uint64_t pixel_bytes =
+                (uint64_t)sink_w * sink_h * 4u;
+            uint8_t *sink_pixels =
+                pixel_bytes > 0 && pixel_bytes <= SIZE_MAX
+                    ? xemu_pixel_scratch((size_t)pixel_bytes)
+                    : NULL;
+            if (sink_pixels != NULL &&
+                xemu_vk_present_read_pixels_into(&frame_surface, flip_required,
+                                                 sink_pixels,
+                                                 (size_t)pixel_bytes, &sink_w,
+                                                 &sink_h)) {
                 xgrid_display_publish_rgba(sink_pixels, sink_w, sink_h,
                                            sink_w * 4);
-                g_free(sink_pixels);
             }
             if (!capture_noted) {
                 int64_t capture_done = g_get_monotonic_time();
@@ -2004,13 +2046,20 @@ static bool gl_render_frame(struct xemu_console *scon, bool request_render)
             int sink_w = 0, sink_h = 0;
             SDL_GetWindowSizeInPixels(m_window, &sink_w, &sink_h);
             if (sink_w > 0 && sink_h > 0) {
-                uint8_t *sink_pixels = g_malloc((size_t)sink_w * sink_h * 4);
-                glPixelStorei(GL_PACK_ALIGNMENT, 4);
-                glReadPixels(0, 0, sink_w, sink_h, GL_BGRA, GL_UNSIGNED_BYTE,
-                             sink_pixels);
-                xgrid_display_publish(sink_pixels, (uint32_t)sink_w,
-                                      (uint32_t)sink_h, (uint32_t)sink_w * 4);
-                g_free(sink_pixels);
+                uint64_t pixel_bytes =
+                    (uint64_t)sink_w * (uint64_t)sink_h * 4u;
+                uint8_t *sink_pixels =
+                    pixel_bytes <= SIZE_MAX
+                        ? xemu_pixel_scratch((size_t)pixel_bytes)
+                        : NULL;
+                if (sink_pixels != NULL) {
+                    glPixelStorei(GL_PACK_ALIGNMENT, 4);
+                    glReadPixels(0, 0, sink_w, sink_h, GL_BGRA,
+                                 GL_UNSIGNED_BYTE, sink_pixels);
+                    xgrid_display_publish(sink_pixels, (uint32_t)sink_w,
+                                          (uint32_t)sink_h,
+                                          (uint32_t)sink_w * 4);
+                }
             }
             if (!capture_noted) {
                 int64_t capture_done = g_get_monotonic_time();
@@ -2472,6 +2521,9 @@ static void display_finalize(void)
 
     SDL_RemoveEventWatch(event_watch_callback, &scon_list[0]);
     xemu_vk_present_cleanup();
+    g_free(g_pixel_scratch);
+    g_pixel_scratch = NULL;
+    g_pixel_scratch_size = 0;
 #ifdef _WIN32
     win32_dxgi_present_cleanup();
 #endif

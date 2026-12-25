@@ -638,6 +638,82 @@ static void test_display_counters_only(void)
     g_free(name);
 }
 
+static void test_display_publish_pixels(void)
+{
+    enum { W = 9, H = 3, PAD = 8, STRIDE = W * 4 + PAD,
+           SINK_SIZE = 32 + STRIDE * H };
+    char error[256];
+    XGridContext *context = xgrid_context_create(error, sizeof(error));
+    char *name = test_display_name();
+    TestDisplayView view;
+    uint8_t bgra[STRIDE * H];
+    uint8_t rgba[STRIDE * H];
+    uint32_t header[4];
+    uint64_t counter;
+
+    g_assert_nonnull(context);
+    for (uint32_t y = 0; y < H; y++) {
+        for (uint32_t x = 0; x < W; x++) {
+            size_t offset = (size_t)y * STRIDE + (size_t)x * 4;
+            uint8_t seed = (uint8_t)(y * 16 + x + 1);
+
+            bgra[offset + 0] = seed;
+            bgra[offset + 1] = (uint8_t)(seed + 1);
+            bgra[offset + 2] = (uint8_t)(seed + 2);
+            bgra[offset + 3] = (uint8_t)(seed + 3);
+            rgba[offset + 0] = (uint8_t)(seed + 4);
+            rgba[offset + 1] = (uint8_t)(seed + 5);
+            rgba[offset + 2] = (uint8_t)(seed + 6);
+            rgba[offset + 3] = (uint8_t)(seed + 7);
+        }
+    }
+
+    xgrid_display_set_sink(name);
+    xgrid_display_publish(bgra, W, H, STRIDE);
+    g_assert_true(test_display_open(&view, name, SINK_SIZE));
+
+    memcpy(header, view.view, sizeof(header));
+    g_assert_cmpuint(header[0], ==, 0x53444758u);
+    g_assert_cmpuint(header[1], ==, W);
+    g_assert_cmpuint(header[2], ==, H);
+    g_assert_cmpuint(header[3], ==, STRIDE);
+    memcpy(&counter, (const uint8_t *)view.view + 16, sizeof(counter));
+    g_assert_cmpuint(counter, ==, 1);
+
+    for (uint32_t y = 0; y < H; y++) {
+        const uint8_t *src =
+            bgra + (size_t)(H - 1 - y) * STRIDE;
+        const uint8_t *dst =
+            (const uint8_t *)view.view + 32 + (size_t)y * STRIDE;
+
+        g_assert_cmpmem(dst, (size_t)W * 4, src, (size_t)W * 4);
+    }
+
+    xgrid_display_publish_rgba(rgba, W, H, STRIDE);
+    memcpy(&counter, (const uint8_t *)view.view + 16, sizeof(counter));
+    g_assert_cmpuint(counter, ==, 2);
+
+    for (uint32_t y = 0; y < H; y++) {
+        const uint8_t *src = rgba + (size_t)y * STRIDE;
+        const uint8_t *dst =
+            (const uint8_t *)view.view + 32 + (size_t)y * STRIDE;
+
+        for (uint32_t x = 0; x < W; x++) {
+            g_assert_cmpuint(dst[x * 4 + 0], ==, src[x * 4 + 2]);
+            g_assert_cmpuint(dst[x * 4 + 1], ==, src[x * 4 + 1]);
+            g_assert_cmpuint(dst[x * 4 + 2], ==, src[x * 4 + 0]);
+            g_assert_cmpuint(dst[x * 4 + 3], ==, src[x * 4 + 3]);
+        }
+    }
+
+    test_display_close(&view, SINK_SIZE);
+    xgrid_context_destroy(context);
+#ifndef _WIN32
+    shm_unlink(name);
+#endif
+    g_free(name);
+}
+
 static void test_display_capture_stats(void)
 {
     char error[256];
@@ -769,6 +845,8 @@ int main(int argc, char **argv)
                     test_display_counter_stress);
     g_test_add_func("/xgrid/context/display-counters",
                     test_display_counters_only);
+    g_test_add_func("/xgrid/context/display-publish",
+                    test_display_publish_pixels);
     g_test_add_func("/xgrid/context/display-capture",
                     test_display_capture_stats);
     g_test_add_func("/xgrid/context/private-state",

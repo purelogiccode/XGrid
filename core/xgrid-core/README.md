@@ -23,7 +23,7 @@ is a patch rebase, not a re-port.
 | `media/xgrid-dvd-auth.c`, `media/xgrid-dvd-auth-core.c`, `media/xgrid-dvd-auth.h` | Xbox DVD authentication: MODE SENSE(10)/MODE SELECT(10) page `0x3e` challenge state, the synthetic Sphinx challenge table and signed READ DVD STRUCTURE security sector, and the guest kernel public-key replacement. |
 | `display/xgrid-video-timing.c`, `.h` | Guest VGA vertical-total and vblank refresh interval helpers (50 Hz for 625-line PAL50 modes, 60 Hz otherwise). |
 | `display/xgrid-pvideo.c`, `.h` | PVIDEO overlay register decoding and reset for both overlay buffers (geometry, scale, format and the shared color key) shared by the GL and Vulkan display paths. |
-| `display/xgrid-display.c` | Presentation filter/overlay selection and the headless display sink. The core always owns the picture; the shell never presents frames. |
+| `display/xgrid-display.c` | Presentation filter/overlay selection, SIMD pixel-row conversion and the headless display sink. The core always owns the picture; the shell never presents frames. |
 | `diagnostics/xgrid-stats-overlay.c`, `.h` | Rolling presented-frame cadence window, nearest-rank percentile snapshot and 5DO-style stats overlay text format. |
 | `settings/xgrid-settings.c` | Runtime settings resolver: launch argument > command > environment > TOML > default, with a lock-free seqcount snapshot refreshed on changes, the effective JSON and `config` events. |
 | `gl/xgrid-shader-cache.c`, `.h` | Bounded, validated serializer/parser for OpenGL shader cache records, shared with the background preload and cache writer; covered by `test-xgrid-shader-cache`. |
@@ -81,12 +81,15 @@ multiplier. The separate-process path passes the initial values through
 
 A headless benchmark that only reads the frame counter sets
 `present.sink-mode=1`; `xgrid_display_publish_counters()` then writes only the
-32-byte header, with no readback, format conversion or pixel copy. Screenshots
-and recordings keep the full-pixel path. The Vulkan presenter reuses a
-three-slot host-visible readback ring with one fence per slot; the GL presenter
-reuses one capture framebuffer, a PBO ring and a persistent CPU capture ring.
-Screenshots wait for a slot synchronously; recording submits a slot lease and
-lets its worker wait, convert and encode.
+32-byte header, with no readback, format conversion or pixel copy. The
+full-pixel sink reuses one grow-only CPU readback buffer for both renderers
+instead of allocating per frame, copies Vulkan readback rows straight into
+top-down destination order, and uses SSE2 RGBA/BGRA/RGB565 row conversions.
+Screenshots and recordings keep the full-pixel path. The Vulkan presenter
+reuses a three-slot host-visible readback ring with one fence per slot; the GL
+presenter reuses one capture framebuffer, a PBO ring and a persistent CPU
+capture ring. Screenshots wait for a slot synchronously; recording submits a
+slot lease and lets its worker wait, convert and encode.
 
 ### Runtime settings
 

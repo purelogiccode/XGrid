@@ -32,6 +32,7 @@ core/
 | `media/xgrid-media.c`, `media/xgrid-media-path.c`, `media/xgrid-media-image.c`, `media/xgrid-media-worker.c`, `media/xgrid-media-cache.c`, `media/xgrid-media-fatx.c` | Media probe and browser: direct ISO/XISO/XBE/CHD/CCI/ZArchive readers, the XDVDFS root/XBE certificate identity parser, FATX directory listings and a one-thread worker. Successful probes are cached by size, timestamp and a 64 KiB header hash. |
 | `media/xgrid-dvd-auth.c`, `media/xgrid-dvd-auth-core.c`, `media/xgrid-dvd-auth.h` | Xbox DVD authentication: MODE SENSE(10)/MODE SELECT(10) page `0x3e` challenge state, the synthetic encrypted Sphinx challenge table and signed READ DVD STRUCTURE security sector, and the guest kernel public-key replacement. |
 | `display/xgrid-display.c` | Presentation filter/overlay selection plus the headless frame sink (Windows named section or POSIX shared memory). |
+| `display/xgrid-frame.c`, `.h` | Renderer-neutral frame surface helpers, reusable-destination RGBA8 conversion and SIMD-accelerated row swizzles shared with the headless sink. |
 | `display/xgrid-video-timing.c`, `.h` | Guest VGA vertical-total and vblank refresh interval helpers; 625-line PAL50 modes use a 20 ms interval, all other modes 60 Hz. |
 | `display/xgrid-pvideo.c`, `.h` | PVIDEO overlay register decoding for both overlay buffers, shared by the GL and Vulkan display compositors. |
 | `display/xgrid-frame-capture.h`, `display/xgrid-frame-sink.c`, `.h` | Renderer-neutral frame surface and async capture-lease contract; sink dispatch for present, screenshot, synchronous read, capture and poll. |
@@ -493,14 +494,18 @@ A headless benchmark sets `present.sink-mode=1` (the launch argument
 `-xgrid-config present.sink-mode=1`). The display sink then publishes only the
 32-byte header and frame counter, so the core skips the GPU readback, the
 RGBA-to-BGRA conversion and the shared-memory pixel copy. The full-pixel sink
-remains the default for tests and tools that actually read a frame. On the
-Vulkan path, screenshots and recording use a three-slot host-visible readback
-ring with one fence per slot; on the GL path they reuse one capture framebuffer
-with a two-buffer synchronous PBO ring and a three-slot asynchronous recording
-ring. Neither path allocates a target per capture. Recording takes a persistent
-slot lease instead of a synchronous copy: the render thread submits the GPU
-copy and returns, while the encode worker waits for the slot, receives the
-top-down RGB pixels and returns the slot to the ring.
+remains the default for tests and tools that actually read a frame. It reuses
+one grow-only CPU readback buffer per process on both renderers; the Vulkan
+readback copies mapped rows straight into destination order, and the
+RGBA-to-BGRA, BGRA/RGBA-to-RGBA and RGB565 row conversions use SSE2 fast paths
+with scalar tails. The counters-only sink keeps its header-only path untouched.
+On the Vulkan path, screenshots and recording use a three-slot host-visible
+readback ring with one fence per slot; on the GL path they reuse one capture
+framebuffer with a two-buffer synchronous PBO ring and a three-slot
+asynchronous recording ring. Neither path allocates a target per capture.
+Recording takes a persistent slot lease instead of a synchronous copy: the
+render thread submits the GPU copy and returns, while the encode worker waits
+for the slot, receives the top-down RGB pixels and returns the slot to the ring.
 
 `SCREENSHOT` queues a capture on the core's render loop. The core writes the
 PNG into `general.screenshot_dir`; the shell never receives the pixels.

@@ -119,6 +119,105 @@ static void test_reusable_destination(void)
                                                 NULL));
 }
 
+static void test_wide_rows(void)
+{
+    static const uint32_t formats[] = {
+        XGRID_FRAME_FORMAT_BGRA8,
+        XGRID_FRAME_FORMAT_RGBA8,
+        XGRID_FRAME_FORMAT_RGB565,
+    };
+
+    for (uint32_t width = 1; width <= 19; width++) {
+        for (uint32_t height = 1; height <= 3; height++) {
+            for (size_t f = 0; f < G_N_ELEMENTS(formats); f++) {
+                uint32_t format = formats[f];
+                uint32_t bpp = format == XGRID_FRAME_FORMAT_RGB565 ? 2 : 4;
+                uint32_t stride = width * bpp + 12;
+                size_t source_size = (size_t)stride * height;
+                size_t output_size = (size_t)width * 4 * height;
+                uint8_t *source = g_malloc(source_size);
+                uint8_t *output = g_malloc(output_size);
+                XGridFrameSurface surface;
+                size_t size = 0;
+
+                for (size_t i = 0; i < source_size; i++) {
+                    source[i] = (uint8_t)(i * 37u + f * 11u + width);
+                }
+                memset(output, 0xa5, output_size);
+                surface = make_surface(format, width, height, stride, source);
+                g_assert_true(xgrid_frame_convert_rgba8_to(
+                    &surface, output, output_size, &size));
+                g_assert_cmpuint(size, ==, output_size);
+
+                for (uint32_t y = 0; y < height; y++) {
+                    for (uint32_t x = 0; x < width; x++) {
+                        const uint8_t *src = source + (size_t)y * stride +
+                                             (size_t)x * bpp;
+                        const uint8_t *out = output +
+                                             ((size_t)y * width + x) * 4;
+                        uint8_t r, g, b;
+
+                        if (format == XGRID_FRAME_FORMAT_BGRA8) {
+                            r = src[2];
+                            g = src[1];
+                            b = src[0];
+                        } else if (format == XGRID_FRAME_FORMAT_RGBA8) {
+                            r = src[0];
+                            g = src[1];
+                            b = src[2];
+                        } else {
+                            uint16_t value;
+                            uint8_t r5, g6, b5;
+
+                            memcpy(&value, src, sizeof(value));
+                            r5 = (value >> 11) & 0x1f;
+                            g6 = (value >> 5) & 0x3f;
+                            b5 = value & 0x1f;
+                            r = (uint8_t)((r5 << 3) | (r5 >> 2));
+                            g = (uint8_t)((g6 << 2) | (g6 >> 4));
+                            b = (uint8_t)((b5 << 3) | (b5 >> 2));
+                        }
+                        g_assert_cmpuint(out[0], ==, r);
+                        g_assert_cmpuint(out[1], ==, g);
+                        g_assert_cmpuint(out[2], ==, b);
+                        g_assert_cmpuint(out[3], ==, 255);
+                    }
+                }
+
+                g_free(output);
+                g_free(source);
+            }
+        }
+    }
+}
+
+static void test_rgba_row_to_bgra(void)
+{
+    uint8_t input[19 * 4 + 1];
+    uint8_t output[19 * 4 + 1];
+
+    for (uint32_t i = 0; i < sizeof(input); i++) {
+        input[i] = (uint8_t)(i * 29u + 7u);
+    }
+    memset(output, 0x5a, sizeof(output));
+    for (uint32_t width = 1; width <= 19; width++) {
+        xgrid_frame_row_rgba8_to_bgra8(output + 1, input + 1, width);
+        for (uint32_t x = 0; x < width; x++) {
+            g_assert_cmpuint(output[1 + x * 4 + 0], ==,
+                             input[1 + x * 4 + 2]);
+            g_assert_cmpuint(output[1 + x * 4 + 1], ==,
+                             input[1 + x * 4 + 1]);
+            g_assert_cmpuint(output[1 + x * 4 + 2], ==,
+                             input[1 + x * 4 + 0]);
+            g_assert_cmpuint(output[1 + x * 4 + 3], ==,
+                             input[1 + x * 4 + 3]);
+        }
+    }
+    xgrid_frame_row_rgba8_to_bgra8(NULL, input, 1);
+    xgrid_frame_row_rgba8_to_bgra8(output, NULL, 1);
+    xgrid_frame_row_rgba8_to_bgra8(output, input, 0);
+}
+
 static void test_unsupported(void)
 {
     uint8_t pixels[] = { 1, 2, 3, 4 };
@@ -220,6 +319,8 @@ int main(int argc, char **argv)
     g_test_add_func("/xgrid/frame/reusable-destination",
                     test_reusable_destination);
     g_test_add_func("/xgrid/frame/unsupported", test_unsupported);
+    g_test_add_func("/xgrid/frame/wide-rows", test_wide_rows);
+    g_test_add_func("/xgrid/frame/rgba-row-to-bgra", test_rgba_row_to_bgra);
     g_test_add_func("/xgrid/frame/sink-capture", test_sink_capture_dispatch);
 
     return g_test_run();

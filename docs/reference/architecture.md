@@ -46,10 +46,10 @@ XGrid's additions live in `core/xgrid-core/`:
 | `block/xgridzar.c` | Real-time ZArchive block driver (zstd); entry form and synthesized file tree. |
 | `block/xgrid-zar-image.c` | ZArchive decoder shared by the block driver and the media worker. |
 | `media/` | Direct ISO/XISO/XBE/CHD/CCI/ZArchive readers, XDVDFS/FATX identity parsing, the one-thread media worker and Xbox DVD authentication (MODE SENSE/SELECT page `0x3e` challenge responses, Sphinx table and signed security sector). |
-| `display/xgrid-display.c` | Presentation filter selection, batched lock-free settings reads and the headless frame sink. |
+| `display/xgrid-display.c` | Presentation filter selection, batched lock-free settings reads, SIMD pixel-row conversion and the headless frame sink. |
 | `display/xgrid-video-timing.c`, `.h` | Guest VGA vertical-total and vblank interval helpers (50 Hz PAL50, 60 Hz otherwise). |
 | `display/xgrid-pvideo.c`, `.h` | PVIDEO overlay register decoding and reset for both overlay buffers. |
-| `display/xgrid-frame.h` | Renderer-neutral frame surface; version 2 carries the Vulkan image description. |
+| `display/xgrid-frame.h` | Renderer-neutral frame surface; version 2 carries the Vulkan image description and SIMD row swizzle helper. |
 | `display/xgrid-frame-sink.c` | The one sink the render loop presents through. |
 | `input/xgrid-input.c` | Reads pad records from a named shared section. |
 | `abi/xgrid-core.c` | Core operations behind the command handlers: playback, save states, disc changes, memory units, host audio, guest-memory access and statistics. |
@@ -471,14 +471,16 @@ throughput.
 A benchmark that only counts frames selects the sink's counters-only mode
 (`present.sink-mode=1`). The section is then just the 32-byte header, and the
 core skips the GPU readback, the RGBA-to-BGRA conversion and the pixel copy.
-Screenshots and recordings keep the full-pixel path; they sample the core's own
-frame surface and never route pixels through the shell. That path reuses a
-three-slot Vulkan readback ring or a GL capture framebuffer with two synchronous
-pixel-pack buffers and a three-slot asynchronous recording ring, so a capture
-does not allocate a new target per frame. Recording leases a persistent ring
-slot asynchronously: the render thread submits the GPU copy and returns, while
-the encode worker waits for the slot, receives top-down RGB8 pixels and returns
-the slot to the ring.
+The full-pixel sink reuses a grow-only CPU readback buffer on both renderers,
+copies Vulkan readback rows directly into destination order, and converts RGBA,
+BGRA and RGB565 rows with SSE2 fast paths and scalar tails. Screenshots and
+recordings keep the same core-owned picture and never route pixels through the
+shell. That capture path reuses a three-slot Vulkan readback ring or a GL
+capture framebuffer with two synchronous pixel-pack buffers and a three-slot
+asynchronous recording ring, so a capture does not allocate a new target per
+frame. Recording leases a persistent ring slot asynchronously: the render
+thread submits the GPU copy and returns, while the encode worker waits for the
+slot, receives top-down RGB8 pixels and returns the slot to the ring.
 
 ## Core capabilities
 
