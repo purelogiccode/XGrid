@@ -910,6 +910,7 @@ static void destroy_surface_image(PGRAPHVkState *r, SurfaceBinding *surface)
 {
     pgraph_vk_wait_aux_in_flight(r);
 
+    pgraph_vk_framebuffer_cache_remove_view(r, surface->image_view);
     vkDestroyImageView(r->device, surface->image_view, NULL);
     surface->image_view = VK_NULL_HANDLE;
 

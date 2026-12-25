@@ -27,6 +27,8 @@ static void init_pipeline_layouts(PGRAPHVkState *r);
 static void finalize_pipeline_layouts(PGRAPHVkState *r);
 static void gpl_parts_init(void);
 static void gpl_parts_finalize(VkDevice device);
+static void init_framebuffer_cache(PGRAPHVkState *r);
+static void finalize_framebuffer_cache(PGRAPHVkState *r);
 
 void pgraph_vk_draw_begin(NV2AState *d)
 {
@@ -565,6 +567,7 @@ void pgraph_vk_init_pipelines(PGRAPHState *pg)
     init_clear_shaders(pg);
     init_pipeline_cache(pg);
     init_render_passes(r);
+    init_framebuffer_cache(r);
 
     VkSemaphoreCreateInfo semaphore_info = {
         .sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO
@@ -586,6 +589,7 @@ void pgraph_vk_finalize_pipelines(PGRAPHState *pg)
     finalize_clear_shaders(pg);
     finalize_pipeline_cache(pg);
     finalize_pipeline_layouts(r);
+    finalize_framebuffer_cache(r);
     finalize_render_passes(r);
 
     vkDestroyFence(r->device, r->command_buffer_fence, NULL);
@@ -2063,17 +2067,173 @@ static void prewarm_shutdown(PGRAPHVkState *r)
     pipeline_usage_dirty = false;
 }
 
+#define PGRAPH_VK_FRAMEBUFFER_CACHE_MAX 128
+
+typedef struct FramebufferKey {
+    VkRenderPass render_pass;
+    VkImageView color_view;
+    VkImageView zeta_view;
+    uint32_t width;
+    uint32_t height;
+} FramebufferKey;
+
+struct FramebufferBinding {
+    FramebufferKey key;
+    VkFramebuffer framebuffer;
+    uint64_t last_used_generation;
+    FramebufferBinding *prev;
+    FramebufferBinding *next;
+};
+
+static guint framebuffer_key_hash(gconstpointer data)
+{
+    const FramebufferBinding *entry = data;
+    uint64_t h = (uintptr_t)entry->key.render_pass;
+    h = (h * 0x9e3779b97f4a7c15ULL) ^ (uintptr_t)entry->key.color_view;
+    h = (h * 0x9e3779b97f4a7c15ULL) ^ (uintptr_t)entry->key.zeta_view;
+    h = (h * 0x9e3779b97f4a7c15ULL) ^
+        ((uint64_t)entry->key.width << 32) ^ entry->key.height;
+    h ^= h >> 32;
+    return (guint)h;
+}
+
+static gboolean framebuffer_key_equal(gconstpointer a, gconstpointer b)
+{
+    const FramebufferBinding *entry_a = a;
+    const FramebufferBinding *entry_b = b;
+    return entry_a->key.render_pass == entry_b->key.render_pass &&
+           entry_a->key.color_view == entry_b->key.color_view &&
+           entry_a->key.zeta_view == entry_b->key.zeta_view &&
+           entry_a->key.width == entry_b->key.width &&
+           entry_a->key.height == entry_b->key.height;
+}
+
+static void init_framebuffer_cache(PGRAPHVkState *r)
+{
+    r->framebuffer_cache = g_hash_table_new(framebuffer_key_hash,
+                                           framebuffer_key_equal);
+    r->framebuffer_lru_head = NULL;
+    r->framebuffer_lru_tail = NULL;
+    r->current_framebuffer = NULL;
+    r->framebuffer_cache_count = 0;
+    r->framebuffer_use_generation = 0;
+}
+
+static void framebuffer_cache_unlink(PGRAPHVkState *r,
+                                     FramebufferBinding *entry)
+{
+    if (entry->prev) {
+        entry->prev->next = entry->next;
+    } else {
+        r->framebuffer_lru_head = entry->next;
+    }
+    if (entry->next) {
+        entry->next->prev = entry->prev;
+    } else {
+        r->framebuffer_lru_tail = entry->prev;
+    }
+    entry->prev = NULL;
+    entry->next = NULL;
+}
+
+static void framebuffer_cache_append(PGRAPHVkState *r,
+                                     FramebufferBinding *entry)
+{
+    entry->prev = r->framebuffer_lru_tail;
+    entry->next = NULL;
+    if (r->framebuffer_lru_tail) {
+        r->framebuffer_lru_tail->next = entry;
+    } else {
+        r->framebuffer_lru_head = entry;
+    }
+    r->framebuffer_lru_tail = entry;
+}
+
+static void framebuffer_lru_touch(PGRAPHVkState *r,
+                                  FramebufferBinding *entry)
+{
+    if (r->framebuffer_lru_tail == entry) {
+        return;
+    }
+    framebuffer_cache_unlink(r, entry);
+    framebuffer_cache_append(r, entry);
+}
+
+static void framebuffer_cache_remove(PGRAPHVkState *r,
+                                     FramebufferBinding *entry)
+{
+    assert(entry != NULL);
+    framebuffer_cache_unlink(r, entry);
+    if (r->current_framebuffer == entry) {
+        r->current_framebuffer = NULL;
+    }
+    g_hash_table_remove(r->framebuffer_cache, entry);
+    if (entry->framebuffer != VK_NULL_HANDLE) {
+        vkDestroyFramebuffer(r->device, entry->framebuffer, NULL);
+    }
+    g_free(entry);
+    r->framebuffer_cache_count--;
+}
+
+static bool framebuffer_entry_gpu_in_use(const PGRAPHVkState *r,
+                                         const FramebufferBinding *entry)
+{
+    return (r->in_command_buffer || r->command_buffer_fence_pending) &&
+           entry->last_used_generation == r->framebuffer_use_generation;
+}
+
+static bool framebuffer_entry_can_evict(const PGRAPHVkState *r,
+                                        const FramebufferBinding *entry)
+{
+    if (entry == r->current_framebuffer) {
+        return false;
+    }
+    return !framebuffer_entry_gpu_in_use(r, entry);
+}
+
+static void finalize_framebuffer_cache(PGRAPHVkState *r)
+{
+    if (!r->framebuffer_cache) {
+        return;
+    }
+    while (r->framebuffer_lru_head) {
+        framebuffer_cache_remove(r, r->framebuffer_lru_head);
+    }
+    g_hash_table_destroy(r->framebuffer_cache);
+    r->framebuffer_cache = NULL;
+}
+
+void pgraph_vk_framebuffer_cache_remove_view(PGRAPHVkState *r,
+                                             VkImageView view)
+{
+    if (!r->framebuffer_cache || view == VK_NULL_HANDLE) {
+        return;
+    }
+
+    bool current_removed = false;
+    FramebufferBinding *entry = r->framebuffer_lru_head;
+    while (entry) {
+        FramebufferBinding *next = entry->next;
+        if ((entry->key.color_view == view ||
+             entry->key.zeta_view == view) &&
+            !framebuffer_entry_gpu_in_use(r, entry)) {
+            if (r->current_framebuffer == entry) {
+                current_removed = true;
+            }
+            framebuffer_cache_remove(r, entry);
+        }
+        entry = next;
+    }
+    if (current_removed) {
+        r->framebuffer_dirty = true;
+    }
+}
+
 static void create_frame_buffer(PGRAPHState *pg)
 {
     PGRAPHVkState *r = pg->vk_renderer_state;
 
-    NV2A_VK_DPRINTF("Creating framebuffer");
-
     assert(r->color_binding || r->zeta_binding);
-
-    if (r->framebuffer_index >= ARRAY_SIZE(r->framebuffers)) {
-        pgraph_vk_finish(pg, VK_FINISH_REASON_NEED_BUFFER_SPACE);
-    }
 
     VkImageView attachments[2];
     int attachment_count = 0;
@@ -2097,20 +2257,50 @@ static void create_frame_buffer(PGRAPHState *pg)
         .layers = 1,
     };
     pgraph_apply_scaling_factor(pg, &create_info.width, &create_info.height);
-    VK_CHECK(vkCreateFramebuffer(r->device, &create_info, NULL,
-                                 &r->framebuffers[r->framebuffer_index++]));
-}
 
-static void destroy_framebuffers(PGRAPHState *pg)
-{
-    NV2A_VK_DPRINTF("Destroying framebuffer");
-    PGRAPHVkState *r = pg->vk_renderer_state;
+    FramebufferBinding probe = { 0 };
+    probe.key.render_pass = r->render_pass;
+    probe.key.color_view = r->color_binding ?
+                               r->color_binding->image_view :
+                               VK_NULL_HANDLE;
+    probe.key.zeta_view = r->zeta_binding ?
+                              r->zeta_binding->image_view :
+                              VK_NULL_HANDLE;
+    probe.key.width = create_info.width;
+    probe.key.height = create_info.height;
 
-    for (int i = 0; i < r->framebuffer_index; i++) {
-        vkDestroyFramebuffer(r->device, r->framebuffers[i], NULL);
-        r->framebuffers[i] = VK_NULL_HANDLE;
+    uint64_t use_generation = r->framebuffer_use_generation +
+                              (r->in_command_buffer ? 0 : 1);
+    FramebufferBinding *entry =
+        g_hash_table_lookup(r->framebuffer_cache, &probe);
+    if (entry) {
+        entry->last_used_generation = use_generation;
+        framebuffer_lru_touch(r, entry);
+        r->current_framebuffer = entry;
+        return;
     }
-    r->framebuffer_index = 0;
+
+    while (r->framebuffer_cache_count >= PGRAPH_VK_FRAMEBUFFER_CACHE_MAX) {
+        FramebufferBinding *victim = r->framebuffer_lru_head;
+        while (victim && !framebuffer_entry_can_evict(r, victim)) {
+            victim = victim->next;
+        }
+        if (!victim) {
+            break;
+        }
+        framebuffer_cache_remove(r, victim);
+    }
+
+    NV2A_VK_DPRINTF("Creating framebuffer");
+    entry = g_new0(FramebufferBinding, 1);
+    entry->key = probe.key;
+    VK_CHECK(vkCreateFramebuffer(r->device, &create_info, NULL,
+                                 &entry->framebuffer));
+    entry->last_used_generation = use_generation;
+    g_hash_table_insert(r->framebuffer_cache, entry, entry);
+    framebuffer_cache_append(r, entry);
+    r->framebuffer_cache_count++;
+    r->current_framebuffer = entry;
 }
 
 static void create_clear_pipeline(PGRAPHState *pg)
@@ -2815,12 +3005,15 @@ static void begin_render_pass(PGRAPHState *pg)
                  vp_height = pg->surface_binding_dim.height;
     pgraph_apply_scaling_factor(pg, &vp_width, &vp_height);
 
-    assert(r->framebuffer_index > 0);
+    assert(r->current_framebuffer != NULL);
+    r->current_framebuffer->last_used_generation =
+        r->framebuffer_use_generation;
+    framebuffer_lru_touch(r, r->current_framebuffer);
 
     VkRenderPassBeginInfo render_pass_begin_info = {
         .sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO,
         .renderPass = r->render_pass,
-        .framebuffer = r->framebuffers[r->framebuffer_index - 1],
+        .framebuffer = r->current_framebuffer->framebuffer,
         .renderArea.extent.width = vp_width,
         .renderArea.extent.height = vp_height,
         .clearValueCount = 0,
@@ -2867,7 +3060,6 @@ void pgraph_vk_wait_command_buffer(PGRAPHState *pg)
                              VK_TRUE, UINT64_MAX));
     r->command_buffer_fence_pending = false;
     r->descriptor_set_index = 0;
-    destroy_framebuffers(pg);
     if (!r->in_command_buffer) {
         drain_retired_pipelines(r);
     }
@@ -2977,7 +3169,6 @@ void pgraph_vk_finish(PGRAPHState *pg, FinishReason finish_reason)
             VK_CHECK(vkWaitForFences(r->device, 1, &r->command_buffer_fence,
                                      VK_TRUE, UINT64_MAX));
             r->descriptor_set_index = 0;
-            destroy_framebuffers(pg);
             drain_retired_pipelines(r);
 
             if (check_budget) {
@@ -3009,6 +3200,7 @@ void pgraph_vk_begin_command_buffer(PGRAPHState *pg)
     vkCmdResetQueryPool(r->command_buffer, r->query_pool, 0,
                         r->max_queries_in_flight);
     r->command_buffer_start_time = pg->draw_time;
+    r->framebuffer_use_generation++;
     r->in_command_buffer = true;
     pgraph_vk_invalidate_draw_dynamic_state(r);
 }
@@ -3082,15 +3274,13 @@ static void begin_pre_draw(PGRAPHState *pg)
     if (render_pass_dirty) {
         r->render_pass = r->pipeline_binding->render_pass;
     }
-    if (r->framebuffer_dirty) {
+    if (r->framebuffer_dirty || render_pass_dirty ||
+        !r->current_framebuffer) {
         create_frame_buffer(pg);
         r->framebuffer_dirty = false;
     }
     if (!pg->clearing) {
         pgraph_vk_update_descriptor_sets(pg);
-    }
-    if (r->framebuffer_index == 0) {
-        create_frame_buffer(pg);
     }
 
     pgraph_vk_ensure_command_buffer(pg);

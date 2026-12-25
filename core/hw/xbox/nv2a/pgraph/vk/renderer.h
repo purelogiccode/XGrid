@@ -367,6 +367,8 @@ typedef struct PGRAPHVkComputeState {
     ComputePipeline *pipeline_cache_entries;
 } PGRAPHVkComputeState;
 
+typedef struct FramebufferBinding FramebufferBinding;
+
 typedef struct PGRAPHVkState {
     uint32_t vk_api_version;
     VkInstance instance;
@@ -433,8 +435,12 @@ typedef struct PGRAPHVkState {
     int aux_slot_next;
     int aux_slot_last_submitted;
 
-    VkFramebuffer framebuffers[50];
-    int framebuffer_index;
+    GHashTable *framebuffer_cache;
+    FramebufferBinding *framebuffer_lru_head;
+    FramebufferBinding *framebuffer_lru_tail;
+    FramebufferBinding *current_framebuffer;
+    unsigned int framebuffer_cache_count;
+    uint64_t framebuffer_use_generation;
     bool framebuffer_dirty;
 
     VkRenderPass render_pass;
@@ -790,6 +796,8 @@ void pgraph_vk_flush_draw(NV2AState *d);
 void pgraph_vk_begin_command_buffer(PGRAPHState *pg);
 void pgraph_vk_ensure_command_buffer(PGRAPHState *pg);
 void pgraph_vk_ensure_not_in_render_pass(PGRAPHState *pg);
+void pgraph_vk_framebuffer_cache_remove_view(PGRAPHVkState *r,
+                                             VkImageView view);
 
 VkCommandBuffer pgraph_vk_begin_nondraw_commands(PGRAPHState *pg);
 void pgraph_vk_end_nondraw_commands(PGRAPHState *pg, VkCommandBuffer cmd);

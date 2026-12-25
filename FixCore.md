@@ -315,16 +315,16 @@ Goal: maximum emulator performance across CPU, GPU, startup, frame pacing, media
 
 ## P1-4 Vulkan framebuffer churn and 50-framebuffer drain
 
-- [ ] Cache/pool framebuffers across fence waits and remove the 50-entry drain.
+- [x] Cache/pool framebuffers across fence waits and remove the 50-entry drain.
+- Result:
+  - Replaced the fixed `framebuffers[50]` array, which was destroyed on every fence wait and drained with `pgraph_vk_finish(NEED_BUFFER_SPACE)` at 50 entries, with a keyed `GHashTable`/LRU framebuffer cache (`VkRenderPass`, color/zeta image views and scaled dimensions) in the Vulkan draw state. Repeated render passes reuse the cached `VkFramebuffer` across frames instead of calling `vkCreateFramebuffer`/`vkDestroyFramebuffer` per frame.
+  - Added command-buffer use generations: entries used by the active or deferred-fence command buffer are protected from eviction, while older entries may be retired from the LRU when the cache exceeds its 128-entry soft bound. Cache growth never calls `pgraph_vk_finish`, and `pgraph_vk_wait_command_buffer`/`pgraph_vk_finish` no longer destroy all framebuffers after every submit.
+  - Surface image destruction purges cached framebuffers referencing that image view before the view is destroyed; framebuffer cache finalization runs before render-pass destruction during renderer finalization. Render-pass changes invalidate/recreate the current framebuffer through the normal dirty path.
+  - Native build, render parity (`EC7517F2...`, byte-identical GL/Vulkan), Vulkan and OpenGL snapshot render checks (byte-identical), 4x4 Evo 2 and OutRun 2 300-guest-frame smoke runs, native tests, C# build/tests (0 warnings), `dotnet format`, InspectCode gate, localization audit, provenance/host-include/port/native-format checks passed.
+  - Patch record: `core/xemu-patches/0214-nv2a-vk-framebuffer-cache.patch`.
 - Evidence:
-  - `vk/draw.c:2080-2115` creates `VkFramebuffer` per render pass and `destroy_framebuffers()` destroys all of them on every wait (`2818-2843`, `2935-2940`).
-  - `vk/draw.c:198-201` / `2072-2074` drains on the 50-framebuffer limit.
-- Fix direction:
-  - Pool framebuffers keyed by render pass, image views and dimensions.
-  - Recycle per-command-buffer generation without blocking the GPU.
-- Acceptance:
-  - No per-frame `vkCreateFramebuffer`/`vkDestroyFramebuffer` churn.
-  - No fixed-cap drain hitches.
+  - Before: `vk/draw.c` created a framebuffer for each dirty surface/render-pass change into `framebuffers[50]`; `pgraph_vk_wait_command_buffer()` and the synchronous `pgraph_vk_finish()` path called `destroy_framebuffers()`, and `create_frame_buffer()` called `pgraph_vk_finish(NEED_BUFFER_SPACE)` when the array filled, causing per-frame create/destroy churn and GPU drains.
+  - After: steady-state frames hit the keyed cache and reuse the same `VkFramebuffer`; LRU eviction only destroys entries outside the active/pending command-buffer generation. `E:\Microsoft Xbox\OutRun 2 (USA).chd` Vulkan 300-guest-frame runs: p95 29.50 -> 25.80 ms, p99 38.89 -> 30.21 ms, 1% low 26 -> 33 fps; 4x4 Evo 2 300-guest-frame pair runs kept p50 flat (~16.83 ms), p99 31.67 -> 30.39 ms and 1% low 31.5 -> 33 fps within host noise.
 
 ## P1-5 Vulkan fan/polygon index allocation per draw
 
