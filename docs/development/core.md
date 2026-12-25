@@ -589,8 +589,10 @@ read the same snapshot. Compiles over 16 ms also emit a core warning.
 Recording uses the core-owned picture. After presentation, when
 `xgrid_record_wants_frame()` is due, the render loop asks the frame sink for an
 asynchronous capture lease (`xgrid_frame_sink_capture`) and passes it to
-`xgrid_record_add_capture()`. No CPU buffer is allocated per frame and no GPU
-fence is waited on the render thread. Vulkan submits the display-image copy into
+`xgrid_record_add_capture()`. If the sink cannot start a capture, the loop calls
+`xgrid_record_skip_frame()` to advance the sample schedule instead of forcing
+duplicate presentations. No CPU buffer is allocated per frame and no GPU fence
+is waited on the render thread. Vulkan submits the display-image copy into
 a host-visible ring slot with a fence and hands the slot to the queue; a
 present-done semaphore keeps the display image alive until the copy completes.
 GL renders the capture target and reads it into a fenced PBO slot; a poll on

@@ -620,6 +620,30 @@ Goal: maximum emulator performance across CPU, GPU, startup, frame pacing, media
 - Evidence:
   - `XGRID_TRACE_PRESENT=1` timing around `VkCaptureAcquire()` reported `map=2 color=3 copy=362437 unmap=4` microseconds for 1280x960, and the record worker completed one frame every ~400 ms (125 frames in 51 s, ~2.4 fps). `vulkaninfo` shows NVIDIA memory type 2 = `0x6` (`HOST_VISIBLE|HOST_COHERENT`) and type 3 = `0xe` (also `HOST_CACHED`).
 
+## P3-7 Recording capture failure spun the render loop
+
+- [x] Advance the recording/replay schedule when a due frame cannot start a capture instead of keeping the presentation loop forced on duplicate frames.
+- Result:
+  - Added `xgrid_record_skip_frame()` to the core recorder API (MP4 and AVI backends). When `xgrid_record_wants_frame()` is due but `xgrid_frame_sink_capture()` returns false (for example every readback slot is busy), `gl_render_frame()` calls it so `live.last_pts`/`replay.last_pts` advance by one interval and `xgrid_record_wants_frame()` stops forcing immediate duplicate presentations.
+  - Recorded upstream edit `core/xemu-patches/0231-ui-recording-capture-skip.patch`, updated `docs/development/core.md`, `docs/reference/architecture.md`, `core/xgrid-core/README.md`, and added the `/xgrid/record/skip` unit test in `core/tests/unit/test-xgrid-record.c`.
+  - Validation: before the fix, a short Vulkan recording run forced `gl_render_frame()` ~4,700 times/s while slots were busy (`[trace] render_calls=4705`); after the fix the same 3 s recording produced 174 frames with worker releases evenly spaced ~16.5 ms and no duplicate-presentation storm; the final clean LTO core recorded 172 frames in 2.87 s at 60 fps and the `/xgrid/record/skip` test passed in both the AVI and MP4 recorder test binaries. Final gates recorded below.
+- Evidence:
+  - During capture-slot saturation `xgrid_frame_sink_capture()` failed without calling `xgrid_record_add_capture()`, so the recorder's `last_pts` never advanced; `xemu_lifecycle_run()` kept `forced=true` and presented duplicate frames continuously, starving the readback/encode worker behind a flooded present queue.
+
+
+## P3-8 4x4 Evo 2 Vulkan-only glitch and stutter verification
+
+- [x] Recheck normal-window presentation pacing for Vulkan against OpenGL after the orientation and readback fixes, and confirm the reported upside-down flicker is gone.
+- Result:
+  - Hidden display-sink captures through boot, intro, menus, race loading and racing showed upright frames throughout; the full-rate capture path is no longer throttled by uncached readback copies.
+  - A 95 s normal-window run (`XGRID_INPUT_SHM` input, no display sink/recording) measured 4x4 Evo 2 race frame times from `STATS`: Vulkan p50 11.6 ms, p95 14.9 ms, p99 15.9 ms (p99 95th sample 19.0 ms) versus OpenGL p50 8.5 ms, p95 13.8 ms, p99 16.3 ms over seconds 72-94. Both renderers show the same one-time race-loading gap (~1.5-2.6 s) and stable ~60+ fps racing afterward; no sustained Vulkan-only stutter pile-up remained.
+  - Earlier `cur-full`/`play-vk` comparisons showed the pre-fix Vulkan path flipping the same VGA frames and alternating 640x480 and 1280x960 copies; after the fix both the 1280x960 mailbox frames and the 640x480 VGA fallback frames present upright. A final 75 s hidden Vulkan run presented the title's 2D and 3D scanout sources upright when they alternated during the intro, and a `hello.iso` capture showed 640x480 VGA text upright (`Hello nxdk!`).
+  - Final gates (clean LTO Windows x64 core built by `scripts/build-native-xemu.ps1`, 27.6 MB): `scripts/native-test.ps1` PASS (30/30 unit including `/xgrid/record/skip` in both recorder binaries, 14/14 Xbox), solution Release build 0 warnings/0 errors, full `dotnet test` PASS (all suites, 1196 frontend tests), `dotnet format --verify-no-changes`, InspectCode gate 0 new findings, localization audit, dependency manifest, tree provenance (144 changed upstream files recorded), host-include boundary and scanner test, port manifest, native warning check, native-format check, `scripts/core-smoke.ps1` PASS, `scripts/headless-check.ps1` PASS (4779 frames in 31.33 s), `scripts/render-parity-check.ps1 -BootSeconds 15 -SkipAnchors` PASS (`EC7517F2...`, GL/Vulkan byte-identical), `scripts/save-state-check.ps1` PASS (slot `xgrid-slot-586F7645-1`), `scripts/recording-audio-check.ps1 -Renderer VULKAN` and `OPENGL` PASS (NVENC H.264 + 48 kHz stereo PCM, 0 ms offset/drift), `scripts/core-benchmark.ps1 -Disc data/test-samples/corpus/xgu-distance_fog_ffp.iso -GuestFrames 300 -Runs 1 -Baseline benchmarks/core-benchmark/win-x64.json` PASS (p50 16.60 ms, p99 20.64 ms, 48 fps 1% low, 138 fps), and the final 75 s hidden Vulkan 4x4 Evo 2 run PASS (6942 updates, upright snapshots, no assertion failures).
+- Evidence:
+  - Normal-window 95 s `win-vk` and `win-gl` runs on the same input schedule and 640x480 window; stats rows parsed with the `XGridCoreStatsEx` v9 layout (p50/p95/p99 over the trailing 300 guest frames).
+  - After the cached-readback change, the full-pixel hidden sink recorded 4x4 Evo 2 race at a median 11.3 ms presentation interval (p95 20.3 ms, p99 23.6 ms) with no flipped frames; before it, the sink itself blocked ~30 ms per frame on the write-combined readback mapping.
+
+
 ---
 
 # Verified done / non-issues (do not regress)

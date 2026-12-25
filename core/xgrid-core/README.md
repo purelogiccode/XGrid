@@ -130,7 +130,10 @@ pacing.
 `xgrid_record_start(path, fps, quality)` starts a live recording. The render
 hook hands an asynchronous `XGridFrameCapture` lease to
 `xgrid_record_add_capture()`; `xgrid_record_add_frame()` remains the copied-frame
-entry point for callers that already hold RGB pixels. The recorder rate-limits
+entry point for callers that already hold RGB pixels. When a sample is due but
+the sink cannot start a capture (for example every readback slot is still in
+use), the loop calls `xgrid_record_skip_frame()` to advance the sample schedule
+instead of spinning on duplicate presentations. The recorder rate-limits
 samples. A build with x264 converts the frame to I420 and appends H.264 samples
 to an MP4; a build without x264 encodes JPEG through stb_image_write and appends
 `00dc` chunks and an `idx1` index to an AVI 1.0 file. `xgrid_record_stop`

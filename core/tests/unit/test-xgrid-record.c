@@ -559,6 +559,36 @@ static void test_encoders(void)
     g_assert_cmpint(g_rmdir(directory), ==, 0);
 }
 
+static void test_skip_due_frame(void)
+{
+    const char *extension = xgrid_record_file_extension();
+    GError *error = NULL;
+    g_autofree char *directory =
+        g_dir_make_tmp("xgrid-record-skip-XXXXXX", &error);
+    g_autofree char *path = NULL;
+    RecordContainerInfo info;
+
+    g_assert_no_error(error);
+    g_assert_nonnull(directory);
+    path = g_strdup_printf("%s/skip.%s", directory, extension);
+
+    g_assert_true(xgrid_record_start(path, 30, 80));
+    g_assert_true(xgrid_record_wants_frame());
+    xgrid_record_skip_frame();
+    g_assert_false(xgrid_record_wants_frame());
+    g_usleep(40000);
+    g_assert_true(xgrid_record_wants_frame());
+    feed_frames(64, 48, 60);
+    feed_audio(2);
+    xgrid_record_stop();
+    g_assert_true(validate_container(path, extension, &info));
+    g_assert_cmpint(info.video_streams, ==, 1);
+    g_assert_cmpint(info.audio_streams, ==, 1);
+    g_assert_cmpuint(info.media_bytes, >, 0);
+    g_assert_cmpint(g_remove(path), ==, 0);
+    g_assert_cmpint(g_rmdir(directory), ==, 0);
+}
+
 #ifdef XGRID_RECORD_TEST_MP4
 
 typedef struct EncoderCapture {
@@ -904,6 +934,7 @@ int main(int argc, char **argv)
     g_test_add_func("/xgrid/record/live-capture-resize",
                     test_live_recording_capture_resolution_change);
     g_test_add_func("/xgrid/record/encoders", test_encoders);
+    g_test_add_func("/xgrid/record/skip", test_skip_due_frame);
 #ifdef XGRID_RECORD_TEST_MP4
     g_test_add_func("/xgrid/record/encoder-selection",
                     test_encoder_selection);

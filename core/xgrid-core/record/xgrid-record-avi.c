@@ -1130,6 +1130,32 @@ bool xgrid_record_wants_frame(void)
     return wanted;
 }
 
+void xgrid_record_skip_frame(void)
+{
+    int64_t now;
+    bool live_due;
+    bool replay_due;
+
+    G_LOCK(xgrid_record_lock);
+    if (!live.active && !replay.active) {
+        G_UNLOCK(xgrid_record_lock);
+        return;
+    }
+
+    now = g_get_monotonic_time();
+    live_due = live.active && !live.stopping &&
+               record_due(live.last_pts, live.fps, now);
+    replay_due = replay.active && !replay.stopping &&
+                 record_due(replay.last_pts, replay.fps, now);
+    if (live_due) {
+        live.last_pts = record_next_pts(live.last_pts, live.fps, now);
+    }
+    if (replay_due) {
+        replay.last_pts = record_next_pts(replay.last_pts, replay.fps, now);
+    }
+    G_UNLOCK(xgrid_record_lock);
+}
+
 static bool record_queue_encode(void *opaque, const uint8_t *rgb,
                                 int source_width, int width, int height,
                                 int64_t pts_us, int64_t now_us,

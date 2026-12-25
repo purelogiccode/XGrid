@@ -485,7 +485,9 @@ and a three-slot asynchronous recording ring, so a capture does not allocate a
 new target per frame. Recording leases a persistent ring slot asynchronously:
 the render thread submits the GPU copy and returns, while the encode worker
 waits for the slot, receives top-down RGB8 pixels and returns the slot to the
-ring.
+ring. When a recording sample is due but the sink cannot start a capture, the
+render loop advances the recorder schedule with `xgrid_record_skip_frame()`
+instead of forcing duplicate presentations until a slot returns.
 
 ## Core capabilities
 

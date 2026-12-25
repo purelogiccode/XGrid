@@ -78,6 +78,15 @@ bool xgrid_record_add_capture(const XGridFrameCapture *capture, int width,
                               int height, int64_t pts_us);
 
 /*
+ * Drops one frame sample that is due for live recording and/or replay and
+ * advances its schedule to the next interval. The render loop calls this when
+ * xgrid_record_wants_frame() is true but no capture could be started (for
+ * example every readback slot is still in use); without it the caller would
+ * keep forcing duplicate presentations until a slot frees.
+ */
+void xgrid_record_skip_frame(void);
+
+/*
  * Feeds mixed APU audio to the active live recording and/or replay ring.
  * The format is always 48 kHz, stereo, signed 16-bit little-endian. The APU
  * thread calls this; it is safe when neither mode is active.

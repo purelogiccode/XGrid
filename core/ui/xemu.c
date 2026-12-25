@@ -1995,7 +1995,9 @@ static bool gl_render_frame(struct xemu_console *scon, bool request_render)
                                                   capture_start),
                                        (uint32_t)(encode_done - readback_done));
         } else {
-            int64_t capture_done = g_get_monotonic_time();
+            int64_t capture_done;
+            xgrid_record_skip_frame();
+            capture_done = g_get_monotonic_time();
             xgrid_present_note_capture((uint32_t)(capture_done - capture_start),
                                        (uint32_t)(capture_done - capture_start),
                                        0);
