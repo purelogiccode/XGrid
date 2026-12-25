@@ -545,6 +545,12 @@ the attach; Windows uses the minidump path instead.
 `STATS` returns the running machine's counters without touching the picture or
 the renderer. `STATS_SUBSCRIBE` selects the tick interval in milliseconds;
 `xgrid_internal_stats_tick()` is the core-side display hook that emits the tick.
+The shell monitor keeps only the newest `StatsTick` in each 250 ms poll batch
+and the UI keeps at most one queued statistics poll, so the session sends one
+`STATS` request per monitor batch. Activity statistics and host-load text are
+formatted only while the Activity page is visible; opening the page refreshes
+them immediately, and diagnostics export formats the stored snapshot on demand.
+Stats ticks are flow control and are not written to the rolling log.
 
 The original 56-byte snapshot carries guest flips, flip rate, last frame time,
 draw calls, VRAM size, the running XBE title ID and the WASAPI mode, buffer

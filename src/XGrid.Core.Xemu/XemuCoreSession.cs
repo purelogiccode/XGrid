@@ -523,15 +523,73 @@ public sealed class XemuCoreSession : IDisposable
             return;
         }
 
-        foreach (CoreEvent coreEvent in events)
+        if (events.Count == 0)
         {
-            _coreEventSequence = coreEvent.Sequence;
+            return;
+        }
+
+        // Advance past every polled event, including coalesced statistics
+        // ticks, so the next poll does not read them again.
+        _coreEventSequence = events[events.Count - 1].Sequence;
+        foreach (CoreEvent coreEvent in CoalesceMonitorEvents(events))
+        {
             OnCoreEvent(coreEvent);
         }
     }
 
+    /// <summary>
+    /// Keeps only the newest statistics tick in one monitor poll batch. The
+    /// core emits a tick every 100 ms while the session polls every 250 ms, so
+    /// earlier ticks in the same batch would only trigger duplicate STATS
+    /// requests and UI callbacks for the same live snapshot.
+    /// </summary>
+    /// <param name="events">Events polled in sequence order.</param>
+    /// <returns>The events to deliver, preserving their order.</returns>
+    internal static IReadOnlyList<CoreEvent> CoalesceMonitorEvents(
+        IReadOnlyList<CoreEvent> events)
+    {
+        int statsTicks = 0;
+        CoreEvent? newestTick = null;
+        for (int index = 0; index < events.Count; index++)
+        {
+            CoreEvent coreEvent = events[index];
+            if (coreEvent.Code == CoreEventCode.StatsTick)
+            {
+                statsTicks++;
+                newestTick = coreEvent;
+            }
+        }
+
+        if (statsTicks <= 1 || newestTick is null)
+        {
+            return events;
+        }
+
+        var delivered = new List<CoreEvent>(events.Count - statsTicks + 1);
+        for (int index = 0; index < events.Count; index++)
+        {
+            CoreEvent coreEvent = events[index];
+            if (coreEvent.Code != CoreEventCode.StatsTick
+                || coreEvent.Sequence == newestTick.Sequence)
+            {
+                delivered.Add(coreEvent);
+            }
+        }
+
+        return delivered;
+    }
+
     private void OnCoreEvent(CoreEvent coreEvent)
     {
+        if (coreEvent.Code == CoreEventCode.StatsTick)
+        {
+            // A stats tick is flow control for the shell's statistics mirror,
+            // not an Activity entry. Skip the Serilog line so the 10 Hz tick
+            // does not flood the rolling log.
+            CoreEventReceived?.Invoke(this, coreEvent);
+            return;
+        }
+
         string text = coreEvent.Format();
         if (coreEvent.IsError)
         {

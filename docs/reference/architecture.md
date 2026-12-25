@@ -298,7 +298,10 @@ The counters come from the core's frame and NV2A profiling state. The shell
 reads them for the Activity page and headless reports; it
 never samples the picture. Both hosts use the same `STATS` command.
 `STATS_SUBSCRIBE` selects a core-side tick interval; the shell refreshes on the
-resulting `stats tick` event instead of polling on a fixed UI timer.
+resulting `stats tick` event instead of polling on a fixed UI timer, keeping
+only the newest tick per monitor batch for one `STATS` read and formatting the
+Activity header only while that page is visible (diagnostics export formats the
+stored snapshot on demand).
 
 ## Save states
 

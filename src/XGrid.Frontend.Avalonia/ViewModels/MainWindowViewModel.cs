@@ -117,6 +117,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private int _diagnosticsPollAttempts;
     private bool _statisticsSubscribed;
     private int _statisticsSubscribeTicks;
+    private int _statisticsPollPending;
     private ExtendedCoreStatistics? _lastCoreStats;
     private readonly ShaderCacheMaintenance _shaderCacheMaintenance =
         new(Path.Combine(SettingsStore.ResolveDirectory(), "xemu"));
@@ -3735,6 +3736,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     /// </summary>
     private void PollHostLoad()
     {
+        if (!IsLogsPage)
+        {
+            return;
+        }
+
         _hostLoadTicks++;
         if (_hostLoadTicks < 10)
         {
@@ -3752,6 +3758,21 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         if (!string.Equals(HostLoadText, text, StringComparison.Ordinal))
         {
             HostLoadText = text;
+        }
+    }
+
+    /// <summary>
+    /// Refreshes the Activity header immediately when its page opens. The
+    /// periodic statistics and host-load paths skip work while the page is
+    /// hidden, so navigation rebuilds the visible text from the latest snapshot.
+    /// </summary>
+    private void RefreshActivityHeader()
+    {
+        _hostLoadTicks = 10;
+        PollHostLoad();
+        if (_lastCoreStats is { } stats)
+        {
+            UpdateCoreStatisticsText(stats);
         }
     }
 
@@ -3807,20 +3828,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
             PollTitlePatches(stats.ToCoreStatistics());
             _lastCoreStats = stats;
-            string text = CoreStatisticsText.FormatPrimary(stats);
-            string cache = CoreStatisticsText.FormatCache(stats);
-            string audio = CoreStatisticsText.FormatAudio(stats);
-            if (!string.Equals(CoreStatsText, text, StringComparison.Ordinal))
+            if (IsLogsPage)
             {
-                CoreStatsText = text;
-            }
-            if (!string.Equals(CoreCacheText, cache, StringComparison.Ordinal))
-            {
-                CoreCacheText = cache;
-            }
-            if (!string.Equals(CoreAudioText, audio, StringComparison.Ordinal))
-            {
-                CoreAudioText = audio;
+                UpdateCoreStatisticsText(stats);
             }
         }
         else if (CoreStatsText.Length != 0
@@ -3829,6 +3839,32 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                  || _lastCoreStats is not null)
         {
             ClearCoreStatistics();
+        }
+    }
+
+    /// <summary>
+    /// Rebuilds the Activity header strings from one core snapshot. Only the
+    /// visible Activity page needs these strings; diagnostics export formats
+    /// the stored snapshot on demand.
+    /// </summary>
+    private void UpdateCoreStatisticsText(ExtendedCoreStatistics stats)
+    {
+        string text = CoreStatisticsText.FormatPrimary(stats);
+        string cache = CoreStatisticsText.FormatCache(stats);
+        string audio = CoreStatisticsText.FormatAudio(stats);
+        if (!string.Equals(CoreStatsText, text, StringComparison.Ordinal))
+        {
+            CoreStatsText = text;
+        }
+
+        if (!string.Equals(CoreCacheText, cache, StringComparison.Ordinal))
+        {
+            CoreCacheText = cache;
+        }
+
+        if (!string.Equals(CoreAudioText, audio, StringComparison.Ordinal))
+        {
+            CoreAudioText = audio;
         }
     }
 
@@ -6197,6 +6233,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         {
             History.OnNavigatedTo();
         }
+        else if (value?.Kind == PageKind.Logs)
+        {
+            RefreshActivityHeader();
+        }
     }
 
     // ReSharper disable once UnusedParameterInPartialMethod
@@ -6244,6 +6284,21 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     private void OnCoreEvent(object? sender, CoreEvent coreEvent)
     {
+        if (coreEvent.Code == CoreEventCode.StatsTick)
+        {
+            // Coalesce on the UI side as well: a busy dispatcher keeps at most
+            // one pending statistics poll for the newest core snapshot.
+            if (Interlocked.Exchange(ref _statisticsPollPending, 1) == 0)
+            {
+                Dispatcher.UIThread.Post(() =>
+                {
+                    Interlocked.Exchange(ref _statisticsPollPending, 0);
+                    PollCoreStatistics();
+                });
+            }
+            return;
+        }
+
         Dispatcher.UIThread.Post(() =>
         {
             if (coreEvent.Code == CoreEventCode.HostEscape)
@@ -6267,12 +6322,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             if (coreEvent.Code == CoreEventCode.HostShortcut)
             {
                 ExecuteHostShortcut(coreEvent.Value);
-                return;
-            }
-
-            if (coreEvent.Code == CoreEventCode.StatsTick)
-            {
-                PollCoreStatistics();
                 return;
             }
 
@@ -6650,7 +6699,23 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             _ = builder.Append("Host load: ").AppendLine(HostLoadText);
         }
 
-        if (CoreStatsText.Length > 0)
+        if (_lastCoreStats is { } stats)
+        {
+            _ = builder.AppendLine("=== Core statistics ===");
+            _ = builder.AppendLine(CoreStatisticsText.FormatPrimary(stats));
+            string cache = CoreStatisticsText.FormatCache(stats);
+            if (cache.Length > 0)
+            {
+                _ = builder.AppendLine(cache);
+            }
+
+            string audio = CoreStatisticsText.FormatAudio(stats);
+            if (audio.Length > 0)
+            {
+                _ = builder.AppendLine(audio);
+            }
+        }
+        else if (CoreStatsText.Length > 0)
         {
             _ = builder.AppendLine("=== Core statistics ===");
             _ = builder.AppendLine(CoreStatsText);

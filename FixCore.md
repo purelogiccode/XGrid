@@ -535,15 +535,16 @@ Goal: maximum emulator performance across CPU, GPU, startup, frame pacing, media
 
 ## P2-6 Shell/UI polling overhead (low priority)
 
-- [ ] Coalesce redundant shell statistics/event polling only if profiling shows measurable core impact.
+- [x] Coalesce redundant shell statistics/event polling only if profiling shows measurable core impact.
+- Result:
+  - `XemuCoreSession.PollCoreEvents` advances the sequence past every polled event but delivers only the newest `StatsTick` per 250 ms monitor batch through `CoalesceMonitorEvents`; non-tick events keep their order and batches without duplicate ticks keep the original list. Stats ticks skip the per-event Serilog line because the Activity log never recorded them.
+  - `MainWindowViewModel.OnCoreEvent` coalesces statistics ticks with an `Interlocked` pending flag so a busy UI dispatcher queues at most one `PollCoreStatistics()` callback for the newest snapshot.
+  - `PollCoreStatistics()` still mirrors title memory/patches and Vulkan readiness on every delivered snapshot, but formats the three Activity header strings and samples/formats the host-load line only when `IsLogsPage` is true. Navigating to Activity refreshes both immediately from the latest snapshot, session stop still clears the mirrored state, and `BuildDiagnosticsExport()` formats the stored `ExtendedCoreStatistics` on demand so export is unchanged while hidden.
+  - Added `CoalesceMonitorEvents` unit tests for newest-tick selection, order preservation and unchanged single/no-tick batches in `tests/XGrid.Frontend.Tests/XemuCoreSessionTests.cs`.
+  - Validation: solution build (0 warnings, 0 errors), full `dotnet test` (all suites pass including 1196 frontend tests), `dotnet format --verify-no-changes`, InspectCode gate (0 new findings), and documentation/architecture updated.
 - Evidence:
-  - Core subscribes shell stats at 100 ms; shell monitor polls events every 250 ms and processes each queued `StatsTick`, which calls `PollCoreStatistics()` and sends a `STATS` request per queued tick.
-  - Shell pad timer polls every 16 ms and UI tick every 100 ms. This is small relative to core rendering, but can be coalesced.
-- Fix direction:
-  - Process only latest `StatsTick` and request one `STATS` snapshot per monitor batch.
-  - Avoid unnecessary formatting when Activity page is not visible.
-- Acceptance:
-  - Lower managed CPU/GC overhead; no core frame-rate impact expected from default shell.
+  - Before: the core emitted a `StatsTick` every 100 ms while the monitor polled every 250 ms; every queued tick posted a UI callback, sent a `STATS` request and formatted `CoreStatisticsText.FormatPrimary`/`FormatCache`/`FormatAudio` even while Activity was hidden. Each tick also wrote a Serilog information event (the Activity page itself discarded it).
+  - After: a focused simulation of one second with 11 tick/event entries across four 250 ms polls reduced `STATS` requests from 11 to 4 (-64%), Activity string-format calls from 33/s to 0/s while hidden and 12/s while visible (-64%), and left at most one pending UI poll; a three-string format set measured ~4.7 us in the harness. The default shell no longer pays statistics formatting allocation or tick log churn unless Activity is open; core frame pacing is untouched.
 
 ---
 

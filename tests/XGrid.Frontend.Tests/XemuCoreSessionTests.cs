@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using XGrid.Core.Xemu;
 using Xunit;
 
@@ -59,5 +60,49 @@ public sealed class XemuCoreSessionTests
         Assert.True(XemuCoreFaults.IsStorageConflict("Could not open the image: sharing violation", null, hdd));
         Assert.False(XemuCoreFaults.IsStorageConflict(
             "The emulator exited unexpectedly (code 134). assertion failed", "assertion failed", hdd));
+    }
+
+    [Fact]
+    public void CoalesceMonitorEvents_KeepsOnlyTheNewestStatsTickInABatch()
+    {
+        CoreEvent tick1 = MakeCoreEvent(1, CoreEventCode.StatsTick);
+        CoreEvent log = MakeCoreEvent(2, CoreEventCode.None);
+        CoreEvent tick2 = MakeCoreEvent(3, CoreEventCode.StatsTick);
+        CoreEvent tick3 = MakeCoreEvent(4, CoreEventCode.StatsTick);
+        CoreEvent config = MakeCoreEvent(5, CoreEventCode.None);
+
+        IReadOnlyList<CoreEvent> delivered = XemuCoreSession.CoalesceMonitorEvents(
+            [tick1, log, tick2, tick3, config]);
+
+        Assert.Equal(3, delivered.Count);
+        Assert.Same(log, delivered[0]);
+        Assert.Same(tick3, delivered[1]);
+        Assert.Same(config, delivered[2]);
+    }
+
+    [Fact]
+    public void CoalesceMonitorEvents_LeavesBatchesWithoutDuplicateTicksUnchanged()
+    {
+        CoreEvent log = MakeCoreEvent(1, CoreEventCode.None);
+        CoreEvent tick = MakeCoreEvent(2, CoreEventCode.StatsTick);
+        IReadOnlyList<CoreEvent> withOneTick = [log, tick];
+        IReadOnlyList<CoreEvent> logOnly = [log];
+
+        Assert.Same(withOneTick, XemuCoreSession.CoalesceMonitorEvents(withOneTick));
+        Assert.Same(logOnly, XemuCoreSession.CoalesceMonitorEvents(logOnly));
+    }
+
+    private static CoreEvent MakeCoreEvent(uint sequence, uint code)
+    {
+        return new CoreEvent(
+            1,
+            CoreEventType.Log,
+            CoreEventLevel.Info,
+            sequence,
+            sequence * 100,
+            0,
+            code,
+            "stats",
+            "test event");
     }
 }
