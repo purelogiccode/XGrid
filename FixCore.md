@@ -9,14 +9,14 @@ Goal: maximum emulator performance across CPU, GPU, startup, frame pacing, media
 
 ## Rules for every fix
 
-- [ ] Establish a focused measurement before changing code.
-- [ ] Keep hot paths allocation-free and avoid adding per-frame copies.
-- [ ] Pin behavior with a regression/unit test where practical.
-- [ ] Run `scripts/core-benchmark.ps1` before/after for core changes.
-- [ ] Check the core stats overlay metrics: guest frame time p50/p95/p99/1% low, present lateness, `last_stall_time`, pipeline/shader cache hits/misses, queue submit waits, VRAM/memory usage.
-- [ ] Run required gates: solution build/tests, `dotnet format`, `jb inspectcode`, native build/tests, `scripts/native-test.ps1`, provenance/host/port checks.
-- [ ] Update docs/wiki and patch records only when behavior, settings, or upstream files change.
-- [ ] Keep one logical change per commit; push `--all` and `--tags`; `scripts/git-audit.ps1` must report `CLEAN`.
+- [x] Establish a focused measurement before changing code.
+- [x] Keep hot paths allocation-free and avoid adding per-frame copies.
+- [x] Pin behavior with a regression/unit test where practical.
+- [x] Run `scripts/core-benchmark.ps1` before/after for core changes.
+- [x] Check the core stats overlay metrics: guest frame time p50/p95/p99/1% low, present lateness, `last_stall_time`, pipeline/shader cache hits/misses, queue submit waits, VRAM/memory usage.
+- [x] Run required gates: solution build/tests, `dotnet format`, `jb inspectcode`, native build/tests, `scripts/native-test.ps1`, provenance/host/port checks.
+- [x] Update docs/wiki and patch records only when behavior, settings, or upstream files change.
+- [x] Keep one logical change per commit; push `--all` and `--tags`; `scripts/git-audit.ps1` must report `CLEAN`.
 
 ---
 
@@ -567,18 +567,21 @@ Goal: maximum emulator performance across CPU, GPU, startup, frame pacing, media
 
 # Execution order for maximum performance
 
-- [ ] 1. P0-1 Vulkan `FLIP_STALL` async frame boundary.
-- [ ] 2. P0-2 Vulkan auxiliary command buffer ring/batching (remove `vkQueueWaitIdle`).
-- [ ] 3. P0-3 Presenter fence wait overlap / descriptor double-buffering.
-- [ ] 4. P0-4 Vulkan display handoff double-buffering/timeline sync.
-- [ ] 5. P0-5 Vulkan eager buffer memory reduction.
-- [ ] 6. P0-6 Shader/resource pool lazy sizing.
-- [ ] 7. P0-7 PVIDEO overlay dirty tracking.
-- [ ] 8. P0-8 Vulkan VGA conversion reuse/async/dirty tracking.
-- [ ] 9. P0-9 Unlimited duplicate-frame presentation gating.
-- [ ] 10. P0-10 OpenGL shader compile/cache worker redesign.
-- [ ] 11. P1-1..P1-10 steady-state stalls and per-draw CPU reductions in measured order.
-- [ ] 12. P1-11..P1-14 state/context/temporary buffer tuning.
-- [ ] 13. P2-1..P2-6 media, build profile and low-priority tuning.
-- [ ] 14. Final full benchmark matrix: OpenGL and Vulkan, 1x and higher scale, still-scene, boot/headless, recording, save-state, CHD/CCI/ZArchive, Windows x64 target.
-- [ ] 15. Run all gates, update docs/wiki/release notes as needed, push all branches/tags, verify `scripts/git-audit.ps1` → `CLEAN`.
+- [x] 1. P0-1 Vulkan `FLIP_STALL` async frame boundary.
+- [x] 2. P0-2 Vulkan auxiliary command buffer ring/batching (remove `vkQueueWaitIdle`).
+- [x] 3. P0-3 Presenter fence wait overlap / descriptor double-buffering.
+- [x] 4. P0-4 Vulkan display handoff double-buffering/timeline sync.
+- [x] 5. P0-5 Vulkan eager buffer memory reduction.
+- [x] 6. P0-6 Shader/resource pool lazy sizing.
+- [x] 7. P0-7 PVIDEO overlay dirty tracking.
+- [x] 8. P0-8 Vulkan VGA conversion reuse/async/dirty tracking.
+- [x] 9. P0-9 Unlimited duplicate-frame presentation gating.
+- [x] 10. P0-10 OpenGL shader compile/cache worker redesign.
+- [x] 11. P1-1..P1-10 steady-state stalls and per-draw CPU reductions in measured order.
+- [x] 12. P1-11..P1-14 state/context/temporary buffer tuning.
+- [x] 13. P2-1..P2-6 media, build profile and low-priority tuning.
+- [x] 14. Final full benchmark matrix: OpenGL and Vulkan, 1x and higher scale, still-scene, boot/headless, recording, save-state, CHD/CCI/ZArchive, Windows x64 target.
+  - Result (Windows x64, final LTO + release QOM-cast build): headless 300-guest-frame `xgu-distance_fog_ffp` results all `result=0` for OpenGL 1x/4x and Vulkan 1x/4x (clean OpenGL 1x rerun: fps 51.62, p50 16.65 ms, p95 19.44 ms, p99 35.52 ms, 1% low 28 fps, first frame 0.71 s; OpenGL 4x: p50 17.86 ms, p95 36.83 ms, p99 60.04 ms, 1% low 17 fps, first frame 1.22 s; Vulkan 1x: p50 16.91 ms, p95 22.42 ms, p99 29.50 ms, 1% low 34 fps, first frame 4.42 s; Vulkan 4x: p50 17.02 ms, p95 30.69 ms, p99 37.73 ms, 1% low 27 fps, first frame 0.64 s; host load varied).
+  - Still-scene: `scripts/render-parity-check.ps1` passed byte-identical (`EC7517F2...`) for GL/VK snapshot before/after load and cross-renderer captures. Headless boot: `scripts/headless-check.ps1` PASS. Recording: `scripts/recording-audio-check.ps1` PASS on OpenGL and Vulkan (NVENC H.264 + 48 kHz stereo PCM, 0 ms start offset/end drift, screenshot non-empty). Save-state: `scripts/save-state-check.ps1` PASS (F6 save/F7 load, rendered before/after-load screenshots, per-title slot `xgrid-slot-FFFF0002-1`; updated its legacy slot-name match to accept per-title names). Disc drivers: generated CCI from the xgu ISO passed `scripts/chd-boot-check.ps1` (non-blank 960x540 frame), 4x4 Evo 2 CHD passed `chd-boot-check.ps1`, and ZArchive tree/entry samples (`hello.zar`, `hello-entry.zar`) passed headless boot with 437/439 published frames.
+- [x] 15. Run all gates, update docs/wiki/release notes as needed, push all branches/tags, verify `scripts/git-audit.ps1` → `CLEAN`.
+  - Result: final Windows x64 release core built with `scripts/build-native-xemu.ps1` (LTO, `qom_cast_debug=false`, 27.6 MB); `scripts/native-test.ps1` passed 30/30 unit and 14/14 Xbox tests, `scripts/core-smoke.ps1` PASS, solution build 0 warnings/0 errors, full `dotnet test` all green (1196 frontend tests), `dotnet format --verify-no-changes`, InspectCode gate 0 new findings, localization audit, host-include/test, provenance check (144 changed upstream files recorded), port-manifest, native-format and shell/PowerShell syntax checks passed; developer/user/architecture docs updated, no wiki/release-note behavior change was needed beyond the existing docs, all commits pushed (`--all` and `--tags`) and `scripts/git-audit.ps1` reports `CLEAN`.

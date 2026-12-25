@@ -320,8 +320,8 @@ try {
 
     $listing = Get-SnapshotList
     Write-Output $listing
-    if ($listing -notmatch 'xgrid-slot-1') {
-        throw "the snapshot store carries no 'xgrid-slot-1' snapshot: $snapshotStore"
+    if ($listing -notmatch 'xgrid-slot-(?:[0-9A-Fa-f]{8}-)?1\b') {
+        throw "the snapshot store carries no slot-1 snapshot: $snapshotStore"
     }
 
     $restoredDelta = Compare-Frame $saved $afterLoad
