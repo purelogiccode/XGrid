@@ -483,15 +483,13 @@ Goal: maximum emulator performance across CPU, GPU, startup, frame pacing, media
 
 ## P2-2 Non-TCG forced surface upload path
 
-- [ ] Audit the `!tcg_enabled()` forced full-surface upload path used outside default TCG execution.
+- [x] Audit the `!tcg_enabled()` forced full-surface upload path used outside default TCG execution.
+- Result:
+  - Verified that no product configuration can set `tcg_enabled()` false: the Windows release build has only `CONFIG_TCG` (no KVM/WHPX/HVF accelerator in `config-host.h`), the Linux/macOS build scripts keep TCG enabled, the shipping core executable name selects TCG first by default, and the shell launch plan/config never emits `-accel` or `machine accel=`. `tcg_allowed` is set by TCG accelerator initialization before machine/board init and `nv2a_init`.
+  - Documented the audit and the developer-only nature of the `!tcg_enabled()` forced surface upload/download fallbacks in `docs/development/core.md` ("Accelerators and non-TCG fallbacks"). Code behavior left unchanged so product TCG dirty tracking is unaffected and manually selected non-TCG developer runs keep their correctness fallback.
 - Evidence:
-  - `gl/display.c:415` and `vk/display.c:879` pass `force = !tcg_enabled()`.
-  - On TCG product path this is false; only relevant if hardware acceleration/non-TCG path is used.
-- Fix direction:
-  - Verify whether any product configuration can set `tcg_enabled() == false`; if not, document as developer-only.
-  - If supported, fix upload forcing/dirty tracking rather than re-uploading full surface every frame.
-- Acceptance:
-  - Product TCG path unaffected; no accidental regression if non-TCG path is enabled.
+  - Before: `gl/display.c` and `vk/display.c` pass `force = !tcg_enabled()`, and surface updates/downloads have `!tcg_enabled()` branches; their reachability from the product was unverified.
+  - After: audit establishes these branches are unreachable from product launches; no product code path changes and all existing TCG dirty-tracking/upload gates remain intact.
 
 ## P2-3 Display settings mutex calls per frame
 

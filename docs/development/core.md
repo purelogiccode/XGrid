@@ -173,6 +173,26 @@ constant reads, `RCP`/`RCC`/`RSQ` special values, and the 33-entry EXPP/LOGP/LIT
 approximation tables. The helper code is emitted conditionally and vectorized
 so shaders that do not use the ILU tables stay small.
 
+### Accelerators and non-TCG fallbacks
+
+Every product session runs on TCG. The Windows release core builds only
+`CONFIG_TCG`; the Linux and macOS build scripts enable TCG and the launch plan
+never passes `-accel` or a machine `accel=` option, and the shipping executable
+name (`qemu-system-i386w`/`XGridCore`) does not select the `*kvm` default. QEMU
+therefore initializes the TCG accelerator first (and only TCG can initialize on
+Windows), setting `tcg_allowed` before machine creation and `nv2a_init`.
+There is no shell or configuration-file setting that can change the
+accelerator.
+
+The `!tcg_enabled()` branches in the NV2A renderers are developer-only
+fallbacks for manually launching the standalone core with an unsupported
+non-TCG accelerator. Because TCG's memory access callbacks and dirty tracking
+are absent there, OpenGL and Vulkan force the displayed surface upload and
+eagerly download dirty surfaces instead of relying on `upload_pending` and
+callback-tracked writes. Those refreshes are intentional correctness fallbacks
+outside the product path; product TCG sessions keep the dirty-tracked skip
+paths.
+
 ## Shell cover art
 
 The shell resolves cover art without touching the emulated picture:
