@@ -661,8 +661,6 @@ void pgraph_vk_bind_vertex_attributes_inline(NV2AState *d);
 void pgraph_vk_update_vertex_ram_buffer(PGRAPHState *pg, hwaddr offset, void *data,
                                     VkDeviceSize size);
 void pgraph_vk_ensure_vertex_ram_buffer(PGRAPHState *pg);
-VkDeviceSize pgraph_vk_update_index_buffer(PGRAPHState *pg, void *data,
-                                           VkDeviceSize size);
 VkDeviceSize pgraph_vk_update_vertex_inline_buffer(PGRAPHState *pg, void **data,
                                                    VkDeviceSize *sizes,
                                                    size_t count);

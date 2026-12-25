@@ -19,7 +19,7 @@ described in the guides.
 | Recorded upstream commit | `aa54c34cae1c09410d74c69a44210a9867fe2d16` (`core/XEMU_COMMIT`) |
 | Reviewed upstream commit | `9896f073e739a46102d8f4b97c7eaa3bac54c1aa` (`core/XEMU_REVIEWED_COMMIT`) |
 | XGrid-native code | `core/xgrid-core/` |
-| Upstream edit record | `core/xemu-patches/` (retained patches `0007`-`0214`; 209 files) |
+| Upstream edit record | `core/xemu-patches/` (retained patches `0007`-`0215`; 210 files) |
 | Ported arcade machine | `core/hw/xbox/chihiro/` |
 | Third-party notices | `THIRD_PARTY_NOTICES.md`, `docs/legal/licensing.md` |
 
@@ -32,7 +32,7 @@ comparison, not a claim that every changed line is listed.
 | Measure | Count |
 | --- | --- |
 | Existing upstream source/build files changed | 139 |
-| Patch files in the current record | 209 |
+| Patch files in the current record | 210 |
 | New Sega Chihiro files | 34 |
 | Files under `core/xgrid-core/` (including vendored libraries) | 214 |
 
@@ -238,8 +238,9 @@ read the current location from the map at the end of this page.
 | `0212-nv2a-vk-report-pool-async-drain.patch` | Pool Vulkan ZPASS query report nodes and preallocate the query result buffer, remove per-drain result allocation and blocking query-result waits, and defer report STALLED submission/fence polling so report completion does not synchronously drain the GPU | `hw/xbox/nv2a/pgraph/vk/draw.c`, `hw/xbox/nv2a/pgraph/vk/renderer.h`, `hw/xbox/nv2a/pgraph/vk/reports.c`, `tests/xbox/meson.build`, `tests/xbox/vk_reports/meson.build`, `tests/xbox/vk_reports/test-nv2a-vk-reports.c` |
 | `0213-nv2a-vk-uniform-cache-and-descriptor-pools.patch` | Cache Vulkan shader uniform values and dirty changes from shader state/register maps, upload only changed stage UBOs and config, bind the UBOs with dynamic offsets so uniform-only changes reuse descriptor sets, grow descriptor-set storage in chunked pools instead of draining at 1024 sets, skip redundant descriptor binds, invalidate the cache on shader eviction/post-load, and add a native uniform/descriptor test | `hw/xbox/nv2a/pgraph/vk/draw.c`, `hw/xbox/nv2a/pgraph/vk/renderer.c`, `hw/xbox/nv2a/pgraph/vk/renderer.h`, `hw/xbox/nv2a/pgraph/vk/shaders.c`, `tests/xbox/meson.build`, `tests/xbox/vk_uniforms/meson.build`, `tests/xbox/vk_uniforms/test-nv2a-vk-uniforms.c` |
 | `0214-nv2a-vk-framebuffer-cache.patch` | Replace the 50-entry Vulkan framebuffer array and per-fence-wait destruction with a keyed LRU framebuffer cache, generation-protected eviction, and image-view purge on surface destruction so steady-state frames reuse framebuffers without draining the GPU | `hw/xbox/nv2a/pgraph/vk/draw.c`, `hw/xbox/nv2a/pgraph/vk/renderer.h`, `hw/xbox/nv2a/pgraph/vk/surface.c` |
+| `0215-nv2a-vk-fan-index-staging.patch` | Generate Vulkan fan/polygon indices directly into the mapped index staging ring, removing per-draw temporary index allocations/copies in draw arrays, inline elements, inline buffer and inline array paths | `hw/xbox/nv2a/pgraph/vk/draw.c`, `hw/xbox/nv2a/pgraph/vk/renderer.h`, `hw/xbox/nv2a/pgraph/vk/vertex.c` |
 
-Later patch records 0056-0214 are kept in the same directory; this table is
+Later patch records 0056-0215 are kept in the same directory; this table is
 selective and the patch files are the authoritative provenance record.
 
 Some files appear in more than one patch because they carry more than one

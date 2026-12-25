@@ -1,0 +1,304 @@
+diff --git a/core/hw/xbox/nv2a/pgraph/vk/draw.c b/core/hw/xbox/nv2a/pgraph/vk/draw.c
+index 10c93364..0a9aa86e 100644
+--- a/core/hw/xbox/nv2a/pgraph/vk/draw.c
++++ b/core/hw/xbox/nv2a/pgraph/vk/draw.c
+@@ -76,49 +76,27 @@ static uint32_t fan_index_count(uint32_t vertex_count)
+     return vertex_count >= 3 ? (vertex_count - 2) * 3 : 0;
+ }
+ 
+-static uint32_t *build_fan_indices(uint32_t base, uint32_t vertex_count,
+-                                   uint32_t *index_count)
++static void write_fan_indices(uint32_t *indices, uint32_t base,
++                              uint32_t vertex_count)
+ {
+-    uint32_t count = fan_index_count(vertex_count);
+-    uint32_t *indices;
+-
+-    if (count == 0) {
+-        *index_count = 0;
+-        return NULL;
+-    }
+-
+-    indices = g_new(uint32_t, count);
+     for (uint32_t i = 1; i + 1 < vertex_count; i++) {
+         uint32_t offset = (i - 1) * 3;
+         indices[offset + 0] = base;
+         indices[offset + 1] = base + i;
+         indices[offset + 2] = base + i + 1;
+     }
+-    *index_count = count;
+-    return indices;
+ }
+ 
+-static uint32_t *build_fan_indices_from_elements(const uint32_t *elements,
+-                                                 uint32_t element_count,
+-                                                 uint32_t *index_count)
++static void write_fan_indices_from_elements(uint32_t *indices,
++                                            const uint32_t *elements,
++                                            uint32_t element_count)
+ {
+-    uint32_t count = fan_index_count(element_count);
+-    uint32_t *indices;
+-
+-    if (count == 0) {
+-        *index_count = 0;
+-        return NULL;
+-    }
+-
+-    indices = g_new(uint32_t, count);
+     for (uint32_t i = 1; i + 1 < element_count; i++) {
+         uint32_t offset = (i - 1) * 3;
+         indices[offset + 0] = elements[0];
+         indices[offset + 1] = elements[i];
+         indices[offset + 2] = elements[i + 1];
+     }
+-    *index_count = count;
+-    return indices;
+ }
+ 
+ enum {
+@@ -3997,6 +3975,23 @@ static bool ensure_buffer_space(PGRAPHState *pg, int index, VkDeviceSize size)
+     return false;
+ }
+ 
++static uint32_t *reserve_index_staging(PGRAPHState *pg, size_t size,
++                                       VkDeviceSize *offset)
++{
++    PGRAPHVkState *r = pg->vk_renderer_state;
++    StorageBuffer *buffer = &r->storage_buffers[BUFFER_INDEX_STAGING];
++
++    nv2a_profile_inc_counter(NV2A_PROF_GEOM_BUFFER_UPDATE_2);
++    assert(buffer->mapped);
++    assert(buffer->buffer_offset + size <= buffer->buffer_size);
++    assert((buffer->buffer_offset & (sizeof(uint32_t) - 1)) == 0);
++    assert((size & (sizeof(uint32_t) - 1)) == 0);
++
++    *offset = buffer->buffer_offset;
++    buffer->buffer_offset += size;
++    return (uint32_t *)(buffer->mapped + *offset);
++}
++
+ static void get_size_and_count_for_format(VkFormat fmt, size_t *size, size_t *count)
+ {
+     static const struct {
+@@ -4190,33 +4185,30 @@ void pgraph_vk_flush_draw(NV2AState *d)
+         VkDeviceSize fan_buffer_offset = 0;
+         if (convert_fan) {
+             uint32_t total_indices = 0;
+-            uint32_t *indices;
+             uint32_t position = 0;
+ 
+             for (int i = 0; i < pg->draw_arrays_length; i++) {
+                 total_indices +=
+                     fan_index_count(pg->draw_arrays_count[i]);
+             }
+-            indices = total_indices > 0 ? g_new(uint32_t, total_indices) : NULL;
+-            for (int i = 0; i < pg->draw_arrays_length; i++) {
+-                uint32_t index_count = 0;
+-                uint32_t *fan = build_fan_indices(
+-                    pg->draw_arrays_start[i], pg->draw_arrays_count[i],
+-                    &index_count);
+-                if (index_count > 0) {
+-                    memcpy(indices + position, fan,
+-                           index_count * sizeof(uint32_t));
+-                    position += index_count;
+-                }
+-                g_free(fan);
+-            }
+             if (total_indices > 0) {
+                 ensure_buffer_space(pg, BUFFER_INDEX_STAGING,
+                                     total_indices * sizeof(uint32_t));
+-                fan_buffer_offset = pgraph_vk_update_index_buffer(
+-                    pg, indices, total_indices * sizeof(uint32_t));
++                uint32_t *indices = reserve_index_staging(
++                    pg, total_indices * sizeof(uint32_t),
++                    &fan_buffer_offset);
++                for (int i = 0; i < pg->draw_arrays_length; i++) {
++                    uint32_t index_count =
++                        fan_index_count(pg->draw_arrays_count[i]);
++                    if (index_count > 0) {
++                        write_fan_indices(indices + position,
++                                          pg->draw_arrays_start[i],
++                                          pg->draw_arrays_count[i]);
++                        position += index_count;
++                    }
++                }
++                assert(position == total_indices);
+             }
+-            g_free(indices);
+         }
+ 
+         begin_pre_draw(pg);
+@@ -4259,17 +4251,13 @@ void pgraph_vk_flush_draw(NV2AState *d)
+ 
+         nv2a_profile_inc_counter(NV2A_PROF_INLINE_ELEMENTS);
+ 
+-        uint32_t *fan_indices = NULL;
+-        uint32_t *index_data = pg->inline_elements;
+         uint32_t index_count = pg->inline_elements_length;
+         size_t index_data_size;
+ 
+         if (convert_fan) {
+-            fan_indices = build_fan_indices_from_elements(
+-                pg->inline_elements, pg->inline_elements_length, &index_count);
+-            index_data = fan_indices;
++            index_count =
++                fan_index_count(pg->inline_elements_length);
+             if (index_count == 0) {
+-                g_free(fan_indices);
+                 NV2A_VK_DGROUP_END();
+                 return;
+             }
+@@ -4292,8 +4280,15 @@ void pgraph_vk_flush_draw(NV2AState *d)
+ 
+         begin_pre_draw(pg);
+         copy_remapped_attributes_to_inline_buffer(pg, remap, 0, max_element + 1);
+-        VkDeviceSize buffer_offset = pgraph_vk_update_index_buffer(
+-            pg, index_data, index_data_size);
++        VkDeviceSize buffer_offset;
++        uint32_t *index_out =
++            reserve_index_staging(pg, index_data_size, &buffer_offset);
++        if (convert_fan) {
++            write_fan_indices_from_elements(
++                index_out, pg->inline_elements, pg->inline_elements_length);
++        } else {
++            memcpy(index_out, pg->inline_elements, index_data_size);
++        }
+         pgraph_vk_begin_debug_marker(r, r->command_buffer, RGBA_BLUE,
+                                      "Inline Elements");
+         begin_draw(pg);
+@@ -4304,7 +4299,6 @@ void pgraph_vk_flush_draw(NV2AState *d)
+         vkCmdDrawIndexed(r->command_buffer, index_count, 1, 0, 0, 0);
+         end_draw(pg);
+         pgraph_vk_end_debug_marker(r, r->command_buffer);
+-        g_free(fan_indices);
+ 
+         NV2A_VK_DGROUP_END();
+     } else if (pg->inline_buffer_length) {
+@@ -4316,10 +4310,19 @@ void pgraph_vk_flush_draw(NV2AState *d)
+         void *data[NV2A_VERTEXSHADER_ATTRIBUTES];
+         size_t sizes[NV2A_VERTEXSHADER_ATTRIBUTES];
+         size_t offset = 0;
+-        uint32_t *fan_indices = NULL;
+-        uint32_t fan_count = pg->inline_buffer_length;
++        uint32_t fan_count = 0;
+         VkDeviceSize fan_offset = 0;
+ 
++        if (convert_fan) {
++            fan_count = fan_index_count(pg->inline_buffer_length);
++            if (fan_count == 0) {
++                NV2A_VK_DGROUP_END();
++                return;
++            }
++            ensure_buffer_space(pg, BUFFER_INDEX_STAGING,
++                                fan_count * sizeof(uint32_t));
++        }
++
+         pgraph_vk_bind_vertex_attributes_inline(d);
+         for (int i = 0; i < r->num_active_vertex_attribute_descriptions; i++) {
+             int attr_index = r->vertex_attribute_descriptions[i].location;
+@@ -4335,24 +4338,13 @@ void pgraph_vk_flush_draw(NV2AState *d)
+         }
+         ensure_buffer_space(pg, BUFFER_VERTEX_INLINE_STAGING, offset);
+ 
+-        if (convert_fan) {
+-            fan_indices = build_fan_indices(0, pg->inline_buffer_length,
+-                                            &fan_count);
+-            if (fan_count == 0) {
+-                g_free(fan_indices);
+-                NV2A_VK_DGROUP_END();
+-                return;
+-            }
+-            ensure_buffer_space(pg, BUFFER_INDEX_STAGING,
+-                                fan_count * sizeof(uint32_t));
+-        }
+-
+         begin_pre_draw(pg);
+         VkDeviceSize buffer_offset = pgraph_vk_update_vertex_inline_buffer(
+             pg, data, sizes, r->num_active_vertex_attribute_descriptions);
+         if (convert_fan) {
+-            fan_offset = pgraph_vk_update_index_buffer(
+-                pg, fan_indices, fan_count * sizeof(uint32_t));
++            uint32_t *fan_indices = reserve_index_staging(
++                pg, fan_count * sizeof(uint32_t), &fan_offset);
++            write_fan_indices(fan_indices, 0, pg->inline_buffer_length);
+         }
+         pgraph_vk_begin_debug_marker(r, r->command_buffer, RGBA_BLUE,
+                                      "Inline Buffer");
+@@ -4368,7 +4360,6 @@ void pgraph_vk_flush_draw(NV2AState *d)
+         }
+         end_draw(pg);
+         pgraph_vk_end_debug_marker(r, r->command_buffer);
+-        g_free(fan_indices);
+ 
+         NV2A_VK_DGROUP_END();
+     } else if (pg->inline_array_length) {
+@@ -4397,14 +4388,12 @@ void pgraph_vk_flush_draw(NV2AState *d)
+ 
+         unsigned int vertex_size = offset;
+         unsigned int index_count = pg->inline_array_length * 4 / vertex_size;
+-        uint32_t *fan_indices = NULL;
+-        uint32_t fan_count = index_count;
++        uint32_t fan_count = 0;
+         VkDeviceSize fan_offset = 0;
+ 
+         if (convert_fan) {
+-            fan_indices = build_fan_indices(0, index_count, &fan_count);
++            fan_count = fan_index_count(index_count);
+             if (fan_count == 0) {
+-                g_free(fan_indices);
+                 NV2A_VK_DGROUP_END();
+                 return;
+             }
+@@ -4421,8 +4410,9 @@ void pgraph_vk_flush_draw(NV2AState *d)
+         VkDeviceSize buffer_offset = pgraph_vk_update_vertex_inline_buffer(
+             pg, &inline_array_data, &inline_array_data_size, 1);
+         if (convert_fan) {
+-            fan_offset = pgraph_vk_update_index_buffer(
+-                pg, fan_indices, fan_count * sizeof(uint32_t));
++            uint32_t *fan_indices = reserve_index_staging(
++                pg, fan_count * sizeof(uint32_t), &fan_offset);
++            write_fan_indices(fan_indices, 0, index_count);
+         }
+         pgraph_vk_begin_debug_marker(r, r->command_buffer, RGBA_BLUE,
+                                      "Inline Array");
+@@ -4438,7 +4428,6 @@ void pgraph_vk_flush_draw(NV2AState *d)
+         }
+         end_draw(pg);
+         pgraph_vk_end_debug_marker(r, r->command_buffer);
+-        g_free(fan_indices);
+         NV2A_VK_DGROUP_END();
+     } else {
+         NV2A_VK_DPRINTF("EMPTY NV097_SET_BEGIN_END");
+diff --git a/core/hw/xbox/nv2a/pgraph/vk/renderer.h b/core/hw/xbox/nv2a/pgraph/vk/renderer.h
+index d9fea5e2..feee06b1 100644
+--- a/core/hw/xbox/nv2a/pgraph/vk/renderer.h
++++ b/core/hw/xbox/nv2a/pgraph/vk/renderer.h
+@@ -661,8 +661,6 @@ void pgraph_vk_bind_vertex_attributes_inline(NV2AState *d);
+ void pgraph_vk_update_vertex_ram_buffer(PGRAPHState *pg, hwaddr offset, void *data,
+                                     VkDeviceSize size);
+ void pgraph_vk_ensure_vertex_ram_buffer(PGRAPHState *pg);
+-VkDeviceSize pgraph_vk_update_index_buffer(PGRAPHState *pg, void *data,
+-                                           VkDeviceSize size);
+ VkDeviceSize pgraph_vk_update_vertex_inline_buffer(PGRAPHState *pg, void **data,
+                                                    VkDeviceSize *sizes,
+                                                    size_t count);
+diff --git a/core/hw/xbox/nv2a/pgraph/vk/vertex.c b/core/hw/xbox/nv2a/pgraph/vk/vertex.c
+index 0f542e1c..ef820604 100644
+--- a/core/hw/xbox/nv2a/pgraph/vk/vertex.c
++++ b/core/hw/xbox/nv2a/pgraph/vk/vertex.c
+@@ -25,14 +25,6 @@
+ 
+ #include "renderer.h"
+ 
+-VkDeviceSize pgraph_vk_update_index_buffer(PGRAPHState *pg, void *data,
+-                                           VkDeviceSize size)
+-{
+-    nv2a_profile_inc_counter(NV2A_PROF_GEOM_BUFFER_UPDATE_2);
+-    return pgraph_vk_append_to_buffer(pg, BUFFER_INDEX_STAGING, &data, &size, 1,
+-                                      1);
+-}
+-
+ VkDeviceSize pgraph_vk_update_vertex_inline_buffer(PGRAPHState *pg, void **data,
+                                                    VkDeviceSize *sizes,
+                                                    size_t count)

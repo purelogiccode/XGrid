@@ -328,16 +328,15 @@ Goal: maximum emulator performance across CPU, GPU, startup, frame pacing, media
 
 ## P1-5 Vulkan fan/polygon index allocation per draw
 
-- [ ] Replace per-draw index allocations/copies with a reusable growable scratch arena.
+- [x] Replace per-draw index allocations/copies with a reusable growable scratch arena.
+- Result:
+  - Replaced the `build_fan_indices()`/`build_fan_indices_from_elements()` allocating helpers with `write_fan_indices()`/`write_fan_indices_from_elements()` writers that generate directly into caller-owned memory.
+  - Added `reserve_index_staging()` to reserve a region of the persistent mapped `BUFFER_INDEX_STAGING` ring and return the mapped pointer and device-visible offset. All four `pgraph_vk_flush_draw()` paths (draw arrays, inline elements, inline buffer, inline array) now generate or copy indices directly into the staging ring, removing the per-draw `g_new`/`g_free` for total and per-range fan arrays and the intermediate `memcpy`; the now-unused `pgraph_vk_update_index_buffer()` helper was removed.
+  - Native build, render parity (`EC7517F2...`, byte-identical), Vulkan and OpenGL snapshot render checks (byte-identical), Vulkan smoke runs on 4x4 Evo 2, OutRun 2 and the alpha-blending/swizzle/vp-lighting XGU samples, native tests, C# build/tests (0 warnings), `dotnet format`, InspectCode gate, localization audit, provenance/host-include/port/native-format checks passed.
+  - Patch record: `core/xemu-patches/0215-nv2a-vk-fan-index-staging.patch`.
 - Evidence:
-  - `vk/draw.c:77-120` uses `g_new` in `build_fan_indices()` / `build_fan_indices_from_elements()`.
-  - `vk/draw.c:3936-3964` allocates combined indices and per-draw fan arrays, then frees; later paths do the same at `4012-4052`, `4083-4116`, `4149-4186`.
-- Fix direction:
-  - Persistent worker/scratch `GArray` or fixed memory arena reused per frame/batch.
-  - Generate directly into the staging-backed index buffer where possible.
-- Acceptance:
-  - No heap allocation per fan/polygon draw.
-  - Draw-heavy fan/2D/HUD workloads improve.
+  - Before: every converted fan draw allocated `g_new(uint32_t, count)` in `build_fan_indices()`/`build_fan_indices_from_elements()` (and draw arrays additionally allocated a combined array and copied each per-range fan into it), then copied that temporary into the index staging buffer via `pgraph_vk_update_index_buffer()`, followed by `g_free()`.
+  - After: `pgraph_vk_flush_draw()` performs zero heap allocations for fan/polygon indices; fan indices are written straight into the mapped index staging ring and bound at the returned offset. In the clean 300-guest-frame 4x4 Evo 2 pair, p50 improved 17.18 -> 16.88 ms and p95 29.96 -> 26.89 ms with p99 flat (36.88 -> 37.07 ms); host-contended OutRun 2 pairs showed p95/p99 improvements (30-39 ms -> 30-35 ms range) while other runs were affected by concurrent host/GPU noise, including one transient frontend exit failure that did not reproduce in two subsequent runs.
 
 ## P1-6 Vulkan SPIR-V cache lookup and compilation on render thread
 
