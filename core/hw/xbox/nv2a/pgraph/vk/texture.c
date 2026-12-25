@@ -32,6 +32,8 @@
 #include "qemu/lru.h"
 #include "renderer.h"
 
+#define TEXTURE_HASH_CHANGE_LIMIT 2
+
 static void texture_cache_release_node_resources(PGRAPHVkState *r, TextureBinding *snode);
 
 static const VkImageType dimensionality_to_vk_image_type[] = {
@@ -58,8 +60,9 @@ static VkSamplerAddressMode lookup_texture_address_mode(int idx)
 // FIXME: Use simple allocator
 typedef struct TextureLevel {
     unsigned int width, height, depth;
-    hwaddr vram_addr;
-    void *decoded_data;
+    unsigned int decode_width, decode_height, decode_depth;
+    unsigned int source_pitch;
+    const uint8_t *source;
     size_t decoded_size;
 } TextureLevel;
 
@@ -69,6 +72,7 @@ typedef struct TextureLayer {
 
 typedef struct TextureLayout {
     TextureLayer layers[6];
+    const uint8_t *palette_data;
 } TextureLayout;
 
 // FIXME: Move to common
@@ -87,10 +91,10 @@ static enum S3TC_DECOMPRESS_FORMAT kelvin_format_to_s3tc_format(int color_format
 }
 
 // FIXME: Move to common
-static void memcpy_image(void *dst, void *src, int min_stride, int dst_stride, int src_stride, int height)
+static void memcpy_image(void *dst, const void *src, int min_stride, int dst_stride, int src_stride, int height)
 {
     uint8_t *dst_ptr = (uint8_t *)dst;
-    uint8_t *src_ptr = (uint8_t *)src;
+    const uint8_t *src_ptr = (const uint8_t *)src;
 
     for (int i = 0; i < height; i++) {
         memcpy(dst_ptr, src_ptr, min_stride);
@@ -140,7 +144,8 @@ static size_t get_cubemap_layer_size(PGRAPHState *pg, TextureShape s)
 // FIXME: More refactoring
 // FIXME: Possible parallelization of decoding
 // FIXME: Bounds checking
-static TextureLayout *get_texture_layout(PGRAPHState *pg, int texture_idx)
+static void get_texture_layout(PGRAPHState *pg, int texture_idx,
+                               TextureLayout *layout)
 {
     NV2AState *d = container_of(pg, NV2AState, pgraph);
     TextureShape s = pgraph_get_texture_shape(pg, texture_idx);
@@ -172,13 +177,18 @@ static TextureLayout *get_texture_layout(PGRAPHState *pg, int texture_idx)
     assert(s.dimensionality > 1);
 
     const hwaddr texture_vram_offset = pgraph_get_texture_phys_addr(pg, texture_idx);
-    void *texture_data_ptr = (char *)d->vram_ptr + texture_vram_offset;
+    const uint8_t *texture_data_ptr =
+        (const uint8_t *)d->vram_ptr + texture_vram_offset;
 
     size_t texture_palette_data_size;
     const hwaddr texture_palette_vram_offset =
         pgraph_get_texture_palette_phys_addr_length(pg, texture_idx,
                                                     &texture_palette_data_size);
-    void *palette_data_ptr = (char *)d->vram_ptr + texture_palette_vram_offset;
+    const uint8_t *palette_data_ptr =
+        (const uint8_t *)d->vram_ptr + texture_palette_vram_offset;
+
+    memset(layout, 0, sizeof(*layout));
+    layout->palette_data = palette_data_ptr;
 
     unsigned int adjusted_width = s.width, adjusted_height = s.height,
                  adjusted_pitch = s.pitch, adjusted_depth = s.depth;
@@ -190,36 +200,32 @@ static TextureLayout *get_texture_layout(PGRAPHState *pg, int texture_idx)
         adjusted_depth = MAX(16, s.depth * 2);
     }
 
-    TextureLayout *layout = g_malloc0(sizeof(TextureLayout));
+    bool needs_conversion =
+        pgraph_texture_format_needs_conversion(s.color_format);
 
     if (f.linear) {
         assert(s.pitch % f.bytes_per_pixel == 0 && "Can't handle strides unaligned to pixels");
-
-        size_t converted_size;
-        uint8_t *converted = pgraph_convert_texture_data(
-            s, texture_data_ptr, palette_data_ptr, adjusted_width,
-            adjusted_height, 1, adjusted_pitch, 0, &converted_size);
-
-        if (!converted) {
-            int dst_stride = adjusted_width * f.bytes_per_pixel;
-            assert(adjusted_width <= s.width);
-            converted_size = dst_stride * adjusted_height;
-            converted = g_malloc(converted_size);
-            memcpy_image(converted, texture_data_ptr, adjusted_width * f.bytes_per_pixel, dst_stride,
-                         adjusted_pitch, adjusted_height);
-        }
-
         assert(s.levels == 1);
+
+        size_t decoded_size =
+            needs_conversion ?
+                pgraph_texture_converted_size(s, adjusted_width,
+                                              adjusted_height, 1) :
+                (size_t)adjusted_width * adjusted_height * f.bytes_per_pixel;
         layout->layers[0].levels[0] = (TextureLevel){
             .width = adjusted_width,
             .height = adjusted_height,
             .depth = 1,
-            .decoded_size = converted_size,
-            .decoded_data = converted,
+            .decode_width = adjusted_width,
+            .decode_height = adjusted_height,
+            .decode_depth = 1,
+            .source_pitch = adjusted_pitch,
+            .source = texture_data_ptr,
+            .decoded_size = decoded_size,
         };
 
         NV2A_VK_DGROUP_END();
-        return layout;
+        return;
     }
 
     bool is_compressed = pgraph_is_texture_format_compressed(pg, s.color_format);
@@ -235,11 +241,12 @@ static TextureLayout *get_texture_layout(PGRAPHState *pg, int texture_idx)
         const int num_layers = s.cubemap ? 6 : 1;
         for (int layer = 0; layer < num_layers; layer++) {
             unsigned int width = adjusted_width, height = adjusted_height;
-            texture_data_ptr = (char *)d->vram_ptr + texture_vram_offset +
-                               layer * layer_size;
+            texture_data_ptr = (const uint8_t *)d->vram_ptr +
+                               texture_vram_offset + layer * layer_size;
 
             for (int level = 0; level < s.levels; level++) {
-                NV2A_VK_DPRINTF("Layer %d Level %d @ %x", layer, level, (int)((char*)texture_data_ptr - (char*)d->vram_ptr));
+                NV2A_VK_DPRINTF("Layer %d Level %d @ %x", layer, level,
+                                (int)(texture_data_ptr - (const uint8_t *)d->vram_ptr));
 
                 width = MAX(width, 1);
                 height = MAX(height, 1);
@@ -249,34 +256,24 @@ static TextureLayout *get_texture_layout(PGRAPHState *pg, int texture_idx)
                     unsigned int physical_width = (width + 3) & ~3,
                                  physical_height = (height + 3) & ~3;
 
-                    size_t converted_size = width * height * 4;
-                    uint8_t *converted = s3tc_decompress_2d(
-                        kelvin_format_to_s3tc_format(s.color_format),
-                        texture_data_ptr, width, height);
-                    assert(converted);
-
+                    size_t decoded_size = (size_t)width * height * 4;
                     if (s.cubemap && adjusted_width != s.width) {
                         // FIXME: Consider preserving the border.
                         // There does not seem to be a way to reference the border
                         // texels in a cubemap, so they are discarded.
-
-                        // glPixelStorei(GL_UNPACK_SKIP_PIXELS, 4);
-                        // glPixelStorei(GL_UNPACK_SKIP_ROWS, 4);
                         tex_width = s.width;
                         tex_height = s.height;
-                        // if (physical_width == width) {
-                        //     glPixelStorei(GL_UNPACK_ROW_LENGTH, adjusted_width);
-                        // }
-
-                        // FIXME: Crop by 4 pixels on each side
                     }
 
                     layout->layers[layer].levels[level] = (TextureLevel){
                         .width = tex_width,
                         .height = tex_height,
                         .depth = 1,
-                        .decoded_size = converted_size,
-                        .decoded_data = converted,
+                        .decode_width = width,
+                        .decode_height = height,
+                        .decode_depth = 1,
+                        .source = texture_data_ptr,
+                        .decoded_size = decoded_size,
                     };
 
                     texture_data_ptr +=
@@ -284,40 +281,30 @@ static TextureLayout *get_texture_layout(PGRAPHState *pg, int texture_idx)
                 } else {
                     unsigned int pitch = width * f.bytes_per_pixel;
                     unsigned int tex_width = width, tex_height = height;
-
-                    size_t converted_size = height * pitch;
-                    uint8_t *unswizzled = (uint8_t*)g_malloc(height * pitch);
-                    unswizzle_rect(texture_data_ptr, width, height,
-                                   unswizzled, pitch, f.bytes_per_pixel);
-
-                    uint8_t *converted = pgraph_convert_texture_data(
-                        s, unswizzled, palette_data_ptr, width, height, 1,
-                        pitch, 0, &converted_size);
-
-                    if (converted) {
-                        g_free(unswizzled);
-                    } else {
-                        converted = unswizzled;
-                    }
+                    size_t decoded_size =
+                        needs_conversion ?
+                            pgraph_texture_converted_size(s, width, height,
+                                                          1) :
+                            (size_t)height * pitch;
 
                     if (s.cubemap && adjusted_width != s.width) {
                         // FIXME: Consider preserving the border.
                         // There does not seem to be a way to reference the border
                         // texels in a cubemap, so they are discarded.
-                        // glPixelStorei(GL_UNPACK_ROW_LENGTH, adjusted_width);
                         tex_width = s.width;
                         tex_height = s.height;
-                        // pixel_data += 4 * f.bytes_per_pixel + 4 * pitch;
-
-                        // FIXME: Crop by 4 pixels on each side
                     }
 
                     layout->layers[layer].levels[level] = (TextureLevel){
                         .width = tex_width,
                         .height = tex_height,
                         .depth = 1,
-                        .decoded_size = converted_size,
-                        .decoded_data = converted,
+                        .decode_width = width,
+                        .decode_height = height,
+                        .decode_depth = 1,
+                        .source_pitch = pitch,
+                        .source = texture_data_ptr,
+                        .decoded_size = decoded_size,
                     };
 
                     texture_data_ptr += width * height * f.bytes_per_pixel;
@@ -340,18 +327,16 @@ static TextureLayout *get_texture_layout(PGRAPHState *pg, int texture_idx)
                              physical_height = (height + 3) & ~3;
                 depth = MAX(depth, 1);
 
-                size_t converted_size = width * height * depth * 4;
-                uint8_t *converted = s3tc_decompress_3d(
-                    kelvin_format_to_s3tc_format(s.color_format),
-                    texture_data_ptr, width, height, depth);
-                assert(converted);
-
+                size_t decoded_size = (size_t)width * height * depth * 4;
                 layout->layers[0].levels[level] = (TextureLevel){
                     .width = width,
                     .height = height,
                     .depth = depth,
-                    .decoded_size = converted_size,
-                    .decoded_data = converted,
+                    .decode_width = width,
+                    .decode_height = height,
+                    .decode_depth = depth,
+                    .source = texture_data_ptr,
+                    .decoded_size = decoded_size,
                 };
 
                 texture_data_ptr += physical_width / 4 * physical_height / 4 * depth * block_size;
@@ -363,30 +348,21 @@ static TextureLayout *get_texture_layout(PGRAPHState *pg, int texture_idx)
                 unsigned int row_pitch = width * f.bytes_per_pixel;
                 unsigned int slice_pitch = row_pitch * height;
 
-                size_t unswizzled_size = slice_pitch * depth;
-                uint8_t *unswizzled = g_malloc(unswizzled_size);
-                unswizzle_box(texture_data_ptr, width, height, depth,
-                              unswizzled, row_pitch, slice_pitch,
-                              f.bytes_per_pixel);
-
-                size_t converted_size;
-                uint8_t *converted = pgraph_convert_texture_data(
-                    s, unswizzled, palette_data_ptr, width, height, depth,
-                    row_pitch, slice_pitch, &converted_size);
-
-                if (converted) {
-                    g_free(unswizzled);
-                } else {
-                    converted = unswizzled;
-                    converted_size = unswizzled_size;
-                }
-
+                size_t decoded_size =
+                    needs_conversion ?
+                        pgraph_texture_converted_size(s, width, height,
+                                                      depth) :
+                        (size_t)slice_pitch * depth;
                 layout->layers[0].levels[level] = (TextureLevel){
                     .width = width,
                     .height = height,
                     .depth = depth,
-                    .decoded_size = converted_size,
-                    .decoded_data = converted,
+                    .decode_width = width,
+                    .decode_height = height,
+                    .decode_depth = depth,
+                    .source_pitch = row_pitch,
+                    .source = texture_data_ptr,
+                    .decoded_size = decoded_size,
                 };
 
                 texture_data_ptr += width * height * depth * f.bytes_per_pixel;
@@ -399,7 +375,6 @@ static TextureLayout *get_texture_layout(PGRAPHState *pg, int texture_idx)
     }
 
     NV2A_VK_DGROUP_END();
-    return layout;
 }
 
 struct pgraph_texture_possibly_dirty_struct {
@@ -475,24 +450,30 @@ static bool check_texture_possibly_dirty(NV2AState *d,
     return possibly_dirty;
 }
 
-// FIXME: Make sure we update sampler when data matches. Should we add filtering
-// options to the textureshape?
 static void upload_texture_image(PGRAPHState *pg, int texture_idx,
                                  TextureBinding *binding)
 {
     PGRAPHVkState *r = pg->vk_renderer_state;
     TextureShape *state = &binding->key.state;
     VkColorFormatInfo vkf = kelvin_color_format_vk_map[state->color_format];
+    BasicColorFormatInfo f =
+        kelvin_color_format_info_map[state->color_format];
+    bool needs_conversion =
+        pgraph_texture_format_needs_conversion(state->color_format);
+    bool is_compressed =
+        pgraph_is_texture_format_compressed(pg, state->color_format);
+    bool is_3d = state->dimensionality == 3;
 
     nv2a_profile_inc_counter(NV2A_PROF_TEX_UPLOAD);
 
-    g_autofree TextureLayout *layout = get_texture_layout(pg, texture_idx);
+    TextureLayout layout;
+    get_texture_layout(pg, texture_idx, &layout);
     const int num_layers = state->cubemap ? 6 : 1;
 
     // Calculate decoded texture data size
     size_t texture_data_size = 0;
     for (int layer_idx = 0; layer_idx < num_layers; layer_idx++) {
-        TextureLayer *layer = &layout->layers[layer_idx];
+        TextureLayer *layer = &layout.layers[layer_idx];
         for (int level_idx = 0; level_idx < state->levels; level_idx++) {
             size_t size = layer->levels[level_idx].decoded_size;
             assert(size);
@@ -503,28 +484,99 @@ static void upload_texture_image(PGRAPHState *pg, int texture_idx,
     VkDeviceSize staging_offset =
         pgraph_vk_alloc_aux_staging(pg, texture_data_size);
 
-    // Copy texture data to mapped device buffer
+    // Decode/copy texture data directly to mapped staging buffer, reusing a
+    // single scratch buffer only for the swizzle-then-convert case.
     assert(r->storage_buffers[BUFFER_STAGING_SRC].mapped);
     uint8_t *mapped_memory_ptr =
         r->storage_buffers[BUFFER_STAGING_SRC].mapped;
 
+    VkBufferImageCopy
+        regions[6 * ARRAY_SIZE(layout.layers[0].levels)];
     int num_regions = num_layers * state->levels;
-    g_autofree VkBufferImageCopy *regions =
-        g_malloc0_n(num_regions, sizeof(VkBufferImageCopy));
+    assert(num_regions <= ARRAY_SIZE(regions));
 
     VkBufferImageCopy *region = regions;
     VkDeviceSize buffer_offset = 0;
 
     for (int layer_idx = 0; layer_idx < num_layers; layer_idx++) {
-        TextureLayer *layer = &layout->layers[layer_idx];
+        TextureLayer *layer = &layout.layers[layer_idx];
         NV2A_VK_DPRINTF("Layer %d", layer_idx);
         for (int level_idx = 0; level_idx < state->levels; level_idx++) {
             TextureLevel *level = &layer->levels[level_idx];
+            uint8_t *dst = mapped_memory_ptr + staging_offset + buffer_offset;
             NV2A_VK_DPRINTF(" - Level %d, w=%d h=%d d=%d @ %08" HWADDR_PRIx,
                             level_idx, level->width, level->height,
                             level->depth, buffer_offset);
-            memcpy(mapped_memory_ptr + staging_offset + buffer_offset,
-                   level->decoded_data, level->decoded_size);
+
+            if (is_compressed) {
+                if (is_3d) {
+                    s3tc_decompress_3d_into(
+                        kelvin_format_to_s3tc_format(state->color_format),
+                        level->source, level->decode_width,
+                        level->decode_height, level->decode_depth, dst);
+                } else {
+                    s3tc_decompress_2d_into(
+                        kelvin_format_to_s3tc_format(state->color_format),
+                        level->source, level->decode_width,
+                        level->decode_height, dst);
+                }
+            } else if (f.linear) {
+                if (needs_conversion) {
+                    pgraph_convert_texture_data_into(
+                        *state, level->source, layout.palette_data,
+                        level->decode_width, level->decode_height, 1,
+                        level->source_pitch, 0, dst, NULL);
+                } else {
+                    int row_bytes = level->decode_width * f.bytes_per_pixel;
+                    memcpy_image(dst, (void *)level->source, row_bytes,
+                                 row_bytes, level->source_pitch,
+                                 level->decode_height);
+                }
+            } else if (is_3d) {
+                unsigned int row_pitch =
+                    level->decode_width * f.bytes_per_pixel;
+                unsigned int slice_pitch = row_pitch * level->decode_height;
+                if (needs_conversion) {
+                    size_t unswizzled_size =
+                        (size_t)slice_pitch * level->decode_depth;
+                    uint8_t *unswizzled = pgraph_texture_scratch_reserve(
+                        &r->texture_upload_scratch, unswizzled_size);
+                    unswizzle_box(level->source, level->decode_width,
+                                  level->decode_height, level->decode_depth,
+                                  unswizzled, row_pitch, slice_pitch,
+                                  f.bytes_per_pixel);
+                    pgraph_convert_texture_data_into(
+                        *state, unswizzled, layout.palette_data,
+                        level->decode_width, level->decode_height,
+                        level->decode_depth, row_pitch, slice_pitch, dst,
+                        NULL);
+                } else {
+                    unswizzle_box(level->source, level->decode_width,
+                                  level->decode_height, level->decode_depth,
+                                  dst, row_pitch, slice_pitch,
+                                  f.bytes_per_pixel);
+                }
+            } else {
+                unsigned int pitch = level->decode_width * f.bytes_per_pixel;
+                if (needs_conversion) {
+                    size_t unswizzled_size =
+                        (size_t)pitch * level->decode_height;
+                    uint8_t *unswizzled = pgraph_texture_scratch_reserve(
+                        &r->texture_upload_scratch, unswizzled_size);
+                    unswizzle_rect(level->source, level->decode_width,
+                                   level->decode_height, unswizzled, pitch,
+                                   f.bytes_per_pixel);
+                    pgraph_convert_texture_data_into(
+                        *state, unswizzled, layout.palette_data,
+                        level->decode_width, level->decode_height, 1, pitch,
+                        0, dst, NULL);
+                } else {
+                    unswizzle_rect(level->source, level->decode_width,
+                                   level->decode_height, dst, pitch,
+                                   f.bytes_per_pixel);
+                }
+            }
+
             *region = (VkBufferImageCopy){
                 .bufferOffset = staging_offset + buffer_offset,
                 .bufferRowLength = 0, // Tightly packed
@@ -582,14 +634,6 @@ static void upload_texture_image(PGRAPHState *pg, int texture_idx,
     nv2a_profile_inc_counter(NV2A_PROF_QUEUE_SUBMIT_4);
     pgraph_vk_end_debug_marker(r, cmd);
     pgraph_vk_end_single_time_commands(pg, cmd);
-
-    // Release decoded texture data
-    for (int layer_idx = 0; layer_idx < num_layers; layer_idx++) {
-        TextureLayer *layer = &layout->layers[layer_idx];
-        for (int level_idx = 0; level_idx < state->levels; level_idx++) {
-            g_free(layer->levels[level_idx].decoded_data);
-        }
-    }
 }
 
 static void copy_zeta_surface_to_texture(PGRAPHState *pg, SurfaceBinding *surface,
@@ -1231,28 +1275,48 @@ static void create_texture(PGRAPHState *pg, int texture_idx)
             texture_palette_data_size);
     }
 
-    // Calculate hash of texture data, if necessary
+    // Calculate hash of texture data only when an existing binding may have
+    // changed. New bindings and forced uploads upload unconditionally, and
+    // repeated content changes stop hashing hot streamed textures.
     void *texture_data = (char*)d->vram_ptr + texture_vram_offset;
     void *palette_data = (char*)d->vram_ptr + texture_palette_vram_offset;
-
-    uint64_t content_hash = 0;
-    if (!surface_to_texture && (snode->draw_time || possibly_dirty)) {
-        content_hash = fast_hash(texture_data, texture_length);
-        if (is_indexed) {
-            content_hash ^= fast_hash(palette_data, texture_palette_data_size);
-        }
-    }
 
     if (binding_found) {
         if (surface_to_texture) {
             if (surface->draw_time != snode->draw_time) {
                 copy_surface_to_texture(pg, surface, snode);
             }
-        } else {
-            if (snode->draw_time || (possibly_dirty && content_hash != snode->hash)) {
-                upload_texture_image(pg, texture_idx, snode);
+        } else if (snode->draw_time) {
+            upload_texture_image(pg, texture_idx, snode);
+            snode->draw_time = 0;
+            snode->hash = 0;
+            snode->content_hash_misses = 0;
+            snode->skip_content_hash = false;
+        } else if (possibly_dirty) {
+            bool needs_upload =
+                snode->skip_content_hash || snode->hash == 0;
+            if (!snode->skip_content_hash) {
+                uint64_t content_hash =
+                    fast_hash(texture_data, texture_length);
+                if (is_indexed) {
+                    content_hash ^=
+                        fast_hash(palette_data, texture_palette_data_size);
+                }
+                if (snode->hash != 0) {
+                    if (content_hash != snode->hash) {
+                        if (++snode->content_hash_misses >=
+                            TEXTURE_HASH_CHANGE_LIMIT) {
+                            snode->skip_content_hash = true;
+                        }
+                        needs_upload = true;
+                    } else {
+                        snode->content_hash_misses = 0;
+                    }
+                }
                 snode->hash = content_hash;
-                snode->draw_time = 0;
+            }
+            if (needs_upload) {
+                upload_texture_image(pg, texture_idx, snode);
             }
         }
 
@@ -1266,7 +1330,9 @@ static void create_texture(PGRAPHState *pg, int texture_idx)
     memcpy(&snode->key, &key, sizeof(key));
     snode->current_layout = VK_IMAGE_LAYOUT_UNDEFINED;
     snode->possibly_dirty = false;
-    snode->hash = content_hash;
+    snode->hash = 0;
+    snode->content_hash_misses = 0;
+    snode->skip_content_hash = false;
 
     VkColorFormatInfo vkf = kelvin_color_format_vk_map[state.color_format];
     assert(vkf.vk_format != 0);
@@ -1534,6 +1600,8 @@ static void texture_cache_entry_init(Lru *lru, LruNode *node, const void *state)
     snode->sampler = VK_NULL_HANDLE;
     snode->draw_time = 0;
     snode->hash = 0;
+    snode->content_hash_misses = 0;
+    snode->skip_content_hash = false;
     snode->possibly_dirty = false;
 }
 
@@ -1609,6 +1677,7 @@ static void texture_cache_finalize(PGRAPHVkState *r)
     lru_flush(&r->texture_cache);
     g_free(r->texture_cache_entries);
     r->texture_cache_entries = NULL;
+    pgraph_texture_scratch_destroy(&r->texture_upload_scratch);
 }
 
 void pgraph_vk_trim_texture_cache(PGRAPHState *pg)

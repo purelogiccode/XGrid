@@ -30,7 +30,9 @@
 #include "debug.h"
 #include "renderer.h"
 
-static TextureBinding* generate_texture(const TextureShape s, const uint8_t *texture_data, const uint8_t *palette_data);
+#define TEXTURE_HASH_CHANGE_LIMIT 2
+
+static TextureBinding* generate_texture(PGRAPHGLState *r, const TextureShape s, const uint8_t *texture_data, const uint8_t *palette_data);
 static void texture_binding_destroy(gpointer data);
 
 struct pgraph_texture_possibly_dirty_struct {
@@ -390,25 +392,58 @@ void pgraph_gl_bind_textures(NV2AState *d)
                     is_indexed ? palette_length : 0);
         }
 
-        // Calculate hash of texture data, if necessary
+        // Calculate hash of texture data, if necessary.  New bindings start
+        // with an unknown hash, and forced GPU-written uploads skip hashing;
+        // repeated real content changes stop hashing hot streamed textures.
         void *texture_data = (char*)d->vram_ptr + texture_vram_offset;
         void *palette_data = (char*)d->vram_ptr + palette_vram_offset;
 
+        TextureBinding *existing = key_out->binding;
         uint64_t tex_data_hash = 0;
-        if (!surf_to_tex && (!key_out->binding || key_out->binding->draw_time ||
-                             possibly_dirty)) {
+        bool check_content_hash = false;
+        if (existing && !surf_to_tex && !existing->draw_time &&
+            possibly_dirty && !existing->skip_content_hash) {
             tex_data_hash = fast_hash(texture_data, length);
             if (is_indexed) {
                 tex_data_hash ^= fast_hash(palette_data, palette_length);
             }
+            check_content_hash = true;
         }
 
-        // Free existing binding, if texture data has changed
         bool must_destroy = false;
-        if (key_out->binding && !surf_to_tex) {
-            must_destroy = key_out->binding->draw_time ||
-                           (possibly_dirty &&
-                            (key_out->binding->data_hash != tex_data_hash));
+        uint64_t next_hash = 0;
+        uint8_t next_misses = 0;
+        bool next_skip = false;
+        if (existing && !surf_to_tex) {
+            bool needs_regen = existing->draw_time != 0;
+            if (!needs_regen && possibly_dirty) {
+                needs_regen = existing->skip_content_hash ||
+                              !check_content_hash || existing->data_hash == 0 ||
+                              existing->data_hash != tex_data_hash;
+            }
+            if (needs_regen) {
+                next_misses = existing->content_hash_misses;
+                next_skip = existing->skip_content_hash;
+                if (existing->draw_time) {
+                    next_misses = 0;
+                    next_skip = false;
+                } else if (check_content_hash) {
+                    if (existing->data_hash != 0 &&
+                        existing->data_hash != tex_data_hash) {
+                        if (++next_misses >= TEXTURE_HASH_CHANGE_LIMIT) {
+                            next_skip = true;
+                        }
+                    } else {
+                        next_misses = 0;
+                    }
+                    next_hash = tex_data_hash;
+                } else {
+                    next_misses = 0;
+                }
+                must_destroy = true;
+            } else if (check_content_hash) {
+                existing->content_hash_misses = 0;
+            }
         }
 
         if (must_destroy) {
@@ -418,8 +453,10 @@ void pgraph_gl_bind_textures(NV2AState *d)
 
         if (key_out->binding == NULL) {
             // Must create the texture
-            key_out->binding = generate_texture(state, texture_data, palette_data);
-            key_out->binding->data_hash = tex_data_hash;
+            key_out->binding = generate_texture(r, state, texture_data, palette_data);
+            key_out->binding->data_hash = next_hash;
+            key_out->binding->content_hash_misses = next_misses;
+            key_out->binding->skip_content_hash = next_skip;
             key_out->binding->scale = 1;
         } else {
             // Saved an upload! Reuse existing texture in graphics memory.
@@ -476,12 +513,13 @@ gl_internal_format_to_s3tc_enum(GLint gl_internal_format)
     }
 }
 
-static void upload_gl_texture(GLenum gl_target,
+static void upload_gl_texture(PGRAPHGLState *r, GLenum gl_target,
                               const TextureShape s,
                               const uint8_t *texture_data,
                               const uint8_t *palette_data)
 {
     ColorFormatInfo f = kelvin_color_format_gl_map[s.color_format];
+    bool needs_conversion = pgraph_texture_format_needs_conversion(s.color_format);
     nv2a_profile_inc_counter(NV2A_PROF_TEX_UPLOAD);
 
     unsigned int adjusted_width = s.width;
@@ -504,18 +542,24 @@ static void upload_gl_texture(GLenum gl_target,
             /* Can't handle strides unaligned to pixels */
             assert(s.pitch % f.bytes_per_pixel == 0);
 
-            uint8_t *converted = pgraph_convert_texture_data(
-                s, texture_data, palette_data, adjusted_width, adjusted_height, 1,
-                adjusted_pitch, 0, NULL);
-            glPixelStorei(GL_UNPACK_ROW_LENGTH,
-                          converted ? 0 : adjusted_pitch / f.bytes_per_pixel);
-            glTexImage2D(GL_TEXTURE_2D, 0, f.gl_internal_format,
-                         adjusted_width, adjusted_height, 0,
-                         f.gl_format, f.gl_type,
-                         converted ? converted : texture_data);
-
-            if (converted) {
-              g_free(converted);
+            if (needs_conversion) {
+                size_t converted_size = pgraph_texture_converted_size(
+                    s, adjusted_width, adjusted_height, 1);
+                uint8_t *converted = pgraph_texture_scratch_reserve(
+                    &r->texture_upload_scratch, converted_size);
+                pgraph_convert_texture_data_into(
+                    s, texture_data, palette_data, adjusted_width,
+                    adjusted_height, 1, adjusted_pitch, 0, converted, NULL);
+                glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
+                glTexImage2D(GL_TEXTURE_2D, 0, f.gl_internal_format,
+                             adjusted_width, adjusted_height, 0,
+                             f.gl_format, f.gl_type, converted);
+            } else {
+                glPixelStorei(GL_UNPACK_ROW_LENGTH,
+                              adjusted_pitch / f.bytes_per_pixel);
+                glTexImage2D(GL_TEXTURE_2D, 0, f.gl_internal_format,
+                             adjusted_width, adjusted_height, 0,
+                             f.gl_format, f.gl_type, texture_data);
             }
 
             glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
@@ -543,9 +587,12 @@ static void upload_gl_texture(GLenum gl_target,
                         8 : 16;
                 unsigned int physical_width = (width + 3) & ~3,
                              physical_height = (height + 3) & ~3;
-                uint8_t *converted = s3tc_decompress_2d(
+                size_t converted_size = (size_t)width * height * 4;
+                uint8_t *converted = pgraph_texture_scratch_reserve(
+                    &r->texture_upload_scratch, converted_size);
+                s3tc_decompress_2d_into(
                     gl_internal_format_to_s3tc_enum(f.gl_internal_format),
-                    texture_data, width, height);
+                    texture_data, width, height, converted);
                 unsigned int tex_width = width;
                 unsigned int tex_height = height;
 
@@ -564,7 +611,6 @@ static void upload_gl_texture(GLenum gl_target,
 
                 glTexImage2D(gl_target, level, GL_RGBA, tex_width, tex_height, 0,
                              GL_RGBA, GL_UNSIGNED_INT_8_8_8_8_REV, converted);
-                g_free(converted);
                 if (s.cubemap && adjusted_width != s.width) {
                     glPixelStorei(GL_UNPACK_SKIP_PIXELS, 0);
                     glPixelStorei(GL_UNPACK_SKIP_ROWS, 0);
@@ -576,13 +622,30 @@ static void upload_gl_texture(GLenum gl_target,
                     physical_width / 4 * physical_height / 4 * block_size;
             } else {
                 unsigned int pitch = width * f.bytes_per_pixel;
-                uint8_t *unswizzled = (uint8_t*)g_malloc(height * pitch);
-                unswizzle_rect(texture_data, width, height,
-                               unswizzled, pitch, f.bytes_per_pixel);
-                uint8_t *converted = pgraph_convert_texture_data(
-                    s, unswizzled, palette_data, width, height, 1, pitch, 0,
-                    NULL);
-                uint8_t *pixel_data = converted ? converted : unswizzled;
+                size_t unswizzled_size = (size_t)height * pitch;
+                uint8_t *pixel_data;
+                if (needs_conversion) {
+                    size_t unswizzled_aligned = ROUND_UP(unswizzled_size, 4);
+                    size_t converted_size = pgraph_texture_converted_size(
+                        s, width, height, 1);
+                    uint8_t *scratch = pgraph_texture_scratch_reserve(
+                        &r->texture_upload_scratch,
+                        unswizzled_aligned + converted_size);
+                    uint8_t *unswizzled = scratch;
+                    uint8_t *converted = scratch + unswizzled_aligned;
+                    unswizzle_rect(texture_data, width, height, unswizzled,
+                                   pitch, f.bytes_per_pixel);
+                    pgraph_convert_texture_data_into(
+                        s, unswizzled, palette_data, width, height, 1, pitch,
+                        0, converted, NULL);
+                    pixel_data = converted;
+                } else {
+                    uint8_t *unswizzled = pgraph_texture_scratch_reserve(
+                        &r->texture_upload_scratch, unswizzled_size);
+                    unswizzle_rect(texture_data, width, height, unswizzled,
+                                   pitch, f.bytes_per_pixel);
+                    pixel_data = unswizzled;
+                }
                 unsigned int tex_width = width;
                 unsigned int tex_height = height;
 
@@ -602,10 +665,6 @@ static void upload_gl_texture(GLenum gl_target,
                 if (s.cubemap && s.border) {
                     glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
                 }
-                if (converted) {
-                    g_free(converted);
-                }
-                g_free(unswizzled);
 
                 texture_data += width * height * f.bytes_per_pixel;
             }
@@ -642,16 +701,17 @@ static void upload_gl_texture(GLenum gl_target,
 
                 size_t texture_size = physical_width/4 * physical_height/4 * depth * block_size;
 
-                uint8_t *converted = s3tc_decompress_3d(
+                size_t converted_size = (size_t)width * height * depth * 4;
+                uint8_t *converted = pgraph_texture_scratch_reserve(
+                    &r->texture_upload_scratch, converted_size);
+                s3tc_decompress_3d_into(
                     gl_internal_format_to_s3tc_enum(f.gl_internal_format),
-                    texture_data, width, height, depth);
+                    texture_data, width, height, depth, converted);
 
                 glTexImage3D(gl_target, level,  GL_RGBA8,
                              width, height, depth, 0,
                              GL_RGBA, GL_UNSIGNED_INT_8_8_8_8_REV,
                              converted);
-
-                g_free(converted);
 
                 texture_data += texture_size;
             } else {
@@ -661,23 +721,36 @@ static void upload_gl_texture(GLenum gl_target,
 
                 unsigned int row_pitch = width * f.bytes_per_pixel;
                 unsigned int slice_pitch = row_pitch * height;
-                uint8_t *unswizzled = (uint8_t*)g_malloc(slice_pitch * depth);
-                unswizzle_box(texture_data, width, height, depth, unswizzled,
-                               row_pitch, slice_pitch, f.bytes_per_pixel);
-
-                uint8_t *converted = pgraph_convert_texture_data(
-                    s, unswizzled, palette_data, width, height, depth,
-                    row_pitch, slice_pitch, NULL);
+                size_t unswizzled_size = (size_t)slice_pitch * depth;
+                uint8_t *pixel_data;
+                if (needs_conversion) {
+                    size_t unswizzled_aligned = ROUND_UP(unswizzled_size, 4);
+                    size_t converted_size = pgraph_texture_converted_size(
+                        s, width, height, depth);
+                    uint8_t *scratch = pgraph_texture_scratch_reserve(
+                        &r->texture_upload_scratch,
+                        unswizzled_aligned + converted_size);
+                    uint8_t *unswizzled = scratch;
+                    uint8_t *converted = scratch + unswizzled_aligned;
+                    unswizzle_box(texture_data, width, height, depth,
+                                  unswizzled, row_pitch, slice_pitch,
+                                  f.bytes_per_pixel);
+                    pgraph_convert_texture_data_into(
+                        s, unswizzled, palette_data, width, height, depth,
+                        row_pitch, slice_pitch, converted, NULL);
+                    pixel_data = converted;
+                } else {
+                    uint8_t *unswizzled = pgraph_texture_scratch_reserve(
+                        &r->texture_upload_scratch, unswizzled_size);
+                    unswizzle_box(texture_data, width, height, depth,
+                                  unswizzled, row_pitch, slice_pitch,
+                                  f.bytes_per_pixel);
+                    pixel_data = unswizzled;
+                }
 
                 glTexImage3D(gl_target, level, f.gl_internal_format,
                              width, height, depth, 0,
-                             f.gl_format, f.gl_type,
-                             converted ? converted : unswizzled);
-
-                if (converted) {
-                    g_free(converted);
-                }
-                g_free(unswizzled);
+                             f.gl_format, f.gl_type, pixel_data);
 
                 texture_data += width * height * depth * f.bytes_per_pixel;
             }
@@ -694,7 +767,8 @@ static void upload_gl_texture(GLenum gl_target,
     }
 }
 
-static TextureBinding* generate_texture(const TextureShape s,
+static TextureBinding* generate_texture(PGRAPHGLState *r,
+                                        const TextureShape s,
                                         const uint8_t *texture_data,
                                         const uint8_t *palette_data)
 {
@@ -765,20 +839,20 @@ static TextureBinding* generate_texture(const TextureShape s,
 
         length = (length + NV2A_CUBEMAP_FACE_ALIGNMENT - 1) & ~(NV2A_CUBEMAP_FACE_ALIGNMENT - 1);
 
-        upload_gl_texture(GL_TEXTURE_CUBE_MAP_POSITIVE_X,
+        upload_gl_texture(r, GL_TEXTURE_CUBE_MAP_POSITIVE_X,
                           s, texture_data + 0 * length, palette_data);
-        upload_gl_texture(GL_TEXTURE_CUBE_MAP_NEGATIVE_X,
+        upload_gl_texture(r, GL_TEXTURE_CUBE_MAP_NEGATIVE_X,
                           s, texture_data + 1 * length, palette_data);
-        upload_gl_texture(GL_TEXTURE_CUBE_MAP_POSITIVE_Y,
+        upload_gl_texture(r, GL_TEXTURE_CUBE_MAP_POSITIVE_Y,
                           s, texture_data + 2 * length, palette_data);
-        upload_gl_texture(GL_TEXTURE_CUBE_MAP_NEGATIVE_Y,
+        upload_gl_texture(r, GL_TEXTURE_CUBE_MAP_NEGATIVE_Y,
                           s, texture_data + 3 * length, palette_data);
-        upload_gl_texture(GL_TEXTURE_CUBE_MAP_POSITIVE_Z,
+        upload_gl_texture(r, GL_TEXTURE_CUBE_MAP_POSITIVE_Z,
                           s, texture_data + 4 * length, palette_data);
-        upload_gl_texture(GL_TEXTURE_CUBE_MAP_NEGATIVE_Z,
+        upload_gl_texture(r, GL_TEXTURE_CUBE_MAP_NEGATIVE_Z,
                           s, texture_data + 5 * length, palette_data);
     } else {
-        upload_gl_texture(gl_target, s, texture_data, palette_data);
+        upload_gl_texture(r, gl_target, s, texture_data, palette_data);
     }
 
     /* Linear textures don't support mipmapping */
@@ -801,6 +875,8 @@ static TextureBinding* generate_texture(const TextureShape s,
     ret->refcnt = 1;
     ret->draw_time = 0;
     ret->data_hash = 0;
+    ret->content_hash_misses = 0;
+    ret->skip_content_hash = false;
     ret->min_filter = 0xFFFFFFFF;
     ret->mag_filter = 0xFFFFFFFF;
     ret->lod_bias = 0xFFFFFFFF;
@@ -886,4 +962,5 @@ void pgraph_gl_finalize_textures(PGRAPHState *pg)
     free(r->texture_cache_entries);
 
     r->texture_cache_entries = NULL;
+    pgraph_texture_scratch_destroy(&r->texture_upload_scratch);
 }

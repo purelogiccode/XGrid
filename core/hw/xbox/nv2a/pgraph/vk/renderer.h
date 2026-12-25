@@ -262,6 +262,8 @@ typedef struct TextureBinding {
     VkSampler sampler;
     bool possibly_dirty;
     uint64_t hash;
+    uint8_t content_hash_misses;
+    bool skip_content_hash;
     unsigned int draw_time;
     uint32_t submit_time;
 } TextureBinding;
@@ -491,6 +493,7 @@ typedef struct PGRAPHVkState {
 
     Lru texture_cache;
     TextureBinding *texture_cache_entries;
+    TextureScratch texture_upload_scratch;
     TextureBinding *texture_bindings[NV2A_MAX_TEXTURES];
     bool texture_invalid[NV2A_MAX_TEXTURES];
     TextureBinding dummy_texture;

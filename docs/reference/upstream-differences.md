@@ -19,7 +19,7 @@ described in the guides.
 | Recorded upstream commit | `aa54c34cae1c09410d74c69a44210a9867fe2d16` (`core/XEMU_COMMIT`) |
 | Reviewed upstream commit | `9896f073e739a46102d8f4b97c7eaa3bac54c1aa` (`core/XEMU_REVIEWED_COMMIT`) |
 | XGrid-native code | `core/xgrid-core/` |
-| Upstream edit record | `core/xemu-patches/` (retained patches `0007`-`0218`; 213 files) |
+| Upstream edit record | `core/xemu-patches/` (retained patches `0007`-`0219`; 214 files) |
 | Ported arcade machine | `core/hw/xbox/chihiro/` |
 | Third-party notices | `THIRD_PARTY_NOTICES.md`, `docs/legal/licensing.md` |
 
@@ -31,8 +31,8 @@ comparison, not a claim that every changed line is listed.
 
 | Measure | Count |
 | --- | --- |
-| Existing upstream source/build files changed | 139 |
-| Patch files in the current record | 213 |
+| Existing upstream source/build files changed | 142 |
+| Patch files in the current record | 214 |
 | New Sega Chihiro files | 34 |
 | Files under `core/xgrid-core/` (including vendored libraries) | 214 |
 
@@ -242,8 +242,9 @@ read the current location from the map at the end of this page.
 | `0216-nv2a-vk-spv-cache-worker.patch` | Add a bounded in-memory SPIR-V cache shared by shader creation and pipeline prewarm, use lightweight keyed hashes instead of full-GLSL SHA on the render path, split disk lookup/SHA and glslang compilation onto dedicated workers with foreground queue priority, avoid cache payload double copies and writer-lock copies, and add SPIR-V cache worker tests | `hw/xbox/nv2a/pgraph/vk/cache.c`, `hw/xbox/nv2a/pgraph/vk/draw.c`, `hw/xbox/nv2a/pgraph/vk/glsl.c`, `hw/xbox/nv2a/pgraph/vk/renderer.h`, `hw/xbox/nv2a/pgraph/vk/shaders.c`, `tests/xbox/meson.build`, `tests/xbox/vk_spv_cache/meson.build`, `tests/xbox/vk_spv_cache/test-nv2a-vk-spv-cache.c`, `tests/xbox/vk_uniforms/test-nv2a-vk-uniforms.c` |
 | `0217-nv2a-vk-interpreter-pipeline-cache.patch` | Add a bounded canonical interpreter pipeline cache keyed by the remaining static render-pass/blend/write-mask/polygon/primitive state, reuse shared interpreter pipelines across equivalent pipeline bindings, prewarm unique interpreter variants from recorded usage ahead of specialized jobs, prioritize pipeline usage snapshots by recency, and add interpreter pipeline cache tests | `hw/xbox/nv2a/pgraph/vk/draw.c`, `hw/xbox/nv2a/pgraph/vk/meson.build`, `hw/xbox/nv2a/pgraph/vk/pipeline-cache.c`, `hw/xbox/nv2a/pgraph/vk/pipeline-cache.h`, `hw/xbox/nv2a/pgraph/vk/renderer.h`, `tests/xbox/meson.build`, `tests/xbox/vk_pipelines/meson.build`, `tests/xbox/vk_pipelines/test-nv2a-vk-pipeline-cache.c` |
 | `0218-nv2a-vk-offload-cache-snapshots.patch` | Move Vulkan pipeline-cache snapshot creation/merge/serialization and pipeline-usage snapshot building off the render thread onto the cache saver worker, serialize live pipeline-cache access with a mutex across render pipeline creation and worker merge, protect usage persistence with a generation counter, and persist final pipeline/usage caches at shutdown | `hw/xbox/nv2a/pgraph/vk/draw.c`, `hw/xbox/nv2a/pgraph/vk/display.c`, `hw/xbox/nv2a/pgraph/vk/renderer.h`, `hw/xbox/nv2a/pgraph/vk/surface-compute.c` |
+| `0219-nv2a-texture-upload-conversion-hash.patch` | Reuse texture upload scratch and decode/convert/unswizzle directly into mapped staging without per-level allocations or heap `VkBufferImageCopy` arrays, add in-place conversion/S3TC helpers and row-wise YUY2/UYVY/I8/R6G5B5 conversion, skip full-texture hashing on unconditional uploads and after repeated content changes, and add texture processing tests | `hw/xbox/nv2a/pgraph/gl/renderer.h`, `hw/xbox/nv2a/pgraph/gl/texture.c`, `hw/xbox/nv2a/pgraph/s3tc.c`, `hw/xbox/nv2a/pgraph/s3tc.h`, `hw/xbox/nv2a/pgraph/texture.c`, `hw/xbox/nv2a/pgraph/texture.h`, `hw/xbox/nv2a/pgraph/vk/renderer.h`, `hw/xbox/nv2a/pgraph/vk/texture.c`, `tests/xbox/meson.build`, `tests/xbox/texture_processing/meson.build`, `tests/xbox/texture_processing/test-nv2a-texture-processing.c` |
 
-Later patch records 0056-0218 are kept in the same directory; this table is
+Later patch records 0056-0219 are kept in the same directory; this table is
 selective and the patch files are the authoritative provenance record.
 
 Some files appear in more than one patch because they carry more than one

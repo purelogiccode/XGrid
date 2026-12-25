@@ -71,6 +71,8 @@ typedef struct TextureBinding {
     unsigned int refcnt;
     int draw_time;
     uint64_t data_hash;
+    uint8_t content_hash_misses;
+    bool skip_content_hash;
     unsigned int scale;
     unsigned int min_filter;
     unsigned int mag_filter;
@@ -230,6 +232,7 @@ typedef struct PGRAPHGLState {
     TextureBinding *texture_binding[NV2A_MAX_TEXTURES];
     Lru texture_cache;
     TextureLruNode *texture_cache_entries;
+    TextureScratch texture_upload_scratch;
 
     Lru shader_cache;
     GPtrArray *shader_cache_chunks;

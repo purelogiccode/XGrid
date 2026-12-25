@@ -380,20 +380,19 @@ Goal: maximum emulator performance across CPU, GPU, startup, frame pacing, media
 
 ## P1-9 Vulkan/GL texture upload conversion, hashing and allocation
 
-- [ ] Reduce CPU conversion/allocation and avoid full-texture hashing on hot texture updates.
+- [x] Reduce CPU conversion/allocation and avoid full-texture hashing on hot texture updates.
+- Result:
+  - Removed per-level decoded/converted texture allocations in the Vulkan upload path. `get_texture_layout()` now fills a stack `TextureLayout` with source pointers, decode dimensions, source pitch and decoded sizes; `upload_texture_image()` decodes S3TC, unswizzles, converts or copies rows directly into the mapped staging ring, reusing a per-renderer `TextureScratch` only for the swizzle-then-convert case. `VkBufferImageCopy` regions moved from a per-upload heap allocation to a bounded stack array, and uploads remain on the asynchronous aux command ring from P0-2 (no wait-idle).
+  - Added reusable growable `TextureScratch` storage shared by the GL and Vulkan texture paths (`pgraph_texture_scratch_reserve/destroy`) and in-place conversion/decode helpers (`pgraph_convert_texture_data_into`, `s3tc_decompress_2d_into`, `s3tc_decompress_3d_into`). OpenGL now reuses scratch for each level's unswizzle/convert work instead of `g_malloc`/`g_free` per level, deduplicating the previous conversion/unswizzle branches while preserving border/cubemap offsets, unpack state and S3TC behavior.
+  - Rewrote shared texture conversion row-wise: indexed I8 palette expansion advances source/destination rows directly, R6G5B5 uses row pointers, and YUY2/UYVY decode two pixels per iteration sharing chroma values with the same clamping arithmetic (odd widths still use the existing per-pixel helper) instead of branching on `x % 2` for every pixel.
+  - Stopped full-texture hashing on unconditional upload paths in both Vulkan and GL. New bindings, `draw_time` regenerations and first uploads store an unknown hash and upload directly; dirty-page checks hash only existing bindings whose content may have changed. After two consecutive real content changes, hot streamed textures set `skip_content_hash` and regenerate from dirty-page tracking without hashing the full texture each update.
+  - Added `test-nv2a-texture-processing` (7 cases): scratch growth/reuse/destroy, indexed/palette conversion with row pitch and wrapper parity, YUY2 and UYVY neutral conversion, R6G5B5 packing with guard bytes, non-converting passthrough, and 2D/3D S3TC decode-into including DXT1/DXT3/DXT5 alpha/color values, depth slices and guard bytes.
+  - Native build, `scripts/native-test.ps1` (30/30 unit, 14/14 Xbox), C# build/tests (0 warnings), `dotnet format`, InspectCode gate, localization audit, provenance/host-include/port/native-format checks, still-scene render parity (`EC7517F2...`, byte-identical) and Vulkan/OpenGL snapshot render checks (byte-identical) passed.
+  - Patch record: `core/xemu-patches/0219-nv2a-texture-upload-conversion-hash.patch`.
 - Evidence:
-  - `vk/texture.c:193-393` allocates per-level converted/decoded data.
-  - `vk/texture.c:480-597` allocates `VkBufferImageCopy[]`, copies all levels into staging, submits a single-time command buffer with wait-idle, frees decoded data.
-  - `vk/texture.c:1216-1238` hashes entire source texture on potentially dirty/draw-time paths.
-  - GL equivalents: `gl/texture.c:579`, `664` allocate per texture level; `gl/texture.c:397-404` hashes full texture; other conversions allocate temp buffers.
-- Fix direction:
-  - Reuse scratch/decoded buffers across uploads.
-  - SIMD/row-wise conversion and swizzle where possible; avoid full hash when dirty-page tracking suffices.
-  - Merge upload command buffers (depends on P0-2).
-  - Consider GPU-side swizzle/conversion where supported.
-- Acceptance:
-  - Lower CPU/allocator overhead on dynamic/streamed textures.
-  - Visual parity.
+  - Before: Vulkan `get_texture_layout()` allocated each decoded/converted level and `upload_texture_image()` additionally allocated `VkBufferImageCopy[]` before copying decoded data into staging and freeing it; GL `upload_gl_texture()` allocated unswizzled and converted buffers per mip level; both backends hashed full texture and palette data on new bindings, `draw_time` regeneration and every possibly-dirty bind.
+  - After: steady-state uploads make no per-level decoded/converted heap allocations and no per-upload region-array allocation; only swizzle-plus-convert levels use the reusable scratch, and the heap remains untouched on fully direct paths. Allocation-free paths were verified by the conversion/scratch tests, and Vulkan/OpenGL still produce byte-identical reference and snapshot pictures.
+  - Headless 300-guest-frame 4x4 Evo 2 Vulkan benchmark (three fresh-seed alternating runs, new vs baseline medians) stayed within host noise: p50 16.67 -> 16.75 ms, p95 19.40 -> 19.24 ms, p99 24.91 -> 25.58 ms, 1% low 40 -> 39 fps; warm-cache two-run medians p50 16.675 -> 16.65 ms, p95 19.66 -> 19.64 ms, p99 22.20 -> 21.98 ms, 1% low 45 -> 45.5 fps. A first fresh pair measured p99 32.29 -> 27.40 ms and 1% low 35 -> 38 fps. No material regression was observed.
 
 ## P1-10 Surface download/readback stalls
 

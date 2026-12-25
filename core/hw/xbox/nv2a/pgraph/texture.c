@@ -379,30 +379,72 @@ TextureShape pgraph_get_texture_shape(PGRAPHState *pg, int texture_idx)
     return shape;
 }
 
-uint8_t *pgraph_convert_texture_data(const TextureShape s, const uint8_t *data,
-                                     const uint8_t *palette_data,
-                                     unsigned int width, unsigned int height,
-                                     unsigned int depth, unsigned int row_pitch,
-                                     unsigned int slice_pitch,
-                                     size_t *converted_size)
+bool pgraph_texture_format_needs_conversion(unsigned int color_format)
 {
-    size_t size = 0;
-    uint8_t *converted_data;
+    return color_format == NV097_SET_TEXTURE_FORMAT_COLOR_SZ_I8_A8R8G8B8 ||
+           color_format ==
+               NV097_SET_TEXTURE_FORMAT_COLOR_LC_IMAGE_CR8YB8CB8YA8 ||
+           color_format ==
+               NV097_SET_TEXTURE_FORMAT_COLOR_LC_IMAGE_YB8CR8YA8CB8 ||
+           color_format == NV097_SET_TEXTURE_FORMAT_COLOR_SZ_R6G5B5;
+}
+
+size_t pgraph_texture_converted_size(const TextureShape s,
+                                     unsigned int width,
+                                     unsigned int height,
+                                     unsigned int depth)
+{
+    if (!pgraph_texture_format_needs_conversion(s.color_format)) {
+        return 0;
+    }
+    return (size_t)width * height * depth * 4;
+}
+
+uint8_t *pgraph_texture_scratch_reserve(TextureScratch *scratch, size_t size)
+{
+    if (size > scratch->capacity) {
+        size_t new_capacity = MAX(size, (size_t)64 * 1024);
+        if (scratch->capacity > 0) {
+            new_capacity = MAX(new_capacity,
+                               scratch->capacity + scratch->capacity / 2);
+        }
+        scratch->data = g_realloc(scratch->data, new_capacity);
+        scratch->capacity = new_capacity;
+    }
+    return scratch->data;
+}
+
+void pgraph_texture_scratch_destroy(TextureScratch *scratch)
+{
+    g_free(scratch->data);
+    scratch->data = NULL;
+    scratch->capacity = 0;
+}
+
+uint8_t *pgraph_convert_texture_data_into(
+    const TextureShape s, const uint8_t *data, const uint8_t *palette_data,
+    unsigned int width, unsigned int height, unsigned int depth,
+    unsigned int row_pitch, unsigned int slice_pitch, uint8_t *dst,
+    size_t *converted_size)
+{
+    if (!pgraph_texture_format_needs_conversion(s.color_format)) {
+        return NULL;
+    }
+    assert(dst != NULL);
+
+    size_t size = pgraph_texture_converted_size(s, width, height, depth);
 
     if (s.color_format == NV097_SET_TEXTURE_FORMAT_COLOR_SZ_I8_A8R8G8B8) {
-        size = width * height * depth * 4;
-        converted_data = g_malloc(size);
-        const uint8_t *src = data;
-        uint32_t *dst = (uint32_t *)converted_data;
-        for (int z = 0; z < depth; z++) {
-            for (int y = 0; y < height; y++) {
-                for (int x = 0; x < width; x++) {
-                    uint8_t index = src[y * row_pitch + x];
-                    uint32_t color = *(uint32_t *)(palette_data + index * 4);
-                    *dst++ = color;
+        uint32_t *dst32 = (uint32_t *)dst;
+        for (unsigned int z = 0; z < depth; z++) {
+            const uint8_t *src = data + (size_t)z * slice_pitch;
+            for (unsigned int y = 0; y < height; y++) {
+                const uint8_t *src_row = src + (size_t)y * row_pitch;
+                for (unsigned int x = 0; x < width; x++) {
+                    uint8_t index = src_row[x];
+                    *dst32++ = *(const uint32_t *)(palette_data + index * 4);
                 }
             }
-            src += slice_pitch;
         }
     } else if (s.color_format ==
                    NV097_SET_TEXTURE_FORMAT_COLOR_LC_IMAGE_CR8YB8CB8YA8 ||
@@ -414,14 +456,45 @@ uint8_t *pgraph_convert_texture_data(const TextureShape s, const uint8_t *data,
         assert(depth == 1); /* FIXME */
         // FIXME: only valid if control0 register allows for colorspace
         // conversion
-        size = width * height * 4;
-        converted_data = g_malloc(size);
-        uint8_t *pixel = converted_data;
-        for (int y = 0; y < height; y++) {
-            const uint8_t *line = &data[y * row_pitch * depth];
-            for (int x = 0; x < width; x++, pixel += 4) {
-                if (s.color_format ==
-                    NV097_SET_TEXTURE_FORMAT_COLOR_LC_IMAGE_CR8YB8CB8YA8) {
+        bool is_yuy2 =
+            s.color_format ==
+            NV097_SET_TEXTURE_FORMAT_COLOR_LC_IMAGE_CR8YB8CB8YA8;
+        for (unsigned int y = 0; y < height; y++) {
+            const uint8_t *line = data + (size_t)y * row_pitch;
+            uint8_t *pixel = dst + (size_t)y * width * 4;
+            unsigned int x = 0;
+            for (; x + 1 < width; x += 2) {
+                const uint8_t *pair = line + x * 2;
+                int c0, c1, d, e;
+                if (is_yuy2) {
+                    c0 = (int)pair[0] - 16;
+                    d = (int)pair[1] - 128;
+                    c1 = (int)pair[2] - 16;
+                    e = (int)pair[3] - 128;
+                } else {
+                    d = (int)pair[0] - 128;
+                    c0 = (int)pair[1] - 16;
+                    e = (int)pair[2] - 128;
+                    c1 = (int)pair[3] - 16;
+                }
+                int r0 = 298 * c0 + 409 * e + 128;
+                int g0 = 298 * c0 - 100 * d - 208 * e + 128;
+                int b0 = 298 * c0 + 516 * d + 128;
+                int r1 = 298 * c1 + 409 * e + 128;
+                int g1 = 298 * c1 - 100 * d - 208 * e + 128;
+                int b1 = 298 * c1 + 516 * d + 128;
+                pixel[0] = cliptobyte(r0 >> 8);
+                pixel[1] = cliptobyte(g0 >> 8);
+                pixel[2] = cliptobyte(b0 >> 8);
+                pixel[3] = 255;
+                pixel[4] = cliptobyte(r1 >> 8);
+                pixel[5] = cliptobyte(g1 >> 8);
+                pixel[6] = cliptobyte(b1 >> 8);
+                pixel[7] = 255;
+                pixel += 8;
+            }
+            if (x < width) {
+                if (is_yuy2) {
                     convert_yuy2_to_rgb(line, x, &pixel[0], &pixel[1],
                                         &pixel[2]);
                 } else {
@@ -431,14 +504,15 @@ uint8_t *pgraph_convert_texture_data(const TextureShape s, const uint8_t *data,
                 pixel[3] = 255;
             }
         }
-    } else if (s.color_format == NV097_SET_TEXTURE_FORMAT_COLOR_SZ_R6G5B5) {
+    } else {
         assert(depth == 1); /* FIXME */
-        size = width * height * 4;
-        converted_data = g_malloc(size);
-        for (int y = 0; y < height; y++) {
-            for (int x = 0; x < width; x++) {
-                uint16_t rgb655 = *(uint16_t *)(data + y * row_pitch + x * 2);
-                uint8_t *pixel = &converted_data[(y * width + x) * 4];
+        for (unsigned int y = 0; y < height; y++) {
+            const uint8_t *src_row = data + (size_t)y * row_pitch;
+            uint8_t *dst_row = dst + (size_t)y * width * 4;
+            for (unsigned int x = 0; x < width; x++) {
+                uint16_t rgb655 =
+                    *(const uint16_t *)(src_row + x * 2);
+                uint8_t *pixel = &dst_row[x * 4];
                 uint8_t r6 = (rgb655 >> 10) & 0x3F;
                 uint8_t g5 = (rgb655 >> 5) & 0x1F;
                 uint8_t b5 = rgb655 & 0x1F;
@@ -448,12 +522,27 @@ uint8_t *pgraph_convert_texture_data(const TextureShape s, const uint8_t *data,
                 pixel[3] = 0xFF;
             }
         }
-    } else {
-        return NULL;
     }
 
     if (converted_size) {
         *converted_size = size;
     }
-    return converted_data;
+    return dst;
+}
+
+uint8_t *pgraph_convert_texture_data(const TextureShape s, const uint8_t *data,
+                                     const uint8_t *palette_data,
+                                     unsigned int width, unsigned int height,
+                                     unsigned int depth, unsigned int row_pitch,
+                                     unsigned int slice_pitch,
+                                     size_t *converted_size)
+{
+    if (!pgraph_texture_format_needs_conversion(s.color_format)) {
+        return NULL;
+    }
+    size_t size = pgraph_texture_converted_size(s, width, height, depth);
+    uint8_t *converted_data = g_malloc(size);
+    return pgraph_convert_texture_data_into(
+        s, data, palette_data, width, height, depth, row_pitch, slice_pitch,
+        converted_data, converted_size);
 }

@@ -59,6 +59,25 @@ uint8_t *pgraph_convert_texture_data(const TextureShape s, const uint8_t *data,
                                      unsigned int slice_pitch,
                                      size_t *converted_size);
 
+bool pgraph_texture_format_needs_conversion(unsigned int color_format);
+size_t pgraph_texture_converted_size(const TextureShape s,
+                                     unsigned int width,
+                                     unsigned int height,
+                                     unsigned int depth);
+uint8_t *pgraph_convert_texture_data_into(
+    const TextureShape s, const uint8_t *data, const uint8_t *palette_data,
+    unsigned int width, unsigned int height, unsigned int depth,
+    unsigned int row_pitch, unsigned int slice_pitch, uint8_t *dst,
+    size_t *converted_size);
+
+typedef struct TextureScratch {
+    uint8_t *data;
+    size_t capacity;
+} TextureScratch;
+
+uint8_t *pgraph_texture_scratch_reserve(TextureScratch *scratch, size_t size);
+void pgraph_texture_scratch_destroy(TextureScratch *scratch);
+
 hwaddr pgraph_get_texture_phys_addr(PGRAPHState *pg, int texture_idx);
 hwaddr pgraph_get_texture_palette_phys_addr_length(PGRAPHState *pg, int texture_idx, size_t *length);
 TextureShape pgraph_get_texture_shape(PGRAPHState *pg, int texture_idx);
