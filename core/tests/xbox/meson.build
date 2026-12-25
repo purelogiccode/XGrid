@@ -1,5 +1,6 @@
 subdir('gl_reports')
 if vulkan.found()
+  subdir('vk_pipelines')
   subdir('vk_reports')
   subdir('vk_spv_cache')
   subdir('vk_uniforms')

@@ -19,7 +19,7 @@ described in the guides.
 | Recorded upstream commit | `aa54c34cae1c09410d74c69a44210a9867fe2d16` (`core/XEMU_COMMIT`) |
 | Reviewed upstream commit | `9896f073e739a46102d8f4b97c7eaa3bac54c1aa` (`core/XEMU_REVIEWED_COMMIT`) |
 | XGrid-native code | `core/xgrid-core/` |
-| Upstream edit record | `core/xemu-patches/` (retained patches `0007`-`0216`; 211 files) |
+| Upstream edit record | `core/xemu-patches/` (retained patches `0007`-`0217`; 212 files) |
 | Ported arcade machine | `core/hw/xbox/chihiro/` |
 | Third-party notices | `THIRD_PARTY_NOTICES.md`, `docs/legal/licensing.md` |
 
@@ -32,7 +32,7 @@ comparison, not a claim that every changed line is listed.
 | Measure | Count |
 | --- | --- |
 | Existing upstream source/build files changed | 139 |
-| Patch files in the current record | 211 |
+| Patch files in the current record | 212 |
 | New Sega Chihiro files | 34 |
 | Files under `core/xgrid-core/` (including vendored libraries) | 214 |
 
@@ -240,8 +240,9 @@ read the current location from the map at the end of this page.
 | `0214-nv2a-vk-framebuffer-cache.patch` | Replace the 50-entry Vulkan framebuffer array and per-fence-wait destruction with a keyed LRU framebuffer cache, generation-protected eviction, and image-view purge on surface destruction so steady-state frames reuse framebuffers without draining the GPU | `hw/xbox/nv2a/pgraph/vk/draw.c`, `hw/xbox/nv2a/pgraph/vk/renderer.h`, `hw/xbox/nv2a/pgraph/vk/surface.c` |
 | `0215-nv2a-vk-fan-index-staging.patch` | Generate Vulkan fan/polygon indices directly into the mapped index staging ring, removing per-draw temporary index allocations/copies in draw arrays, inline elements, inline buffer and inline array paths | `hw/xbox/nv2a/pgraph/vk/draw.c`, `hw/xbox/nv2a/pgraph/vk/renderer.h`, `hw/xbox/nv2a/pgraph/vk/vertex.c` |
 | `0216-nv2a-vk-spv-cache-worker.patch` | Add a bounded in-memory SPIR-V cache shared by shader creation and pipeline prewarm, use lightweight keyed hashes instead of full-GLSL SHA on the render path, split disk lookup/SHA and glslang compilation onto dedicated workers with foreground queue priority, avoid cache payload double copies and writer-lock copies, and add SPIR-V cache worker tests | `hw/xbox/nv2a/pgraph/vk/cache.c`, `hw/xbox/nv2a/pgraph/vk/draw.c`, `hw/xbox/nv2a/pgraph/vk/glsl.c`, `hw/xbox/nv2a/pgraph/vk/renderer.h`, `hw/xbox/nv2a/pgraph/vk/shaders.c`, `tests/xbox/meson.build`, `tests/xbox/vk_spv_cache/meson.build`, `tests/xbox/vk_spv_cache/test-nv2a-vk-spv-cache.c`, `tests/xbox/vk_uniforms/test-nv2a-vk-uniforms.c` |
+| `0217-nv2a-vk-interpreter-pipeline-cache.patch` | Add a bounded canonical interpreter pipeline cache keyed by the remaining static render-pass/blend/write-mask/polygon/primitive state, reuse shared interpreter pipelines across equivalent pipeline bindings, prewarm unique interpreter variants from recorded usage ahead of specialized jobs, prioritize pipeline usage snapshots by recency, and add interpreter pipeline cache tests | `hw/xbox/nv2a/pgraph/vk/draw.c`, `hw/xbox/nv2a/pgraph/vk/meson.build`, `hw/xbox/nv2a/pgraph/vk/pipeline-cache.c`, `hw/xbox/nv2a/pgraph/vk/pipeline-cache.h`, `hw/xbox/nv2a/pgraph/vk/renderer.h`, `tests/xbox/meson.build`, `tests/xbox/vk_pipelines/meson.build`, `tests/xbox/vk_pipelines/test-nv2a-vk-pipeline-cache.c` |
 
-Later patch records 0056-0216 are kept in the same directory; this table is
+Later patch records 0056-0217 are kept in the same directory; this table is
 selective and the patch files are the authoritative provenance record.
 
 Some files appear in more than one patch because they carry more than one

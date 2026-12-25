@@ -19,7 +19,9 @@
 
 #include "qemu/osdep.h"
 #include "qemu/fast-hash.h"
+#include "hw/xbox/nv2a/pgraph/glsl/interp.h"
 #include "renderer.h"
+#include "pipeline-cache.h"
 #include "ui/xemu-vk-present.h"
 #include <math.h>
 
@@ -99,19 +101,6 @@ static void write_fan_indices_from_elements(uint32_t *indices,
     }
 }
 
-enum {
-    PIPELINE_REG_BLEND,
-    PIPELINE_REG_BLENDCOLOR,
-    PIPELINE_REG_CONTROL_0,
-    PIPELINE_REG_CONTROL_1,
-    PIPELINE_REG_CONTROL_2,
-    PIPELINE_REG_CONTROL_3,
-    PIPELINE_REG_SETUPRASTER,
-    PIPELINE_REG_ZOFFSETBIAS,
-    PIPELINE_REG_ZOFFSETFACTOR,
-    PIPELINE_REG_COUNT,
-};
-
 static VkPrimitiveTopology pipeline_key_topology(const PipelineKey *key)
 {
     int polygon_mode = key->shader_state.geom.polygon_front_mode;
@@ -167,6 +156,7 @@ static void pipeline_cache_entry_init(Lru *lru, LruNode *node,
     snode->has_dynamic_line_width = false;
     snode->usage_recorded = false;
     snode->shared_layout = false;
+    snode->shared_pipeline = false;
     snode->uses_interpreter_shader = false;
     snode->async_pending = false;
     snode->async_id = 0;
@@ -183,10 +173,11 @@ static void pipeline_cache_entry_post_evict(Lru *lru, LruNode *node)
 
     qatomic_inc(&g_nv2a_stats.pipeline_cache_evictions);
 
-    if (snode->pipeline != VK_NULL_HANDLE) {
+    if (snode->pipeline != VK_NULL_HANDLE && !snode->shared_pipeline) {
         vkDestroyPipeline(r->device, snode->pipeline, NULL);
     }
     snode->pipeline = VK_NULL_HANDLE;
+    snode->shared_pipeline = false;
     snode->uses_interpreter_shader = false;
     snode->async_pending = false;
     snode->async_id = 0;
@@ -386,6 +377,7 @@ static void init_pipeline_cache(PGRAPHState *pg)
         g_array_new(false, false, sizeof(VkPipeline));
     r->next_pipeline_job_id = 1;
     pipeline_cache_saver_start(r->device);
+    pgraph_vk_interpreter_pipeline_cache_init();
     if (r->graphics_pipeline_library) {
         gpl_parts_init();
     }
@@ -412,6 +404,7 @@ static void finalize_pipeline_cache(PGRAPHState *pg)
         r->retired_pipelines = NULL;
     }
 
+    pgraph_vk_interpreter_pipeline_cache_finalize(r->device);
     if (r->graphics_pipeline_library) {
         gpl_parts_finalize(r->device);
     }
@@ -1450,6 +1443,63 @@ static bool create_pipeline_from_key(PGRAPHVkState *r, VkPipelineCache cache,
     return true;
 }
 
+static bool create_interpreter_pipeline_for_key(
+    PGRAPHVkState *r, VkPipelineCache cache,
+    const InterpreterPipelineKey *interp_key, VkRenderPass render_pass,
+    VkPipeline *out_pipeline, bool *out_has_dynamic_line_width)
+{
+    if (!qatomic_load_acquire(&r->interpreter_available) ||
+        r->interp_vsh == NULL || r->interp_psh == NULL) {
+        return false;
+    }
+
+    PipelineKey key;
+    pgraph_vk_make_pipeline_key_from_interpreter(interp_key, &key);
+    VkPipelineLayout layout = VK_NULL_HANDLE;
+    return create_pipeline_from_key(
+        r, cache, &key, 0, 0, r->interp_vsh->module, VK_NULL_HANDLE,
+        r->interp_psh->module, render_pass, &layout, out_pipeline,
+        out_has_dynamic_line_width, true);
+}
+
+static bool get_or_create_interpreter_pipeline(
+    PGRAPHVkState *r, const InterpreterPipelineKey *interp_key,
+    VkRenderPass render_pass, VkPipeline *out_pipeline, bool *out_shared,
+    bool *out_has_dynamic_line_width)
+{
+    if (pgraph_vk_interpreter_pipeline_cache_lookup(interp_key, out_pipeline,
+                                          out_has_dynamic_line_width)) {
+        *out_shared = true;
+        return true;
+    }
+
+    VkPipeline pipeline = VK_NULL_HANDLE;
+    bool has_dynamic_line_width = false;
+    int64_t pipeline_start = nv2a_profile_compile_begin();
+    bool created = create_interpreter_pipeline_for_key(
+        r, r->vk_pipeline_cache, interp_key, render_pass, &pipeline,
+        &has_dynamic_line_width);
+    nv2a_profile_pipeline_compile_end(pipeline_start);
+    if (!created) {
+        if (pipeline != VK_NULL_HANDLE) {
+            vkDestroyPipeline(r->device, pipeline, NULL);
+        }
+        return false;
+    }
+
+    pgraph_vk_mark_pipeline_cache_dirty();
+    bool shared = false;
+    VkPipeline result = pgraph_vk_interpreter_pipeline_cache_add(
+        interp_key, pipeline, has_dynamic_line_width, &shared);
+    if (result != pipeline) {
+        vkDestroyPipeline(r->device, pipeline, NULL);
+    }
+    *out_pipeline = result;
+    *out_shared = shared;
+    *out_has_dynamic_line_width = has_dynamic_line_width;
+    return true;
+}
+
 #define PIPELINE_RECORD_MAGIC 0x50525658u
 #define PIPELINE_RECORD_VERSION 2u
 #define PIPELINE_RECORD_MAX 512u
@@ -1485,8 +1535,10 @@ static struct {
 
 typedef struct PipelineJob {
     PipelineRecordEntry record;
+    InterpreterPipelineKey interp_key;
     uint64_t id;
     bool interp_init;
+    bool interp_pipeline;
 } PipelineJob;
 
 typedef struct PrebuiltPipeline {
@@ -1509,11 +1561,13 @@ typedef struct PipelinePrewarm {
     QemuCond cond;
     PrewarmWorker workers[PREWARM_THREADS];
     GQueue jobs;
+    GQueue interp_jobs;
     GQueue live_jobs;
     GQueue results;
     int result_count;
     bool started;
     bool stopping;
+    bool interp_ready;
     bool compiled_any;
 } PipelinePrewarm;
 
@@ -1522,11 +1576,54 @@ typedef struct PipelinePrewarm {
 static PipelinePrewarm pipeline_prewarm;
 
 static PrebuiltPipeline *prewarm_build_pipeline(PrewarmWorker *worker,
-                                                const PipelineJob *job)
+                                                const PipelineJob *job,
+                                                bool *out_compiled)
 {
     PGRAPHVkState *r = worker->r;
+    *out_compiled = false;
+
     if (job->interp_init) {
         pgraph_vk_build_interpreter_shaders(r);
+        return NULL;
+    }
+    if (job->interp_pipeline) {
+        if (!qatomic_load_acquire(&r->interpreter_available)) {
+            return NULL;
+        }
+        VkPipeline cached_pipeline = VK_NULL_HANDLE;
+        bool cached_dynamic_line_width = false;
+        if (pgraph_vk_interpreter_pipeline_cache_lookup(
+                &job->interp_key, &cached_pipeline,
+                &cached_dynamic_line_width)) {
+            return NULL;
+        }
+        VkRenderPass render_pass = VK_NULL_HANDLE;
+        if (create_render_pass_device(r->device,
+                                      &job->interp_key.render_pass_state,
+                                      &render_pass) != VK_SUCCESS) {
+            return NULL;
+        }
+        VkPipeline pipeline = VK_NULL_HANDLE;
+        bool has_dynamic_line_width = false;
+        bool created = create_interpreter_pipeline_for_key(
+            r, worker->cache, &job->interp_key, render_pass, &pipeline,
+            &has_dynamic_line_width);
+        vkDestroyRenderPass(r->device, render_pass, NULL);
+        if (!created) {
+            if (pipeline != VK_NULL_HANDLE) {
+                vkDestroyPipeline(r->device, pipeline, NULL);
+            }
+            return NULL;
+        }
+        *out_compiled = true;
+        bool shared = false;
+        VkPipeline result = pgraph_vk_interpreter_pipeline_cache_add(
+            &job->interp_key, pipeline, has_dynamic_line_width, &shared);
+        if (result != pipeline) {
+            vkDestroyPipeline(r->device, pipeline, NULL);
+        } else if (!shared) {
+            vkDestroyPipeline(r->device, result, NULL);
+        }
         return NULL;
     }
     const PipelineRecordEntry *entry = &job->record;
@@ -1615,6 +1712,9 @@ out:
         result->hash = fast_hash((void *)key, sizeof(*key));
         result->id = job->id;
     }
+    if (result != NULL) {
+        *out_compiled = result->pipeline != VK_NULL_HANDLE;
+    }
     return result;
 }
 
@@ -1625,26 +1725,47 @@ static void *prewarm_worker_thread(void *opaque)
 
     for (;;) {
         qemu_mutex_lock(&pw->lock);
-        while (!pw->stopping && g_queue_is_empty(&pw->live_jobs) &&
-               g_queue_is_empty(&pw->jobs)) {
+        PipelineJob *job = NULL;
+        while (!pw->stopping && job == NULL) {
+            if (!g_queue_is_empty(&pw->live_jobs)) {
+                job = g_queue_pop_head(&pw->live_jobs);
+                break;
+            }
+            if (pw->interp_ready &&
+                !g_queue_is_empty(&pw->interp_jobs)) {
+                job = g_queue_pop_head(&pw->interp_jobs);
+                break;
+            }
+            if (!g_queue_is_empty(&pw->jobs)) {
+                job = g_queue_pop_head(&pw->jobs);
+                break;
+            }
             qemu_cond_wait(&pw->cond, &pw->lock);
         }
         if (pw->stopping) {
             qemu_mutex_unlock(&pw->lock);
             break;
         }
-        PipelineJob *job = !g_queue_is_empty(&pw->live_jobs) ?
-                               g_queue_pop_head(&pw->live_jobs) :
-                               g_queue_pop_head(&pw->jobs);
         qemu_mutex_unlock(&pw->lock);
 
-        PrebuiltPipeline *result = prewarm_build_pipeline(worker, job);
+        bool compiled = false;
+        PrebuiltPipeline *result =
+            prewarm_build_pipeline(worker, job, &compiled);
+        bool was_interp_init = job->interp_init;
         g_free(job);
-        if (result != NULL) {
+        if (was_interp_init) {
             qemu_mutex_lock(&pw->lock);
-            g_queue_push_tail(&pw->results, result);
-            qatomic_inc(&pw->result_count);
-            if (result->pipeline != VK_NULL_HANDLE) {
+            pw->interp_ready = true;
+            qemu_cond_broadcast(&pw->cond);
+            qemu_mutex_unlock(&pw->lock);
+        }
+        if (result != NULL || compiled) {
+            qemu_mutex_lock(&pw->lock);
+            if (result != NULL) {
+                g_queue_push_tail(&pw->results, result);
+                qatomic_inc(&pw->result_count);
+            }
+            if (compiled) {
                 pw->compiled_any = true;
             }
             qemu_mutex_unlock(&pw->lock);
@@ -1686,6 +1807,54 @@ static void prewarm_load_usage(void)
     g_byte_array_unref(data);
 }
 
+#define INTERPRETER_PIPELINE_PREWARM_MAX 256u
+
+static bool prewarm_interpreter_supported(const PGRAPHVkState *r)
+{
+    return !pgraph_vk_quirk(r, PGRAPH_VK_QUIRK_NO_INTERP) &&
+           r->extended_dynamic_state && r->vertex_input_dynamic_state &&
+           r->graphics_pipeline_library;
+}
+
+static void prewarm_enqueue_interpreter_jobs(void)
+{
+    GPtrArray *seen = g_ptr_array_new_with_free_func(g_free);
+    for (GList *link = pipeline_prewarm.jobs.head; link != NULL;
+         link = link->next) {
+        if (seen->len >= INTERPRETER_PIPELINE_PREWARM_MAX) {
+            break;
+        }
+        const PipelineJob *recorded = link->data;
+        const PipelineKey *key = &recorded->record.key;
+        if (key->clear || !pgraph_glsl_interp_can_use(&key->shader_state)) {
+            continue;
+        }
+        InterpreterPipelineKey interp_key;
+        pgraph_vk_make_interpreter_pipeline_key(key, &interp_key);
+        bool duplicate = false;
+        for (guint i = 0; i < seen->len; i++) {
+            if (memcmp(seen->pdata[i], &interp_key,
+                       sizeof(interp_key)) == 0) {
+                duplicate = true;
+                break;
+            }
+        }
+        if (duplicate) {
+            continue;
+        }
+        InterpreterPipelineKey *saved =
+            g_new(InterpreterPipelineKey, 1);
+        *saved = interp_key;
+        g_ptr_array_add(seen, saved);
+
+        PipelineJob *job = g_new0(PipelineJob, 1);
+        job->interp_key = interp_key;
+        job->interp_pipeline = true;
+        g_queue_push_tail(&pipeline_prewarm.interp_jobs, job);
+    }
+    g_ptr_array_free(seen, true);
+}
+
 static void prewarm_init(PGRAPHVkState *r, GByteArray *cache_data)
 {
     memset(&pipeline_usage, 0, sizeof(pipeline_usage));
@@ -1696,13 +1865,15 @@ static void prewarm_init(PGRAPHVkState *r, GByteArray *cache_data)
     qemu_mutex_init(&pipeline_prewarm.lock);
     qemu_cond_init(&pipeline_prewarm.cond);
     g_queue_init(&pipeline_prewarm.jobs);
+    g_queue_init(&pipeline_prewarm.interp_jobs);
     g_queue_init(&pipeline_prewarm.live_jobs);
     g_queue_init(&pipeline_prewarm.results);
 
     prewarm_load_usage();
-    if (!pgraph_vk_quirk(r, PGRAPH_VK_QUIRK_NO_INTERP) &&
-        r->extended_dynamic_state && r->vertex_input_dynamic_state &&
-        r->graphics_pipeline_library) {
+    bool interp_supported = prewarm_interpreter_supported(r);
+    pipeline_prewarm.interp_ready = !interp_supported;
+    if (interp_supported) {
+        prewarm_enqueue_interpreter_jobs();
         PipelineJob *interp_job = g_new0(PipelineJob, 1);
         interp_job->interp_init = true;
         g_queue_push_head(&pipeline_prewarm.live_jobs, interp_job);
@@ -1903,9 +2074,11 @@ static void prewarm_process_results(PGRAPHState *pg)
             found->async_id == result->id) {
             if (result->pipeline != VK_NULL_HANDLE) {
                 VkPipeline old = found->pipeline;
+                bool old_shared_pipeline = found->shared_pipeline;
                 found->pipeline = result->pipeline;
                 found->layout = result->layout;
                 found->shared_layout = true;
+                found->shared_pipeline = false;
                 found->has_dynamic_line_width =
                     result->has_dynamic_line_width;
                 found->uses_interpreter_shader = false;
@@ -1914,7 +2087,9 @@ static void prewarm_process_results(PGRAPHState *pg)
                 if (r->pipeline_binding == found) {
                     r->pipeline_binding_changed = true;
                 }
-                retire_pipeline(r, old);
+                if (!old_shared_pipeline) {
+                    retire_pipeline(r, old);
+                }
                 result->pipeline = VK_NULL_HANDLE;
             } else {
                 found->async_pending = false;
@@ -1949,10 +2124,26 @@ static GByteArray *prewarm_usage_snapshot(void)
                       sizeof(PipelineRecordEntry);
     GByteArray *data = g_byte_array_sized_new(size);
     g_byte_array_append(data, (const guint8 *)&header, sizeof(header));
+    uint32_t order[PIPELINE_RECORD_MAX];
     for (uint32_t i = 0; i < pipeline_usage.count; i++) {
-        g_byte_array_append(data,
-                            (const guint8 *)&pipeline_usage.entries[i].record,
-                            sizeof(PipelineRecordEntry));
+        order[i] = i;
+    }
+    for (uint32_t i = 1; i < pipeline_usage.count; i++) {
+        uint32_t index = order[i];
+        uint64_t last_use = pipeline_usage.entries[index].last_use;
+        uint32_t j = i;
+        while (j > 0 &&
+               pipeline_usage.entries[order[j - 1]].last_use < last_use) {
+            order[j] = order[j - 1];
+            j--;
+        }
+        order[j] = index;
+    }
+    for (uint32_t i = 0; i < pipeline_usage.count; i++) {
+        g_byte_array_append(
+            data,
+            (const guint8 *)&pipeline_usage.entries[order[i]].record,
+            sizeof(PipelineRecordEntry));
     }
     return data;
 }
@@ -2020,6 +2211,10 @@ static void prewarm_shutdown(PGRAPHVkState *r)
                NULL) {
             g_free(job);
         }
+        while ((job = g_queue_pop_head(&pipeline_prewarm.interp_jobs)) !=
+               NULL) {
+            g_free(job);
+        }
         while ((job = g_queue_pop_head(&pipeline_prewarm.jobs)) != NULL) {
             g_free(job);
         }
@@ -2032,6 +2227,7 @@ static void prewarm_shutdown(PGRAPHVkState *r)
             g_free(result);
         }
         g_queue_clear(&pipeline_prewarm.jobs);
+        g_queue_clear(&pipeline_prewarm.interp_jobs);
         g_queue_clear(&pipeline_prewarm.live_jobs);
         g_queue_clear(&pipeline_prewarm.results);
         qemu_mutex_destroy(&pipeline_prewarm.lock);
@@ -2688,6 +2884,7 @@ static void create_pipeline(PGRAPHState *pg)
 
     memcpy(&snode->key, &key, sizeof(key));
     snode->uses_interpreter_shader = false;
+    snode->shared_pipeline = false;
     snode->async_pending = false;
     snode->async_id = 0;
 
@@ -2701,6 +2898,7 @@ static void create_pipeline(PGRAPHState *pg)
         snode->pipeline = prebuilt->pipeline;
         snode->layout = prebuilt->layout;
         snode->shared_layout = true;
+        snode->shared_pipeline = false;
         snode->render_pass = render_pass;
         snode->has_dynamic_line_width = prebuilt->has_dynamic_line_width;
         snode->draw_time = pg->draw_time;
@@ -2710,20 +2908,24 @@ static void create_pipeline(PGRAPHState *pg)
         qatomic_inc(&g_nv2a_stats.pipeline_cache_misses);
         nv2a_profile_inc_counter(NV2A_PROF_PIPELINE_GEN);
 
-        VkPipelineLayout layout = VK_NULL_HANDLE;
+        VkPipelineLayout layout =
+            r->use_push_constants_for_uniform_attrs ?
+                r->pipeline_layouts[NV2A_VERTEXSHADER_ATTRIBUTES] :
+                r->pipeline_layouts[0];
+        InterpreterPipelineKey interp_key;
+        pgraph_vk_make_interpreter_pipeline_key(&key, &interp_key);
+
         VkPipeline pipeline = VK_NULL_HANDLE;
+        bool shared_pipeline = false;
         bool has_dynamic_line_width = false;
-        int64_t pipeline_start = nv2a_profile_compile_begin();
-        bool created = create_pipeline_from_key(
-            r, r->vk_pipeline_cache, &key, num_bindings, num_attributes,
-            r->interp_vsh->module, VK_NULL_HANDLE, r->interp_psh->module,
-            render_pass, &layout, &pipeline, &has_dynamic_line_width, true);
-        nv2a_profile_pipeline_compile_end(pipeline_start);
+        bool created = get_or_create_interpreter_pipeline(
+            r, &interp_key, render_pass, &pipeline, &shared_pipeline,
+            &has_dynamic_line_width);
         if (created) {
-            pgraph_vk_mark_pipeline_cache_dirty();
             snode->pipeline = pipeline;
             snode->layout = layout;
             snode->shared_layout = true;
+            snode->shared_pipeline = shared_pipeline;
             snode->render_pass = render_pass;
             snode->has_dynamic_line_width = has_dynamic_line_width;
             snode->draw_time = pg->draw_time;
@@ -2743,6 +2945,7 @@ static void create_pipeline(PGRAPHState *pg)
             snode->pipeline = pipeline;
             snode->layout = layout;
             snode->shared_layout = true;
+            snode->shared_pipeline = false;
             snode->render_pass = render_pass;
             snode->has_dynamic_line_width = has_dynamic_line_width;
             snode->draw_time = pg->draw_time;
@@ -2776,6 +2979,7 @@ static void create_pipeline(PGRAPHState *pg)
         snode->pipeline = pipeline;
         snode->layout = layout;
         snode->shared_layout = true;
+        snode->shared_pipeline = false;
         snode->render_pass = render_pass;
         snode->has_dynamic_line_width = has_dynamic_line_width;
         snode->draw_time = pg->draw_time;

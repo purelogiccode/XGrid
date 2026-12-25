@@ -353,17 +353,16 @@ Goal: maximum emulator performance across CPU, GPU, startup, frame pacing, media
 
 ## P1-7 Vulkan first-use pipeline creation and prewarm contention
 
-- [ ] Remove remaining synchronous pipeline creation on first use where possible.
+- [x] Remove remaining synchronous pipeline creation on first use where possible.
+- Result:
+  - Added a bounded 512-entry canonical interpreter pipeline cache (`vk/pipeline-cache.c/.h`) keyed by the static state that remains for interpreter pipelines: render-pass color/zeta formats, primitive/polygon modes, blend register and color write-mask bits. Shader program state, uniform layouts, dynamic state and GPL parts are shared, so equivalent interpreter variants reuse one `VkPipeline`.
+  - Pipeline prewarm workers derive unique interpreter variants from the recorded pipeline usage (capped at 256, deduplicated) and build them ahead of regular recorded specialized jobs once interpreter shader initialization finishes; live specialized prewarm jobs keep highest priority. The render thread looks up the canonical interpreter cache on first use, creates and inserts synchronously only on a miss, and reuses shared pipeline handles across equivalent `PipelineBinding`s with a `shared_pipeline` ownership flag so cache eviction never destroys a cached pipeline; the interpreter cache is finalized before GPL part teardown.
+  - Pipeline usage snapshots are persisted hottest-first by `last_use` so next-session prewarm prioritizes recently used pipelines; interpreter pipeline builds mark the worker compilation cache for shutdown merging.
+  - Added `test-nv2a-vk-pipeline-cache` (3 cases: canonical key equivalence/distinctions and round-trip, cache reuse/duplicate/finalization ownership, and bounded 512-entry cache/full fallback). Native build, `scripts/native-test.ps1` (30/30 unit, 13/13 Xbox), C# build/tests (0 warnings), `dotnet format`, InspectCode gate, localization audit, provenance/host-include/port/native-format checks, still-scene render parity (`EC7517F2...`, byte-identical) and Vulkan/OpenGL snapshot render checks (byte-identical) passed.
+  - Patch record: `core/xemu-patches/0217-nv2a-vk-interpreter-pipeline-cache.patch`.
 - Evidence:
-  - `vk/draw.c:2527-2610` uses prewarmed result if ready; otherwise calls `create_pipeline_from_key()` synchronously, including interpreter fallback pipeline at `2542-2550` and normal pipeline at `2592-2598`.
-  - `vk/draw.c:1672-1753` prewarm workers share `glslang_compile_lock` with render thread (`glsl.c:137`, `155`, `513`).
-- Fix direction:
-  - Precreate interpreter fallback pipeline per required render-pass/layout combination or reuse a smaller pipeline variant.
-  - Widen prewarm coverage; avoid blocking render thread on worker-held compile lock.
-  - Evaluate pipeline layout/shader module reuse and async pipeline creation paths (GPL parts already present).
-- Acceptance:
-  - No synchronous specialized pipeline compile on common first-use states in prewarmed sessions.
-  - Reduced first-encounter stutter.
+  - Before: every first-use key using interpreter fallback called `create_pipeline_from_key(..., interpreter=true)` synchronously; equivalent interpreter variants differing only in shader state or irrelevant pipeline state each created separate pipelines; prewarm order was usage-array order rather than recency; prewarm workers only built recorded specialized pipelines.
+  - After: a fresh 300-guest-frame 4x4 Evo 2 debug trace measured 6 canonical interpreter-cache misses followed by 5 hits across 11 first-use interpreter states, avoiding 5 synchronous interpreter pipeline creations; warm sessions consumed prebuilt specialized results for recorded keys, leaving the interpreter cache and prewarm for unrecorded/unready variants. In 2-run alternating 300-guest-frame 4x4 Evo 2 pairs under concurrent host load, fresh medians new vs baseline were p50 17.40 vs 18.46 ms, p95 29.09 vs 33.95 ms, p99 36.65 vs 53.62 ms, 1% low 28.5 vs 19 fps; warm-cache medians were p50 18.08 vs 19.52 ms, p95 28.16 vs 35.69 ms, p99 32.34 vs 42.12 ms, 1% low 34.5 vs 23.5 fps (host load varied across runs).
 
 ## P1-8 Vulkan pipeline/usage cache snapshots on render thread
 

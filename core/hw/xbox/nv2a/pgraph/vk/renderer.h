@@ -91,6 +91,7 @@ typedef struct PipelineBinding {
     bool has_dynamic_line_width;
     bool usage_recorded;
     bool shared_layout;
+    bool shared_pipeline;
     bool uses_interpreter_shader;
     bool async_pending;
     uint64_t async_id;
