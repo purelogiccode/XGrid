@@ -24,6 +24,12 @@
 #include "texture.h"
 #include "util.h"
 
+#if defined(__SSE2__) || defined(_M_X64) || \
+    (defined(_M_IX86_FP) && _M_IX86_FP >= 2)
+#include <emmintrin.h>
+#define PGRAPH_SURFACE_SCALE_SSE2 1
+#endif
+
 const BasicColorFormatInfo kelvin_color_format_info_map[66] = {
     [NV097_SET_TEXTURE_FORMAT_COLOR_SZ_Y8] = { 1, false },
     [NV097_SET_TEXTURE_FORMAT_COLOR_SZ_AY8] = { 1, false },
@@ -419,6 +425,421 @@ void pgraph_texture_scratch_destroy(TextureScratch *scratch)
     g_free(scratch->data);
     scratch->data = NULL;
     scratch->capacity = 0;
+}
+
+static void surface_scale_expand_row_scalar(uint8_t *out, const uint8_t *in,
+                                            unsigned int width,
+                                            unsigned int bytes_per_pixel,
+                                            unsigned int factor)
+{
+    switch (bytes_per_pixel) {
+    case 4:
+        for (unsigned int x = 0; x < width; x++) {
+            uint32_t pixel;
+            memcpy(&pixel, in, sizeof(pixel));
+            in += sizeof(pixel);
+            for (unsigned int i = 0; i < factor; i++) {
+                memcpy(out, &pixel, sizeof(pixel));
+                out += sizeof(pixel);
+            }
+        }
+        break;
+    case 2:
+        for (unsigned int x = 0; x < width; x++) {
+            uint16_t pixel;
+            memcpy(&pixel, in, sizeof(pixel));
+            in += sizeof(pixel);
+            for (unsigned int i = 0; i < factor; i++) {
+                memcpy(out, &pixel, sizeof(pixel));
+                out += sizeof(pixel);
+            }
+        }
+        break;
+    case 1:
+        for (unsigned int x = 0; x < width; x++) {
+            uint8_t pixel = *in++;
+            memset(out, pixel, factor);
+            out += factor;
+        }
+        break;
+    default:
+        for (unsigned int x = 0; x < width; x++) {
+            for (unsigned int i = 0; i < factor; i++) {
+                memcpy(out, in, bytes_per_pixel);
+                out += bytes_per_pixel;
+            }
+            in += bytes_per_pixel;
+        }
+        break;
+    }
+}
+
+void pgraph_surface_scale_expand_row(uint8_t *out, const uint8_t *in,
+                                     unsigned int width,
+                                     unsigned int bytes_per_pixel,
+                                     unsigned int factor)
+{
+    assert(factor >= 1);
+    if (factor == 1) {
+        memcpy(out, in, (size_t)width * bytes_per_pixel);
+        return;
+    }
+
+#ifdef PGRAPH_SURFACE_SCALE_SSE2
+    unsigned int x = 0;
+
+    if (bytes_per_pixel == 4 && factor == 2) {
+        for (; x + 4 <= width; x += 4) {
+            __m128i v = _mm_loadu_si128((const __m128i *)(const void *)in);
+            _mm_storeu_si128((__m128i *)(void *)out,
+                             _mm_unpacklo_epi32(v, v));
+            _mm_storeu_si128((__m128i *)(void *)(out + 16),
+                             _mm_unpackhi_epi32(v, v));
+            in += 16;
+            out += 32;
+        }
+    } else if (bytes_per_pixel == 4 && factor == 4) {
+        for (; x + 4 <= width; x += 4) {
+            __m128i v = _mm_loadu_si128((const __m128i *)(const void *)in);
+            __m128i lo = _mm_unpacklo_epi32(v, v);
+            __m128i hi = _mm_unpackhi_epi32(v, v);
+            _mm_storeu_si128((__m128i *)(void *)out,
+                             _mm_unpacklo_epi32(lo, lo));
+            _mm_storeu_si128((__m128i *)(void *)(out + 16),
+                             _mm_unpackhi_epi32(lo, lo));
+            _mm_storeu_si128((__m128i *)(void *)(out + 32),
+                             _mm_unpacklo_epi32(hi, hi));
+            _mm_storeu_si128((__m128i *)(void *)(out + 48),
+                             _mm_unpackhi_epi32(hi, hi));
+            in += 16;
+            out += 64;
+        }
+    } else if (bytes_per_pixel == 4 && factor == 8) {
+        for (; x + 4 <= width; x += 4) {
+            __m128i v = _mm_loadu_si128((const __m128i *)(const void *)in);
+            __m128i lo = _mm_unpacklo_epi32(v, v);
+            __m128i hi = _mm_unpackhi_epi32(v, v);
+            __m128i q0 = _mm_unpacklo_epi32(lo, lo);
+            __m128i q1 = _mm_unpackhi_epi32(lo, lo);
+            __m128i q2 = _mm_unpacklo_epi32(hi, hi);
+            __m128i q3 = _mm_unpackhi_epi32(hi, hi);
+            _mm_storeu_si128((__m128i *)(void *)out, q0);
+            _mm_storeu_si128((__m128i *)(void *)(out + 16), q0);
+            _mm_storeu_si128((__m128i *)(void *)(out + 32), q1);
+            _mm_storeu_si128((__m128i *)(void *)(out + 48), q1);
+            _mm_storeu_si128((__m128i *)(void *)(out + 64), q2);
+            _mm_storeu_si128((__m128i *)(void *)(out + 80), q2);
+            _mm_storeu_si128((__m128i *)(void *)(out + 96), q3);
+            _mm_storeu_si128((__m128i *)(void *)(out + 112), q3);
+            in += 16;
+            out += 128;
+        }
+    } else if (bytes_per_pixel == 2 && factor == 2) {
+        for (; x + 8 <= width; x += 8) {
+            __m128i v = _mm_loadu_si128((const __m128i *)(const void *)in);
+            _mm_storeu_si128((__m128i *)(void *)out,
+                             _mm_unpacklo_epi16(v, v));
+            _mm_storeu_si128((__m128i *)(void *)(out + 16),
+                             _mm_unpackhi_epi16(v, v));
+            in += 16;
+            out += 32;
+        }
+    } else if (bytes_per_pixel == 2 && factor == 4) {
+        for (; x + 8 <= width; x += 8) {
+            __m128i v = _mm_loadu_si128((const __m128i *)(const void *)in);
+            __m128i lo = _mm_unpacklo_epi16(v, v);
+            __m128i hi = _mm_unpackhi_epi16(v, v);
+            _mm_storeu_si128((__m128i *)(void *)out,
+                             _mm_unpacklo_epi16(lo, lo));
+            _mm_storeu_si128((__m128i *)(void *)(out + 16),
+                             _mm_unpackhi_epi16(lo, lo));
+            _mm_storeu_si128((__m128i *)(void *)(out + 32),
+                             _mm_unpacklo_epi16(hi, hi));
+            _mm_storeu_si128((__m128i *)(void *)(out + 48),
+                             _mm_unpackhi_epi16(hi, hi));
+            in += 16;
+            out += 64;
+        }
+    } else if (bytes_per_pixel == 2 && factor == 8) {
+        for (; x + 8 <= width; x += 8) {
+            __m128i v = _mm_loadu_si128((const __m128i *)(const void *)in);
+            __m128i lo = _mm_unpacklo_epi16(v, v);
+            __m128i hi = _mm_unpackhi_epi16(v, v);
+            __m128i q0 = _mm_unpacklo_epi16(lo, lo);
+            __m128i q1 = _mm_unpackhi_epi16(lo, lo);
+            __m128i q2 = _mm_unpacklo_epi16(hi, hi);
+            __m128i q3 = _mm_unpackhi_epi16(hi, hi);
+            _mm_storeu_si128((__m128i *)(void *)out,
+                             _mm_unpacklo_epi16(q0, q0));
+            _mm_storeu_si128((__m128i *)(void *)(out + 16),
+                             _mm_unpackhi_epi16(q0, q0));
+            _mm_storeu_si128((__m128i *)(void *)(out + 32),
+                             _mm_unpacklo_epi16(q1, q1));
+            _mm_storeu_si128((__m128i *)(void *)(out + 48),
+                             _mm_unpackhi_epi16(q1, q1));
+            _mm_storeu_si128((__m128i *)(void *)(out + 64),
+                             _mm_unpacklo_epi16(q2, q2));
+            _mm_storeu_si128((__m128i *)(void *)(out + 80),
+                             _mm_unpackhi_epi16(q2, q2));
+            _mm_storeu_si128((__m128i *)(void *)(out + 96),
+                             _mm_unpacklo_epi16(q3, q3));
+            _mm_storeu_si128((__m128i *)(void *)(out + 112),
+                             _mm_unpackhi_epi16(q3, q3));
+            in += 16;
+            out += 128;
+        }
+    } else if (bytes_per_pixel == 1 && factor == 2) {
+        for (; x + 16 <= width; x += 16) {
+            __m128i v = _mm_loadu_si128((const __m128i *)(const void *)in);
+            _mm_storeu_si128((__m128i *)(void *)out,
+                             _mm_unpacklo_epi8(v, v));
+            _mm_storeu_si128((__m128i *)(void *)(out + 16),
+                             _mm_unpackhi_epi8(v, v));
+            in += 16;
+            out += 32;
+        }
+    } else if (bytes_per_pixel == 1 && factor == 4) {
+        for (; x + 16 <= width; x += 16) {
+            __m128i v = _mm_loadu_si128((const __m128i *)(const void *)in);
+            __m128i lo = _mm_unpacklo_epi8(v, v);
+            __m128i hi = _mm_unpackhi_epi8(v, v);
+            _mm_storeu_si128((__m128i *)(void *)out,
+                             _mm_unpacklo_epi8(lo, lo));
+            _mm_storeu_si128((__m128i *)(void *)(out + 16),
+                             _mm_unpackhi_epi8(lo, lo));
+            _mm_storeu_si128((__m128i *)(void *)(out + 32),
+                             _mm_unpacklo_epi8(hi, hi));
+            _mm_storeu_si128((__m128i *)(void *)(out + 48),
+                             _mm_unpackhi_epi8(hi, hi));
+            in += 16;
+            out += 64;
+        }
+    } else if (bytes_per_pixel == 1 && factor == 8) {
+        for (; x + 16 <= width; x += 16) {
+            __m128i v = _mm_loadu_si128((const __m128i *)(const void *)in);
+            __m128i lo = _mm_unpacklo_epi8(v, v);
+            __m128i hi = _mm_unpackhi_epi8(v, v);
+            __m128i q0 = _mm_unpacklo_epi8(lo, lo);
+            __m128i q1 = _mm_unpackhi_epi8(lo, lo);
+            __m128i q2 = _mm_unpacklo_epi8(hi, hi);
+            __m128i q3 = _mm_unpackhi_epi8(hi, hi);
+            _mm_storeu_si128((__m128i *)(void *)out,
+                             _mm_unpacklo_epi32(q0, q0));
+            _mm_storeu_si128((__m128i *)(void *)(out + 16),
+                             _mm_unpackhi_epi32(q0, q0));
+            _mm_storeu_si128((__m128i *)(void *)(out + 32),
+                             _mm_unpacklo_epi32(q1, q1));
+            _mm_storeu_si128((__m128i *)(void *)(out + 48),
+                             _mm_unpackhi_epi32(q1, q1));
+            _mm_storeu_si128((__m128i *)(void *)(out + 64),
+                             _mm_unpacklo_epi32(q2, q2));
+            _mm_storeu_si128((__m128i *)(void *)(out + 80),
+                             _mm_unpackhi_epi32(q2, q2));
+            _mm_storeu_si128((__m128i *)(void *)(out + 96),
+                             _mm_unpacklo_epi32(q3, q3));
+            _mm_storeu_si128((__m128i *)(void *)(out + 112),
+                             _mm_unpackhi_epi32(q3, q3));
+            in += 16;
+            out += 128;
+        }
+    } else {
+        surface_scale_expand_row_scalar(out, in, width, bytes_per_pixel,
+                                        factor);
+        return;
+    }
+
+    if (x < width) {
+        surface_scale_expand_row_scalar(out, in, width - x,
+                                        bytes_per_pixel, factor);
+    }
+#else
+    surface_scale_expand_row_scalar(out, in, width, bytes_per_pixel, factor);
+#endif
+}
+
+static void surface_scale_shrink_row_scalar(uint8_t *out, const uint8_t *in,
+                                            unsigned int width,
+                                            unsigned int bytes_per_pixel,
+                                            unsigned int factor)
+{
+    switch (bytes_per_pixel) {
+    case 4:
+        for (unsigned int x = 0; x < width; x++) {
+            uint32_t pixel;
+            memcpy(&pixel, in, sizeof(pixel));
+            memcpy(out, &pixel, sizeof(pixel));
+            in += 4 * factor;
+            out += sizeof(pixel);
+        }
+        break;
+    case 2:
+        for (unsigned int x = 0; x < width; x++) {
+            uint16_t pixel;
+            memcpy(&pixel, in, sizeof(pixel));
+            memcpy(out, &pixel, sizeof(pixel));
+            in += 2 * factor;
+            out += sizeof(pixel);
+        }
+        break;
+    default:
+        for (unsigned int x = 0; x < width; x++) {
+            memcpy(out, in, bytes_per_pixel);
+            in += bytes_per_pixel * factor;
+            out += bytes_per_pixel;
+        }
+        break;
+    }
+}
+
+void pgraph_surface_scale_shrink_row(uint8_t *out, const uint8_t *in,
+                                     unsigned int width,
+                                     unsigned int bytes_per_pixel,
+                                     unsigned int factor)
+{
+    assert(factor >= 1);
+    if (factor == 1) {
+        memcpy(out, in, (size_t)width * bytes_per_pixel);
+        return;
+    }
+
+#ifdef PGRAPH_SURFACE_SCALE_SSE2
+    unsigned int x = 0;
+
+    if (bytes_per_pixel == 4 && factor == 2) {
+        for (; x + 4 <= width; x += 4) {
+            __m128i v0 = _mm_loadu_si128((const __m128i *)(const void *)in);
+            __m128i v1 =
+                _mm_loadu_si128((const __m128i *)(const void *)(in + 16));
+            __m128i a = _mm_shuffle_epi32(v0, _MM_SHUFFLE(2, 0, 2, 0));
+            __m128i b = _mm_shuffle_epi32(v1, _MM_SHUFFLE(2, 0, 2, 0));
+            _mm_storeu_si128((__m128i *)(void *)out,
+                             _mm_unpacklo_epi64(a, b));
+            in += 32;
+            out += 16;
+        }
+    } else if (bytes_per_pixel == 4 && factor == 4) {
+        for (; x + 4 <= width; x += 4) {
+            __m128i v0 = _mm_loadu_si128((const __m128i *)(const void *)in);
+            __m128i v1 =
+                _mm_loadu_si128((const __m128i *)(const void *)(in + 16));
+            __m128i v2 =
+                _mm_loadu_si128((const __m128i *)(const void *)(in + 32));
+            __m128i v3 =
+                _mm_loadu_si128((const __m128i *)(const void *)(in + 48));
+            __m128i a = _mm_unpacklo_epi32(v0, v1);
+            __m128i b = _mm_unpacklo_epi32(v2, v3);
+            _mm_storeu_si128((__m128i *)(void *)out,
+                             _mm_unpacklo_epi64(a, b));
+            in += 64;
+            out += 16;
+        }
+    } else if (bytes_per_pixel == 4 && factor == 8) {
+        for (; x + 4 <= width; x += 4) {
+            __m128i v0 = _mm_loadu_si128((const __m128i *)(const void *)in);
+            __m128i v2 =
+                _mm_loadu_si128((const __m128i *)(const void *)(in + 32));
+            __m128i v4 =
+                _mm_loadu_si128((const __m128i *)(const void *)(in + 64));
+            __m128i v6 =
+                _mm_loadu_si128((const __m128i *)(const void *)(in + 96));
+            __m128i a = _mm_unpacklo_epi32(v0, v2);
+            __m128i b = _mm_unpacklo_epi32(v4, v6);
+            _mm_storeu_si128((__m128i *)(void *)out,
+                             _mm_unpacklo_epi64(a, b));
+            in += 128;
+            out += 16;
+        }
+    } else if (bytes_per_pixel == 2 && factor == 2) {
+        for (; x + 4 <= width; x += 4) {
+            __m128i v = _mm_loadu_si128((const __m128i *)(const void *)in);
+            v = _mm_shufflelo_epi16(v, _MM_SHUFFLE(2, 0, 2, 0));
+            v = _mm_shufflehi_epi16(v, _MM_SHUFFLE(2, 0, 2, 0));
+            v = _mm_shuffle_epi32(v, _MM_SHUFFLE(2, 0, 2, 0));
+            _mm_storel_epi64((__m128i *)(void *)out, v);
+            in += 16;
+            out += 8;
+        }
+    } else if (bytes_per_pixel == 2 && factor == 4) {
+        for (; x + 4 <= width; x += 4) {
+            __m128i v0 = _mm_loadu_si128((const __m128i *)(const void *)in);
+            __m128i v1 =
+                _mm_loadu_si128((const __m128i *)(const void *)(in + 16));
+            __m128i a = _mm_shuffle_epi32(v0, _MM_SHUFFLE(2, 0, 2, 0));
+            __m128i b = _mm_shuffle_epi32(v1, _MM_SHUFFLE(2, 0, 2, 0));
+            __m128i t = _mm_unpacklo_epi64(a, b);
+            t = _mm_shufflelo_epi16(t, _MM_SHUFFLE(2, 0, 2, 0));
+            t = _mm_shufflehi_epi16(t, _MM_SHUFFLE(2, 0, 2, 0));
+            t = _mm_shuffle_epi32(t, _MM_SHUFFLE(2, 0, 2, 0));
+            _mm_storel_epi64((__m128i *)(void *)out, t);
+            in += 32;
+            out += 8;
+        }
+    } else if (bytes_per_pixel == 2 && factor == 8) {
+        for (; x + 4 <= width; x += 4) {
+            __m128i v0 = _mm_loadu_si128((const __m128i *)(const void *)in);
+            __m128i v1 =
+                _mm_loadu_si128((const __m128i *)(const void *)(in + 16));
+            __m128i v2 =
+                _mm_loadu_si128((const __m128i *)(const void *)(in + 32));
+            __m128i v3 =
+                _mm_loadu_si128((const __m128i *)(const void *)(in + 48));
+            __m128i a = _mm_unpacklo_epi16(v0, v1);
+            __m128i b = _mm_unpacklo_epi16(v2, v3);
+            __m128i t = _mm_unpacklo_epi32(a, b);
+            _mm_storel_epi64((__m128i *)(void *)out, t);
+            in += 64;
+            out += 8;
+        }
+    } else if (bytes_per_pixel == 1 && factor == 2) {
+        for (; x + 8 <= width; x += 8) {
+            __m128i v = _mm_loadu_si128((const __m128i *)(const void *)in);
+            v = _mm_and_si128(v, _mm_set1_epi16(0x00FF));
+            v = _mm_packus_epi16(v, _mm_setzero_si128());
+            _mm_storel_epi64((__m128i *)(void *)out, v);
+            in += 16;
+            out += 8;
+        }
+    } else if (bytes_per_pixel == 1 && factor == 4) {
+        for (; x + 4 <= width; x += 4) {
+            __m128i v = _mm_loadu_si128((const __m128i *)(const void *)in);
+            v = _mm_and_si128(v, _mm_set1_epi32(0x000000FF));
+            v = _mm_packs_epi32(v, _mm_setzero_si128());
+            v = _mm_packus_epi16(v, _mm_setzero_si128());
+            uint32_t packed = (uint32_t)_mm_cvtsi128_si32(v);
+            memcpy(out, &packed, sizeof(packed));
+            in += 16;
+            out += 4;
+        }
+    } else if (bytes_per_pixel == 1 && factor == 8) {
+        for (; x + 4 <= width; x += 4) {
+            __m128i v0 = _mm_loadu_si128((const __m128i *)(const void *)in);
+            __m128i v1 =
+                _mm_loadu_si128((const __m128i *)(const void *)(in + 16));
+            __m128i a = _mm_and_si128(v0, _mm_set1_epi32(0x000000FF));
+            __m128i b = _mm_and_si128(v1, _mm_set1_epi32(0x000000FF));
+            a = _mm_shuffle_epi32(a, _MM_SHUFFLE(2, 0, 2, 0));
+            b = _mm_shuffle_epi32(b, _MM_SHUFFLE(2, 0, 2, 0));
+            __m128i v = _mm_unpacklo_epi64(a, b);
+            v = _mm_packs_epi32(v, _mm_setzero_si128());
+            v = _mm_packus_epi16(v, _mm_setzero_si128());
+            uint32_t packed = (uint32_t)_mm_cvtsi128_si32(v);
+            memcpy(out, &packed, sizeof(packed));
+            in += 32;
+            out += 4;
+        }
+    } else {
+        surface_scale_shrink_row_scalar(out, in, width, bytes_per_pixel,
+                                        factor);
+        return;
+    }
+
+    if (x < width) {
+        surface_scale_shrink_row_scalar(out, in, width - x, bytes_per_pixel,
+                                        factor);
+    }
+#else
+    surface_scale_shrink_row_scalar(out, in, width, bytes_per_pixel, factor);
+#endif
 }
 
 uint8_t *pgraph_convert_texture_data_into(

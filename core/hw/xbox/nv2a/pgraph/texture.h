@@ -78,6 +78,15 @@ typedef struct TextureScratch {
 uint8_t *pgraph_texture_scratch_reserve(TextureScratch *scratch, size_t size);
 void pgraph_texture_scratch_destroy(TextureScratch *scratch);
 
+void pgraph_surface_scale_expand_row(uint8_t *out, const uint8_t *in,
+                                     unsigned int width,
+                                     unsigned int bytes_per_pixel,
+                                     unsigned int factor);
+void pgraph_surface_scale_shrink_row(uint8_t *out, const uint8_t *in,
+                                     unsigned int width,
+                                     unsigned int bytes_per_pixel,
+                                     unsigned int factor);
+
 hwaddr pgraph_get_texture_phys_addr(PGRAPHState *pg, int texture_idx);
 hwaddr pgraph_get_texture_palette_phys_addr_length(PGRAPHState *pg, int texture_idx, size_t *length);
 TextureShape pgraph_get_texture_shape(PGRAPHState *pg, int texture_idx);

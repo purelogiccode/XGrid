@@ -300,7 +300,6 @@ typedef struct PGRAPHState {
     QemuEvent renderer_switch_complete;
 
     unsigned int surface_scale_factor;
-    uint8_t *scale_buf;
 
     const PGRAPHRenderer *renderer;
     union {

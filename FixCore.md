@@ -451,14 +451,17 @@ Goal: maximum emulator performance across CPU, GPU, startup, frame pacing, media
 
 ## P1-14 OpenGL/Vulkan display scale/unswizzle temporary buffers
 
-- [ ] Reuse scale/unswizzle/repack buffers instead of allocating per upload/download.
+- [x] Reuse scale/unswizzle/repack buffers instead of allocating per upload/download.
+- Result:
+  - Added persistent `surface_upload_scratch` and `surface_download_fallback_scratch` arenas to the OpenGL renderer and removed the old `pgraph->scale_buf` reallocation path. Surface uploads now unswizzle and scale into the reusable upload arena, read padded linear surfaces directly from VRAM through `GL_UNPACK_ROW_LENGTH` instead of repacking every row, and downloads reuse the existing readback/download arenas including the PBO-map fallback.
+  - Added shared SIMD row expand/shrink helpers in `pgraph/texture.c` (`pgraph_surface_scale_expand_row`, `pgraph_surface_scale_shrink_row`) with SSE2 fast paths for 1/2/4-byte pixels and factors 2/4/8 plus scalar tails/fallbacks; GL upload scaling and download downscaling now use these helpers.
+  - Vulkan surface uploads unswizzle directly into the mapped staging-buffer slice instead of allocating a temporary buffer and copying it, and the batch download path keeps using its persistent scratch arena.
+  - Added `test-nv2a-texture-processing` coverage for every 1..8 factor across 1..4-byte pixels and width tails with unaligned guard buffers.
+  - Native build/tests, C# build/tests/format/InspectCode, localization, provenance/host-include/port/native-format gates passed. Default render parity (`EC7517F2...`) stayed byte-identical for both backends; scale-2 and scale-4 still snapshots were byte-identical between OpenGL and Vulkan and across save/load (`4E8FEF00...` and `1AA1D63A...`).
+  - Patch record: `core/xemu-patches/0224-nv2a-surface-scale-scratch.patch`.
 - Evidence:
-  - GL `gl/surface.c:969`, `984`, `999-1008` allocates/realocs scale/unswizzle buffers per upload; `xv` scaling loops on CPU.
-  - Vulkan does upscale/downscale via GPU blit (`vk/surface.c:240-281`, `1245-1285`) but still uses staging waits (P0-2).
-- Fix direction:
-  - Persistent scratch arenas sized to max seen surface; dirty-track to skip uploads; implement SIMD row expand/shrink.
-- Acceptance:
-  - No per-upload heap allocation or full CPU scaling when avoidable.
+  - Before: every GL surface upload allocated and freed unswizzle/repack buffers and reallocated the scale buffer, then ran scalar expansion loops; downloads used scalar shrink loops and the PBO fallback allocated a heap buffer; Vulkan uploads allocated and copied a full swizzle buffer per upload.
+  - After: upload/download path scratch buffers are reused with no per-upload heap allocation in the tested paths. A focused 640x480 row-scaling trace measured 4-byte factor-2 expand 0.220 -> 0.065 ms (3.4x) and factor-4 0.780 -> 0.270 ms (2.9x); 2-byte factor-2 0.135 -> 0.035 ms (3.9x); 1-byte factor-2 0.190 -> 0.020 ms (9.5x); shrink factor-2 0.030 -> 0.015 ms (2x) for 4/2-byte pixels and 0.030 -> 0.010 ms for 1-byte; factor-3 scalar fallback stayed equivalent. Headless 300-guest-frame scale-4 OpenGL A/B runs were neutral (p50 16.64 -> 16.63 ms, p95 18.51 -> 18.66 ms, p99 25.16 -> 23.16 ms, 1% low 41 -> 44 fps over clean pairs); no material regression was observed.
 
 ---
 

@@ -253,6 +253,62 @@ static void test_s3tc_3d_into(void)
     }
 }
 
+static void test_surface_scale_rows(void)
+{
+    static const unsigned int widths[] = {
+        1, 2, 3, 5, 7, 8, 9, 15, 16, 17, 19, 31, 32, 33,
+    };
+
+    for (unsigned int bpp = 1; bpp <= 4; bpp++) {
+        for (unsigned int factor = 1; factor <= 8; factor++) {
+            for (unsigned int wi = 0; wi < ARRAY_SIZE(widths); wi++) {
+                unsigned int width = widths[wi];
+                size_t src_size = (size_t)width * bpp;
+                size_t expanded_size = src_size * factor;
+                uint8_t *src_buf = g_malloc(expanded_size + 2);
+                uint8_t *dst_buf = g_malloc(expanded_size + 2);
+                uint8_t *src = src_buf + 1;
+                uint8_t *dst = dst_buf + 1;
+
+                memset(src_buf, 0x3C, expanded_size + 2);
+                for (size_t i = 0; i < expanded_size; i++) {
+                    src[i] = (uint8_t)(i * 37u + 11u);
+                }
+                memset(dst_buf, 0xA5, expanded_size + 2);
+                pgraph_surface_scale_expand_row(dst, src, width, bpp, factor);
+                for (unsigned int x = 0; x < width; x++) {
+                    for (unsigned int i = 0; i < factor; i++) {
+                        const uint8_t *expanded =
+                            dst + (size_t)(x * factor + i) * bpp;
+                        const uint8_t *pixel = src + (size_t)x * bpp;
+                        for (unsigned int b = 0; b < bpp; b++) {
+                            g_assert_cmpuint(expanded[b], ==, pixel[b]);
+                        }
+                    }
+                }
+                g_assert_cmpuint(dst_buf[0], ==, 0xA5);
+                g_assert_cmpuint(dst_buf[expanded_size + 1], ==, 0xA5);
+
+                memset(dst_buf, 0x5A, expanded_size + 2);
+                pgraph_surface_scale_shrink_row(dst, src, width, bpp, factor);
+                for (unsigned int x = 0; x < width; x++) {
+                    const uint8_t *shrunk = dst + (size_t)x * bpp;
+                    const uint8_t *source =
+                        src + (size_t)x * factor * bpp;
+                    for (unsigned int b = 0; b < bpp; b++) {
+                        g_assert_cmpuint(shrunk[b], ==, source[b]);
+                    }
+                }
+                g_assert_cmpuint(dst_buf[0], ==, 0x5A);
+                g_assert_cmpuint(dst_buf[src_size + 1], ==, 0x5A);
+
+                g_free(src_buf);
+                g_free(dst_buf);
+            }
+        }
+    }
+}
+
 int main(int argc, char **argv)
 {
     g_test_init(&argc, &argv, NULL);
@@ -267,5 +323,7 @@ int main(int argc, char **argv)
                     test_convert_passthrough_returns_null);
     g_test_add_func("/nv2a/texture/s3tc-2d-into", test_s3tc_2d_into);
     g_test_add_func("/nv2a/texture/s3tc-3d-into", test_s3tc_3d_into);
+    g_test_add_func("/nv2a/texture/surface-scale-rows",
+                    test_surface_scale_rows);
     return g_test_run();
 }

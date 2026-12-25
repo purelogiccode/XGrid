@@ -1148,23 +1148,6 @@ void pgraph_vk_upload_surface_data(NV2AState *d, SurfaceBinding *surface,
     }
 
     uint8_t *data = d->vram_ptr;
-    uint8_t *buf = data + surface->vram_addr;
-
-    g_autofree uint8_t *swizzle_buf = NULL;
-    uint8_t *gl_read_buf = NULL;
-
-    if (surface->swizzle) {
-        swizzle_buf = (uint8_t*)g_malloc(surface->size);
-        gl_read_buf = swizzle_buf;
-        unswizzle_rect(data + surface->vram_addr,
-                       surface->width, surface->height,
-                       swizzle_buf,
-                       surface->pitch,
-                       surface->fmt.bytes_per_pixel);
-        nv2a_profile_inc_counter(NV2A_PROF_SURF_SWIZZLE);
-    } else {
-        gl_read_buf = buf;
-    }
 
     //
     // Upload image data from host to staging buffer
@@ -1205,11 +1188,19 @@ void pgraph_vk_upload_surface_data(NV2AState *d, SurfaceBinding *surface,
         pgraph_vk_alloc_aux_staging(pg, uploaded_image_size);
 
     assert(copy_buffer->mapped);
-    uint8_t *mapped_memory_ptr = copy_buffer->mapped;
+    uint8_t *staging_ptr = copy_buffer->mapped + staging_offset;
 
-    memcpy_image(mapped_memory_ptr + staging_offset, gl_read_buf,
-                 surface->width * surface->fmt.bytes_per_pixel, surface->pitch,
-                 surface->height);
+    if (surface->swizzle) {
+        unswizzle_rect(data + surface->vram_addr, surface->width,
+                       surface->height, staging_ptr,
+                       surface->width * surface->fmt.bytes_per_pixel,
+                       surface->fmt.bytes_per_pixel);
+        nv2a_profile_inc_counter(NV2A_PROF_SURF_SWIZZLE);
+    } else {
+        memcpy_image(staging_ptr, data + surface->vram_addr,
+                     surface->width * surface->fmt.bytes_per_pixel,
+                     surface->pitch, surface->height);
+    }
 
     vmaFlushAllocation(r->allocator, copy_buffer->allocation, staging_offset,
                        uploaded_image_size);

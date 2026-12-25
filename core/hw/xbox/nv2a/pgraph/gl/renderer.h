@@ -233,6 +233,8 @@ typedef struct PGRAPHGLState {
     bool download_dirty_surfaces_pending;
     QemuEvent dirty_surfaces_download_complete; // common
     TextureScratch surface_download_scratch;
+    TextureScratch surface_download_fallback_scratch;
+    TextureScratch surface_upload_scratch;
     GLuint surface_download_pbos[PGRAPH_GL_DOWNLOAD_PBO_COUNT];
     size_t surface_download_pbo_sizes[PGRAPH_GL_DOWNLOAD_PBO_COUNT];
 

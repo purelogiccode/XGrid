@@ -1,0 +1,882 @@
+diff --git a/core/hw/xbox/nv2a/pgraph/gl/renderer.h b/core/hw/xbox/nv2a/pgraph/gl/renderer.h
+index 3f23b884..ab833456 100644
+--- a/core/hw/xbox/nv2a/pgraph/gl/renderer.h
++++ b/core/hw/xbox/nv2a/pgraph/gl/renderer.h
+@@ -233,6 +233,8 @@ typedef struct PGRAPHGLState {
+     bool download_dirty_surfaces_pending;
+     QemuEvent dirty_surfaces_download_complete; // common
+     TextureScratch surface_download_scratch;
++    TextureScratch surface_download_fallback_scratch;
++    TextureScratch surface_upload_scratch;
+     GLuint surface_download_pbos[PGRAPH_GL_DOWNLOAD_PBO_COUNT];
+     size_t surface_download_pbo_sizes[PGRAPH_GL_DOWNLOAD_PBO_COUNT];
+ 
+diff --git a/core/hw/xbox/nv2a/pgraph/gl/surface.c b/core/hw/xbox/nv2a/pgraph/gl/surface.c
+index 211c9263..5a2595c0 100644
+--- a/core/hw/xbox/nv2a/pgraph/gl/surface.c
++++ b/core/hw/xbox/nv2a/pgraph/gl/surface.c
+@@ -763,32 +763,6 @@ static void bind_current_surface(NV2AState *d)
+     }
+ }
+ 
+-static void surface_copy_shrink_row(uint8_t *out, uint8_t *in,
+-                                    unsigned int width,
+-                                    unsigned int bytes_per_pixel,
+-                                    unsigned int factor)
+-{
+-    if (bytes_per_pixel == 4) {
+-        for (unsigned int x = 0; x < width; x++) {
+-            *(uint32_t *)out = *(uint32_t *)in;
+-            out += 4;
+-            in += 4 * factor;
+-        }
+-    } else if (bytes_per_pixel == 2) {
+-        for (unsigned int x = 0; x < width; x++) {
+-            *(uint16_t *)out = *(uint16_t *)in;
+-            out += 2;
+-            in += 2 * factor;
+-        }
+-    } else {
+-        for (unsigned int x = 0; x < width; x++) {
+-            memcpy(out, in, bytes_per_pixel);
+-            out += bytes_per_pixel;
+-            in += bytes_per_pixel * factor;
+-        }
+-    }
+-}
+-
+ static void surface_download_to_buffer(NV2AState *d, SurfaceBinding *surface,
+                                        bool swizzle, bool flip, bool downscale,
+                                        uint8_t *pixels)
+@@ -861,9 +835,9 @@ static void surface_download_to_buffer(NV2AState *d, SurfaceBinding *surface,
+         assert(surface->pitch >= (surface->width * surface->fmt.bytes_per_pixel));
+         uint8_t *out = swizzle_buf, *in = scale_buf;
+         for (unsigned int y = 0; y < surface->height; y++) {
+-            surface_copy_shrink_row(out, in, surface->width,
+-                                    surface->fmt.bytes_per_pixel,
+-                                    pg->surface_scale_factor);
++            pgraph_surface_scale_shrink_row(
++                out, in, surface->width, surface->fmt.bytes_per_pixel,
++                pg->surface_scale_factor);
+             in += surface->pitch * pg->surface_scale_factor *
+                   pg->surface_scale_factor;
+             out += surface->pitch;
+@@ -926,7 +900,7 @@ static void surface_download_finish_from_linear(NV2AState *d,
+ 
+     const uint8_t *in = linear;
+     for (unsigned int y = 0; y < height; y++) {
+-        surface_copy_shrink_row(out, (uint8_t *)in, width, bpp, factor);
++        pgraph_surface_scale_shrink_row(out, in, width, bpp, factor);
+         in += (size_t)surface->pitch * factor * factor;
+         out += surface->pitch;
+     }
+@@ -1048,10 +1022,10 @@ static void download_surfaces_batch(NV2AState *d, SurfaceBinding **surfaces,
+             glBindBuffer(GL_PIXEL_PACK_BUFFER, r->surface_download_pbos[i]);
+             void *mapped = glMapBufferRange(GL_PIXEL_PACK_BUFFER, 0, pbo_size,
+                                             GL_MAP_READ_BIT);
+-            uint8_t *fallback = NULL;
+             const uint8_t *linear = mapped;
+             if (!linear) {
+-                fallback = g_malloc(pbo_size);
++                uint8_t *fallback = pgraph_texture_scratch_reserve(
++                    &r->surface_download_fallback_scratch, pbo_size);
+                 glGetBufferSubData(GL_PIXEL_PACK_BUFFER, 0, pbo_size,
+                                    fallback);
+                 linear = fallback;
+@@ -1062,9 +1036,7 @@ static void download_surfaces_batch(NV2AState *d, SurfaceBinding **surfaces,
+                 (size_t)pg->surface_scale_factor * surface->pitch);
+             surface_download_complete(d, surface);
+ 
+-            if (fallback) {
+-                g_free(fallback);
+-            } else {
++            if (mapped) {
+                 glUnmapBuffer(GL_PIXEL_PACK_BUFFER);
+             }
+         }
+@@ -1150,53 +1122,22 @@ void pgraph_gl_download_dirty_surfaces(NV2AState *d)
+     qemu_event_set(&r->dirty_surfaces_download_complete);
+ }
+ 
+-static void surface_copy_expand_row(uint8_t *out, uint8_t *in,
+-                                    unsigned int width,
+-                                    unsigned int bytes_per_pixel,
+-                                    unsigned int factor)
+-{
+-    if (bytes_per_pixel == 4) {
+-        for (unsigned int x = 0; x < width; x++) {
+-            for (unsigned int i = 0; i < factor; i++) {
+-                *(uint32_t *)out = *(uint32_t *)in;
+-                out += bytes_per_pixel;
+-            }
+-            in += bytes_per_pixel;
+-        }
+-    } else if (bytes_per_pixel == 2) {
+-        for (unsigned int x = 0; x < width; x++) {
+-            for (unsigned int i = 0; i < factor; i++) {
+-                *(uint16_t *)out = *(uint16_t *)in;
+-                out += bytes_per_pixel;
+-            }
+-            in += bytes_per_pixel;
+-        }
+-    } else {
+-        for (unsigned int x = 0; x < width; x++) {
+-            for (unsigned int i = 0; i < factor; i++) {
+-                memcpy(out, in, bytes_per_pixel);
+-                out += bytes_per_pixel;
+-            }
+-            in += bytes_per_pixel;
+-        }
+-    }
+-}
+-
+-static void surface_copy_expand(uint8_t *out, uint8_t *in, unsigned int width,
+-                                unsigned int height,
+-                                unsigned int bytes_per_pixel,
++static void surface_copy_expand(uint8_t *out, const uint8_t *in,
++                                unsigned int width, unsigned int height,
++                                size_t in_pitch, unsigned int bytes_per_pixel,
+                                 unsigned int factor)
+ {
+-    size_t out_pitch = width * bytes_per_pixel * factor;
++    size_t out_pitch = (size_t)width * bytes_per_pixel * factor;
+ 
+     for (unsigned int y = 0; y < height; y++) {
+-        surface_copy_expand_row(out, in, width, bytes_per_pixel, factor);
++        pgraph_surface_scale_expand_row(out, in, width, bytes_per_pixel,
++                                        factor);
+         uint8_t *row_in = out;
+         for (unsigned int i = 1; i < factor; i++) {
+             out += out_pitch;
+             memcpy(out, row_in, out_pitch);
+         }
+-        in += width * bytes_per_pixel;
++        in += in_pitch;
+         out += out_pitch;
+     }
+ }
+@@ -1237,69 +1178,74 @@ void pgraph_gl_upload_surface_data(NV2AState *d, SurfaceBinding *surface,
+                            GL_TEXTURE_2D, 0, 0);
+ 
+     uint8_t *data = d->vram_ptr;
+-    uint8_t *buf = data + surface->vram_addr;
+ 
+-    if (surface->swizzle) {
+-        buf = (uint8_t*)g_malloc(surface->size);
+-        unswizzle_rect(data + surface->vram_addr,
+-                       surface->width, surface->height,
+-                       buf,
+-                       surface->pitch,
+-                       surface->fmt.bytes_per_pixel);
+-    }
+-
+-    /* FIXME: Replace this scaling */
+-
+-    // This is VRAM so we can't do this inplace!
+-    uint8_t *optimal_buf = buf;
++    uint8_t *gl_read_buf;
++    unsigned int width = surface->width, height = surface->height;
+     unsigned int optimal_pitch = surface->width * surface->fmt.bytes_per_pixel;
++    unsigned int factor = pg->surface_scale_factor;
++    size_t swizzle_size = 0;
++    size_t scaled_size = 0;
+ 
+-    if (surface->pitch != optimal_pitch) {
+-        optimal_buf = (uint8_t *)g_malloc(surface->height * optimal_pitch);
+-
+-        uint8_t *src = buf;
+-        uint8_t *dst = optimal_buf;
+-        unsigned int irow;
+-        for (irow = 0; irow < surface->height; irow++) {
+-            memcpy(dst, src, optimal_pitch);
+-            src += surface->pitch;
+-            dst += optimal_pitch;
+-        }
++    if (surface->swizzle) {
++        swizzle_size = ROUND_UP((size_t)surface->height * optimal_pitch, 16);
++    }
++    if (factor > 1) {
++        width = surface->width * factor;
++        height = surface->height * factor;
++        scaled_size = (size_t)width * height * surface->fmt.bytes_per_pixel;
+     }
+ 
+-    uint8_t *gl_read_buf = optimal_buf;
+-    unsigned int width = surface->width, height = surface->height;
++    uint8_t *scratch = NULL;
++    if (swizzle_size + scaled_size > 0) {
++        scratch = pgraph_texture_scratch_reserve(
++            &r->surface_upload_scratch, swizzle_size + scaled_size);
++    }
+ 
+-    if (pg->surface_scale_factor > 1) {
+-        pgraph_apply_scaling_factor(pg, &width, &height);
+-        pg->scale_buf = (uint8_t *)g_realloc(
+-            pg->scale_buf, width * height * surface->fmt.bytes_per_pixel);
+-        gl_read_buf = pg->scale_buf;
+-        uint8_t *out = gl_read_buf, *in = optimal_buf;
+-        surface_copy_expand(out, in, surface->width, surface->height,
+-                            surface->fmt.bytes_per_pixel,
+-                            d->pgraph.surface_scale_factor);
++    const uint8_t *linear_buf;
++    size_t linear_pitch;
++    if (surface->swizzle) {
++        linear_buf = scratch;
++        linear_pitch = optimal_pitch;
++        unswizzle_rect(data + surface->vram_addr, surface->width,
++                       surface->height, scratch, linear_pitch,
++                       surface->fmt.bytes_per_pixel);
++    } else {
++        linear_buf = data + surface->vram_addr;
++        linear_pitch = surface->pitch;
++    }
++
++    GLint unpack_row_length = 0;
++    if (factor > 1) {
++        gl_read_buf = scratch + swizzle_size;
++        surface_copy_expand(gl_read_buf, linear_buf, surface->width,
++                            surface->height, linear_pitch,
++                            surface->fmt.bytes_per_pixel, factor);
++    } else if (!surface->swizzle && surface->pitch != optimal_pitch) {
++        gl_read_buf = (uint8_t *)linear_buf;
++        assert(surface->pitch % surface->fmt.bytes_per_pixel == 0);
++        unpack_row_length =
++            (GLint)(surface->pitch / surface->fmt.bytes_per_pixel);
++    } else {
++        gl_read_buf = (uint8_t *)linear_buf;
+     }
+ 
+-    int prev_unpack_alignment;
++    GLint prev_unpack_alignment;
++    GLint prev_unpack_row_length;
+     glGetIntegerv(GL_UNPACK_ALIGNMENT, &prev_unpack_alignment);
++    glGetIntegerv(GL_UNPACK_ROW_LENGTH, &prev_unpack_row_length);
+     if (unlikely((width * surface->fmt.bytes_per_pixel) % 4 != 0)) {
+         glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+     } else {
+         glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+     }
++    glPixelStorei(GL_UNPACK_ROW_LENGTH, unpack_row_length);
+ 
+     pgraph_gl_bind_texture(r, GL_TEXTURE_2D, surface->gl_buffer);
+     glTexImage2D(GL_TEXTURE_2D, 0, surface->fmt.gl_internal_format, width,
+                  height, 0, surface->fmt.gl_format, surface->fmt.gl_type,
+                  gl_read_buf);
++    glPixelStorei(GL_UNPACK_ROW_LENGTH, prev_unpack_row_length);
+     glPixelStorei(GL_UNPACK_ALIGNMENT, prev_unpack_alignment);
+-    if (optimal_buf != buf) {
+-        g_free(optimal_buf);
+-    }
+-    if (surface->swizzle) {
+-        g_free(buf);
+-    }
+ 
+     // Rebind previous framebuffer binding
+     pgraph_gl_bind_texture(r, GL_TEXTURE_2D, last_texture_binding);
+@@ -1794,6 +1740,8 @@ void pgraph_gl_finalize_surfaces(PGRAPHState *pg)
+     memset(r->surface_download_pbo_sizes, 0,
+            sizeof(r->surface_download_pbo_sizes));
+     pgraph_texture_scratch_destroy(&r->surface_download_scratch);
++    pgraph_texture_scratch_destroy(&r->surface_download_fallback_scratch);
++    pgraph_texture_scratch_destroy(&r->surface_upload_scratch);
+ 
+     finalize_render_to_texture(pg);
+ }
+diff --git a/core/hw/xbox/nv2a/pgraph/pgraph.h b/core/hw/xbox/nv2a/pgraph/pgraph.h
+index 345ef1f2..408091ea 100644
+--- a/core/hw/xbox/nv2a/pgraph/pgraph.h
++++ b/core/hw/xbox/nv2a/pgraph/pgraph.h
+@@ -300,7 +300,6 @@ typedef struct PGRAPHState {
+     QemuEvent renderer_switch_complete;
+ 
+     unsigned int surface_scale_factor;
+-    uint8_t *scale_buf;
+ 
+     const PGRAPHRenderer *renderer;
+     union {
+diff --git a/core/hw/xbox/nv2a/pgraph/texture.c b/core/hw/xbox/nv2a/pgraph/texture.c
+index 810f38e7..a638f730 100644
+--- a/core/hw/xbox/nv2a/pgraph/texture.c
++++ b/core/hw/xbox/nv2a/pgraph/texture.c
+@@ -24,6 +24,12 @@
+ #include "texture.h"
+ #include "util.h"
+ 
++#if defined(__SSE2__) || defined(_M_X64) || \
++    (defined(_M_IX86_FP) && _M_IX86_FP >= 2)
++#include <emmintrin.h>
++#define PGRAPH_SURFACE_SCALE_SSE2 1
++#endif
++
+ const BasicColorFormatInfo kelvin_color_format_info_map[66] = {
+     [NV097_SET_TEXTURE_FORMAT_COLOR_SZ_Y8] = { 1, false },
+     [NV097_SET_TEXTURE_FORMAT_COLOR_SZ_AY8] = { 1, false },
+@@ -421,6 +427,421 @@ void pgraph_texture_scratch_destroy(TextureScratch *scratch)
+     scratch->capacity = 0;
+ }
+ 
++static void surface_scale_expand_row_scalar(uint8_t *out, const uint8_t *in,
++                                            unsigned int width,
++                                            unsigned int bytes_per_pixel,
++                                            unsigned int factor)
++{
++    switch (bytes_per_pixel) {
++    case 4:
++        for (unsigned int x = 0; x < width; x++) {
++            uint32_t pixel;
++            memcpy(&pixel, in, sizeof(pixel));
++            in += sizeof(pixel);
++            for (unsigned int i = 0; i < factor; i++) {
++                memcpy(out, &pixel, sizeof(pixel));
++                out += sizeof(pixel);
++            }
++        }
++        break;
++    case 2:
++        for (unsigned int x = 0; x < width; x++) {
++            uint16_t pixel;
++            memcpy(&pixel, in, sizeof(pixel));
++            in += sizeof(pixel);
++            for (unsigned int i = 0; i < factor; i++) {
++                memcpy(out, &pixel, sizeof(pixel));
++                out += sizeof(pixel);
++            }
++        }
++        break;
++    case 1:
++        for (unsigned int x = 0; x < width; x++) {
++            uint8_t pixel = *in++;
++            memset(out, pixel, factor);
++            out += factor;
++        }
++        break;
++    default:
++        for (unsigned int x = 0; x < width; x++) {
++            for (unsigned int i = 0; i < factor; i++) {
++                memcpy(out, in, bytes_per_pixel);
++                out += bytes_per_pixel;
++            }
++            in += bytes_per_pixel;
++        }
++        break;
++    }
++}
++
++void pgraph_surface_scale_expand_row(uint8_t *out, const uint8_t *in,
++                                     unsigned int width,
++                                     unsigned int bytes_per_pixel,
++                                     unsigned int factor)
++{
++    assert(factor >= 1);
++    if (factor == 1) {
++        memcpy(out, in, (size_t)width * bytes_per_pixel);
++        return;
++    }
++
++#ifdef PGRAPH_SURFACE_SCALE_SSE2
++    unsigned int x = 0;
++
++    if (bytes_per_pixel == 4 && factor == 2) {
++        for (; x + 4 <= width; x += 4) {
++            __m128i v = _mm_loadu_si128((const __m128i *)(const void *)in);
++            _mm_storeu_si128((__m128i *)(void *)out,
++                             _mm_unpacklo_epi32(v, v));
++            _mm_storeu_si128((__m128i *)(void *)(out + 16),
++                             _mm_unpackhi_epi32(v, v));
++            in += 16;
++            out += 32;
++        }
++    } else if (bytes_per_pixel == 4 && factor == 4) {
++        for (; x + 4 <= width; x += 4) {
++            __m128i v = _mm_loadu_si128((const __m128i *)(const void *)in);
++            __m128i lo = _mm_unpacklo_epi32(v, v);
++            __m128i hi = _mm_unpackhi_epi32(v, v);
++            _mm_storeu_si128((__m128i *)(void *)out,
++                             _mm_unpacklo_epi32(lo, lo));
++            _mm_storeu_si128((__m128i *)(void *)(out + 16),
++                             _mm_unpackhi_epi32(lo, lo));
++            _mm_storeu_si128((__m128i *)(void *)(out + 32),
++                             _mm_unpacklo_epi32(hi, hi));
++            _mm_storeu_si128((__m128i *)(void *)(out + 48),
++                             _mm_unpackhi_epi32(hi, hi));
++            in += 16;
++            out += 64;
++        }
++    } else if (bytes_per_pixel == 4 && factor == 8) {
++        for (; x + 4 <= width; x += 4) {
++            __m128i v = _mm_loadu_si128((const __m128i *)(const void *)in);
++            __m128i lo = _mm_unpacklo_epi32(v, v);
++            __m128i hi = _mm_unpackhi_epi32(v, v);
++            __m128i q0 = _mm_unpacklo_epi32(lo, lo);
++            __m128i q1 = _mm_unpackhi_epi32(lo, lo);
++            __m128i q2 = _mm_unpacklo_epi32(hi, hi);
++            __m128i q3 = _mm_unpackhi_epi32(hi, hi);
++            _mm_storeu_si128((__m128i *)(void *)out, q0);
++            _mm_storeu_si128((__m128i *)(void *)(out + 16), q0);
++            _mm_storeu_si128((__m128i *)(void *)(out + 32), q1);
++            _mm_storeu_si128((__m128i *)(void *)(out + 48), q1);
++            _mm_storeu_si128((__m128i *)(void *)(out + 64), q2);
++            _mm_storeu_si128((__m128i *)(void *)(out + 80), q2);
++            _mm_storeu_si128((__m128i *)(void *)(out + 96), q3);
++            _mm_storeu_si128((__m128i *)(void *)(out + 112), q3);
++            in += 16;
++            out += 128;
++        }
++    } else if (bytes_per_pixel == 2 && factor == 2) {
++        for (; x + 8 <= width; x += 8) {
++            __m128i v = _mm_loadu_si128((const __m128i *)(const void *)in);
++            _mm_storeu_si128((__m128i *)(void *)out,
++                             _mm_unpacklo_epi16(v, v));
++            _mm_storeu_si128((__m128i *)(void *)(out + 16),
++                             _mm_unpackhi_epi16(v, v));
++            in += 16;
++            out += 32;
++        }
++    } else if (bytes_per_pixel == 2 && factor == 4) {
++        for (; x + 8 <= width; x += 8) {
++            __m128i v = _mm_loadu_si128((const __m128i *)(const void *)in);
++            __m128i lo = _mm_unpacklo_epi16(v, v);
++            __m128i hi = _mm_unpackhi_epi16(v, v);
++            _mm_storeu_si128((__m128i *)(void *)out,
++                             _mm_unpacklo_epi16(lo, lo));
++            _mm_storeu_si128((__m128i *)(void *)(out + 16),
++                             _mm_unpackhi_epi16(lo, lo));
++            _mm_storeu_si128((__m128i *)(void *)(out + 32),
++                             _mm_unpacklo_epi16(hi, hi));
++            _mm_storeu_si128((__m128i *)(void *)(out + 48),
++                             _mm_unpackhi_epi16(hi, hi));
++            in += 16;
++            out += 64;
++        }
++    } else if (bytes_per_pixel == 2 && factor == 8) {
++        for (; x + 8 <= width; x += 8) {
++            __m128i v = _mm_loadu_si128((const __m128i *)(const void *)in);
++            __m128i lo = _mm_unpacklo_epi16(v, v);
++            __m128i hi = _mm_unpackhi_epi16(v, v);
++            __m128i q0 = _mm_unpacklo_epi16(lo, lo);
++            __m128i q1 = _mm_unpackhi_epi16(lo, lo);
++            __m128i q2 = _mm_unpacklo_epi16(hi, hi);
++            __m128i q3 = _mm_unpackhi_epi16(hi, hi);
++            _mm_storeu_si128((__m128i *)(void *)out,
++                             _mm_unpacklo_epi16(q0, q0));
++            _mm_storeu_si128((__m128i *)(void *)(out + 16),
++                             _mm_unpackhi_epi16(q0, q0));
++            _mm_storeu_si128((__m128i *)(void *)(out + 32),
++                             _mm_unpacklo_epi16(q1, q1));
++            _mm_storeu_si128((__m128i *)(void *)(out + 48),
++                             _mm_unpackhi_epi16(q1, q1));
++            _mm_storeu_si128((__m128i *)(void *)(out + 64),
++                             _mm_unpacklo_epi16(q2, q2));
++            _mm_storeu_si128((__m128i *)(void *)(out + 80),
++                             _mm_unpackhi_epi16(q2, q2));
++            _mm_storeu_si128((__m128i *)(void *)(out + 96),
++                             _mm_unpacklo_epi16(q3, q3));
++            _mm_storeu_si128((__m128i *)(void *)(out + 112),
++                             _mm_unpackhi_epi16(q3, q3));
++            in += 16;
++            out += 128;
++        }
++    } else if (bytes_per_pixel == 1 && factor == 2) {
++        for (; x + 16 <= width; x += 16) {
++            __m128i v = _mm_loadu_si128((const __m128i *)(const void *)in);
++            _mm_storeu_si128((__m128i *)(void *)out,
++                             _mm_unpacklo_epi8(v, v));
++            _mm_storeu_si128((__m128i *)(void *)(out + 16),
++                             _mm_unpackhi_epi8(v, v));
++            in += 16;
++            out += 32;
++        }
++    } else if (bytes_per_pixel == 1 && factor == 4) {
++        for (; x + 16 <= width; x += 16) {
++            __m128i v = _mm_loadu_si128((const __m128i *)(const void *)in);
++            __m128i lo = _mm_unpacklo_epi8(v, v);
++            __m128i hi = _mm_unpackhi_epi8(v, v);
++            _mm_storeu_si128((__m128i *)(void *)out,
++                             _mm_unpacklo_epi8(lo, lo));
++            _mm_storeu_si128((__m128i *)(void *)(out + 16),
++                             _mm_unpackhi_epi8(lo, lo));
++            _mm_storeu_si128((__m128i *)(void *)(out + 32),
++                             _mm_unpacklo_epi8(hi, hi));
++            _mm_storeu_si128((__m128i *)(void *)(out + 48),
++                             _mm_unpackhi_epi8(hi, hi));
++            in += 16;
++            out += 64;
++        }
++    } else if (bytes_per_pixel == 1 && factor == 8) {
++        for (; x + 16 <= width; x += 16) {
++            __m128i v = _mm_loadu_si128((const __m128i *)(const void *)in);
++            __m128i lo = _mm_unpacklo_epi8(v, v);
++            __m128i hi = _mm_unpackhi_epi8(v, v);
++            __m128i q0 = _mm_unpacklo_epi8(lo, lo);
++            __m128i q1 = _mm_unpackhi_epi8(lo, lo);
++            __m128i q2 = _mm_unpacklo_epi8(hi, hi);
++            __m128i q3 = _mm_unpackhi_epi8(hi, hi);
++            _mm_storeu_si128((__m128i *)(void *)out,
++                             _mm_unpacklo_epi32(q0, q0));
++            _mm_storeu_si128((__m128i *)(void *)(out + 16),
++                             _mm_unpackhi_epi32(q0, q0));
++            _mm_storeu_si128((__m128i *)(void *)(out + 32),
++                             _mm_unpacklo_epi32(q1, q1));
++            _mm_storeu_si128((__m128i *)(void *)(out + 48),
++                             _mm_unpackhi_epi32(q1, q1));
++            _mm_storeu_si128((__m128i *)(void *)(out + 64),
++                             _mm_unpacklo_epi32(q2, q2));
++            _mm_storeu_si128((__m128i *)(void *)(out + 80),
++                             _mm_unpackhi_epi32(q2, q2));
++            _mm_storeu_si128((__m128i *)(void *)(out + 96),
++                             _mm_unpacklo_epi32(q3, q3));
++            _mm_storeu_si128((__m128i *)(void *)(out + 112),
++                             _mm_unpackhi_epi32(q3, q3));
++            in += 16;
++            out += 128;
++        }
++    } else {
++        surface_scale_expand_row_scalar(out, in, width, bytes_per_pixel,
++                                        factor);
++        return;
++    }
++
++    if (x < width) {
++        surface_scale_expand_row_scalar(out, in, width - x,
++                                        bytes_per_pixel, factor);
++    }
++#else
++    surface_scale_expand_row_scalar(out, in, width, bytes_per_pixel, factor);
++#endif
++}
++
++static void surface_scale_shrink_row_scalar(uint8_t *out, const uint8_t *in,
++                                            unsigned int width,
++                                            unsigned int bytes_per_pixel,
++                                            unsigned int factor)
++{
++    switch (bytes_per_pixel) {
++    case 4:
++        for (unsigned int x = 0; x < width; x++) {
++            uint32_t pixel;
++            memcpy(&pixel, in, sizeof(pixel));
++            memcpy(out, &pixel, sizeof(pixel));
++            in += 4 * factor;
++            out += sizeof(pixel);
++        }
++        break;
++    case 2:
++        for (unsigned int x = 0; x < width; x++) {
++            uint16_t pixel;
++            memcpy(&pixel, in, sizeof(pixel));
++            memcpy(out, &pixel, sizeof(pixel));
++            in += 2 * factor;
++            out += sizeof(pixel);
++        }
++        break;
++    default:
++        for (unsigned int x = 0; x < width; x++) {
++            memcpy(out, in, bytes_per_pixel);
++            in += bytes_per_pixel * factor;
++            out += bytes_per_pixel;
++        }
++        break;
++    }
++}
++
++void pgraph_surface_scale_shrink_row(uint8_t *out, const uint8_t *in,
++                                     unsigned int width,
++                                     unsigned int bytes_per_pixel,
++                                     unsigned int factor)
++{
++    assert(factor >= 1);
++    if (factor == 1) {
++        memcpy(out, in, (size_t)width * bytes_per_pixel);
++        return;
++    }
++
++#ifdef PGRAPH_SURFACE_SCALE_SSE2
++    unsigned int x = 0;
++
++    if (bytes_per_pixel == 4 && factor == 2) {
++        for (; x + 4 <= width; x += 4) {
++            __m128i v0 = _mm_loadu_si128((const __m128i *)(const void *)in);
++            __m128i v1 =
++                _mm_loadu_si128((const __m128i *)(const void *)(in + 16));
++            __m128i a = _mm_shuffle_epi32(v0, _MM_SHUFFLE(2, 0, 2, 0));
++            __m128i b = _mm_shuffle_epi32(v1, _MM_SHUFFLE(2, 0, 2, 0));
++            _mm_storeu_si128((__m128i *)(void *)out,
++                             _mm_unpacklo_epi64(a, b));
++            in += 32;
++            out += 16;
++        }
++    } else if (bytes_per_pixel == 4 && factor == 4) {
++        for (; x + 4 <= width; x += 4) {
++            __m128i v0 = _mm_loadu_si128((const __m128i *)(const void *)in);
++            __m128i v1 =
++                _mm_loadu_si128((const __m128i *)(const void *)(in + 16));
++            __m128i v2 =
++                _mm_loadu_si128((const __m128i *)(const void *)(in + 32));
++            __m128i v3 =
++                _mm_loadu_si128((const __m128i *)(const void *)(in + 48));
++            __m128i a = _mm_unpacklo_epi32(v0, v1);
++            __m128i b = _mm_unpacklo_epi32(v2, v3);
++            _mm_storeu_si128((__m128i *)(void *)out,
++                             _mm_unpacklo_epi64(a, b));
++            in += 64;
++            out += 16;
++        }
++    } else if (bytes_per_pixel == 4 && factor == 8) {
++        for (; x + 4 <= width; x += 4) {
++            __m128i v0 = _mm_loadu_si128((const __m128i *)(const void *)in);
++            __m128i v2 =
++                _mm_loadu_si128((const __m128i *)(const void *)(in + 32));
++            __m128i v4 =
++                _mm_loadu_si128((const __m128i *)(const void *)(in + 64));
++            __m128i v6 =
++                _mm_loadu_si128((const __m128i *)(const void *)(in + 96));
++            __m128i a = _mm_unpacklo_epi32(v0, v2);
++            __m128i b = _mm_unpacklo_epi32(v4, v6);
++            _mm_storeu_si128((__m128i *)(void *)out,
++                             _mm_unpacklo_epi64(a, b));
++            in += 128;
++            out += 16;
++        }
++    } else if (bytes_per_pixel == 2 && factor == 2) {
++        for (; x + 4 <= width; x += 4) {
++            __m128i v = _mm_loadu_si128((const __m128i *)(const void *)in);
++            v = _mm_shufflelo_epi16(v, _MM_SHUFFLE(2, 0, 2, 0));
++            v = _mm_shufflehi_epi16(v, _MM_SHUFFLE(2, 0, 2, 0));
++            v = _mm_shuffle_epi32(v, _MM_SHUFFLE(2, 0, 2, 0));
++            _mm_storel_epi64((__m128i *)(void *)out, v);
++            in += 16;
++            out += 8;
++        }
++    } else if (bytes_per_pixel == 2 && factor == 4) {
++        for (; x + 4 <= width; x += 4) {
++            __m128i v0 = _mm_loadu_si128((const __m128i *)(const void *)in);
++            __m128i v1 =
++                _mm_loadu_si128((const __m128i *)(const void *)(in + 16));
++            __m128i a = _mm_shuffle_epi32(v0, _MM_SHUFFLE(2, 0, 2, 0));
++            __m128i b = _mm_shuffle_epi32(v1, _MM_SHUFFLE(2, 0, 2, 0));
++            __m128i t = _mm_unpacklo_epi64(a, b);
++            t = _mm_shufflelo_epi16(t, _MM_SHUFFLE(2, 0, 2, 0));
++            t = _mm_shufflehi_epi16(t, _MM_SHUFFLE(2, 0, 2, 0));
++            t = _mm_shuffle_epi32(t, _MM_SHUFFLE(2, 0, 2, 0));
++            _mm_storel_epi64((__m128i *)(void *)out, t);
++            in += 32;
++            out += 8;
++        }
++    } else if (bytes_per_pixel == 2 && factor == 8) {
++        for (; x + 4 <= width; x += 4) {
++            __m128i v0 = _mm_loadu_si128((const __m128i *)(const void *)in);
++            __m128i v1 =
++                _mm_loadu_si128((const __m128i *)(const void *)(in + 16));
++            __m128i v2 =
++                _mm_loadu_si128((const __m128i *)(const void *)(in + 32));
++            __m128i v3 =
++                _mm_loadu_si128((const __m128i *)(const void *)(in + 48));
++            __m128i a = _mm_unpacklo_epi16(v0, v1);
++            __m128i b = _mm_unpacklo_epi16(v2, v3);
++            __m128i t = _mm_unpacklo_epi32(a, b);
++            _mm_storel_epi64((__m128i *)(void *)out, t);
++            in += 64;
++            out += 8;
++        }
++    } else if (bytes_per_pixel == 1 && factor == 2) {
++        for (; x + 8 <= width; x += 8) {
++            __m128i v = _mm_loadu_si128((const __m128i *)(const void *)in);
++            v = _mm_and_si128(v, _mm_set1_epi16(0x00FF));
++            v = _mm_packus_epi16(v, _mm_setzero_si128());
++            _mm_storel_epi64((__m128i *)(void *)out, v);
++            in += 16;
++            out += 8;
++        }
++    } else if (bytes_per_pixel == 1 && factor == 4) {
++        for (; x + 4 <= width; x += 4) {
++            __m128i v = _mm_loadu_si128((const __m128i *)(const void *)in);
++            v = _mm_and_si128(v, _mm_set1_epi32(0x000000FF));
++            v = _mm_packs_epi32(v, _mm_setzero_si128());
++            v = _mm_packus_epi16(v, _mm_setzero_si128());
++            uint32_t packed = (uint32_t)_mm_cvtsi128_si32(v);
++            memcpy(out, &packed, sizeof(packed));
++            in += 16;
++            out += 4;
++        }
++    } else if (bytes_per_pixel == 1 && factor == 8) {
++        for (; x + 4 <= width; x += 4) {
++            __m128i v0 = _mm_loadu_si128((const __m128i *)(const void *)in);
++            __m128i v1 =
++                _mm_loadu_si128((const __m128i *)(const void *)(in + 16));
++            __m128i a = _mm_and_si128(v0, _mm_set1_epi32(0x000000FF));
++            __m128i b = _mm_and_si128(v1, _mm_set1_epi32(0x000000FF));
++            a = _mm_shuffle_epi32(a, _MM_SHUFFLE(2, 0, 2, 0));
++            b = _mm_shuffle_epi32(b, _MM_SHUFFLE(2, 0, 2, 0));
++            __m128i v = _mm_unpacklo_epi64(a, b);
++            v = _mm_packs_epi32(v, _mm_setzero_si128());
++            v = _mm_packus_epi16(v, _mm_setzero_si128());
++            uint32_t packed = (uint32_t)_mm_cvtsi128_si32(v);
++            memcpy(out, &packed, sizeof(packed));
++            in += 32;
++            out += 4;
++        }
++    } else {
++        surface_scale_shrink_row_scalar(out, in, width, bytes_per_pixel,
++                                        factor);
++        return;
++    }
++
++    if (x < width) {
++        surface_scale_shrink_row_scalar(out, in, width - x, bytes_per_pixel,
++                                        factor);
++    }
++#else
++    surface_scale_shrink_row_scalar(out, in, width, bytes_per_pixel, factor);
++#endif
++}
++
+ uint8_t *pgraph_convert_texture_data_into(
+     const TextureShape s, const uint8_t *data, const uint8_t *palette_data,
+     unsigned int width, unsigned int height, unsigned int depth,
+diff --git a/core/hw/xbox/nv2a/pgraph/texture.h b/core/hw/xbox/nv2a/pgraph/texture.h
+index 1130d00d..e6872988 100644
+--- a/core/hw/xbox/nv2a/pgraph/texture.h
++++ b/core/hw/xbox/nv2a/pgraph/texture.h
+@@ -78,6 +78,15 @@ typedef struct TextureScratch {
+ uint8_t *pgraph_texture_scratch_reserve(TextureScratch *scratch, size_t size);
+ void pgraph_texture_scratch_destroy(TextureScratch *scratch);
+ 
++void pgraph_surface_scale_expand_row(uint8_t *out, const uint8_t *in,
++                                     unsigned int width,
++                                     unsigned int bytes_per_pixel,
++                                     unsigned int factor);
++void pgraph_surface_scale_shrink_row(uint8_t *out, const uint8_t *in,
++                                     unsigned int width,
++                                     unsigned int bytes_per_pixel,
++                                     unsigned int factor);
++
+ hwaddr pgraph_get_texture_phys_addr(PGRAPHState *pg, int texture_idx);
+ hwaddr pgraph_get_texture_palette_phys_addr_length(PGRAPHState *pg, int texture_idx, size_t *length);
+ TextureShape pgraph_get_texture_shape(PGRAPHState *pg, int texture_idx);
+diff --git a/core/hw/xbox/nv2a/pgraph/vk/surface.c b/core/hw/xbox/nv2a/pgraph/vk/surface.c
+index ba18b53d..5281ff82 100644
+--- a/core/hw/xbox/nv2a/pgraph/vk/surface.c
++++ b/core/hw/xbox/nv2a/pgraph/vk/surface.c
+@@ -1148,23 +1148,6 @@ void pgraph_vk_upload_surface_data(NV2AState *d, SurfaceBinding *surface,
+     }
+ 
+     uint8_t *data = d->vram_ptr;
+-    uint8_t *buf = data + surface->vram_addr;
+-
+-    g_autofree uint8_t *swizzle_buf = NULL;
+-    uint8_t *gl_read_buf = NULL;
+-
+-    if (surface->swizzle) {
+-        swizzle_buf = (uint8_t*)g_malloc(surface->size);
+-        gl_read_buf = swizzle_buf;
+-        unswizzle_rect(data + surface->vram_addr,
+-                       surface->width, surface->height,
+-                       swizzle_buf,
+-                       surface->pitch,
+-                       surface->fmt.bytes_per_pixel);
+-        nv2a_profile_inc_counter(NV2A_PROF_SURF_SWIZZLE);
+-    } else {
+-        gl_read_buf = buf;
+-    }
+ 
+     //
+     // Upload image data from host to staging buffer
+@@ -1205,11 +1188,19 @@ void pgraph_vk_upload_surface_data(NV2AState *d, SurfaceBinding *surface,
+         pgraph_vk_alloc_aux_staging(pg, uploaded_image_size);
+ 
+     assert(copy_buffer->mapped);
+-    uint8_t *mapped_memory_ptr = copy_buffer->mapped;
++    uint8_t *staging_ptr = copy_buffer->mapped + staging_offset;
+ 
+-    memcpy_image(mapped_memory_ptr + staging_offset, gl_read_buf,
+-                 surface->width * surface->fmt.bytes_per_pixel, surface->pitch,
+-                 surface->height);
++    if (surface->swizzle) {
++        unswizzle_rect(data + surface->vram_addr, surface->width,
++                       surface->height, staging_ptr,
++                       surface->width * surface->fmt.bytes_per_pixel,
++                       surface->fmt.bytes_per_pixel);
++        nv2a_profile_inc_counter(NV2A_PROF_SURF_SWIZZLE);
++    } else {
++        memcpy_image(staging_ptr, data + surface->vram_addr,
++                     surface->width * surface->fmt.bytes_per_pixel,
++                     surface->pitch, surface->height);
++    }
+ 
+     vmaFlushAllocation(r->allocator, copy_buffer->allocation, staging_offset,
+                        uploaded_image_size);
+diff --git a/core/tests/xbox/texture_processing/test-nv2a-texture-processing.c b/core/tests/xbox/texture_processing/test-nv2a-texture-processing.c
+index 710c74e6..70a50d3a 100644
+--- a/core/tests/xbox/texture_processing/test-nv2a-texture-processing.c
++++ b/core/tests/xbox/texture_processing/test-nv2a-texture-processing.c
+@@ -253,6 +253,62 @@ static void test_s3tc_3d_into(void)
+     }
+ }
+ 
++static void test_surface_scale_rows(void)
++{
++    static const unsigned int widths[] = {
++        1, 2, 3, 5, 7, 8, 9, 15, 16, 17, 19, 31, 32, 33,
++    };
++
++    for (unsigned int bpp = 1; bpp <= 4; bpp++) {
++        for (unsigned int factor = 1; factor <= 8; factor++) {
++            for (unsigned int wi = 0; wi < ARRAY_SIZE(widths); wi++) {
++                unsigned int width = widths[wi];
++                size_t src_size = (size_t)width * bpp;
++                size_t expanded_size = src_size * factor;
++                uint8_t *src_buf = g_malloc(expanded_size + 2);
++                uint8_t *dst_buf = g_malloc(expanded_size + 2);
++                uint8_t *src = src_buf + 1;
++                uint8_t *dst = dst_buf + 1;
++
++                memset(src_buf, 0x3C, expanded_size + 2);
++                for (size_t i = 0; i < expanded_size; i++) {
++                    src[i] = (uint8_t)(i * 37u + 11u);
++                }
++                memset(dst_buf, 0xA5, expanded_size + 2);
++                pgraph_surface_scale_expand_row(dst, src, width, bpp, factor);
++                for (unsigned int x = 0; x < width; x++) {
++                    for (unsigned int i = 0; i < factor; i++) {
++                        const uint8_t *expanded =
++                            dst + (size_t)(x * factor + i) * bpp;
++                        const uint8_t *pixel = src + (size_t)x * bpp;
++                        for (unsigned int b = 0; b < bpp; b++) {
++                            g_assert_cmpuint(expanded[b], ==, pixel[b]);
++                        }
++                    }
++                }
++                g_assert_cmpuint(dst_buf[0], ==, 0xA5);
++                g_assert_cmpuint(dst_buf[expanded_size + 1], ==, 0xA5);
++
++                memset(dst_buf, 0x5A, expanded_size + 2);
++                pgraph_surface_scale_shrink_row(dst, src, width, bpp, factor);
++                for (unsigned int x = 0; x < width; x++) {
++                    const uint8_t *shrunk = dst + (size_t)x * bpp;
++                    const uint8_t *source =
++                        src + (size_t)x * factor * bpp;
++                    for (unsigned int b = 0; b < bpp; b++) {
++                        g_assert_cmpuint(shrunk[b], ==, source[b]);
++                    }
++                }
++                g_assert_cmpuint(dst_buf[0], ==, 0x5A);
++                g_assert_cmpuint(dst_buf[src_size + 1], ==, 0x5A);
++
++                g_free(src_buf);
++                g_free(dst_buf);
++            }
++        }
++    }
++}
++
+ int main(int argc, char **argv)
+ {
+     g_test_init(&argc, &argv, NULL);
+@@ -267,5 +323,7 @@ int main(int argc, char **argv)
+                     test_convert_passthrough_returns_null);
+     g_test_add_func("/nv2a/texture/s3tc-2d-into", test_s3tc_2d_into);
+     g_test_add_func("/nv2a/texture/s3tc-3d-into", test_s3tc_3d_into);
++    g_test_add_func("/nv2a/texture/surface-scale-rows",
++                    test_surface_scale_rows);
+     return g_test_run();
+ }
