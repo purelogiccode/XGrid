@@ -223,6 +223,7 @@ const PGRAPHRenderer pgraph_vk_renderer = {
         .image_blit = pgraph_vk_image_blit,
         .pre_savevm_trigger = pgraph_vk_pre_savevm_trigger,
         .pre_savevm_wait = pgraph_vk_pre_savevm_wait,
+        .post_load = pgraph_vk_post_load,
         .pre_shutdown_trigger = pgraph_vk_pre_shutdown_trigger,
         .pre_shutdown_wait = pgraph_vk_pre_shutdown_wait,
         .process_pending = pgraph_vk_process_pending,

@@ -1,6 +1,7 @@
 subdir('gl_reports')
 if vulkan.found()
   subdir('vk_reports')
+  subdir('vk_uniforms')
 endif
 subdir('glsl_point_size')
 subdir('glsl_point_sprite')

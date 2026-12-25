@@ -19,7 +19,7 @@ described in the guides.
 | Recorded upstream commit | `aa54c34cae1c09410d74c69a44210a9867fe2d16` (`core/XEMU_COMMIT`) |
 | Reviewed upstream commit | `9896f073e739a46102d8f4b97c7eaa3bac54c1aa` (`core/XEMU_REVIEWED_COMMIT`) |
 | XGrid-native code | `core/xgrid-core/` |
-| Upstream edit record | `core/xemu-patches/` (retained patches `0007`-`0212`; 207 files) |
+| Upstream edit record | `core/xemu-patches/` (retained patches `0007`-`0213`; 208 files) |
 | Ported arcade machine | `core/hw/xbox/chihiro/` |
 | Third-party notices | `THIRD_PARTY_NOTICES.md`, `docs/legal/licensing.md` |
 
@@ -32,7 +32,7 @@ comparison, not a claim that every changed line is listed.
 | Measure | Count |
 | --- | --- |
 | Existing upstream source/build files changed | 139 |
-| Patch files in the current record | 207 |
+| Patch files in the current record | 208 |
 | New Sega Chihiro files | 34 |
 | Files under `core/xgrid-core/` (including vendored libraries) | 214 |
 
@@ -236,8 +236,9 @@ read the current location from the map at the end of this page.
 | `0210-nv2a-gl-shader-preload-worker.patch` | Validate OpenGL shader cache records through a bounded XGrid parser, preload cached fixed-function/programmable programs in the background on a shared GL context with render-request priority, replace per-shader cache-writer threads with one bounded worker and job queue, wait on KHR/ARB parallel shader compile completion, and keep the shader cache mutex out of compile, bind and disk paths | `hw/xbox/nv2a/pgraph/gl/renderer.c`, `hw/xbox/nv2a/pgraph/gl/renderer.h`, `hw/xbox/nv2a/pgraph/gl/shaders.c`, `tests/unit/meson.build`, `tests/unit/test-xgrid-shader-cache.c` |
 | `0211-nv2a-gl-report-poll-unlocked.patch` | Poll OpenGL ZPASS report completion outside `pfifo.lock`, wait on one report fence with command flushing instead of checking every query each wakeup, retain query-availability fallback, and add a native report completion test | `hw/xbox/nv2a/pfifo.c`, `hw/xbox/nv2a/pgraph/gl/renderer.c`, `hw/xbox/nv2a/pgraph/gl/renderer.h`, `hw/xbox/nv2a/pgraph/gl/reports.c`, `hw/xbox/nv2a/pgraph/pgraph.h`, `tests/xbox/meson.build`, `tests/xbox/gl_reports/meson.build`, `tests/xbox/gl_reports/test-nv2a-gl-reports.c` |
 | `0212-nv2a-vk-report-pool-async-drain.patch` | Pool Vulkan ZPASS query report nodes and preallocate the query result buffer, remove per-drain result allocation and blocking query-result waits, and defer report STALLED submission/fence polling so report completion does not synchronously drain the GPU | `hw/xbox/nv2a/pgraph/vk/draw.c`, `hw/xbox/nv2a/pgraph/vk/renderer.h`, `hw/xbox/nv2a/pgraph/vk/reports.c`, `tests/xbox/meson.build`, `tests/xbox/vk_reports/meson.build`, `tests/xbox/vk_reports/test-nv2a-vk-reports.c` |
+| `0213-nv2a-vk-uniform-cache-and-descriptor-pools.patch` | Cache Vulkan shader uniform values and dirty changes from shader state/register maps, upload only changed stage UBOs and config, bind the UBOs with dynamic offsets so uniform-only changes reuse descriptor sets, grow descriptor-set storage in chunked pools instead of draining at 1024 sets, skip redundant descriptor binds, invalidate the cache on shader eviction/post-load, and add a native uniform/descriptor test | `hw/xbox/nv2a/pgraph/vk/draw.c`, `hw/xbox/nv2a/pgraph/vk/renderer.c`, `hw/xbox/nv2a/pgraph/vk/renderer.h`, `hw/xbox/nv2a/pgraph/vk/shaders.c`, `tests/xbox/meson.build`, `tests/xbox/vk_uniforms/meson.build`, `tests/xbox/vk_uniforms/test-nv2a-vk-uniforms.c` |
 
-Later patch records 0056-0212 are kept in the same directory; this table is
+Later patch records 0056-0213 are kept in the same directory; this table is
 selective and the patch files are the authoritative provenance record.
 
 Some files appear in more than one patch because they carry more than one

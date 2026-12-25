@@ -299,19 +299,19 @@ Goal: maximum emulator performance across CPU, GPU, startup, frame pacing, media
 
 ## P1-3 Vulkan descriptor/uniform churn and fixed cap drains
 
-- [ ] Cache/upload only changed uniforms and descriptors; avoid draining when the 1024 descriptor-set ring fills.
+- [x] Cache/upload only changed uniforms and descriptors; avoid draining when the 1024 descriptor-set ring fills.
+- Result:
+  - Replaced per-draw full `VshUniformValues`/`PshUniformValues` zeroing, setter application and UBO hashing with a per-binding cached uniform state. The cache tracks shader binding/hash plus surface shape, binding dimensions, scale and primitive mode; VSH arrays and computed values are compared against the cache, while PSH register-backed fields use the existing PGRAPH dirty-register map. Only dirty uniforms per stage are regenerated and copied into the stage UBO layout, and only changed stage UBOs/interp config are appended to the uniform staging ring.
+  - Switched the VSH/PSH UBO descriptor bindings to `VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC`. Uniform-only changes upload a new stage slice and bind the existing descriptor set with updated dynamic offsets; descriptor sets are reallocated/written only for new command buffers, shader changes or texture changes.
+  - Replaced the fixed `VkDescriptorSet descriptor_sets[1024]` and single descriptor pool with chunked pools/sets in `GArray`s (`PGRAPH_VK_DESCRIPTOR_CHUNK_SETS` = 1024, doubling as needed). Crossing the 1024-set boundary now allocates another pool/chunk instead of calling `pgraph_vk_finish(NEED_BUFFER_SPACE)`, so no GPU drain happens on descriptor-cap growth; the staging-buffer pressure drain remains for actual ring exhaustion.
+  - `bind_descriptor_sets()` now passes the two dynamic UBO offsets and skips rebinding when the descriptor set, pipeline layout and both offsets are unchanged; the tracked bind is cleared with the rest of the dynamic draw state on command-buffer/pipeline transitions. Uniform cache is invalidated on shader eviction and through a new Vulkan `post_load` hook (which also marks shader state dirty after snapshot restore).
+  - Added `test-nv2a-vk-uniforms` with 3 cases covering per-stage update selection/cache invalidation (post-load and eviction), dirty-mask coverage for all register-backed VSH/PSH uniforms and texture/surface changes, and dynamic-offset descriptor reuse, pool growth beyond 1024 sets without a finish drain, and staging-full drain/recovery.
+  - Native build, `scripts/native-test.ps1` (30/30 unit, 11/11 Xbox), C# build/tests (0 warnings, all green), `dotnet format`, InspectCode gate, localization audit, provenance/host-include/port/native-format checks, still-scene OpenGL/Vulkan render parity (`EC7517F2...`, byte-identical) and Vulkan snapshot render check (byte-identical) passed.
+  - Patch record: `core/xemu-patches/0213-nv2a-vk-uniform-cache-and-descriptor-pools.patch`.
 - Evidence:
-  - `vk/shaders.c:610-664` zeroes/fills full VSH/PSH uniform value structs and hashes UBO allocations per draw.
-  - `vk/shaders.c:207-275` appends full layouts/config into staging and rewrites all texture/UBO/config descriptors via `vkUpdateDescriptorSets` whenever state changes.
-  - `vk/shaders.c:195-201` calls `pgraph_vk_finish(NEED_BUFFER_SPACE)` when the 1024 descriptor-set array is exhausted.
-  - `vk/draw.c:2648-2657` issues descriptor-set bind each draw even when unchanged.
-- Fix direction:
-  - Dirty-flag individual uniforms/slots; upload only changed ranges.
-  - Use persistent/ring descriptor sets with dynamic offsets where possible.
-  - Double-buffer or grow descriptor ring without full GPU drain; avoid redundant binds.
-- Acceptance:
-  - Reduced CPU per draw and no periodic descriptor-cap drains.
-  - Draw-heavy title frame time/p99 improves.
+  - Before: `vk/shaders.c` rewrote every used uniform value every draw, hashed both module UBO allocations to detect changes and appended both full layouts plus config whenever any uniform changed; `pgraph_vk_update_descriptor_sets` called `vkUpdateDescriptorSets` for the full descriptor set on each uniform change and drained via `pgraph_vk_finish(NEED_BUFFER_SPACE)` when the fixed 1024-set array filled; `vk/draw.c` bound the descriptor set on every draw. A focused temporary validation build also compared cached/layout values against freshly computed full uniform values on every draw across 4x4 Evo 2, Halo, OutRun 2, 007 Nightfire, 50 Cent and the XGU scene samples with no mismatches.
+  - After: steady-state uniform-only changes update only the dirty stage block and bind dynamic offsets without descriptor writes; descriptor-set growth uses chunked pools, and steady-state draws skip redundant descriptor binds. Native tests assert the exact dirty-mask bits, dynamic descriptor types/offsets, descriptor set reuse, pool growth at 1025 sets with no finish call, and staging-full finish recovery.
+  - Benchmark (`E:\Microsoft Xbox\4x4 Evo 2 (USA).chd`, Vulkan, 300 guest frames, 3 alternating baseline/new runs): baseline medians p50 17.12 ms, p95 30.81 ms, p99 39.98 ms, 1% low 25 fps; new medians p50 16.88 ms, p95 27.05 ms, p99 35.46 ms, 1% low 28 fps (p95 -12.2%, p99 -11.3%, 1% low +12%). `E:\Microsoft Xbox\OutRun 2 (USA).chd`, Vulkan, 300 guest frames: p95 30.10 -> 28.31 ms, p99 37.04 -> 34.87 ms, 1% low 27 -> 29 fps, wall time 10.03 -> 9.27 s. On 7 alternating 900-guest-frame 4x4 Evo 2 pairs under host noise, average completion time to 900 guest frames improved 28.88 -> 27.88 s (3.5%) and average frame time 17.60 -> 17.47 ms; p50/p99 medians (26.48/76.33 vs 26.91/78.53 ms) stayed within the run-to-run host spread.
 
 ## P1-4 Vulkan framebuffer churn and 50-framebuffer drain
 

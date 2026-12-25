@@ -450,10 +450,13 @@ typedef struct PGRAPHVkState {
     VkPipelineLayout pipeline_layouts[NV2A_VERTEXSHADER_ATTRIBUTES + 1];
     PGRAPHVkDrawDynamicState draw_dynamic_state;
 
-    VkDescriptorPool descriptor_pool;
     VkDescriptorSetLayout descriptor_set_layout;
-    VkDescriptorSet descriptor_sets[1024];
+    GArray *descriptor_pools;
+    GArray *descriptor_sets;
     int descriptor_set_index;
+    VkDescriptorSet bound_descriptor_set;
+    VkPipelineLayout bound_descriptor_layout;
+    size_t bound_uniform_buffer_offsets[2];
 
     StorageBuffer storage_buffers[BUFFER_COUNT];
 
@@ -500,12 +503,25 @@ typedef struct PGRAPHVkState {
     Lru shader_module_cache;
     GPtrArray *shader_module_cache_chunks;
 
-    // FIXME: Merge these into a structure
-    uint64_t uniform_buffer_hashes[2];
+    /*
+     * Cached uniform values for the current shader binding. Only uniforms
+     * whose source state changed are regenerated and copied to the module
+     * UBO layout; each stage uses a dynamic UBO offset so uniform-only
+     * changes do not consume descriptor sets.
+     */
     size_t uniform_buffer_offsets[2];
     size_t interp_config_offset;
     size_t interp_config_size;
-    bool uniforms_changed;
+    bool uniform_stage_changed[2];
+    bool uniform_cache_valid;
+    ShaderBinding *uniform_cache_binding;
+    uint64_t uniform_cache_hash;
+    VshUniformValues vsh_uniform_values;
+    PshUniformValues psh_uniform_values;
+    SurfaceShape uniform_cache_surface_shape;
+    int uniform_cache_binding_dim[6];
+    unsigned int uniform_cache_surface_scale;
+    uint32_t uniform_cache_primitive_mode;
 
     GArray *retired_pipelines;
     uint64_t next_pipeline_job_id;
@@ -728,6 +744,7 @@ void pgraph_vk_finalize_shaders(PGRAPHState *pg);
 void pgraph_vk_build_interpreter_shaders(PGRAPHVkState *r);
 void pgraph_vk_update_descriptor_sets(PGRAPHState *pg);
 void pgraph_vk_bind_shaders(PGRAPHState *pg);
+void pgraph_vk_post_load(NV2AState *d);
 VkShaderModule pgraph_vk_prewarm_shader_module(PGRAPHVkState *r,
                                                const ShaderState *state,
                                                VkShaderStageFlagBits stage,
