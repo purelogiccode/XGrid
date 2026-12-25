@@ -39,6 +39,8 @@
 #include "gloffscreen.h"
 #include "constants.h"
 
+#define PGRAPH_GL_DOWNLOAD_PBO_COUNT 8
+
 typedef struct SurfaceBinding {
     QTAILQ_ENTRY(SurfaceBinding) entry;
     MemAccessCallback *access_cb;
@@ -228,6 +230,9 @@ typedef struct PGRAPHGLState {
     QemuEvent downloads_complete;
     bool download_dirty_surfaces_pending;
     QemuEvent dirty_surfaces_download_complete; // common
+    TextureScratch surface_download_scratch;
+    GLuint surface_download_pbos[PGRAPH_GL_DOWNLOAD_PBO_COUNT];
+    size_t surface_download_pbo_sizes[PGRAPH_GL_DOWNLOAD_PBO_COUNT];
 
     TextureBinding *texture_binding[NV2A_MAX_TEXTURES];
     Lru texture_cache;

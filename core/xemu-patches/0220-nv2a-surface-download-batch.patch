@@ -1,0 +1,1456 @@
+diff --git a/core/hw/xbox/nv2a/pgraph/gl/renderer.h b/core/hw/xbox/nv2a/pgraph/gl/renderer.h
+index 33f52d41..dd06dc15 100644
+--- a/core/hw/xbox/nv2a/pgraph/gl/renderer.h
++++ b/core/hw/xbox/nv2a/pgraph/gl/renderer.h
+@@ -39,6 +39,8 @@
+ #include "gloffscreen.h"
+ #include "constants.h"
+ 
++#define PGRAPH_GL_DOWNLOAD_PBO_COUNT 8
++
+ typedef struct SurfaceBinding {
+     QTAILQ_ENTRY(SurfaceBinding) entry;
+     MemAccessCallback *access_cb;
+@@ -228,6 +230,9 @@ typedef struct PGRAPHGLState {
+     QemuEvent downloads_complete;
+     bool download_dirty_surfaces_pending;
+     QemuEvent dirty_surfaces_download_complete; // common
++    TextureScratch surface_download_scratch;
++    GLuint surface_download_pbos[PGRAPH_GL_DOWNLOAD_PBO_COUNT];
++    size_t surface_download_pbo_sizes[PGRAPH_GL_DOWNLOAD_PBO_COUNT];
+ 
+     TextureBinding *texture_binding[NV2A_MAX_TEXTURES];
+     Lru texture_cache;
+diff --git a/core/hw/xbox/nv2a/pgraph/gl/surface.c b/core/hw/xbox/nv2a/pgraph/gl/surface.c
+index 4106d6b0..34b9f01b 100644
+--- a/core/hw/xbox/nv2a/pgraph/gl/surface.c
++++ b/core/hw/xbox/nv2a/pgraph/gl/surface.c
+@@ -31,6 +31,8 @@ static void surface_download(NV2AState *d, SurfaceBinding *surface, bool force);
+ static void surface_download_to_buffer(NV2AState *d, SurfaceBinding *surface,
+                                        bool swizzle, bool flip, bool downscale,
+                                        uint8_t *pixels);
++static void download_surfaces_batch(NV2AState *d, SurfaceBinding **surfaces,
++                                    unsigned int count);
+ static void surface_get_dimensions(PGRAPHState *pg, unsigned int *width, unsigned int *height);
+ 
+ void pgraph_gl_set_surface_scale_factor(NV2AState *d, unsigned int scale)
+@@ -361,8 +363,11 @@ static void render_surface_to_texture_slow(NV2AState *d,
+     pgraph_apply_scaling_factor(pg, &width, &height);
+ 
+     size_t bufsize = width * height * surface->fmt.bytes_per_pixel;
+-
+-    uint8_t *buf = g_malloc(bufsize);
++    size_t read_size = (size_t)pg->surface_scale_factor *
++                       pg->surface_scale_factor * surface->size;
++    uint8_t *buf = pgraph_texture_scratch_reserve(
++        &pg->gl_renderer_state->surface_download_scratch,
++        MAX(bufsize, read_size));
+     surface_download_to_buffer(d, surface, false, false, false, buf);
+ 
+     width = texture_shape->width;
+@@ -371,7 +376,6 @@ static void render_surface_to_texture_slow(NV2AState *d,
+ 
+     glTexImage2D(texture->gl_target, 0, f->gl_internal_format, width, height, 0,
+                  f->gl_format, f->gl_type, buf);
+-    g_free(buf);
+     glBindTexture(texture->gl_target, texture->gl_texture);
+ }
+ 
+@@ -522,12 +526,30 @@ static void invalidate_overlapping_surfaces(NV2AState *d, SurfaceBinding *surfac
+     PGRAPHGLState *r = pg->gl_renderer_state;
+ 
+     SurfaceBinding *other_surface, *next_surface;
++    for (;;) {
++        SurfaceBinding *jobs[64];
++        unsigned int count = 0;
++        QTAILQ_FOREACH(other_surface, &r->surfaces, entry) {
++            if (check_surfaces_overlap(surface, other_surface) &&
++                other_surface->draw_dirty && other_surface->width &&
++                other_surface->height) {
++                jobs[count++] = other_surface;
++                if (count == ARRAY_SIZE(jobs)) {
++                    break;
++                }
++            }
++        }
++        if (count == 0) {
++            break;
++        }
++        download_surfaces_batch(d, jobs, count);
++    }
++
+     QTAILQ_FOREACH_SAFE(other_surface, &r->surfaces, entry, next_surface) {
+         if (check_surfaces_overlap(surface, other_surface)) {
+             trace_nv2a_pgraph_surface_evict_overlapping(
+-                other_surface->vram_addr, other_surface->width, other_surface->height,
+-                other_surface->pitch);
+-            pgraph_gl_surface_download_if_dirty(d, other_surface);
++                other_surface->vram_addr, other_surface->width,
++                other_surface->height, other_surface->pitch);
+             pgraph_gl_surface_invalidate(d, other_surface);
+         }
+     }
+@@ -617,11 +639,29 @@ static void surface_evict_old(NV2AState *d)
+     const int surface_age_limit = 5;
+ 
+     SurfaceBinding *s, *next;
++    for (;;) {
++        SurfaceBinding *jobs[64];
++        unsigned int count = 0;
++        QTAILQ_FOREACH(s, &r->surfaces, entry) {
++            int last_used = d->pgraph.frame_time - s->frame_time;
++            if (last_used >= surface_age_limit && s->draw_dirty &&
++                s->width && s->height) {
++                jobs[count++] = s;
++                if (count == ARRAY_SIZE(jobs)) {
++                    break;
++                }
++            }
++        }
++        if (count == 0) {
++            break;
++        }
++        download_surfaces_batch(d, jobs, count);
++    }
++
+     QTAILQ_FOREACH_SAFE(s, &r->surfaces, entry, next) {
+         int last_used = d->pgraph.frame_time - s->frame_time;
+         if (last_used >= surface_age_limit) {
+             trace_nv2a_pgraph_surface_evict_reason("old", s->vram_addr);
+-            pgraph_gl_surface_download_if_dirty(d, s);
+             pgraph_gl_surface_invalidate(d, s);
+         }
+     }
+@@ -678,15 +718,26 @@ unsigned int pgraph_gl_mark_surfaces_in_range_for_upload(NV2AState *d,
+ void pgraph_gl_download_surfaces_in_range_if_dirty(PGRAPHState *pg,
+                                                    hwaddr start, hwaddr size)
+ {
++    NV2AState *d = container_of(pg, NV2AState, pgraph);
+     PGRAPHGLState *r = pg->gl_renderer_state;
+ 
+-    SurfaceBinding *surface;
+-
+-    QTAILQ_FOREACH (surface, &r->surfaces, entry) {
+-        if (check_surface_overlaps_range(surface, start, size)) {
+-            pgraph_gl_surface_download_if_dirty(
+-                container_of(pg, NV2AState, pgraph), surface);
++    for (;;) {
++        SurfaceBinding *jobs[64];
++        unsigned int count = 0;
++        SurfaceBinding *surface;
++        QTAILQ_FOREACH(surface, &r->surfaces, entry) {
++            if (check_surface_overlaps_range(surface, start, size) &&
++                surface->draw_dirty && surface->width && surface->height) {
++                jobs[count++] = surface;
++                if (count == ARRAY_SIZE(jobs)) {
++                    break;
++                }
++            }
++        }
++        if (count == 0) {
++            break;
+         }
++        download_surfaces_batch(d, jobs, count);
+     }
+ }
+ 
+@@ -741,6 +792,7 @@ static void surface_download_to_buffer(NV2AState *d, SurfaceBinding *surface,
+                                        uint8_t *pixels)
+ {
+     PGRAPHState *pg = &d->pgraph;
++    PGRAPHGLState *r = pg->gl_renderer_state;
+ 
+     swizzle &= surface->swizzle;
+     downscale &= (pg->surface_scale_factor != 1);
+@@ -767,28 +819,37 @@ static void surface_download_to_buffer(NV2AState *d, SurfaceBinding *surface,
+ 
+     ASSERT_FRAMEBUFFER_COMPLETE();
+ 
+-    /* Read surface into memory */
++    /* Reuse the renderer scratch for swizzle and downscale work buffers. */
++    size_t scale_size = 0;
++    size_t swizzle_size = 0;
++    if (downscale) {
++        assert(pg->surface_scale_factor > 0);
++        scale_size = (size_t)pg->surface_scale_factor *
++                     pg->surface_scale_factor * surface->size;
++    }
++    if (swizzle) {
++        swizzle_size = surface->size;
++    }
++    size_t scale_aligned = ROUND_UP(scale_size, 16);
++    uint8_t *scratch = NULL;
++    if (scale_aligned + swizzle_size > 0) {
++        scratch = pgraph_texture_scratch_reserve(
++            &r->surface_download_scratch, scale_aligned + swizzle_size);
++    }
++    uint8_t *scale_buf = scratch;
++    uint8_t *swizzle_buf =
++        swizzle ? scratch + scale_aligned : pixels;
+     uint8_t *gl_read_buf = pixels;
+-
+-    uint8_t *swizzle_buf = pixels;
+     if (swizzle) {
+-        /* FIXME: Allocate big buffer up front and re-alloc if necessary.
+-         * FIXME: Consider swizzle in shader
+-         */
+-        assert(pg->surface_scale_factor == 1 || downscale);
+-        swizzle_buf = (uint8_t *)g_malloc(surface->size);
+         gl_read_buf = swizzle_buf;
+     }
+-
+     if (downscale) {
+-        pg->scale_buf = (uint8_t *)g_realloc(
+-            pg->scale_buf, pg->surface_scale_factor * pg->surface_scale_factor *
+-                               surface->size);
+-        gl_read_buf = pg->scale_buf;
++        gl_read_buf = scale_buf;
+     }
+ 
+     glo_readpixels(
+-        surface->fmt.gl_format, surface->fmt.gl_type, surface->fmt.bytes_per_pixel,
++        surface->fmt.gl_format, surface->fmt.gl_type,
++        surface->fmt.bytes_per_pixel,
+         pg->surface_scale_factor * surface->pitch,
+         pg->surface_scale_factor * surface->width,
+         pg->surface_scale_factor * surface->height, flip, gl_read_buf);
+@@ -796,7 +857,7 @@ static void surface_download_to_buffer(NV2AState *d, SurfaceBinding *surface,
+     /* FIXME: Replace this with a hw accelerated version */
+     if (downscale) {
+         assert(surface->pitch >= (surface->width * surface->fmt.bytes_per_pixel));
+-        uint8_t *out = swizzle_buf, *in = pg->scale_buf;
++        uint8_t *out = swizzle_buf, *in = scale_buf;
+         for (unsigned int y = 0; y < surface->height; y++) {
+             surface_copy_shrink_row(out, in, surface->width,
+                                     surface->fmt.bytes_per_pixel,
+@@ -810,7 +871,6 @@ static void surface_download_to_buffer(NV2AState *d, SurfaceBinding *surface,
+     if (swizzle) {
+         swizzle_rect(swizzle_buf, surface->width, surface->height, pixels,
+                      surface->pitch, surface->fmt.bytes_per_pixel);
+-        g_free(swizzle_buf);
+     }
+ 
+     /* Re-bind original framebuffer target */
+@@ -819,19 +879,65 @@ static void surface_download_to_buffer(NV2AState *d, SurfaceBinding *surface,
+     bind_current_surface(d);
+ }
+ 
+-static void surface_download(NV2AState *d, SurfaceBinding *surface, bool force)
++static void surface_download_finish_from_linear(NV2AState *d,
++                                                SurfaceBinding *surface,
++                                                const uint8_t *linear,
++                                                size_t linear_pitch)
+ {
+-    if (!(surface->download_pending || force) || !surface->width ||
+-        !surface->height) {
++    PGRAPHState *pg = &d->pgraph;
++    PGRAPHGLState *r = pg->gl_renderer_state;
++
++    uint8_t *pixels = d->vram_ptr + surface->vram_addr;
++    unsigned int width = surface->width;
++    unsigned int height = surface->height;
++    unsigned int bpp = surface->fmt.bytes_per_pixel;
++    unsigned int factor = pg->surface_scale_factor;
++
++    if (factor == 1) {
++        if (surface->swizzle) {
++            swizzle_rect(linear, width, height, pixels, linear_pitch, bpp);
++            return;
++        }
++
++        if (linear_pitch == surface->pitch &&
++            width * bpp == surface->pitch) {
++            memcpy(pixels, linear, (size_t)surface->pitch * height);
++            return;
++        }
++
++        for (unsigned int y = 0; y < height; y++) {
++            memcpy(pixels + (size_t)y * surface->pitch,
++                   linear + (size_t)y * linear_pitch, width * bpp);
++        }
+         return;
+     }
+ 
+-    /* FIXME: Respect write enable at last TOU? */
++    assert(surface->pitch >= (width * bpp));
+ 
+-    nv2a_profile_inc_counter(NV2A_PROF_SURF_DOWNLOAD);
++    uint8_t *swizzle_buf = NULL;
++    uint8_t *out = pixels;
++    if (surface->swizzle) {
++        swizzle_buf = pgraph_texture_scratch_reserve(
++            &r->surface_download_scratch, surface->size);
++        out = swizzle_buf;
++    }
++
++    const uint8_t *in = linear;
++    for (unsigned int y = 0; y < height; y++) {
++        surface_copy_shrink_row(out, (uint8_t *)in, width, bpp, factor);
++        in += (size_t)surface->pitch * factor * factor;
++        out += surface->pitch;
++    }
++
++    if (surface->swizzle) {
++        swizzle_rect(swizzle_buf, width, height, pixels, surface->pitch,
++                     bpp);
++    }
++}
+ 
+-    surface_download_to_buffer(d, surface, true, false, true,
+-                               d->vram_ptr + surface->vram_addr);
++static void surface_download_complete(NV2AState *d, SurfaceBinding *surface)
++{
++    nv2a_profile_inc_counter(NV2A_PROF_SURF_DOWNLOAD);
+ 
+     memory_region_set_client_dirty(d->vram, surface->vram_addr,
+                                    surface->pitch * surface->height,
+@@ -850,14 +956,165 @@ static void surface_download(NV2AState *d, SurfaceBinding *surface, bool force)
+     surface->draw_dirty = false;
+ }
+ 
++static GLuint surface_download_pbo_reserve(PGRAPHGLState *r, unsigned int index,
++                                           size_t size)
++{
++    GLuint *pbo = &r->surface_download_pbos[index];
++    if (*pbo == 0) {
++        glGenBuffers(1, pbo);
++    }
++    glBindBuffer(GL_PIXEL_PACK_BUFFER, *pbo);
++    if (r->surface_download_pbo_sizes[index] < size) {
++        glBufferData(GL_PIXEL_PACK_BUFFER, (GLsizeiptr)size, NULL,
++                     GL_STREAM_READ);
++        r->surface_download_pbo_sizes[index] = size;
++    }
++    return *pbo;
++}
++
++static void download_surfaces_batch(NV2AState *d, SurfaceBinding **surfaces,
++                                    unsigned int count)
++{
++    PGRAPHState *pg = &d->pgraph;
++    PGRAPHGLState *r = pg->gl_renderer_state;
++
++    if (count == 0) {
++        return;
++    }
++
++    GLint prev_pbo = 0;
++    GLint prev_pack_row_length = 0;
++    GLint prev_pack_alignment = 0;
++    glGetIntegerv(GL_PIXEL_PACK_BUFFER_BINDING, &prev_pbo);
++    glGetIntegerv(GL_PACK_ROW_LENGTH, &prev_pack_row_length);
++    glGetIntegerv(GL_PACK_ALIGNMENT, &prev_pack_alignment);
++
++    for (unsigned int base = 0; base < count;
++         base += PGRAPH_GL_DOWNLOAD_PBO_COUNT) {
++        unsigned int chunk_count =
++            MIN(count - base, (unsigned int)PGRAPH_GL_DOWNLOAD_PBO_COUNT);
++
++        for (unsigned int i = 0; i < chunk_count; i++) {
++            SurfaceBinding *surface = surfaces[base + i];
++            if (!surface->width || !surface->height) {
++                continue;
++            }
++
++            trace_nv2a_pgraph_surface_download(
++                surface->color ? "COLOR" : "ZETA",
++                surface->swizzle ? "sz" : "lin", surface->vram_addr,
++                surface->width, surface->height, surface->pitch,
++                surface->fmt.bytes_per_pixel);
++
++            glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
++                                   GL_TEXTURE_2D, 0, 0);
++            glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT,
++                                   GL_TEXTURE_2D, 0, 0);
++            glFramebufferTexture2D(GL_FRAMEBUFFER,
++                                   GL_DEPTH_STENCIL_ATTACHMENT, GL_TEXTURE_2D,
++                                   0, 0);
++            glFramebufferTexture2D(GL_FRAMEBUFFER, surface->fmt.gl_attachment,
++                                   GL_TEXTURE_2D, surface->gl_buffer, 0);
++            ASSERT_FRAMEBUFFER_COMPLETE();
++
++            unsigned int bpp = surface->fmt.bytes_per_pixel;
++            size_t stride =
++                (size_t)pg->surface_scale_factor * surface->pitch;
++            assert(stride % bpp == 0);
++            size_t pbo_size = (size_t)pg->surface_scale_factor *
++                              pg->surface_scale_factor * surface->size;
++
++            surface_download_pbo_reserve(r, i, pbo_size);
++            glPixelStorei(GL_PACK_ROW_LENGTH, stride / bpp);
++            glPixelStorei(GL_PACK_ALIGNMENT, 1);
++            glReadPixels(0, 0,
++                         (GLsizei)(pg->surface_scale_factor * surface->width),
++                         (GLsizei)(pg->surface_scale_factor * surface->height),
++                         surface->fmt.gl_format, surface->fmt.gl_type, NULL);
++        }
++
++        glFlush();
++
++        for (unsigned int i = 0; i < chunk_count; i++) {
++            SurfaceBinding *surface = surfaces[base + i];
++            if (!surface->width || !surface->height) {
++                continue;
++            }
++
++            size_t pbo_size = (size_t)pg->surface_scale_factor *
++                              pg->surface_scale_factor * surface->size;
++            glBindBuffer(GL_PIXEL_PACK_BUFFER, r->surface_download_pbos[i]);
++            void *mapped = glMapBufferRange(GL_PIXEL_PACK_BUFFER, 0, pbo_size,
++                                            GL_MAP_READ_BIT);
++            uint8_t *fallback = NULL;
++            const uint8_t *linear = mapped;
++            if (!linear) {
++                fallback = g_malloc(pbo_size);
++                glGetBufferSubData(GL_PIXEL_PACK_BUFFER, 0, pbo_size,
++                                   fallback);
++                linear = fallback;
++            }
++
++            surface_download_finish_from_linear(
++                d, surface, linear,
++                (size_t)pg->surface_scale_factor * surface->pitch);
++            surface_download_complete(d, surface);
++
++            if (fallback) {
++                g_free(fallback);
++            } else {
++                glUnmapBuffer(GL_PIXEL_PACK_BUFFER);
++            }
++        }
++    }
++
++    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D,
++                           0, 0);
++    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D,
++                           0, 0);
++    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT,
++                           GL_TEXTURE_2D, 0, 0);
++    bind_current_surface(d);
++
++    glPixelStorei(GL_PACK_ROW_LENGTH, prev_pack_row_length);
++    glPixelStorei(GL_PACK_ALIGNMENT, prev_pack_alignment);
++    glBindBuffer(GL_PIXEL_PACK_BUFFER, prev_pbo);
++}
++
++static void surface_download(NV2AState *d, SurfaceBinding *surface, bool force)
++{
++    if (!(surface->download_pending || force) || !surface->width ||
++        !surface->height) {
++        return;
++    }
++
++    /* FIXME: Respect write enable at last TOU? */
++
++    download_surfaces_batch(d, &surface, 1);
++}
++
+ void pgraph_gl_process_pending_downloads(NV2AState *d)
+ {
+     PGRAPHState *pg = &d->pgraph;
+     PGRAPHGLState *r = pg->gl_renderer_state;
+ 
+-    SurfaceBinding *surface;
+-    QTAILQ_FOREACH(surface, &r->surfaces, entry) {
+-        surface_download(d, surface, false);
++    for (;;) {
++        SurfaceBinding *jobs[64];
++        unsigned int count = 0;
++        SurfaceBinding *surface;
++        QTAILQ_FOREACH(surface, &r->surfaces, entry) {
++            if (surface->download_pending && surface->width &&
++                surface->height) {
++                jobs[count++] = surface;
++                if (count == ARRAY_SIZE(jobs)) {
++                    break;
++                }
++            }
++        }
++        if (count == 0) {
++            break;
++        }
++        download_surfaces_batch(d, jobs, count);
+     }
+ 
+     qatomic_set(&r->downloads_pending, false);
+@@ -869,9 +1126,22 @@ void pgraph_gl_download_dirty_surfaces(NV2AState *d)
+     PGRAPHState *pg = &d->pgraph;
+     PGRAPHGLState *r = pg->gl_renderer_state;
+ 
+-    SurfaceBinding *surface;
+-    QTAILQ_FOREACH(surface, &r->surfaces, entry) {
+-        pgraph_gl_surface_download_if_dirty(d, surface);
++    for (;;) {
++        SurfaceBinding *jobs[64];
++        unsigned int count = 0;
++        SurfaceBinding *surface;
++        QTAILQ_FOREACH(surface, &r->surfaces, entry) {
++            if (surface->draw_dirty && surface->width && surface->height) {
++                jobs[count++] = surface;
++                if (count == ARRAY_SIZE(jobs)) {
++                    break;
++                }
++            }
++        }
++        if (count == 0) {
++            break;
++        }
++        download_surfaces_batch(d, jobs, count);
+     }
+ 
+     qatomic_set(&r->download_dirty_surfaces_pending, false);
+@@ -1516,6 +1786,14 @@ void pgraph_gl_finalize_surfaces(PGRAPHState *pg)
+     glDeleteFramebuffers(1, &r->gl_framebuffer);
+     r->gl_framebuffer = 0;
+ 
++    glDeleteBuffers(PGRAPH_GL_DOWNLOAD_PBO_COUNT,
++                    r->surface_download_pbos);
++    memset(r->surface_download_pbos, 0,
++           sizeof(r->surface_download_pbos));
++    memset(r->surface_download_pbo_sizes, 0,
++           sizeof(r->surface_download_pbo_sizes));
++    pgraph_texture_scratch_destroy(&r->surface_download_scratch);
++
+     finalize_render_to_texture(pg);
+ }
+ 
+diff --git a/core/hw/xbox/nv2a/pgraph/thirdparty/gloffscreen/common.c b/core/hw/xbox/nv2a/pgraph/thirdparty/gloffscreen/common.c
+index f0c90df6..70ef61d8 100644
+--- a/core/hw/xbox/nv2a/pgraph/thirdparty/gloffscreen/common.c
++++ b/core/hw/xbox/nv2a/pgraph/thirdparty/gloffscreen/common.c
+@@ -51,15 +51,16 @@ void glo_readpixels(GLenum gl_format, GLenum gl_type,
+     if (vflip) {
+         GLubyte *b = (GLubyte *) data;
+         GLubyte *c = &((GLubyte *) data)[stride * (height - 1)];
+-        GLubyte *tmp = (GLubyte *) malloc(width * bytes_per_pixel);
+-            for (int irow = 0; irow < height / 2; irow++) {
+-            memcpy(tmp, b, width * bytes_per_pixel);
+-            memcpy(b, c, width * bytes_per_pixel);
+-            memcpy(c, tmp, width * bytes_per_pixel);
++        size_t row_bytes = (size_t)width * bytes_per_pixel;
++        for (int irow = 0; irow < height / 2; irow++) {
++            for (size_t i = 0; i < row_bytes; i++) {
++                GLubyte t = b[i];
++                b[i] = c[i];
++                c[i] = t;
++            }
+             b += stride;
+             c -= stride;
+         }
+-        free(tmp);
+     }
+ 
+     /* Restore GL state */
+diff --git a/core/hw/xbox/nv2a/pgraph/vk/renderer.h b/core/hw/xbox/nv2a/pgraph/vk/renderer.h
+index e65bae6d..e8136f71 100644
+--- a/core/hw/xbox/nv2a/pgraph/vk/renderer.h
++++ b/core/hw/xbox/nv2a/pgraph/vk/renderer.h
+@@ -490,6 +490,9 @@ typedef struct PGRAPHVkState {
+     QemuEvent downloads_complete;
+     bool download_dirty_surfaces_pending;
+     QemuEvent dirty_surfaces_download_complete; // common
++    GArray *surface_download_batch;
++    size_t surface_download_batch_bytes;
++    TextureScratch surface_download_scratch;
+ 
+     Lru texture_cache;
+     TextureBinding *texture_cache_entries;
+diff --git a/core/hw/xbox/nv2a/pgraph/vk/surface.c b/core/hw/xbox/nv2a/pgraph/vk/surface.c
+index 66d6f3bf..ba18b53d 100644
+--- a/core/hw/xbox/nv2a/pgraph/vk/surface.c
++++ b/core/hw/xbox/nv2a/pgraph/vk/surface.c
+@@ -149,349 +149,430 @@ unsigned int pgraph_vk_mark_surfaces_in_range_for_upload(NV2AState *d,
+     return num_marked;
+ }
+ 
++static void queue_surface_download(NV2AState *d, SurfaceBinding *surface);
++static void flush_surface_download_batch(NV2AState *d);
++
+ void pgraph_vk_download_surfaces_in_range_if_dirty(PGRAPHState *pg,
+                                                    hwaddr start, hwaddr size)
+ {
++    NV2AState *d = container_of(pg, NV2AState, pgraph);
+     PGRAPHVkState *r = pg->vk_renderer_state;
+     SurfaceBinding *surface;
+ 
+     QTAILQ_FOREACH(surface, &r->surfaces, entry) {
+-        if (check_surface_overlaps_range(surface, start, size)) {
+-            pgraph_vk_surface_download_if_dirty(
+-                container_of(pg, NV2AState, pgraph), surface);
++        if (check_surface_overlaps_range(surface, start, size) &&
++            surface->draw_dirty) {
++            queue_surface_download(d, surface);
+         }
+     }
++    flush_surface_download_batch(d);
+ }
+ 
+-static void download_surface_to_buffer(NV2AState *d, SurfaceBinding *surface,
+-                                       uint8_t *pixels)
++#define PGRAPH_VK_DOWNLOAD_BATCH_BYTES (8 * 1024 * 1024)
++
++typedef struct SurfaceDownloadJob {
++    SurfaceBinding *surface;
++    bool downscale;
++    bool use_compute;
++    unsigned int scaled_width;
++    unsigned int scaled_height;
++    size_t staging_size;
++    size_t staging_offset;
++    size_t compute_dst_size;
++    size_t packed_size;
++} SurfaceDownloadJob;
++
++static bool plan_surface_download(NV2AState *d, SurfaceBinding *surface,
++                                  SurfaceDownloadJob *job)
+ {
+     PGRAPHState *pg = &d->pgraph;
+     PGRAPHVkState *r = pg->vk_renderer_state;
+ 
+     if (!surface->width || !surface->height) {
+-        return;
++        return false;
+     }
+ 
+-    nv2a_profile_inc_counter(NV2A_PROF_SURF_DOWNLOAD);
++    memset(job, 0, sizeof(*job));
++    job->surface = surface;
+ 
+-    bool use_compute_to_convert_depth_stencil_format =
++    bool use_compute =
+         surface->host_fmt.vk_format == VK_FORMAT_D24_UNORM_S8_UINT ||
+         surface->host_fmt.vk_format == VK_FORMAT_D32_SFLOAT_S8_UINT;
+-
+     bool no_conversion_necessary =
+-        surface->color || use_compute_to_convert_depth_stencil_format ||
++        surface->color || use_compute ||
+         surface->host_fmt.vk_format == VK_FORMAT_D16_UNORM;
+-
+     assert(no_conversion_necessary);
+ 
+-    bool compute_needs_finish = (use_compute_to_convert_depth_stencil_format &&
+-                                 pgraph_vk_compute_needs_finish(r));
+-
+-    if (r->in_command_buffer &&
+-        surface->draw_time >= r->command_buffer_start_time) {
+-        pgraph_vk_finish(pg, VK_FINISH_REASON_SURFACE_DOWN);
+-    } else if (compute_needs_finish) {
+-        pgraph_vk_finish(pg, VK_FINISH_REASON_NEED_BUFFER_SPACE);
+-    }
+-
+-    if (use_compute_to_convert_depth_stencil_format) {
+-        pgraph_vk_wait_aux_commands(pg);
+-    }
+-
+-    bool downscale = (pg->surface_scale_factor != 1);
+-
+-    unsigned int scaled_width = surface->width,
+-                 scaled_height = surface->height;
+-    pgraph_apply_scaling_factor(pg, &scaled_width, &scaled_height);
+-
+-    size_t downloaded_image_size = surface->host_fmt.host_bytes_per_pixel *
+-                                   surface->width * surface->height;
+-    size_t staging_used_size = downloaded_image_size;
+-    if (use_compute_to_convert_depth_stencil_format) {
+-        size_t depth_size = (size_t)scaled_width * scaled_height * 4;
++    job->use_compute = use_compute;
++    job->downscale = (pg->surface_scale_factor != 1);
++    job->scaled_width = surface->width;
++    job->scaled_height = surface->height;
++    pgraph_apply_scaling_factor(pg, &job->scaled_width, &job->scaled_height);
++
++    size_t downloaded_image_size =
++        (size_t)surface->host_fmt.host_bytes_per_pixel * surface->width *
++        surface->height;
++    if (use_compute) {
++        size_t depth_size = (size_t)job->scaled_width * job->scaled_height * 4;
+         size_t compute_dst_size = depth_size;
+         if (surface->host_fmt.aspect & VK_IMAGE_ASPECT_STENCIL_BIT) {
+             size_t stencil_offset = ROUND_UP(
+                 depth_size,
+                 r->device_props.limits.minStorageBufferOffsetAlignment);
+             compute_dst_size =
+-                stencil_offset + (size_t)scaled_width * scaled_height;
++                stencil_offset + (size_t)job->scaled_width * job->scaled_height;
+         }
+-        size_t packed_size =
+-            downscale ?
++        job->compute_dst_size = compute_dst_size;
++        job->packed_size =
++            job->downscale ?
+                 (size_t)surface->width * surface->height * 4 :
+-                (size_t)scaled_width * scaled_height * 4;
+-        pgraph_vk_ensure_buffer_capacity(pg, BUFFER_COMPUTE_DST,
+-                                         compute_dst_size);
+-        pgraph_vk_ensure_buffer_capacity(pg, BUFFER_COMPUTE_SRC,
+-                                         packed_size);
+-        staging_used_size = MAX(downloaded_image_size, packed_size);
++                (size_t)job->scaled_width * job->scaled_height * 4;
++        job->staging_size = MAX(downloaded_image_size, job->packed_size);
+     } else {
+-        size_t copy_width = downscale ? surface->width : scaled_width;
+-        size_t copy_height = downscale ? surface->height : scaled_height;
+-        size_t copy_size = (size_t)copy_width * copy_height *
++        size_t copy_width =
++            job->downscale ? surface->width : job->scaled_width;
++        size_t copy_height =
++            job->downscale ? surface->height : job->scaled_height;
++        size_t copy_size = copy_width * copy_height *
+                            surface->host_fmt.host_bytes_per_pixel;
+-        staging_used_size = MAX(downloaded_image_size, copy_size);
++        job->staging_size = MAX(downloaded_image_size, copy_size);
+     }
+-    pgraph_vk_ensure_buffer_capacity(pg, BUFFER_STAGING_DST,
+-                                     staging_used_size);
+ 
+     trace_nv2a_pgraph_surface_download(
+         surface->color ? "COLOR" : "ZETA",
+         surface->swizzle ? "sz" : "lin", surface->vram_addr,
+         surface->width, surface->height, surface->pitch,
+         surface->fmt.bytes_per_pixel);
++    nv2a_profile_inc_counter(NV2A_PROF_SURF_DOWNLOAD);
+ 
+-    // Read surface into memory
+-    uint8_t *gl_read_buf = pixels;
++    return true;
++}
+ 
+-    uint8_t *swizzle_buf = pixels;
+-    if (surface->swizzle) {
+-        // FIXME: Swizzle in shader
+-        assert(pg->surface_scale_factor == 1 || downscale);
+-        swizzle_buf = (uint8_t *)g_malloc(surface->size);
+-        gl_read_buf = swizzle_buf;
++static void queue_surface_download(NV2AState *d, SurfaceBinding *surface)
++{
++    PGRAPHVkState *r = d->pgraph.vk_renderer_state;
++    SurfaceDownloadJob job;
++
++    if (!plan_surface_download(d, surface, &job)) {
++        return;
+     }
+ 
+-    VkCommandBuffer cmd = pgraph_vk_begin_single_time_commands(pg);
+-    pgraph_vk_begin_debug_marker(r, cmd, RGBA_RED, __func__);
++    if (r->surface_download_batch->len > 0 &&
++        (r->surface_download_batch->len >= 64 ||
++         r->surface_download_batch_bytes + job.staging_size >
++             PGRAPH_VK_DOWNLOAD_BATCH_BYTES)) {
++        flush_surface_download_batch(d);
++    }
+ 
+-    pgraph_vk_transition_image_layout(
+-        pg, cmd, surface->image, surface->host_fmt.vk_format,
+-        surface->color ? VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL :
+-                         VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
+-        VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
++    g_array_append_val(r->surface_download_batch, job);
++    r->surface_download_batch_bytes += job.staging_size;
++}
+ 
+-    int num_copy_regions = 1;
+-    VkBufferImageCopy copy_regions[2];
+-    copy_regions[0] = (VkBufferImageCopy){
+-        .imageSubresource.aspectMask = surface->color ?
+-                                           VK_IMAGE_ASPECT_COLOR_BIT :
+-                                           VK_IMAGE_ASPECT_DEPTH_BIT,
+-        .imageSubresource.layerCount = 1,
+-    };
++static void flush_surface_download_batch(NV2AState *d)
++{
++    PGRAPHState *pg = &d->pgraph;
++    PGRAPHVkState *r = pg->vk_renderer_state;
++    GArray *batch = r->surface_download_batch;
+ 
+-    VkImage surface_image_loc;
+-    if (downscale && !use_compute_to_convert_depth_stencil_format) {
+-        copy_regions[0].imageExtent =
+-            (VkExtent3D){ surface->width, surface->height, 1 };
++    if (!batch || batch->len == 0) {
++        r->surface_download_batch_bytes = 0;
++        return;
++    }
+ 
+-        if (surface->image_scratch_current_layout !=
+-            VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL) {
+-            pgraph_vk_transition_image_layout(
+-                pg, cmd, surface->image_scratch, surface->host_fmt.vk_format,
+-                surface->image_scratch_current_layout,
+-                VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+-            surface->image_scratch_current_layout =
+-                VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
++    SurfaceDownloadJob *jobs = (SurfaceDownloadJob *)batch->data;
++    const unsigned int num_jobs = batch->len;
++
++    bool need_finish = false;
++    bool compute_needs_finish = false;
++    bool any_compute = false;
++    for (unsigned int i = 0; i < num_jobs; i++) {
++        SurfaceBinding *surface = jobs[i].surface;
++        any_compute |= jobs[i].use_compute;
++        if (r->in_command_buffer &&
++            surface->draw_time >= r->command_buffer_start_time) {
++            need_finish = true;
++        }
++        if (jobs[i].use_compute && pgraph_vk_compute_needs_finish(r)) {
++            compute_needs_finish = true;
+         }
+-
+-        VkImageBlit blit_region = {
+-            .srcSubresource.aspectMask = surface->host_fmt.aspect,
+-            .srcSubresource.mipLevel = 0,
+-            .srcSubresource.baseArrayLayer = 0,
+-            .srcSubresource.layerCount = 1,
+-            .srcOffsets[0] = (VkOffset3D){0, 0, 0},
+-            .srcOffsets[1] = (VkOffset3D){scaled_width, scaled_height, 1},
+-
+-            .dstSubresource.aspectMask = surface->host_fmt.aspect,
+-            .dstSubresource.mipLevel = 0,
+-            .dstSubresource.baseArrayLayer = 0,
+-            .dstSubresource.layerCount = 1,
+-            .dstOffsets[0] = (VkOffset3D){0, 0, 0},
+-            .dstOffsets[1] = (VkOffset3D){surface->width, surface->height, 1},
+-        };
+-
+-        vkCmdBlitImage(cmd, surface->image,
+-                       VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+-                       surface->image_scratch,
+-                       surface->image_scratch_current_layout, 1, &blit_region,
+-                       VK_FILTER_NEAREST);
+-
+-        pgraph_vk_transition_image_layout(pg, cmd, surface->image_scratch,
+-                                          surface->host_fmt.vk_format,
+-                                          surface->image_scratch_current_layout,
+-                                          VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
+-        surface->image_scratch_current_layout =
+-            VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+-        surface_image_loc = surface->image_scratch;
+-    } else {
+-        copy_regions[0].imageExtent =
+-            (VkExtent3D){ scaled_width, scaled_height, 1 };
+-        surface_image_loc = surface->image;
+     }
+ 
+-    if (surface->host_fmt.aspect & VK_IMAGE_ASPECT_STENCIL_BIT) {
+-        size_t depth_size = scaled_width * scaled_height * 4;
+-        copy_regions[num_copy_regions++] = (VkBufferImageCopy){
+-            .bufferOffset = ROUND_UP(
+-                depth_size,
+-                r->device_props.limits.minStorageBufferOffsetAlignment),
+-            .imageSubresource.aspectMask = VK_IMAGE_ASPECT_STENCIL_BIT,
+-            .imageSubresource.layerCount = 1,
+-            .imageExtent = (VkExtent3D){ scaled_width, scaled_height, 1 },
+-        };
++    if (need_finish) {
++        pgraph_vk_finish(pg, VK_FINISH_REASON_SURFACE_DOWN);
++    } else if (compute_needs_finish) {
++        pgraph_vk_finish(pg, VK_FINISH_REASON_NEED_BUFFER_SPACE);
+     }
+ 
+-    //
+-    // Copy image to staging buffer, or to compute_dst if we need to pack it
+-    //
+-
+-    int copy_buffer_idx = use_compute_to_convert_depth_stencil_format ?
+-                             BUFFER_COMPUTE_DST :
+-                             BUFFER_STAGING_DST;
+-    VkBuffer copy_buffer = r->storage_buffers[copy_buffer_idx].buffer;
+-
+-    {
+-        VkBufferMemoryBarrier pre_copy_dst_barrier = {
+-            .sType = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER,
+-            .srcAccessMask = VK_ACCESS_TRANSFER_READ_BIT,
+-            .dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT,
+-            .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+-            .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+-            .buffer = copy_buffer,
+-            .size = VK_WHOLE_SIZE
+-        };
+-        vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT,
+-                             VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, NULL, 1,
+-                             &pre_copy_dst_barrier, 0, NULL);
++    if (any_compute) {
++        pgraph_vk_wait_aux_commands(pg);
+     }
+-    vkCmdCopyImageToBuffer(cmd, surface_image_loc,
+-                           VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, copy_buffer,
+-                           num_copy_regions, copy_regions);
+ 
+-    pgraph_vk_transition_image_layout(
+-        pg, cmd, surface->image, surface->host_fmt.vk_format,
+-        VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+-        surface->color ? VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL :
+-                         VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL);
+-
+-    // FIXME: Verify output of depth stencil conversion
+-    // FIXME: Track current layout and only transition when required
+-
+-    if (use_compute_to_convert_depth_stencil_format) {
+-        size_t bytes_per_pixel = 4;
+-        size_t packed_size =
+-            downscale ? (surface->width * surface->height * bytes_per_pixel) :
+-                        (scaled_width * scaled_height * bytes_per_pixel);
++    VkDeviceSize alignment =
++        MAX((VkDeviceSize)16,
++            MAX(r->device_props.limits.minStorageBufferOffsetAlignment,
++                r->device_props.limits.optimalBufferCopyOffsetAlignment));
++    size_t total_staging = 0;
++    for (unsigned int i = 0; i < num_jobs; i++) {
++        total_staging =
++            ((total_staging + alignment - 1) / alignment) * alignment;
++        jobs[i].staging_offset = total_staging;
++        total_staging += jobs[i].staging_size;
++    }
++    assert(total_staging <= r->device_props.limits.maxStorageBufferRange);
++
++    pgraph_vk_ensure_buffer_capacity(pg, BUFFER_STAGING_DST, total_staging);
++    for (unsigned int i = 0; i < num_jobs; i++) {
++        if (jobs[i].use_compute) {
++            pgraph_vk_ensure_buffer_capacity(pg, BUFFER_COMPUTE_DST,
++                                             jobs[i].compute_dst_size);
++            pgraph_vk_ensure_buffer_capacity(pg, BUFFER_COMPUTE_SRC,
++                                             jobs[i].packed_size);
++        }
++    }
+ 
+-        //
+-        // Pack the depth-stencil image into compute_src buffer
+-        //
++    VkCommandBuffer cmd = pgraph_vk_begin_single_time_commands(pg);
++    pgraph_vk_begin_debug_marker(r, cmd, RGBA_RED, __func__);
+ 
+-        VkBufferMemoryBarrier pre_compute_src_barrier = {
+-            .sType = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER,
+-            .srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT,
+-            .dstAccessMask = VK_ACCESS_SHADER_READ_BIT,
+-            .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+-            .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+-            .buffer = copy_buffer,
+-            .size = VK_WHOLE_SIZE
++    for (unsigned int job_idx = 0; job_idx < num_jobs; job_idx++) {
++        SurfaceDownloadJob *job = &jobs[job_idx];
++        SurfaceBinding *surface = job->surface;
++        const bool downscale = job->downscale;
++        const bool use_compute = job->use_compute;
++        const unsigned int scaled_width = job->scaled_width;
++        const unsigned int scaled_height = job->scaled_height;
++
++        pgraph_vk_transition_image_layout(
++            pg, cmd, surface->image, surface->host_fmt.vk_format,
++            surface->color ? VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL :
++                             VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
++            VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
++
++        int num_copy_regions = 1;
++        VkBufferImageCopy copy_regions[2];
++        copy_regions[0] = (VkBufferImageCopy){
++            .imageSubresource.aspectMask = surface->color ?
++                                               VK_IMAGE_ASPECT_COLOR_BIT :
++                                               VK_IMAGE_ASPECT_DEPTH_BIT,
++            .imageSubresource.layerCount = 1,
+         };
+-        vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT,
+-                             VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 0, NULL,
+-                             1, &pre_compute_src_barrier, 0, NULL);
+ 
+-        VkBuffer pack_buffer = r->storage_buffers[BUFFER_COMPUTE_SRC].buffer;
++        VkImage surface_image_loc;
++        if (downscale && !use_compute) {
++            copy_regions[0].imageExtent =
++                (VkExtent3D){ surface->width, surface->height, 1 };
++
++            if (surface->image_scratch_current_layout !=
++                VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL) {
++                pgraph_vk_transition_image_layout(
++                    pg, cmd, surface->image_scratch,
++                    surface->host_fmt.vk_format,
++                    surface->image_scratch_current_layout,
++                    VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
++                surface->image_scratch_current_layout =
++                    VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
++            }
+ 
+-        VkBufferMemoryBarrier pre_compute_dst_barrier = {
+-            .sType = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER,
+-            .srcAccessMask = VK_ACCESS_TRANSFER_READ_BIT,
+-            .dstAccessMask = VK_ACCESS_SHADER_WRITE_BIT,
+-            .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+-            .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+-            .buffer = pack_buffer,
+-            .size = VK_WHOLE_SIZE
+-        };
+-        vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT,
+-                             VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 0, NULL,
+-                             1, &pre_compute_dst_barrier, 0, NULL);
++            VkImageBlit blit_region = {
++                .srcSubresource.aspectMask = surface->host_fmt.aspect,
++                .srcSubresource.mipLevel = 0,
++                .srcSubresource.baseArrayLayer = 0,
++                .srcSubresource.layerCount = 1,
++                .srcOffsets[0] = (VkOffset3D){ 0, 0, 0 },
++                .srcOffsets[1] =
++                    (VkOffset3D){ scaled_width, scaled_height, 1 },
+ 
+-        pgraph_vk_pack_depth_stencil(pg, surface, cmd, copy_buffer, pack_buffer,
+-                                     downscale);
++                .dstSubresource.aspectMask = surface->host_fmt.aspect,
++                .dstSubresource.mipLevel = 0,
++                .dstSubresource.baseArrayLayer = 0,
++                .dstSubresource.layerCount = 1,
++                .dstOffsets[0] = (VkOffset3D){ 0, 0, 0 },
++                .dstOffsets[1] =
++                    (VkOffset3D){ surface->width, surface->height, 1 },
++            };
+ 
+-        VkBufferMemoryBarrier post_compute_src_barrier = {
+-            .sType = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER,
+-            .srcAccessMask = VK_ACCESS_SHADER_READ_BIT,
+-            .dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT,
+-            .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+-            .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+-            .buffer = copy_buffer,
+-            .size = VK_WHOLE_SIZE
+-        };
+-        vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+-                             VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, NULL, 1,
+-                             &post_compute_src_barrier, 0, NULL);
++            vkCmdBlitImage(cmd, surface->image,
++                           VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
++                           surface->image_scratch,
++                           surface->image_scratch_current_layout, 1,
++                           &blit_region, VK_FILTER_NEAREST);
+ 
+-        VkBufferMemoryBarrier post_compute_dst_barrier = {
+-            .sType = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER,
+-            .srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT,
+-            .dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT,
+-            .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+-            .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+-            .buffer = pack_buffer,
+-            .size = packed_size
+-        };
+-        vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+-                             VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, NULL, 1,
+-                             &post_compute_dst_barrier, 0, NULL);
++            pgraph_vk_transition_image_layout(
++                pg, cmd, surface->image_scratch, surface->host_fmt.vk_format,
++                surface->image_scratch_current_layout,
++                VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
++            surface->image_scratch_current_layout =
++                VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
++            surface_image_loc = surface->image_scratch;
++        } else {
++            copy_regions[0].imageExtent =
++                (VkExtent3D){ scaled_width, scaled_height, 1 };
++            surface_image_loc = surface->image;
++        }
++
++        if (surface->host_fmt.aspect & VK_IMAGE_ASPECT_STENCIL_BIT) {
++            size_t depth_size = scaled_width * scaled_height * 4;
++            copy_regions[num_copy_regions++] = (VkBufferImageCopy){
++                .bufferOffset = ROUND_UP(
++                    depth_size,
++                    r->device_props.limits.minStorageBufferOffsetAlignment),
++                .imageSubresource.aspectMask = VK_IMAGE_ASPECT_STENCIL_BIT,
++                .imageSubresource.layerCount = 1,
++                .imageExtent = (VkExtent3D){ scaled_width, scaled_height, 1 },
++            };
++        }
+ 
+         //
+-        // Copy packed image over to staging buffer for host download
++        // Copy image to staging buffer, or to compute_dst if we need to pack
++        // it
+         //
+ 
+-        copy_buffer = r->storage_buffers[BUFFER_STAGING_DST].buffer;
++        int copy_buffer_idx = use_compute ? BUFFER_COMPUTE_DST :
++                                            BUFFER_STAGING_DST;
++        VkBuffer copy_buffer = r->storage_buffers[copy_buffer_idx].buffer;
++        if (!use_compute) {
++            copy_regions[0].bufferOffset = job->staging_offset;
++            for (int i = 1; i < num_copy_regions; i++) {
++                copy_regions[i].bufferOffset += job->staging_offset;
++            }
++        }
+ 
+-        VkBufferMemoryBarrier pre_copy_dst_barrier = {
+-            .sType = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER,
+-            .srcAccessMask = VK_ACCESS_TRANSFER_READ_BIT,
+-            .dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT,
+-            .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+-            .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+-            .buffer = copy_buffer,
+-            .size = VK_WHOLE_SIZE
+-        };
+-        vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT,
+-                             VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, NULL, 1,
+-                             &pre_copy_dst_barrier, 0, NULL);
++        {
++            VkBufferMemoryBarrier pre_copy_dst_barrier = {
++                .sType = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER,
++                .srcAccessMask = VK_ACCESS_TRANSFER_READ_BIT,
++                .dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT,
++                .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
++                .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
++                .buffer = copy_buffer,
++                .size = VK_WHOLE_SIZE
++            };
++            vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT,
++                                 VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, NULL,
++                                 1, &pre_copy_dst_barrier, 0, NULL);
++        }
++        vkCmdCopyImageToBuffer(cmd, surface_image_loc,
++                               VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
++                               copy_buffer, num_copy_regions, copy_regions);
++
++        pgraph_vk_transition_image_layout(
++            pg, cmd, surface->image, surface->host_fmt.vk_format,
++            VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
++            surface->color ?
++                VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL :
++                VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL);
++
++        if (use_compute) {
++            VkBufferMemoryBarrier pre_compute_src_barrier = {
++                .sType = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER,
++                .srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT,
++                .dstAccessMask = VK_ACCESS_SHADER_READ_BIT,
++                .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
++                .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
++                .buffer = copy_buffer,
++                .size = VK_WHOLE_SIZE
++            };
++            vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT,
++                                 VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 0,
++                                 NULL, 1, &pre_compute_src_barrier, 0, NULL);
++
++            VkBuffer pack_buffer = r->storage_buffers[BUFFER_COMPUTE_SRC].buffer;
++
++            VkBufferMemoryBarrier pre_compute_dst_barrier = {
++                .sType = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER,
++                .srcAccessMask = VK_ACCESS_TRANSFER_READ_BIT,
++                .dstAccessMask = VK_ACCESS_SHADER_WRITE_BIT,
++                .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
++                .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
++                .buffer = pack_buffer,
++                .size = VK_WHOLE_SIZE
++            };
++            vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT,
++                                 VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 0,
++                                 NULL, 1, &pre_compute_dst_barrier, 0, NULL);
++
++            pgraph_vk_pack_depth_stencil(pg, surface, cmd, copy_buffer,
++                                         pack_buffer, downscale);
++
++            VkBufferMemoryBarrier post_compute_src_barrier = {
++                .sType = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER,
++                .srcAccessMask = VK_ACCESS_SHADER_READ_BIT,
++                .dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT,
++                .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
++                .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
++                .buffer = copy_buffer,
++                .size = VK_WHOLE_SIZE
++            };
++            vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
++                                 VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, NULL, 1,
++                                 &post_compute_src_barrier, 0, NULL);
++
++            VkBufferMemoryBarrier post_compute_dst_barrier = {
++                .sType = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER,
++                .srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT,
++                .dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT,
++                .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
++                .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
++                .buffer = pack_buffer,
++                .size = job->packed_size
++            };
++            vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
++                                 VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, NULL, 1,
++                                 &post_compute_dst_barrier, 0, NULL);
++
++            //
++            // Copy packed image over to staging buffer for host download
++            //
++
++            copy_buffer = r->storage_buffers[BUFFER_STAGING_DST].buffer;
++
++            VkBufferMemoryBarrier pre_copy_dst_barrier = {
++                .sType = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER,
++                .srcAccessMask = VK_ACCESS_TRANSFER_READ_BIT,
++                .dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT,
++                .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
++                .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
++                .buffer = copy_buffer,
++                .size = VK_WHOLE_SIZE
++            };
++            vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT,
++                                 VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, NULL,
++                                 1, &pre_copy_dst_barrier, 0, NULL);
+ 
+-        VkBufferCopy buffer_copy_region = {
+-            .size = packed_size,
+-        };
+-        vkCmdCopyBuffer(cmd, pack_buffer, copy_buffer, 1, &buffer_copy_region);
++            VkBufferCopy buffer_copy_region = {
++                .dstOffset = job->staging_offset,
++                .size = job->packed_size,
++            };
++            vkCmdCopyBuffer(cmd, pack_buffer, copy_buffer, 1,
++                            &buffer_copy_region);
++
++            VkBufferMemoryBarrier post_copy_src_barrier = {
++                .sType = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER,
++                .srcAccessMask = VK_ACCESS_TRANSFER_READ_BIT,
++                .dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT,
++                .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
++                .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
++                .buffer = pack_buffer,
++                .size = VK_WHOLE_SIZE
++            };
++            vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT,
++                                 VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, NULL,
++                                 1, &post_copy_src_barrier, 0, NULL);
++        }
+ 
+-        VkBufferMemoryBarrier post_copy_src_barrier = {
++        VkBufferMemoryBarrier post_copy_dst_barrier = {
+             .sType = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER,
+-            .srcAccessMask = VK_ACCESS_TRANSFER_READ_BIT,
+-            .dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT,
++            .srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT,
++            .dstAccessMask = VK_ACCESS_HOST_READ_BIT,
+             .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+             .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+-            .buffer = pack_buffer,
++            .buffer = copy_buffer,
+             .size = VK_WHOLE_SIZE
+         };
+         vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT,
+-                             VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, NULL, 1,
+-                             &post_copy_src_barrier, 0, NULL);
++                             VK_PIPELINE_STAGE_HOST_BIT, 0, 0, NULL, 1,
++                             &post_copy_dst_barrier, 0, NULL);
+     }
+ 
+-    //
+-    // Download image data to host
+-    //
+-
+-    VkBufferMemoryBarrier post_copy_dst_barrier = {
+-        .sType = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER,
+-        .srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT,
+-        .dstAccessMask = VK_ACCESS_HOST_READ_BIT,
+-        .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+-        .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+-        .buffer = copy_buffer,
+-        .size = VK_WHOLE_SIZE
+-    };
+-    vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT,
+-                         VK_PIPELINE_STAGE_HOST_BIT, 0, 0, NULL, 1,
+-                         &post_copy_dst_barrier, 0, NULL);
+-
+     nv2a_profile_inc_counter(NV2A_PROF_QUEUE_SUBMIT_1);
+     pgraph_vk_end_debug_marker(r, cmd);
+     pgraph_vk_end_single_time_commands(pg, cmd);
+@@ -499,22 +580,52 @@ static void download_surface_to_buffer(NV2AState *d, SurfaceBinding *surface,
+ 
+     StorageBuffer *staging_dst = &r->storage_buffers[BUFFER_STAGING_DST];
+     assert(staging_dst->mapped);
+-    void *mapped_memory_ptr = staging_dst->mapped;
+-
+     vmaInvalidateAllocation(r->allocator, staging_dst->allocation, 0,
+-                            staging_used_size);
++                            total_staging);
++
++    for (unsigned int job_idx = 0; job_idx < num_jobs; job_idx++) {
++        SurfaceDownloadJob *job = &jobs[job_idx];
++        SurfaceBinding *surface = job->surface;
++        uint8_t *pixels = d->vram_ptr + surface->vram_addr;
++
++        uint8_t *read_target = pixels;
++        uint8_t *swizzle_buf = NULL;
++        if (surface->swizzle) {
++            swizzle_buf = pgraph_texture_scratch_reserve(
++                &r->surface_download_scratch, surface->size);
++            read_target = swizzle_buf;
++        }
+ 
+-    memcpy_image(gl_read_buf, mapped_memory_ptr, surface->pitch,
+-                 surface->width * surface->fmt.bytes_per_pixel,
+-                 surface->height);
++        memcpy_image(read_target,
++                     staging_dst->mapped + job->staging_offset,
++                     surface->pitch, surface->width * surface->fmt.bytes_per_pixel,
++                     surface->height);
+ 
+-    if (surface->swizzle) {
+-        // FIXME: Swizzle in shader
+-        swizzle_rect(swizzle_buf, surface->width, surface->height, pixels,
+-                     surface->pitch, surface->fmt.bytes_per_pixel);
+-        nv2a_profile_inc_counter(NV2A_PROF_SURF_SWIZZLE);
+-        g_free(swizzle_buf);
++        if (surface->swizzle) {
++            swizzle_rect(swizzle_buf, surface->width, surface->height, pixels,
++                         surface->pitch, surface->fmt.bytes_per_pixel);
++            nv2a_profile_inc_counter(NV2A_PROF_SURF_SWIZZLE);
++        }
++
++        memory_region_set_client_dirty(d->vram, surface->vram_addr,
++                                       surface->pitch * surface->height,
++                                       DIRTY_MEMORY_VGA);
++        memory_region_set_client_dirty(d->vram, surface->vram_addr,
++                                       surface->pitch * surface->height,
++                                       DIRTY_MEMORY_NV2A_TEX);
++        memory_region_set_client_dirty(d->vram, surface->vram_addr,
++                                       surface->pitch * surface->height,
++                                       DIRTY_MEMORY_NV2A);
++        memory_region_set_client_dirty(d->vram, surface->vram_addr,
++                                       surface->pitch * surface->height,
++                                       DIRTY_MEMORY_PVIDEO);
++
++        surface->download_pending = false;
++        surface->draw_dirty = false;
+     }
++
++    g_array_set_size(batch, 0);
++    r->surface_download_batch_bytes = 0;
+ }
+ 
+ static void download_surface(NV2AState *d, SurfaceBinding *surface, bool force)
+@@ -526,23 +637,8 @@ static void download_surface(NV2AState *d, SurfaceBinding *surface, bool force)
+ 
+     // FIXME: Respect write enable at last TOU?
+ 
+-    download_surface_to_buffer(d, surface, d->vram_ptr + surface->vram_addr);
+-
+-    memory_region_set_client_dirty(d->vram, surface->vram_addr,
+-                                   surface->pitch * surface->height,
+-                                   DIRTY_MEMORY_VGA);
+-    memory_region_set_client_dirty(d->vram, surface->vram_addr,
+-                                   surface->pitch * surface->height,
+-                                   DIRTY_MEMORY_NV2A_TEX);
+-    memory_region_set_client_dirty(d->vram, surface->vram_addr,
+-                                   surface->pitch * surface->height,
+-                                   DIRTY_MEMORY_NV2A);
+-    memory_region_set_client_dirty(d->vram, surface->vram_addr,
+-                                   surface->pitch * surface->height,
+-                                   DIRTY_MEMORY_PVIDEO);
+-
+-    surface->download_pending = false;
+-    surface->draw_dirty = false;
++    queue_surface_download(d, surface);
++    flush_surface_download_batch(d);
+ }
+ 
+ void pgraph_vk_wait_for_surface_download(SurfaceBinding *surface)
+@@ -570,8 +666,11 @@ void pgraph_vk_process_pending_downloads(NV2AState *d)
+     SurfaceBinding *surface;
+ 
+     QTAILQ_FOREACH(surface, &r->surfaces, entry) {
+-        download_surface(d, surface, false);
++        if (surface->download_pending) {
++            queue_surface_download(d, surface);
++        }
+     }
++    flush_surface_download_batch(d);
+ 
+     qatomic_set(&r->downloads_pending, false);
+     qemu_event_set(&r->downloads_complete);
+@@ -583,8 +682,11 @@ void pgraph_vk_download_dirty_surfaces(NV2AState *d)
+ 
+     SurfaceBinding *surface;
+     QTAILQ_FOREACH(surface, &r->surfaces, entry) {
+-        pgraph_vk_surface_download_if_dirty(d, surface);
++        if (surface->draw_dirty) {
++            queue_surface_download(d, surface);
++        }
+     }
++    flush_surface_download_batch(d);
+ 
+     qatomic_set(&r->download_dirty_surfaces_pending, false);
+     qemu_event_set(&r->dirty_surfaces_download_complete);
+@@ -727,12 +829,20 @@ static void invalidate_overlapping_surfaces(NV2AState *d,
+     PGRAPHVkState *r = d->pgraph.vk_renderer_state;
+ 
+     SurfaceBinding *other_surface, *next_surface;
+-    QTAILQ_FOREACH_SAFE (other_surface, &r->surfaces, entry, next_surface) {
++    QTAILQ_FOREACH(other_surface, &r->surfaces, entry) {
+         if (check_surfaces_overlap(surface, other_surface)) {
+             trace_nv2a_pgraph_surface_evict_overlapping(
+                 other_surface->vram_addr, other_surface->width,
+                 other_surface->height, other_surface->pitch);
+-            pgraph_vk_surface_download_if_dirty(d, other_surface);
++            if (other_surface->draw_dirty) {
++                queue_surface_download(d, other_surface);
++            }
++        }
++    }
++    flush_surface_download_batch(d);
++
++    QTAILQ_FOREACH_SAFE(other_surface, &r->surfaces, entry, next_surface) {
++        if (check_surfaces_overlap(surface, other_surface)) {
+             invalidate_surface(d, other_surface);
+         }
+     }
+@@ -967,11 +1077,18 @@ static void expire_old_surfaces(NV2AState *d)
+     PGRAPHVkState *r = d->pgraph.vk_renderer_state;
+ 
+     SurfaceBinding *s, *next;
++    QTAILQ_FOREACH(s, &r->surfaces, entry) {
++        int last_used = d->pgraph.frame_time - s->frame_time;
++        if (last_used >= max_surface_frame_time_delta && s->draw_dirty) {
++            queue_surface_download(d, s);
++        }
++    }
++    flush_surface_download_batch(d);
++
+     QTAILQ_FOREACH_SAFE(s, &r->surfaces, entry, next) {
+         int last_used = d->pgraph.frame_time - s->frame_time;
+         if (last_used >= max_surface_frame_time_delta) {
+             trace_nv2a_pgraph_surface_evict_reason("old", s->vram_addr);
+-            pgraph_vk_surface_download_if_dirty(d, s);
+             invalidate_surface(d, s);
+         }
+     }
+@@ -1791,6 +1908,9 @@ void pgraph_vk_init_surfaces(PGRAPHState *pg)
+     r->downloads_pending = false;
+     qemu_event_init(&r->downloads_complete, false);
+     qemu_event_init(&r->dirty_surfaces_download_complete, false);
++    r->surface_download_batch = g_array_new(FALSE, FALSE,
++                                            sizeof(SurfaceDownloadJob));
++    r->surface_download_batch_bytes = 0;
+ 
+     r->color_binding = NULL;
+     r->zeta_binding = NULL;
+@@ -1801,7 +1921,12 @@ void pgraph_vk_init_surfaces(PGRAPHState *pg)
+ 
+ void pgraph_vk_finalize_surfaces(PGRAPHState *pg)
+ {
++    PGRAPHVkState *r = pg->vk_renderer_state;
++
+     pgraph_vk_surface_flush(container_of(pg, NV2AState, pgraph));
++    g_array_free(r->surface_download_batch, TRUE);
++    r->surface_download_batch = NULL;
++    pgraph_texture_scratch_destroy(&r->surface_download_scratch);
+ }
+ 
+ void pgraph_vk_surface_flush(NV2AState *d)
+@@ -1817,10 +1942,16 @@ void pgraph_vk_surface_flush(NV2AState *d)
+     unbind_surface(d, false);
+ 
+     SurfaceBinding *s, *next;
++    QTAILQ_FOREACH(s, &r->surfaces, entry) {
++        if (s->draw_dirty) {
++            queue_surface_download(d, s);
++        }
++    }
++    flush_surface_download_batch(d);
++
+     QTAILQ_FOREACH_SAFE(s, &r->surfaces, entry, next) {
+         // FIXME: We should download all surfaces to ram, but need to
+         //        investigate corruption issue
+-        pgraph_vk_surface_download_if_dirty(d, s);
+         invalidate_surface(d, s);
+     }
+     prune_invalid_surfaces(r, 0);

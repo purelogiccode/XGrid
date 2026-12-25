@@ -51,15 +51,16 @@ void glo_readpixels(GLenum gl_format, GLenum gl_type,
     if (vflip) {
         GLubyte *b = (GLubyte *) data;
         GLubyte *c = &((GLubyte *) data)[stride * (height - 1)];
-        GLubyte *tmp = (GLubyte *) malloc(width * bytes_per_pixel);
-            for (int irow = 0; irow < height / 2; irow++) {
-            memcpy(tmp, b, width * bytes_per_pixel);
-            memcpy(b, c, width * bytes_per_pixel);
-            memcpy(c, tmp, width * bytes_per_pixel);
+        size_t row_bytes = (size_t)width * bytes_per_pixel;
+        for (int irow = 0; irow < height / 2; irow++) {
+            for (size_t i = 0; i < row_bytes; i++) {
+                GLubyte t = b[i];
+                b[i] = c[i];
+                c[i] = t;
+            }
             b += stride;
             c -= stride;
         }
-        free(tmp);
     }
 
     /* Restore GL state */

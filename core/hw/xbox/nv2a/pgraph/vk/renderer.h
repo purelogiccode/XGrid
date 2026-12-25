@@ -490,6 +490,9 @@ typedef struct PGRAPHVkState {
     QemuEvent downloads_complete;
     bool download_dirty_surfaces_pending;
     QemuEvent dirty_surfaces_download_complete; // common
+    GArray *surface_download_batch;
+    size_t surface_download_batch_bytes;
+    TextureScratch surface_download_scratch;
 
     Lru texture_cache;
     TextureBinding *texture_cache_entries;

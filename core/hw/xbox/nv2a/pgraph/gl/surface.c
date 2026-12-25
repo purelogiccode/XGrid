@@ -31,6 +31,8 @@ static void surface_download(NV2AState *d, SurfaceBinding *surface, bool force);
 static void surface_download_to_buffer(NV2AState *d, SurfaceBinding *surface,
                                        bool swizzle, bool flip, bool downscale,
                                        uint8_t *pixels);
+static void download_surfaces_batch(NV2AState *d, SurfaceBinding **surfaces,
+                                    unsigned int count);
 static void surface_get_dimensions(PGRAPHState *pg, unsigned int *width, unsigned int *height);
 
 void pgraph_gl_set_surface_scale_factor(NV2AState *d, unsigned int scale)
@@ -361,8 +363,11 @@ static void render_surface_to_texture_slow(NV2AState *d,
     pgraph_apply_scaling_factor(pg, &width, &height);
 
     size_t bufsize = width * height * surface->fmt.bytes_per_pixel;
-
-    uint8_t *buf = g_malloc(bufsize);
+    size_t read_size = (size_t)pg->surface_scale_factor *
+                       pg->surface_scale_factor * surface->size;
+    uint8_t *buf = pgraph_texture_scratch_reserve(
+        &pg->gl_renderer_state->surface_download_scratch,
+        MAX(bufsize, read_size));
     surface_download_to_buffer(d, surface, false, false, false, buf);
 
     width = texture_shape->width;
@@ -371,7 +376,6 @@ static void render_surface_to_texture_slow(NV2AState *d,
 
     glTexImage2D(texture->gl_target, 0, f->gl_internal_format, width, height, 0,
                  f->gl_format, f->gl_type, buf);
-    g_free(buf);
     glBindTexture(texture->gl_target, texture->gl_texture);
 }
 
@@ -522,12 +526,30 @@ static void invalidate_overlapping_surfaces(NV2AState *d, SurfaceBinding *surfac
     PGRAPHGLState *r = pg->gl_renderer_state;
 
     SurfaceBinding *other_surface, *next_surface;
+    for (;;) {
+        SurfaceBinding *jobs[64];
+        unsigned int count = 0;
+        QTAILQ_FOREACH(other_surface, &r->surfaces, entry) {
+            if (check_surfaces_overlap(surface, other_surface) &&
+                other_surface->draw_dirty && other_surface->width &&
+                other_surface->height) {
+                jobs[count++] = other_surface;
+                if (count == ARRAY_SIZE(jobs)) {
+                    break;
+                }
+            }
+        }
+        if (count == 0) {
+            break;
+        }
+        download_surfaces_batch(d, jobs, count);
+    }
+
     QTAILQ_FOREACH_SAFE(other_surface, &r->surfaces, entry, next_surface) {
         if (check_surfaces_overlap(surface, other_surface)) {
             trace_nv2a_pgraph_surface_evict_overlapping(
-                other_surface->vram_addr, other_surface->width, other_surface->height,
-                other_surface->pitch);
-            pgraph_gl_surface_download_if_dirty(d, other_surface);
+                other_surface->vram_addr, other_surface->width,
+                other_surface->height, other_surface->pitch);
             pgraph_gl_surface_invalidate(d, other_surface);
         }
     }
@@ -617,11 +639,29 @@ static void surface_evict_old(NV2AState *d)
     const int surface_age_limit = 5;
 
     SurfaceBinding *s, *next;
+    for (;;) {
+        SurfaceBinding *jobs[64];
+        unsigned int count = 0;
+        QTAILQ_FOREACH(s, &r->surfaces, entry) {
+            int last_used = d->pgraph.frame_time - s->frame_time;
+            if (last_used >= surface_age_limit && s->draw_dirty &&
+                s->width && s->height) {
+                jobs[count++] = s;
+                if (count == ARRAY_SIZE(jobs)) {
+                    break;
+                }
+            }
+        }
+        if (count == 0) {
+            break;
+        }
+        download_surfaces_batch(d, jobs, count);
+    }
+
     QTAILQ_FOREACH_SAFE(s, &r->surfaces, entry, next) {
         int last_used = d->pgraph.frame_time - s->frame_time;
         if (last_used >= surface_age_limit) {
             trace_nv2a_pgraph_surface_evict_reason("old", s->vram_addr);
-            pgraph_gl_surface_download_if_dirty(d, s);
             pgraph_gl_surface_invalidate(d, s);
         }
     }
@@ -678,15 +718,26 @@ unsigned int pgraph_gl_mark_surfaces_in_range_for_upload(NV2AState *d,
 void pgraph_gl_download_surfaces_in_range_if_dirty(PGRAPHState *pg,
                                                    hwaddr start, hwaddr size)
 {
+    NV2AState *d = container_of(pg, NV2AState, pgraph);
     PGRAPHGLState *r = pg->gl_renderer_state;
 
-    SurfaceBinding *surface;
-
-    QTAILQ_FOREACH (surface, &r->surfaces, entry) {
-        if (check_surface_overlaps_range(surface, start, size)) {
-            pgraph_gl_surface_download_if_dirty(
-                container_of(pg, NV2AState, pgraph), surface);
+    for (;;) {
+        SurfaceBinding *jobs[64];
+        unsigned int count = 0;
+        SurfaceBinding *surface;
+        QTAILQ_FOREACH(surface, &r->surfaces, entry) {
+            if (check_surface_overlaps_range(surface, start, size) &&
+                surface->draw_dirty && surface->width && surface->height) {
+                jobs[count++] = surface;
+                if (count == ARRAY_SIZE(jobs)) {
+                    break;
+                }
+            }
         }
+        if (count == 0) {
+            break;
+        }
+        download_surfaces_batch(d, jobs, count);
     }
 }
 
@@ -741,6 +792,7 @@ static void surface_download_to_buffer(NV2AState *d, SurfaceBinding *surface,
                                        uint8_t *pixels)
 {
     PGRAPHState *pg = &d->pgraph;
+    PGRAPHGLState *r = pg->gl_renderer_state;
 
     swizzle &= surface->swizzle;
     downscale &= (pg->surface_scale_factor != 1);
@@ -767,28 +819,37 @@ static void surface_download_to_buffer(NV2AState *d, SurfaceBinding *surface,
 
     ASSERT_FRAMEBUFFER_COMPLETE();
 
-    /* Read surface into memory */
-    uint8_t *gl_read_buf = pixels;
-
-    uint8_t *swizzle_buf = pixels;
+    /* Reuse the renderer scratch for swizzle and downscale work buffers. */
+    size_t scale_size = 0;
+    size_t swizzle_size = 0;
+    if (downscale) {
+        assert(pg->surface_scale_factor > 0);
+        scale_size = (size_t)pg->surface_scale_factor *
+                     pg->surface_scale_factor * surface->size;
+    }
     if (swizzle) {
-        /* FIXME: Allocate big buffer up front and re-alloc if necessary.
-         * FIXME: Consider swizzle in shader
-         */
-        assert(pg->surface_scale_factor == 1 || downscale);
-        swizzle_buf = (uint8_t *)g_malloc(surface->size);
+        swizzle_size = surface->size;
+    }
+    size_t scale_aligned = ROUND_UP(scale_size, 16);
+    uint8_t *scratch = NULL;
+    if (scale_aligned + swizzle_size > 0) {
+        scratch = pgraph_texture_scratch_reserve(
+            &r->surface_download_scratch, scale_aligned + swizzle_size);
+    }
+    uint8_t *scale_buf = scratch;
+    uint8_t *swizzle_buf =
+        swizzle ? scratch + scale_aligned : pixels;
+    uint8_t *gl_read_buf = pixels;
+    if (swizzle) {
         gl_read_buf = swizzle_buf;
     }
-
     if (downscale) {
-        pg->scale_buf = (uint8_t *)g_realloc(
-            pg->scale_buf, pg->surface_scale_factor * pg->surface_scale_factor *
-                               surface->size);
-        gl_read_buf = pg->scale_buf;
+        gl_read_buf = scale_buf;
     }
 
     glo_readpixels(
-        surface->fmt.gl_format, surface->fmt.gl_type, surface->fmt.bytes_per_pixel,
+        surface->fmt.gl_format, surface->fmt.gl_type,
+        surface->fmt.bytes_per_pixel,
         pg->surface_scale_factor * surface->pitch,
         pg->surface_scale_factor * surface->width,
         pg->surface_scale_factor * surface->height, flip, gl_read_buf);
@@ -796,7 +857,7 @@ static void surface_download_to_buffer(NV2AState *d, SurfaceBinding *surface,
     /* FIXME: Replace this with a hw accelerated version */
     if (downscale) {
         assert(surface->pitch >= (surface->width * surface->fmt.bytes_per_pixel));
-        uint8_t *out = swizzle_buf, *in = pg->scale_buf;
+        uint8_t *out = swizzle_buf, *in = scale_buf;
         for (unsigned int y = 0; y < surface->height; y++) {
             surface_copy_shrink_row(out, in, surface->width,
                                     surface->fmt.bytes_per_pixel,
@@ -810,7 +871,6 @@ static void surface_download_to_buffer(NV2AState *d, SurfaceBinding *surface,
     if (swizzle) {
         swizzle_rect(swizzle_buf, surface->width, surface->height, pixels,
                      surface->pitch, surface->fmt.bytes_per_pixel);
-        g_free(swizzle_buf);
     }
 
     /* Re-bind original framebuffer target */
@@ -819,19 +879,65 @@ static void surface_download_to_buffer(NV2AState *d, SurfaceBinding *surface,
     bind_current_surface(d);
 }
 
-static void surface_download(NV2AState *d, SurfaceBinding *surface, bool force)
+static void surface_download_finish_from_linear(NV2AState *d,
+                                                SurfaceBinding *surface,
+                                                const uint8_t *linear,
+                                                size_t linear_pitch)
 {
-    if (!(surface->download_pending || force) || !surface->width ||
-        !surface->height) {
+    PGRAPHState *pg = &d->pgraph;
+    PGRAPHGLState *r = pg->gl_renderer_state;
+
+    uint8_t *pixels = d->vram_ptr + surface->vram_addr;
+    unsigned int width = surface->width;
+    unsigned int height = surface->height;
+    unsigned int bpp = surface->fmt.bytes_per_pixel;
+    unsigned int factor = pg->surface_scale_factor;
+
+    if (factor == 1) {
+        if (surface->swizzle) {
+            swizzle_rect(linear, width, height, pixels, linear_pitch, bpp);
+            return;
+        }
+
+        if (linear_pitch == surface->pitch &&
+            width * bpp == surface->pitch) {
+            memcpy(pixels, linear, (size_t)surface->pitch * height);
+            return;
+        }
+
+        for (unsigned int y = 0; y < height; y++) {
+            memcpy(pixels + (size_t)y * surface->pitch,
+                   linear + (size_t)y * linear_pitch, width * bpp);
+        }
         return;
     }
 
-    /* FIXME: Respect write enable at last TOU? */
+    assert(surface->pitch >= (width * bpp));
 
+    uint8_t *swizzle_buf = NULL;
+    uint8_t *out = pixels;
+    if (surface->swizzle) {
+        swizzle_buf = pgraph_texture_scratch_reserve(
+            &r->surface_download_scratch, surface->size);
+        out = swizzle_buf;
+    }
+
+    const uint8_t *in = linear;
+    for (unsigned int y = 0; y < height; y++) {
+        surface_copy_shrink_row(out, (uint8_t *)in, width, bpp, factor);
+        in += (size_t)surface->pitch * factor * factor;
+        out += surface->pitch;
+    }
+
+    if (surface->swizzle) {
+        swizzle_rect(swizzle_buf, width, height, pixels, surface->pitch,
+                     bpp);
+    }
+}
+
+static void surface_download_complete(NV2AState *d, SurfaceBinding *surface)
+{
     nv2a_profile_inc_counter(NV2A_PROF_SURF_DOWNLOAD);
-
-    surface_download_to_buffer(d, surface, true, false, true,
-                               d->vram_ptr + surface->vram_addr);
 
     memory_region_set_client_dirty(d->vram, surface->vram_addr,
                                    surface->pitch * surface->height,
@@ -850,14 +956,165 @@ static void surface_download(NV2AState *d, SurfaceBinding *surface, bool force)
     surface->draw_dirty = false;
 }
 
+static GLuint surface_download_pbo_reserve(PGRAPHGLState *r, unsigned int index,
+                                           size_t size)
+{
+    GLuint *pbo = &r->surface_download_pbos[index];
+    if (*pbo == 0) {
+        glGenBuffers(1, pbo);
+    }
+    glBindBuffer(GL_PIXEL_PACK_BUFFER, *pbo);
+    if (r->surface_download_pbo_sizes[index] < size) {
+        glBufferData(GL_PIXEL_PACK_BUFFER, (GLsizeiptr)size, NULL,
+                     GL_STREAM_READ);
+        r->surface_download_pbo_sizes[index] = size;
+    }
+    return *pbo;
+}
+
+static void download_surfaces_batch(NV2AState *d, SurfaceBinding **surfaces,
+                                    unsigned int count)
+{
+    PGRAPHState *pg = &d->pgraph;
+    PGRAPHGLState *r = pg->gl_renderer_state;
+
+    if (count == 0) {
+        return;
+    }
+
+    GLint prev_pbo = 0;
+    GLint prev_pack_row_length = 0;
+    GLint prev_pack_alignment = 0;
+    glGetIntegerv(GL_PIXEL_PACK_BUFFER_BINDING, &prev_pbo);
+    glGetIntegerv(GL_PACK_ROW_LENGTH, &prev_pack_row_length);
+    glGetIntegerv(GL_PACK_ALIGNMENT, &prev_pack_alignment);
+
+    for (unsigned int base = 0; base < count;
+         base += PGRAPH_GL_DOWNLOAD_PBO_COUNT) {
+        unsigned int chunk_count =
+            MIN(count - base, (unsigned int)PGRAPH_GL_DOWNLOAD_PBO_COUNT);
+
+        for (unsigned int i = 0; i < chunk_count; i++) {
+            SurfaceBinding *surface = surfaces[base + i];
+            if (!surface->width || !surface->height) {
+                continue;
+            }
+
+            trace_nv2a_pgraph_surface_download(
+                surface->color ? "COLOR" : "ZETA",
+                surface->swizzle ? "sz" : "lin", surface->vram_addr,
+                surface->width, surface->height, surface->pitch,
+                surface->fmt.bytes_per_pixel);
+
+            glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
+                                   GL_TEXTURE_2D, 0, 0);
+            glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT,
+                                   GL_TEXTURE_2D, 0, 0);
+            glFramebufferTexture2D(GL_FRAMEBUFFER,
+                                   GL_DEPTH_STENCIL_ATTACHMENT, GL_TEXTURE_2D,
+                                   0, 0);
+            glFramebufferTexture2D(GL_FRAMEBUFFER, surface->fmt.gl_attachment,
+                                   GL_TEXTURE_2D, surface->gl_buffer, 0);
+            ASSERT_FRAMEBUFFER_COMPLETE();
+
+            unsigned int bpp = surface->fmt.bytes_per_pixel;
+            size_t stride =
+                (size_t)pg->surface_scale_factor * surface->pitch;
+            assert(stride % bpp == 0);
+            size_t pbo_size = (size_t)pg->surface_scale_factor *
+                              pg->surface_scale_factor * surface->size;
+
+            surface_download_pbo_reserve(r, i, pbo_size);
+            glPixelStorei(GL_PACK_ROW_LENGTH, stride / bpp);
+            glPixelStorei(GL_PACK_ALIGNMENT, 1);
+            glReadPixels(0, 0,
+                         (GLsizei)(pg->surface_scale_factor * surface->width),
+                         (GLsizei)(pg->surface_scale_factor * surface->height),
+                         surface->fmt.gl_format, surface->fmt.gl_type, NULL);
+        }
+
+        glFlush();
+
+        for (unsigned int i = 0; i < chunk_count; i++) {
+            SurfaceBinding *surface = surfaces[base + i];
+            if (!surface->width || !surface->height) {
+                continue;
+            }
+
+            size_t pbo_size = (size_t)pg->surface_scale_factor *
+                              pg->surface_scale_factor * surface->size;
+            glBindBuffer(GL_PIXEL_PACK_BUFFER, r->surface_download_pbos[i]);
+            void *mapped = glMapBufferRange(GL_PIXEL_PACK_BUFFER, 0, pbo_size,
+                                            GL_MAP_READ_BIT);
+            uint8_t *fallback = NULL;
+            const uint8_t *linear = mapped;
+            if (!linear) {
+                fallback = g_malloc(pbo_size);
+                glGetBufferSubData(GL_PIXEL_PACK_BUFFER, 0, pbo_size,
+                                   fallback);
+                linear = fallback;
+            }
+
+            surface_download_finish_from_linear(
+                d, surface, linear,
+                (size_t)pg->surface_scale_factor * surface->pitch);
+            surface_download_complete(d, surface);
+
+            if (fallback) {
+                g_free(fallback);
+            } else {
+                glUnmapBuffer(GL_PIXEL_PACK_BUFFER);
+            }
+        }
+    }
+
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D,
+                           0, 0);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D,
+                           0, 0);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT,
+                           GL_TEXTURE_2D, 0, 0);
+    bind_current_surface(d);
+
+    glPixelStorei(GL_PACK_ROW_LENGTH, prev_pack_row_length);
+    glPixelStorei(GL_PACK_ALIGNMENT, prev_pack_alignment);
+    glBindBuffer(GL_PIXEL_PACK_BUFFER, prev_pbo);
+}
+
+static void surface_download(NV2AState *d, SurfaceBinding *surface, bool force)
+{
+    if (!(surface->download_pending || force) || !surface->width ||
+        !surface->height) {
+        return;
+    }
+
+    /* FIXME: Respect write enable at last TOU? */
+
+    download_surfaces_batch(d, &surface, 1);
+}
+
 void pgraph_gl_process_pending_downloads(NV2AState *d)
 {
     PGRAPHState *pg = &d->pgraph;
     PGRAPHGLState *r = pg->gl_renderer_state;
 
-    SurfaceBinding *surface;
-    QTAILQ_FOREACH(surface, &r->surfaces, entry) {
-        surface_download(d, surface, false);
+    for (;;) {
+        SurfaceBinding *jobs[64];
+        unsigned int count = 0;
+        SurfaceBinding *surface;
+        QTAILQ_FOREACH(surface, &r->surfaces, entry) {
+            if (surface->download_pending && surface->width &&
+                surface->height) {
+                jobs[count++] = surface;
+                if (count == ARRAY_SIZE(jobs)) {
+                    break;
+                }
+            }
+        }
+        if (count == 0) {
+            break;
+        }
+        download_surfaces_batch(d, jobs, count);
     }
 
     qatomic_set(&r->downloads_pending, false);
@@ -869,9 +1126,22 @@ void pgraph_gl_download_dirty_surfaces(NV2AState *d)
     PGRAPHState *pg = &d->pgraph;
     PGRAPHGLState *r = pg->gl_renderer_state;
 
-    SurfaceBinding *surface;
-    QTAILQ_FOREACH(surface, &r->surfaces, entry) {
-        pgraph_gl_surface_download_if_dirty(d, surface);
+    for (;;) {
+        SurfaceBinding *jobs[64];
+        unsigned int count = 0;
+        SurfaceBinding *surface;
+        QTAILQ_FOREACH(surface, &r->surfaces, entry) {
+            if (surface->draw_dirty && surface->width && surface->height) {
+                jobs[count++] = surface;
+                if (count == ARRAY_SIZE(jobs)) {
+                    break;
+                }
+            }
+        }
+        if (count == 0) {
+            break;
+        }
+        download_surfaces_batch(d, jobs, count);
     }
 
     qatomic_set(&r->download_dirty_surfaces_pending, false);
@@ -1515,6 +1785,14 @@ void pgraph_gl_finalize_surfaces(PGRAPHState *pg)
     flush_surfaces(d);
     glDeleteFramebuffers(1, &r->gl_framebuffer);
     r->gl_framebuffer = 0;
+
+    glDeleteBuffers(PGRAPH_GL_DOWNLOAD_PBO_COUNT,
+                    r->surface_download_pbos);
+    memset(r->surface_download_pbos, 0,
+           sizeof(r->surface_download_pbos));
+    memset(r->surface_download_pbo_sizes, 0,
+           sizeof(r->surface_download_pbo_sizes));
+    pgraph_texture_scratch_destroy(&r->surface_download_scratch);
 
     finalize_render_to_texture(pg);
 }

@@ -396,19 +396,17 @@ Goal: maximum emulator performance across CPU, GPU, startup, frame pacing, media
 
 ## P1-10 Surface download/readback stalls
 
-- [ ] Remove synchronous readback waits and per-download temporary allocations where possible.
+- [x] Remove synchronous readback waits and per-download temporary allocations where possible.
+- Result:
+  - Vulkan surface downloads now run as bounded batches: `plan_surface_download()` computes staging size/alignment and depth/stencil compute requirements into a reusable `GArray` of `SurfaceDownloadJob`s (merged up to 8 MiB or 64 surfaces). `flush_surface_download_batch()` finishes any current render command buffer once, grows compute/staging buffers as required, records all image transitions, downscale blits, image-to-buffer copies and depth/stencil pack compute passes into one auxiliary command buffer with aligned disjoint staging slices, submits once, waits once, then invalidates/copies/swizzles each result into VRAM. Per-download swizzle buffers are replaced by a reusable `TextureScratch`.
+  - Batched lookup is used by dirty-surface downloads, pending guest/CPU downloads, range downloads before texture/vertex/blit reads, overlapping-surface invalidation, old-surface expiration and surface flush, collapsing multiple GPU submissions/waits into one per batch while preserving flags, dirty-client notifications and ordering.
+  - OpenGL surface downloads use a persistent pool of 8 grow-only pixel-pack buffers (`PGRAPH_GL_DOWNLOAD_PBO_COUNT`) to queue `glReadPixels()` for up to eight surfaces before a single flush, then map/copy each PBO so CPU postprocessing overlaps remaining GPU readbacks. Swizzle, scale/shrink and temporary conversion buffers use a reusable `TextureScratch` instead of per-download `g_malloc`/`g_realloc`; the slow surface-to-texture fallback reuses that scratch for its temporary readback buffer, and `glo_readpixels()` vflip no longer allocates a temporary row. Pack-buffer bindings, pack row length/alignment, FBO attachments and dirty/upload flags are restored identically.
+  - Native build, `scripts/native-test.ps1` (30/30 unit, 14/14 Xbox), C# build/tests (0 warnings), `dotnet format`, InspectCode gate, localization audit, provenance/host-include/port/native-format checks, still-scene render parity (`EC7517F2...`, byte-identical) and Vulkan/OpenGL snapshot render checks (byte-identical) passed.
+  - Patch record: `core/xemu-patches/0220-nv2a-surface-download-batch.patch`.
 - Evidence:
-  - OpenGL `core/hw/xbox/nv2a/pgraph/gl/surface.c:739-820` binds FBO and calls `glo_readpixels()` (sync `glReadPixels` in `thirdparty/gloffscreen/common.c:34-68`); allocates/reallocs swizzle/scale buffers at `779-787`.
-  - GL callers include surface access callbacks (`gl/surface.c:481-488`), eviction (`612-627`) and texture bind overlap.
-  - Vulkan `vk/surface.c:166-491` transitions, copies, submits single-time command buffer, waits idle at `466`, maps/invalidates/copies; `vk/surface.c:518-534`, `563-606` block callers on `downloads_complete`.
-- Fix direction:
-  - Use persistent PBO/staging buffers and asynchronous readback where guest timing allows.
-  - Avoid waiting under `pgraph.lock`.
-  - Broaden direct GPU surface-to-texture/blit fast paths to avoid readback.
-  - Reuse swizzle/scale buffers.
-- Acceptance:
-  - Fewer GPU pipeline drains on blits/rendered surfaces and save/load/snapshot paths.
-  - No stale surface data.
+  - Before: Vulkan `download_surface_to_buffer()` allocated swizzle storage per surface and submitted/waited one auxiliary command buffer per downloaded surface; loops in pending downloads, dirty surface save/flush, overlap invalidation and generation expiration waited separately for every dirty surface. OpenGL `surface_download_to_buffer()` called synchronous `glReadPixels()` per surface, allocated swizzle storage per download and grew/reallocated the scale buffer on every call; `glo_readpixels()` allocated a temporary row for vflip.
+  - After: multi-surface Vulkan downloads share one staging allocation and auxiliary submission/fence wait, and GL queues up to eight PBO readbacks per flush; steady-state single-surface downloads allocate no temporary heap buffers and reuse scratch/PBO storage. Snapshot render checks verify restored VRAM pictures remain byte-identical in both renderers.
+  - Headless 300-guest-frame 4x4 Evo 2 Vulkan runs (new vs baseline medians) stayed within host noise: three fresh runs p50 16.70 -> 16.77 ms, p95 19.54 -> 20.09 ms, p99 31.14 -> 28.30 ms, 1% low 32 -> 35 fps; combined six warm-cache runs p50 16.69 -> 16.69 ms, p95 19.35 -> 19.46 ms, p99 22.24 -> 21.90 ms, 1% low 45 -> 45.5 fps. Three OpenGL runs were neutral: p50 16.64 -> 16.67 ms, p95 18.57 -> 19.00 ms, p99 21.26 -> 21.29 ms, 1% low 47 -> 47 fps (an initial two-run GL pair under heavy host contention had p99 58.49 vs 357.31 ms before the stable rerun). No material regression was observed.
 
 ## P1-11 OpenGL per-draw texture state churn
 
