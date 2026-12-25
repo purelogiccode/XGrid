@@ -729,6 +729,14 @@ main loop; `system/cpus.c` publishes the scale/base/anchor triple through a
 seqlock so timer and vCPU readers never see a torn value. The shell returns to
 1x on the next toggle, pause or session end.
 
+On the non-`ppoll` poll path, a near-millisecond deadline that `qemu_timeout_ns_to_ms()`
+rounds to a millisecond wait within 250 microseconds sleeps in `g_poll` instead
+of spinning; shorter deadlines and 1-1.25 ms deadlines keep the short busy-wait
+so timer accuracy is preserved. Windows sets the 1 ms system timer period during
+early startup (`os_setup_early_signal_handling`), so these waits resolve at
+millisecond granularity rather than burning a main-loop core on the 1 kHz PIT
+timer.
+
 The core draws a speed badge in `ui/xemu-overlay.cc`: **Fast-forward xN** while
 the multiplier is above 1 (including x4 and x8) and a short **Normal speed (1x)**
 notice after returning to real time. It follows the core overlay style and is

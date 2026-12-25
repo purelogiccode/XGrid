@@ -548,6 +548,21 @@ Goal: maximum emulator performance across CPU, GPU, startup, frame pacing, media
 
 ---
 
+# P3 - Follow-up profiling after P0-P2
+
+## P3-1 Near-millisecond poll deadline busy-wait
+
+- [x] Stop the non-`ppoll` main loop from busy-spinning a core for near-millisecond poll deadlines when a rounded `g_poll` wait is already close.
+- Result:
+  - Added a 250 microsecond rounding tolerance to `qemu_poll_ns()`: the existing short busy-wait now runs only when `qemu_timeout_ns_to_ms()` would delay the deadline by more than 250 us. Deadlines between 0.75 ms and 1 ms therefore sleep in `g_poll` for 1 ms, while shorter deadlines and 1-1.25 ms deadlines keep their precise spin. The Windows timer period is already set to 1 ms by `os_setup_early_signal_handling()`.
+  - Recorded upstream edit `core/xemu-patches/0226-util-poll-near-ms-sleep.patch`, updated `docs/reference/upstream-differences.md`, `docs/development/core.md` and `wiki/Performance.md`.
+  - Validation: native `scripts/native-test.ps1` (30/30 unit, 14/14 Xbox), solution build (0 warnings, 0 errors), full `dotnet test` (all suites pass, including 1196 frontend tests), `dotnet format --verify-no-changes`, InspectCode gate (0 new findings), localization audit, dependency manifest, tree provenance, host-include boundary, port manifest and native-format checks, `scripts/core-smoke.ps1` PASS, `scripts/headless-check.ps1` PASS (557 frames in 11.03 s), render parity with `-BootSeconds 15 -SkipAnchors` PASS (GL and Vulkan snapshots byte-identical before/after load and cross-renderer `EC7517F2...`), recording check PASS on OpenGL and Vulkan (NVENC H.264 + 48 kHz stereo PCM, 0 ms start offset/drift), `scripts/save-state-check.ps1` PASS (slot `xgrid-slot-FFFF0002-1`), and `scripts/core-benchmark.ps1 -GuestFrames 300` PASS.
+- Evidence:
+  - Before: Windows ETW CPU sampling of a 300-guest-frame `xgu-distance_fog_ffp` run (41 s trace, 28,500 XGridCore samples) attributed 7,186 samples (25.2%) to `os_host_main_loop_wait`, of which 6,679 were in `__divti3`/`u128_div_rem` from `get_clock()` converting QueryPerformanceCounter inside the spin loop; the main-loop thread alone took 7,462 samples. A temporary timeout histogram over 11,778 `qemu_poll_ns` calls found 5,301 deadlines in the 0.75-1 ms bucket, 5,629 non-positive polls, 3 polls above 25 ms, and only 845 positive polls below 0.75 ms; the sub-1.25 ms timer deadline callbacks were dominated by `pit_irq_timer` (10,677) and `audio_timer` (1,085).
+  - After: on fixed `--frames 300` benchmark runs (fresh HDD copy, warm data directory, alternating baseline and patched binaries), baseline core CPU time was 22.5-23.1 s (user 16.8-16.9 s, kernel 5.6-6.3 s) and patched core CPU time was 18.4-18.6 s (user 12.1-12.6 s, kernel 6.0-6.3 s), a 17-20% reduction in process CPU per run. Frame-time medians stayed at p50 16.6-16.8 ms, p95 19.2-19.3 ms on clean pairs and p99 27.6-29.3 ms; one patched run had a host-noise p95 of 28.7 ms with no CPU increase. The guest-frame benchmark tail's occasional `StepAndWaitForFrame` wait varied independently of the binary.
+
+---
+
 # Verified done / non-issues (do not regress)
 
 - [x] Shell never receives, copies, filters or redraws the console picture; presentation stays core-owned.

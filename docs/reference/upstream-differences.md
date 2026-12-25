@@ -19,7 +19,7 @@ described in the guides.
 | Recorded upstream commit | `aa54c34cae1c09410d74c69a44210a9867fe2d16` (`core/XEMU_COMMIT`) |
 | Reviewed upstream commit | `9896f073e739a46102d8f4b97c7eaa3bac54c1aa` (`core/XEMU_REVIEWED_COMMIT`) |
 | XGrid-native code | `core/xgrid-core/` |
-| Upstream edit record | `core/xemu-patches/` (retained patches `0007`-`0225`; 220 files) |
+| Upstream edit record | `core/xemu-patches/` (retained patches `0007`-`0226`; 221 files) |
 | Ported arcade machine | `core/hw/xbox/chihiro/` |
 | Third-party notices | `THIRD_PARTY_NOTICES.md`, `docs/legal/licensing.md` |
 
@@ -32,7 +32,7 @@ comparison, not a claim that every changed line is listed.
 | Measure | Count |
 | --- | --- |
 | Existing upstream source/build files changed | 144 |
-| Patch files in the current record | 220 |
+| Patch files in the current record | 221 |
 | New Sega Chihiro files | 34 |
 | Files under `core/xgrid-core/` (including vendored libraries) | 214 |
 
@@ -249,8 +249,9 @@ read the current location from the map at the end of this page.
 | `0223-nv2a-gl-single-context-display.patch` | Run the OpenGL display pass in the render context instead of a dedicated display context, removing per-frame context switches and the cross-context upload fence/wait, route display texture binds through the render-context cache, restore renderer bindings and cached draw state after the display pass, and update the presentation fence comment | `hw/xbox/nv2a/pgraph/gl/display.c`, `hw/xbox/nv2a/pgraph/gl/draw.c`, `hw/xbox/nv2a/pgraph/gl/renderer.c`, `hw/xbox/nv2a/pgraph/gl/renderer.h`, `ui/xemu.c` |
 | `0224-nv2a-surface-scale-scratch.patch` | Add shared SIMD surface row expand/shrink helpers, reuse persistent OpenGL upload/download scratch arenas, read padded linear surfaces directly through `GL_UNPACK_ROW_LENGTH`, unswizzle Vulkan uploads directly into the staging mapping, remove the legacy scale buffer field, and test factors 1-8 across pixel sizes | `hw/xbox/nv2a/pgraph/gl/renderer.h`, `hw/xbox/nv2a/pgraph/gl/surface.c`, `hw/xbox/nv2a/pgraph/pgraph.h`, `hw/xbox/nv2a/pgraph/texture.c`, `hw/xbox/nv2a/pgraph/texture.h`, `hw/xbox/nv2a/pgraph/vk/surface.c`, `tests/xbox/texture_processing/test-nv2a-texture-processing.c` |
 | `0225-ui-pixel-sink-readback-reuse.patch` | Reuse a grow-only CPU readback buffer for full-pixel display sink publication and frame hashing, copy Vulkan readback rows directly into destination order, and link the frame conversion helper into the display unit tests | `ui/xemu.c`, `tests/unit/meson.build` |
+| `0226-util-poll-near-ms-sleep.patch` | Let near-millisecond non-`ppoll` poll deadlines sleep in `g_poll` when millisecond rounding would overshoot by at most 250 microseconds instead of busy-spinning a CPU core | `util/qemu-timer.c` |
 
-Later patch records 0056-0225 are kept in the same directory; this table is
+Later patch records 0056-0226 are kept in the same directory; this table is
 selective and the patch files are the authoritative provenance record.
 
 Some files appear in more than one patch because they carry more than one

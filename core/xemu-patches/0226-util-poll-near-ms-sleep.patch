@@ -1,0 +1,25 @@
+diff --git a/core/util/qemu-timer.c b/core/util/qemu-timer.c
+index 7fcff5bd..5a88ecd0 100644
+--- a/core/util/qemu-timer.c
++++ b/core/util/qemu-timer.c
+@@ -345,11 +345,17 @@ int qemu_poll_ns(GPollFD *fds, guint nfds, int64_t timeout)
+ #else
+ 
+ #ifdef XBOX
+-    /* Timers are facilitated by this function. Busy-wait if the deadline is
+-     * near, to avoid missing deadlines due to costly sleeps.
++    /*
++     * g_poll takes a millisecond timeout and qemu_timeout_ns_to_ms() rounds
++     * it up. Spin only when that rounding would delay the deadline by more
++     * than a short tolerance; near-millisecond deadlines (such as a 1 kHz
++     * PIT alarm observed at 0.75-1 ms) sleep instead of burning a CPU core.
+      */
+     #define XBOX_BUSYWAIT_THRESHOLD_NS 1250000
+-    if ((0 < timeout) && (timeout < XBOX_BUSYWAIT_THRESHOLD_NS)) {
++    #define XBOX_BUSYWAIT_MAX_ROUNDING_NS 250000
++    if (0 < timeout && timeout < XBOX_BUSYWAIT_THRESHOLD_NS &&
++        (int64_t)qemu_timeout_ns_to_ms(timeout) * SCALE_MS - timeout >
++            XBOX_BUSYWAIT_MAX_ROUNDING_NS) {
+         int64_t now = qemu_clock_get_ns(QEMU_CLOCK_REALTIME);
+         int64_t end = now + timeout;
+         while (now < end) {
