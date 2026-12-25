@@ -586,6 +586,19 @@ Goal: maximum emulator performance across CPU, GPU, startup, frame pacing, media
   - Before: the P3-2 300-frame `xgu-distance_fog_ffp` ETW profile attributed 2,203 of 16,903 XGridCore samples (13.03%) to `apply_uniform_updates`, dominated by `glGetError()` after changed uniform uploads on each draw.
   - After: a candidate 300-frame ETW profile attributed 132 of 16,969 samples (0.78%) to `apply_uniform_updates` (`pgraph_gl_bind_shaders` 2.05%, `pgraph_gl_draw_begin` 5.01%). On four alternating fresh-HDD `--frames 300` pairs, baseline core CPU averaged 17.87 s (17.11-18.83 s) versus 15.99 s (15.23-17.72 s) patched, 10.5% less core CPU per run; kernel time fell from 5.1-5.5 s to 3.2-3.8 s on clean runs. Patched p50 stayed 16.62-16.75 ms with p95 18.34-18.87 ms on clean runs; baseline suffered host-load p50/p95 spikes in several pairs.
 
+## P3-4 Vulkan whole-frame vertical flip while VGA/2D and 3D display paths alternate
+
+- [x] Stop a VGA-uploaded display image from being published through the mailbox path that assumes a native bottom-up 3D display image, which made the presenter vertically flip top-down 2D/VGA frames.
+- Result:
+  - `pgraph_vk_sync()` now aborts the mailbox publish when `pgraph_vk_render_display()` left the display image untouched with `vga_valid` set; the VGA fallback presents that upload with its existing `flip=true` path instead. The guard covers pure 2D/VGA updates and repeated guest flips that previously published the stale top-down image as a native 3D frame.
+  - The flipped frames flickered whenever a game alternated VGA updates and renderer sync frames. In 4x4 Evo 2 the 640x480 VGA logo/menu frames were top-down; the consumer assumed mailbox frames were bottom-up and flipped them, showing whole-frame upside-down images.
+  - Recorded upstream edit `core/xemu-patches/0229-nv2a-vk-vga-display-orientation.patch` and updated `docs/reference/upstream-differences.md`.
+  - Validation: `XGRID_TRACE_PRESENT=1` before the fix logged hundreds of `sync published vga-valid image` events and the consumer saw `origin=mailbox flip=0 640x480` frames; after the fix the same boot/menu run logged zero such mailbox frames while keeping upright 640 VGA fallback frames. A full 113 s hidden display-sink capture through boot, menus and race had no whole-frame vertical-flip frames (the two orientation-scored transition candidates were ordinary scene cuts). The final clean LTO core also completed a 75 s hidden Vulkan run through boot, intro, menus and race with upright 1280x960 snapshots and no crash, and its 640x480 VGA fallback frames were upright in a `hello.iso` capture reading `Hello nxdk!`. Final gates recorded below.
+- Evidence:
+  - The 17:19 user screenshots from the installed Vulkan build showed 3440x1440 fullscreen 4x4 Evo 2 intro/menu frames rotated vertically; rotating them back restored readable Terminal Reality, Nissan and 4x4 Evo 2 text.
+  - A hidden Vulkan display-sink run reproduced flipped 640x480 frames and the trace showed `pgraph_vk_sync()` publishing `r->display.vga_valid` 640x480 images into the frame mailbox; `gl_render_frame()` then treated the mailbox frame as a 3D display image (`flip_required=false`).
+  - The v0.8.1 core kept a single display image at 1280x960 in the same scenes (mostly 3D mailbox frames); presentation update gating in later builds made the VGA fallback common, multiplying the latent orientation mismatch.
+
 ---
 
 # Verified done / non-issues (do not regress)

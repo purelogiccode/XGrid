@@ -94,6 +94,7 @@ static void pgraph_vk_flush(NV2AState *d)
 static void pgraph_vk_sync(NV2AState *d)
 {
     PGRAPHState *pg = &d->pgraph;
+    PGRAPHVkState *r = pg->vk_renderer_state;
 
     if (!xgrid_frame_mailbox_begin_publish(&pg->frame_mailbox)) {
         qatomic_set(&pg->sync_pending, false);
@@ -103,6 +104,21 @@ static void pgraph_vk_sync(NV2AState *d)
 
     pgraph_vk_save_pipeline_cache(pg);
     pgraph_vk_render_display(pg);
+
+    /*
+     * pgraph_vk_render_display() leaves the display image untouched when no
+     * 3D surface is active. If that image holds a VGA upload it is stored
+     * top-down, while frames published through the mailbox are assumed to be
+     * native 3D display images stored bottom-up. Publishing it here would
+     * make the presenter flip a VGA picture and show it upside down until the
+     * VGA path presents the next frame. Leave it for the VGA path instead.
+     */
+    if (r->display.vga_valid) {
+        xgrid_frame_mailbox_abort_publish(&pg->frame_mailbox);
+        qatomic_set(&pg->sync_pending, false);
+        qemu_event_set(&pg->sync_complete);
+        return;
+    }
 
     XGridFrameSurface frame;
     xgrid_frame_surface_init(&frame);
