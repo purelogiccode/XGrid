@@ -1,0 +1,506 @@
+diff --git a/core/hw/xbox/nv2a/pgraph/vk/display.c b/core/hw/xbox/nv2a/pgraph/vk/display.c
+index ead6417f..63c1e750 100644
+--- a/core/hw/xbox/nv2a/pgraph/vk/display.c
++++ b/core/hw/xbox/nv2a/pgraph/vk/display.c
+@@ -570,9 +570,12 @@ static void create_display_pipeline(PGRAPHState *pg)
+         .subpass = 0,
+         .basePipelineHandle = VK_NULL_HANDLE,
+     };
+-    VK_CHECK(vkCreateGraphicsPipelines(r->device, r->vk_pipeline_cache, 1,
+-                                       &pipeline_info, NULL,
+-                                       &r->display.pipeline));
++    qemu_mutex_lock(&r->pipeline_cache_lock);
++    VkResult create_result = vkCreateGraphicsPipelines(
++        r->device, r->vk_pipeline_cache, 1, &pipeline_info, NULL,
++        &r->display.pipeline);
++    qemu_mutex_unlock(&r->pipeline_cache_lock);
++    VK_CHECK(create_result);
+     pgraph_vk_mark_pipeline_cache_dirty();
+ }
+ 
+diff --git a/core/hw/xbox/nv2a/pgraph/vk/draw.c b/core/hw/xbox/nv2a/pgraph/vk/draw.c
+index 6c2ca2e1..ece853ca 100644
+--- a/core/hw/xbox/nv2a/pgraph/vk/draw.c
++++ b/core/hw/xbox/nv2a/pgraph/vk/draw.c
+@@ -206,15 +206,20 @@ static void pgraph_vk_invalidate_draw_dynamic_state(PGRAPHVkState *r)
+ 
+ /*
+  * Pipeline-cache snapshots are merged into a scratch cache, serialized and
+- * written to disk by a worker thread so a multi-megabyte cache write or the
+- * driver's serialization lock never stalls the render thread.
++ * written to disk by a worker thread so driver serialization/merge locks and
++ * multi-megabyte cache writes never stall the render thread.  Pipeline usage
++ * serialization is built on the same worker from the generation-protected
++ * usage table instead of copying pipeline keys on the render thread.
+  */
+ typedef struct PipelineCacheSaver {
+     QemuMutex lock;
+     QemuCond cond;
+     QemuThread thread;
+-    VkDevice device;
+-    VkPipelineCache pending;
++    PGRAPHVkState *r;
++    bool pipeline_requested;
++    bool usage_requested;
++    bool pipeline_pending;
++    bool usage_pending;
+     bool started;
+     bool stopping;
+ } PipelineCacheSaver;
+@@ -225,12 +230,16 @@ static PipelineCacheSaver pipeline_cache_saver;
+ static bool pipeline_cache_dirty;
+ static int64_t pipeline_cache_last_save_us;
+ 
++static QemuMutex pipeline_usage_lock;
++static uint64_t pipeline_usage_generation;
++
+ static void prewarm_init(PGRAPHVkState *r, GByteArray *cache_data);
+ static void prewarm_shutdown(PGRAPHVkState *r);
+ static void prewarm_record_pipeline(const PipelineKey *key,
+                                     uint32_t num_bindings,
+                                     uint32_t num_attributes);
+-static void prewarm_persist_usage_async(void);
++static void pipeline_cache_save_usage(void);
++static GByteArray *prewarm_usage_snapshot_locked(void);
+ static void prewarm_process_results(PGRAPHState *pg);
+ static bool prewarm_enqueue_live(const PipelineKey *key,
+                                  uint32_t num_bindings,
+@@ -258,34 +267,81 @@ static void pipeline_cache_write_snapshot(VkDevice device,
+     }
+ }
+ 
++static VkPipelineCache pipeline_cache_snapshot_live(PGRAPHVkState *r)
++{
++    VkPipelineCacheCreateInfo cache_info = {
++        .sType = VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO,
++    };
++    VkPipelineCache snapshot = VK_NULL_HANDLE;
++
++    if (vkCreatePipelineCache(r->device, &cache_info, NULL, &snapshot) !=
++        VK_SUCCESS) {
++        return VK_NULL_HANDLE;
++    }
++    qemu_mutex_lock(&r->pipeline_cache_lock);
++    VkResult result =
++        vkMergePipelineCaches(r->device, snapshot, 1, &r->vk_pipeline_cache);
++    qemu_mutex_unlock(&r->pipeline_cache_lock);
++    if (result != VK_SUCCESS) {
++        vkDestroyPipelineCache(r->device, snapshot, NULL);
++        return VK_NULL_HANDLE;
++    }
++    return snapshot;
++}
++
+ static void *pipeline_cache_save_thread(void *opaque)
+ {
+     PipelineCacheSaver *saver = opaque;
+ 
+     for (;;) {
+         qemu_mutex_lock(&saver->lock);
+-        while (saver->pending == VK_NULL_HANDLE && !saver->stopping) {
++        while (!saver->pipeline_requested && !saver->usage_requested &&
++               !saver->stopping) {
+             qemu_cond_wait(&saver->cond, &saver->lock);
+         }
+-        VkPipelineCache snapshot = saver->pending;
+-        saver->pending = VK_NULL_HANDLE;
+-        bool done = snapshot == VK_NULL_HANDLE && saver->stopping;
++        bool do_pipeline = saver->pipeline_requested;
++        bool do_usage = saver->usage_requested;
++        saver->pipeline_requested = false;
++        saver->usage_requested = false;
++        bool done = !do_pipeline && !do_usage && saver->stopping;
+         qemu_mutex_unlock(&saver->lock);
+ 
+         if (done) {
+             break;
+         }
+-        pipeline_cache_write_snapshot(saver->device, snapshot);
++        if (do_pipeline) {
++            VkPipelineCache snapshot =
++                pipeline_cache_snapshot_live(saver->r);
++            if (snapshot != VK_NULL_HANDLE) {
++                pipeline_cache_write_snapshot(saver->r->device, snapshot);
++            }
++        }
++        if (do_usage) {
++            pipeline_cache_save_usage();
++        }
++        if (do_pipeline || do_usage) {
++            qemu_mutex_lock(&saver->lock);
++            if (do_pipeline) {
++                saver->pipeline_pending = false;
++            }
++            if (do_usage) {
++                saver->usage_pending = false;
++            }
++            qemu_mutex_unlock(&saver->lock);
++        }
+     }
+     return NULL;
+ }
+ 
+-static void pipeline_cache_saver_start(VkDevice device)
++static void pipeline_cache_saver_start(PGRAPHVkState *r)
+ {
+     assert(!pipeline_cache_saver.started);
+ 
+-    pipeline_cache_saver.device = device;
+-    pipeline_cache_saver.pending = VK_NULL_HANDLE;
++    pipeline_cache_saver.r = r;
++    pipeline_cache_saver.pipeline_requested = false;
++    pipeline_cache_saver.usage_requested = false;
++    pipeline_cache_saver.pipeline_pending = false;
++    pipeline_cache_saver.usage_pending = false;
+     pipeline_cache_saver.stopping = false;
+     qemu_mutex_init(&pipeline_cache_saver.lock);
+     qemu_cond_init(&pipeline_cache_saver.cond);
+@@ -310,27 +366,11 @@ static void pipeline_cache_saver_stop(void)
+     qemu_mutex_destroy(&pipeline_cache_saver.lock);
+     qemu_cond_destroy(&pipeline_cache_saver.cond);
+     pipeline_cache_saver.started = false;
+-    pipeline_cache_saver.pending = VK_NULL_HANDLE;
+-    pipeline_cache_saver.device = VK_NULL_HANDLE;
+-}
+-
+-static VkPipelineCache pipeline_cache_snapshot_live(PGRAPHVkState *r)
+-{
+-    VkPipelineCacheCreateInfo cache_info = {
+-        .sType = VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO,
+-    };
+-    VkPipelineCache snapshot = VK_NULL_HANDLE;
+-
+-    if (vkCreatePipelineCache(r->device, &cache_info, NULL, &snapshot) !=
+-        VK_SUCCESS) {
+-        return VK_NULL_HANDLE;
+-    }
+-    if (vkMergePipelineCaches(r->device, snapshot, 1,
+-                              &r->vk_pipeline_cache) != VK_SUCCESS) {
+-        vkDestroyPipelineCache(r->device, snapshot, NULL);
+-        return VK_NULL_HANDLE;
+-    }
+-    return snapshot;
++    pipeline_cache_saver.pipeline_requested = false;
++    pipeline_cache_saver.usage_requested = false;
++    pipeline_cache_saver.pipeline_pending = false;
++    pipeline_cache_saver.usage_pending = false;
++    pipeline_cache_saver.r = NULL;
+ }
+ 
+ static void init_pipeline_cache(PGRAPHState *pg)
+@@ -376,7 +416,9 @@ static void init_pipeline_cache(PGRAPHState *pg)
+     r->retired_pipelines =
+         g_array_new(false, false, sizeof(VkPipeline));
+     r->next_pipeline_job_id = 1;
+-    pipeline_cache_saver_start(r->device);
++    qemu_mutex_init(&r->pipeline_cache_lock);
++    qemu_mutex_init(&pipeline_usage_lock);
++    pipeline_cache_saver_start(r);
+     pgraph_vk_interpreter_pipeline_cache_init();
+     if (r->graphics_pipeline_library) {
+         gpl_parts_init();
+@@ -388,6 +430,7 @@ static void finalize_pipeline_cache(PGRAPHState *pg)
+ {
+     PGRAPHVkState *r = pg->vk_renderer_state;
+ 
++    pipeline_cache_saver_stop();
+     prewarm_shutdown(r);
+ 
+     lru_flush(&r->pipeline_cache);
+@@ -409,7 +452,6 @@ static void finalize_pipeline_cache(PGRAPHState *pg)
+         gpl_parts_finalize(r->device);
+     }
+ 
+-    pipeline_cache_saver_stop();
+     if (pipeline_cache_dirty && r->vk_pipeline_cache != VK_NULL_HANDLE) {
+         VkPipelineCache snapshot = pipeline_cache_snapshot_live(r);
+         if (snapshot != VK_NULL_HANDLE) {
+@@ -423,6 +465,8 @@ static void finalize_pipeline_cache(PGRAPHState *pg)
+         vkDestroyPipelineCache(r->device, r->vk_pipeline_cache, NULL);
+         r->vk_pipeline_cache = VK_NULL_HANDLE;
+     }
++    qemu_mutex_destroy(&r->pipeline_cache_lock);
++    qemu_mutex_destroy(&pipeline_usage_lock);
+ }
+ 
+ void pgraph_vk_mark_pipeline_cache_dirty(void)
+@@ -439,7 +483,11 @@ void pgraph_vk_save_pipeline_cache(PGRAPHState *pg)
+         !pipeline_cache_saver.started) {
+         return;
+     }
+-    if (!pipeline_cache_dirty && !pipeline_usage_dirty) {
++
++    qemu_mutex_lock(&pipeline_usage_lock);
++    bool usage_dirty = pipeline_usage_dirty;
++    qemu_mutex_unlock(&pipeline_usage_lock);
++    if (!pipeline_cache_dirty && !usage_dirty) {
+         return;
+     }
+ 
+@@ -450,34 +498,24 @@ void pgraph_vk_save_pipeline_cache(PGRAPHState *pg)
+         return;
+     }
+ 
+-    if (pipeline_usage_dirty) {
+-        prewarm_persist_usage_async();
+-    }
+-    if (!pipeline_cache_dirty) {
+-        if (!pipeline_usage_dirty) {
+-            pipeline_cache_last_save_us = now;
+-        }
+-        return;
+-    }
+-
+     qemu_mutex_lock(&pipeline_cache_saver.lock);
+-    bool pending = pipeline_cache_saver.pending != VK_NULL_HANDLE;
+-    qemu_mutex_unlock(&pipeline_cache_saver.lock);
+-    if (pending) {
+-        return;
++    bool request_pipeline =
++        pipeline_cache_dirty && !pipeline_cache_saver.pipeline_pending;
++    bool request_usage =
++        usage_dirty && !pipeline_cache_saver.usage_pending;
++    if (request_pipeline) {
++        pipeline_cache_saver.pipeline_requested = true;
++        pipeline_cache_saver.pipeline_pending = true;
++        pipeline_cache_dirty = false;
++    }
++    if (request_usage) {
++        pipeline_cache_saver.usage_requested = true;
++        pipeline_cache_saver.usage_pending = true;
++    }
++    if (request_pipeline || request_usage) {
++        pipeline_cache_last_save_us = now;
++        qemu_cond_signal(&pipeline_cache_saver.cond);
+     }
+-
+-    VkPipelineCache snapshot = pipeline_cache_snapshot_live(r);
+-    pipeline_cache_last_save_us = now;
+-    if (snapshot == VK_NULL_HANDLE) {
+-        return;
+-    }
+-
+-    pipeline_cache_dirty = false;
+-    qemu_mutex_lock(&pipeline_cache_saver.lock);
+-    assert(pipeline_cache_saver.pending == VK_NULL_HANDLE);
+-    pipeline_cache_saver.pending = snapshot;
+-    qemu_cond_signal(&pipeline_cache_saver.cond);
+     qemu_mutex_unlock(&pipeline_cache_saver.lock);
+ }
+ 
+@@ -1476,9 +1514,11 @@ static bool get_or_create_interpreter_pipeline(
+     VkPipeline pipeline = VK_NULL_HANDLE;
+     bool has_dynamic_line_width = false;
+     int64_t pipeline_start = nv2a_profile_compile_begin();
++    qemu_mutex_lock(&r->pipeline_cache_lock);
+     bool created = create_interpreter_pipeline_for_key(
+         r, r->vk_pipeline_cache, interp_key, render_pass, &pipeline,
+         &has_dynamic_line_width);
++    qemu_mutex_unlock(&r->pipeline_cache_lock);
+     nv2a_profile_pipeline_compile_end(pipeline_start);
+     if (!created) {
+         if (pipeline != VK_NULL_HANDLE) {
+@@ -1857,9 +1897,12 @@ static void prewarm_enqueue_interpreter_jobs(void)
+ 
+ static void prewarm_init(PGRAPHVkState *r, GByteArray *cache_data)
+ {
++    qemu_mutex_lock(&pipeline_usage_lock);
+     memset(&pipeline_usage, 0, sizeof(pipeline_usage));
+     pipeline_usage_dirty = false;
++    pipeline_usage_generation = 0;
+     pipeline_record_caps = pipeline_capability_mask(r);
++    qemu_mutex_unlock(&pipeline_usage_lock);
+     memset(&pipeline_prewarm, 0, sizeof(pipeline_prewarm));
+ 
+     qemu_mutex_init(&pipeline_prewarm.lock);
+@@ -1913,6 +1956,8 @@ static void prewarm_record_pipeline(const PipelineKey *key,
+                                     uint32_t num_attributes)
+ {
+     uint64_t hash = fast_hash((void *)key, sizeof(*key));
++
++    qemu_mutex_lock(&pipeline_usage_lock);
+     uint64_t now = ++pipeline_usage.clock;
+     uint32_t i;
+ 
+@@ -1924,6 +1969,8 @@ static void prewarm_record_pipeline(const PipelineKey *key,
+             entry->record.num_attributes = num_attributes;
+             entry->last_use = now;
+             pipeline_usage_dirty = true;
++            pipeline_usage_generation++;
++            qemu_mutex_unlock(&pipeline_usage_lock);
+             return;
+         }
+     }
+@@ -1942,6 +1989,7 @@ static void prewarm_record_pipeline(const PipelineKey *key,
+     }
+ 
+     pipeline_usage_dirty = true;
++    pipeline_usage_generation++;
+ 
+     PipelineUsageEntry *entry = &pipeline_usage.entries[slot];
+     entry->record.key = *key;
+@@ -1949,6 +1997,7 @@ static void prewarm_record_pipeline(const PipelineKey *key,
+     entry->record.num_attributes = num_attributes;
+     entry->hash = hash;
+     entry->last_use = now;
++    qemu_mutex_unlock(&pipeline_usage_lock);
+ }
+ 
+ static PrebuiltPipeline *prewarm_take_result(uint64_t hash,
+@@ -2107,7 +2156,7 @@ static void prewarm_process_results(PGRAPHState *pg)
+     }
+ }
+ 
+-static GByteArray *prewarm_usage_snapshot(void)
++static GByteArray *prewarm_usage_snapshot_locked(void)
+ {
+     if (pipeline_usage.count == 0) {
+         return NULL;
+@@ -2148,28 +2197,40 @@ static GByteArray *prewarm_usage_snapshot(void)
+     return data;
+ }
+ 
+-static void prewarm_persist_usage_async(void)
++static void pipeline_cache_save_usage(void)
+ {
+-    GByteArray *data = prewarm_usage_snapshot();
+-    if (data == NULL) {
+-        pipeline_usage_dirty = false;
+-        return;
++    qemu_mutex_lock(&pipeline_usage_lock);
++    uint64_t generation = pipeline_usage_generation;
++    bool dirty = pipeline_usage_dirty;
++    GByteArray *data = dirty ? prewarm_usage_snapshot_locked() : NULL;
++    qemu_mutex_unlock(&pipeline_usage_lock);
++
++    bool saved = true;
++    if (data != NULL) {
++        saved = pgraph_vk_cache_store(PIPELINE_RECORD_FILE, data->data,
++                                      data->len);
++        g_byte_array_unref(data);
+     }
+-    if (pgraph_vk_cache_store_async(PIPELINE_RECORD_FILE, data->data,
+-                                    data->len)) {
++
++    qemu_mutex_lock(&pipeline_usage_lock);
++    if (saved && pipeline_usage_generation == generation) {
+         pipeline_usage_dirty = false;
+     }
+-    g_byte_array_unref(data);
++    qemu_mutex_unlock(&pipeline_usage_lock);
+ }
+ 
+ static void prewarm_persist_usage(void)
+ {
+-    GByteArray *data = prewarm_usage_snapshot();
++    qemu_mutex_lock(&pipeline_usage_lock);
++    GByteArray *data = prewarm_usage_snapshot_locked();
++    qemu_mutex_unlock(&pipeline_usage_lock);
+     if (data != NULL) {
+         pgraph_vk_cache_store(PIPELINE_RECORD_FILE, data->data, data->len);
+         g_byte_array_unref(data);
+     }
++    qemu_mutex_lock(&pipeline_usage_lock);
+     pipeline_usage_dirty = false;
++    qemu_mutex_unlock(&pipeline_usage_lock);
+ }
+ 
+ static void prewarm_shutdown(PGRAPHVkState *r)
+@@ -2193,8 +2254,12 @@ static void prewarm_shutdown(PGRAPHVkState *r)
+         }
+         if (pipeline_prewarm.compiled_any && num_caches > 0 &&
+             r->vk_pipeline_cache != VK_NULL_HANDLE) {
+-            if (vkMergePipelineCaches(r->device, r->vk_pipeline_cache,
+-                                      num_caches, caches) == VK_SUCCESS) {
++            qemu_mutex_lock(&r->pipeline_cache_lock);
++            VkResult merge_result =
++                vkMergePipelineCaches(r->device, r->vk_pipeline_cache,
++                                      num_caches, caches);
++            qemu_mutex_unlock(&r->pipeline_cache_lock);
++            if (merge_result == VK_SUCCESS) {
+                 pipeline_cache_dirty = true;
+             }
+         }
+@@ -2237,8 +2302,10 @@ static void prewarm_shutdown(PGRAPHVkState *r)
+     }
+ 
+     prewarm_persist_usage();
++    qemu_mutex_lock(&pipeline_usage_lock);
+     memset(&pipeline_usage, 0, sizeof(pipeline_usage));
+     pipeline_usage_dirty = false;
++    qemu_mutex_unlock(&pipeline_usage_lock);
+ }
+ 
+ #define PGRAPH_VK_FRAMEBUFFER_CACHE_MAX 128
+@@ -2656,8 +2723,11 @@ static void create_clear_pipeline(PGRAPHState *pg)
+ 
+     VkPipeline pipeline;
+     int64_t pipeline_start = nv2a_profile_compile_begin();
+-    VK_CHECK(vkCreateGraphicsPipelines(r->device, r->vk_pipeline_cache, 1,
+-                                       &pipeline_info, NULL, &pipeline));
++    qemu_mutex_lock(&r->pipeline_cache_lock);
++    VkResult create_result = vkCreateGraphicsPipelines(
++        r->device, r->vk_pipeline_cache, 1, &pipeline_info, NULL, &pipeline);
++    qemu_mutex_unlock(&r->pipeline_cache_lock);
++    VK_CHECK(create_result);
+     nv2a_profile_pipeline_compile_end(pipeline_start);
+     pgraph_vk_mark_pipeline_cache_dirty();
+ 
+@@ -2813,10 +2883,12 @@ static void create_pipeline_sync_fallback(PGRAPHState *pg,
+     }
+ 
+     int64_t pipeline_start = nv2a_profile_compile_begin();
++    qemu_mutex_lock(&r->pipeline_cache_lock);
+     created = create_pipeline_from_key(
+         r, r->vk_pipeline_cache, key, num_bindings, num_attributes, vsh,
+         geom, psh, render_pass, out_layout, out_pipeline,
+         out_has_dynamic_line_width, false);
++    qemu_mutex_unlock(&r->pipeline_cache_lock);
+     nv2a_profile_pipeline_compile_end(pipeline_start);
+ 
+ out:
+@@ -2964,11 +3036,13 @@ static void create_pipeline(PGRAPHState *pg)
+         VkPipeline pipeline = VK_NULL_HANDLE;
+         bool has_dynamic_line_width = false;
+         int64_t pipeline_start = nv2a_profile_compile_begin();
++        qemu_mutex_lock(&r->pipeline_cache_lock);
+         bool created = create_pipeline_from_key(
+             r, r->vk_pipeline_cache, &key, num_bindings, num_attributes,
+             r->shader_binding->vsh.module_info->module, geom_module,
+             r->shader_binding->psh.module_info->module, render_pass, &layout,
+             &pipeline, &has_dynamic_line_width, false);
++        qemu_mutex_unlock(&r->pipeline_cache_lock);
+         nv2a_profile_pipeline_compile_end(pipeline_start);
+         if (!created) {
+             fprintf(stderr, "nv2a: Failed to create Vulkan pipeline\n");
+diff --git a/core/hw/xbox/nv2a/pgraph/vk/renderer.h b/core/hw/xbox/nv2a/pgraph/vk/renderer.h
+index ebc82715..15baaf9f 100644
+--- a/core/hw/xbox/nv2a/pgraph/vk/renderer.h
++++ b/core/hw/xbox/nv2a/pgraph/vk/renderer.h
+@@ -450,6 +450,7 @@ typedef struct PGRAPHVkState {
+ 
+     Lru pipeline_cache;
+     VkPipelineCache vk_pipeline_cache;
++    QemuMutex pipeline_cache_lock;
+     PipelineBinding *pipeline_cache_entries;
+     PipelineBinding *pipeline_binding;
+     bool pipeline_binding_changed;
+diff --git a/core/hw/xbox/nv2a/pgraph/vk/surface-compute.c b/core/hw/xbox/nv2a/pgraph/vk/surface-compute.c
+index 3039c7e5..c2c925e3 100644
+--- a/core/hw/xbox/nv2a/pgraph/vk/surface-compute.c
++++ b/core/hw/xbox/nv2a/pgraph/vk/surface-compute.c
+@@ -281,9 +281,11 @@ static VkPipeline create_compute_pipeline(PGRAPHVkState *r, const char *glsl)
+             },
+     };
+     VkPipeline pipeline;
+-    VK_CHECK(vkCreateComputePipelines(r->device, r->vk_pipeline_cache, 1,
+-                                       &pipeline_info, NULL,
+-                                       &pipeline));
++    qemu_mutex_lock(&r->pipeline_cache_lock);
++    VkResult create_result = vkCreateComputePipelines(
++        r->device, r->vk_pipeline_cache, 1, &pipeline_info, NULL, &pipeline);
++    qemu_mutex_unlock(&r->pipeline_cache_lock);
++    VK_CHECK(create_result);
+     pgraph_vk_mark_pipeline_cache_dirty();
+ 
+     pgraph_vk_destroy_shader_module(r, module);

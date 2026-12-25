@@ -366,17 +366,17 @@ Goal: maximum emulator performance across CPU, GPU, startup, frame pacing, media
 
 ## P1-8 Vulkan pipeline/usage cache snapshots on render thread
 
-- [ ] Move remaining pipeline-cache merge/snapshot preparation off the render thread.
+- [x] Move remaining pipeline-cache merge/snapshot preparation off the render thread.
+- Result:
+  - Moved `vkCreatePipelineCache`, locked `vkMergePipelineCaches`, scratch-cache serialization and disk writing onto the existing `nv2a.vk.pcache` saver worker. The render thread's `pgraph_vk_save_pipeline_cache()` now only checks dirty/cadence and signals the worker instead of creating/merging caches on frame publication.
+  - Added `PGRAPHVkState::pipeline_cache_lock` protecting the live pipeline cache across every render-thread pipeline creation entry point (clear, display, interpreter/specialized/fallback graphics, compute and GPL part creation) and the worker merge, with the handoff/flags guarded only briefly by the saver mutex.
+  - Moved pipeline-usage snapshot serialization to the same worker: `pipeline_usage_lock` plus a generation counter protect the usage table, `prewarm_record_pipeline()` marks dirty/increments generation, and the worker builds the hottest-first `GByteArray`, writes `pipeline-usage.bin` and clears dirty only if the generation is unchanged and the write succeeded. The render thread no longer copies pipeline keys or allocates the usage snapshot.
+  - Shutdown now stops the saver worker before joining prewarm workers, persists the latest usage and takes a final synchronous pipeline-cache snapshot if the prewarm merge or late pipeline creation left it dirty. Verified a 900-guest-frame seed run updated `pipeline-cache.bin` (756,589 bytes) and `pipeline-usage.bin` (146,324 bytes) before clean exit.
+  - Native build, `scripts/native-test.ps1` (30/30 unit, 13/13 Xbox), C# build/tests (0 warnings), `dotnet format`, InspectCode gate, localization audit, provenance/host-include/port/native-format checks, still-scene render parity (`EC7517F2...`, byte-identical) and Vulkan/OpenGL snapshot render checks (byte-identical) passed.
+  - Patch record: `core/xemu-patches/0218-nv2a-vk-offload-cache-snapshots.patch`.
 - Evidence:
-  - `vk/renderer.c:101` calls `pgraph_vk_save_pipeline_cache()` from `pgraph_vk_sync()` every presented frame.
-  - `vk/draw.c:344-361` snapshots live pipeline cache via `vkCreatePipelineCache` + `vkMergePipelineCaches` on render thread.
-  - `vk/draw.c:1976-1988` builds large usage snapshot `GByteArray` on render thread; `vk/cache.c:264-293` copies it again under writer lock.
-- Fix direction:
-  - Snapshot/merge under lock only briefly, hand immutable data to worker; avoid full pipeline-key copies on render thread if possible.
-  - Benchmark cache sizes and flush cadence.
-- Acceptance:
-  - No periodic 10-second render-thread hitch from cache snapshots.
-  - Cache persistence still works on shutdown.
+  - Before: `vk/renderer.c` called `pgraph_vk_save_pipeline_cache()` from `pgraph_vk_sync()` every presented frame; on dirty intervals the render thread called `pipeline_cache_snapshot_live()` (`vkCreatePipelineCache` + `vkMergePipelineCaches`) and `prewarm_persist_usage_async()` serialized/copied up to 512 full `PipelineRecordEntry` keys into a `GByteArray`.
+  - After: the render-thread save path performs no Vulkan pipeline-cache calls, file I/O or full-key copies; the worker owns snapshot creation/merge/serialization and usage snapshot building. Two alternating 300-guest-frame 4x4 Evo 2 runs (new vs baseline medians) improved fresh p99 30.79 -> 26.24 ms and 1% low 32.5 -> 38 fps (p50 flat 16.71 ms, p95 19.68 -> 19.52 ms), and warm-cache p99 29.65 -> 24.58 ms and 1% low 34 -> 41.5 fps (p50 16.64 -> 16.66 ms, p95 19.94 -> 19.74 ms). Repeated 300-frame fresh-seed warm runs passed with p99 22.45-30.79 ms.
 
 ## P1-9 Vulkan/GL texture upload conversion, hashing and allocation
 

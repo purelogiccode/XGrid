@@ -570,9 +570,12 @@ static void create_display_pipeline(PGRAPHState *pg)
         .subpass = 0,
         .basePipelineHandle = VK_NULL_HANDLE,
     };
-    VK_CHECK(vkCreateGraphicsPipelines(r->device, r->vk_pipeline_cache, 1,
-                                       &pipeline_info, NULL,
-                                       &r->display.pipeline));
+    qemu_mutex_lock(&r->pipeline_cache_lock);
+    VkResult create_result = vkCreateGraphicsPipelines(
+        r->device, r->vk_pipeline_cache, 1, &pipeline_info, NULL,
+        &r->display.pipeline);
+    qemu_mutex_unlock(&r->pipeline_cache_lock);
+    VK_CHECK(create_result);
     pgraph_vk_mark_pipeline_cache_dirty();
 }
 
