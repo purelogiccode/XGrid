@@ -541,15 +541,28 @@ void *pfifo_thread(void *arg)
             pfifo_run_pusher(d);
         }
 
-        bool reports_pending = pgraph_process_pending_reports(d);
+        /*
+         * OpenGL report polling only touches renderer/query state and GPU
+         * queries, never PFIFO registers. Run it outside pfifo.lock so guest
+         * FIFO kicks and MMIO do not wait behind report polling.
+         */
+        bool reports_pending;
+        if (d->pgraph.renderer != NULL &&
+            d->pgraph.renderer->ops.process_pending_reports_unlocked) {
+            qemu_mutex_unlock(&d->pfifo.lock);
+            reports_pending = pgraph_process_pending_reports(d);
+            qemu_mutex_lock(&d->pfifo.lock);
+        } else {
+            reports_pending = pgraph_process_pending_reports(d);
+        }
 
         if (!d->pfifo.fifo_kick) {
             qemu_cond_broadcast(&d->pfifo.fifo_idle_cond);
 
             /*
-             * A deferred report waits for its GL query to finish. Poll until
-             * it is available instead of sleeping until the guest kicks the
-             * FIFO again; the guest may be polling the report block itself.
+             * A deferred report waits for its GL query fence to finish. Poll
+             * until it is available instead of sleeping until the guest kicks
+             * the FIFO again; the guest may be polling the report block itself.
              */
             if (reports_pending) {
                 qemu_cond_timedwait(&d->pfifo.fifo_cond, &d->pfifo.lock, 1);

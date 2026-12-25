@@ -1,3 +1,4 @@
+subdir('gl_reports')
 subdir('glsl_point_size')
 subdir('glsl_point_sprite')
 subdir('point_size')

@@ -121,11 +121,39 @@ static void process_pending_report(NV2AState *d, QueryReport *report)
         g_free(report->queries);
     }
 
+    if (report->fence != NULL) {
+        glDeleteSync(report->fence);
+        report->fence = NULL;
+    }
+
     pgraph_write_zpass_pixel_cnt_report(d, report->parameter, r->zpass_pixel_count_result);
 }
 
 static bool report_queries_available(QueryReport *report)
 {
+    if (report->query_count == 0) {
+        return true;
+    }
+
+    /*
+     * A fence recorded after the report's queries tells us when the whole
+     * batch has completed without querying every occlusion query object on
+     * each poll. GL_SYNC_FLUSH_COMMANDS_BIT submits pending draws so a report
+     * issued between flips still makes progress.
+     */
+    if (report->fence != NULL) {
+        GLenum status = glClientWaitSync(report->fence,
+                                         GL_SYNC_FLUSH_COMMANDS_BIT, 0);
+        if (status == GL_ALREADY_SIGNALED ||
+            status == GL_CONDITION_SATISFIED) {
+            return true;
+        }
+        if (status == GL_TIMEOUT_EXPIRED) {
+            return false;
+        }
+        /* Unexpected fence error: fall back to query availability. */
+    }
+
     for (int i = 0; i < report->query_count; i++) {
         GLuint available = 0;
         glGetQueryObjectuiv(report->queries[i], GL_QUERY_RESULT_AVAILABLE,
@@ -185,7 +213,7 @@ void pgraph_gl_clear_report_value(NV2AState *d)
         r->gl_zpass_pixel_count_query_count = 0;
     }
 
-    QueryReport *report = g_malloc(sizeof(QueryReport));
+    QueryReport *report = g_new0(QueryReport, 1);
     report->clear = true;
     QSIMPLEQ_INSERT_TAIL(&r->report_queue, report, entry);
 }
@@ -205,7 +233,7 @@ void pgraph_gl_get_report(NV2AState *d, uint32_t parameter)
     PGRAPHState *pg = &d->pgraph;
     PGRAPHGLState *r = pg->gl_renderer_state;
 
-    QueryReport *report = g_malloc(sizeof(QueryReport));
+    QueryReport *report = g_new0(QueryReport, 1);
     report->clear = false;
     report->parameter = parameter;
     report->query_count = r->gl_zpass_pixel_count_query_count;
@@ -213,6 +241,7 @@ void pgraph_gl_get_report(NV2AState *d, uint32_t parameter)
         report->queries = g_new(GLuint, report->query_count);
         memcpy(report->queries, r->gl_zpass_pixel_count_queries,
                sizeof(GLuint) * report->query_count);
+        report->fence = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
     } else {
         report->queries = NULL;
     }
@@ -227,6 +256,9 @@ void pgraph_gl_finalize_reports(PGRAPHState *pg)
 
     QueryReport *report, *next;
     QSIMPLEQ_FOREACH_SAFE (report, &r->report_queue, entry, next) {
+        if (report->fence != NULL) {
+            glDeleteSync(report->fence);
+        }
         if (!report->clear && report->query_count) {
             glDeleteQueries(report->query_count, report->queries);
             g_free(report->queries);

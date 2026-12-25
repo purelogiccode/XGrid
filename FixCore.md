@@ -269,16 +269,18 @@ Goal: maximum emulator performance across CPU, GPU, startup, frame pacing, media
 
 ## P1-1 OpenGL query report polling holds `pfifo.lock`
 
-- [ ] Replace 1 ms polling under the PFIFO lock with event/fence-driven completion or poll outside the guest lock.
+- [x] Replace 1 ms polling under the PFIFO lock with event/fence-driven completion or poll outside the guest lock.
+- Result:
+  - Added a `process_pending_reports_unlocked` renderer capability. The OpenGL renderer opts in and the PFIFO thread drops `pfifo.lock` around `pgraph_process_pending_reports()` so guest PGRAPH/PFIFO MMIO does not wait behind GL report polling. Vulkan and NULL keep the locked path because Vulkan reads PFIFO DMA registers.
+  - Each OpenGL ZPASS report with queries records one `GLsync` fence after them (`GL_SYNC_GPU_COMMANDS_COMPLETE`). Pending report polling now checks that fence once with `GL_SYNC_FLUSH_COMMANDS_BIT` (which also submits preceding draws so a report issued between flips finishes) instead of polling `GL_QUERY_RESULT_AVAILABLE` for every query each wakeup. Unexpected fence errors still fall back to query availability, and fences are deleted on completion, finalize and snapshot reset.
+  - Empty reports complete without a fence; save-state drains still force query results regardless of fence state; query pooling/recycling is preserved.
+  - Added `test-nv2a-gl-reports` to the Xbox native suite with 5 cases: fence polling avoids per-query polls and recycles queries, fence-error query fallback, empty report completion, save-drain ignoring the fence, and clear reset.
+  - Native build, `scripts/native-test.ps1` (30/30 unit, 9/9 Xbox), C# build/tests (0 warnings, all green), `dotnet format`, InspectCode gate, localization audit, provenance/host-include/port/native-format checks, still-scene OpenGL/Vulkan render parity (`EC7517F2...`, byte-identical), OpenGL/Vulkan snapshot render checks (byte-identical) and the 900-guest-frame benchmark gate passed.
+  - Patch record: `core/xemu-patches/0211-nv2a-gl-report-poll-unlocked.patch`.
 - Evidence:
-  - `core/hw/xbox/nv2a/pfifo.c:534-559` holds `pfifo.lock` across `pgraph_process_pending_reports()` and a 1 ms `qemu_cond_timedwait`.
-  - `core/hw/xbox/nv2a/pgraph/gl/reports.c:127-171` polls `GL_QUERY_RESULT_AVAILABLE` for every query each wakeup.
-- Fix direction:
-  - Use query availability polling on a render-thread timer/deferred task without holding `pfifo.lock`.
-  - Or use fences/available callbacks / fewer polling wakeups.
-- Acceptance:
-  - Guest PFIFO MMIO is not blocked by pending report polling.
-  - Report results remain correct and timely.
+  - Before: `core/hw/xbox/nv2a/pfifo.c:541-568` held `pfifo.lock` across `pgraph_process_pending_reports()` and the 1 ms `qemu_cond_timedwait`; every wakeup polled `GL_QUERY_RESULT_AVAILABLE` for every query in `core/hw/xbox/nv2a/pgraph/gl/reports.c:131-145`.
+  - After: `pfifo.c` releases `pfifo.lock` around the report pass, and a pending report with N queries issues one `glClientWaitSync` check per wakeup with 0 query-availability calls while the fence is pending (asserted by the native test). Guest MMIO (`pgraph_write`) takes `pfifo.lock` and no longer contends with GL report work.
+  - Benchmark (`scripts/core-benchmark.ps1 -Disc 'E:\Microsoft Xbox\4x4 Evo 2 (USA).chd' -GuestFrames 900 -Runs 1 -Baseline benchmarks/core-benchmark/win-x64.json`): the standalone run passed with p50 31.26 -> 23.93 ms, p99 61.12 -> 61.78 ms, 1% low 16 -> 16 fps, first frame 1.48 -> 0.96 s; a final full-build rerun also passed at p50 23.59 ms / p99 60.62 ms / 1% low 16 fps (P0-10 final run before this change measured p99 64.03 ms / p50 29.63 ms). The short boot captures of the tested titles did not issue `GET_REPORT`, so report completion is covered by the focused native test rather than a game-frame benchmark.
 
 ## P1-2 Vulkan query report allocations and forced drains
 

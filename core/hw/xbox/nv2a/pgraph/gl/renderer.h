@@ -161,6 +161,7 @@ typedef struct QueryReport {
     uint32_t parameter;
     unsigned int query_count;
     GLuint *queries;
+    GLsync fence;
 } QueryReport;
 
 typedef struct PGRAPHGLDrawState {
