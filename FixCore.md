@@ -410,17 +410,16 @@ Goal: maximum emulator performance across CPU, GPU, startup, frame pacing, media
 
 ## P1-11 OpenGL per-draw texture state churn
 
-- [ ] Cache active texture unit/bind/state and remove redundant binds and anisotropy calls.
+- [x] Cache active texture unit/bind/state and remove redundant binds and anisotropy calls.
+- Result:
+  - Added per-render-context active texture unit and per-unit/per-target bound texture caches (`pgraph_gl_active_texture()`, `pgraph_gl_bind_texture()`, `pgraph_gl_forget_texture()`, `pgraph_gl_bound_texture()`) so unchanged units, targets and textures issue no `glActiveTexture()`/`glBindTexture()` calls. Texture destruction and surface invalidation forget cached bindings before deleting objects to avoid stale name reuse.
+  - Reworked `pgraph_gl_bind_textures()` to skip disabled and invalid stages entirely when all cached target bindings for that unit are already zero; `bind_null_texture()` now clears only non-zero cached targets on the required unit. Enabled stages use `ensure_texture_state()` to bind only when the desired texture is not already bound on that unit/target and to apply parameters only when `texture_parameters_match()` reports a difference.
+  - Cached `GL_TEXTURE_MAX_ANISOTROPY_EXT` in `TextureBinding::max_anisotropy` so anisotropy is set only when it changes, and shared the min-filter remap/parameter comparison logic with application. Wrapped all render-context texture binds/active-unit changes in surface rendering, surface upload/download and texture generation paths; surface upload now reads the cached 2D binding instead of calling `glGetIntegerv(GL_TEXTURE_BINDING_2D)`.
+  - Native build, `scripts/native-test.ps1` (30/30 unit, 14/14 Xbox), C# build/tests (0 warnings), `dotnet format`, InspectCode gate, localization audit, provenance/host-include/port/native-format checks, still-scene render parity (`EC7517F2...`, byte-identical) and Vulkan/OpenGL snapshot render checks (byte-identical) passed.
+  - Patch record: `core/xemu-patches/0221-nv2a-gl-texture-state-cache.patch`.
 - Evidence:
-  - `gl/texture.c:190-193` sets anisotropy unconditionally on active textures.
-  - `gl/texture.c:219-240` loops all 4 stages, calls `glActiveTexture` each, and `bind_null_texture()` issues up to 4 binds per disabled stage per draw.
-  - `gl/texture.c:335-347` active path re-binds and applies parameters every draw.
-- Fix direction:
-  - Track current active unit/bindings and parameter cache; skip unchanged calls.
-  - Reduce disabled-unit binds to necessary units only.
-- Acceptance:
-  - Lower driver call count on draw-heavy GL titles.
-  - No texture state leakage.
+  - Before: every draw called `glActiveTexture()` for all four stages even when disabled and emitted four `glBindTexture(..., 0)` calls for every disabled stage; every enabled stage re-bound its texture unconditionally, re-applied cached parameters through full comparisons, and issued `glTexParameterf(GL_TEXTURE_MAX_ANISOTROPY_EXT, ...)` on every parameter application. Surface upload also queried GL for the current 2D binding each time.
+  - After: steady-state draws with unchanged enabled stages and already-clear disabled units make no texture-unit, bind or parameter calls; surface-to-texture/render/upload paths keep the cache coherent across temporary binds and restores. In headless 300-guest-frame 4x4 Evo 2 OpenGL runs (six runs combined as new vs baseline medians, host load varied with some isolates at 3-4% 1% low), p50 16.705 -> 16.675 ms, p95 20.31 -> 19.02 ms, p99 27.84 -> 25.17 ms, and 1% low 36 -> 40 fps, showing lower driver-side tail overhead with byte-identical rendered output.
 
 ## P1-12 Per-draw dynamic state churn
 

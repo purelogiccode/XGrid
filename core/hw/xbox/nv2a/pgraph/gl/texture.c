@@ -33,7 +33,66 @@
 #define TEXTURE_HASH_CHANGE_LIMIT 2
 
 static TextureBinding* generate_texture(PGRAPHGLState *r, const TextureShape s, const uint8_t *texture_data, const uint8_t *palette_data);
-static void texture_binding_destroy(gpointer data);
+static void texture_binding_destroy(PGRAPHGLState *r, gpointer data);
+
+static const GLenum pgraph_gl_texture_targets[PGRAPH_GL_TEXTURE_TARGET_COUNT] = {
+    GL_TEXTURE_1D,
+    GL_TEXTURE_2D,
+    GL_TEXTURE_3D,
+    GL_TEXTURE_CUBE_MAP,
+};
+
+static int pgraph_gl_texture_target_slot(GLenum target)
+{
+    for (int i = 0; i < PGRAPH_GL_TEXTURE_TARGET_COUNT; i++) {
+        if (pgraph_gl_texture_targets[i] == target) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+void pgraph_gl_active_texture(PGRAPHGLState *r, unsigned int unit)
+{
+    assert(unit < NV2A_MAX_TEXTURES);
+    if (r->active_texture_unit == unit) {
+        return;
+    }
+    glActiveTexture(GL_TEXTURE0 + unit);
+    r->active_texture_unit = unit;
+}
+
+void pgraph_gl_bind_texture(PGRAPHGLState *r, GLenum target, GLuint texture)
+{
+    int slot = pgraph_gl_texture_target_slot(target);
+    assert(slot >= 0);
+    if (r->bound_textures[r->active_texture_unit][slot] == texture) {
+        return;
+    }
+    glBindTexture(target, texture);
+    r->bound_textures[r->active_texture_unit][slot] = texture;
+}
+
+void pgraph_gl_forget_texture(PGRAPHGLState *r, GLuint texture)
+{
+    if (texture == 0) {
+        return;
+    }
+    for (int unit = 0; unit < NV2A_MAX_TEXTURES; unit++) {
+        for (int slot = 0; slot < PGRAPH_GL_TEXTURE_TARGET_COUNT; slot++) {
+            if (r->bound_textures[unit][slot] == texture) {
+                r->bound_textures[unit][slot] = 0;
+            }
+        }
+    }
+}
+
+GLuint pgraph_gl_bound_texture(const PGRAPHGLState *r, GLenum target)
+{
+    int slot = pgraph_gl_texture_target_slot(target);
+    assert(slot >= 0);
+    return r->bound_textures[r->active_texture_unit][slot];
+}
 
 struct pgraph_texture_possibly_dirty_struct {
     hwaddr addr, end;
@@ -112,6 +171,82 @@ static bool check_texture_possibly_dirty(NV2AState *d,
     return possibly_dirty;
 }
 
+static unsigned int remap_texture_min_filter(const BasicColorFormatInfo *f,
+                                             unsigned int min_filter)
+{
+    if (f->linear) {
+        /* somtimes games try to set mipmap min filters on linear textures.
+             * this could indicate a bug... */
+        switch (min_filter) {
+        case NV_PGRAPH_TEXFILTER0_MIN_BOX_NEARESTLOD:
+        case NV_PGRAPH_TEXFILTER0_MIN_BOX_TENT_LOD:
+            return NV_PGRAPH_TEXFILTER0_MIN_BOX_LOD0;
+        case NV_PGRAPH_TEXFILTER0_MIN_TENT_NEARESTLOD:
+        case NV_PGRAPH_TEXFILTER0_MIN_TENT_TENT_LOD:
+            return NV_PGRAPH_TEXFILTER0_MIN_TENT_LOD0;
+        default:
+            break;
+        }
+    }
+    return min_filter;
+}
+
+static bool texture_parameters_match(PGRAPHGLState *r,
+                                     const TextureBinding *binding,
+                                     unsigned int color_format,
+                                     unsigned int dimensionality,
+                                     unsigned int filter,
+                                     unsigned int address,
+                                     bool is_bordered,
+                                     uint32_t border_color,
+                                     uint32_t max_anisotropy)
+{
+    const BasicColorFormatInfo *f = &kelvin_color_format_info_map[color_format];
+    unsigned int min_filter = remap_texture_min_filter(
+        f, GET_MASK(filter, NV_PGRAPH_TEXFILTER0_MIN));
+    unsigned int mag_filter = GET_MASK(filter, NV_PGRAPH_TEXFILTER0_MAG);
+    unsigned int lod_bias =
+        GET_MASK(filter, NV_PGRAPH_TEXFILTER0_MIPMAP_LOD_BIAS);
+    unsigned int addru = GET_MASK(address, NV_PGRAPH_TEXADDRESS0_ADDRU);
+    unsigned int addrv = GET_MASK(address, NV_PGRAPH_TEXADDRESS0_ADDRV);
+    unsigned int addrp = GET_MASK(address, NV_PGRAPH_TEXADDRESS0_ADDRP);
+
+    if (min_filter != binding->min_filter ||
+        mag_filter != binding->mag_filter ||
+        lod_bias != binding->lod_bias ||
+        addru != binding->addru) {
+        return false;
+    }
+    if (dimensionality > 1 && addrv != binding->addrv) {
+        return false;
+    }
+    if (dimensionality > 2 && addrp != binding->addrp) {
+        return false;
+    }
+    if (r->supported_extensions.texture_filter_anisotropic &&
+        binding->max_anisotropy != max_anisotropy) {
+        return false;
+    }
+
+    bool needs_border_color =
+        addru == NV_PGRAPH_TEXADDRESS0_ADDRU_BORDER;
+    if (dimensionality > 1) {
+        needs_border_color = needs_border_color ||
+            addrv == NV_PGRAPH_TEXADDRESS0_ADDRU_BORDER;
+    }
+    if (dimensionality > 2) {
+        needs_border_color = needs_border_color ||
+            addrp == NV_PGRAPH_TEXADDRESS0_ADDRU_BORDER;
+    }
+
+    if (!is_bordered && needs_border_color &&
+        (!binding->border_color_set || binding->border_color != border_color)) {
+        return false;
+    }
+
+    return true;
+}
+
 static void apply_texture_parameters(PGRAPHGLState *r,
                                      TextureBinding *binding,
                                      unsigned int color_format,
@@ -123,28 +258,14 @@ static void apply_texture_parameters(PGRAPHGLState *r,
                                      uint32_t max_anisotropy)
 {
     const BasicColorFormatInfo *f = &kelvin_color_format_info_map[color_format];
-    unsigned int min_filter = GET_MASK(filter, NV_PGRAPH_TEXFILTER0_MIN);
+    unsigned int min_filter = remap_texture_min_filter(
+        f, GET_MASK(filter, NV_PGRAPH_TEXFILTER0_MIN));
     unsigned int mag_filter = GET_MASK(filter, NV_PGRAPH_TEXFILTER0_MAG);
     unsigned int lod_bias =
         GET_MASK(filter, NV_PGRAPH_TEXFILTER0_MIPMAP_LOD_BIAS);
     unsigned int addru = GET_MASK(address, NV_PGRAPH_TEXADDRESS0_ADDRU);
     unsigned int addrv = GET_MASK(address, NV_PGRAPH_TEXADDRESS0_ADDRV);
     unsigned int addrp = GET_MASK(address, NV_PGRAPH_TEXADDRESS0_ADDRP);
-
-    if (f->linear) {
-        /* somtimes games try to set mipmap min filters on linear textures.
-             * this could indicate a bug... */
-        switch (min_filter) {
-        case NV_PGRAPH_TEXFILTER0_MIN_BOX_NEARESTLOD:
-        case NV_PGRAPH_TEXFILTER0_MIN_BOX_TENT_LOD:
-            min_filter = NV_PGRAPH_TEXFILTER0_MIN_BOX_LOD0;
-            break;
-        case NV_PGRAPH_TEXFILTER0_MIN_TENT_NEARESTLOD:
-        case NV_PGRAPH_TEXFILTER0_MIN_TENT_TENT_LOD:
-            min_filter = NV_PGRAPH_TEXFILTER0_MIN_TENT_LOD0;
-            break;
-        }
-    }
 
     if (min_filter != binding->min_filter) {
         glTexParameteri(binding->gl_target, GL_TEXTURE_MIN_FILTER,
@@ -189,9 +310,11 @@ static void apply_texture_parameters(PGRAPHGLState *r,
         needs_border_color = needs_border_color || binding->addrp == NV_PGRAPH_TEXADDRESS0_ADDRU_BORDER;
     }
 
-    if (r->supported_extensions.texture_filter_anisotropic) {
+    if (r->supported_extensions.texture_filter_anisotropic &&
+        binding->max_anisotropy != max_anisotropy) {
         glTexParameterf(binding->gl_target, GL_TEXTURE_MAX_ANISOTROPY_EXT,
                         max_anisotropy);
+        binding->max_anisotropy = max_anisotropy;
     }
 
     if (!is_bordered && needs_border_color) {
@@ -210,12 +333,57 @@ static void apply_texture_parameters(PGRAPHGLState *r,
     }
 }
 
-static void bind_null_texture(void)
+static void ensure_texture_state(PGRAPHGLState *r, unsigned int unit,
+                                 TextureBinding *binding,
+                                 unsigned int color_format,
+                                 unsigned int dimensionality,
+                                 unsigned int filter,
+                                 unsigned int address,
+                                 bool is_bordered,
+                                 uint32_t border_color,
+                                 uint32_t max_anisotropy)
 {
-    glBindTexture(GL_TEXTURE_CUBE_MAP, 0);
-    glBindTexture(GL_TEXTURE_1D, 0);
-    glBindTexture(GL_TEXTURE_2D, 0);
-    glBindTexture(GL_TEXTURE_3D, 0);
+    int slot = pgraph_gl_texture_target_slot(binding->gl_target);
+    assert(slot >= 0);
+    bool bound =
+        r->bound_textures[unit][slot] == binding->gl_texture;
+    bool params_match = texture_parameters_match(
+        r, binding, color_format, dimensionality, filter, address,
+        is_bordered, border_color, max_anisotropy);
+
+    if (bound && params_match) {
+        return;
+    }
+
+    pgraph_gl_active_texture(r, unit);
+    if (!bound) {
+        pgraph_gl_bind_texture(r, binding->gl_target, binding->gl_texture);
+    }
+    if (!params_match) {
+        apply_texture_parameters(r, binding, color_format, dimensionality,
+                                 filter, address, is_bordered, border_color,
+                                 max_anisotropy);
+    }
+}
+
+static void bind_null_texture(PGRAPHGLState *r, unsigned int unit)
+{
+    bool any_bound = false;
+    for (int slot = 0; slot < PGRAPH_GL_TEXTURE_TARGET_COUNT; slot++) {
+        if (r->bound_textures[unit][slot] != 0) {
+            any_bound = true;
+            break;
+        }
+    }
+    if (!any_bound) {
+        return;
+    }
+    pgraph_gl_active_texture(r, unit);
+    for (int slot = 0; slot < PGRAPH_GL_TEXTURE_TARGET_COUNT; slot++) {
+        if (r->bound_textures[unit][slot] != 0) {
+            pgraph_gl_bind_texture(r, pgraph_gl_texture_targets[slot], 0);
+        }
+    }
 }
 
 void pgraph_gl_bind_textures(NV2AState *d)
@@ -235,9 +403,8 @@ void pgraph_gl_bind_textures(NV2AState *d)
         bool enabled = pgraph_is_texture_enabled(pg, i) &&
                        pgraph_is_texture_stage_active(pg, i);
 
-        glActiveTexture(GL_TEXTURE0 + i);
         if (!enabled) {
-            bind_null_texture();
+            bind_null_texture(r, i);
             continue;
         }
 
@@ -295,9 +462,9 @@ void pgraph_gl_bind_textures(NV2AState *d)
                              i, (uint64_t)texture_vram_offset,
                              length, (uint64_t)palette_vram_offset,
                              palette_length, (uint64_t)vram_size);
-            bind_null_texture();
+            bind_null_texture(r, i);
             if (r->texture_binding[i]) {
-                texture_binding_destroy(r->texture_binding[i]);
+                texture_binding_destroy(r, r->texture_binding[i]);
                 r->texture_binding[i] = NULL;
             }
             pg->texture_dirty[i] = false;
@@ -335,17 +502,10 @@ void pgraph_gl_bind_textures(NV2AState *d)
             }
 
             if (reusable) {
-                glBindTexture(r->texture_binding[i]->gl_target,
-                              r->texture_binding[i]->gl_texture);
-                apply_texture_parameters(r,
-                                         r->texture_binding[i],
-                                         state.color_format,
-                                         state.dimensionality,
-                                         filter,
-                                         address,
-                                         state.border,
-                                         border_color,
-                                         max_anisotropy);
+                ensure_texture_state(r, i, r->texture_binding[i],
+                                     state.color_format, state.dimensionality,
+                                     filter, address, state.border,
+                                     border_color, max_anisotropy);
                 continue;
             }
         }
@@ -447,21 +607,18 @@ void pgraph_gl_bind_textures(NV2AState *d)
         }
 
         if (must_destroy) {
-            texture_binding_destroy(key_out->binding);
+            texture_binding_destroy(r, key_out->binding);
             key_out->binding = NULL;
         }
 
         if (key_out->binding == NULL) {
             // Must create the texture
+            pgraph_gl_active_texture(r, i);
             key_out->binding = generate_texture(r, state, texture_data, palette_data);
             key_out->binding->data_hash = next_hash;
             key_out->binding->content_hash_misses = next_misses;
             key_out->binding->skip_content_hash = next_skip;
             key_out->binding->scale = 1;
-        } else {
-            // Saved an upload! Reuse existing texture in graphics memory.
-            glBindTexture(key_out->binding->gl_target,
-                          key_out->binding->gl_texture);
         }
 
         key_out->possibly_dirty = false;
@@ -476,21 +633,22 @@ void pgraph_gl_bind_textures(NV2AState *d)
             binding->scale = pg->surface_scale_factor;
         }
 
-        apply_texture_parameters(r,
-                                 binding,
-                                 state.color_format,
-                                 state.dimensionality,
-                                 filter,
-                                 address,
-                                 state.border,
-                                 border_color,
-                                 max_anisotropy);
+        ensure_texture_state(r, i, binding,
+                             state.color_format,
+                             state.dimensionality,
+                             filter,
+                             address,
+                             state.border,
+                             border_color,
+                             max_anisotropy);
 
         if (r->texture_binding[i]) {
             if (r->texture_binding[i]->gl_target != binding->gl_target) {
-                glBindTexture(r->texture_binding[i]->gl_target, 0);
+                pgraph_gl_active_texture(r, i);
+                pgraph_gl_bind_texture(
+                    r, r->texture_binding[i]->gl_target, 0);
             }
-            texture_binding_destroy(r->texture_binding[i]);
+            texture_binding_destroy(r, r->texture_binding[i]);
         }
         r->texture_binding[i] = binding;
         pg->texture_dirty[i] = false;
@@ -799,7 +957,7 @@ static TextureBinding* generate_texture(PGRAPHGLState *r,
         }
     }
 
-    glBindTexture(gl_target, gl_texture);
+    pgraph_gl_bind_texture(r, gl_target, gl_texture);
 
     NV2A_GL_DLABEL(GL_TEXTURE, gl_texture,
                    "offset: 0x%08lx, format: 0x%02X%s, %d dimensions%s, "
@@ -883,16 +1041,18 @@ static TextureBinding* generate_texture(PGRAPHGLState *r,
     ret->addru = 0xFFFFFFFF;
     ret->addrv = 0xFFFFFFFF;
     ret->addrp = 0xFFFFFFFF;
+    ret->max_anisotropy = 0;
     ret->border_color_set = false;
     return ret;
 }
 
-static void texture_binding_destroy(gpointer data)
+static void texture_binding_destroy(PGRAPHGLState *r, gpointer data)
 {
     TextureBinding *binding = (TextureBinding *)data;
     assert(binding->refcnt > 0);
     binding->refcnt--;
     if (binding->refcnt == 0) {
+        pgraph_gl_forget_texture(r, binding->gl_texture);
         glDeleteTextures(1, &binding->gl_texture);
         g_free(binding);
     }
@@ -910,9 +1070,10 @@ static void texture_cache_entry_init(Lru *lru, LruNode *node, const void *key)
 
 static void texture_cache_entry_post_evict(Lru *lru, LruNode *node)
 {
+    PGRAPHGLState *r = container_of(lru, PGRAPHGLState, texture_cache);
     TextureLruNode *tnode = container_of(node, TextureLruNode, node);
     if (tnode->binding) {
-        texture_binding_destroy(tnode->binding);
+        texture_binding_destroy(r, tnode->binding);
         tnode->binding = NULL;
         tnode->possibly_dirty = false;
     }
@@ -929,6 +1090,10 @@ void pgraph_gl_init_textures(NV2AState *d)
 {
     PGRAPHState *pg = &d->pgraph;
     PGRAPHGLState *r = pg->gl_renderer_state;
+
+    glActiveTexture(GL_TEXTURE0);
+    r->active_texture_unit = 0;
+    memset(r->bound_textures, 0, sizeof(r->bound_textures));
 
     /*
      * Texture rows are tightly packed, or have an explicit unpack row length

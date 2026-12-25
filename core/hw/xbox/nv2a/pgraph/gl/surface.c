@@ -294,7 +294,7 @@ static void render_surface_to(NV2AState *d, SurfaceBinding *surface,
     PGRAPHState *pg = &d->pgraph;
     PGRAPHGLState *r = pg->gl_renderer_state;
 
-    glActiveTexture(GL_TEXTURE0 + texture_unit);
+    pgraph_gl_active_texture(r, texture_unit);
     glBindFramebuffer(GL_FRAMEBUFFER, r->s2t_rndr.fbo);
 
     GLenum draw_buffers[1] = { GL_COLOR_ATTACHMENT0 };
@@ -305,7 +305,7 @@ static void render_surface_to(NV2AState *d, SurfaceBinding *surface,
     ASSERT_NO_GL_ERROR();
 
     float color[] = { 0.0f, 0.0f, 0.0f, 0.0f };
-    glBindTexture(GL_TEXTURE_2D, surface->gl_buffer);
+    pgraph_gl_bind_texture(r, GL_TEXTURE_2D, surface->gl_buffer);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_BORDER);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_BORDER);
     glTexParameterfv(GL_TEXTURE_2D, GL_TEXTURE_BORDER_COLOR, color);
@@ -336,7 +336,7 @@ static void render_surface_to(NV2AState *d, SurfaceBinding *surface,
                            0);
     glBindFramebuffer(GL_FRAMEBUFFER, r->gl_framebuffer);
     glBindVertexArray(r->gl_vertex_array);
-    glBindTexture(gl_target, gl_texture);
+    pgraph_gl_bind_texture(r, gl_target, gl_texture);
     glUseProgram(
         r->shader_binding ? r->shader_binding->gl_program : 0);
 
@@ -350,13 +350,14 @@ static void render_surface_to_texture_slow(NV2AState *d,
                                            int texture_unit)
 {
     PGRAPHState *pg = &d->pgraph;
+    PGRAPHGLState *r = pg->gl_renderer_state;
 
     const ColorFormatInfo *f = &kelvin_color_format_gl_map[texture_shape->color_format];
     assert(texture_shape->color_format < ARRAY_SIZE(kelvin_color_format_gl_map));
     nv2a_profile_inc_counter(NV2A_PROF_SURF_TO_TEX_FALLBACK);
 
-    glActiveTexture(GL_TEXTURE0 + texture_unit);
-    glBindTexture(texture->gl_target, texture->gl_texture);
+    pgraph_gl_active_texture(r, texture_unit);
+    pgraph_gl_bind_texture(r, texture->gl_target, texture->gl_texture);
 
     unsigned int width = surface->width,
                  height = surface->height;
@@ -376,7 +377,7 @@ static void render_surface_to_texture_slow(NV2AState *d,
 
     glTexImage2D(texture->gl_target, 0, f->gl_internal_format, width, height, 0,
                  f->gl_format, f->gl_type, buf);
-    glBindTexture(texture->gl_target, texture->gl_texture);
+    pgraph_gl_bind_texture(r, texture->gl_target, texture->gl_texture);
 }
 
 /* Note: This function is intended to be called before PGRAPH configures GL
@@ -406,17 +407,17 @@ void pgraph_gl_render_surface_to_texture(NV2AState *d, SurfaceBinding *surface,
     unsigned int width = texture_shape->width, height = texture_shape->height;
     pgraph_apply_scaling_factor(pg, &width, &height);
 
-    glActiveTexture(GL_TEXTURE0 + texture_unit);
-    glBindTexture(texture->gl_target, texture->gl_texture);
+    pgraph_gl_active_texture(r, texture_unit);
+    pgraph_gl_bind_texture(r, texture->gl_target, texture->gl_texture);
     glTexParameteri(texture->gl_target, GL_TEXTURE_BASE_LEVEL, 0);
     glTexParameteri(texture->gl_target, GL_TEXTURE_MAX_LEVEL, 0);
     glTexParameteri(texture->gl_target, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
     glTexImage2D(texture->gl_target, 0, f->gl_internal_format, width, height, 0,
                  f->gl_format, f->gl_type, NULL);
-    glBindTexture(texture->gl_target, 0);
+    pgraph_gl_bind_texture(r, texture->gl_target, 0);
     render_surface_to(d, surface, texture_unit, texture->gl_target,
                              texture->gl_texture, width, height);
-    glBindTexture(texture->gl_target, texture->gl_texture);
+    pgraph_gl_bind_texture(r, texture->gl_target, texture->gl_texture);
     glUseProgram(
         r->shader_binding ? r->shader_binding->gl_program : 0);
 }
@@ -625,6 +626,7 @@ void pgraph_gl_surface_invalidate(NV2AState *d, SurfaceBinding *surface)
 
     unregister_cpu_access_callback(d, surface);
 
+    pgraph_gl_forget_texture(r, surface->gl_buffer);
     glDeleteTextures(1, &surface->gl_buffer);
 
     QTAILQ_REMOVE(&r->surfaces, surface, entry);
@@ -1215,6 +1217,7 @@ void pgraph_gl_upload_surface_data(NV2AState *d, SurfaceBinding *surface,
                  surface->fmt.bytes_per_pixel);
 
     PGRAPHState *pg = &d->pgraph;
+    PGRAPHGLState *r = pg->gl_renderer_state;
 
     surface->upload_pending = false;
     surface->draw_time = pg->draw_time;
@@ -1223,9 +1226,7 @@ void pgraph_gl_upload_surface_data(NV2AState *d, SurfaceBinding *surface,
         return;
     }
 
-    // FIXME: Don't query GL for texture binding
-    GLint last_texture_binding;
-    glGetIntegerv(GL_TEXTURE_BINDING_2D, &last_texture_binding);
+    GLuint last_texture_binding = pgraph_gl_bound_texture(r, GL_TEXTURE_2D);
 
     // FIXME: Replace with FBO to not disturb current state
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D,
@@ -1288,7 +1289,7 @@ void pgraph_gl_upload_surface_data(NV2AState *d, SurfaceBinding *surface,
         glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
     }
 
-    glBindTexture(GL_TEXTURE_2D, surface->gl_buffer);
+    pgraph_gl_bind_texture(r, GL_TEXTURE_2D, surface->gl_buffer);
     glTexImage2D(GL_TEXTURE_2D, 0, surface->fmt.gl_internal_format, width,
                  height, 0, surface->fmt.gl_format, surface->fmt.gl_type,
                  gl_read_buf);
@@ -1301,7 +1302,7 @@ void pgraph_gl_upload_surface_data(NV2AState *d, SurfaceBinding *surface,
     }
 
     // Rebind previous framebuffer binding
-    glBindTexture(GL_TEXTURE_2D, last_texture_binding);
+    pgraph_gl_bind_texture(r, GL_TEXTURE_2D, last_texture_binding);
 
     bind_current_surface(d);
 }
@@ -1544,7 +1545,7 @@ static void update_surface_part(NV2AState *d, bool upload, bool color)
 
         if (should_create) {
             glGenTextures(1, &entry.gl_buffer);
-            glBindTexture(GL_TEXTURE_2D, entry.gl_buffer);
+            pgraph_gl_bind_texture(r, GL_TEXTURE_2D, entry.gl_buffer);
             NV2A_GL_DLABEL(GL_TEXTURE, entry.gl_buffer,
                            "%s format: %0X, width: %d, height: %d "
                            "(addr %" HWADDR_PRIx ")",

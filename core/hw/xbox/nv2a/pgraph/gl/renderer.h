@@ -40,6 +40,7 @@
 #include "constants.h"
 
 #define PGRAPH_GL_DOWNLOAD_PBO_COUNT 8
+#define PGRAPH_GL_TEXTURE_TARGET_COUNT 4
 
 typedef struct SurfaceBinding {
     QTAILQ_ENTRY(SurfaceBinding) entry;
@@ -82,6 +83,7 @@ typedef struct TextureBinding {
     unsigned int addru;
     unsigned int addrv;
     unsigned int addrp;
+    unsigned int max_anisotropy;
     uint32_t border_color;
     bool border_color_set;
     GLenum gl_target;
@@ -235,6 +237,8 @@ typedef struct PGRAPHGLState {
     size_t surface_download_pbo_sizes[PGRAPH_GL_DOWNLOAD_PBO_COUNT];
 
     TextureBinding *texture_binding[NV2A_MAX_TEXTURES];
+    unsigned int active_texture_unit;
+    GLuint bound_textures[NV2A_MAX_TEXTURES][PGRAPH_GL_TEXTURE_TARGET_COUNT];
     Lru texture_cache;
     TextureLruNode *texture_cache_entries;
     TextureScratch texture_upload_scratch;
@@ -330,6 +334,10 @@ extern GloContext *g_nv2a_context_shader;
 unsigned int pgraph_gl_bind_inline_array(NV2AState *d);
 void pgraph_gl_bind_shaders(PGRAPHState *pg);
 void pgraph_gl_bind_textures(NV2AState *d);
+void pgraph_gl_active_texture(PGRAPHGLState *r, unsigned int unit);
+void pgraph_gl_bind_texture(PGRAPHGLState *r, GLenum target, GLuint texture);
+void pgraph_gl_forget_texture(PGRAPHGLState *r, GLuint texture);
+GLuint pgraph_gl_bound_texture(const PGRAPHGLState *r, GLenum target);
 void pgraph_gl_bind_vertex_attributes(NV2AState *d, unsigned int min_element, unsigned int max_element, bool inline_data, unsigned int inline_stride, unsigned int provoking_element);
 bool pgraph_gl_check_surface_to_texture_compatibility(const SurfaceBinding *surface, const TextureShape *shape);
 GLuint pgraph_gl_compile_shader(const char *vs_src, const char *fs_src);
