@@ -520,21 +520,18 @@ Goal: maximum emulator performance across CPU, GPU, startup, frame pacing, media
 
 ## P2-5 Release build profile: LTO, assertions, QOM debug, hardening flags
 
-- [ ] Benchmark aggressive release build profiles while preserving reproducibility and correctness.
+- [x] Benchmark aggressive release build profiles while preserving reproducibility and correctness.
+- Result:
+  - Benchmarked four Windows x64 core profiles on the fixed 300-guest-frame `xgu-distance_fog_ffp` scene (fresh HDD copy, alternating order, six runs per variant): baseline non-LTO with release hardening, LTO, LTO with runtime QOM cast debugging disabled, and non-LTO with the two hardening flags disabled.
+  - Release builds now default to `-Db_lto=true -Dqom_cast_debug=false` on Windows x64 and Linux (`scripts/build-native-xemu.ps1` / `.sh`). `-NoLto`/`--no-lto` and `-QomCastDebug`/`--qom-cast-debug` restore the conservative profile; Windows ARM64 keeps its proven non-LTO default unless `-Lto` is passed. Instrumented Linux builds (`--sanitize`, `--tsan`, `--coverage`) keep LTO off and runtime QOM cast debugging on unless `--lto` is forced.
+  - Standard assertions stay enabled: QEMU rejects `NDEBUG` and `G_DISABLE_ASSERT` at compile time (`include/qemu/osdep.h`), so `b_ndebug` stays false. Debug info stays in local builds for crash diagnostics.
+  - Retained `-ftrivial-auto-var-init=zero` and `-fzero-call-used-regs=used-gpr`: disabling both showed no measurable gain beyond host variance. PGO remains a future candidate because release packaging has no reproducible two-pass profile workflow.
+  - Final default build: `scripts/build-native-xemu.ps1` produced a 27.6 MB `XGridCore.exe`; `scripts/native-test.ps1` passed 30/30 unit and 14/14 Xbox tests (the test targets were rebuilt under LTO with cast debugging off), `scripts/core-smoke.ps1` passed, `scripts/render-parity-check.ps1` stayed byte-identical (`EC7517F2...`) in GL/VK snapshot and cross-renderer checks, and the script/doc checks (`bash -n`, provenance, localization, host-include, port-manifest, native-format) passed. Documentation updated in `docs/development/building.md`, `docs/development/core.md` and `docs/development/quality-gates.md`.
 - Evidence:
-  - Current Windows core build shows `optimization=2`, `debug=true`, `b_ndebug=false`, `qom_cast_debug=true`, `b_lto=false`.
-  - `core/meson.build:719-738` enables `-ftrivial-auto-var-init=zero` and `-fzero-call-used-regs=used-gpr`.
-  - `scripts/build-native-xemu.ps1` supports `-Lto`, and nightly CI builds LTO, but the default shipping build does not enable it.
-  - `CONFIG_QOM_CAST_DEBUG` adds runtime cast checks in device/MMIO hot paths (`core/qom/object.c`).
-- Fix direction:
-  - Measure LTO release core first.
-  - Measure `-Dqom_cast_debug=false` release variant.
-  - Investigate assertion profile (`b_ndebug=true` / standard `assert`) while respecting QEMU's `G_DISABLE_ASSERT` unsupported guard.
-  - Evaluate the runtime cost of the hardening flags on TCG/NV2A hot paths; retain separate debug/sanitizer builds.
-  - Consider PGO if reproducible build tooling supports it.
-- Acceptance:
-  - Document measured gains/losses; do not regress security/sanitizer coverage.
-  - Keep candidate changes separately benchmarked and reversible.
+  - Baseline profile was `buildtype=debug`, `optimization=2`, `debug=true` (`-O2 -g`), `b_ndebug=false`, `qom_cast_debug=true`, `b_lto=false`, with both hardening flags on.
+  - LTO: unstripped core shrank 156,554,994 -> 28,834,301 bytes (-81.5%), `.text` 13.15 -> 12.28 MiB (-6.6%), `.rdata` 3.63 -> 2.92 MiB (-19.6%), `.debug_info` 89.10 -> 1.02 MiB; full build took 195-277 s baseline vs 342-520 s LTO. Scene medians (p50/p95/p99/1% low) were baseline 16.67 ms / 18.73 ms / 21.33 ms / 47 fps, LTO 16.68 ms / 18.71 ms / 21.48 ms / 46.5 fps, and LTO with `qom_cast_debug=false` 16.69 ms / 18.55 ms / 20.44 ms / 49 fps; occasional first-frame host spikes affected individual runs but no profile regressed.
+  - QOM cast debugging off removed runtime object cast-cache walks on the release path and measured ~0.9% lower p95, ~4% lower p99 and ~2.5 fps higher 1% low versus baseline (within host noise, directionally consistent), while sanitizer/TSan/coverage builds keep it on.
+  - Hardening flags off measured 16.68 ms / 18.84 ms / 22.88 ms / 43.5 fps medians (with host-spike outliers); p50/p95 were neutral and there was no gain, so both flags remain enabled.
 
 ## P2-6 Shell/UI polling overhead (low priority)
 

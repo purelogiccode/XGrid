@@ -774,13 +774,15 @@ XGRID_TEST_TIMEOUT_MULTIPLIER=5 \
 timeout multiplier covers the slower fuzz pass. The CI `native-sanitize` job
 runs the same sequence.
 
-A release-style link-time-optimized build uses `--lto`:
+A release build defaults to link-time optimization and the release QOM cast
+fast path (`-Db_lto=true -Dqom_cast_debug=false`):
 
 ```bash
-bash scripts/build-native-xemu.sh -j4 --lto
+bash scripts/build-native-xemu.sh -j4
 ```
 
-The nightly `native-lto` job builds and tests the same configuration.
+Pass `--lto`, `--no-lto` or `--qom-cast-debug` to select a profile explicitly;
+the nightly `native-lto` job builds and tests the LTO configuration.
 
 ### Upstream baseline
 

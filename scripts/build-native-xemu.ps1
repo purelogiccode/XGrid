@@ -6,11 +6,14 @@
 #
 # Usage:
 #   pwsh -File scripts/build-native-xemu.ps1
-#   pwsh -File scripts/build-native-xemu.ps1 -Lto
+#   pwsh -File scripts/build-native-xemu.ps1 -NoLto
+#   pwsh -File scripts/build-native-xemu.ps1 -QomCastDebug
 param(
     [int]$Jobs = 12,
     [switch]$Clean,
     [switch]$Lto,
+    [switch]$NoLto,
+    [switch]$QomCastDebug,
     [switch]$NoVulkan,
     [ValidateSet('auto', 'x64', 'arm64')]
     [string]$Architecture = 'auto',
@@ -81,11 +84,30 @@ $rest = $root.Substring(2).Replace('\', '/')
 $rootPosix = "/$drive$rest"
 
 $cleanStep = if ($Clean) { 'rm -rf build' } else { '' }
+if ($Lto -and $NoLto) {
+    throw 'Pass either -Lto or -NoLto, not both.'
+}
 # Vulkan is part of the release build. Use -NoVulkan for an OpenGL-only core.
 $vulkanOption = if ($NoVulkan) { '-Dxgrid_vulkan=false' } else { '-Dxgrid_vulkan=true' }
-# Link-time optimization is for release cores; it increases link time but
-# removes cross-translation-unit overhead in the TCG/NV2A hot paths.
-$ltoOption = if ($Lto) { '-Db_lto=true' } else { '' }
+# Release x64 cores default to link-time optimization: it shrinks the binary
+# and removes cross-translation-unit overhead. Windows ARM64 keeps the proven
+# non-LTO default unless -Lto is requested. Instrumentation builds use the
+# Linux script, which keeps LTO off for sanitizer/coverage runs.
+$useLto = if ($NoLto) {
+    $false
+} elseif ($Lto) {
+    $true
+} else {
+    -not $isArm64
+}
+$ltoOption = if ($useLto) { '-Db_lto=true' } else { '-Db_lto=false' }
+# Runtime QOM cast debugging stays enabled in debug and instrumented builds;
+# release cores default to the unchecked fast path and can opt back in.
+$qomCastOption = if ($QomCastDebug) {
+    '-Dqom_cast_debug=true'
+} else {
+    '-Dqom_cast_debug=false'
+}
 $script = @"
 export MSYSTEM=$msystem
 # xemu's build.sh drives `make`; this host has ninja but no make, so provide a
@@ -102,7 +124,7 @@ echo "[xemu] configuring and building (full log: $rootPosix/wt-data/xemu-build.l
 # a Rust-less build host works and the option list stays stable.
 ./build.sh -j$Jobs --disable-werror --disable-docs --disable-guest-agent \
   --disable-vnc --disable-spice --disable-gtk --disable-sdl-image \
-  --disable-libssh --disable-curses --disable-brlapi --disable-rust -Dzstd=enabled --enable-tools --disable-curl -Drenderdoc=enabled $vulkanOption $ltoOption 2>&1 \
+  --disable-libssh --disable-curses --disable-brlapi --disable-rust -Dzstd=enabled --enable-tools --disable-curl -Drenderdoc=enabled $vulkanOption $ltoOption $qomCastOption 2>&1 \
   | tee $rootPosix/wt-data/xemu-build.log \
   | grep --line-buffered -E '^\[[0-9]+/[0-9]+\]|^Configuring|^Building|^Linking|^Compiling|^Generating|^Program |^\[xemu\]|^ERROR|^FAILED|error:|no work to do'
 status=`${PIPESTATUS[0]}

@@ -390,15 +390,22 @@ report is 48.3% lines, 45% functions and 40% branches. The line floor is 47%;
 override it with `XGRID_NATIVE_COVERAGE_FLOOR`. Raise it only after the report
 has been stable for a few runs.
 
-The nightly LTO job builds a release-style core and runs the same native suite:
+The nightly LTO job builds the release profile and runs the same native suite:
 
 ```bash
 bash scripts/build-native-xemu.sh -j4 --lto
 bash scripts/native-test.sh
 ```
 
-`--lto` passes `-Db_lto=true`. The LTO build shrinks the core and is tested on
-Linux; the other release hosts keep their platform build scripts.
+`--lto` passes `-Db_lto=true`, which is the release default on Linux and
+Windows x64 (`--no-lto`/`-NoLto` opts out). Release builds also pass
+`-Dqom_cast_debug=false` (`--qom-cast-debug`/`-QomCastDebug` restores runtime
+cast checks). Instrumented `--sanitize`, `--tsan` and `--coverage` builds keep
+LTO off and QOM cast debugging on unless `--lto` is forced. Assertions and the
+global hardening flags remain enabled because QEMU rejects `NDEBUG` and
+`G_DISABLE_ASSERT`, and the measured hardening-flag cost is within benchmark
+noise; PGO is not enabled because a reproducible two-pass profile build is not
+wired into release packaging.
 
 New native files are checked with clang-format:
 

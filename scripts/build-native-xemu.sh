@@ -8,14 +8,17 @@
 # without setting XGRID_CORE.
 #
 # Usage: bash scripts/build-native-xemu.sh [-j N] [--clean] [--no-vulkan]
-#        [--sanitize] [--tsan] [--coverage] [--lto]
+#        [--sanitize] [--tsan] [--coverage] [--lto|--no-lto]
+#        [--qom-cast-debug]
 #
 # --sanitize builds the native suite with AddressSanitizer and
 # UndefinedBehaviorSanitizer and disables Vulkan. --tsan builds it with
 # ThreadSanitizer and disables Vulkan. --coverage adds gcov instrumentation.
-# --lto enables link-time optimization for a release-style core. Use a separate
-# checkout or worktree; the instrumentation flags and a normal build directory
-# do not mix.
+# Release builds default to link-time optimization and the release QOM cast
+# fast path; --no-lto and --qom-cast-debug restore the conservative profile.
+# Instrumented builds keep LTO off and runtime QOM cast debugging on unless
+# --lto is passed explicitly. Use a separate checkout or worktree for
+# instrumentation; those flags and a normal build directory do not mix.
 #
 # Prerequisites are listed in docs/development/building.md. In short: a C/C++
 # toolchain, make, ninja, pkg-config, meson >= 1.5, Python 3 with PyYAML, and
@@ -30,10 +33,12 @@ vulkan=1
 sanitize=0
 tsan=0
 coverage=0
-lto=0
+lto=1
+lto_explicit=0
+qom_cast_debug=0
 
 usage() {
-    sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'
 }
 
 while [ $# -gt 0 ]; do
@@ -71,6 +76,16 @@ while [ $# -gt 0 ]; do
             ;;
         --lto)
             lto=1
+            lto_explicit=1
+            shift
+            ;;
+        --no-lto)
+            lto=0
+            lto_explicit=1
+            shift
+            ;;
+        --qom-cast-debug)
+            qom_cast_debug=1
             shift
             ;;
         -h|--help)
@@ -188,13 +203,29 @@ fi
 lto_option=""
 if [ "$lto" -eq 1 ]; then
     lto_option="-Db_lto=true"
+else
+    lto_option="-Db_lto=false"
+fi
+
+# Instrumented builds keep runtime QOM cast validation and avoid LTO by
+# default; explicit --lto still turns optimization on when requested.
+if [ "$sanitize" -eq 1 ] || [ "$tsan" -eq 1 ] || [ "$coverage" -eq 1 ]; then
+    if [ "$lto_explicit" -eq 0 ]; then
+        lto_option="-Db_lto=false"
+    fi
+    qom_cast_debug=1
+fi
+if [ "$qom_cast_debug" -eq 1 ]; then
+    qom_option="-Dqom_cast_debug=true"
+else
+    qom_option="-Dqom_cast_debug=false"
 fi
 
 ./build.sh -j"$jobs" \
     --disable-werror --disable-docs --disable-guest-agent \
     --disable-vnc --disable-spice --disable-gtk --disable-sdl-image \
     --disable-libssh --disable-curses --disable-brlapi --disable-rust \
-    -Dzstd=enabled --enable-tools --disable-curl -Drenderdoc=enabled $vulkan_option $sanitize_option $tsan_option $coverage_option $lto_option
+    -Dzstd=enabled --enable-tools --disable-curl -Drenderdoc=enabled $vulkan_option $sanitize_option $tsan_option $coverage_option $lto_option $qom_option
 
 # xemu's build.sh still writes dist/xemu for upstream compatibility; the shell
 # launches the product-named core only.

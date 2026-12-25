@@ -117,6 +117,12 @@ The script:
 - writes `core/dist/xgrid-core.json` with the compiled renderers, audio
   drivers and source commit.
 
+Release x64 builds default to LTO and the release QOM cast fast path
+(`-Dqom_cast_debug=false`). Pass `-NoLto` to skip LTO for a faster link, or
+`-QomCastDebug` to restore runtime QOM cast validation. Windows ARM64 keeps the
+non-LTO default unless `-Lto` is passed. Assertions and the core hardening flags
+stay enabled in every profile; see [Quality gates](quality-gates.md).
+
 A clean rebuild:
 
 ```powershell
@@ -176,6 +182,10 @@ renderer/audio manifest beside the core. Use `-j N` to set the job count and
 `--clean` for a clean rebuild. Vulkan is enabled when the loader and headers are
 present; pass `--no-vulkan` for an OpenGL-only core. The Vulkan presenter
 supports X11 and Wayland when `wayland-client` is installed at build time.
+Release builds default to LTO and `-Dqom_cast_debug=false`; pass `--no-lto` or
+`--qom-cast-debug` to restore the conservative profile. `--sanitize`, `--tsan`
+and `--coverage` keep LTO off and runtime QOM cast debugging on unless `--lto`
+is passed explicitly.
 
 The Linux build is the standalone core. The shell launches it as a separate
 process on every host. The core keeps its own top-level game window on every
