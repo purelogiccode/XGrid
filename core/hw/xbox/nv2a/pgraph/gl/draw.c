@@ -140,6 +140,43 @@ void pgraph_gl_invalidate_draw_state(PGRAPHState *pg)
     r->draw_state.valid = false;
 }
 
+/*
+ * Restore the fixed-function state that a display pass disables or replaces
+ * when it runs in the render context. The display pass leaves blending,
+ * logic op, stencil, culling, depth test and scissor test disabled and writes
+ * a full color mask, so only cached enabled capabilities need re-enabling.
+ */
+void pgraph_gl_restore_draw_state(PGRAPHState *pg)
+{
+    PGRAPHGLState *r = pg->gl_renderer_state;
+    PGRAPHGLDrawState *s = &r->draw_state;
+
+    if (!s->valid) {
+        return;
+    }
+
+    glColorMask(s->color_mask[0], s->color_mask[1], s->color_mask[2],
+                s->color_mask[3]);
+    glEnable(GL_SCISSOR_TEST);
+    if (s->blend) {
+        glEnable(GL_BLEND);
+    }
+    if (s->color_logic_op) {
+        glEnable(GL_COLOR_LOGIC_OP);
+    }
+    if (s->stencil_test) {
+        glEnable(GL_STENCIL_TEST);
+    }
+    if (s->cull_face) {
+        glEnable(GL_CULL_FACE);
+    }
+    if (s->depth_test) {
+        glEnable(GL_DEPTH_TEST);
+    }
+    glViewport(s->viewport[0], s->viewport[1], s->viewport[2],
+               s->viewport[3]);
+}
+
 static void draw_state_color_mask(PGRAPHGLDrawState *s, GLboolean red,
                                   GLboolean green, GLboolean blue,
                                   GLboolean alpha)

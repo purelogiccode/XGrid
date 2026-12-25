@@ -332,7 +332,6 @@ typedef struct PGRAPHGLState {
 } PGRAPHGLState;
 
 extern GloContext *g_nv2a_context_render;
-extern GloContext *g_nv2a_context_display;
 extern GloContext *g_nv2a_context_shader;
 
 unsigned int pgraph_gl_bind_inline_array(NV2AState *d);
@@ -363,6 +362,7 @@ void pgraph_gl_sync(NV2AState *d);
 void pgraph_gl_invalidate_memory_buffer(NV2AState *d);
 void pgraph_gl_init_display(NV2AState *d);
 void pgraph_gl_invalidate_draw_state(PGRAPHState *pg);
+void pgraph_gl_restore_draw_state(PGRAPHState *pg);
 void pgraph_gl_finalize_display(PGRAPHState *pg);
 void pgraph_gl_init_reports(NV2AState *d);
 void pgraph_gl_finalize_reports(PGRAPHState *pg);

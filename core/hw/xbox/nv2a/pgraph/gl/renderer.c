@@ -27,14 +27,12 @@
 #include "renderer.h"
 
 GloContext *g_nv2a_context_render;
-GloContext *g_nv2a_context_display;
 GloContext *g_nv2a_context_shader;
 
 static void early_context_init(void)
 {
     g_nv2a_context_render = glo_context_create();
-    g_nv2a_context_display = glo_context_create();
-    if (g_nv2a_context_render == NULL || g_nv2a_context_display == NULL) {
+    if (g_nv2a_context_render == NULL) {
         xgrid_event_emit_code(XGRID_EVENT_RENDERER, XGRID_EVENT_ERROR,
                               XGRID_EVENT_CODE_NONE, "renderer",
                               g_config.display.renderer,
@@ -59,20 +57,20 @@ static void early_context_init(void)
     if (!temporary) {
         /* Query on the durable context when the temporary one cannot be
          * created; the context is already shared. */
-        context = g_nv2a_context_display;
+        context = g_nv2a_context_render;
     }
     pgraph_gl_determine_gpu_properties();
     if (temporary) {
         glo_context_destroy(context);
     }
-    glo_set_current(g_nv2a_context_display);
+    glo_set_current(g_nv2a_context_render);
 }
 
 static void pgraph_gl_init(NV2AState *d, Error **errp)
 {
     PGRAPHState *pg = &d->pgraph;
 
-    if (g_nv2a_context_render == NULL || g_nv2a_context_display == NULL) {
+    if (g_nv2a_context_render == NULL) {
         error_setg(errp, "OpenGL context creation failed");
         return;
     }

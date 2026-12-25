@@ -437,16 +437,17 @@ Goal: maximum emulator performance across CPU, GPU, startup, frame pacing, media
 
 ## P1-13 OpenGL per-frame context switches and fence overhead
 
-- [ ] Reduce GL context switches and sync overhead per presented frame.
+- [x] Reduce GL context switches and sync overhead per presented frame.
+- Result:
+  - Removed the dedicated OpenGL display context (`g_nv2a_context_display`). The display pass now runs in the render context, so surface uploads, guest draws and the display draw are ordered by the same command stream without the cross-context upload fence, `glWaitSync()`, its extra `glFlush()`, or the two `SDL_GL_MakeCurrent()` calls per frame.
+  - Display texture binds now go through the render-context active-unit/bound-texture cache. After the display pass, `pgraph_gl_sync()` restores the render framebuffer, VAO, cached shader program, active texture unit and cached fixed-function draw state through the new `pgraph_gl_restore_draw_state()` helper.
+  - `pgraph_gl_init_display()` creates the display objects in the render context and restores the renderer bindings/program afterward; `pgraph_gl_finalize_display()` no longer switches contexts. The remaining display fence still orders window-context sampling, screenshots, readback and capture after the display draw.
+  - Updated the presentation fence comment in `ui/xemu.c` to describe the renderer-owned fence.
+  - Native build, `scripts/native-test.ps1` (30/30 unit, 14/14 Xbox), C# build/tests (0 warnings), `dotnet format`, InspectCode gate, localization audit, provenance/host-include/port/native-format checks, still-scene render parity (`EC7517F2...`, byte-identical) and Vulkan/OpenGL snapshot render checks (byte-identical) passed.
+  - Patch record: `core/xemu-patches/0223-nv2a-gl-single-context-display.patch`.
 - Evidence:
-  - `gl/display.c:415-447` calls `glo_set_current()` twice per frame, creates/wait upload fence, `glFlush()`, `glWaitSync`, creates display fence.
-  - `glo_set_current()` is `SDL_GL_MakeCurrent()` (`core/ui/xemu-gl-context.c:87-94`).
-  - `gl/renderer.c:142-183` runs sync path while holding `pgraph.lock`.
-- Fix direction:
-  - Keep a single context/use shared context with reliable fence sync where safe; avoid redundant switches.
-  - Measure driver overhead on representative GL titles; prioritize only if profiling shows it.
-- Acceptance:
-  - Lower per-frame driver overhead and simpler locking without GL errors.
+  - Before: every GL frame called `glo_set_current()` twice, created and waited on an inter-context upload fence (with an extra `glFlush()`), and kept a separate context for display resources.
+  - After: one render context is current on the pfifo thread for both guest rendering and presentation, with no per-frame `MakeCurrent` call and no upload fence. Headless 300-guest-frame 4x4 Evo 2 OpenGL A/B runs (7 clean runs per binary) changed median p50 16.66 -> 16.66 ms, p95 18.99 -> 18.79 ms, p99 21.40 -> 21.23 ms, and 1% low 47 -> 47 fps, with no material regression and lower tail overhead. No GL errors occurred and rendered output stayed byte-identical.
 
 ## P1-14 OpenGL/Vulkan display scale/unswizzle temporary buffers
 

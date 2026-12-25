@@ -34,8 +34,6 @@ void pgraph_gl_init_display(NV2AState *d)
     struct PGRAPHState *pg = &d->pgraph;
     PGRAPHGLState *r = pg->gl_renderer_state;
 
-    glo_set_current(g_nv2a_context_display);
-
     glGenTextures(1, &r->gl_display_buffer);
     r->gl_display_buffer_internal_format = 0;
     r->gl_display_buffer_width = 0;
@@ -152,16 +150,17 @@ void pgraph_gl_init_display(NV2AState *d)
     glBufferData(GL_ARRAY_BUFFER, 0, NULL, GL_STATIC_DRAW);
     glGenFramebuffers(1, &r->disp_rndr.fbo);
     glGenTextures(XGRID_PVIDEO_OVERLAY_COUNT, r->disp_rndr.pvideo_tex);
-    ASSERT_NO_GL_ERROR();
 
-    glo_set_current(g_nv2a_context_render);
+    /* Restore the renderer bindings overwritten while creating the display. */
+    glBindVertexArray(r->gl_vertex_array);
+    glBindBuffer(GL_ARRAY_BUFFER, r->gl_memory_buffer);
+    glUseProgram(r->shader_binding ? r->shader_binding->gl_program : 0);
+    ASSERT_NO_GL_ERROR();
 }
 
 void pgraph_gl_finalize_display(PGRAPHState *pg)
 {
     PGRAPHGLState *r = pg->gl_renderer_state;
-
-    glo_set_current(g_nv2a_context_display);
 
     if (r->gl_display_fence != NULL) {
         glDeleteSync(r->gl_display_fence);
@@ -189,8 +188,6 @@ void pgraph_gl_finalize_display(PGRAPHState *pg)
     r->disp_rndr.pvideo_scratch = NULL;
     r->disp_rndr.pvideo_scratch_size = 0;
     memset(r->disp_rndr.pvideo_cache, 0, sizeof(r->disp_rndr.pvideo_cache));
-
-    glo_set_current(g_nv2a_context_render);
 }
 
 static uint8_t *convert_texture_data__CR8YB8CB8YA8(uint8_t *data_out,
@@ -304,8 +301,9 @@ static void render_display_pvideo_overlay(NV2AState *d)
                     0);
 
         int unit = 1 + i;
-        glActiveTexture(GL_TEXTURE0 + unit);
-        glBindTexture(GL_TEXTURE_2D, r->disp_rndr.pvideo_tex[i]);
+        pgraph_gl_active_texture(r, unit);
+        pgraph_gl_bind_texture(r, GL_TEXTURE_2D,
+                               r->disp_rndr.pvideo_tex[i]);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_BASE_LEVEL, 0);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 0);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
@@ -374,8 +372,8 @@ static void render_display(NV2AState *d, SurfaceBinding *surface)
     pgraph_apply_scaling_factor(pg, &width, &height);
 
     glBindFramebuffer(GL_FRAMEBUFFER, r->disp_rndr.fbo);
-    glActiveTexture(GL_TEXTURE0);
-    glBindTexture(GL_TEXTURE_2D, r->gl_display_buffer);
+    pgraph_gl_active_texture(r, 0);
+    pgraph_gl_bind_texture(r, GL_TEXTURE_2D, r->gl_display_buffer);
     bool recreate = (
         surface->fmt.gl_internal_format != r->gl_display_buffer_internal_format
         || width != r->gl_display_buffer_width
@@ -419,7 +417,7 @@ static void render_display(NV2AState *d, SurfaceBinding *surface)
     glDrawBuffers(1, DrawBuffers);
     ASSERT_FRAMEBUFFER_COMPLETE();
 
-    glBindTexture(GL_TEXTURE_2D, surface->gl_buffer);
+    pgraph_gl_bind_texture(r, GL_TEXTURE_2D, surface->gl_buffer);
     /*
      * The display shader maps VGA rows into the surface and can reach just
      * past the last row when the line offset or interlace height changes.
@@ -498,27 +496,26 @@ void pgraph_gl_sync(NV2AState *d)
     }
 
     pgraph_gl_upload_surface_data(d, surface, !tcg_enabled());
-    GLsync upload_fence = gl_fence_create();
-    if (upload_fence == NULL) {
-        glFinish();
-    }
     ASSERT_NO_GL_ERROR();
 
-    /* Render framebuffer in display context after the shared upload. */
-    glo_set_current(g_nv2a_context_display);
-    if (upload_fence != NULL) {
-        glWaitSync(upload_fence, 0, GL_TIMEOUT_IGNORED);
-        glDeleteSync(upload_fence);
-    }
+    /*
+     * The display pass shares the render context so uploads, guest draws and
+     * the display draw are ordered without a cross-context wait or per-frame
+     * MakeCurrent calls. Restore the renderer's bindings and cached state
+     * before continuing with guest draws.
+     */
+    unsigned int previous_texture_unit = r->active_texture_unit;
     render_display(d, surface);
     r->gl_display_fence = gl_fence_create();
     if (r->gl_display_fence == NULL) {
         glFinish();
     }
+    glBindFramebuffer(GL_FRAMEBUFFER, r->gl_framebuffer);
+    glBindVertexArray(r->gl_vertex_array);
+    glUseProgram(r->shader_binding ? r->shader_binding->gl_program : 0);
+    pgraph_gl_active_texture(r, previous_texture_unit);
+    pgraph_gl_restore_draw_state(pg);
     ASSERT_NO_GL_ERROR();
-
-    /* Switch back to original context */
-    glo_set_current(g_nv2a_context_render);
 
     {
         XGridFrameSurface frame;

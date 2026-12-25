@@ -1,0 +1,243 @@
+diff --git a/core/hw/xbox/nv2a/pgraph/gl/display.c b/core/hw/xbox/nv2a/pgraph/gl/display.c
+index 7bbecfb3..6c808206 100644
+--- a/core/hw/xbox/nv2a/pgraph/gl/display.c
++++ b/core/hw/xbox/nv2a/pgraph/gl/display.c
+@@ -34,8 +34,6 @@ void pgraph_gl_init_display(NV2AState *d)
+     struct PGRAPHState *pg = &d->pgraph;
+     PGRAPHGLState *r = pg->gl_renderer_state;
+ 
+-    glo_set_current(g_nv2a_context_display);
+-
+     glGenTextures(1, &r->gl_display_buffer);
+     r->gl_display_buffer_internal_format = 0;
+     r->gl_display_buffer_width = 0;
+@@ -152,17 +150,18 @@ void pgraph_gl_init_display(NV2AState *d)
+     glBufferData(GL_ARRAY_BUFFER, 0, NULL, GL_STATIC_DRAW);
+     glGenFramebuffers(1, &r->disp_rndr.fbo);
+     glGenTextures(XGRID_PVIDEO_OVERLAY_COUNT, r->disp_rndr.pvideo_tex);
+-    ASSERT_NO_GL_ERROR();
+ 
+-    glo_set_current(g_nv2a_context_render);
++    /* Restore the renderer bindings overwritten while creating the display. */
++    glBindVertexArray(r->gl_vertex_array);
++    glBindBuffer(GL_ARRAY_BUFFER, r->gl_memory_buffer);
++    glUseProgram(r->shader_binding ? r->shader_binding->gl_program : 0);
++    ASSERT_NO_GL_ERROR();
+ }
+ 
+ void pgraph_gl_finalize_display(PGRAPHState *pg)
+ {
+     PGRAPHGLState *r = pg->gl_renderer_state;
+ 
+-    glo_set_current(g_nv2a_context_display);
+-
+     if (r->gl_display_fence != NULL) {
+         glDeleteSync(r->gl_display_fence);
+         r->gl_display_fence = NULL;
+@@ -189,8 +188,6 @@ void pgraph_gl_finalize_display(PGRAPHState *pg)
+     r->disp_rndr.pvideo_scratch = NULL;
+     r->disp_rndr.pvideo_scratch_size = 0;
+     memset(r->disp_rndr.pvideo_cache, 0, sizeof(r->disp_rndr.pvideo_cache));
+-
+-    glo_set_current(g_nv2a_context_render);
+ }
+ 
+ static uint8_t *convert_texture_data__CR8YB8CB8YA8(uint8_t *data_out,
+@@ -304,8 +301,9 @@ static void render_display_pvideo_overlay(NV2AState *d)
+                     0);
+ 
+         int unit = 1 + i;
+-        glActiveTexture(GL_TEXTURE0 + unit);
+-        glBindTexture(GL_TEXTURE_2D, r->disp_rndr.pvideo_tex[i]);
++        pgraph_gl_active_texture(r, unit);
++        pgraph_gl_bind_texture(r, GL_TEXTURE_2D,
++                               r->disp_rndr.pvideo_tex[i]);
+         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_BASE_LEVEL, 0);
+         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 0);
+         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+@@ -374,8 +372,8 @@ static void render_display(NV2AState *d, SurfaceBinding *surface)
+     pgraph_apply_scaling_factor(pg, &width, &height);
+ 
+     glBindFramebuffer(GL_FRAMEBUFFER, r->disp_rndr.fbo);
+-    glActiveTexture(GL_TEXTURE0);
+-    glBindTexture(GL_TEXTURE_2D, r->gl_display_buffer);
++    pgraph_gl_active_texture(r, 0);
++    pgraph_gl_bind_texture(r, GL_TEXTURE_2D, r->gl_display_buffer);
+     bool recreate = (
+         surface->fmt.gl_internal_format != r->gl_display_buffer_internal_format
+         || width != r->gl_display_buffer_width
+@@ -419,7 +417,7 @@ static void render_display(NV2AState *d, SurfaceBinding *surface)
+     glDrawBuffers(1, DrawBuffers);
+     ASSERT_FRAMEBUFFER_COMPLETE();
+ 
+-    glBindTexture(GL_TEXTURE_2D, surface->gl_buffer);
++    pgraph_gl_bind_texture(r, GL_TEXTURE_2D, surface->gl_buffer);
+     /*
+      * The display shader maps VGA rows into the surface and can reach just
+      * past the last row when the line offset or interlace height changes.
+@@ -498,28 +496,27 @@ void pgraph_gl_sync(NV2AState *d)
+     }
+ 
+     pgraph_gl_upload_surface_data(d, surface, !tcg_enabled());
+-    GLsync upload_fence = gl_fence_create();
+-    if (upload_fence == NULL) {
+-        glFinish();
+-    }
+     ASSERT_NO_GL_ERROR();
+ 
+-    /* Render framebuffer in display context after the shared upload. */
+-    glo_set_current(g_nv2a_context_display);
+-    if (upload_fence != NULL) {
+-        glWaitSync(upload_fence, 0, GL_TIMEOUT_IGNORED);
+-        glDeleteSync(upload_fence);
+-    }
++    /*
++     * The display pass shares the render context so uploads, guest draws and
++     * the display draw are ordered without a cross-context wait or per-frame
++     * MakeCurrent calls. Restore the renderer's bindings and cached state
++     * before continuing with guest draws.
++     */
++    unsigned int previous_texture_unit = r->active_texture_unit;
+     render_display(d, surface);
+     r->gl_display_fence = gl_fence_create();
+     if (r->gl_display_fence == NULL) {
+         glFinish();
+     }
++    glBindFramebuffer(GL_FRAMEBUFFER, r->gl_framebuffer);
++    glBindVertexArray(r->gl_vertex_array);
++    glUseProgram(r->shader_binding ? r->shader_binding->gl_program : 0);
++    pgraph_gl_active_texture(r, previous_texture_unit);
++    pgraph_gl_restore_draw_state(pg);
+     ASSERT_NO_GL_ERROR();
+ 
+-    /* Switch back to original context */
+-    glo_set_current(g_nv2a_context_render);
+-
+     {
+         XGridFrameSurface frame;
+         xgrid_frame_surface_init(&frame);
+diff --git a/core/hw/xbox/nv2a/pgraph/gl/draw.c b/core/hw/xbox/nv2a/pgraph/gl/draw.c
+index e27bcde1..9997d3ca 100644
+--- a/core/hw/xbox/nv2a/pgraph/gl/draw.c
++++ b/core/hw/xbox/nv2a/pgraph/gl/draw.c
+@@ -140,6 +140,43 @@ void pgraph_gl_invalidate_draw_state(PGRAPHState *pg)
+     r->draw_state.valid = false;
+ }
+ 
++/*
++ * Restore the fixed-function state that a display pass disables or replaces
++ * when it runs in the render context. The display pass leaves blending,
++ * logic op, stencil, culling, depth test and scissor test disabled and writes
++ * a full color mask, so only cached enabled capabilities need re-enabling.
++ */
++void pgraph_gl_restore_draw_state(PGRAPHState *pg)
++{
++    PGRAPHGLState *r = pg->gl_renderer_state;
++    PGRAPHGLDrawState *s = &r->draw_state;
++
++    if (!s->valid) {
++        return;
++    }
++
++    glColorMask(s->color_mask[0], s->color_mask[1], s->color_mask[2],
++                s->color_mask[3]);
++    glEnable(GL_SCISSOR_TEST);
++    if (s->blend) {
++        glEnable(GL_BLEND);
++    }
++    if (s->color_logic_op) {
++        glEnable(GL_COLOR_LOGIC_OP);
++    }
++    if (s->stencil_test) {
++        glEnable(GL_STENCIL_TEST);
++    }
++    if (s->cull_face) {
++        glEnable(GL_CULL_FACE);
++    }
++    if (s->depth_test) {
++        glEnable(GL_DEPTH_TEST);
++    }
++    glViewport(s->viewport[0], s->viewport[1], s->viewport[2],
++               s->viewport[3]);
++}
++
+ static void draw_state_color_mask(PGRAPHGLDrawState *s, GLboolean red,
+                                   GLboolean green, GLboolean blue,
+                                   GLboolean alpha)
+diff --git a/core/hw/xbox/nv2a/pgraph/gl/renderer.c b/core/hw/xbox/nv2a/pgraph/gl/renderer.c
+index 00aeadf5..52d1d37d 100644
+--- a/core/hw/xbox/nv2a/pgraph/gl/renderer.c
++++ b/core/hw/xbox/nv2a/pgraph/gl/renderer.c
+@@ -27,14 +27,12 @@
+ #include "renderer.h"
+ 
+ GloContext *g_nv2a_context_render;
+-GloContext *g_nv2a_context_display;
+ GloContext *g_nv2a_context_shader;
+ 
+ static void early_context_init(void)
+ {
+     g_nv2a_context_render = glo_context_create();
+-    g_nv2a_context_display = glo_context_create();
+-    if (g_nv2a_context_render == NULL || g_nv2a_context_display == NULL) {
++    if (g_nv2a_context_render == NULL) {
+         xgrid_event_emit_code(XGRID_EVENT_RENDERER, XGRID_EVENT_ERROR,
+                               XGRID_EVENT_CODE_NONE, "renderer",
+                               g_config.display.renderer,
+@@ -59,20 +57,20 @@ static void early_context_init(void)
+     if (!temporary) {
+         /* Query on the durable context when the temporary one cannot be
+          * created; the context is already shared. */
+-        context = g_nv2a_context_display;
++        context = g_nv2a_context_render;
+     }
+     pgraph_gl_determine_gpu_properties();
+     if (temporary) {
+         glo_context_destroy(context);
+     }
+-    glo_set_current(g_nv2a_context_display);
++    glo_set_current(g_nv2a_context_render);
+ }
+ 
+ static void pgraph_gl_init(NV2AState *d, Error **errp)
+ {
+     PGRAPHState *pg = &d->pgraph;
+ 
+-    if (g_nv2a_context_render == NULL || g_nv2a_context_display == NULL) {
++    if (g_nv2a_context_render == NULL) {
+         error_setg(errp, "OpenGL context creation failed");
+         return;
+     }
+diff --git a/core/hw/xbox/nv2a/pgraph/gl/renderer.h b/core/hw/xbox/nv2a/pgraph/gl/renderer.h
+index 2da42b9c..3f23b884 100644
+--- a/core/hw/xbox/nv2a/pgraph/gl/renderer.h
++++ b/core/hw/xbox/nv2a/pgraph/gl/renderer.h
+@@ -332,7 +332,6 @@ typedef struct PGRAPHGLState {
+ } PGRAPHGLState;
+ 
+ extern GloContext *g_nv2a_context_render;
+-extern GloContext *g_nv2a_context_display;
+ extern GloContext *g_nv2a_context_shader;
+ 
+ unsigned int pgraph_gl_bind_inline_array(NV2AState *d);
+@@ -363,6 +362,7 @@ void pgraph_gl_sync(NV2AState *d);
+ void pgraph_gl_invalidate_memory_buffer(NV2AState *d);
+ void pgraph_gl_init_display(NV2AState *d);
+ void pgraph_gl_invalidate_draw_state(PGRAPHState *pg);
++void pgraph_gl_restore_draw_state(PGRAPHState *pg);
+ void pgraph_gl_finalize_display(PGRAPHState *pg);
+ void pgraph_gl_init_reports(NV2AState *d);
+ void pgraph_gl_finalize_reports(PGRAPHState *pg);
+diff --git a/core/ui/xemu.c b/core/ui/xemu.c
+index 14200c3e..45022f08 100644
+--- a/core/ui/xemu.c
++++ b/core/ui/xemu.c
+@@ -1829,7 +1829,7 @@ static bool gl_render_frame(struct xemu_console *scon, bool request_render)
+         ASSERT_NO_GL_ERROR();
+ 
+         /*
+-         * The display context publishes a fence after its draw. Order the
++         * The renderer publishes a fence after its display draw. Order the
+          * window context's sampling, screenshot/readback and capture commands
+          * after that draw without blocking the CPU here. The renderer keeps
+          * fence ownership until the mailbox is released.

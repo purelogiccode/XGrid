@@ -1829,7 +1829,7 @@ static bool gl_render_frame(struct xemu_console *scon, bool request_render)
         ASSERT_NO_GL_ERROR();
 
         /*
-         * The display context publishes a fence after its draw. Order the
+         * The renderer publishes a fence after its display draw. Order the
          * window context's sampling, screenshot/readback and capture commands
          * after that draw without blocking the CPU here. The renderer keeps
          * fence ownership until the mailbox is released.
