@@ -7,7 +7,9 @@
  * blocks turns sector walks and overlapping reads into copies; sequential
  * access optionally decodes later blocks on a worker thread so an FMV stream
  * does not pay every decode on the guest read path. Random seeks cancel the
- * queued sequence, so prefetching never changes the logical byte stream.
+ * queued sequence and guest reads take priority over starting new prefetch
+ * work, so prefetching never changes the logical byte stream and guest misses
+ * wait behind at most one in-flight decode.
  */
 #ifndef XGRID_DECODE_CACHE_H
 #define XGRID_DECODE_CACHE_H

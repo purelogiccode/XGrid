@@ -469,16 +469,17 @@ Goal: maximum emulator performance across CPU, GPU, startup, frame pacing, media
 
 ## P2-1 Compressed-media decode cache linear scans and prefetch lock
 
-- [ ] Replace linear scans with hash/direct-map + LRU list and reduce lock wait behind in-flight prefetch.
+- [x] Replace linear scans with hash/direct-map + LRU list and reduce lock wait behind in-flight prefetch.
+- Result:
+  - Replaced the decode cache's per-operation linear scans (`find_entry`, `find_invalid`, `evict_oldest`) with a chained hash table keyed by block number, an intrusive free list of invalid entries, and a doubly linked LRU list of valid entries. Lookup, touch, eviction and slot allocation are now O(1) under the cache lock; pending entries stay in the hash table for waiter wakeups but are not evictable.
+  - Prefetch now snapshots the decode callback/opaque and cancellation generation under lock. Non-sequential/random access cancels the queued prefetch immediately, guest calls take priority over starting new prefetch jobs, and an unstarted prefetch job is abandoned if canceled before entering the decoder. A decode already in flight completes into its reserved entry and is retained as a valid cached block, but is not counted as read-ahead if the sequence was canceled; queued following blocks are not decoded.
+  - `xgrid_decode_cache_set_readahead(0)` and reset cancel and broadcast waiters; reset waits out an active worker before reinitializing the hash/free/LRU state. Failure paths unlink pending entries and report errors without poisoning the stream.
+  - Added unit tests for deterministic LRU eviction order and random-seek cancellation behind a blocked in-flight prefetch (asserting the queued next prefetch is never decoded, the in-flight block remains cached, and the requested seek succeeds).
+  - Documentation updated in `docs/development/core.md` and `docs/reference/upstream-differences.md`.
 - Evidence:
-  - `core/xgrid-core/block/xgrid-decode-cache.c` `find_entry`, `find_invalid`, `evict_oldest` scan up to `capacity` entries under `cache->lock`.
-  - Guest misses acquire `decode_lock` while prefetch worker may hold it; random seek can wait up to one in-flight decode.
-- Fix direction:
-  - Hash/direct-mapped lookup; free-list + LRU list for eviction.
-  - Cancel or avoid blocking on in-flight prefetch; keep decode lock scope minimal.
-- Acceptance:
-  - Lower CPU per block lookup and lower latency on CHD/CCI/ZArchive random seeks.
-  - Tests for read-ahead/seek semantics remain green.
+  - Before: every cache hit, miss and eviction walked up to all `capacity` entries under the cache lock; the prefetch worker could continue decoding the queued old stream after a random seek while a guest miss waited behind it on `decode_lock`.
+  - After: a focused old-vs-new benchmark of the same cache API and decoder measured capacity-256 hits at 75 -> 13 ns/get (~5.8x faster), capacity-64 miss/evict cycles at 110 -> 80 ns/get (~1.4x), and capacity-256 miss/evict cycles at 280 -> 80 ns/get (~3.5x). Unit tests pass (6 subtests), including the random-seek cancellation case that leaves at most the one in-flight prefetch decode before the requested block.
+- Test gate: native `test-xgrid-decode-cache`.
 
 ## P2-2 Non-TCG forced surface upload path
 

@@ -266,7 +266,7 @@ upstream files; new XGrid-native files are ordinary commits in this repository.
 | `abi-baseline.json` | Version and upstream commit checked by `scripts/core-baseline.ps1`. |
 | `block/xgrid-iso.c` | Shared XDVDFS descriptor search and XGD game-partition offset detection. |
 | `block/xgridiso.c` | ISO/XISO block driver that maps the game partition to LBA 0. |
-| `block/xgrid-decode-cache.c`, `.h` | Bounded multi-block decoded cache with LRU eviction and optional sequential read-ahead shared by the CHD, CCI and ZArchive drivers. |
+| `block/xgrid-decode-cache.c`, `.h` | Bounded multi-block decoded cache with hash-indexed lookup, free-list allocation, O(1) LRU eviction and guest-priority sequential read-ahead cancellation shared by the CHD, CCI and ZArchive drivers. |
 | `block/xgridchd.c` | CHD block driver, decoding hunks on demand through libchdr. |
 | `block/xgridcci.c` | CCI block driver with LZ4 sectors through libCCI, split-part discovery and offset mapping. |
 | `block/xgridzar.c` | ZArchive block driver; entry-form ISO or synthesized file-tree XDVDFS volume. |
