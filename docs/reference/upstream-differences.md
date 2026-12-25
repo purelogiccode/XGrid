@@ -19,7 +19,7 @@ described in the guides.
 | Recorded upstream commit | `aa54c34cae1c09410d74c69a44210a9867fe2d16` (`core/XEMU_COMMIT`) |
 | Reviewed upstream commit | `9896f073e739a46102d8f4b97c7eaa3bac54c1aa` (`core/XEMU_REVIEWED_COMMIT`) |
 | XGrid-native code | `core/xgrid-core/` |
-| Upstream edit record | `core/xemu-patches/` (retained patches `0007`-`0229`; 224 files) |
+| Upstream edit record | `core/xemu-patches/` (retained patches `0007`-`0230`; 225 files) |
 | Ported arcade machine | `core/hw/xbox/chihiro/` |
 | Third-party notices | `THIRD_PARTY_NOTICES.md`, `docs/legal/licensing.md` |
 
@@ -32,7 +32,7 @@ comparison, not a claim that every changed line is listed.
 | Measure | Count |
 | --- | --- |
 | Existing upstream source/build files changed | 144 |
-| Patch files in the current record | 224 |
+| Patch files in the current record | 225 |
 | New Sega Chihiro files | 34 |
 | Files under `core/xgrid-core/` (including vendored libraries) | 214 |
 
@@ -253,8 +253,9 @@ read the current location from the map at the end of this page.
 | `0227-nv2a-gl-uniform-cache-per-binding.patch` | Set OpenGL texture sampler uniforms on program creation and first bind instead of every switch, cache recent uniform values in a bounded per-binding slot table so programs compare against their own last upload (re-evaluating PSH uniforms on a program switch so other bindings cannot leave them stale), skip GL error polling on compare-only uniform passes, and invalidate slots on snapshot load and shader-cache init/eviction | `hw/xbox/nv2a/pgraph/gl/renderer.h`, `hw/xbox/nv2a/pgraph/gl/shaders.c`, `hw/xbox/nv2a/pgraph/gl/surface.c` |
 | `0228-nv2a-gl-batch-error-checks.patch` | Drain the OpenGL error queue once per guest flip and at renderer finalization instead of polling `glGetError()` after every hot uniform upload in release builds; development builds keep the immediate batch check | `hw/xbox/nv2a/pgraph/gl/renderer.c`, `hw/xbox/nv2a/pgraph/gl/shaders.c` |
 | `0229-nv2a-vk-vga-display-orientation.patch` | Do not publish a VGA-uploaded display image through the native 3D mailbox path when no 3D surface rendered, so the VGA fallback keeps presenting it upright instead of the presenter vertically flipping top-down VGA rows | `hw/xbox/nv2a/pgraph/vk/renderer.c` |
+| `0230-nv2a-vk-aux-slot-not-ready.patch` | Treat `VK_NOT_READY` from `vkGetFenceStatus` as a busy auxiliary slot instead of a fatal `VK_CHECK`, so a full ring waits only on the slot it reuses | `hw/xbox/nv2a/pgraph/vk/command.c` |
 
-Later patch records 0056-0229 are kept in the same directory; this table is
+Later patch records 0056-0230 are kept in the same directory; this table is
 selective and the patch files are the authoritative provenance record.
 
 Some files appear in more than one patch because they carry more than one

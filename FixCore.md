@@ -599,6 +599,16 @@ Goal: maximum emulator performance across CPU, GPU, startup, frame pacing, media
   - A hidden Vulkan display-sink run reproduced flipped 640x480 frames and the trace showed `pgraph_vk_sync()` publishing `r->display.vga_valid` 640x480 images into the frame mailbox; `gl_render_frame()` then treated the mailbox frame as a 3D display image (`flip_required=false`).
   - The v0.8.1 core kept a single display image at 1280x960 in the same scenes (mostly 3D mailbox frames); presentation update gating in later builds made the VGA fallback common, multiplying the latent orientation mismatch.
 
+## P3-5 Vulkan auxiliary fence `VK_NOT_READY` treated as fatal
+
+- [x] Treat a busy auxiliary command-ring fence as normal while scanning for a free slot instead of asserting through `VK_CHECK`.
+- Result:
+  - `acquire_aux_slot()` now ignores `VK_NOT_READY` from `vkGetFenceStatus()` and continues the ring scan; only real errors go through `VK_CHECK`, and a full ring still waits on the oldest slot it reuses.
+  - Recorded upstream edit `core/xemu-patches/0230-nv2a-vk-aux-slot-not-ready.patch` and updated `docs/reference/upstream-differences.md`.
+  - Validation: a long hidden Vulkan display-sink run no longer aborts at `vk/command.c:152` while acquiring an auxiliary slot; the final clean LTO core completed the 75 s hidden Vulkan run and a 49 s recording run with no `vk_result` assertion. Final gates recorded below.
+- Evidence:
+  - The hidden shared-display-sink run reproduced `vk_result = 1 at core/hw/xbox/nv2a/pgraph/vk/command.c:152` (`Assertion failed: vk_result == VK_SUCCESS`) during race loading, because `vkGetFenceStatus()` returns `VK_NOT_READY` (1) for every slot still in flight.
+
 ---
 
 # Verified done / non-issues (do not regress)

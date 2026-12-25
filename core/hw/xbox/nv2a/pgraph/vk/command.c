@@ -149,7 +149,10 @@ static int acquire_aux_slot(PGRAPHState *pg)
             r->aux_slot_next = (index + 1) % PGRAPH_VK_AUX_SLOT_COUNT;
             return index;
         }
-        VK_CHECK(status);
+        /* A busy fence is normal while the ring is full; keep scanning. */
+        if (status != VK_NOT_READY) {
+            VK_CHECK(status);
+        }
     }
 
     /*
