@@ -705,301 +705,17 @@ G_STATIC_ASSERT(sizeof(((PGRAPHState *)0)->surface_binding_dim) ==
 G_STATIC_ASSERT(VshUniform__COUNT <= 32);
 G_STATIC_ASSERT(PshUniform__COUNT <= 32);
 
-static bool dirty_reg_range(PGRAPHState *pg, unsigned int base,
-                            unsigned int stride, unsigned int count)
+static void get_texture_scales(const PGRAPHVkState *r,
+                               float scales[NV2A_MAX_TEXTURES])
 {
-    for (unsigned int i = 0; i < count; i++) {
-        if (pgraph_is_reg_dirty(pg, base + i * stride)) {
-            return true;
-        }
-    }
-    return false;
-}
-
-static uint32_t vsh_uniform_used_mask(const ShaderBinding *binding)
-{
-    uint32_t mask = 0;
-    for (int i = 0; i < VshUniform__COUNT; i++) {
-        if (binding->vsh.uniform_locs[i] != -1) {
-            mask |= VSH_UNIFORM_DIRTY(i);
-        }
-    }
-    return mask;
-}
-
-static uint32_t psh_uniform_used_mask(const ShaderBinding *binding)
-{
-    uint32_t mask = 0;
-    for (int i = 0; i < PshUniform__COUNT; i++) {
-        if (binding->psh.uniform_locs[i] != -1) {
-            mask |= PSH_UNIFORM_DIRTY(i);
-        }
-    }
-    return mask;
-}
-
-static bool inline_values_differ(PGRAPHState *pg, const VshState *state,
-                                 const VshUniformValues *values)
-{
-    int idx = 0;
-    for (int i = 0; i < NV2A_VERTEXSHADER_ATTRIBUTES; i++) {
-        if (!(state->uniform_attrs & (1u << i))) {
-            continue;
-        }
-        if (memcmp(pg->vertex_attributes[i].inline_value,
-                   values->inlineValue[idx], 4 * sizeof(float)) != 0) {
-            return true;
-        }
-        idx++;
-    }
-    return false;
-}
-
-static bool texture_scales_differ(const PGRAPHVkState *r,
-                                  float scales[NV2A_MAX_TEXTURES])
-{
-    bool changed = false;
     for (int i = 0; i < NV2A_MAX_TEXTURES; i++) {
         assert(r->texture_bindings[i] != NULL);
         float scale = r->texture_bindings[i]->key.scale;
         BasicColorFormatInfo f_basic =
             kelvin_color_format_info_map[r->texture_bindings[i]
                                              ->key.state.color_format];
-        if (!f_basic.linear) {
-            scale = 1.0f;
-        }
-        scales[i] = scale;
-        if (memcmp(&scale, &r->psh_uniform_values.texScale[i],
-                   sizeof(scale)) != 0) {
-            changed = true;
-        }
+        scales[i] = f_basic.linear ? scale : 1.0f;
     }
-    return changed;
-}
-
-static uint32_t vsh_uniform_dirty_mask(PGRAPHState *pg, PGRAPHVkState *r,
-                                       const ShaderBinding *binding,
-                                       uint32_t used)
-{
-    uint32_t dirty = 0;
-    const VshUniformValues *cache = &r->vsh_uniform_values;
-
-    if ((used & VSH_UNIFORM_DIRTY(VshUniform_c)) &&
-        memcmp(pg->vsh_constants, cache->c, sizeof(pg->vsh_constants)) != 0) {
-        dirty |= VSH_UNIFORM_DIRTY(VshUniform_c);
-    }
-
-    if (used & VSH_UNIFORM_DIRTY(VshUniform_clipRange)) {
-        float clip[4];
-        pgraph_glsl_set_clip_range_uniform_value(pg, clip);
-        if (memcmp(clip, cache->clipRange[0], sizeof(clip)) != 0) {
-            dirty |= VSH_UNIFORM_DIRTY(VshUniform_clipRange);
-        }
-    }
-
-    if (used & VSH_UNIFORM_DIRTY(VshUniform_fogParam)) {
-        uint32_t param_0 = pgraph_reg_r(pg, NV_PGRAPH_FOGPARAM0);
-        uint32_t param_1 = pgraph_reg_r(pg, NV_PGRAPH_FOGPARAM1);
-        float fog[2];
-        memcpy(&fog[0], &param_0, sizeof(float));
-        memcpy(&fog[1], &param_1, sizeof(float));
-        if (memcmp(fog, cache->fogParam[0], sizeof(fog)) != 0) {
-            dirty |= VSH_UNIFORM_DIRTY(VshUniform_fogParam);
-        }
-    }
-
-    if ((used & VSH_UNIFORM_DIRTY(VshUniform_inlineValue)) &&
-        inline_values_differ(pg, &binding->state.vsh, cache)) {
-        dirty |= VSH_UNIFORM_DIRTY(VshUniform_inlineValue);
-    }
-
-    if ((used & VSH_UNIFORM_DIRTY(VshUniform_lightInfiniteDirection)) &&
-        memcmp(pg->light_infinite_direction,
-               cache->lightInfiniteDirection,
-               sizeof(pg->light_infinite_direction)) != 0) {
-        dirty |= VSH_UNIFORM_DIRTY(VshUniform_lightInfiniteDirection);
-    }
-    if ((used & VSH_UNIFORM_DIRTY(VshUniform_lightInfiniteHalfVector)) &&
-        memcmp(pg->light_infinite_half_vector, cache->lightInfiniteHalfVector,
-               sizeof(pg->light_infinite_half_vector)) != 0) {
-        dirty |= VSH_UNIFORM_DIRTY(VshUniform_lightInfiniteHalfVector);
-    }
-    if ((used & VSH_UNIFORM_DIRTY(VshUniform_lightLocalAttenuation)) &&
-        memcmp(pg->light_local_attenuation, cache->lightLocalAttenuation,
-               sizeof(pg->light_local_attenuation)) != 0) {
-        dirty |= VSH_UNIFORM_DIRTY(VshUniform_lightLocalAttenuation);
-    }
-    if ((used & VSH_UNIFORM_DIRTY(VshUniform_lightLocalPosition)) &&
-        memcmp(pg->light_local_position, cache->lightLocalPosition,
-               sizeof(pg->light_local_position)) != 0) {
-        dirty |= VSH_UNIFORM_DIRTY(VshUniform_lightLocalPosition);
-    }
-    if ((used & VSH_UNIFORM_DIRTY(VshUniform_ltc1)) &&
-        memcmp(pg->ltc1, cache->ltc1, sizeof(pg->ltc1)) != 0) {
-        dirty |= VSH_UNIFORM_DIRTY(VshUniform_ltc1);
-    }
-    if ((used & VSH_UNIFORM_DIRTY(VshUniform_ltctxa)) &&
-        memcmp(pg->ltctxa, cache->ltctxa, sizeof(pg->ltctxa)) != 0) {
-        dirty |= VSH_UNIFORM_DIRTY(VshUniform_ltctxa);
-    }
-    if ((used & VSH_UNIFORM_DIRTY(VshUniform_ltctxb)) &&
-        memcmp(pg->ltctxb, cache->ltctxb, sizeof(pg->ltctxb)) != 0) {
-        dirty |= VSH_UNIFORM_DIRTY(VshUniform_ltctxb);
-    }
-    if ((used & VSH_UNIFORM_DIRTY(VshUniform_pointParams)) &&
-        memcmp(pg->point_params, cache->pointParams,
-               sizeof(pg->point_params)) != 0) {
-        dirty |= VSH_UNIFORM_DIRTY(VshUniform_pointParams);
-    }
-    if ((used & VSH_UNIFORM_DIRTY(VshUniform_specularParams)) &&
-        memcmp(pg->specular_params, cache->specularParams[0],
-               sizeof(vec3)) != 0) {
-        dirty |= VSH_UNIFORM_DIRTY(VshUniform_specularParams);
-    }
-    if ((used & VSH_UNIFORM_DIRTY(VshUniform_specularParamsBack)) &&
-        memcmp(pg->specular_params_back, cache->specularParamsBack[0],
-               sizeof(vec3)) != 0) {
-        dirty |= VSH_UNIFORM_DIRTY(VshUniform_specularParamsBack);
-    }
-    if (used & VSH_UNIFORM_DIRTY(VshUniform_surfaceSize)) {
-        unsigned int aa_width = 1, aa_height = 1;
-        pgraph_apply_anti_aliasing_factor(pg, &aa_width, &aa_height);
-        float size[2] = {
-            (float)pg->surface_binding_dim.width / aa_width,
-            (float)pg->surface_binding_dim.height / aa_height,
-        };
-        if (memcmp(size, cache->surfaceSize[0], sizeof(size)) != 0) {
-            dirty |= VSH_UNIFORM_DIRTY(VshUniform_surfaceSize);
-        }
-    }
-    if ((used & VSH_UNIFORM_DIRTY(VshUniform_vshCarryFog)) &&
-        memcmp(pg->vsh_carry_fog, cache->vshCarryFog,
-               sizeof(pg->vsh_carry_fog)) != 0) {
-        dirty |= VSH_UNIFORM_DIRTY(VshUniform_vshCarryFog);
-    }
-
-    return dirty;
-}
-
-static uint32_t psh_uniform_dirty_mask(PGRAPHState *pg, PGRAPHVkState *r,
-                                       bool surface_changed, uint32_t used)
-{
-    uint32_t dirty = 0;
-    const PshUniformValues *cache = &r->psh_uniform_values;
-
-    if (used & PSH_UNIFORM_DIRTY(PshUniform_consts)) {
-        bool changed =
-            dirty_reg_range(pg, NV_PGRAPH_COMBINEFACTOR0, 4, 8) ||
-            dirty_reg_range(pg, NV_PGRAPH_COMBINEFACTOR1, 4, 8) ||
-            pgraph_is_reg_dirty(pg, NV_PGRAPH_SPECFOGFACTOR0) ||
-            pgraph_is_reg_dirty(pg, NV_PGRAPH_SPECFOGFACTOR1);
-        if (changed) {
-            dirty |= PSH_UNIFORM_DIRTY(PshUniform_consts);
-        }
-    }
-
-    if ((used & PSH_UNIFORM_DIRTY(PshUniform_alphaRef)) &&
-        pgraph_is_reg_dirty(pg, NV_PGRAPH_CONTROL_0)) {
-        dirty |= PSH_UNIFORM_DIRTY(PshUniform_alphaRef);
-    }
-
-    if (used & PSH_UNIFORM_DIRTY(PshUniform_borderColor)) {
-        bool changed = dirty_reg_range(pg, NV_PGRAPH_TEXFMT0, 4, 4) ||
-                       dirty_reg_range(pg, NV_PGRAPH_BORDERCOLOR0, 4, 4);
-        if (changed) {
-            dirty |= PSH_UNIFORM_DIRTY(PshUniform_borderColor);
-        }
-    }
-
-    if (used & PSH_UNIFORM_DIRTY(PshUniform_bumpMat)) {
-        for (int i = 0; i < 3; i++) {
-            unsigned int offset = i * 4;
-            if (pgraph_is_reg_dirty(pg, NV_PGRAPH_BUMPMAT00 + offset) ||
-                pgraph_is_reg_dirty(pg, NV_PGRAPH_BUMPMAT01 + offset) ||
-                pgraph_is_reg_dirty(pg, NV_PGRAPH_BUMPMAT10 + offset) ||
-                pgraph_is_reg_dirty(pg, NV_PGRAPH_BUMPMAT11 + offset)) {
-                dirty |= PSH_UNIFORM_DIRTY(PshUniform_bumpMat);
-                break;
-            }
-        }
-    }
-    if (used & PSH_UNIFORM_DIRTY(PshUniform_bumpOffset)) {
-        for (int i = 0; i < 3; i++) {
-            if (pgraph_is_reg_dirty(pg, NV_PGRAPH_BUMPOFFSET1 + i * 4)) {
-                dirty |= PSH_UNIFORM_DIRTY(PshUniform_bumpOffset);
-                break;
-            }
-        }
-    }
-    if (used & PSH_UNIFORM_DIRTY(PshUniform_bumpScale)) {
-        for (int i = 0; i < 3; i++) {
-            if (pgraph_is_reg_dirty(pg, NV_PGRAPH_BUMPSCALE1 + i * 4)) {
-                dirty |= PSH_UNIFORM_DIRTY(PshUniform_bumpScale);
-                break;
-            }
-        }
-    }
-
-    if (used & PSH_UNIFORM_DIRTY(PshUniform_clipRange)) {
-        float clip[4];
-        pgraph_glsl_set_clip_range_uniform_value(pg, clip);
-        if (memcmp(clip, cache->clipRange[0], sizeof(clip)) != 0) {
-            dirty |= PSH_UNIFORM_DIRTY(PshUniform_clipRange);
-        }
-    }
-
-    if (used & PSH_UNIFORM_DIRTY(PshUniform_clipRegion)) {
-        bool changed =
-            surface_changed ||
-            dirty_reg_range(pg, NV_PGRAPH_WINDOWCLIPX0, 4, 8) ||
-            dirty_reg_range(pg, NV_PGRAPH_WINDOWCLIPY0, 4, 8);
-        if (changed) {
-            dirty |= PSH_UNIFORM_DIRTY(PshUniform_clipRegion);
-        }
-    }
-
-    if ((used & PSH_UNIFORM_DIRTY(PshUniform_colorKey)) &&
-        dirty_reg_range(pg, NV_PGRAPH_COLORKEYCOLOR0, 4, 4)) {
-        dirty |= PSH_UNIFORM_DIRTY(PshUniform_colorKey);
-    }
-
-    if ((used & PSH_UNIFORM_DIRTY(PshUniform_colorKeyMask)) &&
-        dirty_reg_range(pg, NV_PGRAPH_TEXFMT0, 4, 4)) {
-        dirty |= PSH_UNIFORM_DIRTY(PshUniform_colorKeyMask);
-    }
-
-    if (used & (PSH_UNIFORM_DIRTY(PshUniform_depthFactor) |
-                PSH_UNIFORM_DIRTY(PshUniform_depthOffset))) {
-        bool changed =
-            surface_changed ||
-            pgraph_is_reg_dirty(pg, NV_PGRAPH_CONTROL_0) ||
-            pgraph_is_reg_dirty(pg, NV_PGRAPH_SETUPRASTER) ||
-            pgraph_is_reg_dirty(pg, NV_PGRAPH_ZOFFSETBIAS) ||
-            pgraph_is_reg_dirty(pg, NV_PGRAPH_ZOFFSETFACTOR);
-        if (changed) {
-            dirty |= used & (PSH_UNIFORM_DIRTY(PshUniform_depthFactor) |
-                             PSH_UNIFORM_DIRTY(PshUniform_depthOffset));
-        }
-    }
-
-    if ((used & PSH_UNIFORM_DIRTY(PshUniform_fogColor)) &&
-        pgraph_is_reg_dirty(pg, NV_PGRAPH_FOGCOLOR)) {
-        dirty |= PSH_UNIFORM_DIRTY(PshUniform_fogColor);
-    }
-
-    if ((used & PSH_UNIFORM_DIRTY(PshUniform_surfaceScale)) &&
-        surface_changed) {
-        dirty |= PSH_UNIFORM_DIRTY(PshUniform_surfaceScale);
-    }
-
-    if (used & PSH_UNIFORM_DIRTY(PshUniform_texScale)) {
-        float scales[NV2A_MAX_TEXTURES];
-        if (texture_scales_differ(r, scales)) {
-            dirty |= PSH_UNIFORM_DIRTY(PshUniform_texScale);
-        }
-    }
-
-    return dirty;
 }
 
 static bool apply_uniforms_to_layout(ShaderUniformLayout *layout,
@@ -1031,8 +747,14 @@ static void update_shader_uniforms(PGRAPHState *pg)
     ShaderUniformLayout *vsh_layout = &binding->vsh.module_info->uniforms;
     ShaderUniformLayout *psh_layout = &binding->psh.module_info->uniforms;
 
-    uint32_t used_vsh = vsh_uniform_used_mask(binding);
-    uint32_t used_psh = psh_uniform_used_mask(binding);
+    uint32_t used_vsh =
+        pgraph_glsl_vsh_uniform_used_mask(binding->vsh.uniform_locs);
+    uint32_t used_psh =
+        pgraph_glsl_psh_uniform_used_mask(binding->psh.uniform_locs);
+    float texture_scales[NV2A_MAX_TEXTURES] = { 0 };
+    if (used_psh & PSH_UNIFORM_DIRTY(PshUniform_texScale)) {
+        get_texture_scales(r, texture_scales);
+    }
     bool cache_valid = r->uniform_cache_valid &&
                        r->uniform_cache_binding == binding &&
                        r->uniform_cache_hash == binding->node.hash;
@@ -1053,9 +775,11 @@ static void update_shader_uniforms(PGRAPHState *pg)
                    sizeof(pg->surface_binding_dim)) != 0 ||
             pg->surface_scale_factor != r->uniform_cache_surface_scale ||
             pg->primitive_mode != r->uniform_cache_primitive_mode;
-        dirty_vsh = vsh_uniform_dirty_mask(pg, r, binding, used_vsh);
-        dirty_psh =
-            psh_uniform_dirty_mask(pg, r, surface_changed, used_psh);
+        dirty_vsh = pgraph_glsl_vsh_uniform_dirty_mask(
+            pg, &binding->state.vsh, &r->vsh_uniform_values, used_vsh);
+        dirty_psh = pgraph_glsl_psh_uniform_dirty_mask(
+            pg, surface_changed, &r->psh_uniform_values, used_psh,
+            texture_scales);
     }
 
     if (dirty_vsh != 0) {
@@ -1085,9 +809,8 @@ static void update_shader_uniforms(PGRAPHState *pg)
         pgraph_glsl_set_psh_uniform_values(pg, locs,
                                            &r->psh_uniform_values);
         if (dirty_psh & PSH_UNIFORM_DIRTY(PshUniform_texScale)) {
-            float scales[NV2A_MAX_TEXTURES];
-            texture_scales_differ(r, scales);
-            memcpy(r->psh_uniform_values.texScale, scales, sizeof(scales));
+            memcpy(r->psh_uniform_values.texScale, texture_scales,
+                   sizeof(texture_scales));
         }
         if (apply_uniforms_to_layout(psh_layout, PshUniformInfo,
                                      binding->psh.uniform_locs,

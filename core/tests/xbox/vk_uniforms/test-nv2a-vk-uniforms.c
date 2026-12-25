@@ -318,22 +318,6 @@ MString *pgraph_glsl_gen_interp_psh(const GenInterpGlslOptions *opts)
     return fake_gen_interp_psh(opts);
 }
 
-ShaderState pgraph_glsl_get_shader_state(PGRAPHState *pg)
-{
-    ShaderState state;
-    (void)pg;
-    memset(&state, 0, sizeof(state));
-    return state;
-}
-
-bool pgraph_glsl_check_shader_state_dirty(PGRAPHState *pg,
-                                          const ShaderState *state)
-{
-    (void)pg;
-    (void)state;
-    return false;
-}
-
 bool pgraph_glsl_need_geom(const GeomState *state)
 {
     (void)state;
@@ -685,6 +669,7 @@ void pgraph_vk_finish(PGRAPHState *pg, FinishReason why)
     r->storage_buffers[BUFFER_UNIFORM_STAGING].buffer_offset = 0;
 }
 
+#include "hw/xbox/nv2a/pgraph/glsl/shaders.c"
 #include "hw/xbox/nv2a/pgraph/vk/shaders.c"
 
 typedef struct TestState {
@@ -901,8 +886,10 @@ static void test_uniform_dirty_masks_cover_sources(void)
     TestState *ts = test_state_new();
     PGRAPHState *pg = &ts->d.pgraph;
     PGRAPHVkState *r = &ts->r;
-    const uint32_t used_vsh = vsh_uniform_used_mask(&ts->binding);
-    const uint32_t used_psh = psh_uniform_used_mask(&ts->binding);
+    const uint32_t used_vsh = pgraph_glsl_vsh_uniform_used_mask(ts->binding.vsh.uniform_locs);
+    const uint32_t used_psh = pgraph_glsl_psh_uniform_used_mask(ts->binding.psh.uniform_locs);
+    float texture_scales[NV2A_MAX_TEXTURES];
+    get_texture_scales(r, texture_scales);
 
     update_shader_uniforms(pg);
     pgraph_clear_dirty_reg_map(pg);
@@ -916,145 +903,147 @@ static void test_uniform_dirty_masks_cover_sources(void)
     } while (0)
 
     pg->vsh_constants[0][0] ^= 1;
-    g_assert_cmphex(vsh_uniform_dirty_mask(pg, r, &ts->binding, used_vsh), ==,
+    g_assert_cmphex(pgraph_glsl_vsh_uniform_dirty_mask(pg, &ts->binding.state.vsh, &r->vsh_uniform_values, used_vsh), ==,
                     VSH_UNIFORM_DIRTY(VshUniform_c));
     pg->vsh_constants[0][0] ^= 1;
 
     pgraph_reg_w(pg, NV_PGRAPH_FOGPARAM0, 0x3f800000);
-    g_assert_cmphex(vsh_uniform_dirty_mask(pg, r, &ts->binding, used_vsh), ==,
+    g_assert_cmphex(pgraph_glsl_vsh_uniform_dirty_mask(pg, &ts->binding.state.vsh, &r->vsh_uniform_values, used_vsh), ==,
                     VSH_UNIFORM_DIRTY(VshUniform_fogParam));
     pgraph_reg_w(pg, NV_PGRAPH_FOGPARAM0, 0);
 
     pg->vertex_attributes[0].inline_value[1] = 0.5f;
-    g_assert_cmphex(vsh_uniform_dirty_mask(pg, r, &ts->binding, used_vsh), ==,
+    g_assert_cmphex(pgraph_glsl_vsh_uniform_dirty_mask(pg, &ts->binding.state.vsh, &r->vsh_uniform_values, used_vsh), ==,
                     VSH_UNIFORM_DIRTY(VshUniform_inlineValue));
     pg->vertex_attributes[0].inline_value[1] = 0.0f;
 
     pg->surface_binding_dim.width = 1280;
-    g_assert_cmphex(vsh_uniform_dirty_mask(pg, r, &ts->binding, used_vsh), ==,
+    g_assert_cmphex(pgraph_glsl_vsh_uniform_dirty_mask(pg, &ts->binding.state.vsh, &r->vsh_uniform_values, used_vsh), ==,
                     VSH_UNIFORM_DIRTY(VshUniform_surfaceSize));
     pg->surface_binding_dim.width = 640;
 
     pg->vsh_carry_fog[0] = 0.25f;
-    g_assert_cmphex(vsh_uniform_dirty_mask(pg, r, &ts->binding, used_vsh), ==,
+    g_assert_cmphex(pgraph_glsl_vsh_uniform_dirty_mask(pg, &ts->binding.state.vsh, &r->vsh_uniform_values, used_vsh), ==,
                     VSH_UNIFORM_DIRTY(VshUniform_vshCarryFog));
     pg->vsh_carry_fog[0] = 0.0f;
 
     pg->light_infinite_direction[0][0] = 2.0f;
-    g_assert_cmphex(vsh_uniform_dirty_mask(pg, r, &ts->binding, used_vsh), ==,
+    g_assert_cmphex(pgraph_glsl_vsh_uniform_dirty_mask(pg, &ts->binding.state.vsh, &r->vsh_uniform_values, used_vsh), ==,
                     VSH_UNIFORM_DIRTY(VshUniform_lightInfiniteDirection));
     pg->light_infinite_direction[0][0] = 0.0f;
 
     CLEAR_DIRTY();
     pgraph_reg_w(pg, NV_PGRAPH_ZCLIPMIN, 0x3f800000);
-    g_assert_cmphex(vsh_uniform_dirty_mask(pg, r, &ts->binding, used_vsh), ==,
+    g_assert_cmphex(pgraph_glsl_vsh_uniform_dirty_mask(pg, &ts->binding.state.vsh, &r->vsh_uniform_values, used_vsh), ==,
                     VSH_UNIFORM_DIRTY(VshUniform_clipRange));
-    g_assert_cmphex(psh_uniform_dirty_mask(pg, r, false, used_psh), ==,
+    g_assert_cmphex(pgraph_glsl_psh_uniform_dirty_mask(pg, false, &r->psh_uniform_values, used_psh, texture_scales), ==,
                     PSH_UNIFORM_DIRTY(PshUniform_clipRange));
     pgraph_reg_w(pg, NV_PGRAPH_ZCLIPMIN, 0);
 
     CLEAR_DIRTY();
     pgraph_reg_w(pg, NV_PGRAPH_COMBINEFACTOR0 + 12, 0x11223344);
-    g_assert_cmphex(psh_uniform_dirty_mask(pg, r, false, used_psh), ==,
+    g_assert_cmphex(pgraph_glsl_psh_uniform_dirty_mask(pg, false, &r->psh_uniform_values, used_psh, texture_scales), ==,
                     PSH_UNIFORM_DIRTY(PshUniform_consts));
 
     CLEAR_DIRTY();
     pgraph_reg_w(pg, NV_PGRAPH_SPECFOGFACTOR1, 0x55667788);
-    g_assert_cmphex(psh_uniform_dirty_mask(pg, r, false, used_psh), ==,
+    g_assert_cmphex(pgraph_glsl_psh_uniform_dirty_mask(pg, false, &r->psh_uniform_values, used_psh, texture_scales), ==,
                     PSH_UNIFORM_DIRTY(PshUniform_consts));
 
     CLEAR_DIRTY();
     pgraph_reg_w(pg, NV_PGRAPH_CONTROL_0, 0x00000011);
-    g_assert_cmphex(psh_uniform_dirty_mask(pg, r, false, used_psh), ==,
+    g_assert_cmphex(pgraph_glsl_psh_uniform_dirty_mask(pg, false, &r->psh_uniform_values, used_psh, texture_scales), ==,
                     PSH_UNIFORM_DIRTY(PshUniform_alphaRef) |
                         PSH_UNIFORM_DIRTY(PshUniform_depthFactor) |
                         PSH_UNIFORM_DIRTY(PshUniform_depthOffset));
 
     CLEAR_DIRTY();
     pgraph_reg_w(pg, NV_PGRAPH_TEXFMT0, 0x00000011);
-    g_assert_cmphex(psh_uniform_dirty_mask(pg, r, false, used_psh), ==,
+    g_assert_cmphex(pgraph_glsl_psh_uniform_dirty_mask(pg, false, &r->psh_uniform_values, used_psh, texture_scales), ==,
                     PSH_UNIFORM_DIRTY(PshUniform_borderColor) |
                         PSH_UNIFORM_DIRTY(PshUniform_colorKeyMask));
 
     CLEAR_DIRTY();
     pgraph_reg_w(pg, NV_PGRAPH_BORDERCOLOR0, 0x12345678);
-    g_assert_cmphex(psh_uniform_dirty_mask(pg, r, false, used_psh), ==,
+    g_assert_cmphex(pgraph_glsl_psh_uniform_dirty_mask(pg, false, &r->psh_uniform_values, used_psh, texture_scales), ==,
                     PSH_UNIFORM_DIRTY(PshUniform_borderColor));
 
     CLEAR_DIRTY();
     pgraph_reg_w(pg, NV_PGRAPH_BUMPMAT00 + 4, 0x3f800000);
-    g_assert_cmphex(psh_uniform_dirty_mask(pg, r, false, used_psh), ==,
+    g_assert_cmphex(pgraph_glsl_psh_uniform_dirty_mask(pg, false, &r->psh_uniform_values, used_psh, texture_scales), ==,
                     PSH_UNIFORM_DIRTY(PshUniform_bumpMat));
 
     CLEAR_DIRTY();
     pgraph_reg_w(pg, NV_PGRAPH_BUMPOFFSET1 + 8, 0x3f800000);
-    g_assert_cmphex(psh_uniform_dirty_mask(pg, r, false, used_psh), ==,
+    g_assert_cmphex(pgraph_glsl_psh_uniform_dirty_mask(pg, false, &r->psh_uniform_values, used_psh, texture_scales), ==,
                     PSH_UNIFORM_DIRTY(PshUniform_bumpOffset));
 
     CLEAR_DIRTY();
     pgraph_reg_w(pg, NV_PGRAPH_BUMPSCALE1 + 4, 0x3f800000);
-    g_assert_cmphex(psh_uniform_dirty_mask(pg, r, false, used_psh), ==,
+    g_assert_cmphex(pgraph_glsl_psh_uniform_dirty_mask(pg, false, &r->psh_uniform_values, used_psh, texture_scales), ==,
                     PSH_UNIFORM_DIRTY(PshUniform_bumpScale));
 
     CLEAR_DIRTY();
     pgraph_reg_w(pg, NV_PGRAPH_WINDOWCLIPX0 + 4, 0x12340012);
-    g_assert_cmphex(psh_uniform_dirty_mask(pg, r, false, used_psh), ==,
+    g_assert_cmphex(pgraph_glsl_psh_uniform_dirty_mask(pg, false, &r->psh_uniform_values, used_psh, texture_scales), ==,
                     PSH_UNIFORM_DIRTY(PshUniform_clipRegion));
 
     CLEAR_DIRTY();
     pgraph_reg_w(pg, NV_PGRAPH_WINDOWCLIPY0 + 8, 0x12340012);
-    g_assert_cmphex(psh_uniform_dirty_mask(pg, r, false, used_psh), ==,
+    g_assert_cmphex(pgraph_glsl_psh_uniform_dirty_mask(pg, false, &r->psh_uniform_values, used_psh, texture_scales), ==,
                     PSH_UNIFORM_DIRTY(PshUniform_clipRegion));
 
     CLEAR_DIRTY();
     pgraph_reg_w(pg, NV_PGRAPH_COLORKEYCOLOR0 + 12, 0x12345678);
-    g_assert_cmphex(psh_uniform_dirty_mask(pg, r, false, used_psh), ==,
+    g_assert_cmphex(pgraph_glsl_psh_uniform_dirty_mask(pg, false, &r->psh_uniform_values, used_psh, texture_scales), ==,
                     PSH_UNIFORM_DIRTY(PshUniform_colorKey));
 
     CLEAR_DIRTY();
     pgraph_reg_w(pg, NV_PGRAPH_ZOFFSETBIAS, 0x3f800000);
-    g_assert_cmphex(psh_uniform_dirty_mask(pg, r, false, used_psh), ==,
+    g_assert_cmphex(pgraph_glsl_psh_uniform_dirty_mask(pg, false, &r->psh_uniform_values, used_psh, texture_scales), ==,
                     PSH_UNIFORM_DIRTY(PshUniform_depthFactor) |
                         PSH_UNIFORM_DIRTY(PshUniform_depthOffset));
 
     CLEAR_DIRTY();
     pgraph_reg_w(pg, NV_PGRAPH_ZOFFSETFACTOR, 0x3f800000);
-    g_assert_cmphex(psh_uniform_dirty_mask(pg, r, false, used_psh), ==,
+    g_assert_cmphex(pgraph_glsl_psh_uniform_dirty_mask(pg, false, &r->psh_uniform_values, used_psh, texture_scales), ==,
                     PSH_UNIFORM_DIRTY(PshUniform_depthFactor) |
                         PSH_UNIFORM_DIRTY(PshUniform_depthOffset));
 
     CLEAR_DIRTY();
     pgraph_reg_w(pg, NV_PGRAPH_CONTROL_0, 0x00000022);
-    g_assert_cmphex(psh_uniform_dirty_mask(pg, r, false, used_psh), ==,
+    g_assert_cmphex(pgraph_glsl_psh_uniform_dirty_mask(pg, false, &r->psh_uniform_values, used_psh, texture_scales), ==,
                     PSH_UNIFORM_DIRTY(PshUniform_alphaRef) |
                         PSH_UNIFORM_DIRTY(PshUniform_depthFactor) |
                         PSH_UNIFORM_DIRTY(PshUniform_depthOffset));
 
     CLEAR_DIRTY();
     pgraph_reg_w(pg, NV_PGRAPH_SETUPRASTER, 0x00000001);
-    g_assert_cmphex(psh_uniform_dirty_mask(pg, r, false, used_psh), ==,
+    g_assert_cmphex(pgraph_glsl_psh_uniform_dirty_mask(pg, false, &r->psh_uniform_values, used_psh, texture_scales), ==,
                     PSH_UNIFORM_DIRTY(PshUniform_depthFactor) |
                         PSH_UNIFORM_DIRTY(PshUniform_depthOffset));
 
     CLEAR_DIRTY();
     pgraph_reg_w(pg, NV_PGRAPH_FOGCOLOR, 0x80402010);
-    g_assert_cmphex(psh_uniform_dirty_mask(pg, r, false, used_psh), ==,
+    g_assert_cmphex(pgraph_glsl_psh_uniform_dirty_mask(pg, false, &r->psh_uniform_values, used_psh, texture_scales), ==,
                     PSH_UNIFORM_DIRTY(PshUniform_fogColor));
 
     CLEAR_DIRTY();
-    g_assert_cmphex(psh_uniform_dirty_mask(pg, r, true, used_psh), ==,
+    g_assert_cmphex(pgraph_glsl_psh_uniform_dirty_mask(pg, true, &r->psh_uniform_values, used_psh, texture_scales), ==,
                     PSH_UNIFORM_DIRTY(PshUniform_clipRegion) |
                         PSH_UNIFORM_DIRTY(PshUniform_depthFactor) |
                         PSH_UNIFORM_DIRTY(PshUniform_depthOffset) |
                         PSH_UNIFORM_DIRTY(PshUniform_surfaceScale));
 
     ts->textures[0].key.scale = 2.0f;
-    g_assert_cmphex(psh_uniform_dirty_mask(pg, r, false, used_psh), ==,
+    get_texture_scales(r, texture_scales);
+    g_assert_cmphex(pgraph_glsl_psh_uniform_dirty_mask(pg, false, &r->psh_uniform_values, used_psh, texture_scales), ==,
                     PSH_UNIFORM_DIRTY(PshUniform_texScale));
     r->psh_uniform_values.texScale[0] = 2.0f;
     ts->textures[0].key.state.color_format =
         NV097_SET_TEXTURE_FORMAT_COLOR_SZ_A8R8G8B8;
-    g_assert_cmphex(psh_uniform_dirty_mask(pg, r, false, used_psh), ==,
+    get_texture_scales(r, texture_scales);
+    g_assert_cmphex(pgraph_glsl_psh_uniform_dirty_mask(pg, false, &r->psh_uniform_values, used_psh, texture_scales), ==,
                     PSH_UNIFORM_DIRTY(PshUniform_texScale));
     ts->textures[0].key.state.color_format =
         NV097_SET_TEXTURE_FORMAT_COLOR_LU_IMAGE_A8R8G8B8;

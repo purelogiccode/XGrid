@@ -3684,11 +3684,14 @@ static void apply_draw_dynamic_state(PGRAPHState *pg)
         ds->blend_valid = true;
     }
 
-    if (r->vertex_input_dynamic_state) {
+    bool uses_interpreter =
+        r->pipeline_binding && r->pipeline_binding->uses_interpreter_shader;
+    if (r->vertex_input_dynamic_state &&
+        (!ds->vertex_input_valid ||
+         ds->vertex_input_generation != r->vertex_input_generation ||
+         ds->vertex_input_uses_interpreter != uses_interpreter)) {
         VkVertexInputBindingDescription2EXT bindings[NV2A_VERTEXSHADER_ATTRIBUTES];
         VkVertexInputAttributeDescription2EXT attributes[NV2A_VERTEXSHADER_ATTRIBUTES];
-        memset(bindings, 0, sizeof(bindings));
-        memset(attributes, 0, sizeof(attributes));
         uint32_t nb = MIN((uint32_t)r->num_active_vertex_binding_descriptions,
                           (uint32_t)NV2A_VERTEXSHADER_ATTRIBUTES);
         uint32_t na = MIN((uint32_t)r->num_active_vertex_attribute_descriptions,
@@ -3717,8 +3720,7 @@ static void apply_draw_dynamic_state(PGRAPHState *pg)
         }
         uint32_t out_nb = nb;
         uint32_t out_na = na;
-        if (r->pipeline_binding && r->pipeline_binding->uses_interpreter_shader &&
-            na < NV2A_VERTEXSHADER_ATTRIBUTES &&
+        if (uses_interpreter && na < NV2A_VERTEXSHADER_ATTRIBUTES &&
             nb < NV2A_VERTEXSHADER_ATTRIBUTES) {
             bool have_location[NV2A_VERTEXSHADER_ATTRIBUTES] = { false };
             for (uint32_t i = 0; i < na; i++) {
@@ -3756,12 +3758,15 @@ static void apply_draw_dynamic_state(PGRAPHState *pg)
                    out_na * sizeof(attributes[0])) != 0) {
             vkCmdSetVertexInputEXT(cmd, out_nb, bindings, out_na,
                                    attributes);
-            memcpy(ds->bindings, bindings, sizeof(bindings));
-            memcpy(ds->attributes, attributes, sizeof(attributes));
+            memcpy(ds->bindings, bindings, out_nb * sizeof(bindings[0]));
+            memcpy(ds->attributes, attributes,
+                   out_na * sizeof(attributes[0]));
             ds->num_bindings = out_nb;
             ds->num_attributes = out_na;
-            ds->vertex_input_valid = true;
         }
+        ds->vertex_input_generation = r->vertex_input_generation;
+        ds->vertex_input_uses_interpreter = uses_interpreter;
+        ds->vertex_input_valid = true;
     }
 }
 
@@ -4360,7 +4365,10 @@ static VertexBufferRemap remap_unaligned_attributes(PGRAPHState *pg,
 
         output_offset =
             remap.map[attr_id].offset + remap.map[attr_id].new_stride * num_vertices;
-        desc->stride = remap.map[attr_id].new_stride;
+        if (desc->stride != remap.map[attr_id].new_stride) {
+            desc->stride = remap.map[attr_id].new_stride;
+            r->vertex_input_generation++;
+        }
     }
 
     remap.buffer_space_required = output_offset;

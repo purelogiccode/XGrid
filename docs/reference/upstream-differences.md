@@ -19,7 +19,7 @@ described in the guides.
 | Recorded upstream commit | `aa54c34cae1c09410d74c69a44210a9867fe2d16` (`core/XEMU_COMMIT`) |
 | Reviewed upstream commit | `9896f073e739a46102d8f4b97c7eaa3bac54c1aa` (`core/XEMU_REVIEWED_COMMIT`) |
 | XGrid-native code | `core/xgrid-core/` |
-| Upstream edit record | `core/xemu-patches/` (retained patches `0007`-`0221`; 216 files) |
+| Upstream edit record | `core/xemu-patches/` (retained patches `0007`-`0222`; 217 files) |
 | Ported arcade machine | `core/hw/xbox/chihiro/` |
 | Third-party notices | `THIRD_PARTY_NOTICES.md`, `docs/legal/licensing.md` |
 
@@ -31,8 +31,8 @@ comparison, not a claim that every changed line is listed.
 
 | Measure | Count |
 | --- | --- |
-| Existing upstream source/build files changed | 143 |
-| Patch files in the current record | 216 |
+| Existing upstream source/build files changed | 144 |
+| Patch files in the current record | 217 |
 | New Sega Chihiro files | 34 |
 | Files under `core/xgrid-core/` (including vendored libraries) | 214 |
 
@@ -245,8 +245,9 @@ read the current location from the map at the end of this page.
 | `0219-nv2a-texture-upload-conversion-hash.patch` | Reuse texture upload scratch and decode/convert/unswizzle directly into mapped staging without per-level allocations or heap `VkBufferImageCopy` arrays, add in-place conversion/S3TC helpers and row-wise YUY2/UYVY/I8/R6G5B5 conversion, skip full-texture hashing on unconditional uploads and after repeated content changes, and add texture processing tests | `hw/xbox/nv2a/pgraph/gl/renderer.h`, `hw/xbox/nv2a/pgraph/gl/texture.c`, `hw/xbox/nv2a/pgraph/s3tc.c`, `hw/xbox/nv2a/pgraph/s3tc.h`, `hw/xbox/nv2a/pgraph/texture.c`, `hw/xbox/nv2a/pgraph/texture.h`, `hw/xbox/nv2a/pgraph/vk/renderer.h`, `hw/xbox/nv2a/pgraph/vk/texture.c`, `tests/xbox/meson.build`, `tests/xbox/texture_processing/meson.build`, `tests/xbox/texture_processing/test-nv2a-texture-processing.c` |
 | `0220-nv2a-surface-download-batch.patch` | Batch Vulkan surface downloads into shared aligned staging slices with one auxiliary submit/wait and reusable swizzle scratch, batch OpenGL surface downloads through a persistent PBO pool and reusable swizzle/scale scratch, reuse the readback scratch in the GL surface-to-texture fallback, and make `glo_readpixels()` row flipping allocation-free | `hw/xbox/nv2a/pgraph/gl/renderer.h`, `hw/xbox/nv2a/pgraph/gl/surface.c`, `hw/xbox/nv2a/pgraph/thirdparty/gloffscreen/common.c`, `hw/xbox/nv2a/pgraph/vk/renderer.h`, `hw/xbox/nv2a/pgraph/vk/surface.c` |
 | `0221-nv2a-gl-texture-state-cache.patch` | Cache the OpenGL render-context active texture unit and per-unit/per-target texture bindings, skip unchanged binds and parameter applications, avoid clearing already-zero disabled stages, cache maximum anisotropy in texture bindings, and route texture/surface bind, delete and upload paths through the cache | `hw/xbox/nv2a/pgraph/gl/renderer.h`, `hw/xbox/nv2a/pgraph/gl/surface.c`, `hw/xbox/nv2a/pgraph/gl/texture.c` |
+| `0222-nv2a-dynamic-state-caching.patch` | Share uniform dirty-mask generation between Vulkan and OpenGL, gate OpenGL uniform value generation/upload by dirty registers and cached values, clear the GL dirty map after uniform updates, add generation-tracked Vulkan dynamic vertex-input caching, reject stale GL uniform caches on snapshot post-load, and update Vulkan uniform tests for the shared helpers | `hw/xbox/nv2a/pgraph/gl/renderer.h`, `hw/xbox/nv2a/pgraph/gl/shaders.c`, `hw/xbox/nv2a/pgraph/gl/surface.c`, `hw/xbox/nv2a/pgraph/glsl/shaders.c`, `hw/xbox/nv2a/pgraph/glsl/shaders.h`, `hw/xbox/nv2a/pgraph/vk/draw.c`, `hw/xbox/nv2a/pgraph/vk/renderer.h`, `hw/xbox/nv2a/pgraph/vk/shaders.c`, `hw/xbox/nv2a/pgraph/vk/vertex.c`, `tests/xbox/vk_uniforms/test-nv2a-vk-uniforms.c` |
 
-Later patch records 0056-0221 are kept in the same directory; this table is
+Later patch records 0056-0222 are kept in the same directory; this table is
 selective and the patch files are the authoritative provenance record.
 
 Some files appear in more than one patch because they carry more than one

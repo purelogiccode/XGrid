@@ -144,6 +144,19 @@ void pgraph_vk_bind_vertex_attributes(NV2AState *d, unsigned int min_element,
     PGRAPHState *pg = &d->pgraph;
     PGRAPHVkState *r = pg->vk_renderer_state;
 
+    VkVertexInputBindingDescription old_bindings[NV2A_VERTEXSHADER_ATTRIBUTES];
+    VkVertexInputAttributeDescription old_attributes[NV2A_VERTEXSHADER_ATTRIBUTES];
+    int old_num_bindings = r->num_active_vertex_binding_descriptions;
+    int old_num_attributes = r->num_active_vertex_attribute_descriptions;
+    if (old_num_bindings) {
+        memcpy(old_bindings, r->vertex_binding_descriptions,
+               old_num_bindings * sizeof(old_bindings[0]));
+    }
+    if (old_num_attributes) {
+        memcpy(old_attributes, r->vertex_attribute_descriptions,
+               old_num_attributes * sizeof(old_attributes[0]));
+    }
+
     unsigned int num_elements = max_element - min_element + 1;
 
     if (inline_data) {
@@ -290,6 +303,17 @@ void pgraph_vk_bind_vertex_attributes(NV2AState *d, unsigned int min_element,
         NV2A_VK_DGROUP_END();
     }
 
+    if (old_num_bindings != r->num_active_vertex_binding_descriptions ||
+        memcmp(old_bindings, r->vertex_binding_descriptions,
+               r->num_active_vertex_binding_descriptions *
+                   sizeof(old_bindings[0])) != 0 ||
+        old_num_attributes != r->num_active_vertex_attribute_descriptions ||
+        memcmp(old_attributes, r->vertex_attribute_descriptions,
+               r->num_active_vertex_attribute_descriptions *
+                   sizeof(old_attributes[0])) != 0) {
+        r->vertex_input_generation++;
+    }
+
     NV2A_VK_DGROUP_END();
 }
 
@@ -297,6 +321,19 @@ void pgraph_vk_bind_vertex_attributes_inline(NV2AState *d)
 {
     PGRAPHState *pg = &d->pgraph;
     PGRAPHVkState *r = pg->vk_renderer_state;
+
+    VkVertexInputBindingDescription old_bindings[NV2A_VERTEXSHADER_ATTRIBUTES];
+    VkVertexInputAttributeDescription old_attributes[NV2A_VERTEXSHADER_ATTRIBUTES];
+    int old_num_bindings = r->num_active_vertex_binding_descriptions;
+    int old_num_attributes = r->num_active_vertex_attribute_descriptions;
+    if (old_num_bindings) {
+        memcpy(old_bindings, r->vertex_binding_descriptions,
+               old_num_bindings * sizeof(old_bindings[0]));
+    }
+    if (old_num_attributes) {
+        memcpy(old_attributes, r->vertex_attribute_descriptions,
+               old_num_attributes * sizeof(old_attributes[0]));
+    }
 
     pg->compressed_attrs = 0;
     pg->uniform_attrs = 0;
@@ -333,5 +370,16 @@ void pgraph_vk_bind_vertex_attributes_inline(NV2AState *d)
             r->vertex_attribute_to_description_location[i] = -1;
             pg->uniform_attrs |= 1 << i;
         }
+    }
+
+    if (old_num_bindings != r->num_active_vertex_binding_descriptions ||
+        memcmp(old_bindings, r->vertex_binding_descriptions,
+               r->num_active_vertex_binding_descriptions *
+                   sizeof(old_bindings[0])) != 0 ||
+        old_num_attributes != r->num_active_vertex_attribute_descriptions ||
+        memcmp(old_attributes, r->vertex_attribute_descriptions,
+               r->num_active_vertex_attribute_descriptions *
+                   sizeof(old_attributes[0])) != 0) {
+        r->vertex_input_generation++;
     }
 }

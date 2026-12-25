@@ -115,6 +115,8 @@ typedef struct PGRAPHVkDrawDynamicState {
     bool blend_valid;
     float blend_constants[4];
     bool vertex_input_valid;
+    bool vertex_input_uses_interpreter;
+    uint64_t vertex_input_generation;
     uint32_t num_bindings;
     uint32_t num_attributes;
     VkVertexInputBindingDescription2EXT bindings[NV2A_VERTEXSHADER_ATTRIBUTES];
@@ -481,6 +483,7 @@ typedef struct PGRAPHVkState {
 
     VkVertexInputBindingDescription vertex_binding_descriptions[NV2A_VERTEXSHADER_ATTRIBUTES];
     int num_active_vertex_binding_descriptions;
+    uint64_t vertex_input_generation;
     hwaddr vertex_attribute_offsets[NV2A_VERTEXSHADER_ATTRIBUTES];
 
     QTAILQ_HEAD(, SurfaceBinding) surfaces;

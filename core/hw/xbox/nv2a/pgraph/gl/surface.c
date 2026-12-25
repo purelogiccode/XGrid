@@ -1868,6 +1868,10 @@ void pgraph_gl_reset_after_load(NV2AState *d)
 
     qatomic_set(&r->downloads_pending, false);
     qatomic_set(&r->download_dirty_surfaces_pending, false);
+    pg->program_data_dirty = true;
+    r->uniform_cache_valid = false;
+    r->uniform_cache_binding = NULL;
+    r->uniform_cache_hash = 0;
     pgraph_gl_mark_textures_possibly_dirty(d, 0, memory_region_size(d->vram));
     pgraph_gl_invalidate_memory_buffer(d);
     pgraph_gl_invalidate_draw_state(pg);

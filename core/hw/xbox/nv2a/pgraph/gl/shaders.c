@@ -1105,8 +1105,12 @@ void pgraph_gl_shader_cache_to_disk(PGRAPHState *pg, ShaderBinding *binding)
     }
 }
 
+#define VSH_UNIFORM_DIRTY(uniform) (1u << (uniform))
+#define PSH_UNIFORM_DIRTY(uniform) (1u << (uniform))
+
 static bool apply_uniform_updates(const UniformInfo *info, int *locs,
-                                  void *values, void *cache, size_t count)
+                                  void *values, void *cache,
+                                  bool compare_cache, size_t count)
 {
     bool changed = false;
 
@@ -1118,7 +1122,7 @@ static bool apply_uniform_updates(const UniformInfo *info, int *locs,
         void *value = (char*)values + info[i].val_offs;
         size_t bytes = info[i].size * info[i].count;
 
-        if (cache != NULL &&
+        if (compare_cache && cache != NULL &&
             memcmp(value, (char*)cache + info[i].val_offs, bytes) == 0) {
             continue;
         }
@@ -1162,7 +1166,7 @@ static bool apply_uniform_updates(const UniformInfo *info, int *locs,
     }
 
     ASSERT_NO_GL_ERROR();
-    return changed || cache == NULL;
+    return changed || !compare_cache;
 }
 
 static void update_shader_uniforms(PGRAPHState *pg, ShaderBinding *binding)
@@ -1173,38 +1177,90 @@ static void update_shader_uniforms(PGRAPHState *pg, ShaderBinding *binding)
                        r->uniform_cache_binding == binding &&
                        r->uniform_cache_hash == binding->node.hash;
 
-    /*
-     * Zero the value blocks so an unset field (or struct padding) cannot make
-     * the cache compare a different byte each draw.
-     */
-    VshUniformValues vsh_values = { 0 };
-    pgraph_glsl_set_vsh_uniform_values(pg, &binding->state.vsh,
-                                  binding->uniform_locs.vsh, &vsh_values);
+    uint32_t used_vsh =
+        pgraph_glsl_vsh_uniform_used_mask(binding->uniform_locs.vsh);
+    uint32_t used_psh =
+        pgraph_glsl_psh_uniform_used_mask(binding->uniform_locs.psh);
 
-    PshUniformValues psh_values = { 0 };
-    pgraph_glsl_set_psh_uniform_values(pg, binding->uniform_locs.psh, &psh_values);
-
-    for (int i = 0; i < 4; i++) {
+    float texture_scales[NV2A_MAX_TEXTURES] = { 0 };
+    for (int i = 0; i < NV2A_MAX_TEXTURES; i++) {
         if (r->texture_binding[i] != NULL) {
-            float scale = r->texture_binding[i]->scale;
-            psh_values.texScale[i] = scale;
+            texture_scales[i] = r->texture_binding[i]->scale;
         }
     }
 
-    bool dirty = apply_uniform_updates(
-        VshUniformInfo, binding->uniform_locs.vsh, &vsh_values,
-        cache_valid ? &r->vsh_uniform_cache : NULL, VshUniform__COUNT);
-    dirty |= apply_uniform_updates(
-        PshUniformInfo, binding->uniform_locs.psh, &psh_values,
-        cache_valid ? &r->psh_uniform_cache : NULL, PshUniform__COUNT);
-
+    uint32_t dirty_vsh;
+    uint32_t dirty_psh;
     if (!cache_valid) {
-        memcpy(&r->vsh_uniform_cache, &vsh_values, sizeof(vsh_values));
-        memcpy(&r->psh_uniform_cache, &psh_values, sizeof(psh_values));
-        r->uniform_cache_binding = binding;
-        r->uniform_cache_hash = binding->node.hash;
-        r->uniform_cache_valid = true;
+        dirty_vsh = used_vsh;
+        dirty_psh = used_psh;
+    } else {
+        bool surface_changed =
+            memcmp(&pg->surface_shape, &r->uniform_cache_surface_shape,
+                   sizeof(pg->surface_shape)) != 0 ||
+            memcmp(&pg->surface_binding_dim, r->uniform_cache_binding_dim,
+                   sizeof(pg->surface_binding_dim)) != 0 ||
+            pg->surface_scale_factor != r->uniform_cache_surface_scale ||
+            pg->primitive_mode != r->uniform_cache_primitive_mode;
+        dirty_vsh = pgraph_glsl_vsh_uniform_dirty_mask(
+            pg, &binding->state.vsh, &r->vsh_uniform_cache, used_vsh);
+        dirty_psh = pgraph_glsl_psh_uniform_dirty_mask(
+            pg, surface_changed, &r->psh_uniform_cache, used_psh,
+            texture_scales);
     }
+
+    bool dirty = false;
+    if (dirty_vsh != 0) {
+        VshUniformLocs locs;
+        for (int i = 0; i < VshUniform__COUNT; i++) {
+            locs[i] = (dirty_vsh & VSH_UNIFORM_DIRTY(i)) ?
+                          binding->uniform_locs.vsh[i] : -1;
+        }
+
+        VshUniformValues vsh_values;
+        if (cache_valid) {
+            memcpy(&vsh_values, &r->vsh_uniform_cache, sizeof(vsh_values));
+        } else {
+            memset(&vsh_values, 0, sizeof(vsh_values));
+        }
+        pgraph_glsl_set_vsh_uniform_values(pg, &binding->state.vsh, locs,
+                                           &vsh_values);
+        dirty |= apply_uniform_updates(
+            VshUniformInfo, locs, &vsh_values, &r->vsh_uniform_cache,
+            cache_valid, VshUniform__COUNT);
+    }
+
+    if (dirty_psh != 0) {
+        PshUniformLocs locs;
+        for (int i = 0; i < PshUniform__COUNT; i++) {
+            locs[i] = (dirty_psh & PSH_UNIFORM_DIRTY(i)) ?
+                          binding->uniform_locs.psh[i] : -1;
+        }
+
+        PshUniformValues psh_values;
+        if (cache_valid) {
+            memcpy(&psh_values, &r->psh_uniform_cache, sizeof(psh_values));
+        } else {
+            memset(&psh_values, 0, sizeof(psh_values));
+        }
+        pgraph_glsl_set_psh_uniform_values(pg, locs, &psh_values);
+        if (dirty_psh & PSH_UNIFORM_DIRTY(PshUniform_texScale)) {
+            memcpy(psh_values.texScale, texture_scales,
+                   sizeof(texture_scales));
+        }
+        dirty |= apply_uniform_updates(
+            PshUniformInfo, locs, &psh_values, &r->psh_uniform_cache,
+            cache_valid, PshUniform__COUNT);
+    }
+
+    r->uniform_cache_valid = true;
+    r->uniform_cache_binding = binding;
+    r->uniform_cache_hash = binding->node.hash;
+    r->uniform_cache_surface_shape = pg->surface_shape;
+    memcpy(r->uniform_cache_binding_dim, &pg->surface_binding_dim,
+           sizeof(r->uniform_cache_binding_dim));
+    r->uniform_cache_surface_scale = pg->surface_scale_factor;
+    r->uniform_cache_primitive_mode = pg->primitive_mode;
 
     nv2a_profile_inc_counter(dirty ? NV2A_PROF_SHADER_UBO_DIRTY
                                    : NV2A_PROF_SHADER_UBO_NOTDIRTY);
@@ -1279,15 +1335,13 @@ void pgraph_gl_bind_shaders(PGRAPHState *pg)
         r->uniform_cache_valid = false;
     }
 
-    // FIXME: Clear only the registers that are consumed by this binding.
-    pgraph_clear_dirty_reg_map(pg);
-
     NV2A_GL_DGROUP_END();
 
 update_uniforms:
     assert(r->shader_binding);
     assert(r->shader_binding->initialized);
     update_shader_uniforms(pg, r->shader_binding);
+    pgraph_clear_dirty_reg_map(pg);
 }
 
 GLuint pgraph_gl_compile_shader(const char *vs_src, const char *fs_src)

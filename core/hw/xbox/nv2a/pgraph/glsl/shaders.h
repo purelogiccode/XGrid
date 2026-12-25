@@ -37,4 +37,15 @@ ShaderState pgraph_glsl_get_shader_state(PGRAPHState *pg);
 bool pgraph_glsl_check_shader_state_dirty(PGRAPHState *pg,
                                           const ShaderState *state);
 
+uint32_t pgraph_glsl_vsh_uniform_used_mask(const int *locs);
+uint32_t pgraph_glsl_psh_uniform_used_mask(const int *locs);
+
+uint32_t pgraph_glsl_vsh_uniform_dirty_mask(PGRAPHState *pg,
+                                            const VshState *state,
+                                            const VshUniformValues *cache,
+                                            uint32_t used);
+uint32_t pgraph_glsl_psh_uniform_dirty_mask(
+    PGRAPHState *pg, bool surface_changed, const PshUniformValues *cache,
+    uint32_t used, const float texture_scales[NV2A_MAX_TEXTURES]);
+
 #endif

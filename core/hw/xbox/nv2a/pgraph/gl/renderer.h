@@ -269,6 +269,10 @@ typedef struct PGRAPHGLState {
     ShaderBinding *uniform_cache_binding;
     uint64_t uniform_cache_hash;
     bool uniform_cache_valid;
+    SurfaceShape uniform_cache_surface_shape;
+    int uniform_cache_binding_dim[6];
+    unsigned int uniform_cache_surface_scale;
+    uint32_t uniform_cache_primitive_mode;
 
     Lru shader_module_cache;
     GPtrArray *shader_module_cache_chunks;

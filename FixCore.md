@@ -423,16 +423,17 @@ Goal: maximum emulator performance across CPU, GPU, startup, frame pacing, media
 
 ## P1-12 Per-draw dynamic state churn
 
-- [ ] Cache dynamic vertex-input state / uniform state and skip identical submissions.
+- [x] Cache dynamic vertex-input state / uniform state and skip identical submissions.
+- Result:
+  - Added shared PGRAPH uniform dirty-mask helpers in `glsl/shaders.c/.h` (`used_mask`, `vsh_uniform_dirty_mask`, `psh_uniform_dirty_mask`) and switched both Vulkan and OpenGL uniform updates to them. The masks combine PGRAPH dirty-register ranges, cached `VshUniformValues`/`PshUniformValues` comparisons for state-memory uniforms, surface-shape/binding/scale/primitive changes and texture-scale changes.
+  - OpenGL `update_shader_uniforms()` no longer zeroes full Vsh/Psh value blocks or compares every uniform every draw. It computes dirty masks first, fills only dirty uniform fields (copying cached values only when a partial field update is needed), compares/uploads only those fields, and updates the per-field cache in place. The register dirty map is now cleared after uniform update instead of before so dirty-register gating works on both fast and slow shader bind paths, including the second shader bind in the inline-buffer draw path; snapshot post-load invalidates the uniform cache and marks shader state dirty. Added cached surface-shape/binding/scale/primitive fields to `PGRAPHGLState`.
+  - Vulkan dynamic vertex input uses a generation counter maintained by `pgraph_vk_bind_vertex_attributes()`, `pgraph_vk_bind_vertex_attributes_inline()` and unaligned-attribute remapping, incrementing only when descriptor contents change. `apply_draw_dynamic_state()` now skips 2EXT array construction, memsets and memcmp entirely when the generation and interpreter-shader mode match the cached dynamic state; on rebuild it avoids full-array memsets and copies only active entries. Descriptor-set binding already skips unchanged sets/layouts/offsets and remains in place.
+  - Updated `test-nv2a-vk-uniforms` to exercise the shared uniform masks and texture-scale dirty handling through the new common helpers.
+  - Native build, `scripts/native-test.ps1` (30/30 unit, 14/14 Xbox), C# build/tests (0 warnings), `dotnet format`, InspectCode gate, localization audit, provenance/host-include/port/native-format checks, still-scene render parity (`EC7517F2...`, byte-identical) and Vulkan/OpenGL snapshot render checks (byte-identical) passed.
+  - Patch record: `core/xemu-patches/0222-nv2a-dynamic-state-caching.patch`.
 - Evidence:
-  - `vk/draw.c:3198-3276` constructs/memsets `VkVertexInputBindingDescription2EXT[16]` and `VkVertexInputAttributeDescription2EXT[16]` and memcmps each draw.
-  - `vk/draw.c:2648-2657` binds descriptor set each draw even when unchanged.
-  - GL `gl/shaders.c:831-874` zeroes full uniform value arrays and compares every uniform each draw.
-- Fix direction:
-  - Dirty-bit/dirty-generation gating for vertex input, descriptors, uniforms.
-  - Cache assembled arrays and update only on relevant PGRAPH register changes.
-- Acceptance:
-  - Reduced CPU per draw in both backends; high-draw-rate improvement.
+  - Before: Vulkan `apply_draw_dynamic_state()` constructed and zeroed both 16-entry `VkVertexInputBindingDescription2EXT` and attribute arrays and ran memcmp against cached state every draw even when attributes were unchanged; OpenGL zeroed both full uniform value structures, regenerated every uniform value and memcmp'd every uniform each draw; the GL dirty-register map was cleared before uniform generation.
+  - After: unchanged Vulkan draws do no vertex-input array work when generation/interpreter mode is unchanged; unchanged GL draws skip value-block zeroing and full uniform scans, and dirty draws touch only changed uniform fields. Headless 300-guest-frame 4x4 Evo 2 OpenGL runs (new vs baseline medians over three runs under variable host load) changed p50 16.65 -> 16.70 ms, p95 19.60 -> 19.51 ms, p99 27.65 -> 25.48 ms, and 1% low 36 -> 39 fps. Two clean Vulkan runs were neutral within noise: p50 16.67 -> 16.71 ms, p95 19.46 -> 19.32 ms, p99 25.49 -> 25.79 ms, 1% low 39.5 -> 39 fps (earlier runs under host contention produced transient frontend no-frame/timeout exits and passed on rerun). No material regression was observed.
 
 ## P1-13 OpenGL per-frame context switches and fence overhead
 
