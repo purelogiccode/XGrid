@@ -86,7 +86,8 @@ full-pixel sink reuses one grow-only CPU readback buffer for both renderers
 instead of allocating per frame, copies Vulkan readback rows straight into
 top-down destination order, and uses SSE2 RGBA/BGRA/RGB565 row conversions.
 Screenshots and recordings keep the full-pixel path. The Vulkan presenter
-reuses a three-slot host-visible readback ring with one fence per slot; the GL
+reuses a three-slot host-visible readback ring with one fence per slot,
+allocated from coherent host-cached memory when the driver offers it; the GL
 presenter reuses one capture framebuffer, a PBO ring and a persistent CPU
 capture ring. Screenshots wait for a slot synchronously; recording submits a
 slot lease and lets its worker wait, convert and encode.

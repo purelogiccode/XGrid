@@ -515,7 +515,8 @@ readback copies mapped rows straight into destination order, and the
 RGBA-to-BGRA, BGRA/RGBA-to-RGBA and RGB565 row conversions use SSE2 fast paths
 with scalar tails. The counters-only sink keeps its header-only path untouched.
 On the Vulkan path, screenshots and recording use a three-slot host-visible
-readback ring with one fence per slot; on the GL path they reuse one capture
+readback ring with one fence per slot, preferring coherent host-cached memory
+so CPU conversion reads stay cached; on the GL path they reuse one capture
 framebuffer with a two-buffer synchronous PBO ring and a three-slot
 asynchronous recording ring. Neither path allocates a target per capture.
 Recording takes a persistent slot lease instead of a synchronous copy: the

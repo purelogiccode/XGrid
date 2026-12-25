@@ -2485,10 +2485,23 @@ static bool ensure_readback_slot(ReadbackSlot *slot, VkDeviceSize size)
     VkMemoryAllocateInfo alloc_info = {};
     alloc_info.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
     alloc_info.allocationSize = requirements.size;
-    alloc_info.memoryTypeIndex =
-        find_memory_type(requirements.memoryTypeBits,
-                         VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
-                             VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+    /*
+     * These buffers are read by the CPU after a GPU copy. Prefer coherent
+     * host-cached memory so row conversion reads stay in cache; falling back
+     * to write-combined memory makes uncached byte loads an order of
+     * magnitude slower for recording and the display sink.
+     */
+    alloc_info.memoryTypeIndex = find_memory_type(
+        requirements.memoryTypeBits,
+        VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
+            VK_MEMORY_PROPERTY_HOST_COHERENT_BIT |
+            VK_MEMORY_PROPERTY_HOST_CACHED_BIT);
+    if (alloc_info.memoryTypeIndex == UINT32_MAX) {
+        alloc_info.memoryTypeIndex =
+            find_memory_type(requirements.memoryTypeBits,
+                             VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
+                                 VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+    }
     if (alloc_info.memoryTypeIndex == UINT32_MAX) {
         vkDestroyBuffer(p.device, buffer, nullptr);
         return false;
@@ -2901,15 +2914,21 @@ static const uint8_t *VkCaptureAcquire(void *opaque)
                                slot->color_saturation, slot->color_gamma);
 
     uint8_t *dst = slot->rgb;
+    /*
+     * Read one aligned 32-bit pixel per iteration instead of three byte
+     * loads; even a non-cached fallback mapping then stays usable.
+     */
     for (uint32_t y = 0; y < height; y++) {
         uint32_t source_y = slot->capture_flip ? y : (height - 1u - y);
-        const uint8_t *source = src + (size_t)source_y * width * 4u;
+        const uint32_t *source = reinterpret_cast<const uint32_t *>(
+            src + (size_t)source_y * width * 4u);
         uint8_t *target = dst + (size_t)y * width * 3u;
 
         for (uint32_t x = 0; x < width; x++) {
-            target[x * 3u + 0] = source[x * 4u + 0];
-            target[x * 3u + 1] = source[x * 4u + 1];
-            target[x * 3u + 2] = source[x * 4u + 2];
+            uint32_t pixel = source[x];
+            target[x * 3u + 0] = static_cast<uint8_t>(pixel);
+            target[x * 3u + 1] = static_cast<uint8_t>(pixel >> 8);
+            target[x * 3u + 2] = static_cast<uint8_t>(pixel >> 16);
         }
     }
     vkUnmapMemory(p.device, slot->memory);

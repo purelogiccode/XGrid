@@ -609,6 +609,17 @@ Goal: maximum emulator performance across CPU, GPU, startup, frame pacing, media
 - Evidence:
   - The hidden shared-display-sink run reproduced `vk_result = 1 at core/hw/xbox/nv2a/pgraph/vk/command.c:152` (`Assertion failed: vk_result == VK_SUCCESS`) during race loading, because `vkGetFenceStatus()` returns `VK_NOT_READY` (1) for every slot still in flight.
 
+## P3-6 Vulkan readback slots allocated from uncached host memory
+
+- [x] Allocate Vulkan readback/capture slots from coherent host-cached memory when available and copy RGBA pixels with 32-bit loads.
+- Result:
+  - `ensure_readback_slot()` now requests `HOST_VISIBLE | HOST_COHERENT | HOST_CACHED`, falling back to `HOST_VISIBLE | HOST_COHERENT` when a driver offers no cached type. On the NVIDIA RTX 4070 the old code selected the write-combined host heap (memory type flags `0x6`), while the cached coherent type (`0xe`) is available.
+  - `VkCaptureAcquire()` reads each pixel as one aligned 32-bit load instead of three byte loads before converting to RGB8. The earlier byte loop took 362 ms per 1280x960 frame from the write-combined mapping; after the cached allocation and word loads the same copy measured about 1.0-1.5 ms.
+  - No upstream patch record is needed: `ui/xemu-vk-present.cc` is an XGrid-native presenter file. Updated `docs/development/core.md`, `docs/reference/architecture.md` and `core/xgrid-core/README.md`.
+  - Validation: a 3 s Vulkan recording captured 174 frames at capacity (file duration 2.90 s at 60 fps, release cadence ~16.5 ms) where the same test before the change captured 10-15 frames; hidden full-pixel sink runs now publish the fast 3D path instead of being throttled by per-frame uncached copies. On the final clean LTO core a 3 s Vulkan recording captured 172 frames at 60 fps (2.867 s H.264 with audio) and the full-pixel hidden sink kept up without readback stalls. Final gates recorded below.
+- Evidence:
+  - `XGRID_TRACE_PRESENT=1` timing around `VkCaptureAcquire()` reported `map=2 color=3 copy=362437 unmap=4` microseconds for 1280x960, and the record worker completed one frame every ~400 ms (125 frames in 51 s, ~2.4 fps). `vulkaninfo` shows NVIDIA memory type 2 = `0x6` (`HOST_VISIBLE|HOST_COHERENT`) and type 3 = `0xe` (also `HOST_CACHED`).
+
 ---
 
 # Verified done / non-issues (do not regress)

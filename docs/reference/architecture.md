@@ -478,12 +478,14 @@ The full-pixel sink reuses a grow-only CPU readback buffer on both renderers,
 copies Vulkan readback rows directly into destination order, and converts RGBA,
 BGRA and RGB565 rows with SSE2 fast paths and scalar tails. Screenshots and
 recordings keep the same core-owned picture and never route pixels through the
-shell. That capture path reuses a three-slot Vulkan readback ring or a GL
-capture framebuffer with two synchronous pixel-pack buffers and a three-slot
-asynchronous recording ring, so a capture does not allocate a new target per
-frame. Recording leases a persistent ring slot asynchronously: the render
-thread submits the GPU copy and returns, while the encode worker waits for the
-slot, receives top-down RGB8 pixels and returns the slot to the ring.
+shell. That capture path reuses a three-slot Vulkan readback ring allocated
+from coherent host-cached memory when available (falling back to write-combined
+host memory) or a GL capture framebuffer with two synchronous pixel-pack buffers
+and a three-slot asynchronous recording ring, so a capture does not allocate a
+new target per frame. Recording leases a persistent ring slot asynchronously:
+the render thread submits the GPU copy and returns, while the encode worker
+waits for the slot, receives top-down RGB8 pixels and returns the slot to the
+ring.
 
 ## Core capabilities
 
