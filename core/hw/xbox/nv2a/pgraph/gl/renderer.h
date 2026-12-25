@@ -119,15 +119,40 @@ typedef struct ShaderUniformLocs {
     VshUniformLocs vsh;
 } ShaderUniformLocs;
 
+#define PGRAPH_GL_UNIFORM_CACHE_SLOTS 32
+
 typedef struct ShaderBinding {
     LruNode node;
     bool initialized;
+    bool sampler_uniforms_set;
 
     ShaderState state;
     GLuint gl_program;
     GLenum gl_primitive_mode;
     ShaderUniformLocs uniform_locs;
 } ShaderBinding;
+
+/*
+ * Cached values uploaded to a GL program. Uniform values are program object
+ * state and persist across glUseProgram switches, so keeping a small bounded
+ * table keyed by ShaderBinding lets alternating programs compare against their
+ * own last upload and skip re-uploading unchanged VSH values (and compare-only
+ * GL error checks). PSH values are re-evaluated on a program switch because
+ * their register dirty flags are shared; a fixed slot table avoids growing
+ * every shader cache entry by several kilobytes.
+ */
+typedef struct PGRAPHGLUniformCacheSlot {
+    ShaderBinding *binding;
+    uint64_t hash;
+    uint64_t stamp;
+    bool valid;
+    VshUniformValues vsh;
+    PshUniformValues psh;
+    SurfaceShape surface_shape;
+    int binding_dim[6];
+    unsigned int surface_scale;
+    uint32_t primitive_mode;
+} PGRAPHGLUniformCacheSlot;
 
 typedef struct VertexKey {
     size_t count;
@@ -261,20 +286,8 @@ typedef struct PGRAPHGLState {
     GQueue shader_write_jobs;
     size_t shader_write_job_bytes;
 
-    /*
-     * Last uniform values uploaded to the current program. The GL path has no
-     * UBO, so a draw that only changes vertices would otherwise re-issue every
-     * glUniform* call. The cache is per binding and compared per uniform item.
-     */
-    VshUniformValues vsh_uniform_cache;
-    PshUniformValues psh_uniform_cache;
-    ShaderBinding *uniform_cache_binding;
-    uint64_t uniform_cache_hash;
-    bool uniform_cache_valid;
-    SurfaceShape uniform_cache_surface_shape;
-    int uniform_cache_binding_dim[6];
-    unsigned int uniform_cache_surface_scale;
-    uint32_t uniform_cache_primitive_mode;
+    PGRAPHGLUniformCacheSlot uniform_cache[PGRAPH_GL_UNIFORM_CACHE_SLOTS];
+    uint64_t uniform_cache_clock;
 
     Lru shader_module_cache;
     GPtrArray *shader_module_cache_chunks;
@@ -338,6 +351,7 @@ extern GloContext *g_nv2a_context_shader;
 
 unsigned int pgraph_gl_bind_inline_array(NV2AState *d);
 void pgraph_gl_bind_shaders(PGRAPHState *pg);
+void pgraph_gl_uniform_cache_reset(PGRAPHGLState *r);
 void pgraph_gl_bind_textures(NV2AState *d);
 void pgraph_gl_active_texture(PGRAPHGLState *r, unsigned int unit);
 void pgraph_gl_bind_texture(PGRAPHGLState *r, GLenum target, GLuint texture);

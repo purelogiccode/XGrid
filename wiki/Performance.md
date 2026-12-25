@@ -46,7 +46,10 @@ shader and pipeline cache hits, misses, compile times and evictions while that
 title runs; Activity shows the same cache line for any running title. On
 OpenGL, cached programs are prewarmed in the background on a shared context and
 one bounded worker writes updated binaries, so warm sessions do not load shader
-files on the render thread.
+files on the render thread. The OpenGL core also remembers each program's
+texture sampler setup and a bounded set of recent uniform uploads, so switching
+between recently used shaders avoids repeated driver lookups and re-uploads of
+unchanged vertex-shader values.
 
 ## Internal resolution
 

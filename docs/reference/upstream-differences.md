@@ -19,7 +19,7 @@ described in the guides.
 | Recorded upstream commit | `aa54c34cae1c09410d74c69a44210a9867fe2d16` (`core/XEMU_COMMIT`) |
 | Reviewed upstream commit | `9896f073e739a46102d8f4b97c7eaa3bac54c1aa` (`core/XEMU_REVIEWED_COMMIT`) |
 | XGrid-native code | `core/xgrid-core/` |
-| Upstream edit record | `core/xemu-patches/` (retained patches `0007`-`0226`; 221 files) |
+| Upstream edit record | `core/xemu-patches/` (retained patches `0007`-`0227`; 222 files) |
 | Ported arcade machine | `core/hw/xbox/chihiro/` |
 | Third-party notices | `THIRD_PARTY_NOTICES.md`, `docs/legal/licensing.md` |
 
@@ -32,7 +32,7 @@ comparison, not a claim that every changed line is listed.
 | Measure | Count |
 | --- | --- |
 | Existing upstream source/build files changed | 144 |
-| Patch files in the current record | 221 |
+| Patch files in the current record | 222 |
 | New Sega Chihiro files | 34 |
 | Files under `core/xgrid-core/` (including vendored libraries) | 214 |
 
@@ -250,8 +250,9 @@ read the current location from the map at the end of this page.
 | `0224-nv2a-surface-scale-scratch.patch` | Add shared SIMD surface row expand/shrink helpers, reuse persistent OpenGL upload/download scratch arenas, read padded linear surfaces directly through `GL_UNPACK_ROW_LENGTH`, unswizzle Vulkan uploads directly into the staging mapping, remove the legacy scale buffer field, and test factors 1-8 across pixel sizes | `hw/xbox/nv2a/pgraph/gl/renderer.h`, `hw/xbox/nv2a/pgraph/gl/surface.c`, `hw/xbox/nv2a/pgraph/pgraph.h`, `hw/xbox/nv2a/pgraph/texture.c`, `hw/xbox/nv2a/pgraph/texture.h`, `hw/xbox/nv2a/pgraph/vk/surface.c`, `tests/xbox/texture_processing/test-nv2a-texture-processing.c` |
 | `0225-ui-pixel-sink-readback-reuse.patch` | Reuse a grow-only CPU readback buffer for full-pixel display sink publication and frame hashing, copy Vulkan readback rows directly into destination order, and link the frame conversion helper into the display unit tests | `ui/xemu.c`, `tests/unit/meson.build` |
 | `0226-util-poll-near-ms-sleep.patch` | Let near-millisecond non-`ppoll` poll deadlines sleep in `g_poll` when millisecond rounding would overshoot by at most 250 microseconds instead of busy-spinning a CPU core | `util/qemu-timer.c` |
+| `0227-nv2a-gl-uniform-cache-per-binding.patch` | Set OpenGL texture sampler uniforms on program creation and first bind instead of every switch, cache recent uniform values in a bounded per-binding slot table so programs compare against their own last upload (re-evaluating PSH uniforms on a program switch so other bindings cannot leave them stale), skip GL error polling on compare-only uniform passes, and invalidate slots on snapshot load and shader-cache init/eviction | `hw/xbox/nv2a/pgraph/gl/renderer.h`, `hw/xbox/nv2a/pgraph/gl/shaders.c`, `hw/xbox/nv2a/pgraph/gl/surface.c` |
 
-Later patch records 0056-0226 are kept in the same directory; this table is
+Later patch records 0056-0227 are kept in the same directory; this table is
 selective and the patch files are the authoritative provenance record.
 
 Some files appear in more than one patch because they carry more than one

@@ -167,6 +167,18 @@ size follows the hardware cap derived from `NV_PVIDEO_SIZE_OUT` and
 `NV_PVIDEO_DS_DX`/`NV_PVIDEO_DT_DY`. `NV_PMC_ENABLE` is stored and read back,
 and clearing its PVIDEO enable bit resets the PVIDEO register file and
 invalidates both overlay scanline ranges.
+
+The OpenGL renderer sets a program's texture sampler uniforms on creation and
+first bind rather than on every switch, and keeps recently uploaded VSH/PSH uniform values in a bounded
+32-slot table keyed by `ShaderBinding` (with the surface shape, binding
+dimensions, scale and primitive mode they were uploaded for). Programs compare
+against their own last upload instead of a single cache invalidated on every
+switch; PSH uniforms are re-evaluated when the bound program changes because
+their register dirty flags are shared, while unchanged values are not
+re-uploaded and a compare-only pass does not poll `glGetError`. Snapshot load
+clears the table, and shader-cache initialization or eviction forgets any slot
+that referenced the binding.
+
 Programmable vertex shaders implement the hardware exceptional-value rules in
 the generated GLSL: flush-to-zero arithmetic, saturating finite overflow,
 canonical NaN results, sign-magnitude `SLT`/`SGE`/`MIN`/`MAX`, bounded `ARL`
