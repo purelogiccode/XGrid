@@ -1495,25 +1495,16 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         string requested = _launchOptions.Renderer ?? Config.Graphics.Renderer;
         string effective = XemuLaunchPlan.ResolveRenderer(
             requested, _coreCapabilities, _rendererState);
-        if (!string.Equals(requested, effective, StringComparison.Ordinal))
+        string? notice = RendererChoices.ResolutionNotice(
+            requested, effective, _coreCapabilities, _rendererState);
+        if (notice is not null)
         {
-            if (string.Equals(requested, GraphicsSettings.RendererAuto,
-                              StringComparison.OrdinalIgnoreCase)
-                && _coreCapabilities?.SupportsVulkan == true
-                && _rendererState.VulkanFailed)
-            {
-                AddLog(
-                    LogLevel.Warning,
-                    "Auto uses OpenGL because the last Vulkan launch failed: "
-                    + _rendererState.Reason
-                    + " Select Vulkan to try it again.");
-            }
-            else
-            {
-                AddLog(
-                    LogLevel.Warning,
-                    requested + " is not compiled into this emulator build; " + effective + " is used.");
-            }
+            AddLog(
+                RendererChoices.IsResolutionWarning(requested, _coreCapabilities, _rendererState)
+                    ? LogLevel.Warning
+                    : LogLevel.Info,
+                notice,
+                reportBug: false);
         }
 
         OnPropertyChanged(nameof(RendererLabel));
@@ -2653,12 +2644,27 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(EjectDiscHint));
         EjectDiscCommand.NotifyCanExecuteChanged();
 
-        if (!string.Equals(launch.Renderer, effective.Graphics.Renderer, StringComparison.Ordinal))
+        if (!string.Equals(launch.Renderer, effective.Graphics.Renderer,
+                           StringComparison.OrdinalIgnoreCase))
         {
-            AddLog(
-                LogLevel.Warning,
-                effective.Graphics.Renderer + " is not compiled into this emulator build; starting with "
-                + launch.Renderer + ".");
+            RendererState rendererState = RendererStateStore.Load();
+            string? notice = RendererChoices.ResolutionNotice(
+                effective.Graphics.Renderer,
+                launch.Renderer,
+                capabilities,
+                rendererState);
+            if (notice is not null)
+            {
+                AddLog(
+                    RendererChoices.IsResolutionWarning(
+                        effective.Graphics.Renderer,
+                        capabilities,
+                        rendererState)
+                        ? LogLevel.Warning
+                        : LogLevel.Info,
+                    notice,
+                    reportBug: false);
+            }
         }
 
         StatusText = "Running";

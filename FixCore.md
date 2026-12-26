@@ -644,6 +644,19 @@ Goal: maximum emulator performance across CPU, GPU, startup, frame pacing, media
   - After the cached-readback change, the full-pixel hidden sink recorded 4x4 Evo 2 race at a median 11.3 ms presentation interval (p95 20.3 ms, p99 23.6 ms) with no flipped frames; before it, the sink itself blocked ~30 ms per frame on the write-combined readback mapping.
 
 
+
+## P3-9 Expected Auto renderer resolution reported as bug warnings
+
+- [x] Stop reporting the normal Auto-to-OpenGL resolution as an unavailable-renderer warning and bug report.
+- Result:
+  - Added `RendererChoices.ResolutionNotice()` and `IsResolutionWarning()` so Auto on a build without Vulkan explains itself as an informational notice with `reportBug: false`, while an explicitly configured renderer that the build lacks remains a warning with `reportBug: false`.
+  - Both `RefreshCoreCapabilities()` and `StartCore()` now use those helpers. The old messages ("AUTO is not compiled into this emulator build; ...") and their default bug-report routing are gone, so launches on OpenGL-only builds (for example macOS) no longer create reports 71324-71334.
+  - Added `RendererChoicesTests.ResolutionNotice_ExplainsOnlyRealFallbacks` covering the no-Vulkan Auto notice, failed-Vulkan Auto notice, explicit unavailable renderer and warning-severity classification.
+  - Validation: targeted `dotnet test` for `RendererChoicesTests` and `SettingsStartupTests` passed (7/7); full gates recorded below.
+- Evidence:
+  - Bug reports 71324-71334 (11 reports, XGrid 0.8.1 macOS Arm64) all recorded "AUTO is not compiled into this emulator build; OPENGL is used." or "...; starting with OPENGL." from those two `AddLog(LogLevel.Warning, ...)` calls.
+  - `RendererChoices.Hint()` already described Auto without Vulkan as OpenGL use, confirming this is expected behavior rather than a failure.
+
 ---
 
 # Verified done / non-issues (do not regress)

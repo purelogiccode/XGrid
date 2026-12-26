@@ -80,6 +80,37 @@ public sealed class RendererChoicesTests : IDisposable
     }
 
     [Fact]
+    public void ResolutionNotice_ExplainsOnlyRealFallbacks()
+    {
+        CoreCapabilities without = Read("""{"renderers":["OPENGL","NULL"]}""");
+        CoreCapabilities with = Read("""{"renderers":["OPENGL","VULKAN","NULL"]}""");
+
+        Assert.Null(RendererChoices.ResolutionNotice(
+            CoreCapabilities.RendererOpenGl, CoreCapabilities.RendererOpenGl, without, null));
+        Assert.Equal(
+            "Auto uses OpenGL because this emulator build has no Vulkan renderer.",
+            RendererChoices.ResolutionNotice(
+                CoreCapabilities.RendererAuto, CoreCapabilities.RendererOpenGl, without, null));
+        string failed = Assert.IsType<string>(RendererChoices.ResolutionNotice(
+            CoreCapabilities.RendererAuto,
+            CoreCapabilities.RendererOpenGl,
+            with,
+            new RendererState(true, "device lost")));
+        Assert.Contains("last Vulkan launch failed", failed, StringComparison.Ordinal);
+        Assert.Contains("device lost", failed, StringComparison.Ordinal);
+        Assert.Equal(
+            "VULKAN is not available in this emulator build; using OPENGL.",
+            RendererChoices.ResolutionNotice(
+                CoreCapabilities.RendererVulkan, CoreCapabilities.RendererOpenGl, without, null));
+        Assert.False(RendererChoices.IsResolutionWarning(
+            CoreCapabilities.RendererAuto, without, null));
+        Assert.True(RendererChoices.IsResolutionWarning(
+            CoreCapabilities.RendererAuto, with, new RendererState(true, "device lost")));
+        Assert.True(RendererChoices.IsResolutionWarning(
+            CoreCapabilities.RendererVulkan, without, null));
+    }
+
+    [Fact]
     public void Label_NamesEveryKey()
     {
         Assert.Equal("Auto (Vulkan when available)", RendererChoices.Label(CoreCapabilities.RendererAuto));

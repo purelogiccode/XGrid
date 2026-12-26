@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using XGrid.Core.Xemu;
 
@@ -45,6 +46,67 @@ public static class RendererChoices
             CoreCapabilities.RendererNull => "Null (headless, no picture)",
             _ => key,
         };
+    }
+
+    /// <summary>
+    /// Returns the user-facing notice for a resolved renderer, or null when
+    /// the requested renderer is used as configured.
+    /// </summary>
+    /// <param name="requested">Configured renderer key.</param>
+    /// <param name="effective">Renderer the launch plan resolved to.</param>
+    /// <param name="capabilities">Core capabilities, or null when unknown.</param>
+    /// <param name="state">Last Vulkan launch state, or null when unknown.</param>
+    /// <returns>The notice text, or null when no fallback occurred.</returns>
+    public static string? ResolutionNotice(string requested, string effective,
+                                            CoreCapabilities? capabilities,
+                                            RendererState? state)
+    {
+        if (string.Equals(requested, effective, StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        if (string.Equals(requested, CoreCapabilities.RendererAuto,
+                          StringComparison.OrdinalIgnoreCase))
+        {
+            if (capabilities?.SupportsVulkan == true && state?.VulkanFailed == true)
+            {
+                string reason = string.IsNullOrWhiteSpace(state.Reason)
+                    ? "the device did not open"
+                    : state.Reason;
+                return "Auto uses OpenGL because the last Vulkan launch failed: "
+                    + reason
+                    + " Select Vulkan to try it again.";
+            }
+
+            return capabilities?.SupportsVulkan == true
+                ? "Auto uses OpenGL because Vulkan could not be selected."
+                : "Auto uses OpenGL because this emulator build has no Vulkan renderer.";
+        }
+
+        return requested + " is not available in this emulator build; using "
+            + effective + ".";
+    }
+
+    /// <summary>
+    /// Returns whether a renderer resolution notice is a warning rather than
+    /// an informational explanation of the normal Auto choice.
+    /// </summary>
+    /// <param name="requested">Configured renderer key.</param>
+    /// <param name="capabilities">Core capabilities, or null when unknown.</param>
+    /// <param name="state">Last Vulkan launch state, or null when unknown.</param>
+    /// <returns>True when the fallback deserves warning severity.</returns>
+    public static bool IsResolutionWarning(string requested,
+                                           CoreCapabilities? capabilities,
+                                           RendererState? state)
+    {
+        if (!string.Equals(requested, CoreCapabilities.RendererAuto,
+                           StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        return capabilities?.SupportsVulkan == true && state?.VulkanFailed == true;
     }
 
     /// <summary>Returns the hint under the renderer row.</summary>
