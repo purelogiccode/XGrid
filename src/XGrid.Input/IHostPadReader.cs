@@ -4,8 +4,9 @@ namespace XGrid.Input;
 
 /// <summary>
 /// A host gamepad backend that produces the emulated Xbox pad report and
-/// accepts rumble output. Implementations are platform-specific: XInput on
-/// Windows and SDL3 on Linux and macOS.
+/// accepts rumble output. Implementations are platform-specific: SDL3 on
+/// Windows, Linux and macOS, with the native Windows XInput reader as the
+/// fallback when SDL3 is unavailable.
 /// </summary>
 /// <remarks>
 /// Reader instances are not thread-safe: construct and poll them on the UI

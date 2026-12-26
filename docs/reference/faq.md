@@ -191,8 +191,9 @@ CCI or ZAR.
 
 ## Does XGrid support netplay or multiple controllers?
 
-The shell publishes up to four players (XInput on Windows, SDL3 on Linux and
-macOS), with keyboard on player 1. It also
+The shell publishes up to four players (SDL3 on Windows, Linux and macOS,
+including DirectInput/HID PlayStation pads, with native XInput fallback on
+Windows), with keyboard on player 1. It also
 supports **two- to four-console Xbox System Link over the internet** through the lobby:
 select a game, open **Emulation > Network Play...**, then host or join a room.
 Every console needs the same title and the Xbox dashboard network setting on

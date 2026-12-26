@@ -32,7 +32,7 @@ did-not-launch, black-frame and no-capture outcomes.
 | Vulkan renderer | Only when the core build includes it; a device-initialization failure or device loss restarts the title with OpenGL |
 | NULL/headless renderer | Supported, no picture |
 | Keyboard input | Supported |
-| Controllers, players 1-4 | Supported on Windows (XInput) and Linux/macOS (SDL3) through shell mapping; a Chihiro launch reads cabinet controls in the core |
+| Controllers, players 1-4 | Supported on Windows, Linux and macOS (SDL3, including DirectInput/HID PlayStation pads, with native XInput fallback on Windows) through shell mapping; a Chihiro launch reads cabinet controls in the core |
 | Shell-mapped rumble | Supported on Windows, Linux and macOS (XID output reports); a Chihiro launch uses the core's cabinet path |
 | Live host audio and WAV capture | Supported through the core |
 | Audio backend and device selection | Supported; the list comes from the core. WASAPI endpoints and DirectSound devices are enumerated, a missing selection falls back to the default, a host with no render endpoint discards audio instead of failing the launch, and WASAPI reopens the endpoint after a removal or default change |

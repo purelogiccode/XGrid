@@ -283,9 +283,10 @@ for a development-only bundle. Every bundle also carries `XGrid.Cli`. See [Relea
   Build the x64 AppImage on x64 and the ARM64 AppImage on ARM64.
 - The Windows display sink is Windows-only. The core opens its own top-level
   window on every host; the shell does not reparent it. Host pads travel through
-  the portable shared-section input sink on Windows, Linux and macOS (XInput on
-  Windows, SDL3 on Linux and macOS); a Chihiro launch reads cabinet controls in
-  the core. The shell still owns the library, settings and diagnostics.
+  the portable shared-section input sink on Windows, Linux and macOS (SDL3 on
+  every host, including DirectInput/HID PlayStation pads, with native XInput
+  fallback on Windows); a Chihiro launch reads cabinet controls in the core.
+  The shell still owns the library, settings and diagnostics.
   Pause/step, speed, save states, disc changes, screenshots, recording, input
   recording and guest memory use the loopback control channel on every host.
   Headless runs use the POSIX display sink on Linux and macOS.

@@ -2,9 +2,12 @@
 
 XGrid exposes up to four Xbox controllers. The keyboard always drives player 1;
 a host controller can drive any player. The shell remaps and forwards all four
-ports on Windows (XInput) and on Linux and macOS (SDL3), with the same player
-assignment, dead zones and rumble on every host. Only a Chihiro launch leaves
-the shell input sink empty; the cabinet reads its controls in the core.
+ports through SDL3 on Windows, Linux and macOS, which reads Xbox/XInput pads as
+well as DirectInput/HID PlayStation controllers such as DualShock 4 and
+DualSense; on Windows it falls back to native XInput if SDL3 cannot be loaded.
+Player assignment, dead zones and rumble behave the same on every host. Only a
+Chihiro launch leaves the shell input sink empty; the cabinet reads its
+controls in the core.
 
 ## Default keyboard map
 
@@ -27,11 +30,13 @@ Open **Settings → Input**. Click a key button, press the new key, and press
 
 ## Controllers
 
-- Windows loads `xinput1_4`, then `xinput1_3`, then `xinput9_1_0`; Linux and
-  macOS load SDL3 from the system or from the packaged core directory.
+- Windows prefers SDL3 beside the core (covering Xbox/XInput and
+  DirectInput/HID PlayStation pads) and falls back to `xinput1_4`, then
+  `xinput1_3`, then `xinput9_1_0`; Linux and macOS load SDL3 from the system or
+  from the packaged core directory.
 - **Players** assigns one controller slot per Xbox port; **No gamepad** leaves a
-  port empty. A Windows slot is an XInput user index; elsewhere it is SDL's
-  connected-pad index.
+  port empty. A slot is SDL's connected-pad index, or an XInput user index when
+  Windows falls back to XInput.
 - **Detected controllers** lists the backend names in slot order; **Refresh**
   re-enumerates after a pad is connected. Connecting or reconnecting a pad
   shows a **Gamepad connected** notification in the main window.
@@ -138,7 +143,8 @@ with the preset saved; see the checklist in
 ## Troubleshooting
 
 - Controller missing: connect it and check the Activity log, Windows Game
-  Controllers, or the host SDL3 device list.
+  Controllers (Xbox pads) or DirectInput/HID game controller properties
+  (PlayStation pads), or the host SDL3 device list.
 - Wrong button: remap or reset defaults.
 - Drift: raise the dead zone.
 - No rumble: confirm the game sends an XID output report, the machine is

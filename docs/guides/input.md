@@ -2,8 +2,11 @@
 
 XGrid exposes up to four Xbox controllers, one per port. The keyboard always
 drives **player 1**; a host controller can drive any player. The shell remaps
-and forwards pads on Windows (XInput) and on Linux and macOS (SDL3), so player
-assignment, dead zones and rumble behave the same on every host. Only a Chihiro
+and forwards pads through SDL3 on Windows, Linux and macOS, so player
+assignment, dead zones and rumble behave the same on every host. SDL3 reads
+Xbox/XInput controllers as well as DirectInput/HID PlayStation controllers such
+as DualShock 4 and DualSense; if the bundled SDL3 runtime cannot be loaded on
+Windows, the shell falls back to the native XInput reader. Only a Chihiro
 launch leaves the shell input sink empty; the cabinet reads its controls in the
 core.
 
@@ -49,14 +52,16 @@ defaults** restores the shipped map; save the settings to apply it.
 
 ## Controllers
 
-- Windows loads `xinput1_4`, then `xinput1_3`, then `xinput9_1_0`. Linux and
-  macOS load SDL3 from the system or from the packaged core directory.
+- Windows prefers SDL3 beside the core, which covers Xbox/XInput pads and
+  DirectInput/HID PlayStation controllers. If SDL3 cannot be loaded it falls
+  back to `xinput1_4`, then `xinput1_3`, then `xinput9_1_0`. Linux and macOS
+  load SDL3 from the system or from the packaged core directory.
 - If the host backend is unavailable, the keyboard still works and the Activity
   log reports why the pad backend did not load.
 - **Settings → Input → Players** assigns one controller slot to each Xbox port.
-  A Windows slot is an XInput user index; on Linux and macOS it is SDL's
-  connected-pad index. The default maps slot 1 to player 1, slot 2 to player 2,
-  and so on; choose **No gamepad** to leave a port empty.
+  An SDL slot is SDL's connected-pad index; a Windows slot on the XInput
+  fallback is an XInput user index. The default maps slot 1 to player 1, slot 2
+  to player 2, and so on; choose **No gamepad** to leave a port empty.
 - **Detected controllers** lists the backend names the shell can see in slot
   order; **Refresh** re-enumerates after a controller is plugged in.
 - Connecting or reconnecting a controller shows a **Gamepad connected**
@@ -252,7 +257,7 @@ including the Gundam cockpit and player 2 in gun games. See
 
 | Problem | Check |
 | --- | --- |
-| **Controller not detected** | Connect it and watch the Activity log; on Windows check Game Controllers, and on Linux/macOS check that SDL3 sees it. |
+| **Controller not detected** | Connect it and watch the Activity log; on Windows check Game Controllers for Xbox pads and Game Controllers or DirectInput/HID device properties for PlayStation pads, and on Linux/macOS check that SDL3 sees it. |
 | **Wrong button** | Remap the action or reset defaults. |
 | **Stick drifts** | Raise the dead zone. |
 | **No input in game** | Confirm the console is running and check the Activity log for a pad backend error. Assigned gamepads keep publishing while the session runs; keyboard mappings need the shell window focused. |

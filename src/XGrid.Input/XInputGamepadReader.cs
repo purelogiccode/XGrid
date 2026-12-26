@@ -5,10 +5,12 @@ using Serilog;
 namespace XGrid.Input;
 
 /// <summary>
-/// Reads the first connected XInput controller and exposes it as an Xbox pad
-/// report. Windows-only; on other platforms, or when no XInput runtime is
-/// installed, <see cref="IsAvailable"/> is <c>false</c> and <see cref="TryRead"/>
-/// always fails, so callers need no platform checks.
+/// Reads a gamepad through the Windows XInput runtime and exposes it as an Xbox
+/// pad report. Windows uses the SDL3 backend when it is available (which also
+/// covers DirectInput/HID PlayStation controllers) and falls back to this
+/// native XInput reader otherwise. On other platforms, or when no XInput
+/// runtime is installed, <see cref="IsAvailable"/> is <c>false</c> and
+/// <see cref="TryRead"/> always fails, so callers need no platform checks.
 /// </summary>
 /// <remarks>
 /// Polling is cheap but it is not thread-safe by design: construct and poll the

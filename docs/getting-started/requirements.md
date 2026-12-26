@@ -93,10 +93,11 @@ See [Media formats](../guides/media.md).
 ## Controller
 
 - **Keyboard** — always available; bindings are configurable.
-- **Controllers** - supported for players 1-4. Windows uses XInput and Linux and
-  macOS use SDL3; the shell maps the pads and publishes all four ports to the
-  core through its input sink. A Chihiro launch reads cabinet controls in the
-  core.
+- **Controllers** - supported for players 1-4. Windows, Linux and macOS use
+  SDL3, which covers Xbox/XInput pads and DirectInput/HID PlayStation
+  controllers; on Windows the shell falls back to native XInput if SDL3 cannot
+  be loaded. The shell maps the pads and publishes all four ports to the core
+  through its input sink. A Chihiro launch reads cabinet controls in the core.
 
 A controller is optional. The default keyboard map is enough to reach the
 dashboard and play.

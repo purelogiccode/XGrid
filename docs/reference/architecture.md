@@ -219,23 +219,23 @@ core never reads uninitialized state. The core writes the speed multiplier in
 the header so the shell can mirror a pace changed by the core's own `Space`
 handling, not only one requested by the shell. The core also writes each XID
 output report's left and right actuator strengths into the pad's output tail;
-the shell applies them to the matching host pad (XInput or SDL) and stops
+the shell applies them to the matching host pad (SDL or XInput) and stops
 vibration when the machine pauses, the binding changes or the window loses
 focus.
 
 The core reads the section only when the input sink is configured. It binds a
 controller to every port the keyboard did not take, so all four records reach the
 guest; the bindings are not persisted. The sink is used on Windows, Linux and
-macOS for normal Xbox launches: the shell maps host gamepads (XInput on Windows,
-SDL3 on Linux and macOS) and publishes all four ports. A Chihiro launch leaves
-the sink empty because the cabinet reads its controls through the core's SDL
-path.
+macOS for normal Xbox launches: the shell maps host gamepads (SDL3 on every
+host, including DirectInput/HID PlayStation pads, with native XInput fallback
+on Windows) and publishes all four ports. A Chihiro launch leaves the sink
+empty because the cabinet reads its controls through the core's SDL path.
 
 The core and the shell share one pad record. `xgrid-core/input/xgrid-host-input.*`
 reads the XGD sink when it is active and otherwise dispatches to a registered
 SDL source, so controller updates and rumble do not branch on XInput/SDL in the
 sink. The shell's `IHostPadReader` is the matching host-side interface for
-XInput and SDL.
+SDL3 and the Windows XInput fallback.
 
 When input recording is enabled, the core samples the four records it reads and
 writes a changed sample with a guest frame number and a QEMU virtual-time offset
