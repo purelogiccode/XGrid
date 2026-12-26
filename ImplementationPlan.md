@@ -9,9 +9,11 @@ Effort: **S** (days), **M** (weeks), **L** (months).
 
 > **Current focus: CI parity and Vulkan confidence.** 0.6.0 shipped the
 > separate-process core on every host, HDR10/scRGB/VRR presentation, the
-> capture path and the renderer work. The 1057-title render gallery is
-> published: **1041 render, 16 not render**, 0 pending, 6,273 proof images
-> including the second pass. The 13 dashboard results are resolved: 10 titles
+> capture path and the renderer work. The render gallery now covers 1,350
+> CHDs: **1,329 render, 21 not render**, 0 pending, including 293 newer CHDs
+> scanned with follow-up captures through 180s. The original 1,057-title set
+> is unchanged: **1,041 render, 16 not render**, 6,273 proof images including
+> the second pass. The 13 dashboard results are resolved: 10 titles
 > now render, one is black after the boot logo and two are malformed disc
 > images. The first sharded release gate ran across three
 > hosts: the 954-title baseline is **952 unchanged, 2 fixes and no code
@@ -75,7 +77,7 @@ Effort: **S** (days), **M** (weeks), **L** (months).
 | Input and audio | Four-pad shell input sink with rumble return; XInput on Windows, SDL3 on Linux/macOS; WASAPI, DirectSound, WAV and null audio backends. WASAPI shared mode uses a 50 ms safety buffer; low latency is §3.6. |
 | Recording | Core-side H.264/AV1 MP4 with PCM audio and MJPEG AVI fallback. A runtime probe prefers NVENC, AMF, QSV and VideoToolbox hardware encoders and falls back to x264; encoding runs on one bounded worker queue over a reused capture ring (§3.7). |
 | Reliability | Windows minidumps and POSIX backtraces; crash marker and safe mode; atomic settings/card writes. Parser fuzzing, the WASAPI soak, ASan/UBSan, scoped TSan, C/C++ CodeQL, coverage, LTO and the format/tidy gates are in place. CodeQL has **0 open alerts**; the 130 non-actionable/upstream findings are dismissed with recorded reasons. |
-| Compatibility | 1057-title render gallery: **1041 render / 16 not render**, 0 pending, 6,273 proof images including 4,083 second-pass frames. The 954-title baseline is 952 unchanged, 2 fixes and no code regressions. The ten-title boot matrix is 10/10 on all five targets (x64 at 0.3.0; ARM64/macOS at 0.6.0). Render smoke test only; the 13 dashboard results are resolved and the curated playability matrix is **deferred** by product decision (§4.2). |
+| Compatibility | 1350-title render gallery: **1329 render / 21 not render** (18 black, 2 dashboard, 1 no capture), 0 pending; 293 newer CHDs added 288 renders and five black results, with follow-up captures through 180s resolving 12 titles, and F1 2002 captured with Audio DSP JIT. The 954-title baseline is 952 unchanged, 2 fixes and no code regressions. The ten-title boot matrix is 10/10 on all five targets (x64 at 0.3.0; ARM64/macOS at 0.6.0). Render smoke test only; the 13 dashboard results are resolved and the curated playability matrix is **deferred** by product decision (§4.2). |
 | Release | Five RIDs packaged and verified, unsigned archives, SBOM and `osv-scanner`; 0.5.0 shipped. CI parity is complete (Windows/Linux GPU runners and hosted Linux ARM64); Windows signing/notarization is **deferred**. |
 
 The core is **xemu 0.8.139** (`aa54c34c`, October 2026). The xemu 0.8.140 and
