@@ -670,6 +670,16 @@ Goal: maximum emulator performance across CPU, GPU, startup, frame pacing, media
   - `XGRID_TRACE_PRESENT=1` under host load showed `render_display ... surf=NULL` followed by `vksync vga_valid=0 dims=1280x960`, publishing the previous image while the guest scanout was on the other buffer; `vga_pending_slot` uploads release `pgraph.lock` during conversion, allowing display commands from two slots to write the same image.
   - 4x4 Evo 2 alternates 640x480 VGA/2D frames and 1280x960 3D frames during boot/intro under CPU load; display image recreation on every switch left the presenter's cached `VkImageView` pointing at the destroyed image until the next present.
 
+
+## P3-11 Remaining XGrid bug-report triage
+
+- [x] Verify every unresolved XGrid report in the bug-report API against current master and record the outcome.
+- Result:
+  - `71319` ("Scan failed: The CancellationTokenSource has been disposed.") was already fixed by `b4d7cf4c` (`fix(library): keep scan cancellation alive until its task finishes`); each scan, cover refresh, search debounce and icon-save operation now owns its cancellation source and disposes it in its own continuation. The full frontend test suite passes; no further code change was required.
+  - `71324`-`71334` (11 macOS Auto renderer warnings) are fixed by `1616c799`, which logs the expected Auto-to-OpenGL choice as informational without filing a bug report.
+  - `71384` ("The emulator exited unexpectedly (code -1).", uptime 0.1 s, no core diagnostics) was a one-off launch that terminated before core initialization with no core output or crash dump during concurrent local debug/build activity. The same configuration relaunched normally four seconds later, and the current clean core passes smoke, headless, save-state and benchmark runs. No product defect was reproducible.
+  - Resolution notes recorded in the XGrid bug-report API for `71319`, `71324`-`71334` and `71384`.
+
 ---
 
 # Verified done / non-issues (do not regress)
