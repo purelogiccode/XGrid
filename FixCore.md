@@ -678,7 +678,8 @@ Goal: maximum emulator performance across CPU, GPU, startup, frame pacing, media
   - `71319` ("Scan failed: The CancellationTokenSource has been disposed.") was already fixed by `b4d7cf4c` (`fix(library): keep scan cancellation alive until its task finishes`); each scan, cover refresh, search debounce and icon-save operation now owns its cancellation source and disposes it in its own continuation. The full frontend test suite passes; no further code change was required.
   - `71324`-`71334` (11 macOS Auto renderer warnings) are fixed by `1616c799`, which logs the expected Auto-to-OpenGL choice as informational without filing a bug report.
   - `71384` ("The emulator exited unexpectedly (code -1).", uptime 0.1 s, no core diagnostics) was a one-off launch that terminated before core initialization with no core output or crash dump during concurrent local debug/build activity. The same configuration relaunched normally four seconds later, and the current clean core passes smoke, headless, save-state and benchmark runs. No product defect was reproducible.
-  - Resolution notes recorded in the XGrid bug-report API for `71319`, `71324`-`71334` and `71384`.
+  - `71385` (access violation `0xc0000005` during OpenGL early context initialization in a local save-state run) was a one-off graphics-driver/startup fault: the same save-state test passed on the immediate retry, and 40 concurrent OpenGL startup launches plus 23 concurrent mixed OpenGL/Vulkan launches reaching machine ready produced no crash. No reproducible product defect was found.
+  - Resolution notes recorded in the XGrid bug-report API for `71319`, `71324`-`71334`, `71384` and `71385`.
 
 ---
 
