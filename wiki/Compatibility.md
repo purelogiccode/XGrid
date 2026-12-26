@@ -15,14 +15,19 @@ shows the local CHD library with a screenshot and a render/not-render result for
 each tested disc. It is a render smoke test, not a playability rating: a render
 can be a publisher logo, title screen, menu or FMV, and the gallery separates
 did-not-launch, black-frame and no-capture outcomes. The current gallery covers
-1,057 CHDs: 1,041 render and 16 not render (13 black, 2 dashboard and 1 no
-capture). The 954-title baseline is unchanged apart from two fixes. The 13
-dashboard results were investigated: 10 bootable discs now render after the DVD
-authentication (`0182`) and non-zero cold RAM (`0183`) core fixes; Star Wars -
-The Clone Wars & Tetris Worlds now launches past the dashboard and is black
-after the boot logo (the pre-patched `+` variant is also black); Harry Potter
-and the Prisoner of Azkaban and Metal Arms (Beta) have no root `default.xbe`
-(nested ISO / malformed image) and remain dashboard. See the
+1,350 CHDs: 1,329 render and 21 not render (18 black, 2 dashboard and 1 no
+capture). The original 1,057-title set is unchanged at 1,041 render and 16 not
+render. The 293 newer CHDs add 288 renders and five black results; follow-up
+captures at 90s, 120s and 180s resolved 12 titles that were still black through
+60s. F1 2002 (Europe) renders with the optional Audio DSP JIT enabled (the
+default DSP interpreter hits a core assertion); its card notes that. The
+954-title baseline is unchanged apart from two fixes. The 13 dashboard results
+were investigated: 10 bootable discs now render after the DVD authentication
+(`0182`) and non-zero cold RAM (`0183`) core fixes; Star Wars - The Clone Wars &
+Tetris Worlds now launches past the dashboard and is black after the boot logo
+(the pre-patched `+` variant is also black); Harry Potter and the Prisoner of
+Azkaban and Metal Arms (Beta) have no root `default.xbe` (nested ISO / malformed
+image) and remain dashboard. See the
 [compatibility matrix](https://github.com/purelogiccode/XGrid/blob/master/docs/reference/compatibility-matrix.md#dashboard-title-resolution-2026-12-20).
 
 The Windows tests also covered `START`/`A` input, and save-state slot 1
