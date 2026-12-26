@@ -9,9 +9,11 @@ namespace XGrid.Input;
 
 /// <summary>
 /// Reads a gamepad through SDL3 and exposes it as an Xbox pad report.
-/// Non-Windows hosts use this backend because they have no XInput runtime; the
-/// same shared SDL3 build that the core links is loaded from the host or from
-/// the packaged core directory.
+/// The shell prefers this backend on every host: SDL3 reads XInput/Xbox
+/// controllers and DirectInput/HID PlayStation controllers (DualShock and
+/// DualSense) through one normalized gamepad API. On non-Windows hosts it is
+/// the only backend; on Windows it is used when the bundled SDL3 runtime is
+/// available and XInput remains the fallback.
 /// </summary>
 /// <remarks>
 /// One reader represents one player slot, which is the index into SDL's
@@ -180,28 +182,41 @@ public sealed class SdlGamepadReader : IHostPadReader
     /// <returns>The pads in SDL slot order, or an empty list when SDL is unavailable.</returns>
     internal static IReadOnlyList<HostPadDevice> EnumerateDevices()
     {
+        return TryEnumerateDevices(out IReadOnlyList<HostPadDevice> devices) ? devices : [];
+    }
+
+    /// <summary>
+    /// Lists connected SDL gamepads without opening them and reports whether
+    /// the SDL backend loaded and initialized.
+    /// </summary>
+    /// <param name="devices">The pads in SDL slot order, or an empty list.</param>
+    /// <returns><c>true</c> when SDL initialized the gamepad subsystem.</returns>
+    internal static bool TryEnumerateDevices(out IReadOnlyList<HostPadDevice> devices)
+    {
+        devices = [];
         if (!TryLoadApi(out SdlApi? api, out _) || api is null)
         {
-            return [];
+            return false;
         }
 
         if (!api.InitSubSystem(GamepadSubsystem))
         {
-            return [];
+            return false;
         }
 
         try
         {
             api.UpdateGamepads();
             int[] ids = api.Enumerate();
-            var devices = new List<HostPadDevice>(ids.Length);
+            var found = new List<HostPadDevice>(ids.Length);
             for (int i = 0; i < ids.Length; i++)
             {
                 string name = api.GetNameForId(ids[i]) ?? $"SDL pad {i + 1}";
-                devices.Add(new HostPadDevice(i, name, "SDL"));
+                found.Add(new HostPadDevice(i, name, "SDL"));
             }
 
-            return devices;
+            devices = found;
+            return true;
         }
         finally
         {

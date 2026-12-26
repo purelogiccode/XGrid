@@ -77,11 +77,12 @@ dump; the dump stays local.
 | Symptom | Fix |
 | --- | --- |
 | Keyboard ignored | Focus the window; leave text fields; power on. |
-| Controller not found | Connect it; check the Activity log and the OS device list. |
+| Controller not found | Connect it; check the Activity log and the OS device list (Xbox pads in Game Controllers, PlayStation pads in DirectInput/HID game controller properties, or the host SDL3 list). |
 | Wrong button | Remap in Settings → Input. |
 | Drift | Raise the dead zone. |
 | Player 2-4 does nothing | Assign a controller slot to that port. |
-| No input on Linux/macOS | Check the Activity log for an SDL3 backend error and assign the pad slot under **Settings  Input  Players**. Keyboard mappings need the shell window focused; assigned gamepads keep publishing while the game window has focus. |
+| No input on Linux/macOS | Check the Activity log for an SDL3 backend error and assign the pad slot under **Settings > Input > Players**. Keyboard mappings need the shell window focused; assigned gamepads keep publishing while the game window has focus. |
+| No input on Windows | Check the Activity log for an SDL3 or XInput backend error and assign the pad slot under **Settings > Input > Players**. Keyboard mappings need the shell window focused; assigned gamepads keep publishing while the game window has focus. |
 
 ## Audio
 

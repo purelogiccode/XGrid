@@ -46,7 +46,7 @@ change next.
 | **Media** | ISO/XISO, CHD, CCI, ZArchive (entry form or file tree), Chihiro netboot `.bin` and GD-ROM sources, raw/qcow2 HDD |
 | **Display** | Core-owned picture, GPU presentation filters (scalers, CRT masks and FSR), final-blit colour adjustments, integer scaling and overscan, resolution scale, aspect/fit, fullscreen, frame-rate limit and frame skip |
 | **Recording** | Core-side H.264 MP4 recording (MJPEG AVI fallback), `.xgin` input recording/replay and the TAS studio timeline/rerecord/determinism workflow; recordings include the core's mixed stereo audio |
-| **Input** | Keyboard and host-pad mapping for players 1-4 (XInput on Windows, SDL3 on Linux and macOS), dead zones, trigger threshold, stick options, shell-pad rumble, controller focus navigation and the handheld preset |
+| **Input** | Keyboard and host-pad mapping for players 1-4 (SDL3 on every host, including DirectInput/HID PlayStation gamepads, with native XInput fallback on Windows), dead zones, trigger threshold, stick options, shell-pad rumble, controller focus navigation and the handheld preset |
 | **Session** | Four save-state slots, automatic session save/resume, stay-open mode |
 | **Save data** | Xbox memory units in controller expansion slots: create, attach, eject, browse, import/export, create folders, rename and delete saves; offline raw/qcow2 hard-drive manager for C/E/F/G/X/Y/Z with verified edits, backups, restore, folder install and cache clearing |
 | **Patches** | User-supplied per-title JSON patch files matched by XBE title ID and optional certificate version, with per-file toggles, apply order and conflict explanations; optional signed offline catalog for verified patches and recommended settings on the game information panel |
@@ -186,7 +186,7 @@ Read [Sega Chihiro](guides/chihiro.md).
 
 | Platform | Status |
 | --- | --- |
-| **Windows 10/11 x64 and ARM64** | Full shell integration: separate core process with its own game window, save states, pause/step, fast-forward, live disc swap through the local control channel and shell-mapped pads |
+| **Windows 10/11 x64 and ARM64** | Full shell integration: separate core process with its own game window, save states, pause/step, fast-forward, live disc swap through the local control channel and shell-mapped pads through SDL3 with native XInput fallback |
 | **Linux x64 and ARM64** | Portable bundle and AppImage carry the standalone core. The core opens its own game window on X11 and Wayland; the shell maps pads through SDL3. Save states, pause/step and disc swap use the control channel |
 | **macOS Apple Silicon** | DMG and portable archive with a native shell and core; the core runs in its own SDL window and the shell maps pads through SDL3. macOS Intel is not produced |
 

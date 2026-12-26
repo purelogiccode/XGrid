@@ -159,9 +159,9 @@ Player-1 keyboard and controller bindings for players 1–4.
   reserved for fast-forward, so it is never stored as a pad binding.
 - Gamepad rows select a physical source (A, B, X, Y, D-pad, triggers, sticks,
   etc.).
-- **Players** assigns one controller slot to each Xbox port (an XInput user
-  index on Windows, an SDL gamepad index on Linux and macOS). **No gamepad**
-  leaves a port empty.
+- **Players** assigns one controller slot to each Xbox port (an SDL gamepad
+  index, or an XInput user index when Windows falls back to XInput). **No
+  gamepad** leaves a port empty.
 - **Dead zones** are radial percentages applied before the report is published.
 - **Trigger threshold** is the value below which a trigger reports released.
 - **Invert left/right stick Y** and **Swap left and right sticks** adjust the

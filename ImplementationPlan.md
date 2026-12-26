@@ -72,7 +72,7 @@ Effort: **S** (days), **M** (weeks), **L** (months).
 | Presentation | The core opens its own window and presents through GL/DXGI or a Vulkan swapchain. Vulkan is GL-free at startup and uploads VGA/2D frames; macOS MoltenVK renders the still 3D sample and Smashing Drive. OpenGL is still the configured default. |
 | Capture | Headless runs select the counters-only sink, so benchmarks publish only the header. The multi-slot Vulkan readback ring, the GL capture framebuffer/PBO ring, the capture timings, the benchmark script and the win-x64 reference baseline are in; screenshots and recordings use the rings. |
 | Media | ISO/XISO, CHD, CCI and ZArchive drivers in the core; `MEDIA PROBE`/`MEDIA BROWSE` return JSON. A machine-less media service supplies library and pre-launch identity, a running session probes swapped discs, the CLI's `disc title`/`disc browse` and memory-card browsing use the service; the managed readers remain the fallback, the test oracle and the memory-card write/export implementation. |
-| Input and audio | Four-pad shell input sink with rumble return; XInput on Windows, SDL3 on Linux/macOS; WASAPI, DirectSound, WAV and null audio backends. WASAPI shared mode uses a 50 ms safety buffer; low latency is §3.6. |
+| Input and audio | Four-pad shell input sink with rumble return; SDL3 on every host (including DirectInput/HID PlayStation pads) with native XInput fallback on Windows; WASAPI, DirectSound, WAV and null audio backends. WASAPI shared mode uses a 50 ms safety buffer; low latency is §3.6. |
 | Recording | Core-side H.264/AV1 MP4 with PCM audio and MJPEG AVI fallback. A runtime probe prefers NVENC, AMF, QSV and VideoToolbox hardware encoders and falls back to x264; encoding runs on one bounded worker queue over a reused capture ring (§3.7). |
 | Reliability | Windows minidumps and POSIX backtraces; crash marker and safe mode; atomic settings/card writes. Parser fuzzing, the WASAPI soak, ASan/UBSan, scoped TSan, C/C++ CodeQL, coverage, LTO and the format/tidy gates are in place. CodeQL has **0 open alerts**; the 130 non-actionable/upstream findings are dismissed with recorded reasons. |
 | Compatibility | 1057-title render gallery: **1041 render / 16 not render**, 0 pending, 6,273 proof images including 4,083 second-pass frames. The 954-title baseline is 952 unchanged, 2 fixes and no code regressions. The ten-title boot matrix is 10/10 on all five targets (x64 at 0.3.0; ARM64/macOS at 0.6.0). Render smoke test only; the 13 dashboard results are resolved and the curated playability matrix is **deferred** by product decision (§4.2). |
@@ -99,9 +99,9 @@ those reviews.
 - [x] Library curation: collections, hidden/completed/broken flags, per-game
       notes and custom titles, custom covers, game info, render-test badges,
       batch actions and keyboard navigation, persisted in `library-state.json`.
-- [x] Keyboard and host-pad bindings (XInput on Windows, SDL3 on Linux and
-      macOS) with capture, dead zones and trigger thresholds; controller
-      assignment for players 1-4.
+- [x] Keyboard and host-pad bindings (SDL3 on Windows, Linux and macOS with
+      native XInput fallback on Windows) with capture, dead zones and trigger
+      thresholds; controller assignment for players 1-4.
 - [x] Per-title overrides (memory, renderer, texture filtering, presentation
       filter) keyed by title ID or path.
 - [x] Pause, resume, single-frame stepping and 4x fast-forward.
@@ -1048,8 +1048,9 @@ portability gaps and the deterministic parity scene pass.
 
 - [x] `XGDI` version 3: 32-byte input plus a 16-byte output tail per pad
       (rumble left/right, core sequence, reserved).
-- [x] The core writes rumble for `INPUT_DEVICE_XGRID`; the shell applies XInput
-      vibration and writes neutral on pause, stop, rebind and exit.
+- [x] The core writes rumble for `INPUT_DEVICE_XGRID`; the shell applies host
+      pad vibration (SDL3 or the Windows XInput fallback) and writes neutral on
+      pause, stop, rebind and exit.
 - [x] Layout version bump and round-trip test.
 - [ ] Manual test with a title that uses continuous and impulse rumble.
 
@@ -1082,7 +1083,8 @@ portability gaps and the deterministic parity scene pass.
 
 #### Cross-platform shell pad input
 
-- [x] XInput on Windows and SDL3 on Linux/macOS behind one shell host-pad
+- [x] SDL3 on Windows, Linux and macOS, with native XInput fallback on
+      Windows, behind one shell host-pad
       interface; stable IDs, friendly names and hot-plug.
 - [x] Select exactly one input path per launch: shell pads when the input sink
       is active, SDL pads for Chihiro and hosts without the sink.

@@ -4,10 +4,14 @@ using System.Collections.Generic;
 namespace XGrid.Input;
 
 /// <summary>
-/// Creates the host pad backend for the current platform: XInput on Windows and
-/// SDL3 elsewhere. Both backends publish the same <see cref="HostPad"/> records
-/// and rumble strengths, so player slots, bindings and the core input contract do not
-/// depend on which one is active.
+/// Creates the host pad backend for the current platform. SDL3 is preferred on
+/// every host because it reads XInput/Xbox pads alongside DirectInput/HID
+/// PlayStation controllers (DualShock and DualSense) and exposes them through
+/// one normalized gamepad API; on Windows the native XInput reader remains the
+/// fallback when the bundled SDL3 runtime cannot be loaded. Both backends
+/// publish the same <see cref="HostPad"/> records and rumble strengths, so
+/// player slots, bindings and the core input contract do not depend on which
+/// one is active.
 /// </summary>
 public static class HostPadReaders
 {
@@ -38,23 +42,12 @@ public static class HostPadReaders
     {
         if (OperatingSystem.IsWindows())
         {
-            var xinput = new XInputGamepadReader();
-            bool available = xinput.IsAvailable;
-            xinput.Dispose();
-            if (available)
+            if (SdlGamepadReader.TryEnumerateDevices(out IReadOnlyList<HostPadDevice> sdlDevices))
             {
-                var devices = new List<HostPadDevice>(MaxSlots);
-                for (int slot = 0; slot < MaxSlots; slot++)
-                {
-                    using var reader = new XInputGamepadReader(slot);
-                    if (reader.TryRead(out _))
-                    {
-                        devices.Add(new HostPadDevice(slot, "XInput", "XInput"));
-                    }
-                }
-
-                return devices;
+                return sdlDevices;
             }
+
+            return EnumerateXInput();
         }
 
         return SdlGamepadReader.EnumerateDevices();
@@ -75,9 +68,18 @@ public static class HostPadReaders
             return null;
         }
 
-        string? xinputProblem = null;
         if (OperatingSystem.IsWindows())
         {
+            var sdl = new SdlGamepadReader(slot);
+            if (sdl.IsAvailable)
+            {
+                problem = null;
+                return sdl;
+            }
+
+            string? sdlProblem = sdl.Problem;
+            sdl.Dispose();
+
             var xinput = new XInputGamepadReader(slot);
             if (xinput.IsAvailable)
             {
@@ -85,19 +87,43 @@ public static class HostPadReaders
                 return xinput;
             }
 
-            xinputProblem = xinput.Problem;
+            problem = sdlProblem ?? xinput.Problem;
             xinput.Dispose();
+            return null;
         }
 
-        var sdl = new SdlGamepadReader(slot);
-        if (sdl.IsAvailable)
+        var reader = new SdlGamepadReader(slot);
+        if (reader.IsAvailable)
         {
             problem = null;
-            return sdl;
+            return reader;
         }
 
-        problem = sdl.Problem ?? xinputProblem;
-        sdl.Dispose();
+        problem = reader.Problem;
+        reader.Dispose();
         return null;
+    }
+
+    private static List<HostPadDevice> EnumerateXInput()
+    {
+        var probe = new XInputGamepadReader();
+        bool available = probe.IsAvailable;
+        probe.Dispose();
+        if (!available)
+        {
+            return [];
+        }
+
+        var devices = new List<HostPadDevice>(MaxSlots);
+        for (int slot = 0; slot < MaxSlots; slot++)
+        {
+            using var reader = new XInputGamepadReader(slot);
+            if (reader.TryRead(out _))
+            {
+                devices.Add(new HostPadDevice(slot, "XInput", "XInput"));
+            }
+        }
+
+        return devices;
     }
 }

@@ -110,7 +110,8 @@ control channel; if the channel is unavailable, power off first.
 
 ## Does it support multiple controllers or netplay?
 
-Up to four players are supported (XInput on Windows, SDL3 on Linux and macOS,
+Up to four players are supported (SDL3 on Windows, Linux and macOS, including
+DirectInput/HID PlayStation pads, with native XInput fallback on Windows;
 mapped by the shell), with keyboard on player 1.
 Up to four XGrid instances can also host or join an Xbox System Link room over
 the internet through **Emulation > Network Play...**. Every console needs the
