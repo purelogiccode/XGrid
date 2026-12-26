@@ -116,6 +116,10 @@ void xemu_vk_present_cleanup(void)
 {
 }
 
+void xemu_vk_present_release_display_image(void)
+{
+}
+
 void xemu_vk_queue_lock(void)
 {
 }

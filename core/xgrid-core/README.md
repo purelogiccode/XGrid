@@ -89,7 +89,10 @@ Screenshots and recordings keep the full-pixel path. The Vulkan presenter
 reuses a three-slot host-visible readback ring with one fence per slot,
 allocated from coherent host-cached memory when the driver offers it; the GL
 presenter reuses one capture framebuffer, a PBO ring and a persistent CPU
-capture ring. Screenshots wait for a slot synchronously; recording submits a
+capture ring. The Vulkan display sync only publishes frames rendered from a 3D
+surface, skips publication while a VGA upload owns the shared display image,
+and drops the presenter's cached image view before the image is recreated.
+Screenshots wait for a slot synchronously; recording submits a
 slot lease and lets its worker wait, convert and encode.
 
 ### Runtime settings

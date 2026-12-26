@@ -630,6 +630,7 @@ static void destroy_current_display_image(PGRAPHState *pg)
 
     destroy_frame_buffer(pg);
 
+    xemu_vk_present_release_display_image();
     vkDestroyImageView(r->device, d->image_view, NULL);
     d->image_view = VK_NULL_HANDLE;
 
@@ -1368,7 +1369,7 @@ bool pgraph_vk_has_framebuffer_surface(NV2AState *d)
     return active;
 }
 
-void pgraph_vk_render_display(PGRAPHState *pg)
+bool pgraph_vk_render_display(PGRAPHState *pg)
 {
     NV2AState *d = container_of(pg, NV2AState, pgraph);
     PGRAPHVkState *r = pg->vk_renderer_state;
@@ -1380,7 +1381,7 @@ void pgraph_vk_render_display(PGRAPHState *pg)
         d, d->pcrtc.start + vga_display_params.line_offset);
     if (surface == NULL || !surface->color || !surface->width ||
         !surface->height) {
-        return;
+        return false;
     }
 
     unsigned int width = 0, height = 0;
@@ -1399,6 +1400,7 @@ void pgraph_vk_render_display(PGRAPHState *pg)
     }
 
     render_display(pg, surface);
+    return true;
 }
 
 static void update_frame_info(PGRAPHState *pg)

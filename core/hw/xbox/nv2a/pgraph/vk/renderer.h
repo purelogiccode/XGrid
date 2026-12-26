@@ -721,7 +721,7 @@ void pgraph_vk_unpack_depth_stencil(PGRAPHState *pg, SurfaceBinding *surface,
 // display.c
 void pgraph_vk_init_display(PGRAPHState *pg);
 void pgraph_vk_finalize_display(PGRAPHState *pg);
-void pgraph_vk_render_display(PGRAPHState *pg);
+bool pgraph_vk_render_display(PGRAPHState *pg);
 
 bool pgraph_vk_has_framebuffer_surface(NV2AState *d);
 

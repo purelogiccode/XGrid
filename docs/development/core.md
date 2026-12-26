@@ -514,7 +514,10 @@ one grow-only CPU readback buffer per process on both renderers; the Vulkan
 readback copies mapped rows straight into destination order, and the
 RGBA-to-BGRA, BGRA/RGBA-to-RGBA and RGB565 row conversions use SSE2 fast paths
 with scalar tails. The counters-only sink keeps its header-only path untouched.
-On the Vulkan path, screenshots and recording use a three-slot host-visible
+On the Vulkan path, a display sync aborts mailbox publication when no 3D
+surface rendered or while an asynchronous VGA upload owns the shared display
+image, and the presenter drops its cached display image view before the core
+destroys that image. Screenshots and recording use a three-slot host-visible
 readback ring with one fence per slot, preferring coherent host-cached memory
 so CPU conversion reads stay cached; on the GL path they reuse one capture
 framebuffer with a two-buffer synchronous PBO ring and a three-slot

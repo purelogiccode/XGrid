@@ -1,0 +1,90 @@
+diff --git a/core/hw/xbox/nv2a/pgraph/vk/display.c b/core/hw/xbox/nv2a/pgraph/vk/display.c
+index 63c1e750..cdebf3d2 100644
+--- a/core/hw/xbox/nv2a/pgraph/vk/display.c
++++ b/core/hw/xbox/nv2a/pgraph/vk/display.c
+@@ -630,6 +630,7 @@ static void destroy_current_display_image(PGRAPHState *pg)
+ 
+     destroy_frame_buffer(pg);
+ 
++    xemu_vk_present_release_display_image();
+     vkDestroyImageView(r->device, d->image_view, NULL);
+     d->image_view = VK_NULL_HANDLE;
+ 
+@@ -1368,7 +1369,7 @@ bool pgraph_vk_has_framebuffer_surface(NV2AState *d)
+     return active;
+ }
+ 
+-void pgraph_vk_render_display(PGRAPHState *pg)
++bool pgraph_vk_render_display(PGRAPHState *pg)
+ {
+     NV2AState *d = container_of(pg, NV2AState, pgraph);
+     PGRAPHVkState *r = pg->vk_renderer_state;
+@@ -1380,7 +1381,7 @@ void pgraph_vk_render_display(PGRAPHState *pg)
+         d, d->pcrtc.start + vga_display_params.line_offset);
+     if (surface == NULL || !surface->color || !surface->width ||
+         !surface->height) {
+-        return;
++        return false;
+     }
+ 
+     unsigned int width = 0, height = 0;
+@@ -1399,6 +1400,7 @@ void pgraph_vk_render_display(PGRAPHState *pg)
+     }
+ 
+     render_display(pg, surface);
++    return true;
+ }
+ 
+ static void update_frame_info(PGRAPHState *pg)
+diff --git a/core/hw/xbox/nv2a/pgraph/vk/renderer.c b/core/hw/xbox/nv2a/pgraph/vk/renderer.c
+index 3e164b04..7eaa0863 100644
+--- a/core/hw/xbox/nv2a/pgraph/vk/renderer.c
++++ b/core/hw/xbox/nv2a/pgraph/vk/renderer.c
+@@ -102,8 +102,20 @@ static void pgraph_vk_sync(NV2AState *d)
+         return;
+     }
+ 
++    /*
++     * A VGA upload may be converting pixels with pgraph.lock dropped. Do not
++     * touch the display image or publish the previous frame while that upload
++     * owns the image; the VGA path publishes when the copy is submitted.
++     */
++    if (r->display.vga_pending_slot >= 0) {
++        xgrid_frame_mailbox_abort_publish(&pg->frame_mailbox);
++        qatomic_set(&pg->sync_pending, false);
++        qemu_event_set(&pg->sync_complete);
++        return;
++    }
++
+     pgraph_vk_save_pipeline_cache(pg);
+-    pgraph_vk_render_display(pg);
++    bool rendered = pgraph_vk_render_display(pg);
+ 
+     /*
+      * pgraph_vk_render_display() leaves the display image untouched when no
+@@ -111,9 +123,10 @@ static void pgraph_vk_sync(NV2AState *d)
+      * top-down, while frames published through the mailbox are assumed to be
+      * native 3D display images stored bottom-up. Publishing it here would
+      * make the presenter flip a VGA picture and show it upside down until the
+-     * VGA path presents the next frame. Leave it for the VGA path instead.
++     * VGA path presents the next frame. A sync with no rendered 3D surface
++     * must not publish a stale display image either; the VGA path presents it.
+      */
+-    if (r->display.vga_valid) {
++    if (!rendered || r->display.vga_valid) {
+         xgrid_frame_mailbox_abort_publish(&pg->frame_mailbox);
+         qatomic_set(&pg->sync_pending, false);
+         qemu_event_set(&pg->sync_complete);
+diff --git a/core/hw/xbox/nv2a/pgraph/vk/renderer.h b/core/hw/xbox/nv2a/pgraph/vk/renderer.h
+index 3b4858b9..bba2c0d9 100644
+--- a/core/hw/xbox/nv2a/pgraph/vk/renderer.h
++++ b/core/hw/xbox/nv2a/pgraph/vk/renderer.h
+@@ -721,7 +721,7 @@ void pgraph_vk_unpack_depth_stencil(PGRAPHState *pg, SurfaceBinding *surface,
+ // display.c
+ void pgraph_vk_init_display(PGRAPHState *pg);
+ void pgraph_vk_finalize_display(PGRAPHState *pg);
+-void pgraph_vk_render_display(PGRAPHState *pg);
++bool pgraph_vk_render_display(PGRAPHState *pg);
+ 
+ bool pgraph_vk_has_framebuffer_surface(NV2AState *d);
+ 

@@ -657,6 +657,19 @@ Goal: maximum emulator performance across CPU, GPU, startup, frame pacing, media
   - Bug reports 71324-71334 (11 reports, XGrid 0.8.1 macOS Arm64) all recorded "AUTO is not compiled into this emulator build; OPENGL is used." or "...; starting with OPENGL." from those two `AddLog(LogLevel.Warning, ...)` calls.
   - `RendererChoices.Hint()` already described Auto without Vulkan as OpenGL use, confirming this is expected behavior rather than a failure.
 
+
+## P3-10 Vulkan display image ownership races and accidental upside-down frames
+
+- [x] Stop the Vulkan display sync from publishing stale display images, racing an asynchronous VGA upload, or letting the presenter keep a cached view across display-image recreation.
+- Result:
+  - `pgraph_vk_render_display()` now returns whether it actually rendered a 3D surface. `pgraph_vk_sync()` aborts the mailbox publish without a fresh rendered display image, and aborts before touching the display image while `vga_pending_slot >= 0` (the VGA path drops `pgraph.lock` during pixel conversion).
+  - The Vulkan presenter's cached `display_view` is released before the display image is destroyed, preventing stale view/image-handle reuse when the title alternates VGA and 3D scanout sizes under load. This removes the intermittent corrupt/dropped frames seen while the 640x480 and 1280x960 display paths alternate.
+  - Recorded upstream edit `core/xemu-patches/0232-nv2a-vk-display-sync-integrity.patch` and updated `docs/reference/upstream-differences.md`, `docs/development/core.md` and `core/xgrid-core/README.md`.
+  - Validation: final clean LTO Windows x64 core built with `scripts/build-native-xemu.ps1` (27.6 MB; renderers OPENGL, VULKAN, NULL) passed `scripts/native-test.ps1` (30/30 unit, 14/14 Xbox). A 75 s hidden Vulkan display-sink run through boot, intro, menus and race published 3764 updates / 148 snapshots across the 640x480 VGA/menu and 1280x960 3D/race transitions with upright frames and no assertions or crashes; the clean release build also passed solution Release build (0 warnings/errors), full `dotnet test` (1197 frontend tests), `dotnet format --verify-no-changes`, `scripts/core-smoke.ps1`, `scripts/headless-check.ps1 -Seconds 20` (3009 frames), `scripts/render-parity-check.ps1 -BootSeconds 15 -SkipAnchors` (GL/VK byte-identical `EC7517F2...`), `scripts/recording-audio-check.ps1 -Renderer VULKAN` and `OPENGL` (NVENC H.264 + 48 kHz stereo PCM, 0 ms offset/drift), `scripts/save-state-check.ps1` (slot `xgrid-slot-586F7645-1`), `scripts/core-benchmark.ps1 -Disc data/test-samples/corpus/xgu-distance_fog_ffp.iso -GuestFrames 300 -Runs 1 -Baseline benchmarks/core-benchmark/win-x64.json` (p50 16.74 ms, p99 19.95 ms, 1% low 50 fps), provenance/host/native-warning/localization/port checks, and `jb inspectcode` gate (0 new findings).
+- Evidence:
+  - `XGRID_TRACE_PRESENT=1` under host load showed `render_display ... surf=NULL` followed by `vksync vga_valid=0 dims=1280x960`, publishing the previous image while the guest scanout was on the other buffer; `vga_pending_slot` uploads release `pgraph.lock` during conversion, allowing display commands from two slots to write the same image.
+  - 4x4 Evo 2 alternates 640x480 VGA/2D frames and 1280x960 3D frames during boot/intro under CPU load; display image recreation on every switch left the presenter's cached `VkImageView` pointing at the destroyed image until the next present.
+
 ---
 
 # Verified done / non-issues (do not regress)

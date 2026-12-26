@@ -104,6 +104,15 @@ bool xemu_vk_present_capture(const struct XGridFrameSurface *frame, bool flip,
 void xemu_vk_present_cleanup(void);
 
 /**
+ * Drops the cached image view of the current display image. The renderer
+ * calls this before destroying that image so a recycled handle can never be
+ * mistaken for the previous image and sampled with a stale view. The caller
+ * must have excluded presentation and drained the device, as display-image
+ * recreation and renderer finalization do.
+ */
+void xemu_vk_present_release_display_image(void);
+
+/**
  * Returns the effective Vulkan presentation mode and HDR mode.
  *
  * @param present_mode Receives 1 vsync, 2 mailbox, 3 immediate or 4 VRR.

@@ -3672,6 +3672,24 @@ extern "C" bool xemu_vk_present_get_modes(uint32_t *present_mode,
     return true;
 }
 
+extern "C" void xemu_vk_present_release_display_image(void)
+{
+    /*
+     * Called from the renderer while the frame mailbox excludes presentation
+     * and after the device is idle, so destroying the cached view here cannot
+     * race a queued present submission.
+     */
+    Presenter &p = g_presenter;
+
+    if (p.device != VK_NULL_HANDLE && p.display_view != VK_NULL_HANDLE) {
+        vkDestroyImageView(p.device, p.display_view, nullptr);
+    }
+    p.display_view = VK_NULL_HANDLE;
+    p.display_image = VK_NULL_HANDLE;
+    p.display_width = 0;
+    p.display_height = 0;
+}
+
 extern "C" void xemu_vk_present_cleanup(void)
 {
     Presenter &p = g_presenter;

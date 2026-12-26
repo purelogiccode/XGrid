@@ -102,8 +102,20 @@ static void pgraph_vk_sync(NV2AState *d)
         return;
     }
 
+    /*
+     * A VGA upload may be converting pixels with pgraph.lock dropped. Do not
+     * touch the display image or publish the previous frame while that upload
+     * owns the image; the VGA path publishes when the copy is submitted.
+     */
+    if (r->display.vga_pending_slot >= 0) {
+        xgrid_frame_mailbox_abort_publish(&pg->frame_mailbox);
+        qatomic_set(&pg->sync_pending, false);
+        qemu_event_set(&pg->sync_complete);
+        return;
+    }
+
     pgraph_vk_save_pipeline_cache(pg);
-    pgraph_vk_render_display(pg);
+    bool rendered = pgraph_vk_render_display(pg);
 
     /*
      * pgraph_vk_render_display() leaves the display image untouched when no
@@ -111,9 +123,10 @@ static void pgraph_vk_sync(NV2AState *d)
      * top-down, while frames published through the mailbox are assumed to be
      * native 3D display images stored bottom-up. Publishing it here would
      * make the presenter flip a VGA picture and show it upside down until the
-     * VGA path presents the next frame. Leave it for the VGA path instead.
+     * VGA path presents the next frame. A sync with no rendered 3D surface
+     * must not publish a stale display image either; the VGA path presents it.
      */
-    if (r->display.vga_valid) {
+    if (!rendered || r->display.vga_valid) {
         xgrid_frame_mailbox_abort_publish(&pg->frame_mailbox);
         qatomic_set(&pg->sync_pending, false);
         qemu_event_set(&pg->sync_complete);
