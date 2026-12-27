@@ -19,7 +19,7 @@ described in the guides.
 | Recorded upstream commit | `aa54c34cae1c09410d74c69a44210a9867fe2d16` (`core/XEMU_COMMIT`) |
 | Reviewed upstream commit | `9896f073e739a46102d8f4b97c7eaa3bac54c1aa` (`core/XEMU_REVIEWED_COMMIT`) |
 | XGrid-native code | `core/xgrid-core/` |
-| Upstream edit record | `core/xemu-patches/` (retained patches `0007`-`0232`; 227 files) |
+| Upstream edit record | `core/xemu-patches/` (retained patches `0007`-`0233`; 228 files) |
 | Ported arcade machine | `core/hw/xbox/chihiro/` |
 | Third-party notices | `THIRD_PARTY_NOTICES.md`, `docs/legal/licensing.md` |
 
@@ -31,10 +31,10 @@ comparison, not a claim that every changed line is listed.
 
 | Measure | Count |
 | --- | --- |
-| Existing upstream source/build files changed | 144 |
-| Patch files in the current record | 227 |
+| Existing upstream source/build files changed | 145 |
+| Patch files in the current record | 228 |
 | New Sega Chihiro files | 34 |
-| Files under `core/xgrid-core/` (including vendored libraries) | 214 |
+| Files under `core/xgrid-core/` (including vendored libraries) | 222 |
 
 `ui/xemu-input.c` alone accounts for 2,720 added lines because it carries the
 Chihiro JVS, gun, card and force-feedback input paths as well as the shell pad
@@ -256,8 +256,9 @@ read the current location from the map at the end of this page.
 | `0230-nv2a-vk-aux-slot-not-ready.patch` | Treat `VK_NOT_READY` from `vkGetFenceStatus` as a busy auxiliary slot instead of a fatal `VK_CHECK`, so a full ring waits only on the slot it reuses | `hw/xbox/nv2a/pgraph/vk/command.c` |
 | `0231-ui-recording-capture-skip.patch` | Advance the recording/replay sample schedule when a due frame capture cannot start instead of keeping the render loop forced on duplicate presentations | `ui/xemu.c` |
 | `0232-nv2a-vk-display-sync-integrity.patch` | Do not publish a stale display image when no 3D surface rendered or while a VGA upload owns the image, and report whether display rendering produced a new image | `hw/xbox/nv2a/pgraph/vk/display.c`, `hw/xbox/nv2a/pgraph/vk/renderer.c`, `hw/xbox/nv2a/pgraph/vk/renderer.h` |
+| `0233-tcg-i386-p3-recip-rsqrt.patch` | Replace exact softfloat SSE reciprocal and reciprocal-square-root helpers with the Pentium III table approximations used by `RCPSS/RCPPS/RSQRTSS/RSQRTPS` | `target/i386/ops_sse.h` |
 
-Later patch records 0056-0232 are kept in the same directory; this table is
+Later patch records 0056-0233 are kept in the same directory; this table is
 selective and the patch files are the authoritative provenance record.
 
 Some files appear in more than one patch because they carry more than one
@@ -620,10 +621,11 @@ because they carry more than one feature.
 
 - The Xbox machine, QEMU TCG CPU, MCPX/APU/ACI, USB/OHCI and SMBus remain the
   upstream implementation except for the Chihiro hooks, the cold-boot RAM
-  pattern (`0183`), the IDE/ATAPI DVD authentication and challenge commands
-  (`0182`, `0184`), the PVIDEO overlay 1, PVIDEO `SIZE_IN` reset,
-  vertex-shader exceptional-value work and NV2A clip/depth/CLAMP_OGL updates
-  (`0187`, `0188`, `0189`, `0190`) listed above.
+  pattern (`0183`), the Pentium III SSE reciprocal/rsqrt approximation
+  (`0233`; tables from Bochs, model in `xgrid-core/cpu/`), the IDE/ATAPI DVD
+  authentication and challenge commands (`0182`, `0184`), the PVIDEO overlay 1,
+  PVIDEO `SIZE_IN` reset, vertex-shader exceptional-value work and NV2A
+  clip/depth/CLAMP_OGL updates (`0187`, `0188`, `0189`, `0190`) listed above.
 - The OpenGL and Vulkan renderers keep their upstream rendering paths. Vulkan is
   an additional backend, not a replacement.
 - The xemu 0.8.140 GL `release_surface_texture` change is not ported: XGrid's

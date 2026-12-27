@@ -26,6 +26,7 @@ is a patch rebase, not a re-port.
 | `display/xgrid-display.c` | Presentation filter/overlay selection, SIMD pixel-row conversion and the headless display sink. The core always owns the picture; the shell never presents frames. |
 | `diagnostics/xgrid-stats-overlay.c`, `.h` | Rolling presented-frame cadence window, nearest-rank percentile snapshot and 5DO-style stats overlay text format. |
 | `settings/xgrid-settings.c` | Runtime settings resolver: launch argument > command > environment > TOML > default, with a lock-free seqcount snapshot refreshed on changes, the effective JSON and `config` events. |
+| `cpu/xgrid-p3-approx.h`, `cpu/xgrid-p3-tables.h` | Pentium III SSE `RCPSS/RCPPS/RSQRTSS/RSQRTPS` table approximation used by the QEMU TCG i386 helpers (`target/i386/ops_sse.h`, patch `0233`). The Bochs-derived lookup tables carry their LGPL-2.1-or-later notice in `xgrid-p3-tables.h`; `test-xgrid-p3-approx` pins known results, special values and every table index. |
 | `gl/xgrid-shader-cache.c`, `.h` | Bounded, validated serializer/parser for OpenGL shader cache records, shared with the background preload and cache writer; covered by `test-xgrid-shader-cache`. |
 | `input/xgrid-input.c` | Host input source: each Xbox port reads its pad record from the shell's section and feeds the input recorder/replayer. |
 | `input/xgrid-input-record.c` | `.xgin` input recorder and frame-aligned replayer for the four-pad stream. |
@@ -385,8 +386,13 @@ opt-in with `dotnet build -p:BuildXemuCore=true`.
 
 ## Licensing
 
-The XGrid additions are GPL-2.0-or-later (this project). libchdr is
-BSD-3-Clause and is recorded in `THIRD_PARTY_NOTICES.md`; its licence text ships
+The XGrid additions under `core/xgrid-core/` are GPL-2.0-or-later except
+where a file carries its own compatible notice; `cpu/xgrid-p3-tables.h` keeps
+the Bochs LGPL-2.1-or-later notice for its lookup tables. The table values are
+used by the Pentium III SSE reciprocal/reciprocal-square-root approximation
+(`cpu/xgrid-p3-approx.h`, patch `0233`) and `test-xgrid-p3-approx` pins their
+results and every table index. libchdr is BSD-3-Clause and is recorded in
+`THIRD_PARTY_NOTICES.md`; its licence text ships
 in `thirdparty/libchdr/LICENSE.txt`. stb_image_write is public domain or MIT;
 `THIRD_PARTY_NOTICES.md` and `licenses/MIT.txt` record the MIT option. The
 release ships the core source, our additions and `core/xemu-patches/`.

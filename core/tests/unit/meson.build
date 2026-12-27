@@ -110,6 +110,7 @@ tests = {
   'test-xgrid-pvideo': [
     '../../xgrid-core/display/xgrid-pvideo.c',
   ],
+  'test-xgrid-p3-approx': [],
   'test-xgrid-settings': [
     '../../xgrid-core/settings/xgrid-settings.c',
     '../../xgrid-core/events/xgrid-events.c',

@@ -26,6 +26,7 @@ dependency or its license changes.
 | Cxbx-Reloaded | master | https://github.com/Cxbx-Reloaded/Cxbx-Reloaded | GPL-2.0 (some files LGPL-2) | Facts and, where useful, ported source. |
 | xqemu | master | https://github.com/xqemu/xqemu | GPL-2.0 (mixed per-file) | Facts and, where useful, ported source. |
 | xbased | 1.2.3 | https://github.com/crazyriddler/xbased | **GPL-3.0** | Facts and UI/architecture cross-check. Code may be ported only when the combined build is GPL-3.0-compatible; the build-scoped audit is pending, so no code is ported yet. |
+| Bochs | `cpu/sse_rcp.cc` | https://github.com/bochs-emu/Bochs | LGPL-2.1-or-later (table values; Copyright (c) 2003-2018 Stanislav Shwartsman) | Pentium III `RCPSS/RCPPS/RSQRTSS/RSQRTPS` lookup tables in `core/xgrid-core/cpu/xgrid-p3-tables.h`, used by `core/xgrid-core/cpu/xgrid-p3-approx.h` and the TCG i386 SSE helpers (`core/xemu-patches/0233-tcg-i386-p3-recip-rsqrt.patch`). |
 | envytools | master | https://github.com/envytools/envytools | MIT | Facts, register/method tables, GPU docs. |
 | AMD FidelityFX Super Resolution 1.0 | v1.20210629 | https://github.com/GPUOpen-Effects/FidelityFX-FSR | MIT | EASU/RCAS shader algorithms adapted for the core's GPU final blit; the implementation is recorded in `core/xemu-patches/0027-ui-more-gpu-filters.patch`. |
 | nv2a-trace | master | https://github.com/XboxDev/nv2a-trace | MIT | Facts, pushbuffer decoder, texture-format tables. |

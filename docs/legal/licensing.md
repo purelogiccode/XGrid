@@ -34,6 +34,7 @@ files are recorded in `core/xemu-patches/`.
 | Intel oneVPL headers (2.17) | MIT | Runtime-loaded oneVPL interface definitions for hardware H.264/AV1 recording (`record/xgrid-record-qsv.c`); no Intel runtime is redistributed. |
 | RenderDoc in-application API header (1.6.0) | MIT | Opt-in RenderDoc frame-capture API declarations for the core renderer hook (`hw/xbox/nv2a/pgraph/debug_renderdoc.c`); no RenderDoc runtime is linked or redistributed. |
 | AMD FidelityFX Super Resolution 1.0 | MIT | EASU/RCAS shader algorithms adapted for the GPU final blit. |
+| Bochs SSE reciprocal tables | LGPL-2.1-or-later | Pentium III `RCPSS/RCPPS/RSQRTSS/RSQRTPS` approximation tables in `core/xgrid-core/cpu/xgrid-p3-tables.h`; the XGrid model in `xgrid-p3-approx.h` is GPL-2.0-or-later. |
 | xemu-Playtest-v2 / XPSemu-Chihiro | GPL-2.0 overall; LGPL-2.0/2.1-or-later and BSD-3-Clause per file | Sega Chihiro machine under `hw/xbox/chihiro/`, the memory-backed block driver and their integration. |
 | LZ4 | BSD-2-Clause | CCI block compression (host library). |
 | xxHash | BSD-2-Clause | Hash tables in the QEMU utility library; `libxxhash.dll` on Windows. |

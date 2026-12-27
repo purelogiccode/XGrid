@@ -21,6 +21,7 @@
 #include "crypto/aes.h"
 #include "crypto/aes-round.h"
 #include "crypto/clmul.h"
+#include "xgrid-core/cpu/xgrid-p3-approx.h"
 
 #if SHIFT == 0
 #define Reg MMXReg
@@ -842,25 +843,19 @@ int64_t helper_cvttsd2sq(CPUX86State *env, ZMMReg *s)
 
 void glue(helper_rsqrtps, SUFFIX)(CPUX86State *env, ZMMReg *d, ZMMReg *s)
 {
-    int old_flags = get_float_exception_flags(&env->sse_status);
     int i;
+    (void)env;
     for (i = 0; i < 2 << SHIFT; i++) {
-        d->ZMM_S(i) = float32_div(float32_one,
-                                  float32_sqrt(s->ZMM_S(i), &env->sse_status),
-                                  &env->sse_status);
+        d->ZMM_S(i) = xgrid_p3_rsqrt(s->ZMM_S(i));
     }
-    set_float_exception_flags(old_flags, &env->sse_status);
 }
 
 #if SHIFT == 1
 void helper_rsqrtss(CPUX86State *env, ZMMReg *d, ZMMReg *v, ZMMReg *s)
 {
-    int old_flags = get_float_exception_flags(&env->sse_status);
     int i;
-    d->ZMM_S(0) = float32_div(float32_one,
-                              float32_sqrt(s->ZMM_S(0), &env->sse_status),
-                              &env->sse_status);
-    set_float_exception_flags(old_flags, &env->sse_status);
+    (void)env;
+    d->ZMM_S(0) = xgrid_p3_rsqrt(s->ZMM_S(0));
     for (i = 1; i < 2 << SHIFT; i++) {
         d->ZMM_L(i) = v->ZMM_L(i);
     }
@@ -869,24 +864,22 @@ void helper_rsqrtss(CPUX86State *env, ZMMReg *d, ZMMReg *v, ZMMReg *s)
 
 void glue(helper_rcpps, SUFFIX)(CPUX86State *env, ZMMReg *d, ZMMReg *s)
 {
-    int old_flags = get_float_exception_flags(&env->sse_status);
     int i;
+    (void)env;
     for (i = 0; i < 2 << SHIFT; i++) {
-        d->ZMM_S(i) = float32_div(float32_one, s->ZMM_S(i), &env->sse_status);
+        d->ZMM_S(i) = xgrid_p3_rcp(s->ZMM_S(i));
     }
-    set_float_exception_flags(old_flags, &env->sse_status);
 }
 
 #if SHIFT == 1
 void helper_rcpss(CPUX86State *env, ZMMReg *d, ZMMReg *v, ZMMReg *s)
 {
-    int old_flags = get_float_exception_flags(&env->sse_status);
     int i;
-    d->ZMM_S(0) = float32_div(float32_one, s->ZMM_S(0), &env->sse_status);
+    (void)env;
+    d->ZMM_S(0) = xgrid_p3_rcp(s->ZMM_S(0));
     for (i = 1; i < 2 << SHIFT; i++) {
         d->ZMM_L(i) = v->ZMM_L(i);
     }
-    set_float_exception_flags(old_flags, &env->sse_status);
 }
 #endif
 
