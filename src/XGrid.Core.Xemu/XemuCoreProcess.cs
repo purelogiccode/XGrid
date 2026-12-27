@@ -354,6 +354,30 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
     }
 
     /// <inheritdoc />
+    public bool TrySetCrop(int left, int right, int top, int bottom)
+    {
+        return _presentation.TrySetCrop(left, right, top, bottom);
+    }
+
+    /// <inheritdoc />
+    public bool TrySetAnisotropy(int anisotropy)
+    {
+        return _presentation.TrySetAnisotropy(anisotropy);
+    }
+
+    /// <inheritdoc />
+    public bool TrySetFxaa(bool enabled)
+    {
+        return _presentation.TrySetFxaa(enabled);
+    }
+
+    /// <inheritdoc />
+    public bool TrySetDownsample(int factor)
+    {
+        return _presentation.TrySetDownsample(factor);
+    }
+
+    /// <inheritdoc />
     public ICoreMemory? Memory { get; }
 
     /// <summary>Reads the events newer than a sequence from the core ring.</summary>

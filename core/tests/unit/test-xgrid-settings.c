@@ -22,6 +22,13 @@ static void clear_environment(void)
     g_unsetenv("XGRID_DIAGNOSTIC_OVERLAY");
     g_unsetenv("XGRID_INPUT_OVERLAY");
     g_unsetenv("XGRID_STATS_OVERLAY");
+    g_unsetenv("XGRID_CROP_LEFT");
+    g_unsetenv("XGRID_CROP_RIGHT");
+    g_unsetenv("XGRID_CROP_TOP");
+    g_unsetenv("XGRID_CROP_BOTTOM");
+    g_unsetenv("XGRID_ANISOTROPY");
+    g_unsetenv("XGRID_FXAA");
+    g_unsetenv("XGRID_DOWNSAMPLE");
 }
 
 static void reset_settings(void)
@@ -70,6 +77,22 @@ static void test_defaults(void)
     g_assert_cmpint(
         xgrid_setting_get(XGRID_SETTING_PRESENT_STATS_OVERLAY, &source), ==,
         0);
+    g_assert_cmpint(
+        xgrid_setting_get(XGRID_SETTING_PRESENT_OVERSCAN, &source), ==, 0);
+    g_assert_cmpint(
+        xgrid_setting_get(XGRID_SETTING_PRESENT_CROP_LEFT, &source), ==, 0);
+    g_assert_cmpint(
+        xgrid_setting_get(XGRID_SETTING_PRESENT_CROP_RIGHT, &source), ==, 0);
+    g_assert_cmpint(
+        xgrid_setting_get(XGRID_SETTING_PRESENT_CROP_TOP, &source), ==, 0);
+    g_assert_cmpint(
+        xgrid_setting_get(XGRID_SETTING_PRESENT_CROP_BOTTOM, &source), ==, 0);
+    g_assert_cmpint(
+        xgrid_setting_get(XGRID_SETTING_PRESENT_ANISOTROPY, &source), ==, 0);
+    g_assert_cmpint(
+        xgrid_setting_get(XGRID_SETTING_PRESENT_FXAA, &source), ==, 0);
+    g_assert_cmpint(
+        xgrid_setting_get(XGRID_SETTING_PRESENT_DOWNSAMPLE, &source), ==, 0);
 }
 
 static void test_precedence(void)
@@ -152,6 +175,30 @@ static void test_rejects_invalid_values(void)
                                      XGRID_SETTING_COMMAND));
     g_assert_false(xgrid_setting_set(XGRID_SETTING_PRESENT_OVERSCAN, 21,
                                      XGRID_SETTING_COMMAND));
+    g_assert_true(xgrid_setting_set(XGRID_SETTING_PRESENT_OVERSCAN, -20,
+                                    XGRID_SETTING_COMMAND));
+    g_assert_false(xgrid_setting_set(XGRID_SETTING_PRESENT_OVERSCAN, -21,
+                                     XGRID_SETTING_COMMAND));
+    g_assert_false(xgrid_setting_set(XGRID_SETTING_PRESENT_CROP_LEFT, 97,
+                                     XGRID_SETTING_COMMAND));
+    g_assert_false(xgrid_setting_set(XGRID_SETTING_PRESENT_CROP_RIGHT, -1,
+                                     XGRID_SETTING_COMMAND));
+    g_assert_false(xgrid_setting_set(XGRID_SETTING_PRESENT_CROP_TOP, 73,
+                                     XGRID_SETTING_COMMAND));
+    g_assert_false(xgrid_setting_set(XGRID_SETTING_PRESENT_CROP_BOTTOM, -1,
+                                     XGRID_SETTING_COMMAND));
+    g_assert_false(xgrid_setting_set(XGRID_SETTING_PRESENT_ANISOTROPY, 3,
+                                     XGRID_SETTING_COMMAND));
+    g_assert_true(xgrid_setting_set(XGRID_SETTING_PRESENT_ANISOTROPY, 16,
+                                    XGRID_SETTING_COMMAND));
+    g_assert_false(xgrid_setting_set(XGRID_SETTING_PRESENT_ANISOTROPY, 32,
+                                     XGRID_SETTING_COMMAND));
+    g_assert_false(xgrid_setting_set(XGRID_SETTING_PRESENT_DOWNSAMPLE, 3,
+                                     XGRID_SETTING_COMMAND));
+    g_assert_true(xgrid_setting_set(XGRID_SETTING_PRESENT_DOWNSAMPLE, 4,
+                                    XGRID_SETTING_COMMAND));
+    g_assert_false(xgrid_setting_set(XGRID_SETTING_PRESENT_FXAA, 2,
+                                     XGRID_SETTING_COMMAND));
     g_assert_false(xgrid_setting_set(XGRID_SETTING_PRESENT_OVERLAY_POSITION,
                                      4, XGRID_SETTING_COMMAND));
     g_assert_false(xgrid_setting_set(XGRID_SETTING_PRESENT_OVERLAY_SCALE, 5,
@@ -180,14 +227,32 @@ static void test_environment(void)
 
     g_setenv("XGRID_FPS_LIMIT", "60", TRUE);
     g_setenv("XGRID_FRAME_SKIP", "true", TRUE);
+    g_setenv("XGRID_ANISOTROPY", "8", TRUE);
+    g_setenv("XGRID_FXAA", "on", TRUE);
+    g_setenv("XGRID_CROP_LEFT", "12", TRUE);
+    g_setenv("XGRID_DOWNSAMPLE", "2", TRUE);
     g_assert_cmpint(
         xgrid_setting_get(XGRID_SETTING_PRESENT_FPS_LIMIT, &source), ==, 60);
     g_assert_cmpint(source, ==, XGRID_SETTING_ENVIRONMENT);
     g_assert_cmpint(
         xgrid_setting_get(XGRID_SETTING_PRESENT_FRAME_SKIP, &source), ==, 1);
     g_assert_cmpint(source, ==, XGRID_SETTING_ENVIRONMENT);
+    g_assert_cmpint(
+        xgrid_setting_get(XGRID_SETTING_PRESENT_ANISOTROPY, &source), ==, 8);
+    g_assert_cmpint(source, ==, XGRID_SETTING_ENVIRONMENT);
+    g_assert_cmpint(
+        xgrid_setting_get(XGRID_SETTING_PRESENT_FXAA, &source), ==, 1);
+    g_assert_cmpint(
+        xgrid_setting_get(XGRID_SETTING_PRESENT_CROP_LEFT, &source), ==, 12);
+    g_assert_cmpint(
+        xgrid_setting_get(XGRID_SETTING_PRESENT_DOWNSAMPLE, &source), ==, 2);
 
     /* An invalid value is ignored instead of becoming zero. */
+    g_setenv("XGRID_ANISOTROPY", "3", TRUE);
+    xgrid_setting_reset();
+    g_assert_cmpint(
+        xgrid_setting_get(XGRID_SETTING_PRESENT_ANISOTROPY, &source), ==, 0);
+    g_assert_cmpint(source, ==, XGRID_SETTING_DEFAULT);
     g_setenv("XGRID_FPS_LIMIT", "auto", TRUE);
     xgrid_setting_reset();
     g_assert_cmpint(
@@ -305,6 +370,32 @@ static void test_parse_assignment(void)
     g_assert_true(xgrid_setting_parse("present.overlay-margin=0", &key,
                                       &value));
     g_assert_cmpint(value, ==, 0);
+
+    g_assert_true(
+        xgrid_setting_parse("present.crop-left=96", &key, &value));
+    g_assert_cmpint(key, ==, XGRID_SETTING_PRESENT_CROP_LEFT);
+    g_assert_cmpint(value, ==, 96);
+    g_assert_true(
+        xgrid_setting_parse("present.crop-bottom=72", &key, &value));
+    g_assert_cmpint(key, ==, XGRID_SETTING_PRESENT_CROP_BOTTOM);
+    g_assert_cmpint(value, ==, 72);
+    g_assert_false(
+        xgrid_setting_parse("present.crop-right=97", &key, &value));
+    g_assert_true(
+        xgrid_setting_parse("present.anisotropy=8", &key, &value));
+    g_assert_cmpint(key, ==, XGRID_SETTING_PRESENT_ANISOTROPY);
+    g_assert_cmpint(value, ==, 8);
+    g_assert_false(
+        xgrid_setting_parse("present.anisotropy=3", &key, &value));
+    g_assert_true(xgrid_setting_parse("present.fxaa=on", &key, &value));
+    g_assert_cmpint(key, ==, XGRID_SETTING_PRESENT_FXAA);
+    g_assert_cmpint(value, ==, 1);
+    g_assert_true(
+        xgrid_setting_parse("present.downsample=4", &key, &value));
+    g_assert_cmpint(key, ==, XGRID_SETTING_PRESENT_DOWNSAMPLE);
+    g_assert_cmpint(value, ==, 4);
+    g_assert_false(
+        xgrid_setting_parse("present.downsample=3", &key, &value));
 
     g_assert_false(xgrid_setting_parse("unknown=1", &key, &value));
     g_assert_false(xgrid_setting_parse("present.filter=bogus", &key, &value));

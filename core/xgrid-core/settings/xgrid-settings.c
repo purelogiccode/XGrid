@@ -54,7 +54,7 @@ static const XGridSettingDef g_defs[XGRID_SETTING__COUNT] = {
         "present.integer-scale", NULL, 0, 1, 0,
     },
     [XGRID_SETTING_PRESENT_OVERSCAN] = {
-        "present.overscan", NULL, 0, XGRID_OVERSCAN_MAX, 0,
+        "present.overscan", NULL, XGRID_OVERSCAN_MIN, XGRID_OVERSCAN_MAX, 0,
     },
     [XGRID_SETTING_PRESENT_BRIGHTNESS] = {
         "present.brightness", NULL, XGRID_COLOR_MIN, XGRID_COLOR_MAX, 0,
@@ -109,6 +109,30 @@ static const XGridSettingDef g_defs[XGRID_SETTING__COUNT] = {
     },
     [XGRID_SETTING_PRESENT_STATS_OVERLAY] = {
         "present.stats-overlay", "XGRID_STATS_OVERLAY", 0, 1, 0,
+    },
+    [XGRID_SETTING_PRESENT_CROP_LEFT] = {
+        "present.crop-left", "XGRID_CROP_LEFT", 0,
+        XGRID_CROP_HORIZONTAL_MAX, 0,
+    },
+    [XGRID_SETTING_PRESENT_CROP_RIGHT] = {
+        "present.crop-right", "XGRID_CROP_RIGHT", 0,
+        XGRID_CROP_HORIZONTAL_MAX, 0,
+    },
+    [XGRID_SETTING_PRESENT_CROP_TOP] = {
+        "present.crop-top", "XGRID_CROP_TOP", 0, XGRID_CROP_VERTICAL_MAX, 0,
+    },
+    [XGRID_SETTING_PRESENT_CROP_BOTTOM] = {
+        "present.crop-bottom", "XGRID_CROP_BOTTOM", 0,
+        XGRID_CROP_VERTICAL_MAX, 0,
+    },
+    [XGRID_SETTING_PRESENT_ANISOTROPY] = {
+        "present.anisotropy", "XGRID_ANISOTROPY", 0, XGRID_ANISOTROPY_MAX, 0,
+    },
+    [XGRID_SETTING_PRESENT_FXAA] = {
+        "present.fxaa", "XGRID_FXAA", 0, 1, 0,
+    },
+    [XGRID_SETTING_PRESENT_DOWNSAMPLE] = {
+        "present.downsample", "XGRID_DOWNSAMPLE", 0, XGRID_DOWNSAMPLE_MAX, 0,
     },
 };
 
@@ -237,9 +261,23 @@ static bool xgrid_setting_is_bool(XGridSettingKey key)
     case XGRID_SETTING_PRESENT_INTEGER_SCALE:
     case XGRID_SETTING_PRESENT_SINK_MODE:
     case XGRID_SETTING_PRESENT_HDR:
+    case XGRID_SETTING_PRESENT_FXAA:
         return true;
     default:
         return false;
+    }
+}
+
+static bool xgrid_setting_allowed_value(XGridSettingKey key, int value)
+{
+    switch (key) {
+    case XGRID_SETTING_PRESENT_ANISOTROPY:
+        return value == 0 || value == 2 || value == 4 || value == 8 ||
+               value == 16;
+    case XGRID_SETTING_PRESENT_DOWNSAMPLE:
+        return value == 0 || value == 1 || value == 2 || value == 4;
+    default:
+        return true;
     }
 }
 
@@ -355,6 +393,10 @@ bool xgrid_setting_parse_value(XGridSettingKey key, const char *text,
     parsed = g_ascii_strtoll(text, &end, 10);
     if (end == text || *end != '\0' || parsed < def->minimum ||
         parsed > def->maximum) {
+        return false;
+    }
+
+    if (!xgrid_setting_allowed_value(key, (int)parsed)) {
         return false;
     }
 
@@ -651,7 +693,8 @@ bool xgrid_settings_set(XGridSettings *settings, XGridSettingKey key,
 
     layer = xgrid_settings_layer(settings, key, source);
     def = &g_defs[key];
-    if (layer == NULL || value < def->minimum || value > def->maximum) {
+    if (layer == NULL || value < def->minimum || value > def->maximum ||
+        !xgrid_setting_allowed_value(key, value)) {
         return false;
     }
 

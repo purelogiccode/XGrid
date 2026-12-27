@@ -102,6 +102,9 @@ saving.
 | **Renderer** | Auto, OpenGL, Vulkan (when compiled), Null | The core renderer. Auto uses Vulkan when the selected core reports it and otherwise OpenGL. Unsupported backends are not offered; a saved choice the build cannot start falls back to OpenGL. |
 | **Internal resolution scale** | 1, 2, 3, 4, 5, 6, 8 | Renders the guest at a multiple of its native resolution. Higher values cost GPU time and memory. |
 | **Texture filtering** | Linear, Nearest | Applied by the core to guest textures. |
+| **Anisotropic filtering** | Off (guest request), 2x, 4x, 8x, 16x | Host override for mipmapped linear guest textures, capped by the GPU. |
+| **Presentation FXAA** | on/off | Core edge anti-aliasing in the final presentation shader. |
+| **Downsampling** | Off, 1x, 2x, 4x | Averages the internal frame down to the chosen multiple of the console resolution before scaling. Needs a higher internal scale. |
 | **Window startup size** | Various; `640x480` is the default. Used when the core opens its game window. |
 | **Vertical sync** | on/off | Waits for display refresh. Off is the low-latency default. |
 | **Presentation mode** | auto/vsync/mailbox/immediate/vrr | Vulkan only. Auto follows Vertical sync; VRR is driver-paced. |
@@ -117,7 +120,9 @@ saving.
 | **Brightness**, **contrast**, **saturation** | -100 to 100% | Final-blit colour adjustments. 0 is neutral; -100 saturation is greyscale. |
 | **Gamma** | 50 to 300% | Final-blit display gamma. 100 is neutral; higher values brighten midtones. |
 | **Integer scaling** | on/off | Whole-multiple scaling of the aspect-corrected picture, centred with black borders. Overrides stretch fit. |
-| **Overscan crop** | 0 to 20% | Hides that percentage of every picture edge. |
+| **Overscan** | -20% to 20% | Positive values crop from every picture edge; negative values add an underscan border. |
+| **Crop left/right** | 0 to 96 px | Console pixels cut from each horizontal edge; the remaining picture fills its place without stretching. |
+| **Crop top/bottom** | 0 to 72 px | Console pixels cut from each vertical edge. |
 | **Start fullscreen** | on/off | The core's game window starts in its own fullscreen mode. |
 | **Exclusive fullscreen** | on/off | Only used when fullscreen starts. |
 | **Aspect ratio** | Auto, Native, 4:3, 16:9 | How the core fits the picture inside its window. |
@@ -260,8 +265,9 @@ Per-title overrides:
   overrides** to return the whole title to the global configuration.
 - The tuning surface covers the renderer, present mode, VSync, frame-rate limit
   and frame skip, fullscreen, startup size, surface scale, texture filtering,
-  aspect ratio, fit, overscan, integer scale, colour adjustments, gamma, HDR,
-  AV pack and the presentation filter.
+  anisotropic filtering, FXAA, downsampling, aspect ratio, fit, overscan,
+  per-edge crop, integer scale, colour adjustments, gamma, HDR, AV pack and
+  the presentation filter.
 - The renderer list follows the selected core's build. A saved renderer the
   selected core does not offer falls back to inherit instead of being applied.
 - **Effective** explains the configuration the core receives for the title.

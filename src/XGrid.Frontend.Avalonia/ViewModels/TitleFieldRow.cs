@@ -245,6 +245,20 @@ public sealed class TitleGraphicsEditor
             new(GraphicsSettings.FilterLinear, "Linear"),
             new(GraphicsSettings.FilterNearest, "Nearest"),
         ];
+        KeyedOption[] anisotropyOptions =
+        [
+            new(string.Empty, "Inherit (" + AnisotropyLabel(global.Graphics.Anisotropy) + ")"),
+            .. GraphicsSettings.AnisotropyOptions.Select(level => new KeyedOption(
+                level.ToString(CultureInfo.InvariantCulture),
+                AnisotropyLabel(level))),
+        ];
+        KeyedOption[] downsampleOptions =
+        [
+            new(string.Empty, "Inherit (" + DownsampleLabel(global.Graphics.Downsample) + ")"),
+            .. GraphicsSettings.DownsampleOptions.Select(factor => new KeyedOption(
+                factor.ToString(CultureInfo.InvariantCulture),
+                DownsampleLabel(factor))),
+        ];
         KeyedOption[] startupSizeOptions =
         [
             new(string.Empty, "Inherit (" + global.Graphics.StartupSize + ")"),
@@ -396,10 +410,59 @@ public sealed class TitleGraphicsEditor
                     TextRow(
                         "overscan",
                         "Overscan",
-                        "Percentage cropped from every picture edge (0 to 20).",
+                        "Percentage cropped from every edge; negative values add a border (-20 to 20).",
                         "Inherit (" + global.Graphics.Overscan.ToString(CultureInfo.InvariantCulture) + "%)",
                         () => Value(_value.Graphics?.Overscan?.ToString(CultureInfo.InvariantCulture)),
                         text => SetGraphics(graphics => graphics.Overscan = ParseInt(text))),
+                    TextRow(
+                        "crop-left",
+                        "Crop left",
+                        "Console pixels cut off the left edge (0 to 96).",
+                        "Inherit (" + global.Graphics.CropLeft.ToString(CultureInfo.InvariantCulture) + " px)",
+                        () => Value(_value.Graphics?.CropLeft?.ToString(CultureInfo.InvariantCulture)),
+                        text => SetGraphics(graphics => graphics.CropLeft = ParseInt(text))),
+                    TextRow(
+                        "crop-right",
+                        "Crop right",
+                        "Console pixels cut off the right edge (0 to 96).",
+                        "Inherit (" + global.Graphics.CropRight.ToString(CultureInfo.InvariantCulture) + " px)",
+                        () => Value(_value.Graphics?.CropRight?.ToString(CultureInfo.InvariantCulture)),
+                        text => SetGraphics(graphics => graphics.CropRight = ParseInt(text))),
+                    TextRow(
+                        "crop-top",
+                        "Crop top",
+                        "Console pixels cut off the top edge (0 to 72).",
+                        "Inherit (" + global.Graphics.CropTop.ToString(CultureInfo.InvariantCulture) + " px)",
+                        () => Value(_value.Graphics?.CropTop?.ToString(CultureInfo.InvariantCulture)),
+                        text => SetGraphics(graphics => graphics.CropTop = ParseInt(text))),
+                    TextRow(
+                        "crop-bottom",
+                        "Crop bottom",
+                        "Console pixels cut off the bottom edge (0 to 72).",
+                        "Inherit (" + global.Graphics.CropBottom.ToString(CultureInfo.InvariantCulture) + " px)",
+                        () => Value(_value.Graphics?.CropBottom?.ToString(CultureInfo.InvariantCulture)),
+                        text => SetGraphics(graphics => graphics.CropBottom = ParseInt(text))),
+                    ToggleRow(
+                        "fxaa",
+                        "FXAA",
+                        "Smooth jagged source edges during presentation.",
+                        ToggleOptions,
+                        () => _value.Graphics?.Fxaa,
+                        enabled => SetGraphics(graphics => graphics.Fxaa = enabled)),
+                    ChoiceRow(
+                        "anisotropy",
+                        "Anisotropic filtering",
+                        "0 keeps the guest request; higher values raise mipmapped linear textures.",
+                        anisotropyOptions,
+                        () => _value.Graphics?.Anisotropy?.ToString(CultureInfo.InvariantCulture),
+                        key => SetGraphics(graphics => graphics.Anisotropy = ParseInt(key))),
+                    ChoiceRow(
+                        "downsample",
+                        "Downsampling",
+                        "Average the internal frame down to the console resolution times this factor before scaling.",
+                        downsampleOptions,
+                        () => _value.Graphics?.Downsample?.ToString(CultureInfo.InvariantCulture),
+                        key => SetGraphics(graphics => graphics.Downsample = ParseInt(key))),
                     ToggleRow(
                         "integer-scale",
                         "Integer scale",
@@ -714,5 +777,19 @@ public sealed class TitleGraphicsEditor
     private static string Percent(int value)
     {
         return value.ToString(CultureInfo.InvariantCulture) + "%";
+    }
+
+    private static string AnisotropyLabel(int value)
+    {
+        return value == 0
+            ? "Off (guest)"
+            : value.ToString(CultureInfo.InvariantCulture) + "x";
+    }
+
+    private static string DownsampleLabel(int value)
+    {
+        return value == 0
+            ? "Off"
+            : value.ToString(CultureInfo.InvariantCulture) + "x";
     }
 }

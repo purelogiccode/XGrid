@@ -19,7 +19,7 @@ described in the guides.
 | Recorded upstream commit | `aa54c34cae1c09410d74c69a44210a9867fe2d16` (`core/XEMU_COMMIT`) |
 | Reviewed upstream commit | `9896f073e739a46102d8f4b97c7eaa3bac54c1aa` (`core/XEMU_REVIEWED_COMMIT`) |
 | XGrid-native code | `core/xgrid-core/` |
-| Upstream edit record | `core/xemu-patches/` (retained patches `0007`-`0233`; 228 files) |
+| Upstream edit record | `core/xemu-patches/` (retained patches `0007`-`0234`; 228 files) |
 | Ported arcade machine | `core/hw/xbox/chihiro/` |
 | Third-party notices | `THIRD_PARTY_NOTICES.md`, `docs/legal/licensing.md` |
 
@@ -49,7 +49,7 @@ hooks.
 | **Tooling** | None | RAM-only guest memory read/write/hash for trainers, achievements, save editors and TAS tools; core-side `.xgin` input recording and replay over a save state |
 | **Media** | ISO/XISO and raw block images | ISO/XISO, CHD, CCI and ZArchive drivers with XGD offset detection |
 | **Renderers** | OpenGL, Vulkan, NULL | OpenGL, Vulkan, NULL; Vulkan keeps disk-backed SPIR-V and pipeline caches |
-| **Picture controls** | DAC palette and gamma only | Final-blit brightness, contrast, saturation and gamma, integer scaling and overscan cropping selected by the shell |
+| **Picture controls** | DAC palette and gamma only | Final-blit brightness, contrast, saturation and gamma, FXAA, downsampling, integer scaling, signed overscan, per-edge cropping and host anisotropic filtering selected by the shell |
 | **Input** | SDL keyboard/gamepad | SDL **plus** the shell's four-port shared section; Chihiro JVS and light guns |
 | **Fast-forward** | Standalone emulation speed only | 1–8× vblank pace, guest virtual-clock scale and virtual-rate APU pacing with host audio muted while scaled and a core-drawn speed badge; Space cycles 4× → 8× → 1×, or the shell selects 1–8× over the control channel |
 | **Save states** | Core snapshot UI | Core snapshots exposed as four slots and a session state over the control channel |
@@ -257,6 +257,7 @@ read the current location from the map at the end of this page.
 | `0231-ui-recording-capture-skip.patch` | Advance the recording/replay sample schedule when a due frame capture cannot start instead of keeping the render loop forced on duplicate presentations | `ui/xemu.c` |
 | `0232-nv2a-vk-display-sync-integrity.patch` | Do not publish a stale display image when no 3D surface rendered or while a VGA upload owns the image, and report whether display rendering produced a new image | `hw/xbox/nv2a/pgraph/vk/display.c`, `hw/xbox/nv2a/pgraph/vk/renderer.c`, `hw/xbox/nv2a/pgraph/vk/renderer.h` |
 | `0233-tcg-i386-p3-recip-rsqrt.patch` | Replace exact softfloat SSE reciprocal and reciprocal-square-root helpers with the Pentium III table approximations used by `RCPSS/RCPPS/RSQRTSS/RSQRTPS` | `target/i386/ops_sse.h` |
+| `0234-ui-presentation-extras.patch` | Add signed overscan, per-edge cropping, FXAA, GPU box downsampling and host-forced anisotropic filtering to the OpenGL and Vulkan presentation paths | `config_spec.yml`, `hw/xbox/nv2a/pgraph/gl/texture.c`, `hw/xbox/nv2a/pgraph/vk/texture.c`, `ui/xemu.c`, `ui/xemu-present.cc`, `ui/xemu-vk-present.cc` |
 
 Later patch records 0056-0233 are kept in the same directory; this table is
 selective and the patch files are the authoritative provenance record.
@@ -409,9 +410,10 @@ selection. XGrid keeps the picture in the core and adds:
 - nearest, bilinear, scanline, CRT, sharp-bilinear, CRT-curved, bicubic,
   Lanczos, Scale2x, CRT slot, CRT shadow, CAS and FSR 1.0 presentation
   filters in the GPU final blit;
-- final-blit brightness, contrast, saturation and gamma adjustments, integer
-  scaling and overscan cropping; the shell selects them through the `DISPLAY`
-  commands and the core applies them to its own picture;
+- final-blit brightness, contrast, saturation and gamma adjustments,
+  FXAA, downsampling, integer scaling, signed overscan and per-edge
+  cropping; the shell selects them through the `DISPLAY` commands and the
+  core applies them to its own picture;
 - the core has no menus, dialogs or other user interface; it draws the
   frame-rate, diagnostics and four-pad input display overlays itself when the
   shell selects them, and publishes guest and output frame
@@ -425,10 +427,11 @@ selection. XGrid keeps the picture in the core and adds:
 
 The shell selects the filter/overlays/pacing through the `DISPLAY` commands (or
 `XGRID_PRESENT_FILTER`/`XGRID_FPS_OVERLAY`/`XGRID_DIAGNOSTIC_OVERLAY`/
-`XGRID_FPS_LIMIT`/`XGRID_FRAME_SKIP` for a separate process). Colour and geometry use
-the same `DISPLAY` commands, or the
-`display.color` and `display.geometry` sections of `xemu.toml`. No shell frame
-canvas or per-frame Avalonia copy exists.
+`XGRID_FPS_LIMIT`/`XGRID_FRAME_SKIP` for a separate process). Colour, geometry,
+per-edge crop, FXAA, downsampling and host anisotropy use the same `DISPLAY`
+commands, or the `display.color`, `display.geometry` and `display.quality`
+sections of `xemu.toml`. No shell frame canvas or per-frame Avalonia copy
+exists.
 
 ### Playback
 
@@ -559,7 +562,7 @@ because they carry more than one feature.
 | `block/meson.build` | Build `blkmemory.c` into the system sources. |
 | `block/snapshot.c` | Skip non-snapshot-capable devices in the all-device path; keep the strict check for explicit lists. |
 | `build.sh` | Keep the MinGW system libraries on the link line instead of in `CFLAGS`, so the Windows ARM64 build does not treat them as unused compile arguments. |
-| `config_spec.yml` | Add `general.shader_cache_dir`, `display.color`/`display.geometry`, `sys.default_machine`/`last_machine`, and the full `chihiro.*` schema. |
+| `config_spec.yml` | Add `general.shader_cache_dir`, `display.quality` FXAA/downsampling/anisotropy, `display.color`, `display.geometry` signed overscan and per-edge crops, `sys.default_machine`/`last_machine`, and the full `chihiro.*` schema. |
 | `hw/ide/core.c` | Chihiro baseboard IDENTIFY geometry, DIMM capacity and DMA service hook. |
 | `hw/usb/hcd-ohci.c` | Chihiro USB enumeration/re-enumeration hooks and port behavior. |
 | `hw/xbox/meson.build` | Build the `chihiro` subdirectory. |

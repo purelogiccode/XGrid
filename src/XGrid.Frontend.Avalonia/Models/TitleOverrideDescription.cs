@@ -172,6 +172,41 @@ public static class TitleOverrideDescription
                 Add("Overscan", PercentLabel(overscan));
             }
 
+            if (graphics.CropLeft is { } cropLeft)
+            {
+                Add("Crop left", CropLabel(cropLeft));
+            }
+
+            if (graphics.CropRight is { } cropRight)
+            {
+                Add("Crop right", CropLabel(cropRight));
+            }
+
+            if (graphics.CropTop is { } cropTop)
+            {
+                Add("Crop top", CropLabel(cropTop));
+            }
+
+            if (graphics.CropBottom is { } cropBottom)
+            {
+                Add("Crop bottom", CropLabel(cropBottom));
+            }
+
+            if (graphics.Anisotropy is { } anisotropy)
+            {
+                Add("Anisotropic filtering", AnisotropyLabel(anisotropy));
+            }
+
+            if (graphics.Fxaa is { } fxaa)
+            {
+                Add("FXAA", BoolLabel(fxaa));
+            }
+
+            if (graphics.Downsample is { } downsample)
+            {
+                Add("Downsampling", DownsampleLabel(downsample));
+            }
+
             if (graphics.Filtering is { } filtering)
             {
                 Add("Texture filtering", FilteringLabel(filtering));
@@ -316,6 +351,41 @@ public static class TitleOverrideDescription
                 PercentLabel(global.Graphics.Overscan),
                 PercentLabel(effective.Graphics.Overscan),
                 global.Graphics.Overscan != effective.Graphics.Overscan),
+            new(
+                "Crop left",
+                CropLabel(global.Graphics.CropLeft),
+                CropLabel(effective.Graphics.CropLeft),
+                global.Graphics.CropLeft != effective.Graphics.CropLeft),
+            new(
+                "Crop right",
+                CropLabel(global.Graphics.CropRight),
+                CropLabel(effective.Graphics.CropRight),
+                global.Graphics.CropRight != effective.Graphics.CropRight),
+            new(
+                "Crop top",
+                CropLabel(global.Graphics.CropTop),
+                CropLabel(effective.Graphics.CropTop),
+                global.Graphics.CropTop != effective.Graphics.CropTop),
+            new(
+                "Crop bottom",
+                CropLabel(global.Graphics.CropBottom),
+                CropLabel(effective.Graphics.CropBottom),
+                global.Graphics.CropBottom != effective.Graphics.CropBottom),
+            new(
+                "Anisotropic filtering",
+                AnisotropyLabel(global.Graphics.Anisotropy),
+                AnisotropyLabel(effective.Graphics.Anisotropy),
+                global.Graphics.Anisotropy != effective.Graphics.Anisotropy),
+            new(
+                "FXAA",
+                BoolLabel(global.Graphics.Fxaa),
+                BoolLabel(effective.Graphics.Fxaa),
+                global.Graphics.Fxaa != effective.Graphics.Fxaa),
+            new(
+                "Downsampling",
+                DownsampleLabel(global.Graphics.Downsample),
+                DownsampleLabel(effective.Graphics.Downsample),
+                global.Graphics.Downsample != effective.Graphics.Downsample),
             new(
                 "Texture filtering",
                 FilteringLabel(global.Graphics.Filtering),
@@ -473,6 +543,25 @@ public static class TitleOverrideDescription
     private static string PercentLabel(int value)
     {
         return value.ToString(CultureInfo.InvariantCulture) + "%";
+    }
+
+    private static string CropLabel(int value)
+    {
+        return value.ToString(CultureInfo.InvariantCulture) + " px";
+    }
+
+    private static string AnisotropyLabel(int value)
+    {
+        return value == 0
+            ? "Off (guest)"
+            : value.ToString(CultureInfo.InvariantCulture) + "x";
+    }
+
+    private static string DownsampleLabel(int value)
+    {
+        return value == 0
+            ? "Off"
+            : value.ToString(CultureInfo.InvariantCulture) + "x";
     }
 
     private static string NitsLabel(int value)

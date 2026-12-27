@@ -107,9 +107,25 @@ These belong to the emulator and affect the picture before the final blit:
 
 - **Renderer** - Auto, OpenGL, Vulkan (when compiled) or Null. Auto picks
   Vulkan when the selected core reports it and otherwise uses OpenGL.
-- **Internal resolution scale** — 1, 2, 3, 4, 5, 6 or 8 times the guest
+- **Internal resolution scale** - 1, 2, 3, 4, 5, 6 or 8 times the guest
   resolution. Higher scales cost GPU time and memory.
-- **Texture filtering** — linear or nearest.
+- **Texture filtering** - linear or nearest.
+- **Anisotropic filtering** - host override from 0 (guest request only) or
+  2, 4, 8 and 16 times. For mipmapped, linear-filtered guest textures the
+  host value raises the effective anisotropy to at least that level; the
+  guest's own larger request is kept and the GPU's limit caps the result.
+  The override is applied in both OpenGL and Vulkan texture bindings.
+- **Presentation FXAA** - edge-directed anti-aliasing in the core's final
+  presentation shader. It smooths jagged source edges without touching the
+  guest picture, works alongside the built-in scalers, CRT profiles and CAS,
+  and is a no-op for FSR (whose EASU/RCAS path already filters edges).
+- **Downsampling** - Off, 1x, 2x or 4x. When the internal resolution is
+  higher than the chosen target (`640x480` times 1, 2 or 4), the core first
+  averages the internal frame down to that GPU target with a box filter and
+  then scales it to the window. This keeps smoother edges and the original
+  look while the final blit still does all the presentation. It costs one
+  extra GPU pass and only applies when the internal scale is above the
+  target.
 - **Window startup size** - the core game window's startup size (`640x480` by default).
 - **Vertical sync** — off by default for low latency.
 - **Presentation mode** - Vulkan only: Auto follows Vertical sync; VSync, Mailbox,
@@ -176,13 +192,22 @@ palette, so the shell still never receives, copies or filters a frame.
   picture that fits and centres it with black borders. It overrides stretch fit;
   if the window is smaller than one whole multiple, the normal fractional fit is
   used.
-- **Overscan crop** removes up to 20% from every picture edge, simulating a
-  television that hides the outer frame.
+- **Overscan** - a signed percentage from -20 to 20. Positive values hide
+  that percentage of every picture edge like a TV; negative values add an
+  underscan border of that percentage instead.
+- **Per-edge cropping** - left and right crop up to 96 console pixels; top
+  and bottom crop up to 72. The remaining region fills its place without
+  being stretched, and the picture placement uses the cropped aspect ratio.
+- **Presentation FXAA** - optional edge smoothing applied by the core shader.
+- **Downsampling** - optional 1x, 2x or 4x box downsample target before the
+  final scale.
+- **Anisotropic filtering** - optional host override applied to guest
+  textures by the renderer.
 
 Colour and geometry changes apply live; the shell sends the values over the
 control channel. Screenshots and recordings use the same final-blit shader, so
-they include the colour adjustments and overscan crop. Integer scaling affects
-the windowed presentation only.
+they include the colour adjustments, FXAA/downsampling, per-edge crop and
+signed overscan. Integer scaling affects the windowed presentation only.
 
 ## Frame-rate, diagnostics and stats overlays
 

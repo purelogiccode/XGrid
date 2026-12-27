@@ -192,6 +192,7 @@ static void test_presentation_snapshot(void)
 {
     int brightness, contrast, saturation, gamma;
     int integer_scale, overscan;
+    int crop_left, crop_right, crop_top, crop_bottom;
     XGridPresentOverlayOptions options;
 
     xgrid_setting_reset();
@@ -206,6 +207,20 @@ static void test_presentation_snapshot(void)
     g_assert_true(xgrid_setting_set(XGRID_SETTING_PRESENT_INTEGER_SCALE, 1,
                                     XGRID_SETTING_COMMAND));
     g_assert_true(xgrid_setting_set(XGRID_SETTING_PRESENT_OVERSCAN, 10,
+                                    XGRID_SETTING_COMMAND));
+    g_assert_true(xgrid_setting_set(XGRID_SETTING_PRESENT_CROP_LEFT, 8,
+                                    XGRID_SETTING_COMMAND));
+    g_assert_true(xgrid_setting_set(XGRID_SETTING_PRESENT_CROP_RIGHT, 12,
+                                    XGRID_SETTING_COMMAND));
+    g_assert_true(xgrid_setting_set(XGRID_SETTING_PRESENT_CROP_TOP, 4,
+                                    XGRID_SETTING_COMMAND));
+    g_assert_true(xgrid_setting_set(XGRID_SETTING_PRESENT_CROP_BOTTOM, 6,
+                                    XGRID_SETTING_COMMAND));
+    g_assert_true(xgrid_setting_set(XGRID_SETTING_PRESENT_ANISOTROPY, 16,
+                                    XGRID_SETTING_COMMAND));
+    g_assert_true(xgrid_setting_set(XGRID_SETTING_PRESENT_FXAA, 1,
+                                    XGRID_SETTING_COMMAND));
+    g_assert_true(xgrid_setting_set(XGRID_SETTING_PRESENT_DOWNSAMPLE, 2,
                                     XGRID_SETTING_COMMAND));
     g_assert_true(xgrid_setting_set(
         XGRID_SETTING_PRESENT_OVERLAY_POSITION, 3, XGRID_SETTING_COMMAND));
@@ -230,6 +245,21 @@ static void test_presentation_snapshot(void)
     xgrid_present_geometry(&integer_scale, &overscan);
     g_assert_cmpint(integer_scale, ==, 1);
     g_assert_cmpint(overscan, ==, 10);
+
+    xgrid_present_crop(&crop_left, &crop_right, &crop_top, &crop_bottom);
+    g_assert_cmpint(crop_left, ==, 8);
+    g_assert_cmpint(crop_right, ==, 12);
+    g_assert_cmpint(crop_top, ==, 4);
+    g_assert_cmpint(crop_bottom, ==, 6);
+    g_assert_cmpint(xgrid_present_anisotropy(), ==, 16);
+    g_assert_true(xgrid_present_fxaa());
+    g_assert_cmpint(xgrid_present_downsample(), ==, 2);
+    g_assert_cmpint(xgrid_present_set_anisotropy(3), ==, -1);
+    g_assert_cmpint(xgrid_present_set_downsample(3), ==, -1);
+    g_assert_cmpint(xgrid_present_set_geometry(0, -20), ==, 0);
+    g_assert_cmpint(xgrid_present_set_geometry(0, -21), ==, -1);
+    g_assert_cmpint(xgrid_present_set_crop(96, 96, 72, 72), ==, 0);
+    g_assert_cmpint(xgrid_present_set_crop(97, 0, 0, 0), ==, -1);
 
     xgrid_present_overlay_options(&options);
     g_assert_cmpint(options.position, ==, 3);

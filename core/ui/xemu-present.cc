@@ -66,6 +66,9 @@ typedef struct DecalShader_
     GLint frame_size_loc;
     GLint color_adjust_loc;
     GLint overscan_loc;
+    GLint crop_loc;
+    GLint fxaa_loc;
+    GLint downsample_loc;
     GLint overlay_tex_loc;
     GLint overlay_rect_loc;
     GLint overlay_params_loc;
@@ -85,6 +88,8 @@ static GLuint g_fsr_fbo, g_fsr_tex;
 static int g_fsr_width, g_fsr_height;
 static bool g_fsr_unavailable;
 static int g_fsr_filter_seen = -1;
+static GLuint g_down_fbo, g_down_tex;
+static int g_down_width, g_down_height;
 
 class Fbo
 {
@@ -257,6 +262,9 @@ uniform int in_Pass;
 uniform vec2 in_FrameSize;
 uniform vec4 in_ColorAdjust;
 uniform float in_Overscan;
+uniform vec4 in_Crop;
+uniform float in_Fxaa;
+uniform vec4 in_Downsample;
 uniform vec4 in_OverlayRect;
 uniform vec4 in_OverlayParams;
 in  vec2 Texcoord;
@@ -310,7 +318,119 @@ vec3 adjust_color(vec3 col)
 
 vec2 crop_uv(vec2 uv)
 {
-    return mix(vec2(in_Overscan), vec2(1.0 - in_Overscan), uv);
+    vec2 lo = vec2(in_Crop.x, in_Crop.z);
+    vec2 hi = vec2(1.0 - in_Crop.y, 1.0 - in_Crop.w);
+    float border = max(-in_Overscan, 0.0);
+    float inner = max(1.0 - 2.0 * border, 1.0e-4);
+    vec2 t = (uv - vec2(border)) / inner;
+    if (in_Overscan > 0.0) {
+        t = mix(vec2(in_Overscan), vec2(1.0 - in_Overscan), uv);
+    }
+    return lo + (hi - lo) * t;
+}
+
+bool outside_border(vec2 uv)
+{
+    if (in_Overscan >= 0.0) {
+        return false;
+    }
+    float border = -in_Overscan;
+    return any(lessThan(uv, vec2(border))) ||
+           any(greaterThanEqual(uv, vec2(1.0 - border)));
+}
+
+/*
+ * GPU box filter for downsampling: every target pixel averages the source
+ * pixels its footprint covers, weighted by the covered area.
+ */
+vec3 downsample_box_mean()
+{
+    vec2 size = in_FrameSize;
+    vec2 span = clamp(in_Downsample.xy, vec2(1.0), vec2(8.0));
+    vec2 lo = Texcoord * size - 0.5 * span;
+    vec2 hi = lo + span;
+    ivec2 i0 = ivec2(floor(lo));
+    ivec2 i1 = ivec2(ceil(hi)) - ivec2(1);
+    ivec2 last = ivec2(size) - ivec2(1);
+    vec3 sum = vec3(0.0);
+    float weights = 0.0;
+
+    for (int y = max(i0.y, 0); y <= min(i1.y, last.y); ++y) {
+        float wy = min(hi.y, float(y + 1)) - max(lo.y, float(y));
+        if (wy <= 0.0) {
+            continue;
+        }
+        for (int x = max(i0.x, 0); x <= min(i1.x, last.x); ++x) {
+            float wx = min(hi.x, float(x + 1)) - max(lo.x, float(x));
+            if (wx <= 0.0) {
+                continue;
+            }
+            float w = wx * wy;
+            sum += texelFetch(tex, ivec2(x, y), 0).rgb * w;
+            weights += w;
+        }
+    }
+
+    if (weights <= 0.0) {
+        ivec2 center = clamp(ivec2(floor(Texcoord * size)), ivec2(0), last);
+        return texelFetch(tex, center, 0).rgb;
+    }
+    return sum / weights;
+}
+
+float edge_luma(vec3 c)
+{
+    return dot(c, vec3(0.2126, 0.7152, 0.0722));
+}
+
+vec2 clamp_uv(vec2 uv);
+
+/*
+ * Edge-directed anti-aliasing: find the local luma gradient and blend a
+ * little across it where the neighbourhood has real contrast. Flat areas and
+ * already-smooth filtering stay untouched. This is an original XGrid shader
+ * pass, not a port of a GPL-3.0 FXAA implementation.
+ */
+vec3 fxaa_filter(vec2 uv, vec3 center)
+{
+    vec2 size = in_FrameSize;
+    ivec2 last = ivec2(size) - ivec2(1);
+    ivec2 p = clamp(ivec2(floor(uv * size)), ivec2(0), last);
+    vec3 nw = gamma(texelFetch(tex, clamp(p + ivec2(-1, -1), ivec2(0), last), 0)).rgb;
+    vec3 n  = gamma(texelFetch(tex, clamp(p + ivec2( 0, -1), ivec2(0), last), 0)).rgb;
+    vec3 ne = gamma(texelFetch(tex, clamp(p + ivec2( 1, -1), ivec2(0), last), 0)).rgb;
+    vec3 w  = gamma(texelFetch(tex, clamp(p + ivec2(-1,  0), ivec2(0), last), 0)).rgb;
+    vec3 e  = gamma(texelFetch(tex, clamp(p + ivec2( 1,  0), ivec2(0), last), 0)).rgb;
+    vec3 sw = gamma(texelFetch(tex, clamp(p + ivec2(-1,  1), ivec2(0), last), 0)).rgb;
+    vec3 s  = gamma(texelFetch(tex, clamp(p + ivec2( 0,  1), ivec2(0), last), 0)).rgb;
+    vec3 se = gamma(texelFetch(tex, clamp(p + ivec2( 1,  1), ivec2(0), last), 0)).rgb;
+
+    float lm = edge_luma(center);
+    float lnw = edge_luma(nw), ln = edge_luma(n), lne = edge_luma(ne);
+    float lw = edge_luma(w), le = edge_luma(e);
+    float lsw = edge_luma(sw), ls = edge_luma(s), lse = edge_luma(se);
+    float lmin = min(lm, min(min(min(lnw, ln), min(lne, lw)),
+                             min(min(le, lsw), min(ls, lse))));
+    float lmax = max(lm, max(max(max(lnw, ln), max(lne, lw)),
+                             max(max(le, lsw), max(ls, lse))));
+    float range = lmax - lmin;
+    if (range < 0.035) {
+        return center;
+    }
+
+    float gx = (lne + 2.0 * le + lse) - (lnw + 2.0 * lw + lsw);
+    float gy = (lsw + 2.0 * ls + lse) - (lnw + 2.0 * ln + lne);
+    float grad = length(vec2(gx, gy));
+    if (grad < 0.06) {
+        return center;
+    }
+
+    vec2 dir = vec2(gx, gy) / grad;
+    vec3 a = gamma(texture(tex, clamp_uv(uv + dir * (0.75 / size)))).rgb;
+    vec3 b = gamma(texture(tex, clamp_uv(uv - dir * (0.75 / size)))).rgb;
+    vec3 blurred = (center * 2.0 + a + b) * 0.25;
+    float strength = clamp(range * 1.2, 0.0, 0.42);
+    return mix(center, blurred, strength);
 }
 
 vec2 clamp_uv(vec2 uv)
@@ -707,14 +827,24 @@ vec4 apply_overlay(vec4 col)
 void main()
 {
     int filter_mode = in_PresentFilter;
-    vec2 uv = Texcoord;
+    vec2 viewport_uv = Texcoord;
+
+    if (in_Downsample.z > 0.5) {
+        out_Color = vec4(downsample_box_mean(), 1.0);
+        return;
+    }
 
     /*
      * FSR pass 1 samples the intermediate EASU texture, which already covers
      * the cropped source region, so it must not crop a second time.
      */
-    if (filter_mode != FILTER_FSR || in_Pass == 0) {
-        uv = crop_uv(uv);
+    bool apply_crop = filter_mode != FILTER_FSR || in_Pass != 0;
+    bool outside = apply_crop && outside_border(viewport_uv);
+    vec2 uv = apply_crop ? crop_uv(viewport_uv) : viewport_uv;
+
+    if (outside) {
+        out_Color = apply_overlay(vec4(0.0, 0.0, 0.0, 1.0));
+        return;
     }
 
     if (filter_mode == FILTER_FSR) {
@@ -734,7 +864,11 @@ void main()
     }
 
     if (filter_mode == FILTER_CAS) {
-        out_Color = apply_overlay(vec4(adjust_color(cas_filter(uv)), 1.0));
+        vec3 color = cas_filter(uv);
+        if (in_Fxaa > 0.5) {
+            color = fxaa_filter(uv, color);
+        }
+        out_Color = apply_overlay(vec4(adjust_color(color), 1.0));
         return;
     }
 
@@ -749,9 +883,13 @@ void main()
         source = texture(tex, uv);
     }
 
+    vec3 color = gamma(source).rgb;
+    if (in_Fxaa > 0.5) {
+        color = fxaa_filter(uv, color);
+    }
     out_Color =
         apply_overlay(present_filter(
-            vec4(adjust_color(gamma(source).rgb), source.a), uv));
+            vec4(adjust_color(color), source.a), uv));
 }
 )";
 
@@ -786,6 +924,9 @@ void main()
     s->frame_size_loc = glGetUniformLocation(s->prog, "in_FrameSize");
     s->color_adjust_loc = glGetUniformLocation(s->prog, "in_ColorAdjust");
     s->overscan_loc = glGetUniformLocation(s->prog, "in_Overscan");
+    s->crop_loc = glGetUniformLocation(s->prog, "in_Crop");
+    s->fxaa_loc = glGetUniformLocation(s->prog, "in_Fxaa");
+    s->downsample_loc = glGetUniformLocation(s->prog, "in_Downsample");
     s->overlay_tex_loc = glGetUniformLocation(s->prog, "overlay_tex");
     s->overlay_rect_loc = glGetUniformLocation(s->prog, "in_OverlayRect");
     s->overlay_params_loc = glGetUniformLocation(s->prog, "in_OverlayParams");
@@ -892,9 +1033,10 @@ void xemu_present_scale(int src_width, int src_height, int window_width,
     }
 }
 
-static bool EnsureFsrTarget(int width, int height)
+static bool EnsureTarget(GLuint *fbo_out, GLuint *tex_out, int *width_out,
+                         int *height_out, int width, int height)
 {
-    if (g_fsr_fbo != 0 && g_fsr_width == width && g_fsr_height == height) {
+    if (*fbo_out != 0 && *width_out == width && *height_out == height) {
         return true;
     }
 
@@ -906,19 +1048,19 @@ static bool EnsureFsrTarget(int width, int height)
     GLint previous_texture = 0;
     glGetIntegerv(GL_TEXTURE_BINDING_2D, &previous_texture);
 
-    if (g_fsr_tex != 0) {
-        glDeleteTextures(1, &g_fsr_tex);
-        g_fsr_tex = 0;
+    if (*tex_out != 0) {
+        glDeleteTextures(1, tex_out);
+        *tex_out = 0;
     }
-    if (g_fsr_fbo != 0) {
-        glDeleteFramebuffers(1, &g_fsr_fbo);
-        g_fsr_fbo = 0;
+    if (*fbo_out != 0) {
+        glDeleteFramebuffers(1, fbo_out);
+        *fbo_out = 0;
     }
-    g_fsr_width = 0;
-    g_fsr_height = 0;
+    *width_out = 0;
+    *height_out = 0;
 
-    glGenTextures(1, &g_fsr_tex);
-    glBindTexture(GL_TEXTURE_2D, g_fsr_tex);
+    glGenTextures(1, tex_out);
+    glBindTexture(GL_TEXTURE_2D, *tex_out);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 0);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
@@ -927,14 +1069,14 @@ static bool EnsureFsrTarget(int width, int height)
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, width, height, 0, GL_RGBA,
                  GL_UNSIGNED_BYTE, NULL);
 
-    glGenFramebuffers(1, &g_fsr_fbo);
-    glBindFramebuffer(GL_FRAMEBUFFER, g_fsr_fbo);
+    glGenFramebuffers(1, fbo_out);
+    glBindFramebuffer(GL_FRAMEBUFFER, *fbo_out);
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
-                           GL_TEXTURE_2D, g_fsr_tex, 0);
+                           GL_TEXTURE_2D, *tex_out, 0);
     GLenum draw_buffers[1] = { GL_COLOR_ATTACHMENT0 };
     glDrawBuffers(1, draw_buffers);
 
-    bool complete = g_fsr_tex != 0 && g_fsr_fbo != 0 &&
+    bool complete = *tex_out != 0 && *fbo_out != 0 &&
                     glCheckFramebufferStatus(GL_FRAMEBUFFER) ==
                         GL_FRAMEBUFFER_COMPLETE;
 
@@ -942,20 +1084,32 @@ static bool EnsureFsrTarget(int width, int height)
     glBindTexture(GL_TEXTURE_2D, (GLuint)previous_texture);
 
     if (!complete) {
-        if (g_fsr_fbo != 0) {
-            glDeleteFramebuffers(1, &g_fsr_fbo);
-            g_fsr_fbo = 0;
+        if (*fbo_out != 0) {
+            glDeleteFramebuffers(1, fbo_out);
+            *fbo_out = 0;
         }
-        if (g_fsr_tex != 0) {
-            glDeleteTextures(1, &g_fsr_tex);
-            g_fsr_tex = 0;
+        if (*tex_out != 0) {
+            glDeleteTextures(1, tex_out);
+            *tex_out = 0;
         }
         return false;
     }
 
-    g_fsr_width = width;
-    g_fsr_height = height;
+    *width_out = width;
+    *height_out = height;
     return true;
+}
+
+static bool EnsureFsrTarget(int width, int height)
+{
+    return EnsureTarget(&g_fsr_fbo, &g_fsr_tex, &g_fsr_width, &g_fsr_height,
+                        width, height);
+}
+
+static bool EnsureDownsampleTarget(int width, int height)
+{
+    return EnsureTarget(&g_down_fbo, &g_down_tex, &g_down_width,
+                        &g_down_height, width, height);
 }
 
 static int ClampPictureValue(int value, int minimum, int maximum)
@@ -993,8 +1147,18 @@ static void GetGeometry(bool *integer_scale, int *overscan)
         *integer_scale = integer != 0;
     }
     if (overscan != NULL) {
-        *overscan = ClampPictureValue(amount, 0, XGRID_OVERSCAN_MAX);
+        *overscan = ClampPictureValue(amount, XGRID_OVERSCAN_MIN,
+                                      XGRID_OVERSCAN_MAX);
     }
+}
+
+static void GetCrop(int crop[4])
+{
+    xgrid_present_crop(&crop[0], &crop[1], &crop[2], &crop[3]);
+    crop[0] = ClampPictureValue(crop[0], 0, XGRID_CROP_HORIZONTAL_MAX);
+    crop[1] = ClampPictureValue(crop[1], 0, XGRID_CROP_HORIZONTAL_MAX);
+    crop[2] = ClampPictureValue(crop[2], 0, XGRID_CROP_VERTICAL_MAX);
+    crop[3] = ClampPictureValue(crop[3], 0, XGRID_CROP_VERTICAL_MAX);
 }
 
 static GLuint g_overlay_texture;
@@ -1095,6 +1259,31 @@ static void OverlayUniforms(DecalShader *s, bool enabled,
     }
 }
 
+static void SetPresentTextureParameters(int filter)
+{
+    switch (filter) {
+    case XGRID_FILTER_BILINEAR:
+    case XGRID_FILTER_SHARP_BILINEAR:
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        break;
+    default:
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        break;
+    }
+
+    /*
+     * The display texture defaults to GL_REPEAT. A guest that renders fewer
+     * rows than its declared VGA height, or an interlace/line-offset change,
+     * can push the bottom sample outside 0..1 and wrap in stale rows. Clamp
+     * instead: a presentation edge may repeat the last valid row, but it can
+     * never sample the opposite edge of the frame.
+     */
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+}
+
 static void RenderFramebuffer(GLint tex, int width, int height, bool flip, float scale[2])
 {
     if (g_framebuffer_shader == NULL) {
@@ -1111,7 +1300,7 @@ static void RenderFramebuffer(GLint tex, int width, int height, bool flip, float
                                         (height - vp_h) / (2.0f * height),
                                         vp_w / width, vp_h / height);
     }
-    
+
     /*
      * The shell selects the presentation filter. A standalone launch has no
      * selection (-1) and keeps the core's configured filter method.
@@ -1126,27 +1315,7 @@ static void RenderFramebuffer(GLint tex, int width, int height, bool flip, float
         g_fsr_unavailable = false;
     }
 
-    switch (filter) {
-    case XGRID_FILTER_BILINEAR:
-    case XGRID_FILTER_SHARP_BILINEAR:
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-    break;
-    default:
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-    break;
-    }
-
-    /*
-     * The display texture defaults to GL_REPEAT. A guest that renders fewer
-     * rows than its declared VGA height, or an interlace/line-offset change,
-     * can push the bottom sample outside 0..1 and wrap in stale rows. Clamp
-     * instead: a presentation edge may repeat the last valid row, but it can
-     * never sample the opposite edge of the frame.
-     */
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    SetPresentTextureParameters(filter);
 
     int tw, th;
     glGetTexLevelParameteriv(GL_TEXTURE_2D, 0, GL_TEXTURE_WIDTH, &tw);
@@ -1179,6 +1348,19 @@ static void RenderFramebuffer(GLint tex, int width, int height, bool flip, float
         glUniform1f(s->overscan_loc, overscan / 100.0f);
     }
 
+    int crop[4];
+    GetCrop(crop);
+    if (s->crop_loc >= 0) {
+        glUniform4f(s->crop_loc, crop[0] / 640.0f, crop[1] / 640.0f,
+                    crop[2] / 480.0f, crop[3] / 480.0f);
+    }
+    if (s->fxaa_loc >= 0) {
+        glUniform1f(s->fxaa_loc, xgrid_present_fxaa() ? 1.0f : 0.0f);
+    }
+    if (s->downsample_loc >= 0) {
+        glUniform4f(s->downsample_loc, 0.0f, 0.0f, 0.0f, 0.0f);
+    }
+
     const uint8_t *palette = nv2a_get_dac_palette();
     for (int i = 0; i < 256; i++) {
         uint32_t e = (palette[i * 3 + 2] << 16) | (palette[i * 3 + 1] << 8) |
@@ -1193,6 +1375,70 @@ static void RenderFramebuffer(GLint tex, int width, int height, bool flip, float
 
     if (nv2a_get_screen_off()) {
         return;
+    }
+
+    int source_tex = (int)tex;
+    int source_width = tw;
+    int source_height = th;
+
+    /*
+     * Downsampling averages the internal frame into a console-resolution
+     * target (times 1, 2 or 4) before the normal presentation filters run.
+     * The box average uses full texel fetches in the shader; nothing reaches
+     * the CPU.
+     */
+    int downsample = xgrid_present_downsample();
+    bool use_downsample = false;
+    int down_width = tw;
+    int down_height = th;
+    if (downsample > 0) {
+        int target_width = 640 * downsample;
+        int target_height = 480 * downsample;
+        down_width = std::min(tw, target_width);
+        down_height = std::min(th, target_height);
+        use_downsample = down_width < tw || down_height < th;
+    }
+    if (use_downsample) {
+        static bool down_unavailable;
+        static int down_failed_factor = -1;
+        if (down_failed_factor != downsample) {
+            down_failed_factor = downsample;
+            down_unavailable = false;
+        }
+        if (!down_unavailable &&
+            !EnsureDownsampleTarget(down_width, down_height)) {
+            down_unavailable = true;
+            fprintf(stderr,
+                    "xgrid: downsampling target is unavailable; presenting "
+                    "the source resolution\n");
+        }
+        if (!down_unavailable) {
+            glBindTexture(GL_TEXTURE_2D, (GLuint)source_tex);
+            GLint original_fbo = GetCurrentFbo();
+            glBindFramebuffer(GL_FRAMEBUFFER, g_down_fbo);
+            glViewport(0, 0, down_width, down_height);
+            glClearColor(0, 0, 0, 1);
+            glClear(GL_COLOR_BUFFER_BIT);
+            glUniform1i(s->flipy_loc, 0);
+            glUniform4f(s->scale_offset_loc, 1.0f, 1.0f, 0.0f, 0.0f);
+            glUniform4f(s->tex_scale_offset_loc, 1.0f, 1.0f, 0.0f, 0.0f);
+            glUniform1i(s->present_filter_loc, filter);
+            glUniform1i(s->pass_loc, 0);
+            glUniform2f(s->frame_size_loc, (float)tw, (float)th);
+            glUniform4f(s->downsample_loc, (float)tw / (float)down_width,
+                        (float)th / (float)down_height, 1.0f, 0.0f);
+            OverlayUniforms(s, false, &overlay_frame, width, height, scale);
+            glDrawElements(GL_TRIANGLE_FAN, 4, GL_UNSIGNED_INT, NULL);
+
+            glBindFramebuffer(GL_FRAMEBUFFER, original_fbo);
+            glViewport(0, 0, width, height);
+            glUniform4f(s->downsample_loc, 0.0f, 0.0f, 0.0f, 0.0f);
+            source_tex = (int)g_down_tex;
+            source_width = down_width;
+            source_height = down_height;
+            glBindTexture(GL_TEXTURE_2D, (GLuint)source_tex);
+            SetPresentTextureParameters(filter);
+        }
     }
 
     if (filter == XGRID_FILTER_FSR) {
@@ -1221,8 +1467,9 @@ static void RenderFramebuffer(GLint tex, int width, int height, bool flip, float
         if (g_fsr_unavailable) {
             filter = XGRID_FILTER_NEAREST;
             glUniform1i(s->present_filter_loc, filter);
+            SetPresentTextureParameters(filter);
         } else {
-            glBindTexture(GL_TEXTURE_2D, tex);
+            glBindTexture(GL_TEXTURE_2D, (GLuint)source_tex);
 
             GLint original_fbo = GetCurrentFbo();
 
@@ -1236,7 +1483,9 @@ static void RenderFramebuffer(GLint tex, int width, int height, bool flip, float
             glUniform4f(s->tex_scale_offset_loc, 1.0f, 1.0f, 0.0f, 0.0f);
             glUniform1i(s->present_filter_loc, filter);
             glUniform1i(s->pass_loc, 0);
-            glUniform2f(s->frame_size_loc, (float)tw, (float)th);
+            glUniform2f(s->frame_size_loc, (float)source_width,
+                        (float)source_height);
+            glUniform4f(s->downsample_loc, 0.0f, 0.0f, 0.0f, 0.0f);
             OverlayUniforms(s, false, &overlay_frame, width, height, scale);
             glDrawElements(GL_TRIANGLE_FAN, 4, GL_UNSIGNED_INT, NULL);
 
@@ -1251,6 +1500,7 @@ static void RenderFramebuffer(GLint tex, int width, int height, bool flip, float
             glUniform1i(s->present_filter_loc, filter);
             glUniform1i(s->pass_loc, 1);
             glUniform2f(s->frame_size_loc, (float)vp_w, (float)vp_h);
+            glUniform4f(s->downsample_loc, 0.0f, 0.0f, 0.0f, 0.0f);
             OverlayUniforms(s, has_overlay, &overlay_frame, width, height,
                             scale);
             glDrawElements(GL_TRIANGLE_FAN, 4, GL_UNSIGNED_INT, NULL);
@@ -1258,29 +1508,49 @@ static void RenderFramebuffer(GLint tex, int width, int height, bool flip, float
         }
     }
 
+    glBindTexture(GL_TEXTURE_2D, (GLuint)source_tex);
+    SetPresentTextureParameters(filter);
     glViewport(0, 0, width, height);
     glUniform1i(s->flipy_loc, s->flip);
     glUniform4f(s->scale_offset_loc, scale[0], scale[1], 0.0f, 0.0f);
     glUniform4f(s->tex_scale_offset_loc, 1.0f, 1.0f, 0.0f, 0.0f);
+    glUniform1i(s->present_filter_loc, filter);
     glUniform1i(s->pass_loc, 0);
-    glUniform2f(s->frame_size_loc, (float)tw, (float)th);
+    glUniform2f(s->frame_size_loc, (float)source_width,
+                (float)source_height);
+    glUniform4f(s->downsample_loc, 0.0f, 0.0f, 0.0f, 0.0f);
     OverlayUniforms(s, has_overlay, &overlay_frame, width, height, scale);
     glDrawElements(GL_TRIANGLE_FAN, 4, GL_UNSIGNED_INT, NULL);
 }
 
 static float GetDisplayAspectRatio(int width, int height)
 {
+    float ratio;
+    int crop[4];
+
     switch (g_config.display.ui.aspect_ratio) {
     case CONFIG_DISPLAY_UI_ASPECT_RATIO_NATIVE:
-        return (float)width/(float)height;
+        ratio = (float)width / (float)height;
+        break;
     case CONFIG_DISPLAY_UI_ASPECT_RATIO_16X9:
-        return 16.0f/9.0f;
+        ratio = 16.0f / 9.0f;
+        break;
     case CONFIG_DISPLAY_UI_ASPECT_RATIO_4X3:
-        return 4.0f/3.0f;
+        ratio = 4.0f / 3.0f;
+        break;
     case CONFIG_DISPLAY_UI_ASPECT_RATIO_AUTO:
     default:
-        return xemu_get_widescreen() ? 16.0f/9.0f : 4.0f/3.0f;
+        ratio = xemu_get_widescreen() ? 16.0f / 9.0f : 4.0f / 3.0f;
+        break;
     }
+
+    GetCrop(crop);
+    float horizontal = 640.0f - (float)(crop[0] + crop[1]);
+    float vertical = 480.0f - (float)(crop[2] + crop[3]);
+    if (horizontal > 0.0f && vertical > 0.0f) {
+        ratio *= (horizontal / 640.0f) * (480.0f / vertical);
+    }
+    return ratio;
 }
 
 static void RenderFramebuffer(GLint tex, int width, int height, bool flip)
@@ -1840,6 +2110,14 @@ void xemu_present_cleanup(void)
     if (g_fsr_fbo) {
         glDeleteFramebuffers(1, &g_fsr_fbo);
         g_fsr_fbo = 0;
+    }
+    if (g_down_tex) {
+        glDeleteTextures(1, &g_down_tex);
+        g_down_tex = 0;
+    }
+    if (g_down_fbo) {
+        glDeleteFramebuffers(1, &g_down_fbo);
+        g_down_fbo = 0;
     }
     DeleteDecalShader(g_framebuffer_shader);
     g_framebuffer_shader = NULL;

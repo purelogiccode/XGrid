@@ -40,6 +40,10 @@ void xgrid_internal_set_frame_skip(int enabled);
 int xgrid_internal_set_color_adjust(int brightness, int contrast,
                                     int saturation, int gamma);
 int xgrid_internal_set_geometry(int integer_scale, int overscan);
+int xgrid_internal_set_crop(int left, int right, int top, int bottom);
+int xgrid_internal_set_anisotropy(int anisotropy);
+void xgrid_internal_set_fxaa(int enabled);
+int xgrid_internal_set_downsample(int factor);
 int xgrid_internal_set_overlay_option(int option, int value);
 
 const char *xgrid_internal_record_extension(void);

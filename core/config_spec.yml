@@ -246,6 +246,15 @@ display:
     surface_scale:
       type: integer
       default: 1
+    fxaa:
+      type: bool
+      default: false
+    downsample:
+      type: integer
+      default: 0
+    aniso:
+      type: integer
+      default: 0
   color:
     brightness:
       type: integer
@@ -264,6 +273,18 @@ display:
       type: bool
       default: false
     overscan:
+      type: integer
+      default: 0
+    cropl:
+      type: integer
+      default: 0
+    cropr:
+      type: integer
+      default: 0
+    cropt:
+      type: integer
+      default: 0
+    cropb:
       type: integer
       default: 0
   filtering:

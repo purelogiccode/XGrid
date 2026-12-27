@@ -978,6 +978,43 @@ static int xgrid_cmd_present_geometry(void *opaque,
     return XGRID_STATUS_OK;
 }
 
+static int xgrid_cmd_present_crop(void *opaque, const XGridCommand *command,
+                                  XGridCommandResult *result)
+{
+    (void)opaque;
+    result->value = xgrid_internal_set_crop(
+        command->args[0], command->args[1], command->args[2],
+        command->args[3]);
+    return XGRID_STATUS_OK;
+}
+
+static int xgrid_cmd_present_anisotropy(void *opaque,
+                                        const XGridCommand *command,
+                                        XGridCommandResult *result)
+{
+    (void)opaque;
+    result->value = xgrid_internal_set_anisotropy(command->args[0]);
+    return XGRID_STATUS_OK;
+}
+
+static int xgrid_cmd_present_fxaa(void *opaque, const XGridCommand *command,
+                                  XGridCommandResult *result)
+{
+    (void)opaque;
+    xgrid_internal_set_fxaa(command->args[0]);
+    result->value = 0;
+    return XGRID_STATUS_OK;
+}
+
+static int xgrid_cmd_present_downsample(void *opaque,
+                                        const XGridCommand *command,
+                                        XGridCommandResult *result)
+{
+    (void)opaque;
+    result->value = xgrid_internal_set_downsample(command->args[0]);
+    return XGRID_STATUS_OK;
+}
+
 static int xgrid_cmd_present_overlay(void *opaque,
                                      const XGridCommand *command,
                                      XGridCommandResult *result)
@@ -1173,6 +1210,18 @@ void xgrid_commands_register(XGridCommandRegistry *registry)
                                           XGRID_CMD_PRESENT_GEOMETRY,
                                           "DISPLAY", 2, 2,
                                           xgrid_cmd_present_geometry);
+    (void)xgrid_command_registry_register(registry, XGRID_CMD_PRESENT_CROP,
+                                          "DISPLAY", 4, 4,
+                                          xgrid_cmd_present_crop);
+    (void)xgrid_command_registry_register(
+        registry, XGRID_CMD_PRESENT_ANISOTROPY, "DISPLAY", 1, 1,
+        xgrid_cmd_present_anisotropy);
+    (void)xgrid_command_registry_register(registry, XGRID_CMD_PRESENT_FXAA,
+                                          "DISPLAY", 1, 1,
+                                          xgrid_cmd_present_fxaa);
+    (void)xgrid_command_registry_register(
+        registry, XGRID_CMD_PRESENT_DOWNSAMPLE, "DISPLAY", 1, 1,
+        xgrid_cmd_present_downsample);
     (void)xgrid_command_registry_register(registry,
                                           XGRID_CMD_PRESENT_OVERLAY,
                                           "DISPLAY", 2, 2,

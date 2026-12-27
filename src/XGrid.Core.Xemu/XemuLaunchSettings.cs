@@ -283,8 +283,29 @@ public sealed record XemuLaunchSettings
     /// <summary>Gets a value indicating whether the core uses integer picture scaling.</summary>
     public bool IntegerScale { get; init; }
 
-    /// <summary>Gets the percentage cropped from every picture edge (0 to 20).</summary>
+    /// <summary>Gets the signed overscan percentage (-20 to 20).</summary>
     public int Overscan { get; init; }
+
+    /// <summary>Gets the left crop in console pixels (0 to 96).</summary>
+    public int CropLeft { get; init; }
+
+    /// <summary>Gets the right crop in console pixels (0 to 96).</summary>
+    public int CropRight { get; init; }
+
+    /// <summary>Gets the top crop in console pixels (0 to 72).</summary>
+    public int CropTop { get; init; }
+
+    /// <summary>Gets the bottom crop in console pixels (0 to 72).</summary>
+    public int CropBottom { get; init; }
+
+    /// <summary>Gets host-forced anisotropic filtering (0, 2, 4, 8 or 16).</summary>
+    public int Anisotropy { get; init; }
+
+    /// <summary>Gets a value indicating whether presentation FXAA is enabled.</summary>
+    public bool Fxaa { get; init; }
+
+    /// <summary>Gets the downsampling target (0 off, 1, 2 or 4).</summary>
+    public int Downsample { get; init; }
 
     /// <summary>Gets the core texture filtering: <c>linear</c> or <c>nearest</c>.</summary>
     public string Filtering { get; init; } = "linear";
@@ -710,9 +731,31 @@ public sealed record XemuLaunchSettings
             errors.Add($"Gamma must be between 50 and 300 percent, not {Gamma}.");
         }
 
-        if (Overscan is < 0 or > 20)
+        if (Overscan is < -20 or > 20)
         {
-            errors.Add($"Overscan must be between 0 and 20 percent, not {Overscan}.");
+            errors.Add($"Overscan must be between -20 and 20 percent, not {Overscan}.");
+        }
+
+        if (CropLeft is < 0 or > 96 || CropRight is < 0 or > 96)
+        {
+            errors.Add(
+                $"Horizontal crop must be between 0 and 96 pixels, not left {CropLeft} / right {CropRight}.");
+        }
+
+        if (CropTop is < 0 or > 72 || CropBottom is < 0 or > 72)
+        {
+            errors.Add(
+                $"Vertical crop must be between 0 and 72 pixels, not top {CropTop} / bottom {CropBottom}.");
+        }
+
+        if (Anisotropy is not (0 or 2 or 4 or 8 or 16))
+        {
+            errors.Add($"Unknown anisotropic filtering '{Anisotropy}x'.");
+        }
+
+        if (Downsample is not (0 or 1 or 2 or 4))
+        {
+            errors.Add($"Downsampling must be off, 1x, 2x or 4x, not {Downsample}.");
         }
 
         if (!string.Equals(Filtering, "linear", StringComparison.Ordinal)

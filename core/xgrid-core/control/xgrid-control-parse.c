@@ -767,13 +767,71 @@ static bool control_parse_display(char **parts, int count,
 
     if (count == 4 && strcmp(parts[1], "GEOMETRY") == 0) {
         if (!control_parse_i32(parts[2], 0, 1, &args[0]) ||
-            !control_parse_i32(parts[3], 0, 100, &args[1])) {
+            !control_parse_i32(parts[3], XGRID_OVERSCAN_MIN,
+                               XGRID_OVERSCAN_MAX, &args[1])) {
             return false;
         }
         request->id = XGRID_CMD_PRESENT_GEOMETRY;
         request->argc = 2;
         request->args[0] = args[0];
         request->args[1] = args[1];
+        request->result = XGRID_CONTROL_RESULT_PLAIN;
+        return true;
+    }
+
+    if (count == 6 && strcmp(parts[1], "CROP") == 0) {
+        if (!control_parse_i32(parts[2], 0, XGRID_CROP_HORIZONTAL_MAX,
+                               &args[0]) ||
+            !control_parse_i32(parts[3], 0, XGRID_CROP_HORIZONTAL_MAX,
+                               &args[1]) ||
+            !control_parse_i32(parts[4], 0, XGRID_CROP_VERTICAL_MAX,
+                               &args[2]) ||
+            !control_parse_i32(parts[5], 0, XGRID_CROP_VERTICAL_MAX,
+                               &args[3])) {
+            return false;
+        }
+        request->id = XGRID_CMD_PRESENT_CROP;
+        request->argc = 4;
+        for (int i = 0; i < 4; i++) {
+            request->args[i] = args[i];
+        }
+        request->result = XGRID_CONTROL_RESULT_PLAIN;
+        return true;
+    }
+
+    if (count == 3 && strcmp(parts[1], "ANISOTROPY") == 0) {
+        if (!control_parse_i32(parts[2], 0, XGRID_ANISOTROPY_MAX, &args[0]) ||
+            (args[0] != 0 && args[0] != 2 && args[0] != 4 &&
+             args[0] != 8 && args[0] != 16)) {
+            return false;
+        }
+        request->id = XGRID_CMD_PRESENT_ANISOTROPY;
+        request->argc = 1;
+        request->args[0] = args[0];
+        request->result = XGRID_CONTROL_RESULT_PLAIN;
+        return true;
+    }
+
+    if (count == 3 && strcmp(parts[1], "FXAA") == 0) {
+        if (!control_parse_i32(parts[2], 0, 1, &args[0])) {
+            return false;
+        }
+        request->id = XGRID_CMD_PRESENT_FXAA;
+        request->argc = 1;
+        request->args[0] = args[0];
+        request->result = XGRID_CONTROL_RESULT_PLAIN;
+        return true;
+    }
+
+    if (count == 3 && strcmp(parts[1], "DOWNSAMPLE") == 0) {
+        if (!control_parse_i32(parts[2], 0, XGRID_DOWNSAMPLE_MAX, &args[0]) ||
+            (args[0] != 0 && args[0] != 1 && args[0] != 2 &&
+             args[0] != 4)) {
+            return false;
+        }
+        request->id = XGRID_CMD_PRESENT_DOWNSAMPLE;
+        request->argc = 1;
+        request->args[0] = args[0];
         request->result = XGRID_CONTROL_RESULT_PLAIN;
         return true;
     }

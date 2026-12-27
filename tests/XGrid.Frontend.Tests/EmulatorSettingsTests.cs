@@ -337,7 +337,13 @@ public sealed class EmulatorSettingsTests
             Contrast = -150,
             Saturation = 101,
             Gamma = 400,
-            Overscan = 50,
+            Overscan = -50,
+            CropLeft = 200,
+            CropRight = -1,
+            CropTop = 100,
+            CropBottom = -2,
+            Anisotropy = 3,
+            Downsample = 3,
         };
 
         graphics.Normalize();
@@ -346,7 +352,13 @@ public sealed class EmulatorSettingsTests
         Assert.Equal(GraphicsSettings.ColorAdjustMin, graphics.Contrast);
         Assert.Equal(GraphicsSettings.ColorAdjustMax, graphics.Saturation);
         Assert.Equal(GraphicsSettings.GammaMax, graphics.Gamma);
-        Assert.Equal(GraphicsSettings.OverscanMax, graphics.Overscan);
+        Assert.Equal(GraphicsSettings.OverscanMin, graphics.Overscan);
+        Assert.Equal(GraphicsSettings.CropHorizontalMax, graphics.CropLeft);
+        Assert.Equal(0, graphics.CropRight);
+        Assert.Equal(GraphicsSettings.CropVerticalMax, graphics.CropTop);
+        Assert.Equal(0, graphics.CropBottom);
+        Assert.Equal(0, graphics.Anisotropy);
+        Assert.Equal(0, graphics.Downsample);
     }
 
     [Fact]
@@ -359,7 +371,14 @@ public sealed class EmulatorSettingsTests
             Saturation = 40,
             Gamma = 120,
             IntegerScale = true,
-            Overscan = 5,
+            Overscan = -5,
+            CropLeft = 8,
+            CropRight = 12,
+            CropTop = 4,
+            CropBottom = 6,
+            Fxaa = true,
+            Anisotropy = 8,
+            Downsample = 2,
             Hdr = true,
             HdrFormat = GraphicsSettings.HdrFormatScRgb,
             HdrPaperWhiteNits = 300,
@@ -374,7 +393,14 @@ public sealed class EmulatorSettingsTests
         Assert.Equal(40, copy.Saturation);
         Assert.Equal(120, copy.Gamma);
         Assert.True(copy.IntegerScale);
-        Assert.Equal(5, copy.Overscan);
+        Assert.Equal(-5, copy.Overscan);
+        Assert.Equal(8, copy.CropLeft);
+        Assert.Equal(12, copy.CropRight);
+        Assert.Equal(4, copy.CropTop);
+        Assert.Equal(6, copy.CropBottom);
+        Assert.True(copy.Fxaa);
+        Assert.Equal(8, copy.Anisotropy);
+        Assert.Equal(2, copy.Downsample);
         Assert.True(copy.Hdr);
         Assert.Equal(GraphicsSettings.HdrFormatScRgb, copy.HdrFormat);
         Assert.Equal(300, copy.HdrPaperWhiteNits);

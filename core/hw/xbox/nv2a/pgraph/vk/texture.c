@@ -31,6 +31,7 @@
 #include "qemu/fast-hash.h"
 #include "qemu/lru.h"
 #include "renderer.h"
+#include "xgrid-core/display/xgrid-display.h"
 
 #define TEXTURE_HASH_CHANGE_LIMIT 2
 
@@ -1140,6 +1141,41 @@ static bool is_linear_filter_supported_for_format(PGRAPHVkState *r,
            VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT;
 }
 
+static uint32_t host_effective_anisotropy(PGRAPHVkState *r,
+                                          int color_format,
+                                          const BasicColorFormatInfo *f,
+                                          const TextureShape *state,
+                                          uint32_t filter, uint32_t guest_max)
+{
+    uint32_t forced = (uint32_t)xgrid_present_anisotropy();
+    if (forced <= 1 || !r->enabled_physical_device_features.samplerAnisotropy) {
+        return guest_max;
+    }
+
+    unsigned int min_filter = GET_MASK(filter, NV_PGRAPH_TEXFILTER0_MIN);
+    if (min_filter >= ARRAY_SIZE(pgraph_texture_min_filter_vk_map)) {
+        return guest_max;
+    }
+    VkFilter vk_min =
+        is_linear_filter_supported_for_format(r, color_format)
+            ? pgraph_texture_min_filter_vk_map[min_filter]
+            : VK_FILTER_NEAREST;
+    bool mipmap_en =
+        !f->linear && state->levels > 1 &&
+        !(min_filter == NV_PGRAPH_TEXFILTER0_MIN_BOX_LOD0 ||
+          min_filter == NV_PGRAPH_TEXFILTER0_MIN_TENT_LOD0 ||
+          min_filter == NV_PGRAPH_TEXFILTER0_MIN_CONVOLUTION_2D_LOD0);
+    if (vk_min != VK_FILTER_LINEAR || !mipmap_en) {
+        return guest_max;
+    }
+
+    uint32_t max_supported = (uint32_t)r->device_props.limits.maxSamplerAnisotropy;
+    if (forced > max_supported) {
+        forced = max_supported;
+    }
+    return MAX(guest_max, forced);
+}
+
 static void create_texture(PGRAPHState *pg, int texture_idx)
 {
     NV2A_VK_DGROUP_BEGIN("Creating texture %d", texture_idx);
@@ -1163,9 +1199,12 @@ static void create_texture(PGRAPHState *pg, int texture_idx)
         pgraph_reg_r(pg, NV_PGRAPH_BORDERCOLOR0 + texture_idx * 4);
     bool is_indexed = (state.color_format ==
             NV097_SET_TEXTURE_FORMAT_COLOR_SZ_I8_A8R8G8B8);
-    uint32_t max_anisotropy =
+    uint32_t guest_max_anisotropy =
         1 << (GET_MASK(pgraph_reg_r(pg, NV_PGRAPH_TEXCTL0_0 + texture_idx*4),
                        NV_PGRAPH_TEXCTL0_0_MAX_ANISOTROPY));
+    uint32_t max_anisotropy = host_effective_anisotropy(
+        r, state.color_format, &f_basic, &state, filter,
+        guest_max_anisotropy);
 
     if (is_indexed) {
         texture_palette_vram_offset =

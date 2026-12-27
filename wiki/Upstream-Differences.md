@@ -16,7 +16,7 @@ Full page: [XGrid core vs upstream xemu](https://github.com/purelogiccode/XGrid/
 | Shell integration | None | Separate game-window focus, 4-pad input sink, filter/overlay, screenshots, recording/replay, playback, snapshots, disc and memory-unit requests; token-authenticated control channel |
 | Media | ISO/XISO | ISO/XISO, CHD, CCI, ZArchive with XGD offset detection |
 | Renderers | OpenGL, Vulkan, NULL | OpenGL, Vulkan, NULL; Vulkan keeps disk-backed SPIR-V and pipeline caches |
-| Picture controls | DAC palette and gamma only | Final-blit brightness, contrast, saturation, gamma, integer scaling and overscan |
+| Picture controls | DAC palette and gamma only | Final-blit brightness, contrast, saturation, gamma, FXAA, downsampling, integer scaling, signed overscan, per-edge cropping and host anisotropic filtering |
 | Input | SDL | Plus shell pads and their XID rumble return path, `.xgin` input recording/replay, Chihiro JVS, guns and cards |
 | Memory cards | No host API | XMU attach/detach/list over the control channel, plus shell-side FATX create, browse, import/export, folders, rename and delete |
 | Tooling | None | RAM-only guest memory read/write and polling hash over the control channel, plus core-side input recording and replay |
@@ -158,6 +158,7 @@ The patch record is `core/xemu-patches/0007`-`0193`:
 | 0192 | Pool OpenGL Z-pass query objects and grow the active-query array geometrically instead of allocating and reallocating per draw |
 | 0193 | Replace OpenGL flip-time and display-publication `glFinish` waits with shared-context fences consumed before sampling and readback |
 | 0195 | Add the core-drawn 5DO-style stats overlay: rolling presented-frame cadence window, nearest-rank percentiles, dropped-frame count, stage/audio/host lines and a frame-time graph with target and late-frame markers |
+| 0234 | Add signed overscan, per-edge cropping, FXAA, GPU box downsampling and host-forced anisotropic filtering in the core OpenGL and Vulkan presentation paths |
 
 133 existing source/build files are changed; `ui/xemu-input.c` carries
 the largest share because of Chihiro JVS, gun, card and force-feedback input.

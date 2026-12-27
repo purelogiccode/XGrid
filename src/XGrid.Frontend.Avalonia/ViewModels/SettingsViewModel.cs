@@ -1131,6 +1131,27 @@ public sealed partial class SettingsViewModel : PageViewModel
     private int _overscan;
 
     [ObservableProperty]
+    private int _cropLeft;
+
+    [ObservableProperty]
+    private int _cropRight;
+
+    [ObservableProperty]
+    private int _cropTop;
+
+    [ObservableProperty]
+    private int _cropBottom;
+
+    [ObservableProperty]
+    private bool _graphicsFxaa;
+
+    [ObservableProperty]
+    private KeyedOption? _selectedAnisotropy;
+
+    [ObservableProperty]
+    private KeyedOption? _selectedDownsample;
+
+    [ObservableProperty]
     private KeyedOption? _selectedFiltering;
 
     [ObservableProperty]
@@ -1286,6 +1307,22 @@ public sealed partial class SettingsViewModel : PageViewModel
             new KeyedOption(GraphicsSettings.FilterLinear, "Linear"),
             new KeyedOption(GraphicsSettings.FilterNearest, "Nearest"),
         ];
+        AnisotropyOptions =
+        [
+            .. GraphicsSettings.AnisotropyOptions.Select(value => new KeyedOption(
+                value.ToString(CultureInfo.InvariantCulture),
+                value == 0
+                    ? "Off (guest request)"
+                    : value.ToString(CultureInfo.InvariantCulture) + "x")),
+        ];
+        DownsampleOptions =
+        [
+            .. GraphicsSettings.DownsampleOptions.Select(value => new KeyedOption(
+                value.ToString(CultureInfo.InvariantCulture),
+                value == 0
+                    ? "Off"
+                    : value.ToString(CultureInfo.InvariantCulture) + "x")),
+        ];
         StartupSizeOptions =
         [
             .. GraphicsSettings.StartupSizes.Select(size => new KeyedOption(size, size)),
@@ -1368,6 +1405,12 @@ public sealed partial class SettingsViewModel : PageViewModel
 
     /// <summary>Gets the selectable core texture filters.</summary>
     public IReadOnlyList<KeyedOption> FilteringOptions { get; }
+
+    /// <summary>Gets the selectable host anisotropic filtering multipliers.</summary>
+    public IReadOnlyList<KeyedOption> AnisotropyOptions { get; }
+
+    /// <summary>Gets the selectable downsampling targets.</summary>
+    public IReadOnlyList<KeyedOption> DownsampleOptions { get; }
 
     /// <summary>Gets the selectable presentation frame-rate limits.</summary>
     public IReadOnlyList<KeyedOption> FrameRateLimitOptions { get; }
@@ -2023,6 +2066,23 @@ public sealed partial class SettingsViewModel : PageViewModel
         Gamma = settings.Graphics.Gamma;
         IntegerScale = settings.Graphics.IntegerScale;
         Overscan = settings.Graphics.Overscan;
+        CropLeft = settings.Graphics.CropLeft;
+        CropRight = settings.Graphics.CropRight;
+        CropTop = settings.Graphics.CropTop;
+        CropBottom = settings.Graphics.CropBottom;
+        GraphicsFxaa = settings.Graphics.Fxaa;
+        SelectedAnisotropy = AnisotropyOptions.FirstOrDefault(
+            option => string.Equals(
+                option.Key,
+                settings.Graphics.Anisotropy.ToString(CultureInfo.InvariantCulture),
+                StringComparison.Ordinal))
+            ?? AnisotropyOptions[0];
+        SelectedDownsample = DownsampleOptions.FirstOrDefault(
+            option => string.Equals(
+                option.Key,
+                settings.Graphics.Downsample.ToString(CultureInfo.InvariantCulture),
+                StringComparison.Ordinal))
+            ?? DownsampleOptions[0];
         SelectedFiltering = FilteringOptions.FirstOrDefault(
             option => string.Equals(option.Key, settings.Graphics.Filtering, StringComparison.Ordinal))
             ?? FilteringOptions[0];
@@ -2553,6 +2613,25 @@ public sealed partial class SettingsViewModel : PageViewModel
             Gamma = Gamma,
             IntegerScale = IntegerScale,
             Overscan = Overscan,
+            CropLeft = CropLeft,
+            CropRight = CropRight,
+            CropTop = CropTop,
+            CropBottom = CropBottom,
+            Fxaa = GraphicsFxaa,
+            Anisotropy = int.TryParse(
+                SelectedAnisotropy?.Key,
+                NumberStyles.Integer,
+                CultureInfo.InvariantCulture,
+                out int anisotropy)
+                ? anisotropy
+                : 0,
+            Downsample = int.TryParse(
+                SelectedDownsample?.Key,
+                NumberStyles.Integer,
+                CultureInfo.InvariantCulture,
+                out int downsample)
+                ? downsample
+                : 0,
             Filtering = SelectedFiltering?.Key ?? GraphicsSettings.FilterLinear,
             StartupSize = SelectedStartupSize?.Key ?? "640x480",
             VSync = GraphicsVSync,
@@ -2635,6 +2714,10 @@ public sealed partial class SettingsViewModel : PageViewModel
         SelectedFiltering = FilteringOptions.FirstOrDefault(option =>
             string.Equals(option.Key, GraphicsSettings.FilterNearest, StringComparison.OrdinalIgnoreCase))
             ?? SelectedFiltering;
+        GraphicsFxaa = false;
+        SelectedDownsample = DownsampleOptions.FirstOrDefault(option =>
+            string.Equals(option.Key, "0", StringComparison.Ordinal))
+            ?? SelectedDownsample;
         GraphicsVSync = false;
         SelectedPresentMode = PresentModeOptions.FirstOrDefault(option =>
             string.Equals(option.Key, GraphicsSettings.PresentModeImmediate, StringComparison.OrdinalIgnoreCase))

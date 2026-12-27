@@ -111,13 +111,45 @@ internal sealed class RemotePresentation
             + Number(saturation) + " " + Number(gamma));
     }
 
-    /// <summary>Selects integer scaling and overscan cropping.</summary>
+    /// <summary>Selects integer scaling and signed overscan.</summary>
     public bool TrySetGeometry(bool integerScale, int overscan)
     {
-        return overscan is >= 0 and <= 100
+        return overscan is >= -20 and <= 20
                && Send(
                    "DISPLAY GEOMETRY " + (integerScale ? "1" : "0") + " "
                    + Number(overscan));
+    }
+
+    /// <summary>Selects per-edge cropping in console pixels.</summary>
+    public bool TrySetCrop(int left, int right, int top, int bottom)
+    {
+        return left is >= 0 and <= 96
+               && right is >= 0 and <= 96
+               && top is >= 0 and <= 72
+               && bottom is >= 0 and <= 72
+               && Send(
+                   "DISPLAY CROP " + Number(left) + " " + Number(right) + " "
+                   + Number(top) + " " + Number(bottom));
+    }
+
+    /// <summary>Selects host-forced anisotropic filtering.</summary>
+    public bool TrySetAnisotropy(int anisotropy)
+    {
+        return anisotropy is 0 or 2 or 4 or 8 or 16
+               && Send("DISPLAY ANISOTROPY " + Number(anisotropy));
+    }
+
+    /// <summary>Enables or disables presentation anti-aliasing.</summary>
+    public bool TrySetFxaa(bool enabled)
+    {
+        return Send("DISPLAY FXAA " + (enabled ? "1" : "0"));
+    }
+
+    /// <summary>Selects the downsampling target.</summary>
+    public bool TrySetDownsample(int factor)
+    {
+        return factor is 0 or 1 or 2 or 4
+               && Send("DISPLAY DOWNSAMPLE " + Number(factor));
     }
 
     private bool Send(string line)

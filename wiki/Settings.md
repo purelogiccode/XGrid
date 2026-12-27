@@ -82,9 +82,12 @@ See [Network play](Network-Play).
 
 - **Renderer** — OpenGL, Vulkan (if compiled),
   Null. Only what the core reports is offered.
-- **Internal resolution scale** — 1, 2, 3, 4, 5, 6 or 8.
-- **Texture filtering** — Linear or Nearest.
-- **Window startup size** — the core game window's startup size (`640x480` by
+- **Internal resolution scale** - 1, 2, 3, 4, 5, 6 or 8.
+- **Texture filtering** - Linear or Nearest.
+- **Anisotropic filtering** - Off (guest request) or 2x, 4x, 8x, 16x.
+- **Presentation FXAA** - on/off.
+- **Downsampling** - Off, 1x, 2x or 4x.
+- **Window startup size** - the core game window's startup size (`640x480` by
   default).
 - **Vertical sync**, **Presentation mode**, **HDR output**,
   **HDR format**, **Tone-map**, **Start fullscreen**,
@@ -115,7 +118,9 @@ See [Network play](Network-Play).
 - **Gamma** - 50 to 300%; 100 is neutral.
 - **Integer scaling** - whole-multiple picture scaling with black borders;
   overrides stretch fit.
-- **Overscan crop** - hide 0 to 20% of every edge.
+- **Overscan** - -20% to 20%; positive crops every edge, negative adds a border.
+- **Crop left/right** - 0 to 96 console pixels per side.
+- **Crop top/bottom** - 0 to 72 console pixels per side.
 - **Aspect ratio** - Auto, Native, 4:3, 16:9.
 - **Fit mode** — Scale, Center, Stretch.
 - **AV pack** - HDTV, Composite, S-Video, SCART, VGA, RFU, None.

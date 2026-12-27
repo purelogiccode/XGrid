@@ -483,13 +483,41 @@ public sealed class XemuCoreSession : IDisposable
         return _runtime?.TrySetColorAdjust(brightness, contrast, saturation, gamma) == true;
     }
 
-    /// <summary>Applies integer scaling and overscan cropping to a running core.</summary>
+    /// <summary>Applies integer scaling and signed overscan to a running core.</summary>
     /// <param name="integerScale">True to use whole-multiple scaling.</param>
-    /// <param name="overscan">Percentage cropped from every edge (0 to 20).</param>
+    /// <param name="overscan">Signed percentage: positive crops, negative adds a border (-20 to 20).</param>
     /// <returns>True when the running core accepted the change.</returns>
     public bool TrySetGeometry(bool integerScale, int overscan)
     {
         return _runtime?.TrySetGeometry(integerScale, overscan) == true;
+    }
+
+    /// <summary>Applies per-edge cropping to a running core.</summary>
+    /// <returns>True when the running core accepted the change.</returns>
+    public bool TrySetCrop(int left, int right, int top, int bottom)
+    {
+        return _runtime?.TrySetCrop(left, right, top, bottom) == true;
+    }
+
+    /// <summary>Applies host-forced anisotropic filtering to a running core.</summary>
+    /// <returns>True when the running core accepted the change.</returns>
+    public bool TrySetAnisotropy(int anisotropy)
+    {
+        return _runtime?.TrySetAnisotropy(anisotropy) == true;
+    }
+
+    /// <summary>Enables or disables presentation anti-aliasing on a running core.</summary>
+    /// <returns>True when the running core accepted the change.</returns>
+    public bool TrySetFxaa(bool enabled)
+    {
+        return _runtime?.TrySetFxaa(enabled) == true;
+    }
+
+    /// <summary>Applies the downsampling target to a running core.</summary>
+    /// <returns>True when the running core accepted the change.</returns>
+    public bool TrySetDownsample(int factor)
+    {
+        return _runtime?.TrySetDownsample(factor) == true;
     }
 
     /// <summary>

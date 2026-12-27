@@ -160,7 +160,7 @@ typedef enum XGridCommandId {
     XGRID_CMD_PRESENT_FRAME_SKIP = 104,
     /** args: brightness, contrast, saturation, gamma. */
     XGRID_CMD_PRESENT_COLOR = 105,
-    /** args: integer scale, overscan. */
+    /** args: integer scale, overscan percent (-20..20). */
     XGRID_CMD_PRESENT_GEOMETRY = 106,
     /**
      * args[0]: XGridOverlayOption; args[1]: value. Changes one core-drawn
@@ -180,6 +180,14 @@ typedef enum XGridCommandId {
     XGRID_CMD_DIAGNOSTICS = 111,
     /** args[0]: non-zero for the core-drawn 5DO-style statistics overlay. */
     XGRID_CMD_PRESENT_STATS_OVERLAY = 112,
+    /** args: left, right, top, bottom crop in console pixels. */
+    XGRID_CMD_PRESENT_CROP = 113,
+    /** args[0]: host anisotropy override (0, 2, 4, 8 or 16). */
+    XGRID_CMD_PRESENT_ANISOTROPY = 114,
+    /** args[0]: non-zero to enable presentation anti-aliasing. */
+    XGRID_CMD_PRESENT_FXAA = 115,
+    /** args[0]: downsampling target (0 off, 1, 2 or 4). */
+    XGRID_CMD_PRESENT_DOWNSAMPLE = 116,
     /** Upper bound; not a command. */
     XGRID_CMD__COUNT
 } XGridCommandId;

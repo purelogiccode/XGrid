@@ -96,8 +96,23 @@ public sealed class GraphicsSettings
     /// <summary>Highest display gamma percentage accepted by the core.</summary>
     public const int GammaMax = 300;
 
+    /// <summary>Lowest overscan percentage accepted by the core (underscan border).</summary>
+    public const int OverscanMin = -20;
+
     /// <summary>Highest overscan crop percentage accepted by the core.</summary>
     public const int OverscanMax = 20;
+
+    /// <summary>Highest horizontal per-edge crop in console pixels.</summary>
+    public const int CropHorizontalMax = 96;
+
+    /// <summary>Highest vertical per-edge crop in console pixels.</summary>
+    public const int CropVerticalMax = 72;
+
+    /// <summary>Highest host-forced anisotropic filtering sample count.</summary>
+    public const int AnisotropyMax = 16;
+
+    /// <summary>Highest downsampling factor (console resolution times it).</summary>
+    public const int DownsampleMax = 4;
 
     /// <summary>Gets or sets the final-blit brightness percentage (-100 to 100).</summary>
     public int Brightness { get; set; }
@@ -117,8 +132,32 @@ public sealed class GraphicsSettings
     /// </summary>
     public bool IntegerScale { get; set; }
 
-    /// <summary>Gets or sets the percentage cropped from every picture edge (0 to 20).</summary>
+    /// <summary>Gets or sets the signed overscan percentage (-20 to 20).</summary>
     public int Overscan { get; set; }
+
+    /// <summary>Gets or sets the left crop in console pixels (0 to 96).</summary>
+    public int CropLeft { get; set; }
+
+    /// <summary>Gets or sets the right crop in console pixels (0 to 96).</summary>
+    public int CropRight { get; set; }
+
+    /// <summary>Gets or sets the top crop in console pixels (0 to 72).</summary>
+    public int CropTop { get; set; }
+
+    /// <summary>Gets or sets the bottom crop in console pixels (0 to 72).</summary>
+    public int CropBottom { get; set; }
+
+    /// <summary>
+    /// Gets or sets host-forced anisotropic filtering: 0 keeps the guest's
+    /// request, or 2, 4, 8, 16 raises mipmapped linear textures.
+    /// </summary>
+    public int Anisotropy { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether presentation FXAA runs.</summary>
+    public bool Fxaa { get; set; }
+
+    /// <summary>Gets or sets the downsampling target: 0 off, or 1, 2 or 4.</summary>
+    public int Downsample { get; set; }
 
     /// <summary>Gets or sets the core texture filtering (<c>linear</c> or <c>nearest</c>).</summary>
     public string Filtering { get; set; } = FilterLinear;
@@ -184,6 +223,13 @@ public sealed class GraphicsSettings
             Gamma = Gamma,
             IntegerScale = IntegerScale,
             Overscan = Overscan,
+            CropLeft = CropLeft,
+            CropRight = CropRight,
+            CropTop = CropTop,
+            CropBottom = CropBottom,
+            Anisotropy = Anisotropy,
+            Fxaa = Fxaa,
+            Downsample = Downsample,
             Filtering = Filtering,
             StartupSize = StartupSize,
             VSync = VSync,
@@ -229,7 +275,13 @@ public sealed class GraphicsSettings
         Contrast = Math.Clamp(Contrast, ColorAdjustMin, ColorAdjustMax);
         Saturation = Math.Clamp(Saturation, ColorAdjustMin, ColorAdjustMax);
         Gamma = Math.Clamp(Gamma, GammaMin, GammaMax);
-        Overscan = Math.Clamp(Overscan, 0, OverscanMax);
+        Overscan = Math.Clamp(Overscan, OverscanMin, OverscanMax);
+        CropLeft = Math.Clamp(CropLeft, 0, CropHorizontalMax);
+        CropRight = Math.Clamp(CropRight, 0, CropHorizontalMax);
+        CropTop = Math.Clamp(CropTop, 0, CropVerticalMax);
+        CropBottom = Math.Clamp(CropBottom, 0, CropVerticalMax);
+        Anisotropy = AnisotropyOptions.Contains(Anisotropy) ? Anisotropy : 0;
+        Downsample = DownsampleOptions.Contains(Downsample) ? Downsample : 0;
         Filtering = string.Equals(Filtering, FilterNearest, StringComparison.OrdinalIgnoreCase)
             ? FilterNearest
             : FilterLinear;
@@ -258,6 +310,12 @@ public sealed class GraphicsSettings
     /// </summary>
     public static IReadOnlyList<int> FrameRateLimits { get; } =
         [FrameRateLimitAuto, 0, 30, 60, 90, 120, 144, 240];
+
+    /// <summary>Gets the selectable host anisotropic filtering multipliers.</summary>
+    public static IReadOnlyList<int> AnisotropyOptions { get; } = [0, 2, 4, 8, 16];
+
+    /// <summary>Gets the selectable downsampling factors (0 off).</summary>
+    public static IReadOnlyList<int> DownsampleOptions { get; } = [0, 1, 2, 4];
 
     /// <summary>Gets the startup-size keys xemu accepts.</summary>
     public static IReadOnlyList<string> StartupSizes { get; } =

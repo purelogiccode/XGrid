@@ -938,10 +938,34 @@ int xgrid_internal_set_color_adjust(int brightness, int contrast,
     return xgrid_present_set_color(brightness, contrast, saturation, gamma);
 }
 
-/** Selects integer scaling and overscan cropping. */
+/** Selects integer scaling and overscan. */
 int xgrid_internal_set_geometry(int integer_scale, int overscan)
 {
     return xgrid_present_set_geometry(integer_scale, overscan);
+}
+
+/** Selects per-edge picture cropping in console pixels. */
+int xgrid_internal_set_crop(int left, int right, int top, int bottom)
+{
+    return xgrid_present_set_crop(left, right, top, bottom);
+}
+
+/** Selects host-forced anisotropic filtering. */
+int xgrid_internal_set_anisotropy(int anisotropy)
+{
+    return xgrid_present_set_anisotropy(anisotropy);
+}
+
+/** Enables or disables presentation anti-aliasing. */
+void xgrid_internal_set_fxaa(int enabled)
+{
+    xgrid_present_set_fxaa(enabled != 0);
+}
+
+/** Selects the downsampling target. */
+int xgrid_internal_set_downsample(int factor)
+{
+    return xgrid_present_set_downsample(factor);
 }
 
 /** Selects one core-drawn overlay option. */

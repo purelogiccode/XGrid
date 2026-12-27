@@ -184,7 +184,7 @@ The shell writes indented JSON. The main fields are:
 | `AutoSaveStateIntervalMinutes` | Write the automatic session snapshot every N minutes while the console runs; 0 disables the timer. Values are clamped to 0-120. |
 | `ApplyPatches` | Apply enabled, conflict-free user-supplied and verified signed-catalog patches after a game starts. Per-file toggles live in `xemu/xgrid-patches.json`; the Patches page's Apply now still works when this is off. |
 | `Filter` | `nearest`, `bilinear`, `scanline`, `crt`, `sharp-bilinear`, `crt-curved`, `bicubic`, `lanczos`, `scale2x`, `crt-slot`, `crt-shadow`, `cas` or `fsr`. |
-| `Graphics` | Renderer, scale, filtering, window, aspect, fit, AV pack. |
+| `Graphics` | Renderer, scale, filtering, anisotropic filtering, FXAA, downsampling, overscan, per-edge crop, window, aspect, fit, AV pack. |
 | `Recording` | recording frame rate and video quality. |
 | `Audio` | Backend key, output device, DSP, JIT, HRTF, volume and worker count. |
 | `Input` | Keyboard and gamepad maps, player-to-controller-slot assignments, dead zones, trigger threshold, inversion, stick swap. |
@@ -238,9 +238,9 @@ complete file, so two launches cannot inherit each other's state.
 | `[general]` | `show_welcome`, `skip_boot_anim`, `screenshot_dir`, `shader_cache_dir` |
 | `[general.updates]` | `check = false` |
 | `[display]` | `renderer`, `filtering` |
-| `[display.quality]` | `surface_scale` |
+| `[display.quality]` | `surface_scale`, `fxaa`, `downsample`, `aniso` |
 | `[display.color]` | `brightness`, `contrast`, `saturation`, `gamma` |
-| `[display.geometry]` | `integer_scale`, `overscan` |
+| `[display.geometry]` | `integer_scale`, `overscan`, `cropl`, `cropr`, `cropt`, `cropb` |
 | `[display.window]` | `startup_size`, `last_width`, `last_height`, `vsync`, `fullscreen_on_startup`, `fullscreen_exclusive` |
 | `[display.ui]` | `show_menubar`, `show_notifications`, `fit`, `aspect_ratio` |
 | `[input.bindings]` | `port1 = 'keyboard'` when the shell supplies the pad |
@@ -289,9 +289,10 @@ Insignia DNS override.
 
 Runtime selections resolve in a fixed order: launch arguments
 (`-xgrid-config key=value`, repeatable), the command layer, the
-environment, the generated TOML and then built-in defaults. The presentation
-filter, colour adjustments and integer scaling/overscan read
-`display.filtering`, `display.color.*` and `display.geometry.*` from the TOML;
+environment, the generated TOML and then built-in defaults. The presentation filter, colour adjustments, integer scaling, signed
+overscan, per-edge crop, FXAA, downsampling and host anisotropy read
+`display.filtering`, `display.color.*`, `display.geometry.*` and
+`display.quality.*` from the TOML;
 the frame-rate limit, frame skip and overlays have no TOML key and fall back to
 the environment or the default. The frame-rate limit accepts `-1` or `auto`
 (Auto: resolve from the active display refresh), `0` (unlimited) or `1..1000`

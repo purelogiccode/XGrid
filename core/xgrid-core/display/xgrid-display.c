@@ -489,7 +489,7 @@ bool xgrid_present_color(int *brightness, int *contrast, int *saturation,
 
 int xgrid_present_set_geometry(int integer_scale, int overscan)
 {
-    if (overscan < 0 || overscan > XGRID_OVERSCAN_MAX) {
+    if (overscan < XGRID_OVERSCAN_MIN || overscan > XGRID_OVERSCAN_MAX) {
         return -1;
     }
 
@@ -516,6 +516,86 @@ bool xgrid_present_geometry(int *integer_scale, int *overscan)
         *overscan = values[XGRID_SETTING_PRESENT_OVERSCAN];
     }
     return true;
+}
+
+int xgrid_present_set_crop(int left, int right, int top, int bottom)
+{
+    if (left < 0 || left > XGRID_CROP_HORIZONTAL_MAX ||
+        right < 0 || right > XGRID_CROP_HORIZONTAL_MAX ||
+        top < 0 || top > XGRID_CROP_VERTICAL_MAX ||
+        bottom < 0 || bottom > XGRID_CROP_VERTICAL_MAX) {
+        return -1;
+    }
+
+    xgrid_present_setting(XGRID_SETTING_PRESENT_CROP_LEFT, left);
+    xgrid_present_setting(XGRID_SETTING_PRESENT_CROP_RIGHT, right);
+    xgrid_present_setting(XGRID_SETTING_PRESENT_CROP_TOP, top);
+    xgrid_present_setting(XGRID_SETTING_PRESENT_CROP_BOTTOM, bottom);
+    return 0;
+}
+
+void xgrid_present_crop(int *left, int *right, int *top, int *bottom)
+{
+    int values[XGRID_SETTING__COUNT];
+
+    if (left == NULL && right == NULL && top == NULL && bottom == NULL) {
+        return;
+    }
+
+    xgrid_setting_snapshot(values);
+    if (left != NULL) {
+        *left = values[XGRID_SETTING_PRESENT_CROP_LEFT];
+    }
+    if (right != NULL) {
+        *right = values[XGRID_SETTING_PRESENT_CROP_RIGHT];
+    }
+    if (top != NULL) {
+        *top = values[XGRID_SETTING_PRESENT_CROP_TOP];
+    }
+    if (bottom != NULL) {
+        *bottom = values[XGRID_SETTING_PRESENT_CROP_BOTTOM];
+    }
+}
+
+int xgrid_present_set_anisotropy(int anisotropy)
+{
+    if (anisotropy != 0 && anisotropy != 2 && anisotropy != 4 &&
+        anisotropy != 8 && anisotropy != 16) {
+        return -1;
+    }
+
+    xgrid_present_setting(XGRID_SETTING_PRESENT_ANISOTROPY, anisotropy);
+    return 0;
+}
+
+int xgrid_present_anisotropy(void)
+{
+    return xgrid_setting_get(XGRID_SETTING_PRESENT_ANISOTROPY, NULL);
+}
+
+void xgrid_present_set_fxaa(bool enabled)
+{
+    xgrid_present_setting(XGRID_SETTING_PRESENT_FXAA, enabled ? 1 : 0);
+}
+
+bool xgrid_present_fxaa(void)
+{
+    return xgrid_setting_get(XGRID_SETTING_PRESENT_FXAA, NULL) != 0;
+}
+
+int xgrid_present_set_downsample(int factor)
+{
+    if (factor != 0 && factor != 1 && factor != 2 && factor != 4) {
+        return -1;
+    }
+
+    xgrid_present_setting(XGRID_SETTING_PRESENT_DOWNSAMPLE, factor);
+    return 0;
+}
+
+int xgrid_present_downsample(void)
+{
+    return xgrid_setting_get(XGRID_SETTING_PRESENT_DOWNSAMPLE, NULL);
 }
 
 int xgrid_present_set_frame_limit(int fps)

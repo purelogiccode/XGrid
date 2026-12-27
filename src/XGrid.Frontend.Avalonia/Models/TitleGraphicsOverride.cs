@@ -55,8 +55,29 @@ public sealed class TitleGraphicsOverride
     /// <summary>Gets or sets a value indicating whether the picture uses integer scaling.</summary>
     public bool? IntegerScale { get; set; }
 
-    /// <summary>Gets or sets the per-title overscan crop percentage.</summary>
+    /// <summary>Gets or sets the per-title signed overscan percentage (-20 to 20).</summary>
     public int? Overscan { get; set; }
+
+    /// <summary>Gets or sets the per-title left crop in console pixels (0 to 96).</summary>
+    public int? CropLeft { get; set; }
+
+    /// <summary>Gets or sets the per-title right crop in console pixels (0 to 96).</summary>
+    public int? CropRight { get; set; }
+
+    /// <summary>Gets or sets the per-title top crop in console pixels (0 to 72).</summary>
+    public int? CropTop { get; set; }
+
+    /// <summary>Gets or sets the per-title bottom crop in console pixels (0 to 72).</summary>
+    public int? CropBottom { get; set; }
+
+    /// <summary>Gets or sets the per-title anisotropic filtering override.</summary>
+    public int? Anisotropy { get; set; }
+
+    /// <summary>Gets or sets whether presentation FXAA is enabled for this title.</summary>
+    public bool? Fxaa { get; set; }
+
+    /// <summary>Gets or sets the per-title downsampling target (0 off, 1, 2 or 4).</summary>
+    public int? Downsample { get; set; }
 
     /// <summary>Gets or sets the per-title core texture filtering.</summary>
     public string? Filtering { get; set; }
@@ -110,6 +131,13 @@ public sealed class TitleGraphicsOverride
             Gamma = Gamma,
             IntegerScale = IntegerScale,
             Overscan = Overscan,
+            CropLeft = CropLeft,
+            CropRight = CropRight,
+            CropTop = CropTop,
+            CropBottom = CropBottom,
+            Anisotropy = Anisotropy,
+            Fxaa = Fxaa,
+            Downsample = Downsample,
             Filtering = Filtering,
             StartupSize = StartupSize,
             VSync = VSync,
@@ -139,6 +167,13 @@ public sealed class TitleGraphicsOverride
         && Gamma is null
         && IntegerScale is null
         && Overscan is null
+        && CropLeft is null
+        && CropRight is null
+        && CropTop is null
+        && CropBottom is null
+        && Anisotropy is null
+        && Fxaa is null
+        && Downsample is null
         && Filtering is null
         && StartupSize is null
         && VSync is null
@@ -198,7 +233,17 @@ public sealed class TitleGraphicsOverride
         Contrast = Clamp(Contrast, GraphicsSettings.ColorAdjustMin, GraphicsSettings.ColorAdjustMax);
         Saturation = Clamp(Saturation, GraphicsSettings.ColorAdjustMin, GraphicsSettings.ColorAdjustMax);
         Gamma = Clamp(Gamma, GraphicsSettings.GammaMin, GraphicsSettings.GammaMax);
-        Overscan = Clamp(Overscan, 0, GraphicsSettings.OverscanMax);
+        Overscan = Clamp(Overscan, GraphicsSettings.OverscanMin, GraphicsSettings.OverscanMax);
+        CropLeft = Clamp(CropLeft, 0, GraphicsSettings.CropHorizontalMax);
+        CropRight = Clamp(CropRight, 0, GraphicsSettings.CropHorizontalMax);
+        CropTop = Clamp(CropTop, 0, GraphicsSettings.CropVerticalMax);
+        CropBottom = Clamp(CropBottom, 0, GraphicsSettings.CropVerticalMax);
+        Anisotropy = Anisotropy is { } anisotropy && GraphicsSettings.AnisotropyOptions.Contains(anisotropy)
+            ? anisotropy
+            : null;
+        Downsample = Downsample is { } downsample && GraphicsSettings.DownsampleOptions.Contains(downsample)
+            ? downsample
+            : null;
 
         Filtering = NullSafe.Text(Filtering).Trim().ToLowerInvariant() switch
         {
@@ -305,6 +350,41 @@ public sealed class TitleGraphicsOverride
         if (Overscan is { } overscan)
         {
             target.Overscan = overscan;
+        }
+
+        if (CropLeft is { } cropLeft)
+        {
+            target.CropLeft = cropLeft;
+        }
+
+        if (CropRight is { } cropRight)
+        {
+            target.CropRight = cropRight;
+        }
+
+        if (CropTop is { } cropTop)
+        {
+            target.CropTop = cropTop;
+        }
+
+        if (CropBottom is { } cropBottom)
+        {
+            target.CropBottom = cropBottom;
+        }
+
+        if (Anisotropy is { } anisotropy)
+        {
+            target.Anisotropy = anisotropy;
+        }
+
+        if (Fxaa is { } fxaa)
+        {
+            target.Fxaa = fxaa;
+        }
+
+        if (Downsample is { } downsample)
+        {
+            target.Downsample = downsample;
         }
 
         if (Filtering is { } filtering)

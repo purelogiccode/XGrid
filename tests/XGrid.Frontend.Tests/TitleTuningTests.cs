@@ -219,7 +219,11 @@ public sealed class TitleTuningTests
                 Contrast = 500,
                 Saturation = -101,
                 Gamma = 10,
-                Overscan = 99,
+                Overscan = -99,
+                CropLeft = 100,
+                CropBottom = -1,
+                Anisotropy = 3,
+                Downsample = 3,
                 StartupSize = "800x600",
                 FrameRateLimit = 33,
                 AspectRatio = "21x9",
@@ -247,7 +251,11 @@ public sealed class TitleTuningTests
         Assert.Equal(100, title.Graphics.Contrast);
         Assert.Equal(-100, title.Graphics.Saturation);
         Assert.Equal(GraphicsSettings.GammaMin, title.Graphics.Gamma);
-        Assert.Equal(GraphicsSettings.OverscanMax, title.Graphics.Overscan);
+        Assert.Equal(GraphicsSettings.OverscanMin, title.Graphics.Overscan);
+        Assert.Equal(GraphicsSettings.CropHorizontalMax, title.Graphics.CropLeft);
+        Assert.Equal(0, title.Graphics.CropBottom);
+        Assert.Null(title.Graphics.Anisotropy);
+        Assert.Null(title.Graphics.Downsample);
     }
 
     [Fact]

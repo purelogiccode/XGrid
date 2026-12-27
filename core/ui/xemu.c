@@ -2715,8 +2715,35 @@ static void xgrid_settings_load_toml(void)
                       display->geometry.integer_scale ? 1 : 0,
                       XGRID_SETTING_TOML);
     xgrid_setting_set(XGRID_SETTING_PRESENT_OVERSCAN,
-                      xgrid_settings_clamp(display->geometry.overscan, 0,
+                      xgrid_settings_clamp(display->geometry.overscan,
+                                           XGRID_OVERSCAN_MIN,
                                            XGRID_OVERSCAN_MAX),
+                      XGRID_SETTING_TOML);
+    xgrid_setting_set(XGRID_SETTING_PRESENT_CROP_LEFT,
+                      xgrid_settings_clamp(display->geometry.cropl, 0,
+                                           XGRID_CROP_HORIZONTAL_MAX),
+                      XGRID_SETTING_TOML);
+    xgrid_setting_set(XGRID_SETTING_PRESENT_CROP_RIGHT,
+                      xgrid_settings_clamp(display->geometry.cropr, 0,
+                                           XGRID_CROP_HORIZONTAL_MAX),
+                      XGRID_SETTING_TOML);
+    xgrid_setting_set(XGRID_SETTING_PRESENT_CROP_TOP,
+                      xgrid_settings_clamp(display->geometry.cropt, 0,
+                                           XGRID_CROP_VERTICAL_MAX),
+                      XGRID_SETTING_TOML);
+    xgrid_setting_set(XGRID_SETTING_PRESENT_CROP_BOTTOM,
+                      xgrid_settings_clamp(display->geometry.cropb, 0,
+                                           XGRID_CROP_VERTICAL_MAX),
+                      XGRID_SETTING_TOML);
+    xgrid_setting_set(XGRID_SETTING_PRESENT_FXAA,
+                      display->quality.fxaa ? 1 : 0, XGRID_SETTING_TOML);
+    xgrid_setting_set(XGRID_SETTING_PRESENT_DOWNSAMPLE,
+                      xgrid_settings_clamp(display->quality.downsample, 0,
+                                           XGRID_DOWNSAMPLE_MAX),
+                      XGRID_SETTING_TOML);
+    xgrid_setting_set(XGRID_SETTING_PRESENT_ANISOTROPY,
+                      xgrid_settings_clamp(display->quality.aniso, 0,
+                                           XGRID_ANISOTROPY_MAX),
                       XGRID_SETTING_TOML);
 }
 

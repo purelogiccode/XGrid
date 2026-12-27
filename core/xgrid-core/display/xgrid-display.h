@@ -186,8 +186,16 @@ bool xgrid_present_get_capture(uint32_t *capture_us, uint32_t *readback_us,
 /** Display gamma is expressed as a percentage; 100 is neutral. */
 #define XGRID_GAMMA_MIN 50
 #define XGRID_GAMMA_MAX 300
-/** Maximum overscan crop on each edge, as a percentage of the picture. */
+/** Overscan is a signed percentage in -20..20; negative values add a border. */
+#define XGRID_OVERSCAN_MIN (-20)
 #define XGRID_OVERSCAN_MAX 20
+/** Per-edge crop limits in console pixels (640x480 reference frame). */
+#define XGRID_CROP_HORIZONTAL_MAX 96
+#define XGRID_CROP_VERTICAL_MAX 72
+/** Highest host-forced anisotropic filtering sample count. */
+#define XGRID_ANISOTROPY_MAX 16
+/** Highest chosen downsampling factor (the console resolution times it). */
+#define XGRID_DOWNSAMPLE_MAX 4
 
 /**
  * Selects the picture colour adjustments applied by the final blit after the
@@ -208,12 +216,13 @@ bool xgrid_present_color(int *brightness, int *contrast, int *saturation,
                          int *gamma);
 
 /**
- * Selects integer scaling and overscan cropping for the final blit. Integer
- * scaling uses the largest whole multiple of the aspect-corrected picture
- * that fits, centred with black borders. Overscan is the percentage cropped
- * from every edge, 0..20.
+ * Selects integer scaling and overscan for the final blit. Integer scaling
+ * uses the largest whole multiple of the aspect-corrected picture that fits,
+ * centred with black borders. Positive overscan crops that percentage from
+ * every edge; negative overscan (down to -20) adds an underscan border of that
+ * percentage instead.
  *
- * Returns -1 for an overscan value outside 0..20.
+ * Returns -1 for an overscan value outside -20..20.
  */
 int xgrid_present_set_geometry(int integer_scale, int overscan);
 
@@ -222,6 +231,48 @@ int xgrid_present_set_geometry(int integer_scale, int overscan);
  * decided it.
  */
 bool xgrid_present_geometry(int *integer_scale, int *overscan);
+
+/**
+ * Selects per-edge cropping in console pixels of the 640x480 reference frame.
+ * Left/right accept 0..96 and top/bottom accept 0..72; the cropped region
+ * fills the picture area without being stretched.
+ *
+ * Returns -1 for any value outside its range.
+ */
+int xgrid_present_set_crop(int left, int right, int top, int bottom);
+
+/** Reads the live per-edge crop. NULL outputs are ignored. */
+void xgrid_present_crop(int *left, int *right, int *top, int *bottom);
+
+/**
+ * Selects host-forced anisotropic filtering. 0 keeps only the guest's own
+ * request; 2, 4, 8 and 16 raise mipmapped linear-filtered textures to at
+ * least that level, capped by the renderer's device limit.
+ *
+ * Returns -1 for any value other than 0, 2, 4, 8 or 16.
+ */
+int xgrid_present_set_anisotropy(int anisotropy);
+
+/** Reads the live host anisotropy override (0, 2, 4, 8 or 16). */
+int xgrid_present_anisotropy(void);
+
+/** Enables or disables anti-aliasing on the final presentation path. */
+void xgrid_present_set_fxaa(bool enabled);
+
+/** Returns true when anti-aliasing is enabled. */
+bool xgrid_present_fxaa(void);
+
+/**
+ * Selects the downsampling target: 0 off, or 1, 2, 4 for the console's
+ * resolution times that factor. The renderer averages the internal frame down
+ * to that resolution on the GPU before presenting it.
+ *
+ * Returns -1 for any value other than 0, 1, 2 or 4.
+ */
+int xgrid_present_set_downsample(int factor);
+
+/** Reads the live downsampling target. */
+int xgrid_present_downsample(void);
 
 /** Auto frame-rate limit: follow the active display refresh. */
 #define XGRID_FRAME_LIMIT_AUTO (-1)

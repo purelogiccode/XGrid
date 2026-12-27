@@ -206,6 +206,13 @@ public sealed class TitleOverride
                || graphics.Gamma is not null
                || graphics.IntegerScale is not null
                || graphics.Overscan is not null
+               || graphics.CropLeft is not null
+               || graphics.CropRight is not null
+               || graphics.CropTop is not null
+               || graphics.CropBottom is not null
+               || graphics.Anisotropy is not null
+               || graphics.Fxaa is not null
+               || graphics.Downsample is not null
                || graphics.StartupSize is not null
                || graphics.VSync is not null
                || graphics.FrameRateLimit is not null

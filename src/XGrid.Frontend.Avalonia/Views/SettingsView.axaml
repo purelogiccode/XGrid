@@ -871,6 +871,55 @@
 
                 <Grid ColumnDefinitions="*,Auto">
                   <StackPanel Spacing="2" VerticalAlignment="Center">
+                    <TextBlock Text="Anisotropic filtering" Classes="label" />
+                    <TextBlock Text="Raises mipmapped linear-filtered guest textures to at least this level; capped by the GPU."
+                               Classes="hint" TextWrapping="Wrap" />
+                  </StackPanel>
+                  <ComboBox Grid.Column="1" Width="220"
+                            ItemsSource="{Binding AnisotropyOptions}"
+                            SelectedItem="{Binding SelectedAnisotropy, Mode=TwoWay}"
+                            VerticalAlignment="Center"
+                            ToolTip.Tip="Choose the host anisotropic filtering override">
+                    <ComboBox.ItemTemplate>
+                      <DataTemplate DataType="vm:KeyedOption">
+                        <TextBlock Text="{Binding Label}" />
+                      </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                  </ComboBox>
+                </Grid>
+
+                <Grid ColumnDefinitions="*,Auto">
+                  <StackPanel Spacing="2" VerticalAlignment="Center">
+                    <TextBlock Text="Presentation FXAA" Classes="label" />
+                    <TextBlock Text="Smooths jagged source edges in the final presentation shader. Applied by the core."
+                               Classes="hint" TextWrapping="Wrap" />
+                  </StackPanel>
+                  <ToggleSwitch Grid.Column="1" IsChecked="{Binding GraphicsFxaa, Mode=TwoWay}"
+                                OnContent="" OffContent="" VerticalAlignment="Center"
+                                ToolTip.Tip="Enable presentation anti-aliasing" />
+                </Grid>
+
+                <Grid ColumnDefinitions="*,Auto">
+                  <StackPanel Spacing="2" VerticalAlignment="Center">
+                    <TextBlock Text="Downsampling" Classes="label" />
+                    <TextBlock Text="Averages the internal frame down to 1x, 2x or 4x the console resolution before scaling. Needs an internal scale above the choice."
+                               Classes="hint" TextWrapping="Wrap" />
+                  </StackPanel>
+                  <ComboBox Grid.Column="1" Width="220"
+                            ItemsSource="{Binding DownsampleOptions}"
+                            SelectedItem="{Binding SelectedDownsample, Mode=TwoWay}"
+                            VerticalAlignment="Center"
+                            ToolTip.Tip="Choose the downsampling target">
+                    <ComboBox.ItemTemplate>
+                      <DataTemplate DataType="vm:KeyedOption">
+                        <TextBlock Text="{Binding Label}" />
+                      </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                  </ComboBox>
+                </Grid>
+
+                <Grid ColumnDefinitions="*,Auto">
+                  <StackPanel Spacing="2" VerticalAlignment="Center">
                     <TextBlock Text="Window startup size" Classes="label" />
                     <TextBlock Text="Used when the core opens its game window." Classes="hint" />
                   </StackPanel>
@@ -1367,17 +1416,77 @@
 
                 <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
                   <StackPanel Spacing="2">
-                    <TextBlock Text="Overscan crop" Classes="label" />
-                    <TextBlock Text="Crops this percentage from every edge of the picture. 0% shows the full frame."
+                    <TextBlock Text="Overscan" Classes="label" />
+                    <TextBlock Text="Positive values crop this percentage from every edge; negative values add an underscan border (-20% to 20%)."
                                Classes="hint" TextWrapping="Wrap" />
                   </StackPanel>
-                  <Slider Grid.Column="1" Width="220" Minimum="0" Maximum="20"
+                  <Slider Grid.Column="1" Width="220" Minimum="-20" Maximum="20"
                           TickFrequency="1" IsSnapToTickEnabled="True"
                           Value="{Binding Overscan, Mode=TwoWay}"
-                          ToolTip.Tip="Crop the picture edges to simulate TV overscan" />
+                          ToolTip.Tip="Crop the picture edges or add an underscan border" />
                   <TextBlock Grid.Column="2" Width="52" Classes="mono" FontSize="11"
                              VerticalAlignment="Center" TextAlignment="Right"
                              Text="{Binding Overscan, StringFormat={}{0}%}" />
+                </Grid>
+
+                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
+                  <StackPanel Spacing="2">
+                    <TextBlock Text="Crop left" Classes="label" />
+                    <TextBlock Text="Console pixels cut from the left edge (0 to 96). The cropped picture fills its place without stretching."
+                               Classes="hint" TextWrapping="Wrap" />
+                  </StackPanel>
+                  <Slider Grid.Column="1" Width="220" Minimum="0" Maximum="96"
+                          TickFrequency="1" IsSnapToTickEnabled="True"
+                          Value="{Binding CropLeft, Mode=TwoWay}"
+                          ToolTip.Tip="Crop console pixels from the left edge" />
+                  <TextBlock Grid.Column="2" Width="52" Classes="mono" FontSize="11"
+                             VerticalAlignment="Center" TextAlignment="Right"
+                             Text="{Binding CropLeft, StringFormat={}{0}px}" />
+                </Grid>
+
+                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
+                  <StackPanel Spacing="2">
+                    <TextBlock Text="Crop right" Classes="label" />
+                    <TextBlock Text="Console pixels cut from the right edge (0 to 96)."
+                               Classes="hint" TextWrapping="Wrap" />
+                  </StackPanel>
+                  <Slider Grid.Column="1" Width="220" Minimum="0" Maximum="96"
+                          TickFrequency="1" IsSnapToTickEnabled="True"
+                          Value="{Binding CropRight, Mode=TwoWay}"
+                          ToolTip.Tip="Crop console pixels from the right edge" />
+                  <TextBlock Grid.Column="2" Width="52" Classes="mono" FontSize="11"
+                             VerticalAlignment="Center" TextAlignment="Right"
+                             Text="{Binding CropRight, StringFormat={}{0}px}" />
+                </Grid>
+
+                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
+                  <StackPanel Spacing="2">
+                    <TextBlock Text="Crop top" Classes="label" />
+                    <TextBlock Text="Console pixels cut from the top edge (0 to 72)."
+                               Classes="hint" TextWrapping="Wrap" />
+                  </StackPanel>
+                  <Slider Grid.Column="1" Width="220" Minimum="0" Maximum="72"
+                          TickFrequency="1" IsSnapToTickEnabled="True"
+                          Value="{Binding CropTop, Mode=TwoWay}"
+                          ToolTip.Tip="Crop console pixels from the top edge" />
+                  <TextBlock Grid.Column="2" Width="52" Classes="mono" FontSize="11"
+                             VerticalAlignment="Center" TextAlignment="Right"
+                             Text="{Binding CropTop, StringFormat={}{0}px}" />
+                </Grid>
+
+                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
+                  <StackPanel Spacing="2">
+                    <TextBlock Text="Crop bottom" Classes="label" />
+                    <TextBlock Text="Console pixels cut from the bottom edge (0 to 72)."
+                               Classes="hint" TextWrapping="Wrap" />
+                  </StackPanel>
+                  <Slider Grid.Column="1" Width="220" Minimum="0" Maximum="72"
+                          TickFrequency="1" IsSnapToTickEnabled="True"
+                          Value="{Binding CropBottom, Mode=TwoWay}"
+                          ToolTip.Tip="Crop console pixels from the bottom edge" />
+                  <TextBlock Grid.Column="2" Width="52" Classes="mono" FontSize="11"
+                             VerticalAlignment="Center" TextAlignment="Right"
+                             Text="{Binding CropBottom, StringFormat={}{0}px}" />
                 </Grid>
               </StackPanel>
             </Border>

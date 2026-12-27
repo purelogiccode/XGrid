@@ -58,8 +58,14 @@ built-in default. The core reports the winning values as `config` events.
 - **Renderer** — OpenGL, Vulkan (if compiled) or
   Null.
 - **Internal resolution scale** — 1–6 or 8×.
-- **Texture filtering** — linear or nearest.
-- **Aspect ratio** — auto, native, 4:3, 16:9.
+- **Texture filtering** - linear or nearest.
+- **Anisotropic filtering** - 0 (guest request only) or 2, 4, 8, 16 times;
+  raises mipmapped linear guest textures and keeps the guest's larger request,
+  capped by the GPU.
+- **Presentation FXAA** - core edge anti-aliasing in the final shader.
+- **Downsampling** - Off, 1x, 2x or 4x: averages the internal frame down to
+  that multiple of the console resolution on the GPU before scaling.
+- **Aspect ratio** - auto, native, 4:3, 16:9.
 - **Fit mode** — scale, center, stretch.
 - **AV pack** — reported video output.
 - **Vertical sync**, **Presentation mode**, **HDR output**, **HDR format**, **Paper white**, **Peak white**, **Tone-map**, **Start fullscreen**, **Exclusive fullscreen**.
@@ -94,11 +100,15 @@ The core applies these in its final blit, after the Xbox DAC palette:
 - **Gamma** - 50 to 300%; 100 is neutral.
 - **Integer scaling** - whole-multiple scaling of the aspect-corrected picture,
   centred with black borders. It overrides stretch fit.
-- **Overscan crop** - hides up to 20% of every edge, like a television.
+- **Overscan** - -20% to 20%: positive values hide that share of every edge,
+  negative values add an underscan border.
+- **Per-edge crop** - cut up to 96 console pixels from left/right and 72 from
+  top/bottom; the remaining picture fills its place without stretching and
+  keeps its cropped aspect ratio.
 
 The core applies changes live through the control channel. Screenshots and
-recordings include the colour and overscan settings; integer scaling only
-changes the window presentation.
+recordings include the colour, FXAA, downsampling, overscan and crop settings;
+integer scaling only changes the window presentation.
 
 ## Fullscreen
 

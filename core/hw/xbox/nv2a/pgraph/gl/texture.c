@@ -29,6 +29,7 @@
 #include "hw/xbox/nv2a/pgraph/texture.h"
 #include "debug.h"
 #include "renderer.h"
+#include "xgrid-core/display/xgrid-display.h"
 
 #define TEXTURE_HASH_CHANGE_LIMIT 2
 
@@ -189,6 +190,40 @@ static unsigned int remap_texture_min_filter(const BasicColorFormatInfo *f,
         }
     }
     return min_filter;
+}
+
+static uint32_t host_effective_anisotropy(PGRAPHGLState *r,
+                                          unsigned int color_format,
+                                          unsigned int filter,
+                                          uint32_t guest_max)
+{
+    uint32_t forced = (uint32_t)xgrid_present_anisotropy();
+    static GLfloat max_supported;
+
+    if (!r->supported_extensions.texture_filter_anisotropic || forced <= 1) {
+        return guest_max;
+    }
+
+    const BasicColorFormatInfo *f = &kelvin_color_format_info_map[color_format];
+    unsigned int min_filter = remap_texture_min_filter(
+        f, GET_MASK(filter, NV_PGRAPH_TEXFILTER0_MIN));
+    GLenum gl_min = pgraph_texture_min_filter_gl_map[min_filter];
+    if (gl_min != GL_LINEAR_MIPMAP_NEAREST &&
+        gl_min != GL_LINEAR_MIPMAP_LINEAR) {
+        return guest_max;
+    }
+
+    if (max_supported <= 0.0f) {
+        max_supported = 1.0f;
+        glGetFloatv(GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT, &max_supported);
+        if (max_supported < 1.0f) {
+            max_supported = 1.0f;
+        }
+    }
+    if (forced > (uint32_t)max_supported) {
+        forced = (uint32_t)max_supported;
+    }
+    return MAX(guest_max, forced);
 }
 
 static bool texture_parameters_match(PGRAPHGLState *r,
@@ -411,7 +446,7 @@ void pgraph_gl_bind_textures(NV2AState *d)
         uint32_t filter = pgraph_reg_r(pg, NV_PGRAPH_TEXFILTER0 + i*4);
         uint32_t address = pgraph_reg_r(pg, NV_PGRAPH_TEXADDRESS0 + i*4);
         uint32_t border_color = pgraph_reg_r(pg, NV_PGRAPH_BORDERCOLOR0 + i*4);
-        uint32_t max_anisotropy =
+        uint32_t guest_max_anisotropy =
             1 << (GET_MASK(pgraph_reg_r(pg, NV_PGRAPH_TEXCTL0_0 + i*4),
                            NV_PGRAPH_TEXCTL0_0_MAX_ANISOTROPY));
 
@@ -422,6 +457,8 @@ void pgraph_gl_bind_textures(NV2AState *d)
         if (filter & NV_PGRAPH_TEXFILTER0_BSIGNED) NV2A_UNIMPLEMENTED("NV_PGRAPH_TEXFILTER0_BSIGNED");
 
         TextureShape state = pgraph_get_texture_shape(pg, i);
+        uint32_t max_anisotropy = host_effective_anisotropy(
+            r, state.color_format, filter, guest_max_anisotropy);
         BasicColorFormatInfo format = kelvin_color_format_info_map[state.color_format];
         hwaddr texture_vram_offset, palette_vram_offset = 0;
         size_t length, palette_length = 0;

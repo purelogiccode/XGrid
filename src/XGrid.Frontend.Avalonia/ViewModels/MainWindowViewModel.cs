@@ -1656,6 +1656,13 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         int previousGamma = Config.Graphics.Gamma;
         bool previousIntegerScale = Config.Graphics.IntegerScale;
         int previousOverscan = Config.Graphics.Overscan;
+        int previousCropLeft = Config.Graphics.CropLeft;
+        int previousCropRight = Config.Graphics.CropRight;
+        int previousCropTop = Config.Graphics.CropTop;
+        int previousCropBottom = Config.Graphics.CropBottom;
+        int previousAnisotropy = Config.Graphics.Anisotropy;
+        bool previousFxaa = Config.Graphics.Fxaa;
+        int previousDownsample = Config.Graphics.Downsample;
         string[] previousLibraryFolders = [.. Config.LibraryFolders];
         CoverSettings previousCovers = Config.Covers.Clone();
         string previousLanguage = Config.Language;
@@ -1780,6 +1787,38 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 Config.Graphics.Overscan))
         {
             AddLog(LogLevel.Info, "Picture geometry applies on the next launch for a separate core process.");
+        }
+
+        if (IsRunning
+            && (previousCropLeft != Config.Graphics.CropLeft
+                || previousCropRight != Config.Graphics.CropRight
+                || previousCropTop != Config.Graphics.CropTop
+                || previousCropBottom != Config.Graphics.CropBottom)
+            && !_core.TrySetCrop(
+                Config.Graphics.CropLeft,
+                Config.Graphics.CropRight,
+                Config.Graphics.CropTop,
+                Config.Graphics.CropBottom))
+        {
+            AddLog(LogLevel.Info, "Picture cropping applies on the next launch for a separate core process.");
+        }
+
+        if (IsRunning && previousAnisotropy != Config.Graphics.Anisotropy
+            && !_core.TrySetAnisotropy(Config.Graphics.Anisotropy))
+        {
+            AddLog(LogLevel.Info, "Anisotropic filtering applies on the next launch for a separate core process.");
+        }
+
+        if (IsRunning && previousFxaa != Config.Graphics.Fxaa
+            && !_core.TrySetFxaa(Config.Graphics.Fxaa))
+        {
+            AddLog(LogLevel.Info, "FXAA applies on the next launch for a separate core process.");
+        }
+
+        if (IsRunning && previousDownsample != Config.Graphics.Downsample
+            && !_core.TrySetDownsample(Config.Graphics.Downsample))
+        {
+            AddLog(LogLevel.Info, "Downsampling applies on the next launch for a separate core process.");
         }
 
         try

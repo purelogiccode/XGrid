@@ -47,6 +47,9 @@ public static class XemuTomlWriter
 
         text.Append("[display.quality]\n");
         text.Append("surface_scale = ").Append(settings.SurfaceScale.ToString(CultureInfo.InvariantCulture)).Append('\n');
+        text.Append("fxaa = ").Append(Bool(settings.Fxaa)).Append('\n');
+        text.Append("downsample = ").Append(settings.Downsample.ToString(CultureInfo.InvariantCulture)).Append('\n');
+        text.Append("aniso = ").Append(settings.Anisotropy.ToString(CultureInfo.InvariantCulture)).Append('\n');
         text.Append('\n');
 
         text.Append("[display.color]\n");
@@ -59,6 +62,10 @@ public static class XemuTomlWriter
         text.Append("[display.geometry]\n");
         text.Append("integer_scale = ").Append(Bool(settings.IntegerScale)).Append('\n');
         text.Append("overscan = ").Append(settings.Overscan.ToString(CultureInfo.InvariantCulture)).Append('\n');
+        text.Append("cropl = ").Append(settings.CropLeft.ToString(CultureInfo.InvariantCulture)).Append('\n');
+        text.Append("cropr = ").Append(settings.CropRight.ToString(CultureInfo.InvariantCulture)).Append('\n');
+        text.Append("cropt = ").Append(settings.CropTop.ToString(CultureInfo.InvariantCulture)).Append('\n');
+        text.Append("cropb = ").Append(settings.CropBottom.ToString(CultureInfo.InvariantCulture)).Append('\n');
         text.Append('\n');
 
         text.Append("[display.window]\n");

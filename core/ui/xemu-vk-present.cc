@@ -67,7 +67,7 @@ struct PresentParams {
     float color_adjust[4];
     float frame_size[2];
     float overscan;
-    float pad0;
+    float fxaa;
     int32_t filter;
     int32_t pass;
     int32_t flip;
@@ -82,6 +82,10 @@ struct PresentParams {
     float hdr_params[4];
     /* Tone-map mode (0 clip, 1 soft) and reserved values. */
     float tone_params[4];
+    /* Per-edge crop as fractions of the 640x480 reference frame. */
+    float crop[4];
+    /* Downsample footprint in source pixels and the pass enable flag. */
+    float downsample[4];
     /*
      * std140 gives every element of a scalar array a 16-byte stride. Store one
      * entry per vec4 slot so the shader's palette[256] indexing matches.
@@ -89,7 +93,7 @@ struct PresentParams {
     uint32_t palette[256 * 4];
 };
 
-static_assert(sizeof(PresentParams) == 4240, "PresentParams std140 layout");
+static_assert(sizeof(PresentParams) == 4272, "PresentParams std140 layout");
 
 const char *const vertex_shader = R"GLSL(
 #version 450
@@ -104,6 +108,8 @@ layout(set = 0, binding = 1, std140) uniform PresentParams {
     vec4 in_OverlayParams;
     vec4 in_HdrParams;
     vec4 in_ToneParams;
+    vec4 in_Crop;
+    vec4 in_Downsample;
     uint palette[256];
 };
 void main()
@@ -141,10 +147,13 @@ layout(set = 0, binding = 1, std140) uniform PresentParams {
     vec4 in_OverlayParams;
     vec4 in_HdrParams;
     vec4 in_ToneParams;
+    vec4 in_Crop;
+    vec4 in_Downsample;
     uint palette[256];
 };
 #define in_FrameSize (frame_size_overscan.xy)
 #define in_Overscan (frame_size_overscan.z)
+#define in_Fxaa (frame_size_overscan.w)
 #define in_PresentFilter (filter_pass_flip.x)
 #define in_Pass (filter_pass_flip.y)
 
@@ -268,7 +277,119 @@ vec4 hdr_output(vec4 col)
 
 vec2 crop_uv(vec2 uv)
 {
-    return mix(vec2(in_Overscan), vec2(1.0 - in_Overscan), uv);
+    vec2 lo = vec2(in_Crop.x, in_Crop.z);
+    vec2 hi = vec2(1.0 - in_Crop.y, 1.0 - in_Crop.w);
+    float border = max(-in_Overscan, 0.0);
+    float inner = max(1.0 - 2.0 * border, 1.0e-4);
+    vec2 t = (uv - vec2(border)) / inner;
+    if (in_Overscan > 0.0) {
+        t = mix(vec2(in_Overscan), vec2(1.0 - in_Overscan), uv);
+    }
+    return lo + (hi - lo) * t;
+}
+
+bool outside_border(vec2 uv)
+{
+    if (in_Overscan >= 0.0) {
+        return false;
+    }
+    float border = -in_Overscan;
+    return any(lessThan(uv, vec2(border))) ||
+           any(greaterThanEqual(uv, vec2(1.0 - border)));
+}
+
+/*
+ * GPU box filter for downsampling: every target pixel averages the source
+ * pixels its footprint covers, weighted by the covered area.
+ */
+vec3 downsample_box_mean()
+{
+    vec2 size = in_FrameSize;
+    vec2 span = clamp(in_Downsample.xy, vec2(1.0), vec2(8.0));
+    vec2 lo = Texcoord * size - 0.5 * span;
+    vec2 hi = lo + span;
+    ivec2 i0 = ivec2(floor(lo));
+    ivec2 i1 = ivec2(ceil(hi)) - ivec2(1);
+    ivec2 last = ivec2(size) - ivec2(1);
+    vec3 sum = vec3(0.0);
+    float weights = 0.0;
+
+    for (int y = max(i0.y, 0); y <= min(i1.y, last.y); ++y) {
+        float wy = min(hi.y, float(y + 1)) - max(lo.y, float(y));
+        if (wy <= 0.0) {
+            continue;
+        }
+        for (int x = max(i0.x, 0); x <= min(i1.x, last.x); ++x) {
+            float wx = min(hi.x, float(x + 1)) - max(lo.x, float(x));
+            if (wx <= 0.0) {
+                continue;
+            }
+            float w = wx * wy;
+            sum += texelFetch(tex, ivec2(x, y), 0).rgb * w;
+            weights += w;
+        }
+    }
+
+    if (weights <= 0.0) {
+        ivec2 center = clamp(ivec2(floor(Texcoord * size)), ivec2(0), last);
+        return texelFetch(tex, center, 0).rgb;
+    }
+    return sum / weights;
+}
+
+float edge_luma(vec3 c)
+{
+    return dot(c, vec3(0.2126, 0.7152, 0.0722));
+}
+
+vec2 clamp_uv(vec2 uv);
+
+/*
+ * Edge-directed anti-aliasing: find the local luma gradient and blend a
+ * little across it where the neighbourhood has real contrast. Flat areas and
+ * already-smooth filtering stay untouched. This is an original XGrid shader
+ * pass, not a port of a GPL-3.0 FXAA implementation.
+ */
+vec3 fxaa_filter(vec2 uv, vec3 center)
+{
+    vec2 size = in_FrameSize;
+    ivec2 last = ivec2(size) - ivec2(1);
+    ivec2 p = clamp(ivec2(floor(uv * size)), ivec2(0), last);
+    vec3 nw = gamma(texelFetch(tex, clamp(p + ivec2(-1, -1), ivec2(0), last), 0)).rgb;
+    vec3 n  = gamma(texelFetch(tex, clamp(p + ivec2( 0, -1), ivec2(0), last), 0)).rgb;
+    vec3 ne = gamma(texelFetch(tex, clamp(p + ivec2( 1, -1), ivec2(0), last), 0)).rgb;
+    vec3 w  = gamma(texelFetch(tex, clamp(p + ivec2(-1,  0), ivec2(0), last), 0)).rgb;
+    vec3 e  = gamma(texelFetch(tex, clamp(p + ivec2( 1,  0), ivec2(0), last), 0)).rgb;
+    vec3 sw = gamma(texelFetch(tex, clamp(p + ivec2(-1,  1), ivec2(0), last), 0)).rgb;
+    vec3 s  = gamma(texelFetch(tex, clamp(p + ivec2( 0,  1), ivec2(0), last), 0)).rgb;
+    vec3 se = gamma(texelFetch(tex, clamp(p + ivec2( 1,  1), ivec2(0), last), 0)).rgb;
+
+    float lm = edge_luma(center);
+    float lnw = edge_luma(nw), ln = edge_luma(n), lne = edge_luma(ne);
+    float lw = edge_luma(w), le = edge_luma(e);
+    float lsw = edge_luma(sw), ls = edge_luma(s), lse = edge_luma(se);
+    float lmin = min(lm, min(min(min(lnw, ln), min(lne, lw)),
+                             min(min(le, lsw), min(ls, lse))));
+    float lmax = max(lm, max(max(max(lnw, ln), max(lne, lw)),
+                             max(max(le, lsw), max(ls, lse))));
+    float range = lmax - lmin;
+    if (range < 0.035) {
+        return center;
+    }
+
+    float gx = (lne + 2.0 * le + lse) - (lnw + 2.0 * lw + lsw);
+    float gy = (lsw + 2.0 * ls + lse) - (lnw + 2.0 * ln + lne);
+    float grad = length(vec2(gx, gy));
+    if (grad < 0.06) {
+        return center;
+    }
+
+    vec2 dir = vec2(gx, gy) / grad;
+    vec3 a = gamma(texture(tex, clamp_uv(uv + dir * (0.75 / size)))).rgb;
+    vec3 b = gamma(texture(tex, clamp_uv(uv - dir * (0.75 / size)))).rgb;
+    vec3 blurred = (center * 2.0 + a + b) * 0.25;
+    float strength = clamp(range * 1.2, 0.0, 0.42);
+    return mix(center, blurred, strength);
 }
 
 vec2 clamp_uv(vec2 uv)
@@ -664,14 +785,24 @@ vec4 apply_overlay(vec4 col)
 void main()
 {
     int filter_mode = in_PresentFilter;
-    vec2 uv = Texcoord;
+    vec2 viewport_uv = Texcoord;
+
+    if (in_Downsample.z > 0.5) {
+        out_Color = vec4(downsample_box_mean(), 1.0);
+        return;
+    }
 
     /*
      * FSR pass 1 samples the intermediate EASU texture, which already covers
      * the cropped source region, so it must not crop a second time.
      */
-    if (filter_mode != FILTER_FSR || in_Pass == 0) {
-        uv = crop_uv(uv);
+    bool apply_crop = filter_mode != FILTER_FSR || in_Pass != 0;
+    bool outside = apply_crop && outside_border(viewport_uv);
+    vec2 uv = apply_crop ? crop_uv(viewport_uv) : viewport_uv;
+
+    if (outside) {
+        out_Color = hdr_output(apply_overlay(vec4(0.0, 0.0, 0.0, 1.0)));
+        return;
     }
 
     if (filter_mode == FILTER_FSR) {
@@ -685,13 +816,19 @@ void main()
     if (filter_mode == FILTER_CRT_CURVED) {
         uv = curve_uv(uv);
         if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) {
-            out_Color = hdr_output(apply_overlay(vec4(0.0, 0.0, 0.0, 1.0)));
+            out_Color =
+                hdr_output(apply_overlay(vec4(0.0, 0.0, 0.0, 1.0)));
             return;
         }
     }
 
     if (filter_mode == FILTER_CAS) {
-        out_Color = hdr_output(apply_overlay(vec4(adjust_color(cas_filter(uv)), 1.0)));
+        vec3 color = cas_filter(uv);
+        if (in_Fxaa > 0.5) {
+            color = fxaa_filter(uv, color);
+        }
+        out_Color =
+            hdr_output(apply_overlay(vec4(adjust_color(color), 1.0)));
         return;
     }
 
@@ -706,14 +843,21 @@ void main()
         source = texture(tex, uv);
     }
 
+    vec3 color = gamma(source).rgb;
+    if (in_Fxaa > 0.5) {
+        color = fxaa_filter(uv, color);
+    }
     out_Color =
         hdr_output(apply_overlay(present_filter(
-            vec4(adjust_color(gamma(source).rgb), source.a), uv)));
+            vec4(adjust_color(color), source.a), uv)));
 }
 
 )GLSL";
 
 const uint32_t kParamsStride = 4352;
+static_assert(kParamsStride >= sizeof(PresentParams) &&
+                  kParamsStride % 16 == 0,
+              "PresentParams slots must stay 16-byte aligned");
 
 /* Readback slots reused by screenshots, recording and headless captures. */
 #define XEMU_VK_READBACK_SLOTS 3u
@@ -770,7 +914,8 @@ struct Presenter {
     VkPipelineLayout pipeline_layout = VK_NULL_HANDLE;
     VkDescriptorSetLayout descriptor_layout = VK_NULL_HANDLE;
     VkDescriptorPool descriptor_pool = VK_NULL_HANDLE;
-    VkDescriptorSet descriptor_sets[2] = { VK_NULL_HANDLE, VK_NULL_HANDLE };
+    VkDescriptorSet descriptor_sets[3] = { VK_NULL_HANDLE, VK_NULL_HANDLE,
+                                           VK_NULL_HANDLE };
     VkSampler linear_sampler = VK_NULL_HANDLE;
     VkSampler nearest_sampler = VK_NULL_HANDLE;
 
@@ -809,6 +954,12 @@ struct Presenter {
     VkImageView fsr_view = VK_NULL_HANDLE;
     VkFramebuffer fsr_framebuffer = VK_NULL_HANDLE;
     VkExtent2D fsr_extent = { 0, 0 };
+
+    VkImage down_image = VK_NULL_HANDLE;
+    VkDeviceMemory down_memory = VK_NULL_HANDLE;
+    VkImageView down_view = VK_NULL_HANDLE;
+    VkFramebuffer down_framebuffer = VK_NULL_HANDLE;
+    VkExtent2D down_extent = { 0, 0 };
 
     /*
      * The core-drawn overlay panel. The image is recreated when the panel size
@@ -1039,6 +1190,7 @@ bool create_overlay_image(uint32_t width, uint32_t height)
 
     write_overlay_descriptor(p.descriptor_sets[0]);
     write_overlay_descriptor(p.descriptor_sets[1]);
+    write_overlay_descriptor(p.descriptor_sets[2]);
     return true;
 }
 
@@ -1288,6 +1440,15 @@ void destroy_render_targets()
     destroy_image(&g_presenter.fsr_image, &g_presenter.fsr_memory,
                   &g_presenter.fsr_view);
     g_presenter.fsr_extent = { 0, 0 };
+
+    if (g_presenter.down_framebuffer != VK_NULL_HANDLE) {
+        vkDestroyFramebuffer(g_presenter.device, g_presenter.down_framebuffer,
+                             nullptr);
+        g_presenter.down_framebuffer = VK_NULL_HANDLE;
+    }
+    destroy_image(&g_presenter.down_image, &g_presenter.down_memory,
+                  &g_presenter.down_view);
+    g_presenter.down_extent = { 0, 0 };
 }
 
 VkRenderPass create_render_pass(VkFormat format, VkImageLayout final_layout)
@@ -1519,13 +1680,13 @@ bool create_device_state(const XGridVulkanFrameInfo *info)
 
     VkDescriptorPoolSize sizes[2] = {};
     sizes[0].type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-    sizes[0].descriptorCount = 4;
+    sizes[0].descriptorCount = 6;
     sizes[1].type = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
-    sizes[1].descriptorCount = 2;
+    sizes[1].descriptorCount = 3;
 
     VkDescriptorPoolCreateInfo pool_create = {};
     pool_create.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
-    pool_create.maxSets = 2;
+    pool_create.maxSets = 3;
     pool_create.poolSizeCount = 2;
     pool_create.pPoolSizes = sizes;
     if (vkCreateDescriptorPool(p.device, &pool_create, nullptr,
@@ -1533,12 +1694,13 @@ bool create_device_state(const XGridVulkanFrameInfo *info)
         return false;
     }
 
-    VkDescriptorSetLayout layouts[2] = { p.descriptor_layout,
+    VkDescriptorSetLayout layouts[3] = { p.descriptor_layout,
+                                         p.descriptor_layout,
                                          p.descriptor_layout };
     VkDescriptorSetAllocateInfo set_info = {};
     set_info.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
     set_info.descriptorPool = p.descriptor_pool;
-    set_info.descriptorSetCount = 2;
+    set_info.descriptorSetCount = 3;
     set_info.pSetLayouts = layouts;
     if (vkAllocateDescriptorSets(p.device, &set_info, p.descriptor_sets) !=
         VK_SUCCESS) {
@@ -1577,7 +1739,7 @@ bool create_device_state(const XGridVulkanFrameInfo *info)
 
     VkBufferCreateInfo buffer_info = {};
     buffer_info.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
-    buffer_info.size = kParamsStride * 2;
+    buffer_info.size = kParamsStride * 3;
     buffer_info.usage = VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT;
     buffer_info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
     if (vkCreateBuffer(p.device, &buffer_info, nullptr, &p.params_buffer) !=
@@ -1606,7 +1768,7 @@ bool create_device_state(const XGridVulkanFrameInfo *info)
                     &p.params_mapped) != VK_SUCCESS) {
         return false;
     }
-    memset(p.params_mapped, 0, kParamsStride * 2);
+    memset(p.params_mapped, 0, kParamsStride * 3);
 
     /*
      * Binding 2 must always reference a valid sampled image even while the
@@ -1827,6 +1989,105 @@ bool ensure_fsr_target(uint32_t width, uint32_t height)
     }
 
     p.fsr_extent = { width, height };
+    return true;
+}
+
+static void destroy_down_target(Presenter &p)
+{
+    if (p.down_framebuffer != VK_NULL_HANDLE) {
+        vkDestroyFramebuffer(p.device, p.down_framebuffer, nullptr);
+        p.down_framebuffer = VK_NULL_HANDLE;
+    }
+    destroy_image(&p.down_image, &p.down_memory, &p.down_view);
+    p.down_extent = { 0, 0 };
+}
+
+bool ensure_down_target(uint32_t width, uint32_t height)
+{
+    Presenter &p = g_presenter;
+
+    if (p.down_image != VK_NULL_HANDLE && p.down_extent.width == width &&
+        p.down_extent.height == height) {
+        return true;
+    }
+
+    /*
+     * The previous filter may still read the target. Wait for it before
+     * replacing the image or framebuffer.
+     */
+    if (p.down_image != VK_NULL_HANDLE || p.down_framebuffer != VK_NULL_HANDLE) {
+        xemu_vk_queue_lock();
+        vkDeviceWaitIdle(p.device);
+        xemu_vk_queue_unlock();
+    }
+    destroy_down_target(p);
+
+    VkImageCreateInfo image_info = {};
+    image_info.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
+    image_info.imageType = VK_IMAGE_TYPE_2D;
+    image_info.extent.width = width;
+    image_info.extent.height = height;
+    image_info.extent.depth = 1;
+    image_info.mipLevels = 1;
+    image_info.arrayLayers = 1;
+    image_info.format = VK_FORMAT_R8G8B8A8_UNORM;
+    image_info.tiling = VK_IMAGE_TILING_OPTIMAL;
+    image_info.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+    image_info.usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT |
+                       VK_IMAGE_USAGE_SAMPLED_BIT;
+    image_info.samples = VK_SAMPLE_COUNT_1_BIT;
+    image_info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+    if (vkCreateImage(p.device, &image_info, nullptr, &p.down_image) !=
+        VK_SUCCESS) {
+        return false;
+    }
+
+    VkMemoryRequirements requirements;
+    vkGetImageMemoryRequirements(p.device, p.down_image, &requirements);
+
+    VkMemoryAllocateInfo alloc_info = {};
+    alloc_info.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
+    alloc_info.allocationSize = requirements.size;
+    alloc_info.memoryTypeIndex = find_memory_type(
+        requirements.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+    if (alloc_info.memoryTypeIndex == UINT32_MAX ||
+        vkAllocateMemory(p.device, &alloc_info, nullptr, &p.down_memory) !=
+            VK_SUCCESS ||
+        vkBindImageMemory(p.device, p.down_image, p.down_memory, 0) !=
+            VK_SUCCESS) {
+        destroy_down_target(p);
+        return false;
+    }
+
+    VkImageViewCreateInfo view_info = {};
+    view_info.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
+    view_info.image = p.down_image;
+    view_info.viewType = VK_IMAGE_VIEW_TYPE_2D;
+    view_info.format = VK_FORMAT_R8G8B8A8_UNORM;
+    view_info.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+    view_info.subresourceRange.levelCount = 1;
+    view_info.subresourceRange.layerCount = 1;
+    if (vkCreateImageView(p.device, &view_info, nullptr, &p.down_view) !=
+        VK_SUCCESS) {
+        destroy_down_target(p);
+        return false;
+    }
+
+    VkFramebufferCreateInfo fb_info = {};
+    fb_info.sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO;
+    fb_info.renderPass = p.fsr_pass;
+    fb_info.attachmentCount = 1;
+    fb_info.pAttachments = &p.down_view;
+    fb_info.width = width;
+    fb_info.height = height;
+    fb_info.layers = 1;
+    if (vkCreateFramebuffer(p.device, &fb_info, nullptr, &p.down_framebuffer) !=
+        VK_SUCCESS) {
+        destroy_down_target(p);
+        return false;
+    }
+
+    p.down_extent = { width, height };
     return true;
 }
 
@@ -2278,6 +2539,7 @@ void write_descriptor(VkDescriptorSet set, VkImageView view, VkSampler sampler,
 void fill_params(PresentParams *params, int filter, int pass, bool flip,
                  const float scale[2], uint32_t frame_width,
                  uint32_t frame_height, float overscan,
+                 const float downsample_span[2], bool downsample_pass,
                  const XemuOverlayFrame *overlay, uint32_t surface_width,
                  uint32_t surface_height)
 {
@@ -2296,11 +2558,24 @@ void fill_params(PresentParams *params, int filter, int pass, bool flip,
     params->frame_size[0] = static_cast<float>(frame_width);
     params->frame_size[1] = static_cast<float>(frame_height);
     params->overscan = overscan;
+    params->fxaa = xgrid_present_fxaa() ? 1.0f : 0.0f;
     params->filter = filter;
     params->pass = pass;
     params->flip = flip ? 1 : 0;
 
-    if (pass == 0 && filter == XGRID_FILTER_FSR) {
+    int crop[4] = { 0, 0, 0, 0 };
+    xgrid_present_crop(&crop[0], &crop[1], &crop[2], &crop[3]);
+    params->crop[0] = static_cast<float>(crop[0]) / 640.0f;
+    params->crop[1] = static_cast<float>(crop[1]) / 640.0f;
+    params->crop[2] = static_cast<float>(crop[2]) / 480.0f;
+    params->crop[3] = static_cast<float>(crop[3]) / 480.0f;
+    if (downsample_span != nullptr) {
+        params->downsample[0] = downsample_span[0];
+        params->downsample[1] = downsample_span[1];
+    }
+    params->downsample[2] = downsample_pass ? 1.0f : 0.0f;
+
+    if ((pass == 0 && filter == XGRID_FILTER_FSR) || downsample_pass) {
         params->scale_offset[0] = 1.0f;
         params->scale_offset[1] = 1.0f;
     } else {
@@ -2311,7 +2586,8 @@ void fill_params(PresentParams *params, int filter, int pass, bool flip,
     params->tex_scale_offset[1] = 1.0f;
 
     bool overlay_enabled =
-        overlay != nullptr && !(filter == XGRID_FILTER_FSR && pass == 0);
+        overlay != nullptr && !(filter == XGRID_FILTER_FSR && pass == 0) &&
+        !downsample_pass;
     int image_width =
         (int)std::lround((float)surface_width * std::min(scale[0], 1.0f));
     int image_height =
@@ -2346,9 +2622,11 @@ void fill_params(PresentParams *params, int filter, int pass, bool flip,
     }
 }
 
-void record_frame(VkCommandBuffer cmd, uint32_t image_index, bool fsr,
-                  bool screen_off, const float scale[2], uint32_t fsr_width,
-                  uint32_t fsr_height, const XemuOverlayFrame *overlay)
+void record_frame(VkCommandBuffer cmd, uint32_t image_index, bool downsample,
+                  bool fsr, bool screen_off, const float scale[2],
+                  uint32_t down_width, uint32_t down_height,
+                  uint32_t fsr_width, uint32_t fsr_height,
+                  const XemuOverlayFrame *overlay)
 {
     Presenter &p = g_presenter;
 
@@ -2370,28 +2648,47 @@ void record_frame(VkCommandBuffer cmd, uint32_t image_index, bool fsr,
     VkRect2D scissor = {};
     scissor.extent = p.extent;
 
-    if (fsr) {
+    auto draw_offscreen = [&](VkFramebuffer framebuffer, VkDescriptorSet set,
+                              uint32_t target_width,
+                              uint32_t target_height) {
         VkRenderPassBeginInfo pass_info = {};
         pass_info.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
         pass_info.renderPass = p.fsr_pass;
-        pass_info.framebuffer = p.fsr_framebuffer;
-        pass_info.renderArea.extent = { fsr_width, fsr_height };
+        pass_info.framebuffer = framebuffer;
+        pass_info.renderArea.extent = { target_width, target_height };
         VkClearValue clear = {};
         pass_info.clearValueCount = 1;
         pass_info.pClearValues = &clear;
         vkCmdBeginRenderPass(cmd, &pass_info, VK_SUBPASS_CONTENTS_INLINE);
-        vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, p.fsr_pipeline);
+        vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
+                          p.fsr_pipeline);
         vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
-                                p.pipeline_layout, 0, 1,
-                                &p.descriptor_sets[0], 0, nullptr);
-        VkViewport fsr_viewport = viewport;
-        fsr_viewport.width = static_cast<float>(fsr_width);
-        fsr_viewport.height = static_cast<float>(fsr_height);
-        vkCmdSetViewport(cmd, 0, 1, &fsr_viewport);
-        VkRect2D fsr_scissor = { { 0, 0 }, { fsr_width, fsr_height } };
-        vkCmdSetScissor(cmd, 0, 1, &fsr_scissor);
+                                p.pipeline_layout, 0, 1, &set, 0, nullptr);
+        VkViewport target_viewport = viewport;
+        target_viewport.width = static_cast<float>(target_width);
+        target_viewport.height = static_cast<float>(target_height);
+        vkCmdSetViewport(cmd, 0, 1, &target_viewport);
+        VkRect2D target_scissor = { { 0, 0 },
+                                    { target_width, target_height } };
+        vkCmdSetScissor(cmd, 0, 1, &target_scissor);
         vkCmdDraw(cmd, 3, 1, 0, 0);
         vkCmdEndRenderPass(cmd);
+    };
+
+    int fsr_input_set = 0;
+    int final_set = fsr ? 1 : 0;
+
+    if (downsample) {
+        draw_offscreen(p.down_framebuffer, p.descriptor_sets[0], down_width,
+                       down_height);
+        fsr_input_set = 1;
+        final_set = fsr ? 2 : 1;
+    }
+
+    if (fsr) {
+        draw_offscreen(p.fsr_framebuffer,
+                       p.descriptor_sets[fsr_input_set], fsr_width,
+                       fsr_height);
     }
 
     /*
@@ -2440,7 +2737,7 @@ void record_frame(VkCommandBuffer cmd, uint32_t image_index, bool fsr,
                           p.swapchain_pipeline);
         vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
                                 p.pipeline_layout, 0, 1,
-                                &p.descriptor_sets[fsr ? 1 : 0], 0, nullptr);
+                                &p.descriptor_sets[final_set], 0, nullptr);
         vkCmdSetViewport(cmd, 0, 1, &viewport);
         vkCmdSetScissor(cmd, 0, 1, &scissor);
         vkCmdDraw(cmd, 3, 1, 0, 0);
@@ -3184,14 +3481,54 @@ extern "C" bool xemu_vk_present_frame(const XGridFrameSurface *frame,
     int overscan = 0;
     int integer_scale = 0;
     xgrid_present_geometry(&integer_scale, &overscan);
-    if (overscan < 0) {
-        overscan = 0;
+    if (overscan < XGRID_OVERSCAN_MIN) {
+        overscan = XGRID_OVERSCAN_MIN;
     }
     if (overscan > XGRID_OVERSCAN_MAX) {
         overscan = XGRID_OVERSCAN_MAX;
     }
 
-    PresentParams *params = static_cast<PresentParams *>(p.params_mapped);
+    int downsample_factor = xgrid_present_downsample();
+    static bool down_target_failed;
+    static int down_target_factor = -1;
+    if (down_target_factor != downsample_factor) {
+        down_target_factor = downsample_factor;
+        down_target_failed = false;
+    }
+    bool downsample = false;
+    uint32_t down_width = frame->width;
+    uint32_t down_height = frame->height;
+    if (downsample_factor > 0) {
+        uint32_t want_width = 640u * (uint32_t)downsample_factor;
+        uint32_t want_height = 480u * (uint32_t)downsample_factor;
+        uint32_t candidate_width = std::min(frame->width, want_width);
+        uint32_t candidate_height = std::min(frame->height, want_height);
+        if (candidate_width < frame->width ||
+            candidate_height < frame->height) {
+            if (!down_target_failed &&
+                !ensure_down_target(candidate_width, candidate_height)) {
+                down_target_failed = true;
+                fprintf(stderr,
+                        "xgrid: downsampling target is unavailable; "
+                        "presenting the source resolution\n");
+                xemu_queue_notification_warning(
+                    "Downsampling is unavailable; presenting the source "
+                    "resolution.");
+            }
+            if (!down_target_failed) {
+                downsample = true;
+                down_width = candidate_width;
+                down_height = candidate_height;
+            }
+        }
+    }
+
+    uint8_t *params_base = static_cast<uint8_t *>(p.params_mapped);
+    PresentParams *params0 = reinterpret_cast<PresentParams *>(params_base);
+    PresentParams *params1 =
+        reinterpret_cast<PresentParams *>(params_base + kParamsStride);
+    PresentParams *params2 =
+        reinterpret_cast<PresentParams *>(params_base + kParamsStride * 2);
     XemuOverlayFrame overlay;
     XemuOverlayFrame *overlay_ptr =
         xemu_overlay_frame(static_cast<int>(p.extent.width),
@@ -3204,13 +3541,38 @@ extern "C" bool xemu_vk_present_frame(const XGridFrameSurface *frame,
             ? &overlay
             : nullptr;
 
-    fill_params(&params[0], filter, 0, !flip, scale, frame->width,
-                frame->height, overscan / 100.0f, overlay_ptr, p.extent.width,
-                p.extent.height);
-    if (fsr) {
-        fill_params(&params[1], filter, 1, !flip, scale, fsr_width, fsr_height,
-                    overscan / 100.0f, overlay_ptr, p.extent.width,
-                    p.extent.height);
+    float no_span[2] = { 1.0f, 1.0f };
+    float down_span[2] = {
+        (float)frame->width / (float)down_width,
+        (float)frame->height / (float)down_height,
+    };
+    if (downsample) {
+        fill_params(params0, filter, 0, !flip, scale, frame->width,
+                    frame->height, overscan / 100.0f, down_span, true,
+                    overlay_ptr, p.extent.width, p.extent.height);
+        if (fsr) {
+            fill_params(params1, filter, 0, !flip, scale, down_width,
+                        down_height, overscan / 100.0f, no_span, false,
+                        overlay_ptr, p.extent.width, p.extent.height);
+            fill_params(params2, filter, 1, !flip, scale, fsr_width,
+                        fsr_height, overscan / 100.0f, no_span, false,
+                        overlay_ptr, p.extent.width, p.extent.height);
+        } else {
+            fill_params(params1, filter, 0, !flip, scale, down_width,
+                        down_height, overscan / 100.0f, no_span, false,
+                        overlay_ptr, p.extent.width, p.extent.height);
+        }
+    } else if (fsr) {
+        fill_params(params0, filter, 0, !flip, scale, frame->width,
+                    frame->height, overscan / 100.0f, no_span, false,
+                    overlay_ptr, p.extent.width, p.extent.height);
+        fill_params(params1, filter, 1, !flip, scale, fsr_width, fsr_height,
+                    overscan / 100.0f, no_span, false, overlay_ptr,
+                    p.extent.width, p.extent.height);
+    } else {
+        fill_params(params0, filter, 0, !flip, scale, frame->width,
+                    frame->height, overscan / 100.0f, no_span, false,
+                    overlay_ptr, p.extent.width, p.extent.height);
     }
 
     VkSampler sampler =
@@ -3218,8 +3580,17 @@ extern "C" bool xemu_vk_present_frame(const XGridFrameSurface *frame,
          filter == XGRID_FILTER_SHARP_BILINEAR)
             ? p.linear_sampler
             : p.nearest_sampler;
-    write_descriptor(p.descriptor_sets[0], p.display_view, sampler, 0);
-    if (fsr) {
+    write_descriptor(p.descriptor_sets[0], p.display_view,
+                     downsample ? p.nearest_sampler : sampler, 0);
+    if (downsample && fsr) {
+        write_descriptor(p.descriptor_sets[1], p.down_view,
+                         p.nearest_sampler, kParamsStride);
+        write_descriptor(p.descriptor_sets[2], p.fsr_view,
+                         p.nearest_sampler, kParamsStride * 2);
+    } else if (downsample) {
+        write_descriptor(p.descriptor_sets[1], p.down_view, sampler,
+                         kParamsStride);
+    } else if (fsr) {
         write_descriptor(p.descriptor_sets[1], p.fsr_view, p.nearest_sampler,
                          kParamsStride);
     }
@@ -3247,8 +3618,9 @@ extern "C" bool xemu_vk_present_frame(const XGridFrameSurface *frame,
         fprintf(stderr, "[vk present] screen_off=%d\n", screen_off);
     }
 
-    record_frame(p.command_buffer, image_index, fsr, screen_off, scale,
-                 fsr_width, fsr_height, overlay_ptr);
+    record_frame(p.command_buffer, image_index, downsample, fsr, screen_off,
+                 scale, down_width, down_height, fsr_width, fsr_height,
+                 overlay_ptr);
 
     VkSemaphore wait_semaphores[2] = { p.image_available,
                                        frame_ready.semaphore };

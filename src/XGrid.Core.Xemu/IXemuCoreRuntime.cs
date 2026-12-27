@@ -215,12 +215,40 @@ public interface IXemuCoreRuntime : IDisposable
     bool TrySetColorAdjust(int brightness, int contrast, int saturation, int gamma);
 
     /// <summary>
-    /// Applies integer scaling and overscan cropping while the machine runs.
-    /// Returns false when the running core cannot change them live.
+    /// Applies integer scaling and overscan while the machine runs. Returns
+    /// false when the running core cannot change them live.
     /// </summary>
     /// <param name="integerScale">True to use whole-multiple scaling.</param>
-    /// <param name="overscan">Percentage cropped from every edge (0 to 20).</param>
+    /// <param name="overscan">Signed percentage: positive crops each edge, negative adds a border (-20 to 20).</param>
     bool TrySetGeometry(bool integerScale, int overscan);
+
+    /// <summary>
+    /// Applies per-edge cropping while the machine runs. Returns false when
+    /// the running core cannot change it live.
+    /// </summary>
+    /// <param name="left">Left crop in console pixels (0 to 96).</param>
+    /// <param name="right">Right crop in console pixels (0 to 96).</param>
+    /// <param name="top">Top crop in console pixels (0 to 72).</param>
+    /// <param name="bottom">Bottom crop in console pixels (0 to 72).</param>
+    bool TrySetCrop(int left, int right, int top, int bottom);
+
+    /// <summary>
+    /// Applies host-forced anisotropic filtering while the machine runs.
+    /// </summary>
+    /// <param name="anisotropy">0 for guest-only, or 2, 4, 8 or 16.</param>
+    bool TrySetAnisotropy(int anisotropy);
+
+    /// <summary>
+    /// Enables or disables presentation anti-aliasing while the machine runs.
+    /// </summary>
+    /// <param name="enabled">True to enable FXAA.</param>
+    bool TrySetFxaa(bool enabled);
+
+    /// <summary>
+    /// Applies the downsampling target while the machine runs.
+    /// </summary>
+    /// <param name="factor">0 off, or 1, 2 or 4 times the console resolution.</param>
+    bool TrySetDownsample(int factor);
 
     /// <summary>
     /// Asks the core to write a screenshot of the current picture. Returns

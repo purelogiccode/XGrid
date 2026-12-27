@@ -403,7 +403,14 @@ public sealed class XemuTomlWriterTests
             Saturation = 40,
             Gamma = 120,
             IntegerScale = true,
-            Overscan = 5,
+            Overscan = -5,
+            CropLeft = 8,
+            CropRight = 12,
+            CropTop = 4,
+            CropBottom = 6,
+            Fxaa = true,
+            Anisotropy = 8,
+            Downsample = 2,
             Filtering = "nearest",
             StartupSize = "1920x1080",
             VSync = true,
@@ -426,6 +433,9 @@ public sealed class XemuTomlWriterTests
 
         Assert.Contains("renderer = 'VULKAN'", toml, StringComparison.Ordinal);
         Assert.Contains("surface_scale = 3", toml, StringComparison.Ordinal);
+        Assert.Contains("fxaa = true", toml, StringComparison.Ordinal);
+        Assert.Contains("downsample = 2", toml, StringComparison.Ordinal);
+        Assert.Contains("aniso = 8", toml, StringComparison.Ordinal);
         Assert.Contains("[display.color]", toml, StringComparison.Ordinal);
         Assert.Contains("brightness = 25", toml, StringComparison.Ordinal);
         Assert.Contains("contrast = -10", toml, StringComparison.Ordinal);
@@ -433,7 +443,11 @@ public sealed class XemuTomlWriterTests
         Assert.Contains("gamma = 120", toml, StringComparison.Ordinal);
         Assert.Contains("[display.geometry]", toml, StringComparison.Ordinal);
         Assert.Contains("integer_scale = true", toml, StringComparison.Ordinal);
-        Assert.Contains("overscan = 5", toml, StringComparison.Ordinal);
+        Assert.Contains("overscan = -5", toml, StringComparison.Ordinal);
+        Assert.Contains("cropl = 8", toml, StringComparison.Ordinal);
+        Assert.Contains("cropr = 12", toml, StringComparison.Ordinal);
+        Assert.Contains("cropt = 4", toml, StringComparison.Ordinal);
+        Assert.Contains("cropb = 6", toml, StringComparison.Ordinal);
         Assert.Contains("filtering = 'nearest'", toml, StringComparison.Ordinal);
         Assert.Contains("startup_size = '1920x1080'", toml, StringComparison.Ordinal);
         Assert.Contains("fullscreen_on_startup = true", toml, StringComparison.Ordinal);
@@ -464,6 +478,13 @@ public sealed class XemuTomlWriterTests
         Assert.Contains("[display.geometry]", toml, StringComparison.Ordinal);
         Assert.Contains("integer_scale = false", toml, StringComparison.Ordinal);
         Assert.Contains("overscan = 0", toml, StringComparison.Ordinal);
+        Assert.Contains("cropl = 0", toml, StringComparison.Ordinal);
+        Assert.Contains("cropr = 0", toml, StringComparison.Ordinal);
+        Assert.Contains("cropt = 0", toml, StringComparison.Ordinal);
+        Assert.Contains("cropb = 0", toml, StringComparison.Ordinal);
+        Assert.Contains("fxaa = false", toml, StringComparison.Ordinal);
+        Assert.Contains("downsample = 0", toml, StringComparison.Ordinal);
+        Assert.Contains("aniso = 0", toml, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -479,6 +500,10 @@ public sealed class XemuTomlWriterTests
             Saturation = 101,
             Gamma = 400,
             Overscan = 50,
+            CropLeft = 100,
+            CropBottom = -1,
+            Anisotropy = 3,
+            Downsample = 3,
             Filtering = "anisotropic",
             StartupSize = "800x600",
             AspectRatio = "21x9",
@@ -498,6 +523,10 @@ public sealed class XemuTomlWriterTests
         Assert.Contains(errors, error => error.Contains("Saturation", StringComparison.OrdinalIgnoreCase));
         Assert.Contains(errors, error => error.Contains("Gamma", StringComparison.OrdinalIgnoreCase));
         Assert.Contains(errors, error => error.Contains("Overscan", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(errors, error => error.Contains("Horizontal crop", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(errors, error => error.Contains("Vertical crop", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(errors, error => error.Contains("anisotropic", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(errors, error => error.Contains("Downsampling", StringComparison.OrdinalIgnoreCase));
         Assert.Contains(errors, error => error.Contains("filtering", StringComparison.OrdinalIgnoreCase));
         Assert.Contains(errors, error => error.Contains("startup size", StringComparison.OrdinalIgnoreCase));
         Assert.Contains(errors, error => error.Contains("aspect ratio", StringComparison.OrdinalIgnoreCase));

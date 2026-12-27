@@ -369,6 +369,13 @@ internal sealed class PatchCatalogManager
         target.Gamma ??= source.Gamma;
         target.IntegerScale ??= source.IntegerScale;
         target.Overscan ??= source.Overscan;
+        target.CropLeft ??= source.CropLeft;
+        target.CropRight ??= source.CropRight;
+        target.CropTop ??= source.CropTop;
+        target.CropBottom ??= source.CropBottom;
+        target.Anisotropy ??= source.Anisotropy;
+        target.Fxaa ??= source.Fxaa;
+        target.Downsample ??= source.Downsample;
         target.Filtering ??= source.Filtering;
         target.StartupSize ??= source.StartupSize;
         target.VSync ??= source.VSync;

@@ -548,6 +548,13 @@ public sealed class XemuLaunchPlanTests : IDisposable
         settings.Graphics.Gamma = 120;
         settings.Graphics.IntegerScale = true;
         settings.Graphics.Overscan = 5;
+        settings.Graphics.CropLeft = 8;
+        settings.Graphics.CropRight = 12;
+        settings.Graphics.CropTop = 4;
+        settings.Graphics.CropBottom = 6;
+        settings.Graphics.Fxaa = true;
+        settings.Graphics.Anisotropy = 8;
+        settings.Graphics.Downsample = 2;
         settings.Graphics.Filtering = GraphicsSettings.FilterNearest;
         settings.Graphics.StartupSize = "1920x1080";
         settings.Graphics.VSync = true;
@@ -573,6 +580,13 @@ public sealed class XemuLaunchPlanTests : IDisposable
         Assert.Equal(120, launch.Gamma);
         Assert.True(launch.IntegerScale);
         Assert.Equal(5, launch.Overscan);
+        Assert.Equal(8, launch.CropLeft);
+        Assert.Equal(12, launch.CropRight);
+        Assert.Equal(4, launch.CropTop);
+        Assert.Equal(6, launch.CropBottom);
+        Assert.True(launch.Fxaa);
+        Assert.Equal(8, launch.Anisotropy);
+        Assert.Equal(2, launch.Downsample);
         Assert.Equal("nearest", launch.Filtering);
         Assert.Equal("1920x1080", launch.StartupSize);
         Assert.True(launch.VSync);

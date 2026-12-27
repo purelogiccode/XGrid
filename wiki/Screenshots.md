@@ -23,8 +23,8 @@ The core captures its own picture and writes
 not answer the request, the shell captures its own window and writes
 `screenshot-YYYYMMDD-HHMMSS.png`. Same-second captures get `-1`, `-2` and so on.
 
-The capture includes the selected presentation filter, the colour and overscan
-adjustments. The core presentation overlays (frame-rate, diagnostics, stats and
+The capture includes the selected presentation filter, FXAA, downsampling,
+per-edge crop, signed overscan and the colour adjustments. The core presentation overlays (frame-rate, diagnostics, stats and
 input) are never written into a screenshot. The shell fallback includes the
 whole window.
 
