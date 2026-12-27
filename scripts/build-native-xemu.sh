@@ -221,11 +221,13 @@ else
     qom_option="-Dqom_cast_debug=false"
 fi
 
+# RDMA migration is not part of an Xbox console core. Disable it explicitly so
+# the release binary never picks up libibverbs/librdmacm from the build host.
 ./build.sh -j"$jobs" \
     --disable-werror --disable-docs --disable-guest-agent \
     --disable-vnc --disable-spice --disable-gtk --disable-sdl-image \
     --disable-libssh --disable-curses --disable-brlapi --disable-rust \
-    -Dzstd=enabled --enable-tools --disable-curl -Drenderdoc=enabled $vulkan_option $sanitize_option $tsan_option $coverage_option $lto_option $qom_option
+    -Dzstd=enabled --enable-tools --disable-curl -Drenderdoc=enabled -Drdma=disabled $vulkan_option $sanitize_option $tsan_option $coverage_option $lto_option $qom_option
 
 # xemu's build.sh still writes dist/xemu for upstream compatibility; the shell
 # launches the product-named core only.

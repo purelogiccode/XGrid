@@ -123,8 +123,11 @@ bash scripts/build-linux-appimage.sh \
 ```
 
 Set `APPIMAGETOOL` or pass `--tool` when `appimagetool` is not in `PATH`.
-Repeat on the ARM64 host for `linux-arm64`. Stage the results under the
-parent directory passed to `-AppImageRoot`:
+Repeat on the ARM64 host for `linux-arm64`. Build Linux x64 media on Ubuntu
+22.04 (glibc 2.35) and Linux ARM64 media on Ubuntu 24.04 (glibc 2.39):
+`build-linux-appimage.sh` bundles the host's non-system libraries, so building
+on a newer distribution raises the runtime glibc requirement. Stage the results
+under the parent directory passed to `-AppImageRoot`:
 
 ```text
 appimages/

@@ -84,6 +84,11 @@ Typical runtime packages include SDL3, GLib, libepoxy, zstd, lz4, x264 and the
 usual X11/Wayland client libraries. Builds made without x264 record MJPEG AVI
 instead of MP4.
 
+Release Linux x64 cores and AppImages are built on Ubuntu 22.04 (glibc 2.35)
+and Linux ARM64 cores and AppImages on Ubuntu 24.04 (glibc 2.39); use a
+distribution with that glibc version or newer. The core is built without QEMU's
+RDMA migration support, so `libibverbs` and `librdmacm` are not required.
+
 ### macOS
 
 The DMG and portable archive contain a native Apple Silicon shell and core with

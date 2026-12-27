@@ -7,7 +7,7 @@ Build the release tree from the clean commit that will be tagged.
 - [ ] Bump `Directory.Build.props`.
 - [ ] Add/update `docs/release-notes/v<version>.md`.
 - [ ] Update the release-notes index, docs and wiki.
-- [ ] Build the Windows x64/ARM64, Linux x64/ARM64 and macOS arm64 cores on their own hosts.
+- [ ] Build the Windows x64/ARM64, Linux x64 (Ubuntu 22.04 baseline) / ARM64 (Ubuntu 24.04 baseline) and macOS arm64 cores on their own hosts.
 - [ ] Build the two Linux AppImages with `appimagetool`, stage the macOS portable bundle with `scripts/stage-release-bundle.sh`, and build the macOS DMG with `scripts/build-macos-dmg.sh`.
 - [ ] Verify `xgrid-core.json` beside each core.
 

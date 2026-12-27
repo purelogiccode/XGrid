@@ -42,7 +42,11 @@ runs:
           echo "using the runner's SDL3"
         else
           echo "system=0" >> "$GITHUB_OUTPUT"
-          echo "key=sdl3-${{ inputs.sdl3-version }}-$(uname -m)" >> "$GITHUB_OUTPUT"
+          # The runner OS release identifies its glibc baseline. A cached
+          # SDL3 from a newer runner must never be linked into an older
+          # release baseline.
+          os=$(. /etc/os-release && printf '%s%s' "$ID" "$VERSION_ID")
+          echo "key=sdl3-${{ inputs.sdl3-version }}-$(uname -m)-$os" >> "$GITHUB_OUTPUT"
         fi
 
     - name: Restore SDL3

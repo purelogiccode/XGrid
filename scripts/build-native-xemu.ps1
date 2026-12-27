@@ -121,10 +121,12 @@ cd $rootPosix/core
 $cleanStep
 echo "[xemu] configuring and building (full log: $rootPosix/wt-data/xemu-build.log)"
 # QEMU's optional Rust components are not part of XGrid; keep them disabled so
-# a Rust-less build host works and the option list stays stable.
+# a Rust-less build host works and the option list stays stable. RDMA migration
+# is not part of an Xbox core, so it is disabled to keep libibverbs/librdmacm
+# out of the shipped binary.
 ./build.sh -j$Jobs --disable-werror --disable-docs --disable-guest-agent \
   --disable-vnc --disable-spice --disable-gtk --disable-sdl-image \
-  --disable-libssh --disable-curses --disable-brlapi --disable-rust -Dzstd=enabled --enable-tools --disable-curl -Drenderdoc=enabled $vulkanOption $ltoOption $qomCastOption 2>&1 \
+  --disable-libssh --disable-curses --disable-brlapi --disable-rust -Dzstd=enabled --enable-tools --disable-curl -Drenderdoc=enabled -Drdma=disabled $vulkanOption $ltoOption $qomCastOption 2>&1 \
   | tee $rootPosix/wt-data/xemu-build.log \
   | grep --line-buffered -E '^\[[0-9]+/[0-9]+\]|^Configuring|^Building|^Linking|^Compiling|^Generating|^Program |^\[xemu\]|^ERROR|^FAILED|error:|no work to do'
 status=`${PIPESTATUS[0]}

@@ -681,6 +681,21 @@ Goal: maximum emulator performance across CPU, GPU, startup, frame pacing, media
   - `71385` (access violation `0xc0000005` during OpenGL early context initialization in a local save-state run) was a one-off graphics-driver/startup fault: the same save-state test passed on the immediate retry, and 40 concurrent OpenGL startup launches plus 23 concurrent mixed OpenGL/Vulkan launches reaching machine ready produced no crash. No reproducible product defect was found.
   - Resolution notes recorded in the XGrid bug-report API for `71319`, `71324`-`71334`, `71384` and `71385`.
 
+
+## P3-12 Linux release glibc and RDMA runtime compatibility
+
+- [x] Stop Linux release cores from being built on a newer glibc than the documented baseline and from linking QEMU RDMA libraries the Xbox core does not use.
+- Result:
+  - Pin the Linux x64 core and AppImage jobs in `native-media.yml` (and the x64 AppImage smoke test in `release.yml`) to `ubuntu-22.04`, matching the documented Ubuntu 22.04 build baseline (glibc 2.35); Linux ARM64 keeps the Ubuntu 24.04 runner (glibc 2.39).
+  - Pass `-Drdma=disabled` in `scripts/build-native-xemu.sh`, `scripts/build-native-xemu.ps1` and `scripts/build-native-xemu-macos.sh` so QEMU's optional RDMA migration support never links `libibverbs`/`librdmacm` into the core. Add a `readelf -d` gate in `core-linux` that fails if either library remains a `NEEDED` dependency.
+  - Include the runner OS release (`$ID$VERSION_ID` from `/etc/os-release`) in the SDL3 cache key in `.github/actions/linux-core-deps/action.yml`, so an SDL3 build cached from a newer Ubuntu runner can never be linked into the older glibc baseline.
+  - Updated `docs/getting-started/installation.md`, `docs/getting-started/requirements.md`, `docs/development/building.md`, `docs/development/releasing.md`, `docs/development/release-checklist.md`, `wiki/Getting-Started.md` and `wiki/Release-Checklist.md` with the glibc baselines and RDMA-free core contract.
+  - Validation: solution restore/build (0 warnings, 0 errors), full `dotnet test` (all suites passed, including 1197 frontend tests), `dotnet format --verify-no-changes`, `jb inspectcode` gate (0 new findings), `bash -n` on both Linux/macOS build scripts, and YAML parse of the updated workflow/action files.
+- Evidence:
+  - Reports `71414`-`71427` (14 reports, XGrid 0.8.1 Linux x64 on Parrot Security 7.5) failed at startup with `GLIBC_2.42`/`GLIBC_2.43` symbol errors from the bundled glibc, SDL3 and GLib libraries, or with `libibverbs.so.1: cannot open shared object file`.
+  - `native-media.yml` ran `core-linux` and `appimage` for `linux-x64` on `ubuntu-latest` (newer than the Ubuntu 22.04 baseline in `docs/development/building.md`), the SDL3 cache key omitted the runner OS release, and QEMU's `rdma` Meson option defaults to `auto` and detected the runner's `libibverbs`/`librdmacm`.
+  - The other 15 reports from this pass are duplicates of already-fixed master behavior or an old release: `71387`-`71390`, `71392`, `71396`-`71401` (11 expected Auto-to-Vulkan/OpenGL notices fixed by `1616c799`), `71393` (version 0.2.0 firmware guidance; current shell routes it with `reportBug: false`), and `71394`, `71395`, `71413` ("Scan failed: The CancellationTokenSource has been disposed.", fixed by `b4d7cf4c`).
+
 ---
 
 # Verified done / non-issues (do not regress)

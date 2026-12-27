@@ -187,6 +187,13 @@ Release builds default to LTO and `-Dqom_cast_debug=false`; pass `--no-lto` or
 and `--coverage` keep LTO off and runtime QOM cast debugging on unless `--lto`
 is passed explicitly.
 
+The build disables QEMU's RDMA migration support (`-Drdma=disabled`) because an
+Xbox core does not use it; this keeps `libibverbs` and `librdmacm` out of the
+binary. Release media builds run on Ubuntu 22.04 for Linux x64 (glibc 2.35) and
+Ubuntu 24.04 for Linux ARM64 (glibc 2.39); `native-media.yml` pins those runner
+images and includes the runner OS release in the SDL3 cache key so a library
+built on a newer distribution is never linked into an older baseline.
+
 The Linux build is the standalone core. The shell launches it as a separate
 process on every host. The core keeps its own top-level game window on every
 host, and host pad input uses the portable shared input sink where supported.

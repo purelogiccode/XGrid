@@ -42,8 +42,9 @@ pwsh -File scripts/core-smoke.ps1 -AudioDriversOnly      # build host without Op
 
 - [ ] Windows `win-x64` core built.
 - [ ] Windows `win-arm64` core built.
-- [ ] Linux `linux-x64` core built and stripped.
-- [ ] Linux `linux-arm64` core built and stripped.
+- [ ] Linux `linux-x64` core built on Ubuntu 22.04 (glibc 2.35) and stripped.
+- [ ] Linux `linux-arm64` core built on Ubuntu 24.04 (glibc 2.39) and stripped.
+- [ ] Linux cores link no RDMA libraries (`libibverbs` or `librdmacm`).
 - [ ] macOS `osx-arm64` core built, its portable bundle staged with bundled
       Homebrew dylibs, and its DMG assembled and signed ad-hoc.
 - [ ] `xgrid-core.json` is present beside each core.

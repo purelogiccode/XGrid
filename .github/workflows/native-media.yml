@@ -8,8 +8,10 @@ name: Native media
 #
 # The jobs run on GitHub-hosted runners so the media does not depend on a local
 # machine being online. Windows cores build under MSYS2 (MINGW64 and
-# CLANGARM64); Linux cores build against SDL3 3.4.x built by the composite
-# action; the macOS core, bundled portable bundle and DMG build on Apple Silicon.
+# CLANGARM64); Linux x64 cores and AppImages use the Ubuntu 22.04 baseline
+# (glibc 2.35) and Linux ARM64 uses Ubuntu 24.04 (glibc 2.39), with SDL3 3.4.x
+# built per runner OS release by the composite action; the macOS core, bundled
+# portable bundle and DMG build on Apple Silicon.
 on:
   workflow_dispatch:
     inputs:
@@ -99,7 +101,9 @@ jobs:
           retention-days: 7
 
   # ---------------------------------------------------------------------------
-  # Linux cores: hosted runners, system or cached SDL3 3.4.x.
+  # Linux cores: hosted runners, system or cached SDL3 3.4.x. Pin x64 to the
+  # Ubuntu 22.04 baseline documented in docs/development/building.md and
+  # release against the oldest hosted ARM64 image (Ubuntu 24.04).
   # ---------------------------------------------------------------------------
   core-linux:
     name: Core (Linux ${{ matrix.rid }})
@@ -110,7 +114,7 @@ jobs:
       matrix:
         include:
           - rid: linux-x64
-            runner: ubuntu-latest
+            runner: ubuntu-22.04
           - rid: linux-arm64
             runner: ubuntu-24.04-arm
     steps:
@@ -122,6 +126,15 @@ jobs:
 
       - name: Build the core
         run: bash scripts/build-native-xemu.sh -j"$(nproc)"
+
+      - name: Verify the core runtime dependencies
+        run: |
+          set -euo pipefail
+          if readelf -d core/dist/XGridCore | grep -Eq 'libibverbs|librdmacm'; then
+            echo "core still links RDMA host libraries:" >&2
+            readelf -d core/dist/XGridCore | grep -E 'libibverbs|librdmacm' >&2
+            exit 1
+          fi
 
       - name: Probe the audio drivers
         run: pwsh -File scripts/core-smoke.ps1 -Exe core/dist/XGridCore -AudioDriversOnly
@@ -210,7 +223,7 @@ jobs:
       matrix:
         include:
           - rid: linux-x64
-            runner: ubuntu-latest
+            runner: ubuntu-22.04
             tool: appimagetool-x86_64.AppImage
           - rid: linux-arm64
             runner: ubuntu-24.04-arm

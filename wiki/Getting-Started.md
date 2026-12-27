@@ -2,7 +2,7 @@
 
 ## Requirements
 
-- Windows 10/11 x64/ARM64, Linux x64/ARM64, or Apple Silicon macOS.
+- Windows 10/11 x64/ARM64, Linux x64 (glibc 2.35+) or Linux ARM64 (glibc 2.39+), or Apple Silicon macOS.
 - An OpenGL-capable GPU with current drivers.
 - Your own legally obtained Xbox firmware. A normal Xbox launch needs all four:
   - BIOS/flash ROM (`Complex_4627.bin`, 256 KB, 512 KB or 1 MB) - required;
