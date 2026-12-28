@@ -50,8 +50,14 @@ public static class XGridPresentWindow
 {
     [StructLayout(LayoutKind.Sequential)]
     public struct RECT { public int Left, Top, Right, Bottom; }
+    [StructLayout(LayoutKind.Sequential)]
+    public struct POINT { public int X, Y; }
     [DllImport("user32.dll")]
     public static extern bool GetWindowRect(IntPtr hwnd, out RECT rect);
+    [DllImport("user32.dll")]
+    public static extern bool GetClientRect(IntPtr hwnd, out RECT rect);
+    [DllImport("user32.dll")]
+    public static extern bool ClientToScreen(IntPtr hwnd, ref POINT point);
     [DllImport("user32.dll")]
     public static extern bool PrintWindow(IntPtr hwnd, IntPtr hdc, uint flags);
 }
@@ -384,7 +390,33 @@ function Save-CoreCapture([string]$path) {
         $graphics.Dispose()
     }
     try {
-        $bitmap.Save($path, [System.Drawing.Imaging.ImageFormat]::Png)
+        $client = New-Object XGridPresentWindow+RECT
+        if (-not [XGridPresentWindow]::GetClientRect($hwnd, [ref]$client)) {
+            throw 'GetClientRect failed for the core window.'
+        }
+        $origin = New-Object XGridPresentWindow+POINT
+        if (-not [XGridPresentWindow]::ClientToScreen($hwnd, [ref]$origin)) {
+            throw 'ClientToScreen failed for the core window.'
+        }
+        $cropX = $origin.X - $rect.Left
+        $cropY = $origin.Y - $rect.Top
+        $cropWidth = $client.Right - $client.Left
+        $cropHeight = $client.Bottom - $client.Top
+        if ($cropX -lt 0 -or $cropY -lt 0 -or
+            $cropWidth -le 0 -or $cropHeight -le 0 -or
+            ($cropX + $cropWidth) -gt $width -or
+            ($cropY + $cropHeight) -gt $height) {
+            throw "The core client area ${cropWidth}x${cropHeight} at $cropX,$cropY is outside the window capture ${width}x${height}."
+        }
+        $cropped = $bitmap.Clone(
+            [System.Drawing.Rectangle]::new($cropX, $cropY, $cropWidth, $cropHeight),
+            $bitmap.PixelFormat)
+        try {
+            $cropped.Save($path, [System.Drawing.Imaging.ImageFormat]::Png)
+        }
+        finally {
+            $cropped.Dispose()
+        }
     }
     finally {
         $bitmap.Dispose()
