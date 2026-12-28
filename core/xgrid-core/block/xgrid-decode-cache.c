@@ -350,7 +350,6 @@ static void *decode_worker(void *opaque)
             push_free_entry(cache, index);
             cache->worker_busy = false;
             qemu_cond_broadcast(&cache->cond);
-            qemu_mutex_unlock(&cache->lock);
             qemu_mutex_unlock(&cache->decode_lock);
             continue;
         }
