@@ -113,9 +113,15 @@ The script:
 - builds `XGridCore.exe` with the RenderDoc in-application API helper compiled in
   (inert unless `XGRID_RENDERDOC_FRAMES` is set at launch);
 - builds `qemu-img`/`qemu-io` for media checks;
-- copies runtime DLLs into `core/dist/`;
+- copies runtime DLLs and the bundled shader presets into `core/dist/`;
 - writes `core/dist/xgrid-core.json` with the compiled renderers, audio
   drivers and source commit.
+
+The optional Vulkan shader-preset runtime is not committed. Run
+`pwsh -File scripts/fetch-librashader.ps1` to download the pinned Windows x64
+`librashader.dll` (SHA-256 verified) into `core/dist/` before packaging; without
+it the core keeps every built-in filter and reports that the preset needs the
+runtime.
 
 Release x64 builds default to LTO and the release QOM cast fast path
 (`-Dqom_cast_debug=false`). Pass `-NoLto` to skip LTO for a faster link, or
@@ -178,7 +184,10 @@ bash scripts/build-native-xemu.sh
 
 The script checks the toolchain, runs xemu's `build.sh` with the XGrid media
 drivers, builds `qemu-img`/`qemu-io` for the media checks, and writes the
-renderer/audio manifest beside the core. Use `-j N` to set the job count and
+renderer/audio manifest and copies the bundled presets beside the core. The
+optional `librashader.so`/`librashader.dylib` runtime is loaded when placed
+beside the core or named by `XGRID_LIBRASHADER`; it is not downloaded or linked.
+Use `-j N` to set the job count and
 `--clean` for a clean rebuild. Vulkan is enabled when the loader and headers are
 present; pass `--no-vulkan` for an OpenGL-only core. The Vulkan presenter
 supports X11 and Wayland when `wayland-client` is installed at build time.
@@ -208,6 +217,8 @@ Windows:
 core/dist/
   XGridCore.exe
   xgrid-core.json
+  librashader.dll        (optional, fetched separately)
+  presets/               bundled shader presets
   <runtime DLLs>
 ```
 
@@ -218,6 +229,8 @@ core/dist/
   XGridCore
   xgrid-core.json
   LICENSE.txt
+  librashader.so         (optional, built separately)
+  presets/               bundled shader presets
 ```
 
 `qemu-img` and `qemu-io` are built in `core/build/` for the media checks; they

@@ -598,6 +598,59 @@ int xgrid_present_downsample(void)
     return xgrid_setting_get(XGRID_SETTING_PRESENT_DOWNSAMPLE, NULL);
 }
 
+static void xgrid_present_ensure_context(void)
+{
+    char error[256];
+
+    (void)xgrid_context_ensure(error, sizeof(error));
+}
+
+int xgrid_present_set_preset(const char *path)
+{
+    xgrid_present_ensure_context();
+
+    if (path == NULL) {
+        path = "";
+    }
+    if (strlen(path) >= XGRID_PRESET_PATH_MAX) {
+        return -1;
+    }
+    if (xgrid_setting_set_string(XGRID_STRING_SETTING_PRESENT_PRESET, path,
+                                 XGRID_SETTING_COMMAND)) {
+        xgrid_setting_emit_string_one(XGRID_STRING_SETTING_PRESENT_PRESET);
+    }
+    return 0;
+}
+
+bool xgrid_present_preset(char *out, size_t size)
+{
+    return xgrid_setting_get_string(XGRID_STRING_SETTING_PRESENT_PRESET, out,
+                                    size, NULL);
+}
+
+int xgrid_present_set_preset_params(const char *params)
+{
+    xgrid_present_ensure_context();
+
+    if (params == NULL) {
+        params = "";
+    }
+    if (strlen(params) >= XGRID_PRESET_PARAMS_MAX) {
+        return -1;
+    }
+    if (xgrid_setting_set_string(XGRID_STRING_SETTING_PRESET_PARAMS, params,
+                                 XGRID_SETTING_COMMAND)) {
+        xgrid_setting_emit_string_one(XGRID_STRING_SETTING_PRESET_PARAMS);
+    }
+    return 0;
+}
+
+bool xgrid_present_preset_params(char *out, size_t size)
+{
+    return xgrid_setting_get_string(XGRID_STRING_SETTING_PRESET_PARAMS, out,
+                                    size, NULL);
+}
+
 int xgrid_present_set_frame_limit(int fps)
 {
     if (fps < XGRID_FRAME_LIMIT_AUTO || fps > XGRID_FRAME_LIMIT_MAX) {

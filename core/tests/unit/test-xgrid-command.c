@@ -194,6 +194,9 @@ static void test_presentation_snapshot(void)
     int integer_scale, overscan;
     int crop_left, crop_right, crop_top, crop_bottom;
     XGridPresentOverlayOptions options;
+    char preset[XGRID_PRESET_PATH_MAX];
+    char params[XGRID_PRESET_PARAMS_MAX];
+    char oversized[XGRID_PRESET_PATH_MAX + 1];
 
     xgrid_setting_reset();
     g_assert_true(xgrid_setting_set(XGRID_SETTING_PRESENT_BRIGHTNESS, 20,
@@ -260,6 +263,24 @@ static void test_presentation_snapshot(void)
     g_assert_cmpint(xgrid_present_set_geometry(0, -21), ==, -1);
     g_assert_cmpint(xgrid_present_set_crop(96, 96, 72, 72), ==, 0);
     g_assert_cmpint(xgrid_present_set_crop(97, 0, 0, 0), ==, -1);
+
+    g_assert_cmpint(
+        xgrid_present_set_preset("crt/crt-guest-advanced.slangp"), ==, 0);
+    g_assert_cmpint(
+        xgrid_present_set_preset_params("shadowMask=1.5;maskDark=0.5"), ==, 0);
+    g_assert_true(xgrid_present_preset(preset, sizeof(preset)));
+    g_assert_cmpstr(preset, ==, "crt/crt-guest-advanced.slangp");
+    g_assert_true(xgrid_present_preset_params(params, sizeof(params)));
+    g_assert_cmpstr(params, ==, "shadowMask=1.5;maskDark=0.5");
+    memset(oversized, 'a', XGRID_PRESET_PATH_MAX);
+    oversized[XGRID_PRESET_PATH_MAX] = '\0';
+    g_assert_cmpint(xgrid_present_set_preset(oversized), ==, -1);
+    g_assert_cmpint(xgrid_present_set_preset(NULL), ==, 0);
+    g_assert_true(xgrid_present_preset(preset, sizeof(preset)));
+    g_assert_cmpstr(preset, ==, "");
+    g_assert_cmpint(xgrid_present_set_preset_params(NULL), ==, 0);
+    g_assert_true(xgrid_present_preset_params(params, sizeof(params)));
+    g_assert_cmpstr(params, ==, "");
 
     xgrid_present_overlay_options(&options);
     g_assert_cmpint(options.position, ==, 3);

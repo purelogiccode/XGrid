@@ -94,13 +94,18 @@ a **reference oracle** for validation. They are not the product path.
   `XGRID_PRESENT_MODE`, `XGRID_PRESENT_HDR_MODE`, `XGRID_PRESENT_PAPER_WHITE`,
   `XGRID_PRESENT_PEAK_WHITE`, `XGRID_PRESENT_TONE_MAP`, `XGRID_CROP_LEFT`,
   `XGRID_CROP_RIGHT`, `XGRID_CROP_TOP`, `XGRID_CROP_BOTTOM`,
-  `XGRID_ANISOTROPY`, `XGRID_FXAA` and `XGRID_DOWNSAMPLE` carry the initial
+  `XGRID_ANISOTROPY`, `XGRID_FXAA`, `XGRID_DOWNSAMPLE`, `XGRID_PRESET` and
+  `XGRID_PRESET_PARAMS` carry the initial
   presentation selection. `XGRID_RENDERDOC_FRAMES` and
   `XGRID_RENDERDOC_DELAY_FRAMES` are the opt-in external RenderDoc capture
   request (off by default; see [Developer mode](../guides/developer-mode.md)).
-  Colour, geometry, crop, FXAA, downsampling and host anisotropy come from the
-  generated `display.color`, `display.geometry` and `display.quality` sections;
-  they can also be changed live through the control channel.
+  Colour, geometry, crop, FXAA, downsampling, host anisotropy and the optional
+  Vulkan shader preset path/parameters come from the generated `display.color`,
+  `display.geometry` and `display.quality` sections (or `XGRID_PRESET` /
+  `XGRID_PRESET_PARAMS`); they can also be changed live through the control
+  channel. The optional librashader runtime is loaded dynamically from
+  `XGRID_LIBRASHADER`, beside the core, or the platform library search and is
+  never linked.
 - `XGRID_CONTROL_FILE` and `XGRID_CONTROL_TOKEN` enable a loopback control
   channel. The core binds a random port on `127.0.0.1`, writes the port to the
   named file and accepts one authenticated shell connection. The shell maps the

@@ -72,6 +72,23 @@ typedef enum XGridSettingKey {
     XGRID_SETTING__COUNT,
 } XGridSettingKey;
 
+/** Maximum bytes in a preset path string setting, including the terminator. */
+#define XGRID_PRESET_PATH_MAX 512
+/** Maximum bytes in a preset parameter string setting, including the terminator. */
+#define XGRID_PRESET_PARAMS_MAX 4096
+
+/**
+ * String settings resolved with the same layers and precedence as the integer
+ * settings. They carry preset paths and preset parameter lists; the first key
+ * is the Vulkan presentation filter-chain preset and the second is its
+ * "name=value;..." tuning text.
+ */
+typedef enum XGridStringSettingKey {
+    XGRID_STRING_SETTING_PRESENT_PRESET = 0,
+    XGRID_STRING_SETTING_PRESET_PARAMS,
+    XGRID_STRING_SETTING__COUNT,
+} XGridStringSettingKey;
+
 /** One independent settings resolver, owned by a core context. */
 typedef struct XGridSettings XGridSettings;
 
@@ -196,6 +213,60 @@ void xgrid_setting_emit_one(XGridSettingKey key);
 
 /** Emits a `config` event for every key. */
 void xgrid_setting_emit_all(void);
+
+/** Returns the stable name of a string setting, or NULL. */
+const char *xgrid_string_setting_key_name(XGridStringSettingKey key);
+
+/** Resolves a stable string-setting name such as "present.preset". */
+bool xgrid_string_setting_key_from_name(const char *name,
+                                        XGridStringSettingKey *key);
+
+/**
+ * Copies one effective string setting into @p out (NUL terminated). The
+ * default is the empty string. Returns false for an invalid key or buffer; an
+ * undersized buffer still receives a truncated copy when @p out is valid.
+ */
+bool xgrid_settings_get_string(XGridSettings *settings,
+                               XGridStringSettingKey key, char *out,
+                               size_t size, XGridSettingSource *source);
+
+/** Copies one effective string setting from the selected resolver. */
+bool xgrid_setting_get_string(XGridStringSettingKey key, char *out,
+                              size_t size, XGridSettingSource *source);
+
+/**
+ * Stores one string layer value. The value must fit the key's capacity
+ * (including its NUL). ENV and DEFAULT are read-only sources and are refused.
+ */
+bool xgrid_settings_set_string(XGridSettings *settings,
+                               XGridStringSettingKey key, const char *value,
+                               XGridSettingSource source);
+
+/** Stores one string layer value in the selected resolver. */
+bool xgrid_setting_set_string(XGridStringSettingKey key, const char *value,
+                              XGridSettingSource source);
+
+/** Removes one string layer value, letting lower layers decide again. */
+bool xgrid_settings_clear_string(XGridSettings *settings,
+                                 XGridStringSettingKey key,
+                                 XGridSettingSource source);
+
+/** Removes one string layer value in the selected resolver. */
+bool xgrid_setting_clear_string(XGridStringSettingKey key,
+                                XGridSettingSource source);
+
+/**
+ * Parses "key=value" for a string setting. @p value points into @p text and
+ * stays valid as long as @p text does. Returns false for an unknown key or an
+ * oversized value.
+ */
+bool xgrid_setting_parse_string(const char *text, XGridStringSettingKey *key,
+                                const char **value);
+
+/** Emits one `config` event for a string setting. */
+void xgrid_settings_emit_string_one(XGridSettings *settings,
+                                    XGridStringSettingKey key);
+void xgrid_setting_emit_string_one(XGridStringSettingKey key);
 
 /**
  * Returns a monotonic counter that changes whenever a setting layer is stored,

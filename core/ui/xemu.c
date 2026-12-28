@@ -2745,6 +2745,22 @@ static void xgrid_settings_load_toml(void)
                       xgrid_settings_clamp(display->quality.aniso, 0,
                                            XGRID_ANISOTROPY_MAX),
                       XGRID_SETTING_TOML);
+    if (display->quality.shader_preset != NULL &&
+        display->quality.shader_preset[0] != '\0' &&
+        !xgrid_setting_set_string(XGRID_STRING_SETTING_PRESENT_PRESET,
+                                  display->quality.shader_preset,
+                                  XGRID_SETTING_TOML)) {
+        fprintf(stderr, "xgrid: ignoring display.quality.shader_preset: "
+                        "value is too long\n");
+    }
+    if (display->quality.shader_preset_params != NULL &&
+        display->quality.shader_preset_params[0] != '\0' &&
+        !xgrid_setting_set_string(XGRID_STRING_SETTING_PRESET_PARAMS,
+                                  display->quality.shader_preset_params,
+                                  XGRID_SETTING_TOML)) {
+        fprintf(stderr, "xgrid: ignoring display.quality.shader_preset_params: "
+                        "value is too long\n");
+    }
 }
 
 /*
@@ -2756,6 +2772,7 @@ static void xgrid_settings_parse_arguments(int argc, char **argv)
 {
     for (int i = 1; i < argc; i++) {
         XGridSettingKey key;
+        XGridStringSettingKey string_key;
         int value;
 
         if (argv[i] == NULL || strcmp(argv[i], "-xgrid-config") != 0) {
@@ -2764,9 +2781,16 @@ static void xgrid_settings_parse_arguments(int argc, char **argv)
 
         if (i + 1 < argc && argv[i + 1] != NULL) {
             const char *argument = argv[i + 1];
+            const char *text_value = NULL;
+            bool accepted =
+                (xgrid_setting_parse(argument, &key, &value) &&
+                 xgrid_setting_set(key, value, XGRID_SETTING_LAUNCH)) ||
+                (xgrid_setting_parse_string(argument, &string_key,
+                                            &text_value) &&
+                 xgrid_setting_set_string(string_key, text_value,
+                                          XGRID_SETTING_LAUNCH));
 
-            if (!xgrid_setting_parse(argument, &key, &value) ||
-                !xgrid_setting_set(key, value, XGRID_SETTING_LAUNCH)) {
+            if (!accepted) {
                 char message[XGRID_EVENT_MESSAGE_MAX];
 
                 fprintf(stderr, "xgrid: ignoring settings argument '%s'\n",

@@ -468,6 +468,12 @@ public sealed class CoreControlClientTests : IDisposable
         Assert.True(presentation.TrySetFxaa(true));
         Assert.True(presentation.TrySetDownsample(4));
         Assert.False(presentation.TrySetDownsample(3));
+        Assert.True(presentation.TrySetShaderPreset("crt/crt-lottes.slangp"));
+        Assert.False(presentation.TrySetShaderPreset(new string('a', 512)));
+        Assert.True(presentation.TrySetShaderPreset(""));
+        Assert.True(presentation.TrySetShaderPresetParams("shadowMask=1.5;maskstr=0.5"));
+        Assert.False(presentation.TrySetShaderPresetParams(new string('b', 4096)));
+        Assert.True(presentation.TrySetShaderPresetParams(""));
 
         Assert.Contains("DISPLAY FILTER 3", received, StringComparer.Ordinal);
         Assert.Contains("DISPLAY OVERLAY 1", received, StringComparer.Ordinal);
@@ -483,6 +489,17 @@ public sealed class CoreControlClientTests : IDisposable
         Assert.Contains("DISPLAY ANISOTROPY 16", received, StringComparer.Ordinal);
         Assert.Contains("DISPLAY FXAA 1", received, StringComparer.Ordinal);
         Assert.Contains("DISPLAY DOWNSAMPLE 4", received, StringComparer.Ordinal);
+        Assert.Contains(
+            "DISPLAY PRESET " + Convert.ToBase64String(Encoding.UTF8.GetBytes("crt/crt-lottes.slangp")),
+            received,
+            StringComparer.Ordinal);
+        Assert.Contains("DISPLAY PRESET", received, StringComparer.Ordinal);
+        Assert.Contains(
+            "DISPLAY PRESET-PARAMS "
+                + Convert.ToBase64String(Encoding.UTF8.GetBytes("shadowMask=1.5;maskstr=0.5")),
+            received,
+            StringComparer.Ordinal);
+        Assert.Contains("DISPLAY PRESET-PARAMS", received, StringComparer.Ordinal);
     }
 
     [Fact]

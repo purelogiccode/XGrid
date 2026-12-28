@@ -39,6 +39,7 @@ dependency or its license changes.
 | Asset | Source | Terms |
 |---|---|---|
 | `src/XGrid.Frontend.Avalonia/Assets/audio/shutter.wav` | `CSharp_SimpleLauncher/SimpleLauncher/audio/shutter.mp3`, provided by the project owner | Project-owned asset; trimmed and transcoded to a mono 48 kHz PCM WAV for the screenshot notification. |
+| `core/xgrid-core/presets/` | [libretro/slang-shaders](https://github.com/libretro/slang-shaders) commit `16d0b66f03744185bdeb674e068f7702047942e6` | Per-file notices retained: GPL-2.0-or-later (`crt-guest-advanced`, `crt-geom`), public domain (`crt-lottes`), MIT (`crt-beam-simulator`); LUT data accompanies the guest preset. `crt/shaders/guest/advanced/stock.slang` is an original XGrid GPL-2.0-or-later passthrough. NTSC/PAL presets whose signal passes lack a license notice are not bundled. See `core/xgrid-core/presets/README.md`. |
 
 ## The emulation core (decision A, 2026-11-23)
 
@@ -84,6 +85,7 @@ Vendored inside the core additions:
 | AMD AMF headers | 1.5.3 | MIT (Copyright 2016 Advanced Micro Devices, Inc.; includes AMD's media-technology notice) | Runtime-loaded AMF interface definitions for the core H.264/AV1 encoder (`xgrid-core/record/xgrid-record-amf.c`); the selected headers and `LICENSE` are vendored under `core/xgrid-core/thirdparty/amf/`. |
 | Intel oneVPL headers | 2.17 | MIT (Copyright 2020 Intel Corporation) | Runtime-loaded oneVPL interface definitions for the core QSV encoder (`xgrid-core/record/xgrid-record-qsv.c`); the selected headers and `LICENSE` are vendored under `core/xgrid-core/thirdparty/vpl/`. |
 | RenderDoc in-application API header | 1.6.0 API (2024 header) | MIT (Copyright 2019-2024 Baldur Karlsson) | Opt-in frame-capture API declarations for the core's NV2A renderer hook (`hw/xbox/nv2a/pgraph/debug_renderdoc.c`); `thirdparty/renderdoc_app.h` is vendored with its notice and no RenderDoc runtime is linked or bundled. |
+| librashader C headers | 0.12.0 (API 5, ABI 2) | MIT (Copyright 2022 chyyran) | Runtime-loaded Vulkan shader-preset interface (`ui/xemu-vk-present.cc`); `librashader.h`, `librashader_ld.h` with XGrid's guarded loader hook, and `LICENSE` are vendored under `core/xgrid-core/thirdparty/librashader/`. The librashader runtime is MPL-2.0, loaded dynamically, and is not linked or committed to the repository. |
 
 libchdr's source tree also contains miniz 3.1.2 (MIT) and a single-file zstd
 1.6.0 decoder (BSD-3-Clause). The XGrid build compiles only the LZMA decoder and
@@ -93,6 +95,18 @@ The hardware encoder backends load the vendor runtime at run time from the host
 OS or driver (`nvEncodeAPI64.dll`/CUDA, `amfrt64.dll` or `libamfrt64.so.1`,
 `libvpl-2.dll` or `libvpl.so.2`, and the macOS VideoToolbox frameworks). XGrid
 does not link, bundle or redistribute those vendor runtime libraries.
+
+The optional Vulkan shader-preset runtime is `librashader` (MPL-2.0,
+<https://github.com/SnowflakePowered/librashader>, pinned release
+`librashader-v0.12.0`). It is loaded dynamically with `dlopen`/`LoadLibraryW`
+from `XGRID_LIBRASHADER`, beside the core (`librashader.dll`,
+`librashader.so` or `librashader.dylib`), or through the platform library
+search; it is not linked. `scripts/fetch-librashader.ps1` can fetch the pinned
+Windows x64 release archive (SHA-256 verified) into `core/dist/` for local and
+release packaging, and the packaging scripts copy it when present. If a release
+ships it, the MPL-2.0 runtime remains a separate, replaceable library, its text
+ships as `licenses/MPL-2.0.txt`, and the corresponding source is available from
+the upstream project at that tag.
 
 ### Localization catalogs
 

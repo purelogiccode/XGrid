@@ -1,0 +1,1316 @@
+diff --git a/core/config_spec.yml b/core/config_spec.yml
+index 9cbf4c25..183b8093 100644
+--- a/core/config_spec.yml
++++ b/core/config_spec.yml
+@@ -255,6 +255,12 @@ display:
+     aniso:
+       type: integer
+       default: 0
++    shader_preset:
++      type: string
++      default: ""
++    shader_preset_params:
++      type: string
++      default: ""
+   color:
+     brightness:
+       type: integer
+diff --git a/core/ui/xemu-vk-present.cc b/core/ui/xemu-vk-present.cc
+index 4881f521..e7960a08 100644
+--- a/core/ui/xemu-vk-present.cc
++++ b/core/ui/xemu-vk-present.cc
+@@ -41,10 +41,14 @@ extern "C" {
+ #include <atomic>
+ #include <cmath>
+ #include <condition_variable>
++#include <cstdlib>
+ #include <cstring>
+ #include <mutex>
++#include <string>
+ #include <vector>
+ 
++#include <SDL3/SDL_filesystem.h>
++
+ #if defined(VK_USE_PLATFORM_WIN32_KHR)
+ #ifndef WIN32_LEAN_AND_MEAN
+ #define WIN32_LEAN_AND_MEAN
+@@ -59,6 +63,140 @@ extern "C" {
+ #include <wayland-client.h>
+ #endif
+ #endif
++#if !defined(_WIN32)
++#include <dlfcn.h>
++#endif
++#if defined(__APPLE__)
++#include <mach-o/dyld.h>
++#endif
++
++/*
++ * The SDL base path is the bundle's Resources directory on macOS, not the
++ * folder that holds the core binary and its presets. Use the executable's own
++ * directory first and keep SDL's path as a second candidate.
++ */
++static std::string xgrid_executable_directory(void)
++{
++#if defined(_WIN32)
++    wchar_t path[32768];
++    DWORD length =
++        GetModuleFileNameW(NULL, path, (DWORD)(sizeof(path) / sizeof(path[0])));
++    if (length > 0 && length < sizeof(path) / sizeof(path[0])) {
++        path[length] = L'\0';
++        gchar *utf8 = g_utf16_to_utf8((const gunichar2 *)path, -1, NULL, NULL,
++                                      NULL);
++        if (utf8 != NULL) {
++            char *directory = g_path_get_dirname(utf8);
++            std::string result = directory != NULL ? directory : "";
++            g_free(directory);
++            g_free(utf8);
++            return result;
++        }
++    }
++#elif defined(__APPLE__)
++    uint32_t size = 0;
++    _NSGetExecutablePath(NULL, &size);
++    if (size > 0) {
++        std::string path(size, '\0');
++        if (_NSGetExecutablePath(path.data(), &size) == 0) {
++            gchar *canonical = g_canonicalize_filename(path.c_str(), NULL);
++            char *directory = g_path_get_dirname(canonical);
++            std::string result = directory != NULL ? directory : "";
++            g_free(directory);
++            g_free(canonical);
++            return result;
++        }
++    }
++#else
++    gchar *exe = g_file_read_link("/proc/self/exe", NULL);
++    if (exe != NULL) {
++        char *directory = g_path_get_dirname(exe);
++        std::string result = directory != NULL ? directory : "";
++        g_free(directory);
++        g_free(exe);
++        return result;
++    }
++#endif
++    return std::string();
++}
++
++/*
++ * XGrid loads the optional librashader runtime from XGRID_LIBRASHADER, from
++ * the program's folder, or through the platform's normal library search.
++ * Keeping the runtime out of the link means a build without it still runs
++ * every built-in filter.
++ */
++#if defined(_WIN32)
++#define XGRID_LIBRASHADER_NAME "librashader.dll"
++typedef HMODULE XGridLibraryHandle;
++static XGridLibraryHandle xgrid_library_load(const char *path)
++{
++    if (path == NULL || path[0] == '\0') {
++        return NULL;
++    }
++    gunichar2 *wide = g_utf8_to_utf16(path, -1, NULL, NULL, NULL);
++    HMODULE handle = wide != NULL ? LoadLibraryW((LPCWSTR)wide) : NULL;
++    g_free(wide);
++    return handle;
++}
++#elif defined(__APPLE__)
++#define XGRID_LIBRASHADER_NAME "librashader.dylib"
++typedef void *XGridLibraryHandle;
++static XGridLibraryHandle xgrid_library_load(const char *path)
++{
++    return path != NULL && path[0] != '\0'
++               ? dlopen(path, RTLD_LAZY | RTLD_LOCAL)
++               : NULL;
++}
++#else
++#define XGRID_LIBRASHADER_NAME "librashader.so"
++typedef void *XGridLibraryHandle;
++static XGridLibraryHandle xgrid_library_load(const char *path)
++{
++    return path != NULL && path[0] != '\0'
++               ? dlopen(path, RTLD_LAZY | RTLD_LOCAL)
++               : NULL;
++}
++#endif
++
++static XGridLibraryHandle xgrid_librashader_open(void)
++{
++    const char *override_path = getenv("XGRID_LIBRASHADER");
++    XGridLibraryHandle handle;
++
++    if (override_path != NULL && override_path[0] != '\0') {
++        handle = xgrid_library_load(override_path);
++        if (handle != NULL) {
++            return handle;
++        }
++    }
++
++    std::string executable_dir = xgrid_executable_directory();
++    const char *base = SDL_GetBasePath();
++    const char *directories[2] = { executable_dir.c_str(), base };
++    for (const char *directory : directories) {
++        if (directory == NULL || directory[0] == '\0') {
++            continue;
++        }
++        char *path =
++            g_build_filename(directory, XGRID_LIBRASHADER_NAME, NULL);
++        if (g_file_test(path, G_FILE_TEST_IS_REGULAR)) {
++            handle = xgrid_library_load(path);
++        } else {
++            handle = NULL;
++        }
++        g_free(path);
++        if (handle != NULL) {
++            return handle;
++        }
++    }
++
++    return xgrid_library_load(XGRID_LIBRASHADER_NAME);
++}
++
++#define _LIBRASHADER_LOAD xgrid_librashader_open()
++#define LIBRA_RUNTIME_VULKAN
++#include "xgrid-core/thirdparty/librashader/librashader_ld.h"
+ 
+ namespace {
+ 
+@@ -86,6 +224,12 @@ struct PresentParams {
+     float crop[4];
+     /* Downsample footprint in source pixels and the pass enable flag. */
+     float downsample[4];
++    /*
++     * Preset input flag (x) and reserved fields. When x is set the downsample
++     * pass converts the display image through the DAC palette and the active
++     * crop/overscan into the shader preset's console-resolution input.
++     */
++    float preset[4];
+     /*
+      * std140 gives every element of a scalar array a 16-byte stride. Store one
+      * entry per vec4 slot so the shader's palette[256] indexing matches.
+@@ -93,7 +237,7 @@ struct PresentParams {
+     uint32_t palette[256 * 4];
+ };
+ 
+-static_assert(sizeof(PresentParams) == 4272, "PresentParams std140 layout");
++static_assert(sizeof(PresentParams) == 4288, "PresentParams std140 layout");
+ 
+ const char *const vertex_shader = R"GLSL(
+ #version 450
+@@ -110,6 +254,7 @@ layout(set = 0, binding = 1, std140) uniform PresentParams {
+     vec4 in_ToneParams;
+     vec4 in_Crop;
+     vec4 in_Downsample;
++    vec4 in_Preset;
+     uint palette[256];
+ };
+ void main()
+@@ -149,6 +294,7 @@ layout(set = 0, binding = 1, std140) uniform PresentParams {
+     vec4 in_ToneParams;
+     vec4 in_Crop;
+     vec4 in_Downsample;
++    vec4 in_Preset;
+     uint palette[256];
+ };
+ #define in_FrameSize (frame_size_overscan.xy)
+@@ -171,6 +317,7 @@ const int FILTER_CRT_SLOT = 9;
+ const int FILTER_CRT_SHADOW = 10;
+ const int FILTER_CAS = 11;
+ const int FILTER_FSR = 12;
++const int FILTER_SHADER_PRESET = 13;
+ const float PI = 3.14159265358979323846;
+ 
+ float gamma_ch(int ch, float col)
+@@ -302,11 +449,11 @@ bool outside_border(vec2 uv)
+  * GPU box filter for downsampling: every target pixel averages the source
+  * pixels its footprint covers, weighted by the covered area.
+  */
+-vec3 downsample_box_mean()
++vec3 downsample_box_mean(vec2 center_uv)
+ {
+     vec2 size = in_FrameSize;
+-    vec2 span = clamp(in_Downsample.xy, vec2(1.0), vec2(8.0));
+-    vec2 lo = Texcoord * size - 0.5 * span;
++    vec2 span = clamp(in_Downsample.xy, vec2(1.0), vec2(24.0));
++    vec2 lo = center_uv * size - 0.5 * span;
+     vec2 hi = lo + span;
+     ivec2 i0 = ivec2(floor(lo));
+     ivec2 i1 = ivec2(ceil(hi)) - ivec2(1);
+@@ -331,7 +478,7 @@ vec3 downsample_box_mean()
+     }
+ 
+     if (weights <= 0.0) {
+-        ivec2 center = clamp(ivec2(floor(Texcoord * size)), ivec2(0), last);
++        ivec2 center = clamp(ivec2(floor(center_uv * size)), ivec2(0), last);
+         return texelFetch(tex, center, 0).rgb;
+     }
+     return sum / weights;
+@@ -788,7 +935,29 @@ void main()
+     vec2 viewport_uv = Texcoord;
+ 
+     if (in_Downsample.z > 0.5) {
+-        out_Color = vec4(downsample_box_mean(), 1.0);
++        if (in_Preset.x > 0.5) {
++            if (outside_border(Texcoord)) {
++                out_Color = vec4(0.0, 0.0, 0.0, 1.0);
++                return;
++            }
++            vec3 color = downsample_box_mean(crop_uv(Texcoord));
++            out_Color = vec4(gamma(vec4(color, 1.0)).rgb, 1.0);
++            return;
++        }
++        out_Color = vec4(downsample_box_mean(Texcoord), 1.0);
++        return;
++    }
++
++    /*
++     * A librashader preset draws the complete CRT/film picture itself. Its
++     * input pass already applied the DAC palette, crop and overscan, so the
++     * final pass only applies user colour adjustments, HDR output and the
++     * core-drawn overlay on top of the preset result.
++     */
++    if (filter_mode == FILTER_SHADER_PRESET) {
++        vec4 source = texture(tex, viewport_uv);
++        out_Color = hdr_output(
++            apply_overlay(vec4(adjust_color(source.rgb), source.a)));
+         return;
+     }
+ 
+@@ -977,6 +1146,32 @@ struct Presenter {
+     uint32_t overlay_height = 0;
+     uint32_t overlay_serial = 0;
+ 
++    /* Optional librashader chain and its intermediate RGBA8 targets. */
++    libra_instance_t libra = {};
++    bool libra_checked = false;
++    bool libra_available = false;
++    libra_vk_filter_chain_t preset_chain = nullptr;
++    std::vector<std::string> preset_param_names;
++    std::vector<float> preset_param_defaults;
++    std::string preset_built_path;
++    std::string preset_failed_request;
++    std::string preset_applied_params;
++    uint64_t preset_frames = 0;
++    uint64_t settings_revision_seen = UINT64_MAX;
++    char preset_requested[XGRID_PRESET_PATH_MAX] = {};
++    char preset_params_requested[XGRID_PRESET_PARAMS_MAX] = {};
++
++    VkImage preset_in_image = VK_NULL_HANDLE;
++    VkDeviceMemory preset_in_memory = VK_NULL_HANDLE;
++    VkImageView preset_in_view = VK_NULL_HANDLE;
++    VkFramebuffer preset_in_framebuffer = VK_NULL_HANDLE;
++    VkExtent2D preset_in_extent = { 0, 0 };
++    VkImage preset_out_image = VK_NULL_HANDLE;
++    VkDeviceMemory preset_out_memory = VK_NULL_HANDLE;
++    VkImageView preset_out_view = VK_NULL_HANDLE;
++    VkExtent2D preset_out_extent = { 0, 0 };
++    bool preset_frame_error = false;
++
+     bool failed = false;
+     bool warned = false;
+     bool logged_swapchain = false;
+@@ -1114,6 +1309,535 @@ void destroy_image(VkImage *image, VkDeviceMemory *memory, VkImageView *view)
+     }
+ }
+ 
++std::string join_path(const char *dir, const char *relative)
++{
++    if (dir == nullptr || dir[0] == '\0') {
++        return relative != nullptr ? std::string(relative) : std::string();
++    }
++    if (relative == nullptr || relative[0] == '\0') {
++        return std::string(dir);
++    }
++    size_t length = strlen(dir);
++    bool has_separator = length > 0 &&
++                         (dir[length - 1] == '/' || dir[length - 1] == '\\');
++    return std::string(dir) + (has_separator ? "" : "/") + relative;
++}
++
++bool resolve_preset_path(const std::string &requested, std::string &resolved)
++{
++    if (requested.empty()) {
++        return false;
++    }
++    if (g_path_is_absolute(requested.c_str()) ||
++        g_file_test(requested.c_str(), G_FILE_TEST_IS_REGULAR)) {
++        resolved = requested;
++        return true;
++    }
++
++    std::vector<std::string> candidates;
++    std::string executable_dir = xgrid_executable_directory();
++    const char *base = SDL_GetBasePath();
++    const char *directories[2] = { executable_dir.c_str(), base };
++    for (const char *directory : directories) {
++        if (directory == nullptr || directory[0] == '\0') {
++            continue;
++        }
++        candidates.push_back(join_path(directory, requested.c_str()));
++        std::string presets = join_path(directory, "presets");
++        candidates.push_back(
++            join_path(presets.c_str(), requested.c_str()));
++    }
++    const char *settings_base = xemu_settings_get_base_path();
++    if (settings_base != nullptr) {
++        candidates.push_back(
++            join_path(join_path(settings_base, "shaders").c_str(),
++                      requested.c_str()));
++    }
++    for (const std::string &candidate : candidates) {
++        if (g_file_test(candidate.c_str(), G_FILE_TEST_IS_REGULAR)) {
++            resolved = candidate;
++            return true;
++        }
++    }
++    return false;
++}
++
++void discard_library_error(libra_error_t error)
++{
++    if (error != nullptr) {
++        g_presenter.libra.error_free(&error);
++    }
++}
++
++void library_error_text(const char *what, libra_error_t error, char *why,
++                        size_t size)
++{
++    char *message = nullptr;
++
++    if (error != nullptr &&
++        g_presenter.libra.error_write(error, &message) == 0 &&
++        message != nullptr) {
++        snprintf(why, size, "%s: %s", what, message);
++        g_presenter.libra.error_free_string(&message);
++    } else {
++        snprintf(why, size, "%s failed", what);
++    }
++    if (error != nullptr) {
++        g_presenter.libra.error_free(&error);
++    }
++}
++
++bool load_library(Presenter &p)
++{
++    if (p.libra_checked) {
++        return p.libra_available;
++    }
++    p.libra_checked = true;
++    p.libra = librashader_load_instance();
++    p.libra_available = p.libra.instance_loaded;
++    if (p.libra_available) {
++        fprintf(stderr,
++                "[vk present] shader presets: librashader loaded "
++                "(API %u, ABI %u)\n",
++                (unsigned)p.libra.instance_api_version(),
++                (unsigned)p.libra.instance_abi_version());
++    }
++    return p.libra_available;
++}
++
++void destroy_preset_chain(Presenter &p)
++{
++    if (p.preset_chain != nullptr) {
++        if (p.libra_available) {
++            if (p.device != VK_NULL_HANDLE) {
++                xemu_vk_queue_lock();
++                vkDeviceWaitIdle(p.device);
++                xemu_vk_queue_unlock();
++            }
++            p.libra.vk_filter_chain_free(&p.preset_chain);
++        }
++        p.preset_chain = nullptr;
++    }
++    p.preset_built_path.clear();
++    p.preset_applied_params.clear();
++    p.preset_param_names.clear();
++    p.preset_param_defaults.clear();
++    p.preset_frames = 0;
++    p.preset_frame_error = false;
++}
++
++void apply_preset_params(Presenter &p, const char *params)
++{
++    if (p.preset_chain == nullptr) {
++        return;
++    }
++
++    for (size_t i = 0; i < p.preset_param_names.size(); i++) {
++        libra_error_t error = p.libra.vk_filter_chain_set_param(
++            &p.preset_chain, p.preset_param_names[i].c_str(),
++            p.preset_param_defaults[i]);
++        discard_library_error(error);
++    }
++
++    const char *cursor = params != nullptr ? params : "";
++    while (*cursor != '\0') {
++        while (*cursor == ' ' || *cursor == '\t') {
++            cursor++;
++        }
++        const char *end = strchr(cursor, ';');
++        if (end == nullptr) {
++            end = cursor + strlen(cursor);
++        }
++        const char *equals = static_cast<const char *>(
++            memchr(cursor, '=', (size_t)(end - cursor)));
++        if (equals != nullptr && equals > cursor) {
++            const char *name_end = equals;
++            while (name_end > cursor &&
++                   (name_end[-1] == ' ' || name_end[-1] == '\t')) {
++                name_end--;
++            }
++            if (name_end > cursor) {
++                std::string name(cursor, (size_t)(name_end - cursor));
++                const char *value_start = equals + 1;
++                while (value_start < end &&
++                       (*value_start == ' ' || *value_start == '\t')) {
++                    value_start++;
++                }
++                std::string value_text(value_start,
++                                       (size_t)(end - value_start));
++                char *number_end = nullptr;
++                float value = strtof(value_text.c_str(), &number_end);
++                while (*number_end == ' ' || *number_end == '\t') {
++                    number_end++;
++                }
++                if (number_end != value_text.c_str() &&
++                    *number_end == '\0') {
++                    libra_error_t error = p.libra.vk_filter_chain_set_param(
++                        &p.preset_chain, name.c_str(), value);
++                    discard_library_error(error);
++                }
++            }
++        }
++        cursor = *end != '\0' ? end + 1 : end;
++    }
++    p.preset_applied_params = params != nullptr ? params : "";
++}
++
++bool try_build_preset(Presenter &p, const char *requested)
++{
++    if (requested == nullptr || requested[0] == '\0') {
++        return false;
++    }
++    if (p.preset_failed_request == requested) {
++        return false;
++    }
++
++    destroy_preset_chain(p);
++    if (!load_library(p)) {
++        fprintf(stderr,
++                "[vk present] shader preset '%s' needs librashader (%s) beside "
++                "the core; using the selected filter\n",
++                requested, XGRID_LIBRASHADER_NAME);
++        p.preset_failed_request = requested;
++        xemu_queue_notification_warning(
++            "Shader presets need librashader beside the core; using the "
++            "selected filter.");
++        return false;
++    }
++
++    std::string resolved;
++    if (!resolve_preset_path(requested, resolved)) {
++        fprintf(stderr,
++                "[vk present] shader preset '%s' was not found; using the "
++                "selected filter\n",
++                requested);
++        p.preset_failed_request = requested;
++        xemu_queue_notification_warning(
++            "The shader preset file was not found; using the selected "
++            "filter.");
++        return false;
++    }
++
++    int64_t started_at = g_get_monotonic_time();
++    libra_shader_preset_t preset = nullptr;
++    libra_error_t error = p.libra.preset_create(resolved.c_str(), &preset);
++    if (error != nullptr) {
++        char why[256];
++        library_error_text("the preset", error, why, sizeof(why));
++        fprintf(stderr, "[vk present] shader preset '%s': %s\n", requested,
++                why);
++        p.preset_failed_request = requested;
++        xemu_queue_notification_warning(
++            "The shader preset could not be loaded; using the selected "
++            "filter.");
++        return false;
++    }
++
++    std::vector<std::string> names;
++    libra_preset_param_list_t list = {};
++    error = p.libra.preset_get_runtime_params(&preset, &list);
++    if (error == nullptr) {
++        for (uint64_t i = 0; i < list.length; i++) {
++            const char *name = list.parameters[i].name;
++            if (name != nullptr && name[0] != '\0') {
++                names.emplace_back(name);
++            }
++        }
++        p.libra.preset_free_runtime_params(list);
++    } else {
++        discard_library_error(error);
++    }
++
++    VkCommandPool pool = VK_NULL_HANDLE;
++    VkCommandBuffer command = VK_NULL_HANDLE;
++    VkFence fence = VK_NULL_HANDLE;
++    VkCommandPoolCreateInfo pool_info = {};
++    pool_info.sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO;
++    pool_info.flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT;
++    pool_info.queueFamilyIndex = p.queue_family;
++    bool setup_ok =
++        vkCreateCommandPool(p.device, &pool_info, nullptr, &pool) ==
++        VK_SUCCESS;
++    if (setup_ok) {
++        VkCommandBufferAllocateInfo alloc_info = {};
++        alloc_info.sType =
++            VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
++        alloc_info.commandPool = pool;
++        alloc_info.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
++        alloc_info.commandBufferCount = 1;
++        setup_ok = vkAllocateCommandBuffers(p.device, &alloc_info,
++                                            &command) == VK_SUCCESS;
++    }
++    if (setup_ok) {
++        VkFenceCreateInfo fence_info = {};
++        fence_info.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
++        setup_ok = vkCreateFence(p.device, &fence_info, nullptr, &fence) ==
++                   VK_SUCCESS;
++    }
++
++    libra_vk_filter_chain_t chain = nullptr;
++    char why[256] = "";
++    if (setup_ok) {
++        VkCommandBufferBeginInfo begin_info = {};
++        begin_info.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
++        begin_info.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
++        setup_ok = vkBeginCommandBuffer(command, &begin_info) == VK_SUCCESS;
++    }
++    if (setup_ok) {
++        libra_device_vk_t device = {};
++        device.physical_device = p.physical_device;
++        device.instance = p.instance;
++        device.device = p.device;
++        device.queue = p.queue;
++        device.entry = vkGetInstanceProcAddr;
++        filter_chain_vk_opt_t options = {};
++        options.version = LIBRASHADER_CURRENT_VERSION;
++        options.frames_in_flight = 3;
++        options.force_no_mipmaps = false;
++        options.use_dynamic_rendering = false;
++        options.disable_cache = false;
++        error = p.libra.vk_filter_chain_create_deferred(
++            &preset, device, command, &options, &chain);
++        vkEndCommandBuffer(command);
++        if (error != nullptr) {
++            library_error_text("the preset's passes", error, why, sizeof(why));
++            setup_ok = false;
++        } else if (chain == nullptr) {
++            snprintf(why, sizeof(why), "the preset produced no filter chain");
++            setup_ok = false;
++        } else {
++            VkSubmitInfo submit = {};
++            submit.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
++            submit.commandBufferCount = 1;
++            submit.pCommandBuffers = &command;
++            xemu_vk_queue_lock();
++            VkResult result = vkQueueSubmit(p.queue, 1, &submit, fence);
++            xemu_vk_queue_unlock();
++            if (result != VK_SUCCESS ||
++                vkWaitForFences(p.device, 1, &fence, VK_TRUE, UINT64_MAX) !=
++                    VK_SUCCESS) {
++                snprintf(why, sizeof(why),
++                         "the preset's setup did not complete on the GPU");
++                setup_ok = false;
++            }
++        }
++    } else if (why[0] == '\0') {
++        snprintf(why, sizeof(why), "no command buffer for the preset's setup");
++    }
++
++    if (fence != VK_NULL_HANDLE) {
++        vkDestroyFence(p.device, fence, nullptr);
++    }
++    if (pool != VK_NULL_HANDLE) {
++        vkDestroyCommandPool(p.device, pool, nullptr);
++    }
++    if (preset != nullptr) {
++        p.libra.preset_free(&preset);
++    }
++
++    if (!setup_ok || chain == nullptr) {
++        if (chain != nullptr) {
++            p.libra.vk_filter_chain_free(&chain);
++        }
++        fprintf(stderr, "[vk present] shader preset '%s': %s\n", requested,
++                why[0] != '\0' ? why : "could not be created");
++        p.preset_failed_request = requested;
++        xemu_queue_notification_warning(
++            "The shader preset could not be loaded; using the selected "
++            "filter.");
++        return false;
++    }
++
++    p.preset_chain = chain;
++    p.preset_built_path = requested;
++    for (const std::string &name : names) {
++        float value = 0.0f;
++        error = p.libra.vk_filter_chain_get_param(&p.preset_chain,
++                                                  name.c_str(), &value);
++        if (error == nullptr) {
++            p.preset_param_names.push_back(name);
++            p.preset_param_defaults.push_back(value);
++        } else {
++            discard_library_error(error);
++        }
++    }
++    apply_preset_params(p, p.preset_params_requested);
++
++    int64_t elapsed_ms = (g_get_monotonic_time() - started_at) / 1000;
++    fprintf(stderr,
++            "[vk present] shader preset '%s' ready (%zu parameters, %lld ms)\n",
++            requested, p.preset_param_names.size(), (long long)elapsed_ms);
++    return true;
++}
++
++void sync_preset_settings(Presenter &p)
++{
++    if (p.preset_frame_error) {
++        std::string failed = p.preset_built_path;
++        destroy_preset_chain(p);
++        if (!failed.empty()) {
++            p.preset_failed_request = failed;
++        }
++    }
++
++    uint64_t revision = xgrid_settings_revision();
++    if (revision == p.settings_revision_seen) {
++        return;
++    }
++    p.settings_revision_seen = revision;
++
++    char path[XGRID_PRESET_PATH_MAX] = {};
++    char params[XGRID_PRESET_PARAMS_MAX] = {};
++    (void)xgrid_setting_get_string(XGRID_STRING_SETTING_PRESENT_PRESET, path,
++                                   sizeof(path), nullptr);
++    (void)xgrid_setting_get_string(XGRID_STRING_SETTING_PRESET_PARAMS, params,
++                                   sizeof(params), nullptr);
++    bool path_changed = strcmp(p.preset_requested, path) != 0;
++    bool params_changed = strcmp(p.preset_params_requested, params) != 0;
++    g_strlcpy(p.preset_requested, path, sizeof(p.preset_requested));
++    g_strlcpy(p.preset_params_requested, params,
++              sizeof(p.preset_params_requested));
++
++    if (p.preset_requested[0] == '\0') {
++        p.preset_failed_request.clear();
++        destroy_preset_chain(p);
++        return;
++    }
++
++    if (path_changed) {
++        p.preset_failed_request.clear();
++        destroy_preset_chain(p);
++        try_build_preset(p, p.preset_requested);
++    } else if (p.preset_chain == nullptr) {
++        if (p.preset_failed_request != p.preset_requested) {
++            try_build_preset(p, p.preset_requested);
++        }
++    } else if (params_changed) {
++        apply_preset_params(p, p.preset_params_requested);
++    }
++}
++
++void destroy_preset_targets(Presenter &p)
++{
++    if (p.device == VK_NULL_HANDLE) {
++        return;
++    }
++    if (p.preset_in_framebuffer != VK_NULL_HANDLE) {
++        vkDestroyFramebuffer(p.device, p.preset_in_framebuffer, nullptr);
++        p.preset_in_framebuffer = VK_NULL_HANDLE;
++    }
++    destroy_image(&p.preset_in_image, &p.preset_in_memory, &p.preset_in_view);
++    p.preset_in_extent = { 0, 0 };
++    destroy_image(&p.preset_out_image, &p.preset_out_memory,
++                  &p.preset_out_view);
++    p.preset_out_extent = { 0, 0 };
++}
++
++bool create_color_target(Presenter &p, uint32_t width, uint32_t height,
++                         VkImageUsageFlags usage, VkImage *image,
++                         VkDeviceMemory *memory, VkImageView *view)
++{
++    VkImageCreateInfo image_info = {};
++    image_info.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
++    image_info.imageType = VK_IMAGE_TYPE_2D;
++    image_info.format = VK_FORMAT_R8G8B8A8_UNORM;
++    image_info.extent = { width, height, 1 };
++    image_info.mipLevels = 1;
++    image_info.arrayLayers = 1;
++    image_info.samples = VK_SAMPLE_COUNT_1_BIT;
++    image_info.tiling = VK_IMAGE_TILING_OPTIMAL;
++    image_info.usage = usage;
++    image_info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
++    image_info.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
++    if (vkCreateImage(p.device, &image_info, nullptr, image) != VK_SUCCESS) {
++        return false;
++    }
++
++    VkMemoryRequirements requirements;
++    vkGetImageMemoryRequirements(p.device, *image, &requirements);
++    VkMemoryAllocateInfo alloc_info = {};
++    alloc_info.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
++    alloc_info.allocationSize = requirements.size;
++    alloc_info.memoryTypeIndex = find_memory_type(
++        requirements.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
++    if (alloc_info.memoryTypeIndex == UINT32_MAX ||
++        vkAllocateMemory(p.device, &alloc_info, nullptr, memory) !=
++            VK_SUCCESS ||
++        vkBindImageMemory(p.device, *image, *memory, 0) != VK_SUCCESS) {
++        destroy_image(image, memory, view);
++        return false;
++    }
++
++    VkImageViewCreateInfo view_info = {};
++    view_info.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
++    view_info.image = *image;
++    view_info.viewType = VK_IMAGE_VIEW_TYPE_2D;
++    view_info.format = VK_FORMAT_R8G8B8A8_UNORM;
++    view_info.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
++    view_info.subresourceRange.levelCount = 1;
++    view_info.subresourceRange.layerCount = 1;
++    if (vkCreateImageView(p.device, &view_info, nullptr, view) !=
++        VK_SUCCESS) {
++        destroy_image(image, memory, view);
++        return false;
++    }
++    return true;
++}
++
++bool ensure_preset_targets(Presenter &p, uint32_t in_width, uint32_t in_height,
++                           uint32_t out_width, uint32_t out_height)
++{
++    if (p.preset_in_image != VK_NULL_HANDLE &&
++        p.preset_in_extent.width == in_width &&
++        p.preset_in_extent.height == in_height &&
++        p.preset_out_image != VK_NULL_HANDLE &&
++        p.preset_out_extent.width == out_width &&
++        p.preset_out_extent.height == out_height) {
++        return true;
++    }
++
++    if (p.preset_in_image != VK_NULL_HANDLE ||
++        p.preset_out_image != VK_NULL_HANDLE) {
++        xemu_vk_queue_lock();
++        vkDeviceWaitIdle(p.device);
++        xemu_vk_queue_unlock();
++    }
++    destroy_preset_targets(p);
++    if (p.fsr_pass == VK_NULL_HANDLE) {
++        return false;
++    }
++
++    if (!create_color_target(
++            p, in_width, in_height,
++            VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
++            &p.preset_in_image, &p.preset_in_memory, &p.preset_in_view)) {
++        destroy_preset_targets(p);
++        return false;
++    }
++    VkFramebufferCreateInfo fb_info = {};
++    fb_info.sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO;
++    fb_info.renderPass = p.fsr_pass;
++    fb_info.attachmentCount = 1;
++    fb_info.pAttachments = &p.preset_in_view;
++    fb_info.width = in_width;
++    fb_info.height = in_height;
++    fb_info.layers = 1;
++    if (vkCreateFramebuffer(p.device, &fb_info, nullptr,
++                            &p.preset_in_framebuffer) != VK_SUCCESS ||
++        !create_color_target(
++            p, out_width, out_height,
++            VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
++            &p.preset_out_image, &p.preset_out_memory,
++            &p.preset_out_view)) {
++        destroy_preset_targets(p);
++        return false;
++    }
++
++    p.preset_in_extent = { in_width, in_height };
++    p.preset_out_extent = { out_width, out_height };
++    return true;
++}
++
+ void write_overlay_descriptor(VkDescriptorSet set);
+ 
+ /*
+@@ -1449,6 +2173,8 @@ void destroy_render_targets()
+     destroy_image(&g_presenter.down_image, &g_presenter.down_memory,
+                   &g_presenter.down_view);
+     g_presenter.down_extent = { 0, 0 };
++
++    destroy_preset_targets(g_presenter);
+ }
+ 
+ VkRenderPass create_render_pass(VkFormat format, VkImageLayout final_layout)
+@@ -2626,7 +3352,10 @@ void record_frame(VkCommandBuffer cmd, uint32_t image_index, bool downsample,
+                   bool fsr, bool screen_off, const float scale[2],
+                   uint32_t down_width, uint32_t down_height,
+                   uint32_t fsr_width, uint32_t fsr_height,
+-                  const XemuOverlayFrame *overlay)
++                  const XemuOverlayFrame *overlay, bool preset,
++                  uint32_t preset_in_width, uint32_t preset_in_height,
++                  uint32_t preset_out_width, uint32_t preset_out_height,
++                  uint64_t preset_frame)
+ {
+     Presenter &p = g_presenter;
+ 
+@@ -2648,6 +3377,28 @@ void record_frame(VkCommandBuffer cmd, uint32_t image_index, bool downsample,
+     VkRect2D scissor = {};
+     scissor.extent = p.extent;
+ 
++    auto image_barrier = [&](VkImage image, VkImageLayout old_layout,
++                             VkImageLayout new_layout,
++                             VkAccessFlags src_access,
++                             VkAccessFlags dst_access,
++                             VkPipelineStageFlags src_stage,
++                             VkPipelineStageFlags dst_stage) {
++        VkImageMemoryBarrier barrier = {};
++        barrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
++        barrier.oldLayout = old_layout;
++        barrier.newLayout = new_layout;
++        barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
++        barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
++        barrier.image = image;
++        barrier.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
++        barrier.subresourceRange.levelCount = 1;
++        barrier.subresourceRange.layerCount = 1;
++        barrier.srcAccessMask = src_access;
++        barrier.dstAccessMask = dst_access;
++        vkCmdPipelineBarrier(cmd, src_stage, dst_stage, 0, 0, nullptr, 0,
++                             nullptr, 1, &barrier);
++    };
++
+     auto draw_offscreen = [&](VkFramebuffer framebuffer, VkDescriptorSet set,
+                               uint32_t target_width,
+                               uint32_t target_height) {
+@@ -2677,18 +3428,74 @@ void record_frame(VkCommandBuffer cmd, uint32_t image_index, bool downsample,
+ 
+     int fsr_input_set = 0;
+     int final_set = fsr ? 1 : 0;
++    bool preset_ok = false;
++
++    if (preset && !screen_off) {
++        draw_offscreen(p.preset_in_framebuffer, p.descriptor_sets[0],
++                       preset_in_width, preset_in_height);
++        image_barrier(p.preset_in_image, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
++                      VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
++                      VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
++                      VK_ACCESS_SHADER_READ_BIT,
++                      VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
++                      VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT);
++        image_barrier(p.preset_out_image, VK_IMAGE_LAYOUT_UNDEFINED,
++                      VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, 0,
++                      VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
++                      VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
++                      VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT);
++
++        libra_image_vk_t input = {
++            p.preset_in_image, VK_FORMAT_R8G8B8A8_UNORM, preset_in_width,
++            preset_in_height,
++        };
++        libra_image_vk_t output = {
++            p.preset_out_image, VK_FORMAT_R8G8B8A8_UNORM, preset_out_width,
++            preset_out_height,
++        };
++        libra_viewport_t preset_viewport = {};
++        preset_viewport.width = preset_out_width;
++        preset_viewport.height = preset_out_height;
++        frame_vk_opt_t frame_options = {};
++        frame_options.version = LIBRASHADER_CURRENT_VERSION;
++        frame_options.frame_direction = 1;
++        frame_options.total_subframes = 1;
++        frame_options.current_subframe = 1;
++        frame_options.frames_per_second = 60.0f;
++        frame_options.color_space = LIBRA_COLOR_SPACE_SDR;
++        libra_error_t error = p.libra.vk_filter_chain_frame(
++            &p.preset_chain, cmd, (size_t)preset_frame, input, output,
++            &preset_viewport, nullptr, &frame_options);
++        if (error != nullptr) {
++            char why[256];
++            library_error_text("a frame", error, why, sizeof(why));
++            fprintf(stderr, "[vk present] shader preset frame failed: %s\n",
++                    why);
++            p.preset_frame_error = true;
++        } else {
++            image_barrier(p.preset_out_image,
++                          VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
++                          VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
++                          VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
++                          VK_ACCESS_SHADER_READ_BIT,
++                          VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
++                          VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT);
++            final_set = 1;
++            preset_ok = true;
++        }
++    } else if (!preset) {
++        if (downsample) {
++            draw_offscreen(p.down_framebuffer, p.descriptor_sets[0],
++                           down_width, down_height);
++            fsr_input_set = 1;
++            final_set = fsr ? 2 : 1;
++        }
+ 
+-    if (downsample) {
+-        draw_offscreen(p.down_framebuffer, p.descriptor_sets[0], down_width,
+-                       down_height);
+-        fsr_input_set = 1;
+-        final_set = fsr ? 2 : 1;
+-    }
+-
+-    if (fsr) {
+-        draw_offscreen(p.fsr_framebuffer,
+-                       p.descriptor_sets[fsr_input_set], fsr_width,
+-                       fsr_height);
++        if (fsr) {
++            draw_offscreen(p.fsr_framebuffer,
++                           p.descriptor_sets[fsr_input_set], fsr_width,
++                           fsr_height);
++        }
+     }
+ 
+     /*
+@@ -2732,7 +3539,7 @@ void record_frame(VkCommandBuffer cmd, uint32_t image_index, bool downsample,
+     pass_info.pClearValues = &clear;
+     vkCmdBeginRenderPass(cmd, &pass_info, VK_SUBPASS_CONTENTS_INLINE);
+ 
+-    if (!screen_off) {
++    if (!screen_off && (!preset || preset_ok)) {
+         vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
+                           p.swapchain_pipeline);
+         vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
+@@ -3432,11 +4239,94 @@ extern "C" bool xemu_vk_present_frame(const XGridFrameSurface *frame,
+         return false;
+     }
+ 
++    sync_preset_settings(p);
++
+     int filter = xgrid_present_filter();
+     if (filter < 0) {
+         filter = XGRID_FILTER_BILINEAR;
+     }
+ 
++    int overscan = 0;
++    int integer_scale = 0;
++    xgrid_present_geometry(&integer_scale, &overscan);
++    if (overscan < XGRID_OVERSCAN_MIN) {
++        overscan = XGRID_OVERSCAN_MIN;
++    }
++    if (overscan > XGRID_OVERSCAN_MAX) {
++        overscan = XGRID_OVERSCAN_MAX;
++    }
++
++    int viewport_width = static_cast<int>(width + 0.5f);
++    int viewport_height = static_cast<int>(height + 0.5f);
++    float scale[2] = { 1.0f, 1.0f };
++    xemu_present_scale(static_cast<int>(frame->width),
++                       static_cast<int>(frame->height), viewport_width,
++                       viewport_height, scale);
++
++    bool preset = p.preset_chain != nullptr;
++    uint32_t preset_in_width = 1;
++    uint32_t preset_in_height = 1;
++    uint32_t preset_out_width = 1;
++    uint32_t preset_out_height = 1;
++    float preset_span[2] = { 1.0f, 1.0f };
++    if (preset) {
++        int surface_scale = g_config.display.quality.surface_scale;
++        if (surface_scale < 1) {
++            surface_scale = 1;
++        } else if (surface_scale > 8) {
++            surface_scale = 8;
++        }
++        uint32_t console_width =
++            std::max(1u, frame->width / (uint32_t)surface_scale);
++        uint32_t console_height =
++            std::max(1u, frame->height / (uint32_t)surface_scale);
++        int crop[4] = { 0, 0, 0, 0 };
++        xgrid_present_crop(&crop[0], &crop[1], &crop[2], &crop[3]);
++        crop[0] = std::clamp(crop[0], 0, XGRID_CROP_HORIZONTAL_MAX);
++        crop[1] = std::clamp(crop[1], 0, XGRID_CROP_HORIZONTAL_MAX);
++        crop[2] = std::clamp(crop[2], 0, XGRID_CROP_VERTICAL_MAX);
++        crop[3] = std::clamp(crop[3], 0, XGRID_CROP_VERTICAL_MAX);
++        float crop_fraction_x =
++            std::max(0.1f, (640.0f - (float)crop[0] - (float)crop[1]) /
++                               640.0f);
++        float crop_fraction_y =
++            std::max(0.1f, (480.0f - (float)crop[2] - (float)crop[3]) /
++                               480.0f);
++        preset_in_width = (uint32_t)std::max(
++            1L, std::lround((double)console_width * crop_fraction_x));
++        preset_in_height = (uint32_t)std::max(
++            1L, std::lround((double)console_height * crop_fraction_y));
++        preset_out_width = (uint32_t)std::max(
++            1L, std::lround((double)p.extent.width * scale[0]));
++        preset_out_height = (uint32_t)std::max(
++            1L, std::lround((double)p.extent.height * scale[1]));
++        float zoom =
++            1.0f / std::max(0.05f,
++                            1.0f - 2.0f * std::fabs(overscan / 100.0f));
++        preset_span[0] = std::clamp(
++            (float)frame->width * crop_fraction_x /
++                (float)preset_in_width * zoom,
++            1.0f, 24.0f);
++        preset_span[1] = std::clamp(
++            (float)frame->height * crop_fraction_y /
++                (float)preset_in_height * zoom,
++            1.0f, 24.0f);
++        if (!ensure_preset_targets(p, preset_in_width, preset_in_height,
++                                   preset_out_width, preset_out_height)) {
++            fprintf(stderr,
++                    "xgrid: shader preset targets are unavailable; using the "
++                    "selected filter\n");
++            xemu_queue_notification_warning(
++                "Shader preset is unavailable; using the selected filter.");
++            std::string failed = p.preset_built_path;
++            destroy_preset_chain(p);
++            if (!failed.empty()) {
++                p.preset_failed_request = failed;
++            }
++            preset = false;
++        }
++    }
++
+     /*
+      * A target-allocation failure must not leave the window black. Retry when
+      * the selected filter changes, otherwise keep presenting the source with
+@@ -3449,14 +4339,7 @@ extern "C" bool xemu_vk_present_frame(const XGridFrameSurface *frame,
+         fsr_target_failed = false;
+     }
+ 
+-    bool fsr = filter == XGRID_FILTER_FSR;
+-
+-    int viewport_width = static_cast<int>(width + 0.5f);
+-    int viewport_height = static_cast<int>(height + 0.5f);
+-    float scale[2] = { 1.0f, 1.0f };
+-    xemu_present_scale(static_cast<int>(frame->width),
+-                       static_cast<int>(frame->height), viewport_width,
+-                       viewport_height, scale);
++    bool fsr = !preset && filter == XGRID_FILTER_FSR;
+ 
+     uint32_t fsr_width = viewport_width;
+     uint32_t fsr_height = viewport_height;
+@@ -3478,16 +4361,6 @@ extern "C" bool xemu_vk_present_frame(const XGridFrameSurface *frame,
+         }
+     }
+ 
+-    int overscan = 0;
+-    int integer_scale = 0;
+-    xgrid_present_geometry(&integer_scale, &overscan);
+-    if (overscan < XGRID_OVERSCAN_MIN) {
+-        overscan = XGRID_OVERSCAN_MIN;
+-    }
+-    if (overscan > XGRID_OVERSCAN_MAX) {
+-        overscan = XGRID_OVERSCAN_MAX;
+-    }
+-
+     int downsample_factor = xgrid_present_downsample();
+     static bool down_target_failed;
+     static int down_target_factor = -1;
+@@ -3498,7 +4371,7 @@ extern "C" bool xemu_vk_present_frame(const XGridFrameSurface *frame,
+     bool downsample = false;
+     uint32_t down_width = frame->width;
+     uint32_t down_height = frame->height;
+-    if (downsample_factor > 0) {
++    if (!preset && downsample_factor > 0) {
+         uint32_t want_width = 640u * (uint32_t)downsample_factor;
+         uint32_t want_height = 480u * (uint32_t)downsample_factor;
+         uint32_t candidate_width = std::min(frame->width, want_width);
+@@ -3546,53 +4419,68 @@ extern "C" bool xemu_vk_present_frame(const XGridFrameSurface *frame,
+         (float)frame->width / (float)down_width,
+         (float)frame->height / (float)down_height,
+     };
+-    if (downsample) {
+-        fill_params(params0, filter, 0, !flip, scale, frame->width,
+-                    frame->height, overscan / 100.0f, down_span, true,
++    const int kPresetFilter = 13;
++    if (preset) {
++        fill_params(params0, kPresetFilter, 0, !flip, scale, frame->width,
++                    frame->height, overscan / 100.0f, preset_span, true,
++                    nullptr, p.extent.width, p.extent.height);
++        params0->preset[0] = 1.0f;
++        fill_params(params1, kPresetFilter, 0, false, scale, preset_out_width,
++                    preset_out_height, overscan / 100.0f, no_span, false,
+                     overlay_ptr, p.extent.width, p.extent.height);
+-        if (fsr) {
+-            fill_params(params1, filter, 0, !flip, scale, down_width,
+-                        down_height, overscan / 100.0f, no_span, false,
++        write_descriptor(p.descriptor_sets[0], p.display_view,
++                         p.nearest_sampler, 0);
++        write_descriptor(p.descriptor_sets[1], p.preset_out_view,
++                         p.linear_sampler, kParamsStride);
++    } else {
++        if (downsample) {
++            fill_params(params0, filter, 0, !flip, scale, frame->width,
++                        frame->height, overscan / 100.0f, down_span, true,
++                        overlay_ptr, p.extent.width, p.extent.height);
++            if (fsr) {
++                fill_params(params1, filter, 0, !flip, scale, down_width,
++                            down_height, overscan / 100.0f, no_span, false,
++                            overlay_ptr, p.extent.width, p.extent.height);
++                fill_params(params2, filter, 1, !flip, scale, fsr_width,
++                            fsr_height, overscan / 100.0f, no_span, false,
++                            overlay_ptr, p.extent.width, p.extent.height);
++            } else {
++                fill_params(params1, filter, 0, !flip, scale, down_width,
++                            down_height, overscan / 100.0f, no_span, false,
++                            overlay_ptr, p.extent.width, p.extent.height);
++            }
++        } else if (fsr) {
++            fill_params(params0, filter, 0, !flip, scale, frame->width,
++                        frame->height, overscan / 100.0f, no_span, false,
+                         overlay_ptr, p.extent.width, p.extent.height);
+-            fill_params(params2, filter, 1, !flip, scale, fsr_width,
++            fill_params(params1, filter, 1, !flip, scale, fsr_width,
+                         fsr_height, overscan / 100.0f, no_span, false,
+                         overlay_ptr, p.extent.width, p.extent.height);
+         } else {
+-            fill_params(params1, filter, 0, !flip, scale, down_width,
+-                        down_height, overscan / 100.0f, no_span, false,
++            fill_params(params0, filter, 0, !flip, scale, frame->width,
++                        frame->height, overscan / 100.0f, no_span, false,
+                         overlay_ptr, p.extent.width, p.extent.height);
+         }
+-    } else if (fsr) {
+-        fill_params(params0, filter, 0, !flip, scale, frame->width,
+-                    frame->height, overscan / 100.0f, no_span, false,
+-                    overlay_ptr, p.extent.width, p.extent.height);
+-        fill_params(params1, filter, 1, !flip, scale, fsr_width, fsr_height,
+-                    overscan / 100.0f, no_span, false, overlay_ptr,
+-                    p.extent.width, p.extent.height);
+-    } else {
+-        fill_params(params0, filter, 0, !flip, scale, frame->width,
+-                    frame->height, overscan / 100.0f, no_span, false,
+-                    overlay_ptr, p.extent.width, p.extent.height);
+-    }
+ 
+-    VkSampler sampler =
+-        (filter == XGRID_FILTER_BILINEAR ||
+-         filter == XGRID_FILTER_SHARP_BILINEAR)
+-            ? p.linear_sampler
+-            : p.nearest_sampler;
+-    write_descriptor(p.descriptor_sets[0], p.display_view,
+-                     downsample ? p.nearest_sampler : sampler, 0);
+-    if (downsample && fsr) {
+-        write_descriptor(p.descriptor_sets[1], p.down_view,
+-                         p.nearest_sampler, kParamsStride);
+-        write_descriptor(p.descriptor_sets[2], p.fsr_view,
+-                         p.nearest_sampler, kParamsStride * 2);
+-    } else if (downsample) {
+-        write_descriptor(p.descriptor_sets[1], p.down_view, sampler,
+-                         kParamsStride);
+-    } else if (fsr) {
+-        write_descriptor(p.descriptor_sets[1], p.fsr_view, p.nearest_sampler,
+-                         kParamsStride);
++        VkSampler sampler =
++            (filter == XGRID_FILTER_BILINEAR ||
++             filter == XGRID_FILTER_SHARP_BILINEAR)
++                ? p.linear_sampler
++                : p.nearest_sampler;
++        write_descriptor(p.descriptor_sets[0], p.display_view,
++                         downsample ? p.nearest_sampler : sampler, 0);
++        if (downsample && fsr) {
++            write_descriptor(p.descriptor_sets[1], p.down_view,
++                             p.nearest_sampler, kParamsStride);
++            write_descriptor(p.descriptor_sets[2], p.fsr_view,
++                             p.nearest_sampler, kParamsStride * 2);
++        } else if (downsample) {
++            write_descriptor(p.descriptor_sets[1], p.down_view, sampler,
++                             kParamsStride);
++        } else if (fsr) {
++            write_descriptor(p.descriptor_sets[1], p.fsr_view,
++                             p.nearest_sampler, kParamsStride);
++        }
+     }
+ 
+     if (wait_for_present() == VK_ERROR_OUT_OF_DATE_KHR) {
+@@ -3618,9 +4506,14 @@ extern "C" bool xemu_vk_present_frame(const XGridFrameSurface *frame,
+         fprintf(stderr, "[vk present] screen_off=%d\n", screen_off);
+     }
+ 
++    uint64_t preset_frame = p.preset_frames;
++    if (preset && !screen_off) {
++        p.preset_frames++;
++    }
+     record_frame(p.command_buffer, image_index, downsample, fsr, screen_off,
+                  scale, down_width, down_height, fsr_width, fsr_height,
+-                 overlay_ptr);
++                 overlay_ptr, preset, preset_in_width, preset_in_height,
++                 preset_out_width, preset_out_height, preset_frame);
+ 
+     VkSemaphore wait_semaphores[2] = { p.image_available,
+                                        frame_ready.semaphore };
+@@ -4086,6 +4979,7 @@ extern "C" void xemu_vk_present_cleanup(void)
+         xemu_vk_queue_unlock();
+     }
+ 
++    destroy_preset_chain(p);
+     destroy_render_targets();
+     destroy_overlay_resources();
+     xemu_overlay_shutdown();
+diff --git a/core/ui/xemu.c b/core/ui/xemu.c
+index 68dc66ff..8482af6f 100644
+--- a/core/ui/xemu.c
++++ b/core/ui/xemu.c
+@@ -2745,6 +2745,22 @@ static void xgrid_settings_load_toml(void)
+                       xgrid_settings_clamp(display->quality.aniso, 0,
+                                            XGRID_ANISOTROPY_MAX),
+                       XGRID_SETTING_TOML);
++    if (display->quality.shader_preset != NULL &&
++        display->quality.shader_preset[0] != '\0' &&
++        !xgrid_setting_set_string(XGRID_STRING_SETTING_PRESENT_PRESET,
++                                  display->quality.shader_preset,
++                                  XGRID_SETTING_TOML)) {
++        fprintf(stderr, "xgrid: ignoring display.quality.shader_preset: "
++                        "value is too long\n");
++    }
++    if (display->quality.shader_preset_params != NULL &&
++        display->quality.shader_preset_params[0] != '\0' &&
++        !xgrid_setting_set_string(XGRID_STRING_SETTING_PRESET_PARAMS,
++                                  display->quality.shader_preset_params,
++                                  XGRID_SETTING_TOML)) {
++        fprintf(stderr, "xgrid: ignoring display.quality.shader_preset_params: "
++                        "value is too long\n");
++    }
+ }
+ 
+ /*
+@@ -2756,6 +2772,7 @@ static void xgrid_settings_parse_arguments(int argc, char **argv)
+ {
+     for (int i = 1; i < argc; i++) {
+         XGridSettingKey key;
++        XGridStringSettingKey string_key;
+         int value;
+ 
+         if (argv[i] == NULL || strcmp(argv[i], "-xgrid-config") != 0) {
+@@ -2764,9 +2781,16 @@ static void xgrid_settings_parse_arguments(int argc, char **argv)
+ 
+         if (i + 1 < argc && argv[i + 1] != NULL) {
+             const char *argument = argv[i + 1];
+-
+-            if (!xgrid_setting_parse(argument, &key, &value) ||
+-                !xgrid_setting_set(key, value, XGRID_SETTING_LAUNCH)) {
++            const char *text_value = NULL;
++            bool accepted =
++                (xgrid_setting_parse(argument, &key, &value) &&
++                 xgrid_setting_set(key, value, XGRID_SETTING_LAUNCH)) ||
++                (xgrid_setting_parse_string(argument, &string_key,
++                                            &text_value) &&
++                 xgrid_setting_set_string(string_key, text_value,
++                                          XGRID_SETTING_LAUNCH));
++
++            if (!accepted) {
+                 char message[XGRID_EVENT_MESSAGE_MAX];
+ 
+                 fprintf(stderr, "xgrid: ignoring settings argument '%s'\n",

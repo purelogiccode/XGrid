@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text;
 
 namespace XGrid.Frontend.Avalonia.Models;
 
@@ -79,6 +80,12 @@ public sealed class TitleGraphicsOverride
     /// <summary>Gets or sets the per-title downsampling target (0 off, 1, 2 or 4).</summary>
     public int? Downsample { get; set; }
 
+    /// <summary>Gets or sets the per-title Vulkan shader preset path.</summary>
+    public string? ShaderPreset { get; set; }
+
+    /// <summary>Gets or sets the per-title Vulkan shader preset parameter list.</summary>
+    public string? ShaderPresetParams { get; set; }
+
     /// <summary>Gets or sets the per-title core texture filtering.</summary>
     public string? Filtering { get; set; }
 
@@ -138,6 +145,8 @@ public sealed class TitleGraphicsOverride
             Anisotropy = Anisotropy,
             Fxaa = Fxaa,
             Downsample = Downsample,
+            ShaderPreset = ShaderPreset,
+            ShaderPresetParams = ShaderPresetParams,
             Filtering = Filtering,
             StartupSize = StartupSize,
             VSync = VSync,
@@ -174,6 +183,8 @@ public sealed class TitleGraphicsOverride
         && Anisotropy is null
         && Fxaa is null
         && Downsample is null
+        && ShaderPreset is null
+        && ShaderPresetParams is null
         && Filtering is null
         && StartupSize is null
         && VSync is null
@@ -244,6 +255,12 @@ public sealed class TitleGraphicsOverride
         Downsample = Downsample is { } downsample && GraphicsSettings.DownsampleOptions.Contains(downsample)
             ? downsample
             : null;
+        ShaderPreset = Limit(
+            ShaderPreset,
+            GraphicsSettings.ShaderPresetMaxBytes);
+        ShaderPresetParams = Limit(
+            ShaderPresetParams,
+            GraphicsSettings.ShaderPresetParamsMaxBytes);
 
         Filtering = NullSafe.Text(Filtering).Trim().ToLowerInvariant() switch
         {
@@ -387,6 +404,16 @@ public sealed class TitleGraphicsOverride
             target.Downsample = downsample;
         }
 
+        if (ShaderPreset is { } shaderPreset)
+        {
+            target.ShaderPreset = shaderPreset;
+        }
+
+        if (ShaderPresetParams is { } shaderPresetParams)
+        {
+            target.ShaderPresetParams = shaderPresetParams;
+        }
+
         if (Filtering is { } filtering)
         {
             target.Filtering = filtering;
@@ -441,6 +468,36 @@ public sealed class TitleGraphicsOverride
     private static int? Clamp(int? value, int minimum, int maximum)
     {
         return value is { } number ? Math.Clamp(number, minimum, maximum) : null;
+    }
+
+    private static string? Limit(string? value, int maxBytes)
+    {
+        string text = NullSafe.Text(value).Trim();
+        if (text.Length == 0)
+        {
+            return null;
+        }
+
+        if (Encoding.UTF8.GetByteCount(text) <= maxBytes)
+        {
+            return text;
+        }
+
+        var builder = new StringBuilder(text.Length);
+        int bytes = 0;
+        foreach (Rune rune in text.EnumerateRunes())
+        {
+            int runeBytes = rune.Utf8SequenceLength;
+            if (bytes + runeBytes > maxBytes)
+            {
+                break;
+            }
+
+            builder.Append(rune);
+            bytes += runeBytes;
+        }
+
+        return builder.Length == 0 ? null : builder.ToString();
     }
 
     private static string? Allowed(string? value, IReadOnlyList<string> allowed)

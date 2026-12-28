@@ -463,6 +463,20 @@ public sealed class TitleGraphicsEditor
                         downsampleOptions,
                         () => _value.Graphics?.Downsample?.ToString(CultureInfo.InvariantCulture),
                         key => SetGraphics(graphics => graphics.Downsample = ParseInt(key))),
+                    TextRow(
+                        "shader-preset",
+                        "Shader preset",
+                        "Vulkan .slangp path; empty inherits the global choice.",
+                        "Inherit (" + PresetLabel(global.Graphics.ShaderPreset) + ")",
+                        () => Value(_value.Graphics?.ShaderPreset),
+                        text => SetGraphics(graphics => graphics.ShaderPreset = text)),
+                    TextRow(
+                        "shader-preset-params",
+                        "Shader preset parameters",
+                        "Semicolon-separated name=value pairs for the preset.",
+                        "Inherit (" + PresetLabel(global.Graphics.ShaderPresetParams) + ")",
+                        () => Value(_value.Graphics?.ShaderPresetParams),
+                        text => SetGraphics(graphics => graphics.ShaderPresetParams = text)),
                     ToggleRow(
                         "integer-scale",
                         "Integer scale",
@@ -791,5 +805,10 @@ public sealed class TitleGraphicsEditor
         return value == 0
             ? "Off"
             : value.ToString(CultureInfo.InvariantCulture) + "x";
+    }
+
+    private static string PresetLabel(string value)
+    {
+        return string.IsNullOrWhiteSpace(value) ? "Off" : value;
     }
 }

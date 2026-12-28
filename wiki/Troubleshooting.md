@@ -68,6 +68,7 @@ dump; the dump stays local.
 | Black display | Wait for the core; check Activity; try OpenGL and scale 1; set **AV pack** to **HDTV**. |
 | Colored/stale bottom band after resize | Update the core; resizes avoid copied client bits, reconcile the target size, clear the full target, clamp edge sampling and render out-of-range rows as black. |
 | No filters | Relaunch the core; live changes use the control channel. |
+| Shader preset falls back to the built-in filter | Use the Vulkan renderer, place the librashader runtime beside the core or set `XGRID_LIBRASHADER`, and check the `.slangp` path and Activity log. |
 | Low FPS | Scale 1, OpenGL, close background work; try a 60 fps limit with **Skip missed frames**. |
 | Vulkan missing | Build has no Vulkan; use OpenGL. |
 | Headless no frames | Use the XGrid core; try `--renderer OPENGL`. |

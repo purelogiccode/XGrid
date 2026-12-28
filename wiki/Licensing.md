@@ -29,6 +29,9 @@ original edit provenance is recorded in `core/xemu-patches/`.
 | Silk.NET.OpenGL / XISOSharp / CHDSharp | MIT |
 | chihiro-netboot | MIT (format reference) |
 | RenderDoc in-application API header | MIT (no RenderDoc runtime bundled) |
+| librashader C headers | MIT |
+| librashader runtime (optional) | MPL-2.0 (loaded dynamically, not linked) |
+| libretro slang-shaders CRT presets | GPL-2.0-or-later, MIT and public domain per file |
 
 The complete list is `THIRD_PARTY_NOTICES.md`.
 

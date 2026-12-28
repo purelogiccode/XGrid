@@ -1,5 +1,6 @@
 using System;
 using System.Globalization;
+using System.Text;
 
 namespace XGrid.Core.Xemu;
 
@@ -150,6 +151,37 @@ internal sealed class RemotePresentation
     {
         return factor is 0 or 1 or 2 or 4
                && Send("DISPLAY DOWNSAMPLE " + Number(factor));
+    }
+
+    /// <summary>Selects the Vulkan shader preset path, or disables it when empty.</summary>
+    public bool TrySetShaderPreset(string? preset)
+    {
+        string path = preset?.Trim() ?? string.Empty;
+        if (Encoding.UTF8.GetByteCount(path) > 511
+            || path.IndexOfAny(['\0', '\r', '\n']) >= 0)
+        {
+            return false;
+        }
+
+        return path.Length == 0
+            ? Send("DISPLAY PRESET")
+            : Send("DISPLAY PRESET "
+                + Convert.ToBase64String(Encoding.UTF8.GetBytes(path)));
+    }
+
+    /// <summary>Sets the Vulkan shader preset tuning text; empty resets defaults.</summary>
+    public bool TrySetShaderPresetParams(string? parameters)
+    {
+        string text = parameters?.Trim() ?? string.Empty;
+        if (Encoding.UTF8.GetByteCount(text) > 4095 || text.Contains('\0'))
+        {
+            return false;
+        }
+
+        return text.Length == 0
+            ? Send("DISPLAY PRESET-PARAMS")
+            : Send("DISPLAY PRESET-PARAMS "
+                + Convert.ToBase64String(Encoding.UTF8.GetBytes(text)));
     }
 
     private bool Send(string line)

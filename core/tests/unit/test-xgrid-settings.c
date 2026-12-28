@@ -13,6 +13,8 @@
 static bool g_event_seen;
 static XGridEvent g_event;
 
+static void event_callback(const XGridEvent *event, void *opaque);
+
 static void clear_environment(void)
 {
     g_unsetenv("XGRID_PRESENT_FILTER");
@@ -29,6 +31,8 @@ static void clear_environment(void)
     g_unsetenv("XGRID_ANISOTROPY");
     g_unsetenv("XGRID_FXAA");
     g_unsetenv("XGRID_DOWNSAMPLE");
+    g_unsetenv("XGRID_PRESET");
+    g_unsetenv("XGRID_PRESET_PARAMS");
 }
 
 static void reset_settings(void)
@@ -40,6 +44,8 @@ static void reset_settings(void)
 static void test_defaults(void)
 {
     XGridSettingSource source = XGRID_SETTING_LAUNCH;
+    char path[XGRID_PRESET_PATH_MAX];
+    char params[XGRID_PRESET_PARAMS_MAX];
 
     reset_settings();
 
@@ -93,6 +99,14 @@ static void test_defaults(void)
         xgrid_setting_get(XGRID_SETTING_PRESENT_FXAA, &source), ==, 0);
     g_assert_cmpint(
         xgrid_setting_get(XGRID_SETTING_PRESENT_DOWNSAMPLE, &source), ==, 0);
+    g_assert_true(xgrid_setting_get_string(
+        XGRID_STRING_SETTING_PRESENT_PRESET, path, sizeof(path), &source));
+    g_assert_cmpstr(path, ==, "");
+    g_assert_cmpint(source, ==, XGRID_SETTING_DEFAULT);
+    g_assert_true(xgrid_setting_get_string(
+        XGRID_STRING_SETTING_PRESET_PARAMS, params, sizeof(params), &source));
+    g_assert_cmpstr(params, ==, "");
+    g_assert_cmpint(source, ==, XGRID_SETTING_DEFAULT);
 }
 
 static void test_precedence(void)
@@ -403,6 +417,100 @@ static void test_parse_assignment(void)
     g_assert_false(xgrid_setting_parse("present.mode=bogus", &key, &value));
 }
 
+static void test_string_settings(void)
+{
+    XGridSettingSource source = XGRID_SETTING_DEFAULT;
+    char value[XGRID_PRESET_PARAMS_MAX];
+    char oversized[XGRID_PRESET_PATH_MAX + 1];
+    const char *parsed_value = NULL;
+    XGridStringSettingKey string_key = XGRID_STRING_SETTING__COUNT;
+    char *json;
+
+    reset_settings();
+
+    g_assert_true(xgrid_setting_set_string(
+        XGRID_STRING_SETTING_PRESENT_PRESET, "crt/crt-lottes.slangp",
+        XGRID_SETTING_TOML));
+    g_assert_true(xgrid_setting_get_string(
+        XGRID_STRING_SETTING_PRESENT_PRESET, value, sizeof(value), &source));
+    g_assert_cmpstr(value, ==, "crt/crt-lottes.slangp");
+    g_assert_cmpint(source, ==, XGRID_SETTING_TOML);
+
+    g_setenv("XGRID_PRESET", "crt/crt-geom.slangp", TRUE);
+    xgrid_setting_reset();
+    g_assert_true(xgrid_setting_get_string(
+        XGRID_STRING_SETTING_PRESENT_PRESET, value, sizeof(value), &source));
+    g_assert_cmpstr(value, ==, "crt/crt-geom.slangp");
+    g_assert_cmpint(source, ==, XGRID_SETTING_ENVIRONMENT);
+
+    g_assert_true(xgrid_setting_set_string(
+        XGRID_STRING_SETTING_PRESET_PARAMS, "shadowMask=1.5;maskstr=0.5",
+        XGRID_SETTING_COMMAND));
+    g_assert_true(xgrid_setting_get_string(
+        XGRID_STRING_SETTING_PRESET_PARAMS, value, sizeof(value), &source));
+    g_assert_cmpstr(value, ==, "shadowMask=1.5;maskstr=0.5");
+    g_assert_cmpint(source, ==, XGRID_SETTING_COMMAND);
+    g_assert_true(xgrid_setting_clear_string(
+        XGRID_STRING_SETTING_PRESET_PARAMS, XGRID_SETTING_COMMAND));
+    g_assert_true(xgrid_setting_get_string(
+        XGRID_STRING_SETTING_PRESET_PARAMS, value, sizeof(value), &source));
+    g_assert_cmpstr(value, ==, "");
+    g_assert_cmpint(source, ==, XGRID_SETTING_DEFAULT);
+
+    g_assert_false(xgrid_setting_set_string(
+        XGRID_STRING_SETTING_PRESENT_PRESET, "x", XGRID_SETTING_ENVIRONMENT));
+    g_assert_false(xgrid_setting_clear_string(
+        XGRID_STRING_SETTING_PRESENT_PRESET, XGRID_SETTING_DEFAULT));
+
+    memset(oversized, 'a', XGRID_PRESET_PATH_MAX);
+    oversized[XGRID_PRESET_PATH_MAX] = '\0';
+    g_assert_false(xgrid_setting_set_string(
+        XGRID_STRING_SETTING_PRESENT_PRESET, oversized,
+        XGRID_SETTING_COMMAND));
+
+    g_assert_true(xgrid_setting_parse_string(
+        "present.preset=crt/crt-guest-advanced.slangp", &string_key,
+        &parsed_value));
+    g_assert_cmpint(string_key, ==, XGRID_STRING_SETTING_PRESENT_PRESET);
+    g_assert_cmpstr(parsed_value, ==, "crt/crt-guest-advanced.slangp");
+    g_assert_true(xgrid_setting_parse_string(
+        "present.preset-params=hardScan=-8;maskDark=0.5", &string_key,
+        &parsed_value));
+    g_assert_cmpint(string_key, ==, XGRID_STRING_SETTING_PRESET_PARAMS);
+    g_assert_cmpstr(parsed_value, ==, "hardScan=-8;maskDark=0.5");
+    g_assert_false(xgrid_setting_parse_string("present.preset", &string_key,
+                                              &parsed_value));
+    g_assert_false(xgrid_setting_parse_string("unknown=value", &string_key,
+                                              &parsed_value));
+
+    g_unsetenv("XGRID_PRESET");
+    reset_settings();
+    g_assert_true(xgrid_setting_set_string(
+        XGRID_STRING_SETTING_PRESENT_PRESET, "a\"b\\c\n", XGRID_SETTING_TOML));
+    json = xgrid_setting_to_json(NULL);
+    g_assert_nonnull(json);
+    g_assert_nonnull(strstr(json, "\"strings\":["));
+    g_assert_nonnull(strstr(json, "\"key\":\"present.preset\""));
+    g_assert_nonnull(strstr(json, "\"value\":\"a\\\"b\\\\c\\n\""));
+    g_free(json);
+
+    reset_settings();
+    g_event_seen = false;
+    xgrid_event_set_callback(event_callback, NULL);
+    g_assert_true(xgrid_setting_set_string(
+        XGRID_STRING_SETTING_PRESENT_PRESET, "crt/crt-lottes.slangp",
+        XGRID_SETTING_COMMAND));
+    xgrid_setting_emit_string_one(XGRID_STRING_SETTING_PRESENT_PRESET);
+    g_assert_true(g_event_seen);
+    g_assert_cmpint(g_event.type, ==, XGRID_EVENT_CONFIG);
+    g_assert_nonnull(strstr(g_event.message, "\"key\":\"present.preset\""));
+    g_assert_nonnull(
+        strstr(g_event.message, "\"value\":\"crt/crt-lottes.slangp\""));
+    g_assert_nonnull(strstr(g_event.message, "\"source\":\"command\""));
+    xgrid_event_set_callback(NULL, NULL);
+    reset_settings();
+}
+
 static void test_json(void)
 {
     size_t length = 0;
@@ -548,6 +656,7 @@ int main(int argc, char **argv)
     g_test_add_func("/xgrid/settings/invalid", test_rejects_invalid_values);
     g_test_add_func("/xgrid/settings/environment", test_environment);
     g_test_add_func("/xgrid/settings/parse", test_parse_assignment);
+    g_test_add_func("/xgrid/settings/strings", test_string_settings);
     g_test_add_func("/xgrid/settings/json", test_json);
     g_test_add_func("/xgrid/settings/event", test_event);
     g_test_add_func("/xgrid/settings/objects",

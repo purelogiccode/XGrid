@@ -31,7 +31,7 @@ core/
 | `block/xgrid-zar-image.c` | ZArchive decoder shared by the block driver and the media worker: zstd blocks, entry-form `.iso` and file-tree XDVDFS synthesis. |
 | `media/xgrid-media.c`, `media/xgrid-media-path.c`, `media/xgrid-media-image.c`, `media/xgrid-media-worker.c`, `media/xgrid-media-cache.c`, `media/xgrid-media-fatx.c` | Media probe and browser: direct ISO/XISO/XBE/CHD/CCI/ZArchive readers, the XDVDFS root/XBE certificate identity parser, FATX directory listings and a one-thread worker. Successful probes are cached by size, timestamp and a 64 KiB header hash. |
 | `media/xgrid-dvd-auth.c`, `media/xgrid-dvd-auth-core.c`, `media/xgrid-dvd-auth.h` | Xbox DVD authentication: MODE SENSE(10)/MODE SELECT(10) page `0x3e` challenge state, the synthetic encrypted Sphinx challenge table and signed READ DVD STRUCTURE security sector, and the guest kernel public-key replacement. |
-| `display/xgrid-display.c` | Presentation filter/overlay selection plus the headless frame sink (Windows named section or POSIX shared memory). |
+| `display/xgrid-display.c` | Presentation filter/overlay and shader-preset selection plus the headless frame sink (Windows named section or POSIX shared memory). |
 | `display/xgrid-frame.c`, `.h` | Renderer-neutral frame surface helpers, reusable-destination RGBA8 conversion and SIMD-accelerated row swizzles shared with the headless sink. |
 | `display/xgrid-video-timing.c`, `.h` | Guest VGA vertical-total and vblank refresh interval helpers; 625-line PAL50 modes use a 20 ms interval, all other modes 60 Hz. |
 | `display/xgrid-pvideo.c`, `.h` | PVIDEO overlay register decoding for both overlay buffers, shared by the GL and Vulkan display compositors. |
@@ -56,12 +56,14 @@ core/
 | `record/xgrid-record-avi.c` | MJPEG AVI 1.0 fallback writer with PCM audio, used when x264 is not available. |
 | `record/xgrid-record-queue.c`, `.h` | Bounded encode queue and one worker; recording hands it capture-ring leases instead of copying frames. |
 | `abi/xgrid-core.c` | Core operations behind the command handlers: playback, save states, disc changes, memory units, host audio, guest-memory access and statistics. The loopback and HTTP transports share the command dispatcher. |
+| `presets/` | Bundled libretro slang CRT presets with per-file notices and `README.md` provenance; consumed when the optional librashader runtime is present. |
 | `thirdparty/libchdr/` | Vendored libchdr 0.3.0 (BSD-3-Clause). |
 | `thirdparty/libcci/` | Vendored libCCI (GPL-2.0-or-later), built against the host LZ4. |
 | `thirdparty/stb_image_write/` | Vendored stb_image_write 1.16 (public domain or MIT) for the AVI fallback encoder. |
 | `thirdparty/ffnvcodec/` | Vendored NVIDIA NVENC API 13.0 header (MIT) for the runtime-loaded NVENC backend. |
 | `thirdparty/amf/` | Vendored AMD AMF 1.5.3 core/component headers (MIT, including AMD's media-technology notice) for the runtime-loaded AMF backend. |
 | `thirdparty/vpl/` | Vendored Intel oneVPL 2.17 encoder/dispatcher headers (MIT) for the runtime-loaded QSV backend. |
+| `thirdparty/librashader/` | Vendored librashader 0.12.0 C headers (API 5, ABI 2, MIT) for the optional dynamically loaded MPL-2.0 Vulkan shader-preset runtime. |
 | host `x264` | Optional software H.264 encoder detected by pkg-config; it is the hardware-encode and MP4 fallback and the MP4 recorder is built when it is available. |
 | `meson.build` | Wires the additions into the xemu build. |
 
@@ -870,8 +872,11 @@ the source ISO.
 ## Licensing
 
 XGrid's additions are GPL-2.0-or-later. libchdr is BSD-3-Clause; libCCI is
-GPL-2.0-or-later; the vendored NVENC, AMF and oneVPL interface headers are MIT
-and their vendor runtimes are loaded from the host. The vendored xemu/QEMU
+GPL-2.0-or-later; the vendored NVENC, AMF, oneVPL and librashader interface
+headers are MIT, and their vendor runtimes (including the optional MPL-2.0
+librashader runtime) are loaded dynamically and not linked or committed. The
+bundled libretro CRT presets keep their per-file GPL-2.0-or-later, MIT or
+public-domain notices in `core/xgrid-core/presets/`. The vendored xemu/QEMU
 files keep their original notices. See
 [Licensing](../legal/licensing.md) and
 [Porting and provenance](../legal/porting-policy.md).

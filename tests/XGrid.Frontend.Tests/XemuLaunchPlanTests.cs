@@ -555,6 +555,8 @@ public sealed class XemuLaunchPlanTests : IDisposable
         settings.Graphics.Fxaa = true;
         settings.Graphics.Anisotropy = 8;
         settings.Graphics.Downsample = 2;
+        settings.Graphics.ShaderPreset = "crt/crt-geom.slangp";
+        settings.Graphics.ShaderPresetParams = "CRTgamma=2.4";
         settings.Graphics.Filtering = GraphicsSettings.FilterNearest;
         settings.Graphics.StartupSize = "1920x1080";
         settings.Graphics.VSync = true;
@@ -587,6 +589,8 @@ public sealed class XemuLaunchPlanTests : IDisposable
         Assert.True(launch.Fxaa);
         Assert.Equal(8, launch.Anisotropy);
         Assert.Equal(2, launch.Downsample);
+        Assert.Equal("crt/crt-geom.slangp", launch.ShaderPreset);
+        Assert.Equal("CRTgamma=2.4", launch.ShaderPresetParams);
         Assert.Equal("nearest", launch.Filtering);
         Assert.Equal("1920x1080", launch.StartupSize);
         Assert.True(launch.VSync);

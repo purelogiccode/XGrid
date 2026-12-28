@@ -411,6 +411,8 @@ public sealed class XemuTomlWriterTests
             Fxaa = true,
             Anisotropy = 8,
             Downsample = 2,
+            ShaderPreset = "crt/crt-lottes.slangp",
+            ShaderPresetParams = "hardScan=-8;maskDark=0.5",
             Filtering = "nearest",
             StartupSize = "1920x1080",
             VSync = true,
@@ -436,6 +438,8 @@ public sealed class XemuTomlWriterTests
         Assert.Contains("fxaa = true", toml, StringComparison.Ordinal);
         Assert.Contains("downsample = 2", toml, StringComparison.Ordinal);
         Assert.Contains("aniso = 8", toml, StringComparison.Ordinal);
+        Assert.Contains("shader_preset = 'crt/crt-lottes.slangp'", toml, StringComparison.Ordinal);
+        Assert.Contains("shader_preset_params = 'hardScan=-8;maskDark=0.5'", toml, StringComparison.Ordinal);
         Assert.Contains("[display.color]", toml, StringComparison.Ordinal);
         Assert.Contains("brightness = 25", toml, StringComparison.Ordinal);
         Assert.Contains("contrast = -10", toml, StringComparison.Ordinal);
@@ -504,6 +508,8 @@ public sealed class XemuTomlWriterTests
             CropBottom = -1,
             Anisotropy = 3,
             Downsample = 3,
+            ShaderPreset = new string('a', 512),
+            ShaderPresetParams = new string('b', 4096),
             Filtering = "anisotropic",
             StartupSize = "800x600",
             AspectRatio = "21x9",
@@ -527,6 +533,7 @@ public sealed class XemuTomlWriterTests
         Assert.Contains(errors, error => error.Contains("Vertical crop", StringComparison.OrdinalIgnoreCase));
         Assert.Contains(errors, error => error.Contains("anisotropic", StringComparison.OrdinalIgnoreCase));
         Assert.Contains(errors, error => error.Contains("Downsampling", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(errors, error => error.Contains("shader preset", StringComparison.OrdinalIgnoreCase));
         Assert.Contains(errors, error => error.Contains("filtering", StringComparison.OrdinalIgnoreCase));
         Assert.Contains(errors, error => error.Contains("startup size", StringComparison.OrdinalIgnoreCase));
         Assert.Contains(errors, error => error.Contains("aspect ratio", StringComparison.OrdinalIgnoreCase));

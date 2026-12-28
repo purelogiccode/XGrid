@@ -255,6 +255,12 @@ display:
     aniso:
       type: integer
       default: 0
+    shader_preset:
+      type: string
+      default: ""
+    shader_preset_params:
+      type: string
+      default: ""
   color:
     brightness:
       type: integer

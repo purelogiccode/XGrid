@@ -968,6 +968,18 @@ int xgrid_internal_set_downsample(int factor)
     return xgrid_present_set_downsample(factor);
 }
 
+/** Selects or clears the Vulkan shader preset path. */
+int xgrid_internal_set_present_preset(const char *path)
+{
+    return xgrid_present_set_preset(path);
+}
+
+/** Selects or clears the Vulkan shader preset parameters. */
+int xgrid_internal_set_present_preset_params(const char *params)
+{
+    return xgrid_present_set_preset_params(params);
+}
+
 /** Selects one core-drawn overlay option. */
 int xgrid_internal_set_overlay_option(int option, int value)
 {

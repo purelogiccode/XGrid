@@ -25,6 +25,7 @@
 #define XGRID_DISPLAY_H
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 #ifdef __cplusplus
@@ -273,6 +274,35 @@ int xgrid_present_set_downsample(int factor);
 
 /** Reads the live downsampling target. */
 int xgrid_present_downsample(void);
+
+/**
+ * Selects a libretro/Vulkan shader preset (.slangp) for the final picture.
+ * An empty string or NULL disables the preset at the command layer (use
+ * CONFIG RESET to fall back to the environment, TOML or default). Relative
+ * paths are resolved
+ * beside the core (including its presets folder) and in the user's settings
+ * shaders folder. The preset runs on the Vulkan presentation path when the
+ * optional librashader runtime is available; other paths keep the selected
+ * built-in filter.
+ *
+ * Returns -1 when the path is longer than XGRID_PRESET_PATH_MAX - 1 bytes.
+ */
+int xgrid_present_set_preset(const char *path);
+
+/** Copies the live preset path (empty when disabled). Returns false when no buffer is given. */
+bool xgrid_present_preset(char *out, size_t size);
+
+/**
+ * Selects the preset tuning text: semicolon-separated "name=value" pairs, for
+ * example "hardScan=-8;shadowMask=1.5". NULL or an empty string restores every
+ * parameter to the preset's default at the command layer.
+ *
+ * Returns -1 when the text is longer than XGRID_PRESET_PARAMS_MAX - 1 bytes.
+ */
+int xgrid_present_set_preset_params(const char *params);
+
+/** Copies the live preset tuning text. Returns false when no buffer is given. */
+bool xgrid_present_preset_params(char *out, size_t size);
 
 /** Auto frame-rate limit: follow the active display refresh. */
 #define XGRID_FRAME_LIMIT_AUTO (-1)

@@ -1663,6 +1663,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         int previousAnisotropy = Config.Graphics.Anisotropy;
         bool previousFxaa = Config.Graphics.Fxaa;
         int previousDownsample = Config.Graphics.Downsample;
+        string previousShaderPreset = Config.Graphics.ShaderPreset;
+        string previousShaderPresetParams = Config.Graphics.ShaderPresetParams;
         string[] previousLibraryFolders = [.. Config.LibraryFolders];
         CoverSettings previousCovers = Config.Covers.Clone();
         string previousLanguage = Config.Language;
@@ -1819,6 +1821,19 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             && !_core.TrySetDownsample(Config.Graphics.Downsample))
         {
             AddLog(LogLevel.Info, "Downsampling applies on the next launch for a separate core process.");
+        }
+
+        if (IsRunning && !string.Equals(previousShaderPreset, Config.Graphics.ShaderPreset, StringComparison.Ordinal)
+            && !_core.TrySetShaderPreset(Config.Graphics.ShaderPreset))
+        {
+            AddLog(LogLevel.Info, "The shader preset applies on the next launch for a separate core process.");
+        }
+
+        if (IsRunning
+            && !string.Equals(previousShaderPresetParams, Config.Graphics.ShaderPresetParams, StringComparison.Ordinal)
+            && !_core.TrySetShaderPresetParams(Config.Graphics.ShaderPresetParams))
+        {
+            AddLog(LogLevel.Info, "Shader preset parameters apply on the next launch for a separate core process.");
         }
 
         try

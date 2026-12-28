@@ -103,6 +103,15 @@ cp "$core/xgrid-core.json" "$output/core/xgrid/xgrid-core.json"
 if [ -f "$core/LICENSE.txt" ]; then
     cp "$core/LICENSE.txt" "$output/core/xgrid/LICENSE.txt"
 fi
+if [ -d "$core/presets" ]; then
+    rm -rf "$output/core/xgrid/presets"
+    cp -R "$core/presets" "$output/core/xgrid/presets"
+fi
+for library in "$core"/librashader.*; do
+    if [ -f "$library" ]; then
+        cp "$library" "$output/core/xgrid/$(basename "$library")"
+    fi
+done
 chmod 0755 "$output/XGrid" "$output/XGrid.Cli" "$output/core/xgrid/XGridCore"
 
 if [ "$rid" = "osx-arm64" ]; then

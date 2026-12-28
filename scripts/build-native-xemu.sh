@@ -232,6 +232,10 @@ fi
 # xemu's build.sh still writes dist/xemu for upstream compatibility; the shell
 # launches the product-named core only.
 mv -f dist/xemu dist/XGridCore
+if [ -d xgrid-core/presets ]; then
+    rm -rf dist/presets
+    cp -R xgrid-core/presets dist/presets
+fi
 
 # The media checks use the QEMU tools from the object tree; they are not part
 # of the packaged core.

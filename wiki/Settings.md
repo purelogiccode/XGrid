@@ -87,6 +87,10 @@ See [Network play](Network-Play).
 - **Anisotropic filtering** - Off (guest request) or 2x, 4x, 8x, 16x.
 - **Presentation FXAA** - on/off.
 - **Downsampling** - Off, 1x, 2x or 4x.
+- **Shader preset** - Vulkan only `.slangp` path or bundled name; empty uses the
+  built-in filter. Needs the optional librashader runtime beside the core.
+- **Shader preset parameters** - semicolon-separated `name=value` tuning for the
+  active preset; empty restores the preset defaults.
 - **Window startup size** - the core game window's startup size (`640x480` by
   default).
 - **Vertical sync**, **Presentation mode**, **HDR output**,
@@ -199,8 +203,9 @@ See [Memory cards and save data](Memory-Cards).
 ## Titles
 
 Per-title overrides for guest memory (64/128/256 experimental/inherit), renderer,
-texture filtering and presentation filter. Keyed by title ID when readable,
-otherwise by image path. Unset values inherit the global configuration.
+texture filtering, presentation filter, shader preset and shader preset
+parameters. Keyed by title ID when readable, otherwise by image path. Unset
+values inherit the global configuration.
 
 The gear button opens **Per-title settings**, where every graphics field can be
 inherited, overridden or reset individually. The **Effective** tab explains the

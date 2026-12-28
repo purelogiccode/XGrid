@@ -188,6 +188,10 @@ typedef enum XGridCommandId {
     XGRID_CMD_PRESENT_FXAA = 115,
     /** args[0]: downsampling target (0 off, 1, 2 or 4). */
     XGRID_CMD_PRESENT_DOWNSAMPLE = 116,
+    /** text: preset path; NULL clears the command layer. */
+    XGRID_CMD_PRESENT_PRESET = 117,
+    /** text: "name=value;..." preset parameters; NULL clears the command layer. */
+    XGRID_CMD_PRESENT_PRESET_PARAMS = 118,
     /** Upper bound; not a command. */
     XGRID_CMD__COUNT
 } XGridCommandId;

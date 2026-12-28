@@ -50,6 +50,14 @@ public static class XemuTomlWriter
         text.Append("fxaa = ").Append(Bool(settings.Fxaa)).Append('\n');
         text.Append("downsample = ").Append(settings.Downsample.ToString(CultureInfo.InvariantCulture)).Append('\n');
         text.Append("aniso = ").Append(settings.Anisotropy.ToString(CultureInfo.InvariantCulture)).Append('\n');
+        if (!string.IsNullOrEmpty(settings.ShaderPreset))
+        {
+            text.Append("shader_preset = ").Append(String(settings.ShaderPreset)).Append('\n');
+        }
+        if (!string.IsNullOrEmpty(settings.ShaderPresetParams))
+        {
+            text.Append("shader_preset_params = ").Append(String(settings.ShaderPresetParams)).Append('\n');
+        }
         text.Append('\n');
 
         text.Append("[display.color]\n");

@@ -19,11 +19,17 @@ The `win-x64` bundle also redistributes:
 - `XGrid.Cli.exe` - the validation CLI;
 - `XGridCore.exe`;
 - `xgrid-core.json`;
-- the runtime DLLs those binaries import.
+- the runtime DLLs those binaries import;
+- `core/xgrid/presets/` (the bundled CRT shader presets);
+- `core/xgrid/librashader.dll` when the optional MPL-2.0 runtime was fetched
+  before packaging.
 
 The core is GPL-2.0; the runtime DLLs keep their own licenses. The notices list
 them, including the LGPL-3.0-or-later libraries that make the combined package
-GPL-3.0-or-later where included.
+GPL-3.0-or-later where included. `licenses/MPL-2.0.txt` covers the optional
+librashader runtime when it is shipped; the bundled presets retain their
+per-file GPL-2.0-or-later, MIT and public-domain notices in
+`core/xgrid/presets/` and in `THIRD_PARTY_NOTICES.md`.
 
 ## The Linux core package
 
@@ -32,6 +38,8 @@ The `linux-x64` archive also redistributes:
 - `XGrid.Cli` — the validation CLI;
 - `XGridCore` - the standalone core;
 - `xgrid-core.json` — the renderer/audio capability manifest;
+- `core/xgrid/presets/` - bundled shader presets;
+- `core/xgrid/librashader.so` when the optional runtime was built beside it;
 - `LICENSE.txt` — the core's generated component license summary.
 
 The core links the host's system libraries (SDL3, GLib, libepoxy, zstd, LZ4 and
@@ -49,9 +57,10 @@ audio and udev libraries are not bundled.
 ## The macOS application
 
 The DMG redistributes the shell, the `XGrid.Cli` validation CLI and the core
-inside `XGrid.app`, including the
-core's non-system libraries under `Contents/MacOS/core/xgrid/libs`. Those
-libraries keep their upstream licenses, which `THIRD_PARTY_NOTICES.md` records.
+inside `XGrid.app`, including the bundled shader presets beside the core and the
+core's non-system libraries under `Contents/MacOS/core/xgrid/libs` (plus the
+optional `librashader.dylib` when built). Those libraries keep their upstream
+licenses, which `THIRD_PARTY_NOTICES.md` records.
 The bundle is ad-hoc signed and not notarized.
 
 ## Source

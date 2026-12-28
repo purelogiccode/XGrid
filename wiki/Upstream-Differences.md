@@ -16,7 +16,7 @@ Full page: [XGrid core vs upstream xemu](https://github.com/purelogiccode/XGrid/
 | Shell integration | None | Separate game-window focus, 4-pad input sink, filter/overlay, screenshots, recording/replay, playback, snapshots, disc and memory-unit requests; token-authenticated control channel |
 | Media | ISO/XISO | ISO/XISO, CHD, CCI, ZArchive with XGD offset detection |
 | Renderers | OpenGL, Vulkan, NULL | OpenGL, Vulkan, NULL; Vulkan keeps disk-backed SPIR-V and pipeline caches |
-| Picture controls | DAC palette and gamma only | Final-blit brightness, contrast, saturation, gamma, FXAA, downsampling, integer scaling, signed overscan, per-edge cropping and host anisotropic filtering |
+| Picture controls | DAC palette and gamma only | Final-blit brightness, contrast, saturation, gamma, FXAA, downsampling, integer scaling, signed overscan, per-edge cropping, host anisotropic filtering and optional Vulkan librashader shader presets |
 | Input | SDL | Plus shell pads and their XID rumble return path, `.xgin` input recording/replay, Chihiro JVS, guns and cards |
 | Memory cards | No host API | XMU attach/detach/list over the control channel, plus shell-side FATX create, browse, import/export, folders, rename and delete |
 | Tooling | None | RAM-only guest memory read/write and polling hash over the control channel, plus core-side input recording and replay |
@@ -43,8 +43,10 @@ Full page: [XGrid core vs upstream xemu](https://github.com/purelogiccode/XGrid/
 - `core/xgrid-core/memory/` - RAM-only guest physical memory read/write and polling hash.
 - `core/xgrid-core/record/` - H.264 MP4 writer with x264, MJPEG AVI fallback, PCM audio,
   asynchronous capture leases, the recording encoder and one bounded encode worker.
-- `core/xgrid-core/thirdparty/` - libchdr 0.3.0, libCCI 0.1 and
-  stb_image_write 1.16.
+- `core/xgrid-core/thirdparty/` - libchdr 0.3.0, libCCI 0.1,
+  stb_image_write 1.16, librashader 0.12.0 C headers (MIT; optional runtime
+  MPL-2.0 loaded dynamically, not linked) and the bundled libretro CRT shader
+  presets under `core/xgrid-core/presets/`.
 - host `x264` - optional H.264 encoder for MP4 recording; without it the core
   writes MJPEG AVI.
 - `core/hw/xbox/chihiro/` — 34-file Chihiro port: machine, media board, DIMM,
@@ -54,7 +56,7 @@ Full page: [XGrid core vs upstream xemu](https://github.com/purelogiccode/XGrid/
 
 ## Upstream files changed
 
-The patch record is `core/xemu-patches/0007`-`0193`:
+The patch record is `core/xemu-patches/0007`-`0235`:
 
 | Patch | Area |
 | --- | --- |
@@ -159,8 +161,9 @@ The patch record is `core/xemu-patches/0007`-`0193`:
 | 0193 | Replace OpenGL flip-time and display-publication `glFinish` waits with shared-context fences consumed before sampling and readback |
 | 0195 | Add the core-drawn 5DO-style stats overlay: rolling presented-frame cadence window, nearest-rank percentiles, dropped-frame count, stage/audio/host lines and a frame-time graph with target and late-frame markers |
 | 0234 | Add signed overscan, per-edge cropping, FXAA, GPU box downsampling and host-forced anisotropic filtering in the core OpenGL and Vulkan presentation paths |
+| 0235 | Add optional librashader Vulkan shader presets with preset path/parameters, DAC/crop/overscan prepass and fallback to the built-in filter |
 
-133 existing source/build files are changed; `ui/xemu-input.c` carries
+145 existing source/build files are changed; `ui/xemu-input.c` carries
 the largest share because of Chihiro JVS, gun, card and force-feedback input.
 
 ## What did not change

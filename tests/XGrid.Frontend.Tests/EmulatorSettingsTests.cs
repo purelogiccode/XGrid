@@ -344,10 +344,16 @@ public sealed class EmulatorSettingsTests
             CropBottom = -2,
             Anisotropy = 3,
             Downsample = 3,
+            ShaderPreset = new string('a', 600),
+            ShaderPresetParams = new string('b', 5000),
         };
 
         graphics.Normalize();
 
+        Assert.True(System.Text.Encoding.UTF8.GetByteCount(graphics.ShaderPreset)
+            <= GraphicsSettings.ShaderPresetMaxBytes);
+        Assert.True(System.Text.Encoding.UTF8.GetByteCount(graphics.ShaderPresetParams)
+            <= GraphicsSettings.ShaderPresetParamsMaxBytes);
         Assert.Equal(GraphicsSettings.ColorAdjustMax, graphics.Brightness);
         Assert.Equal(GraphicsSettings.ColorAdjustMin, graphics.Contrast);
         Assert.Equal(GraphicsSettings.ColorAdjustMax, graphics.Saturation);
@@ -379,6 +385,8 @@ public sealed class EmulatorSettingsTests
             Fxaa = true,
             Anisotropy = 8,
             Downsample = 2,
+            ShaderPreset = "crt/crt-lottes.slangp",
+            ShaderPresetParams = "hardScan=-8",
             Hdr = true,
             HdrFormat = GraphicsSettings.HdrFormatScRgb,
             HdrPaperWhiteNits = 300,
@@ -401,6 +409,8 @@ public sealed class EmulatorSettingsTests
         Assert.True(copy.Fxaa);
         Assert.Equal(8, copy.Anisotropy);
         Assert.Equal(2, copy.Downsample);
+        Assert.Equal("crt/crt-lottes.slangp", copy.ShaderPreset);
+        Assert.Equal("hardScan=-8", copy.ShaderPresetParams);
         Assert.True(copy.Hdr);
         Assert.Equal(GraphicsSettings.HdrFormatScRgb, copy.HdrFormat);
         Assert.Equal(300, copy.HdrPaperWhiteNits);

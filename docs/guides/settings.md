@@ -105,6 +105,8 @@ saving.
 | **Anisotropic filtering** | Off (guest request), 2x, 4x, 8x, 16x | Host override for mipmapped linear guest textures, capped by the GPU. |
 | **Presentation FXAA** | on/off | Core edge anti-aliasing in the final presentation shader. |
 | **Downsampling** | Off, 1x, 2x, 4x | Averages the internal frame down to the chosen multiple of the console resolution before scaling. Needs a higher internal scale. |
+| **Shader preset** | Text | Vulkan only. Absolute or relative `.slangp` preset path, or a bundled name such as `crt/crt-lottes.slangp`. Empty uses the built-in presentation filter. Needs the optional librashader runtime. |
+| **Shader preset parameters** | Text | Semicolon-separated `name=value` pairs for the selected preset's declared parameters, such as `shadowMask=1.5;maskstr=0.5`. Empty restores the preset defaults. |
 | **Window startup size** | Various; `640x480` is the default. Used when the core opens its game window. |
 | **Vertical sync** | on/off | Waits for display refresh. Off is the low-latency default. |
 | **Presentation mode** | auto/vsync/mailbox/immediate/vrr | Vulkan only. Auto follows Vertical sync; VRR is driver-paced. |
@@ -258,16 +260,17 @@ Per-title overrides:
 - XGrid keys the override by the XBE certificate title ID when possible,
   otherwise by the image path.
 - The row's quick selectors set guest memory (64, 128, 256 experimental or
-  inherit), renderer, texture filtering and the presentation filter.
+  inherit), renderer, texture filtering, the presentation filter, shader preset
+  and shader preset parameters.
 - The gear button opens **Per-title settings**, a full tuning surface for the
   title. Every field defaults to **Inherit**, so only the values you change are
   stored. Use a field's reset button to inherit it again, or **Reset all
   overrides** to return the whole title to the global configuration.
 - The tuning surface covers the renderer, present mode, VSync, frame-rate limit
   and frame skip, fullscreen, startup size, surface scale, texture filtering,
-  anisotropic filtering, FXAA, downsampling, aspect ratio, fit, overscan,
-  per-edge crop, integer scale, colour adjustments, gamma, HDR, AV pack and
-  the presentation filter.
+  anisotropic filtering, FXAA, downsampling, shader preset and parameters,
+  aspect ratio, fit, overscan, per-edge crop, integer scale, colour adjustments,
+  gamma, HDR, AV pack and the presentation filter.
 - The renderer list follows the selected core's build. A saved renderer the
   selected core does not offer falls back to inherit instead of being applied.
 - **Effective** explains the configuration the core receives for the title.

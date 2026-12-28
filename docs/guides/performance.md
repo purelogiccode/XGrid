@@ -100,6 +100,9 @@ blit. It is the first setting to lower when frames are slow.
 - **1x** is the safe troubleshooting value.
 - **2x** is a good quality/performance balance on a mid-range GPU.
 - **4x and above** need a fast GPU and more VRAM, especially with CRT filters.
+- A Vulkan shader preset runs a console-resolution prepass and every pass in
+  the preset; prefer a simpler preset or the built-in filters if frame time
+  rises.
 
 The shell only passes the choice to the core. The core owns the render target.
 

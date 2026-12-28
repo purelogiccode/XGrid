@@ -57,7 +57,9 @@ Lower **Internal resolution scale** first when frames are slow:
 
 - 1x for troubleshooting;
 - 2x for a quality/performance balance;
-- 4x and above need a fast GPU and more VRAM.
+- 4x and above need a fast GPU and more VRAM;
+- Vulkan shader presets add a prepass plus the preset's own passes, so try a
+  simpler preset or the built-in filters if frame time rises.
 
 ## Pacing
 

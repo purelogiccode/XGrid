@@ -78,6 +78,15 @@ if [ ! -f "$core_in_app/XGridCore" ]; then
     if [ -f "$core_dir/LICENSE.txt" ]; then
         cp "$core_dir/LICENSE.txt" "$core_in_app/LICENSE.txt"
     fi
+    if [ -d "$core_dir/presets" ]; then
+        rm -rf "$core_in_app/presets"
+        cp -R "$core_dir/presets" "$core_in_app/presets"
+    fi
+    for library in "$core_dir"/librashader.*; do
+        if [ -f "$library" ]; then
+            cp "$library" "$core_in_app/$(basename "$library")"
+        fi
+    done
 elif [ ! -f "$core_in_app/xgrid-core.json" ] && [ -n "$core_dir" ]; then
     cp "$core_dir/xgrid-core.json" "$core_in_app/xgrid-core.json"
 fi

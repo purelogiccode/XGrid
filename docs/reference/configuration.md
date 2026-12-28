@@ -184,7 +184,7 @@ The shell writes indented JSON. The main fields are:
 | `AutoSaveStateIntervalMinutes` | Write the automatic session snapshot every N minutes while the console runs; 0 disables the timer. Values are clamped to 0-120. |
 | `ApplyPatches` | Apply enabled, conflict-free user-supplied and verified signed-catalog patches after a game starts. Per-file toggles live in `xemu/xgrid-patches.json`; the Patches page's Apply now still works when this is off. |
 | `Filter` | `nearest`, `bilinear`, `scanline`, `crt`, `sharp-bilinear`, `crt-curved`, `bicubic`, `lanczos`, `scale2x`, `crt-slot`, `crt-shadow`, `cas` or `fsr`. |
-| `Graphics` | Renderer, scale, filtering, anisotropic filtering, FXAA, downsampling, overscan, per-edge crop, window, aspect, fit, AV pack. |
+| `Graphics` | Renderer, scale, filtering, anisotropic filtering, FXAA, downsampling, shader preset and parameters, overscan, per-edge crop, window, aspect, fit, AV pack. |
 | `Recording` | recording frame rate and video quality. |
 | `Audio` | Backend key, output device, DSP, JIT, HRTF, volume and worker count. |
 | `Input` | Keyboard and gamepad maps, player-to-controller-slot assignments, dead zones, trigger threshold, inversion, stick swap. |
@@ -238,7 +238,7 @@ complete file, so two launches cannot inherit each other's state.
 | `[general]` | `show_welcome`, `skip_boot_anim`, `screenshot_dir`, `shader_cache_dir` |
 | `[general.updates]` | `check = false` |
 | `[display]` | `renderer`, `filtering` |
-| `[display.quality]` | `surface_scale`, `fxaa`, `downsample`, `aniso` |
+| `[display.quality]` | `surface_scale`, `fxaa`, `downsample`, `aniso`, `shader_preset`, `shader_preset_params` (the preset keys are omitted when empty) |
 | `[display.color]` | `brightness`, `contrast`, `saturation`, `gamma` |
 | `[display.geometry]` | `integer_scale`, `overscan`, `cropl`, `cropr`, `cropt`, `cropb` |
 | `[display.window]` | `startup_size`, `last_width`, `last_height`, `vsync`, `fullscreen_on_startup`, `fullscreen_exclusive` |
@@ -290,16 +290,26 @@ Insignia DNS override.
 Runtime selections resolve in a fixed order: launch arguments
 (`-xgrid-config key=value`, repeatable), the command layer, the
 environment, the generated TOML and then built-in defaults. The presentation filter, colour adjustments, integer scaling, signed
-overscan, per-edge crop, FXAA, downsampling and host anisotropy read
-`display.filtering`, `display.color.*`, `display.geometry.*` and
-`display.quality.*` from the TOML;
+overscan, per-edge crop, FXAA, downsampling, host anisotropy, shader preset and
+preset parameters read `display.filtering`, `display.color.*`,
+`display.geometry.*` and `display.quality.*` from the TOML;
 the frame-rate limit, frame skip and overlays have no TOML key and fall back to
 the environment or the default. The frame-rate limit accepts `-1` or `auto`
 (Auto: resolve from the active display refresh), `0` (unlimited) or `1..1000`
 through `present.fps-limit`, `XGRID_FPS_LIMIT` or `DISPLAY FPS`. `CONFIG` on
 the loopback control
 channel returns the effective values as JSON with the winning source, and the
-core emits one `config` event per setting.
+core emits one `config` event per setting. String settings use the same layers
+and appear in the JSON `strings` array: `present.preset` (`XGRID_PRESET`,
+`display.quality.shader_preset`) is the Vulkan `.slangp` preset path, and
+`present.preset-params` (`XGRID_PRESET_PARAMS`,
+`display.quality.shader_preset_params`) is its semicolon-separated
+`name=value` tuning text. The limits are 511 UTF-8 bytes for the path and 4095
+for the parameters. `CONFIG SET present.preset=...` and
+`CONFIG RESET present.preset` (and the `-params` key) work like the integer
+settings; `DISPLAY PRESET [base64]` and `DISPLAY PRESET-PARAMS [base64]` set
+the command layer, with an empty value disabling the preset or restoring the
+preset defaults.
 
 The presentation filter, frame-rate limit, frame-skip choice, overlays and host
 audio selection can also be selected through the `DISPLAY` and `AUDIO` commands
@@ -307,9 +317,10 @@ over the control channel, or through the `XGRID_PRESENT_FILTER`,
 `XGRID_FPS_LIMIT`, `XGRID_FRAME_SKIP`, `XGRID_FPS_OVERLAY`,
 `XGRID_DIAGNOSTIC_OVERLAY`, `XGRID_STATS_OVERLAY`, `XGRID_OVERLAY_POSITION`,
 `XGRID_OVERLAY_SCALE`, `XGRID_OVERLAY_OPACITY`, `XGRID_OVERLAY_DETAIL`,
-`XGRID_OVERLAY_INTERVAL` and `XGRID_OVERLAY_MARGIN` environment variables at
-launch. `DISPLAY STATS-OVERLAY 0|1` and the `present.stats-overlay` runtime
-setting toggle the 5DO-style stats overlay.
+`XGRID_OVERLAY_INTERVAL`, `XGRID_OVERLAY_MARGIN`, `XGRID_PRESET` and
+`XGRID_PRESET_PARAMS` environment variables at launch. `DISPLAY STATS-OVERLAY
+0|1` and the `present.stats-overlay` runtime setting toggle the 5DO-style stats
+overlay.
 
 The overlay style is also a runtime setting: `present.overlay-position`,
 `present.overlay-scale`, `present.overlay-opacity`, `present.overlay-detail`,

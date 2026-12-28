@@ -380,19 +380,36 @@ static int xgrid_cmd_config_set(void *opaque, const XGridCommand *command,
                                 XGridCommandResult *result)
 {
     XGridSettingKey key;
+    XGridStringSettingKey string_key;
+    const char *text_value;
     int value;
 
     (void)opaque;
 
-    if (command->text == NULL ||
-        !xgrid_setting_parse(command->text, &key, &value) ||
-        !xgrid_setting_set(key, value, XGRID_SETTING_COMMAND)) {
+    if (command->text == NULL) {
         result->value = -2;
         return XGRID_STATUS_OK;
     }
 
-    xgrid_setting_emit_one(key);
-    result->value = 0;
+    if (xgrid_setting_parse(command->text, &key, &value)) {
+        if (!xgrid_setting_set(key, value, XGRID_SETTING_COMMAND)) {
+            result->value = -2;
+            return XGRID_STATUS_OK;
+        }
+        xgrid_setting_emit_one(key);
+        result->value = 0;
+        return XGRID_STATUS_OK;
+    }
+
+    if (xgrid_setting_parse_string(command->text, &string_key, &text_value) &&
+        xgrid_setting_set_string(string_key, text_value,
+                                 XGRID_SETTING_COMMAND)) {
+        xgrid_setting_emit_string_one(string_key);
+        result->value = 0;
+        return XGRID_STATUS_OK;
+    }
+
+    result->value = -2;
     return XGRID_STATUS_OK;
 }
 
@@ -535,24 +552,35 @@ static int xgrid_cmd_config_reset(void *opaque, const XGridCommand *command,
                                   XGridCommandResult *result)
 {
     XGridSettingKey key;
+    XGridStringSettingKey string_key;
 
     (void)opaque;
 
     if (command->text == NULL || command->text[0] == '\0') {
         xgrid_setting_clear_source(XGRID_SETTING_COMMAND);
         xgrid_setting_emit_all();
+        for (int i = 0; i < XGRID_STRING_SETTING__COUNT; i++) {
+            xgrid_setting_emit_string_one((XGridStringSettingKey)i);
+        }
         result->value = 0;
         return XGRID_STATUS_OK;
     }
 
-    if (!xgrid_setting_key_from_name(command->text, &key)) {
-        result->value = -2;
+    if (xgrid_setting_key_from_name(command->text, &key)) {
+        (void)xgrid_setting_clear(key, XGRID_SETTING_COMMAND);
+        xgrid_setting_emit_one(key);
+        result->value = 0;
         return XGRID_STATUS_OK;
     }
 
-    (void)xgrid_setting_clear(key, XGRID_SETTING_COMMAND);
-    xgrid_setting_emit_one(key);
-    result->value = 0;
+    if (xgrid_string_setting_key_from_name(command->text, &string_key)) {
+        (void)xgrid_setting_clear_string(string_key, XGRID_SETTING_COMMAND);
+        xgrid_setting_emit_string_one(string_key);
+        result->value = 0;
+        return XGRID_STATUS_OK;
+    }
+
+    result->value = -2;
     return XGRID_STATUS_OK;
 }
 
@@ -1015,6 +1043,24 @@ static int xgrid_cmd_present_downsample(void *opaque,
     return XGRID_STATUS_OK;
 }
 
+static int xgrid_cmd_present_preset(void *opaque,
+                                    const XGridCommand *command,
+                                    XGridCommandResult *result)
+{
+    (void)opaque;
+    result->value = xgrid_internal_set_present_preset(command->text);
+    return XGRID_STATUS_OK;
+}
+
+static int xgrid_cmd_present_preset_params(void *opaque,
+                                           const XGridCommand *command,
+                                           XGridCommandResult *result)
+{
+    (void)opaque;
+    result->value = xgrid_internal_set_present_preset_params(command->text);
+    return XGRID_STATUS_OK;
+}
+
 static int xgrid_cmd_present_overlay(void *opaque,
                                      const XGridCommand *command,
                                      XGridCommandResult *result)
@@ -1222,6 +1268,12 @@ void xgrid_commands_register(XGridCommandRegistry *registry)
     (void)xgrid_command_registry_register(
         registry, XGRID_CMD_PRESENT_DOWNSAMPLE, "DISPLAY", 1, 1,
         xgrid_cmd_present_downsample);
+    (void)xgrid_command_registry_register(
+        registry, XGRID_CMD_PRESENT_PRESET, "DISPLAY", 0, 0,
+        xgrid_cmd_present_preset);
+    (void)xgrid_command_registry_register(
+        registry, XGRID_CMD_PRESENT_PRESET_PARAMS, "DISPLAY", 0, 0,
+        xgrid_cmd_present_preset_params);
     (void)xgrid_command_registry_register(registry,
                                           XGRID_CMD_PRESENT_OVERLAY,
                                           "DISPLAY", 2, 2,

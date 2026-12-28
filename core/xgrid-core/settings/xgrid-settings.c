@@ -136,6 +136,23 @@ static const XGridSettingDef g_defs[XGRID_SETTING__COUNT] = {
     },
 };
 
+typedef struct XGridStringSettingDef {
+    const char *name;
+    const char *environment;
+    size_t capacity;
+} XGridStringSettingDef;
+
+static const XGridStringSettingDef
+    g_string_defs[XGRID_STRING_SETTING__COUNT] = {
+    [XGRID_STRING_SETTING_PRESENT_PRESET] = {
+        "present.preset", "XGRID_PRESET", XGRID_PRESET_PATH_MAX,
+    },
+    [XGRID_STRING_SETTING_PRESET_PARAMS] = {
+        "present.preset-params", "XGRID_PRESET_PARAMS",
+        XGRID_PRESET_PARAMS_MAX,
+    },
+};
+
 static const char *const g_filter_names[] = {
     "nearest",       "bilinear",    "scanline", "crt",
     "sharp-bilinear", "crt-curved", "bicubic",  "lanczos",
@@ -166,6 +183,17 @@ typedef struct XGridSettingCache {
     XGridSettingSource source;
 } XGridSettingCache;
 
+typedef struct XGridStringLayer {
+    bool set;
+    char value[XGRID_PRESET_PARAMS_MAX];
+} XGridStringLayer;
+
+typedef struct XGridStringCache {
+    bool valid;
+    XGridSettingSource source;
+    char value[XGRID_PRESET_PARAMS_MAX];
+} XGridStringCache;
+
 struct XGridSettings {
     QemuMutex lock;
     gsize lock_once;
@@ -178,6 +206,20 @@ struct XGridSettings {
     bool environment_parsed[XGRID_SETTING__COUNT];
     bool environment_set[XGRID_SETTING__COUNT];
     int environment_value[XGRID_SETTING__COUNT];
+
+    /*
+     * String settings use the same precedence, without a lock-free snapshot:
+     * presentation reads them only when the settings revision changes. They
+     * fit comfortably in a fixed layer table, so reads never allocate.
+     */
+    XGridStringLayer string_launch[XGRID_STRING_SETTING__COUNT];
+    XGridStringLayer string_command[XGRID_STRING_SETTING__COUNT];
+    XGridStringLayer string_toml[XGRID_STRING_SETTING__COUNT];
+    XGridStringCache string_cache[XGRID_STRING_SETTING__COUNT];
+    bool string_environment_parsed[XGRID_STRING_SETTING__COUNT];
+    bool string_environment_set[XGRID_STRING_SETTING__COUNT];
+    char string_environment_value[XGRID_STRING_SETTING__COUNT]
+                                 [XGRID_PRESET_PARAMS_MAX];
 
     /*
      * Lock-free read snapshot. The settings lock serialises refreshes; a
@@ -482,6 +524,328 @@ bool xgrid_setting_parse(const char *text, XGridSettingKey *key, int *value)
     return true;
 }
 
+const char *xgrid_string_setting_key_name(XGridStringSettingKey key)
+{
+    if ((unsigned)key >= XGRID_STRING_SETTING__COUNT) {
+        return NULL;
+    }
+
+    return g_string_defs[key].name;
+}
+
+bool xgrid_string_setting_key_from_name(const char *name,
+                                        XGridStringSettingKey *key)
+{
+    if (name == NULL || key == NULL) {
+        return false;
+    }
+
+    for (int i = 0; i < XGRID_STRING_SETTING__COUNT; i++) {
+        if (strcmp(name, g_string_defs[i].name) == 0) {
+            *key = (XGridStringSettingKey)i;
+            return true;
+        }
+    }
+
+    return false;
+}
+
+static XGridStringLayer *xgrid_settings_string_layer(
+    XGridSettings *settings, XGridStringSettingKey key,
+    XGridSettingSource source)
+{
+    switch (source) {
+    case XGRID_SETTING_TOML:
+        return &settings->string_toml[key];
+    case XGRID_SETTING_COMMAND:
+        return &settings->string_command[key];
+    case XGRID_SETTING_LAUNCH:
+        return &settings->string_launch[key];
+    default:
+        return NULL;
+    }
+}
+
+static bool xgrid_settings_string_environment_value(
+    XGridSettings *settings, XGridStringSettingKey key, const char **value)
+{
+    const XGridStringSettingDef *def = &g_string_defs[key];
+    const char *text;
+
+    if (!settings->string_environment_parsed[key]) {
+        settings->string_environment_parsed[key] = true;
+        if (def->environment != NULL) {
+            text = getenv(def->environment);
+            if (text != NULL && strlen(text) < def->capacity) {
+                settings->string_environment_set[key] = true;
+                g_strlcpy(settings->string_environment_value[key], text,
+                          sizeof(settings->string_environment_value[key]));
+            }
+        }
+    }
+
+    if (!settings->string_environment_set[key]) {
+        return false;
+    }
+
+    *value = settings->string_environment_value[key];
+    return true;
+}
+
+static void xgrid_settings_resolve_string(XGridSettings *settings,
+                                          XGridStringSettingKey key,
+                                          XGridStringCache *cache)
+{
+    const char *environment;
+
+    if (cache->valid) {
+        return;
+    }
+
+    if (settings->string_launch[key].set) {
+        g_strlcpy(cache->value, settings->string_launch[key].value,
+                  sizeof(cache->value));
+        cache->source = XGRID_SETTING_LAUNCH;
+    } else if (settings->string_command[key].set) {
+        g_strlcpy(cache->value, settings->string_command[key].value,
+                  sizeof(cache->value));
+        cache->source = XGRID_SETTING_COMMAND;
+    } else if (xgrid_settings_string_environment_value(settings, key,
+                                                       &environment)) {
+        g_strlcpy(cache->value, environment, sizeof(cache->value));
+        cache->source = XGRID_SETTING_ENVIRONMENT;
+    } else if (settings->string_toml[key].set) {
+        g_strlcpy(cache->value, settings->string_toml[key].value,
+                  sizeof(cache->value));
+        cache->source = XGRID_SETTING_TOML;
+    } else {
+        cache->value[0] = '\0';
+        cache->source = XGRID_SETTING_DEFAULT;
+    }
+
+    cache->valid = true;
+}
+
+bool xgrid_settings_get_string(XGridSettings *settings,
+                               XGridStringSettingKey key, char *out,
+                               size_t size, XGridSettingSource *source)
+{
+    XGridStringCache *cache;
+
+    if (settings == NULL || (unsigned)key >= XGRID_STRING_SETTING__COUNT ||
+        out == NULL || size == 0) {
+        return false;
+    }
+
+    xgrid_settings_init(settings);
+    qemu_mutex_lock(&settings->lock);
+    cache = &settings->string_cache[key];
+    xgrid_settings_resolve_string(settings, key, cache);
+    g_strlcpy(out, cache->value, size);
+    if (source != NULL) {
+        *source = cache->source;
+    }
+    qemu_mutex_unlock(&settings->lock);
+    return true;
+}
+
+bool xgrid_setting_get_string(XGridStringSettingKey key, char *out,
+                              size_t size, XGridSettingSource *source)
+{
+    return xgrid_settings_get_string(xgrid_settings_current(), key, out, size,
+                                     source);
+}
+
+bool xgrid_settings_set_string(XGridSettings *settings,
+                               XGridStringSettingKey key, const char *value,
+                               XGridSettingSource source)
+{
+    XGridStringLayer *layer;
+    const XGridStringSettingDef *def;
+
+    if (settings == NULL || (unsigned)key >= XGRID_STRING_SETTING__COUNT ||
+        value == NULL) {
+        return false;
+    }
+
+    layer = xgrid_settings_string_layer(settings, key, source);
+    def = &g_string_defs[key];
+    if (layer == NULL || strlen(value) >= def->capacity) {
+        return false;
+    }
+
+    xgrid_settings_init(settings);
+    qemu_mutex_lock(&settings->lock);
+    layer->set = true;
+    g_strlcpy(layer->value, value, sizeof(layer->value));
+    settings->string_cache[key].valid = false;
+    xgrid_settings_changed();
+    qemu_mutex_unlock(&settings->lock);
+    return true;
+}
+
+bool xgrid_setting_set_string(XGridStringSettingKey key, const char *value,
+                              XGridSettingSource source)
+{
+    return xgrid_settings_set_string(xgrid_settings_current(), key, value,
+                                     source);
+}
+
+bool xgrid_settings_clear_string(XGridSettings *settings,
+                                 XGridStringSettingKey key,
+                                 XGridSettingSource source)
+{
+    XGridStringLayer *layer;
+
+    if (settings == NULL || (unsigned)key >= XGRID_STRING_SETTING__COUNT) {
+        return false;
+    }
+
+    layer = xgrid_settings_string_layer(settings, key, source);
+    if (layer == NULL) {
+        return false;
+    }
+
+    xgrid_settings_init(settings);
+    qemu_mutex_lock(&settings->lock);
+    if (!layer->set) {
+        qemu_mutex_unlock(&settings->lock);
+        return false;
+    }
+
+    layer->set = false;
+    layer->value[0] = '\0';
+    settings->string_cache[key].valid = false;
+    xgrid_settings_changed();
+    qemu_mutex_unlock(&settings->lock);
+    return true;
+}
+
+bool xgrid_setting_clear_string(XGridStringSettingKey key,
+                                XGridSettingSource source)
+{
+    return xgrid_settings_clear_string(xgrid_settings_current(), key, source);
+}
+
+bool xgrid_setting_parse_string(const char *text, XGridStringSettingKey *key,
+                                const char **value)
+{
+    const char *equals;
+    char name[64];
+    size_t length;
+    XGridStringSettingKey parsed_key;
+
+    if (text == NULL || key == NULL || value == NULL) {
+        return false;
+    }
+
+    equals = strchr(text, '=');
+    if (equals == NULL || equals == text) {
+        return false;
+    }
+
+    length = (size_t)(equals - text);
+    if (length >= sizeof(name)) {
+        return false;
+    }
+
+    memcpy(name, text, length);
+    name[length] = '\0';
+
+    if (!xgrid_string_setting_key_from_name(name, &parsed_key) ||
+        strlen(equals + 1) >= g_string_defs[parsed_key].capacity) {
+        return false;
+    }
+
+    *key = parsed_key;
+    *value = equals + 1;
+    return true;
+}
+
+static void json_append_quoted(GString *out, const char *text)
+{
+    const unsigned char *p = (const unsigned char *)(text != NULL ? text : "");
+
+    g_string_append_c(out, '"');
+    for (; *p != '\0'; p++) {
+        switch (*p) {
+        case '"':
+            g_string_append(out, "\\\"");
+            break;
+        case '\\':
+            g_string_append(out, "\\\\");
+            break;
+        case '\b':
+            g_string_append(out, "\\b");
+            break;
+        case '\f':
+            g_string_append(out, "\\f");
+            break;
+        case '\n':
+            g_string_append(out, "\\n");
+            break;
+        case '\r':
+            g_string_append(out, "\\r");
+            break;
+        case '\t':
+            g_string_append(out, "\\t");
+            break;
+        default:
+            if (*p < 0x20) {
+                g_string_append_printf(out, "\\u%04x", (unsigned)*p);
+            } else {
+                g_string_append_c(out, (char)*p);
+            }
+            break;
+        }
+    }
+    g_string_append_c(out, '"');
+}
+
+void xgrid_settings_emit_string_one(XGridSettings *settings,
+                                    XGridStringSettingKey key)
+{
+    char value[XGRID_PRESET_PARAMS_MAX];
+    char message[XGRID_EVENT_MESSAGE_MAX];
+    XGridSettingSource source = XGRID_SETTING_DEFAULT;
+    GString *json;
+    const char *name;
+
+    if (settings == NULL || (unsigned)key >= XGRID_STRING_SETTING__COUNT) {
+        return;
+    }
+
+    if (!xgrid_settings_get_string(settings, key, value, sizeof(value),
+                                   &source)) {
+        return;
+    }
+
+    name = g_string_defs[key].name;
+    json = g_string_new("{\"key\":");
+    json_append_quoted(json, name);
+    g_string_append(json, ",\"value\":");
+    json_append_quoted(json, value);
+    g_string_append(json, ",\"source\":");
+    json_append_quoted(json, xgrid_setting_source_name(source));
+    g_string_append_c(json, '}');
+
+    if (json->len < sizeof(message)) {
+        memcpy(message, json->str, json->len + 1);
+    } else {
+        g_snprintf(message, sizeof(message),
+                   "{\"key\":\"%s\",\"truncated\":true,\"source\":\"%s\"}",
+                   name, xgrid_setting_source_name(source));
+    }
+    g_string_free(json, TRUE);
+    xgrid_event_emit(XGRID_EVENT_CONFIG, XGRID_EVENT_INFO, "config", 0,
+                     message);
+}
+
+void xgrid_setting_emit_string_one(XGridStringSettingKey key)
+{
+    xgrid_settings_emit_string_one(xgrid_settings_current(), key);
+}
+
 static bool xgrid_settings_environment_value(XGridSettings *settings,
                                              XGridSettingKey key, int *value)
 {
@@ -743,6 +1107,10 @@ void xgrid_settings_clear_source(XGridSettings *settings,
     for (int i = 0; i < XGRID_SETTING__COUNT; i++) {
         (void)xgrid_settings_clear(settings, (XGridSettingKey)i, source);
     }
+    for (int i = 0; i < XGRID_STRING_SETTING__COUNT; i++) {
+        (void)xgrid_settings_clear_string(settings, (XGridStringSettingKey)i,
+                                          source);
+    }
 }
 
 void xgrid_settings_reset(XGridSettings *settings)
@@ -762,6 +1130,16 @@ void xgrid_settings_reset(XGridSettings *settings)
     memset(settings->environment_set, 0, sizeof(settings->environment_set));
     memset(settings->environment_value, 0,
            sizeof(settings->environment_value));
+    memset(settings->string_launch, 0, sizeof(settings->string_launch));
+    memset(settings->string_command, 0, sizeof(settings->string_command));
+    memset(settings->string_toml, 0, sizeof(settings->string_toml));
+    memset(settings->string_cache, 0, sizeof(settings->string_cache));
+    memset(settings->string_environment_parsed, 0,
+           sizeof(settings->string_environment_parsed));
+    memset(settings->string_environment_set, 0,
+           sizeof(settings->string_environment_set));
+    memset(settings->string_environment_value, 0,
+           sizeof(settings->string_environment_value));
     xgrid_settings_changed();
     qemu_mutex_unlock(&settings->lock);
 }
@@ -781,6 +1159,25 @@ char *xgrid_settings_to_json(XGridSettings *settings, size_t *length)
         g_string_append_printf(
             out, "{\"key\":\"%s\",\"value\":%d,\"source\":\"%s\"}",
             g_defs[i].name, value, xgrid_setting_source_name(source));
+    }
+
+    g_string_append(out, "],\"strings\":[");
+    for (int i = 0; i < XGRID_STRING_SETTING__COUNT; i++) {
+        char value[XGRID_PRESET_PARAMS_MAX];
+        XGridSettingSource source = XGRID_SETTING_DEFAULT;
+
+        if (i > 0) {
+            g_string_append_c(out, ',');
+        }
+        (void)xgrid_settings_get_string(
+            settings, (XGridStringSettingKey)i, value, sizeof(value), &source);
+        g_string_append(out, "{\"key\":");
+        json_append_quoted(out, g_string_defs[i].name);
+        g_string_append(out, ",\"value\":");
+        json_append_quoted(out, value);
+        g_string_append(out, ",\"source\":");
+        json_append_quoted(out, xgrid_setting_source_name(source));
+        g_string_append_c(out, '}');
     }
 
     g_string_append(out, "]}");

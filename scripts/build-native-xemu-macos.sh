@@ -106,6 +106,10 @@ else
     echo "xgrid: codesign failed; the linker signature is kept"
 fi
 cp -f build/subprojects/slirp/libslirp.0.dylib dist/
+if [ -d xgrid-core/presets ]; then
+    rm -rf dist/presets
+    cp -R xgrid-core/presets dist/presets
+fi
 rm -f dist/xemu
 chmod 0755 dist/XGridCore
 

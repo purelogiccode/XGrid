@@ -97,6 +97,7 @@ checking that it does not contain guest memory you want to keep private.
 | Frozen picture | Core stopped or UI stalled. | Check status; stop and power on again. |
 | No filters | The filter is not compiled in, or the core is not running. | Check the renderer manifest and the Activity log. |
 | Vulkan missing | The core build has no Vulkan. | Use OpenGL; the Settings hint explains why. |
+| Shader preset falls back to the built-in filter | The renderer is not Vulkan, librashader is missing, the preset path was not found or the preset failed to build. | Keep the renderer on Vulkan, place `librashader.dll`/`.so`/`.dylib` beside the core or set `XGRID_LIBRASHADER`, check the preset path/name and the Activity log. |
 
 | Colored or stale band at the bottom after a resize | The window or presentation target kept a copied edge, or the display shader stretched the last surface row beyond the guest picture. | Update the core; resizes now avoid copied client bits, reconcile the target size, reset the clear state and render out-of-range rows as black. |
 | Low frame rate | High internal resolution, heavy title, CPU/GPU load. | Set scale to 1, try OpenGL, close background work. Set a 60 fps limit with **Skip missed frames** to keep presentation even. |

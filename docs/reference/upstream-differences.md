@@ -19,7 +19,7 @@ described in the guides.
 | Recorded upstream commit | `aa54c34cae1c09410d74c69a44210a9867fe2d16` (`core/XEMU_COMMIT`) |
 | Reviewed upstream commit | `9896f073e739a46102d8f4b97c7eaa3bac54c1aa` (`core/XEMU_REVIEWED_COMMIT`) |
 | XGrid-native code | `core/xgrid-core/` |
-| Upstream edit record | `core/xemu-patches/` (retained patches `0007`-`0234`; 228 files) |
+| Upstream edit record | `core/xemu-patches/` (retained patches `0007`-`0235`; 230 files) |
 | Ported arcade machine | `core/hw/xbox/chihiro/` |
 | Third-party notices | `THIRD_PARTY_NOTICES.md`, `docs/legal/licensing.md` |
 
@@ -32,9 +32,9 @@ comparison, not a claim that every changed line is listed.
 | Measure | Count |
 | --- | --- |
 | Existing upstream source/build files changed | 145 |
-| Patch files in the current record | 228 |
+| Patch files in the current record | 230 |
 | New Sega Chihiro files | 34 |
-| Files under `core/xgrid-core/` (including vendored libraries) | 222 |
+| Files under `core/xgrid-core/` (including vendored libraries and presets) | 248 |
 
 `ui/xemu-input.c` alone accounts for 2,720 added lines because it carries the
 Chihiro JVS, gun, card and force-feedback input paths as well as the shell pad
@@ -49,7 +49,7 @@ hooks.
 | **Tooling** | None | RAM-only guest memory read/write/hash for trainers, achievements, save editors and TAS tools; core-side `.xgin` input recording and replay over a save state |
 | **Media** | ISO/XISO and raw block images | ISO/XISO, CHD, CCI and ZArchive drivers with XGD offset detection |
 | **Renderers** | OpenGL, Vulkan, NULL | OpenGL, Vulkan, NULL; Vulkan keeps disk-backed SPIR-V and pipeline caches |
-| **Picture controls** | DAC palette and gamma only | Final-blit brightness, contrast, saturation and gamma, FXAA, downsampling, integer scaling, signed overscan, per-edge cropping and host anisotropic filtering selected by the shell |
+| **Picture controls** | DAC palette and gamma only | Final-blit brightness, contrast, saturation and gamma, FXAA, downsampling, integer scaling, signed overscan, per-edge cropping, host anisotropic filtering and optional Vulkan librashader shader presets selected by the shell |
 | **Input** | SDL keyboard/gamepad | SDL **plus** the shell's four-port shared section; Chihiro JVS and light guns |
 | **Fast-forward** | Standalone emulation speed only | 1–8× vblank pace, guest virtual-clock scale and virtual-rate APU pacing with host audio muted while scaled and a core-drawn speed badge; Space cycles 4× → 8× → 1×, or the shell selects 1–8× over the control channel |
 | **Save states** | Core snapshot UI | Core snapshots exposed as four slots and a session state over the control channel |
@@ -258,8 +258,9 @@ read the current location from the map at the end of this page.
 | `0232-nv2a-vk-display-sync-integrity.patch` | Do not publish a stale display image when no 3D surface rendered or while a VGA upload owns the image, and report whether display rendering produced a new image | `hw/xbox/nv2a/pgraph/vk/display.c`, `hw/xbox/nv2a/pgraph/vk/renderer.c`, `hw/xbox/nv2a/pgraph/vk/renderer.h` |
 | `0233-tcg-i386-p3-recip-rsqrt.patch` | Replace exact softfloat SSE reciprocal and reciprocal-square-root helpers with the Pentium III table approximations used by `RCPSS/RCPPS/RSQRTSS/RSQRTPS` | `target/i386/ops_sse.h` |
 | `0234-ui-presentation-extras.patch` | Add signed overscan, per-edge cropping, FXAA, GPU box downsampling and host-forced anisotropic filtering to the OpenGL and Vulkan presentation paths | `config_spec.yml`, `hw/xbox/nv2a/pgraph/gl/texture.c`, `hw/xbox/nv2a/pgraph/vk/texture.c`, `ui/xemu.c`, `ui/xemu-present.cc`, `ui/xemu-vk-present.cc` |
+| `0235-ui-shader-presets.patch` | Add `display.quality.shader_preset`/`shader_preset_params`, accept string keys in `-xgrid-config`, load TOML shader preset settings, and add the optional librashader Vulkan preset chain with a DAC/crop/overscan prepass, parameter tuning, runtime/executable-relative library lookup and fallback to the built-in filter | `config_spec.yml`, `ui/xemu.c`, `ui/xemu-vk-present.cc` |
 
-Later patch records 0056-0233 are kept in the same directory; this table is
+Later patch records 0056-0235 are kept in the same directory; this table is
 selective and the patch files are the authoritative provenance record.
 
 Some files appear in more than one patch because they carry more than one
@@ -283,7 +284,7 @@ upstream files; new XGrid-native files are ordinary commits in this repository.
 | `block/xgrid-zar-image.c` | ZArchive decoder shared by the block driver and the media worker. |
 | `media/` | Direct media readers, XDVDFS/XBE/FATX identity parsing, the one-thread media worker and the probe cache. |
 | `media/xgrid-dvd-auth.c`, `media/xgrid-dvd-auth-core.c`, `media/xgrid-dvd-auth.h` | Xbox DVD authentication: MODE SENSE(10)/MODE SELECT(10) page `0x3e` challenge state, the encrypted synthetic Sphinx challenge table, the signed READ DVD STRUCTURE security sector, and the guest kernel public-key replacement. |
-| `display/xgrid-display.c`, `.h` | Core-side presentation filter, colour/geometry selection (batched from lock-free settings snapshots), frame pacing and the headless shared-memory frame sink (`XGDS`). |
+| `display/xgrid-display.c`, `.h` | Core-side presentation filter, colour/geometry and shader preset path/parameter selection (batched from lock-free settings snapshots), frame pacing and the headless shared-memory frame sink (`XGDS`). |
 | `display/xgrid-video-timing.c`, `.h` | Guest VGA vertical-total and vblank refresh interval helpers (50 Hz for 625-line PAL50 modes, 60 Hz otherwise). |
 | `display/xgrid-pvideo.c`, `.h` | PVIDEO overlay register decoding and reset for both overlay buffers (geometry, scale, format and shared color key). |
 | `display/xgrid-frame-capture.h`, `display/xgrid-frame-sink.c`, `.h` | Renderer-neutral frame surface, asynchronous capture lease and sink dispatch. |
@@ -293,8 +294,10 @@ upstream files; new XGrid-native files are ordinary commits in this repository.
 | `control/xgrid-control.c`, `.h` | Token-authenticated loopback control channel for the separate-process host. |
 | `memory/xgrid-memory.c`, `.h` | RAM-only guest physical memory read/write and a polling hash for tools. |
 | `record/xgrid-record-mp4.c`, `record/xgrid-mp4.c`, `record/xgrid-record-avi.c`, `record/xgrid-record-queue.c`, `.h` | Core-side H.264 MP4 writer with x264, MJPEG AVI fallback, PCM audio tracks, asynchronous capture leases and one bounded encode worker. |
+| `presets/` | Bundled libretro slang CRT presets (`crt/crt-guest-advanced.slangp`, `crt/crt-lottes.slangp`, `crt/crt-geom.slangp`, `subframe-bfi/crt-beam-simulator.slangp`) with per-file notices and `README.md` provenance. |
 | `thirdparty/libchdr/` | Vendored libchdr 0.3.0 and its LZMA decoder (BSD-3-Clause). |
 | `thirdparty/libcci/` | Vendored libCCI 0.1, built against the host LZ4 (GPL-2.0-or-later). |
+| `thirdparty/librashader/` | Vendored librashader 0.12.0 C headers (`librashader.h`, `librashader_ld.h`, MIT) for the dynamically loaded optional runtime (MPL-2.0; not linked or committed). |
 | `thirdparty/stb_image_write/` | Vendored stb_image_write 1.16 baseline JPEG encoder (public domain or MIT). |
 | `meson.build` | Wires the drivers, display, input, recording and command channel into the same object set as the emulator. |
 
@@ -411,9 +414,10 @@ selection. XGrid keeps the picture in the core and adds:
   Lanczos, Scale2x, CRT slot, CRT shadow, CAS and FSR 1.0 presentation
   filters in the GPU final blit;
 - final-blit brightness, contrast, saturation and gamma adjustments,
-  FXAA, downsampling, integer scaling, signed overscan and per-edge
-  cropping; the shell selects them through the `DISPLAY` commands and the
-  core applies them to its own picture;
+  FXAA, downsampling, integer scaling, signed overscan, per-edge cropping and
+  optional Vulkan librashader `.slangp` shader presets with parameter tuning;
+  the shell selects them through the `DISPLAY` commands and the core applies
+  them to its own picture;
 - the core has no menus, dialogs or other user interface; it draws the
   frame-rate, diagnostics and four-pad input display overlays itself when the
   shell selects them, and publishes guest and output frame
@@ -428,10 +432,14 @@ selection. XGrid keeps the picture in the core and adds:
 The shell selects the filter/overlays/pacing through the `DISPLAY` commands (or
 `XGRID_PRESENT_FILTER`/`XGRID_FPS_OVERLAY`/`XGRID_DIAGNOSTIC_OVERLAY`/
 `XGRID_FPS_LIMIT`/`XGRID_FRAME_SKIP` for a separate process). Colour, geometry,
-per-edge crop, FXAA, downsampling and host anisotropy use the same `DISPLAY`
-commands, or the `display.color`, `display.geometry` and `display.quality`
-sections of `xemu.toml`. No shell frame canvas or per-frame Avalonia copy
-exists.
+per-edge crop, FXAA, downsampling, host anisotropy and the optional Vulkan
+shader preset path/parameters use the same `DISPLAY` and `CONFIG` commands, or
+the `display.color`, `display.geometry` and `display.quality` sections of
+`xemu.toml`, `XGRID_PRESET` / `XGRID_PRESET_PARAMS`, and the `present.preset` /
+`present.preset-params` string settings. The librashader runtime is loaded
+dynamically from `XGRID_LIBRASHADER`, beside the core, or the platform library
+search and falls back to the built-in filter when absent. No shell frame canvas
+or per-frame Avalonia copy exists.
 
 ### Playback
 
@@ -562,7 +570,7 @@ because they carry more than one feature.
 | `block/meson.build` | Build `blkmemory.c` into the system sources. |
 | `block/snapshot.c` | Skip non-snapshot-capable devices in the all-device path; keep the strict check for explicit lists. |
 | `build.sh` | Keep the MinGW system libraries on the link line instead of in `CFLAGS`, so the Windows ARM64 build does not treat them as unused compile arguments. |
-| `config_spec.yml` | Add `general.shader_cache_dir`, `display.quality` FXAA/downsampling/anisotropy, `display.color`, `display.geometry` signed overscan and per-edge crops, `sys.default_machine`/`last_machine`, and the full `chihiro.*` schema. |
+| `config_spec.yml` | Add `general.shader_cache_dir`, `display.quality` FXAA/downsampling/anisotropy and shader preset path/parameters, `display.color`, `display.geometry` signed overscan and per-edge crops, `sys.default_machine`/`last_machine`, and the full `chihiro.*` schema. |
 | `hw/ide/core.c` | Chihiro baseboard IDENTIFY geometry, DIMM capacity and DMA service hook. |
 | `hw/usb/hcd-ohci.c` | Chihiro USB enumeration/re-enumeration hooks and port behavior. |
 | `hw/xbox/meson.build` | Build the `chihiro` subdirectory. |
@@ -597,8 +605,9 @@ because they carry more than one feature.
 | `ui/xemu-settings.h` | Declare the Chihiro helpers. |
 | `ui/xemu-snapshots.c` | Open the dedicated snapshot store and read its metadata instead of the HDD. |
 | `ui/xemu-snapshots.h` | Declare the core-side screenshot request. |
-| `ui/xemu.c` | Add the audio probe, fast-forward, the display sink and the standalone run split. |
+| `ui/xemu.c` | Add the audio probe, fast-forward, the display sink, the standalone run split and string runtime-setting launch/TOML loading for shader presets. |
 | `ui/xemu-present.cc` | The presentation filter shader, colour/geometry uniforms, the GP readback ring and the screenshot/thumbnail readback, extracted from the removed UI subtree. |
+| `ui/xemu-vk-present.cc` | Vulkan presentation sink: swapchain/present modes, HDR output, core overlays, capture/readback rings, presentation filters and the optional librashader shader-preset chain. |
 | `ui/win32-dxgi-present.cc` | Exit cleanup, WGL/DXGI interop presentation fixes and a no-adapter headless fallback. |
 
 ### Build and dependency changes

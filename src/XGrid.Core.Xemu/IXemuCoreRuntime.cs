@@ -251,6 +251,19 @@ public interface IXemuCoreRuntime : IDisposable
     bool TrySetDownsample(int factor);
 
     /// <summary>
+    /// Selects the Vulkan shader preset path while the machine runs. An empty
+    /// or null value disables the preset on the command layer.
+    /// </summary>
+    /// <param name="preset">Preset path (.slangp), or null/empty to disable.</param>
+    bool TrySetShaderPreset(string? preset);
+
+    /// <summary>
+    /// Selects the Vulkan shader preset tuning text while the machine runs.
+    /// </summary>
+    /// <param name="parameters">Semicolon-separated name=value pairs, or empty to reset.</param>
+    bool TrySetShaderPresetParams(string? parameters);
+
+    /// <summary>
     /// Asks the core to write a screenshot of the current picture. Returns
     /// false when the running core cannot capture the core's picture.
     /// </summary>

@@ -836,6 +836,46 @@ static bool control_parse_display(char **parts, int count,
         return true;
     }
 
+    if (count == 2 && strcmp(parts[1], "PRESET") == 0) {
+        request->id = XGRID_CMD_PRESENT_PRESET;
+        request->argc = 0;
+        request->result = XGRID_CONTROL_RESULT_PLAIN;
+        return true;
+    }
+
+    if (count == 3 && strcmp(parts[1], "PRESET") == 0) {
+        char *path = control_decode_arg(parts[2]);
+
+        if (path == NULL || path[0] == '\0') {
+            g_free(path);
+            return false;
+        }
+        request->id = XGRID_CMD_PRESENT_PRESET;
+        request->text = path;
+        request->result = XGRID_CONTROL_RESULT_PLAIN;
+        return true;
+    }
+
+    if (count == 2 && strcmp(parts[1], "PRESET-PARAMS") == 0) {
+        request->id = XGRID_CMD_PRESENT_PRESET_PARAMS;
+        request->argc = 0;
+        request->result = XGRID_CONTROL_RESULT_PLAIN;
+        return true;
+    }
+
+    if (count == 3 && strcmp(parts[1], "PRESET-PARAMS") == 0) {
+        char *params = control_decode_arg(parts[2]);
+
+        if (params == NULL || params[0] == '\0') {
+            g_free(params);
+            return false;
+        }
+        request->id = XGRID_CMD_PRESENT_PRESET_PARAMS;
+        request->text = params;
+        request->result = XGRID_CONTROL_RESULT_PLAIN;
+        return true;
+    }
+
     {
         static const struct {
             const char *name;

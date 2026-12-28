@@ -53,6 +53,38 @@ The filter, frame-rate limit and frame-skip choice resolve in the core as
 launch argument, then shell command, then environment, then TOML, then the
 built-in default. The core reports the winning values as `config` events.
 
+## Shader presets
+
+On the Vulkan path, **Shader preset** selects a libretro `.slangp` preset
+through the optional MPL-2.0 [librashader](https://github.com/SnowflakePowered/librashader)
+runtime instead of the built-in filter. The runtime is loaded dynamically from
+`XGRID_LIBRASHADER`, beside the core (`librashader.dll`, `librashader.so` or
+`librashader.dylib`), or the platform library search; it is not linked or
+committed. On Windows, `pwsh -File scripts/fetch-librashader.ps1` downloads the
+pinned Windows release with SHA-256 verification into `core/dist/`.
+
+The core prepass applies the DAC palette, crop and signed overscan to a
+console-resolution target, runs the librashader chain at picture resolution and
+then applies the user colour adjustments, HDR output and core overlays. It
+replaces the built-in filter, FXAA, downsampling and FSR while active. Relative
+names resolve in the current directory, beside the core (including its
+`presets/` folder) and in `shaders/` under the core settings base path. Bundled
+presets are `crt/crt-lottes.slangp`, `crt/crt-guest-advanced.slangp`,
+`crt/crt-geom.slangp` and `subframe-bfi/crt-beam-simulator.slangp` (the beam
+simulator currently receives one subframe and falls back to passthrough).
+
+**Shader preset parameters** is a semicolon-separated `name=value` list for the
+active preset's declared parameters, for example `shadowMask=1.5;maskstr=0.5`.
+Empty resets the parameters to defaults. The settings are also
+`present.preset` / `present.preset-params` (or `XGRID_PRESET` /
+`XGRID_PRESET_PARAMS`, TOML `[display.quality] shader_preset` /
+`shader_preset_params`) and `DISPLAY PRESET` / `DISPLAY PRESET-PARAMS` control
+lines. `CONFIG RESET present.preset` clears the command layer. Paths are limited
+to 511 UTF-8 bytes and parameters to 4095 UTF-8 bytes. A missing runtime, missing
+file or failed chain logs a warning, posts a notification and falls back to the
+built-in filter until the path changes. Presets are presentation-only and are
+not included in screenshots or recordings.
+
 ## Rendering settings
 
 - **Renderer** — OpenGL, Vulkan (if compiled) or
@@ -65,6 +97,9 @@ built-in default. The core reports the winning values as `config` events.
 - **Presentation FXAA** - core edge anti-aliasing in the final shader.
 - **Downsampling** - Off, 1x, 2x or 4x: averages the internal frame down to
   that multiple of the console resolution on the GPU before scaling.
+- **Shader preset** and **Shader preset parameters** - Vulkan only `.slangp`
+  preset path/name and optional `name=value;...` tuning; empty uses the
+  built-in filter and resets the preset parameters.
 - **Aspect ratio** - auto, native, 4:3, 16:9.
 - **Fit mode** — scale, center, stretch.
 - **AV pack** — reported video output.
@@ -108,7 +143,8 @@ The core applies these in its final blit, after the Xbox DAC palette:
 
 The core applies changes live through the control channel. Screenshots and
 recordings include the colour, FXAA, downsampling, overscan and crop settings;
-integer scaling only changes the window presentation.
+integer scaling and the Vulkan shader preset chain only change the presented
+window and are not part of captures.
 
 ## Fullscreen
 

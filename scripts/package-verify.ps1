@@ -577,6 +577,12 @@ try {
         elseif ($hasCore) {
             # The bundle carries the emulator itself; a frontend without it can
             # present nothing.
+            $corePresets = @($archive.Names.Keys | Where-Object {
+                $_ -like 'core/xgrid/presets/*' -and $_.EndsWith('.slangp', [StringComparison]::OrdinalIgnoreCase)
+            })
+            if ($corePresets.Count -lt 4) {
+                Fail "$file ships $($corePresets.Count) shader presets under core/xgrid/presets; the core bundle needs the built-in presets"
+            }
             if ($rid.StartsWith('win-', [StringComparison]::Ordinal)) {
                 foreach ($entry in 'core/xgrid/XGridCore.exe', 'core/xgrid/xgrid-core.json') {
                     if (-not $archive.Names.ContainsKey($entry)) { Fail "$file is missing $entry" }

@@ -101,6 +101,70 @@ and Lanczos do 16 texture fetches per fragment, and FSR does 12 taps plus a
 five-tap sharpen. The filter is a core setting; the core's **Texture
 filtering** setting is separate.
 
+## Shader presets
+
+On the Vulkan path, **Shader preset** selects a libretro/Vulkan `.slangp` shader
+preset instead of the selected built-in presentation filter. The preset runs in
+the core through the optional [librashader](https://github.com/SnowflakePowered/librashader)
+runtime (MPL-2.0). The runtime is not linked or committed to the repository: the
+core loads it from `XGRID_LIBRASHADER`, from beside the core
+(`librashader.dll`, `librashader.so` or `librashader.dylib`), or through the
+platform library search. On Windows, `pwsh -File scripts/fetch-librashader.ps1`
+downloads the pinned Windows x64 release with SHA-256 verification into
+`core/dist/`. On Linux and macOS, build librashader from source and place the
+library beside `XGridCore` (or set `XGRID_LIBRASHADER`).
+
+The core prepass converts the display image through the Xbox DAC palette, active
+crop and signed overscan into a console-resolution RGBA8 target; librashader runs
+the preset's passes into a picture-rect target; the final core pass applies the
+user colour adjustments, HDR output and core-drawn overlays. While a preset chain
+is active it replaces the built-in presentation filter, FXAA, downsampling and
+FSR. The shell only chooses the preset and parameters and never receives or
+processes a frame.
+
+Relative names are resolved in the current directory, beside the core (including
+its `presets/` folder) and in `shaders/` under the core settings base path.
+Absolute paths are used directly. Four presets are bundled under
+`core/xgrid-core/presets/` and copied beside the core:
+
+| Bundled preset | Look |
+| --- | --- |
+| `crt/crt-lottes.slangp` | Timothy Lottes CRT scanline and mask shader. |
+| `crt/crt-guest-advanced.slangp` | Adjustable guest CRT with mask, bloom and LUT controls. |
+| `crt/crt-geom.slangp` | Curved CRT geometry with scanlines and aperture mask. |
+| `subframe-bfi/crt-beam-simulator.slangp` | Blur Busters beam simulator; XGrid currently feeds one subframe, so it falls back to passthrough. |
+
+**Shader preset parameters** is a semicolon-separated `name=value` list matching
+the active preset's declared parameters (for example
+`shadowMask=1.5;maskstr=0.5` or `hardScan=-8;shadowBrightness=1.2`). Spaces
+around names and values are ignored; an empty value resets every parameter to
+the preset's defaults. Unknown names and non-numeric values are ignored.
+
+The same choices are available in the core's runtime settings and control
+channel:
+
+- TOML `[display.quality]`: `shader_preset` and `shader_preset_params` (the shell
+  omits them when empty).
+- Environment: `XGRID_PRESET` and `XGRID_PRESET_PARAMS`.
+- Runtime settings: `present.preset` and `present.preset-params`.
+- Control lines: `DISPLAY PRESET [base64 path]` and
+  `DISPLAY PRESET-PARAMS [base64 params]`; without a value they disable the
+  preset / reset the parameters on the command layer.
+- `CONFIG SET present.preset=<value>` sets the command layer and
+  `CONFIG RESET present.preset` clears it back to the environment, TOML or
+  default; `present.preset-params` works the same way. An empty `DISPLAY PRESET`
+  or `DISPLAY PRESET-PARAMS` sets an empty value on the command layer (disabling
+  the preset or restoring the preset defaults), while `CONFIG RESET` removes that
+  layer.
+
+The limits are 511 UTF-8 bytes for a preset path and 4095 UTF-8 bytes for the
+parameter list. If the runtime is missing, the path is not found or the chain
+cannot be built, the core logs a warning, posts a notification and falls back to
+the selected built-in filter until the path changes. Other backends (OpenGL and
+Null) ignore the preset and keep the built-in filter. Shader presets are
+presentation-only: screenshots and recordings capture the core's display image
+without the preset chain.
+
 ## Core rendering settings
 
 These belong to the emulator and affect the picture before the final blit:
@@ -125,7 +189,11 @@ These belong to the emulator and affect the picture before the final blit:
   then scales it to the window. This keeps smoother edges and the original
   look while the final blit still does all the presentation. It costs one
   extra GPU pass and only applies when the internal scale is above the
-  target.
+  target. While a shader preset is active, its own console-resolution prepass
+  handles downsampling instead.
+- **Shader preset** and **Shader preset parameters** - Vulkan only. Select a
+  `.slangp` preset by absolute path, path relative to the core, or bundled name,
+  and optionally tune its declared parameters. See [Shader presets](#shader-presets).
 - **Window startup size** - the core game window's startup size (`640x480` by default).
 - **Vertical sync** — off by default for low latency.
 - **Presentation mode** - Vulkan only: Auto follows Vertical sync; VSync, Mailbox,
@@ -207,7 +275,9 @@ palette, so the shell still never receives, copies or filters a frame.
 Colour and geometry changes apply live; the shell sends the values over the
 control channel. Screenshots and recordings use the same final-blit shader, so
 they include the colour adjustments, FXAA/downsampling, per-edge crop and
-signed overscan. Integer scaling affects the windowed presentation only.
+signed overscan. Integer scaling affects the windowed presentation only. Vulkan
+shader presets are presentation-only and are not part of screenshots or
+recordings.
 
 ## Frame-rate, diagnostics and stats overlays
 
@@ -387,6 +457,8 @@ render loop. Changes apply live through the control channel.
 - Prefer **OpenGL** unless your build reports Vulkan and that backend is stable
   for your titles.
 - Lower **Internal resolution scale** first when frames are slow.
+- A Vulkan shader preset adds a prepass plus every pass in the preset; try a
+  simpler preset or the built-in filters if frame time rises.
 - Set a **Frame-rate limit** of 60 and turn on **Skip missed frames** when a title
   cannot hold its full speed and the extra presentations only add load.
 - Leave **Vertical sync** off unless you see tearing.

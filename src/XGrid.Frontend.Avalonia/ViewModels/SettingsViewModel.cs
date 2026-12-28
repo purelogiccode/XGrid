@@ -1146,6 +1146,12 @@ public sealed partial class SettingsViewModel : PageViewModel
     private bool _graphicsFxaa;
 
     [ObservableProperty]
+    private string _shaderPreset = string.Empty;
+
+    [ObservableProperty]
+    private string _shaderPresetParams = string.Empty;
+
+    [ObservableProperty]
     private KeyedOption? _selectedAnisotropy;
 
     [ObservableProperty]
@@ -2071,6 +2077,8 @@ public sealed partial class SettingsViewModel : PageViewModel
         CropTop = settings.Graphics.CropTop;
         CropBottom = settings.Graphics.CropBottom;
         GraphicsFxaa = settings.Graphics.Fxaa;
+        ShaderPreset = settings.Graphics.ShaderPreset;
+        ShaderPresetParams = settings.Graphics.ShaderPresetParams;
         SelectedAnisotropy = AnisotropyOptions.FirstOrDefault(
             option => string.Equals(
                 option.Key,
@@ -2618,6 +2626,8 @@ public sealed partial class SettingsViewModel : PageViewModel
             CropTop = CropTop,
             CropBottom = CropBottom,
             Fxaa = GraphicsFxaa,
+            ShaderPreset = ShaderPreset,
+            ShaderPresetParams = ShaderPresetParams,
             Anisotropy = int.TryParse(
                 SelectedAnisotropy?.Key,
                 NumberStyles.Integer,
@@ -2715,6 +2725,8 @@ public sealed partial class SettingsViewModel : PageViewModel
             string.Equals(option.Key, GraphicsSettings.FilterNearest, StringComparison.OrdinalIgnoreCase))
             ?? SelectedFiltering;
         GraphicsFxaa = false;
+        ShaderPreset = string.Empty;
+        ShaderPresetParams = string.Empty;
         SelectedDownsample = DownsampleOptions.FirstOrDefault(option =>
             string.Equals(option.Key, "0", StringComparison.Ordinal))
             ?? SelectedDownsample;

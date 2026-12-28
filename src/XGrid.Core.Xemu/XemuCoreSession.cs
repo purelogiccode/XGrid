@@ -520,6 +520,22 @@ public sealed class XemuCoreSession : IDisposable
         return _runtime?.TrySetDownsample(factor) == true;
     }
 
+    /// <summary>Selects or disables the Vulkan shader preset on a running core.</summary>
+    /// <param name="preset">Preset path (.slangp), or empty to disable.</param>
+    /// <returns>True when the running core accepted the change.</returns>
+    public bool TrySetShaderPreset(string? preset)
+    {
+        return _runtime?.TrySetShaderPreset(preset) == true;
+    }
+
+    /// <summary>Applies the shader preset tuning text to a running core.</summary>
+    /// <param name="parameters">Semicolon-separated name=value pairs, or empty to reset.</param>
+    /// <returns>True when the running core accepted the change.</returns>
+    public bool TrySetShaderPresetParams(string? parameters)
+    {
+        return _runtime?.TrySetShaderPresetParams(parameters) == true;
+    }
+
     /// <summary>
     /// Gets guest memory access for the running core over the control channel,
     /// or null when the running core does not expose the command.

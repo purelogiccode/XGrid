@@ -423,6 +423,11 @@ try {
                 if ($file.Name -in 'xemu.exe', 'xemu', 'xgrid_core.dll') { continue }
                 Copy-Item $file.FullName (Join-Path $coreDirectory $file.Name) -Force
             }
+            foreach ($directory in Get-ChildItem $Source -Directory -Filter 'presets') {
+                $presetDestination = Join-Path $coreDirectory $directory.Name
+                if (Test-Path $presetDestination) { Remove-Item -Recurse -Force $presetDestination }
+                Copy-Item $directory.FullName $presetDestination -Recurse -Force
+            }
 
             $stripTargets = @('XGridCore.exe')
         }
@@ -439,6 +444,14 @@ try {
             # The macOS core loads its slirp dylib from beside the binary.
             foreach ($library in Get-ChildItem $Source -File -Filter '*.dylib') {
                 Copy-Item $library.FullName (Join-Path $coreDirectory $library.Name) -Force
+            }
+            foreach ($library in Get-ChildItem $Source -File -Filter 'librashader.*') {
+                Copy-Item $library.FullName (Join-Path $coreDirectory $library.Name) -Force
+            }
+            foreach ($directory in Get-ChildItem $Source -Directory -Filter 'presets') {
+                $presetDestination = Join-Path $coreDirectory $directory.Name
+                if (Test-Path $presetDestination) { Remove-Item -Recurse -Force $presetDestination }
+                Copy-Item $directory.FullName $presetDestination -Recurse -Force
             }
 
             $stripTargets = @('XGridCore')

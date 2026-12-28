@@ -44,6 +44,8 @@ int xgrid_internal_set_crop(int left, int right, int top, int bottom);
 int xgrid_internal_set_anisotropy(int anisotropy);
 void xgrid_internal_set_fxaa(int enabled);
 int xgrid_internal_set_downsample(int factor);
+int xgrid_internal_set_present_preset(const char *path);
+int xgrid_internal_set_present_preset_params(const char *params);
 int xgrid_internal_set_overlay_option(int option, int value);
 
 const char *xgrid_internal_record_extension(void);

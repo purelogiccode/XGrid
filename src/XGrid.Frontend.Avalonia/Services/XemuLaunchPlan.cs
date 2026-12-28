@@ -207,6 +207,8 @@ public static class XemuLaunchPlan
             Anisotropy = settings.Graphics.Anisotropy,
             Fxaa = settings.Graphics.Fxaa,
             Downsample = settings.Graphics.Downsample,
+            ShaderPreset = settings.Graphics.ShaderPreset,
+            ShaderPresetParams = settings.Graphics.ShaderPresetParams,
             Filtering = settings.Graphics.Filtering,
             StartupSize = settings.Graphics.StartupSize,
             VSync = settings.Graphics.VSync,

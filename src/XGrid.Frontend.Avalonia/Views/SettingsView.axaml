@@ -920,6 +920,32 @@
 
                 <Grid ColumnDefinitions="*,Auto">
                   <StackPanel Spacing="2" VerticalAlignment="Center">
+                    <TextBlock Text="Shader preset" Classes="label" />
+                    <TextBlock Text="Vulkan only. Path to a .slangp preset, or a bundled name such as crt/crt-lottes.slangp, crt/crt-guest-advanced.slangp, crt/crt-geom.slangp or subframe-bfi/crt-beam-simulator.slangp. Needs librashader beside the core."
+                               Classes="hint" TextWrapping="Wrap" />
+                  </StackPanel>
+                  <TextBox Grid.Column="1" Width="260"
+                           Text="{Binding ShaderPreset, Mode=TwoWay}"
+                           PlaceholderText="crt/crt-lottes.slangp"
+                           VerticalAlignment="Center"
+                           ToolTip.Tip="Enter a shader preset path or leave empty for the built-in filter" />
+                </Grid>
+
+                <Grid ColumnDefinitions="*,Auto">
+                  <StackPanel Spacing="2" VerticalAlignment="Center">
+                    <TextBlock Text="Shader preset parameters" Classes="label" />
+                    <TextBlock Text="Semicolon-separated name=value pairs that tune the active preset, for example shadowMask=1.5;maskstr=0.5."
+                               Classes="hint" TextWrapping="Wrap" />
+                  </StackPanel>
+                  <TextBox Grid.Column="1" Width="260"
+                           Text="{Binding ShaderPresetParams, Mode=TwoWay}"
+                           PlaceholderText="shadowMask=1.5;maskstr=0.5"
+                           VerticalAlignment="Center"
+                           ToolTip.Tip="Override parameters declared by the selected shader preset" />
+                </Grid>
+
+                <Grid ColumnDefinitions="*,Auto">
+                  <StackPanel Spacing="2" VerticalAlignment="Center">
                     <TextBlock Text="Window startup size" Classes="label" />
                     <TextBlock Text="Used when the core opens its game window." Classes="hint" />
                   </StackPanel>

@@ -207,6 +207,16 @@ public static class TitleOverrideDescription
                 Add("Downsampling", DownsampleLabel(downsample));
             }
 
+            if (!string.IsNullOrWhiteSpace(graphics.ShaderPreset))
+            {
+                Add("Shader preset", graphics.ShaderPreset);
+            }
+
+            if (!string.IsNullOrWhiteSpace(graphics.ShaderPresetParams))
+            {
+                Add("Shader preset parameters", graphics.ShaderPresetParams);
+            }
+
             if (graphics.Filtering is { } filtering)
             {
                 Add("Texture filtering", FilteringLabel(filtering));
@@ -387,6 +397,22 @@ public static class TitleOverrideDescription
                 DownsampleLabel(effective.Graphics.Downsample),
                 global.Graphics.Downsample != effective.Graphics.Downsample),
             new(
+                "Shader preset",
+                PresetLabel(global.Graphics.ShaderPreset),
+                PresetLabel(effective.Graphics.ShaderPreset),
+                !string.Equals(
+                    global.Graphics.ShaderPreset,
+                    effective.Graphics.ShaderPreset,
+                    StringComparison.Ordinal)),
+            new(
+                "Shader preset parameters",
+                PresetLabel(global.Graphics.ShaderPresetParams),
+                PresetLabel(effective.Graphics.ShaderPresetParams),
+                !string.Equals(
+                    global.Graphics.ShaderPresetParams,
+                    effective.Graphics.ShaderPresetParams,
+                    StringComparison.Ordinal)),
+            new(
                 "Texture filtering",
                 FilteringLabel(global.Graphics.Filtering),
                 FilteringLabel(effective.Graphics.Filtering),
@@ -562,6 +588,11 @@ public static class TitleOverrideDescription
         return value == 0
             ? "Off"
             : value.ToString(CultureInfo.InvariantCulture) + "x";
+    }
+
+    private static string PresetLabel(string value)
+    {
+        return string.IsNullOrWhiteSpace(value) ? "Off" : value;
     }
 
     private static string NitsLabel(int value)

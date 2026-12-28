@@ -23,7 +23,8 @@ is a patch rebase, not a re-port.
 | `media/xgrid-dvd-auth.c`, `media/xgrid-dvd-auth-core.c`, `media/xgrid-dvd-auth.h` | Xbox DVD authentication: MODE SENSE(10)/MODE SELECT(10) page `0x3e` challenge state, the synthetic Sphinx challenge table and signed READ DVD STRUCTURE security sector, and the guest kernel public-key replacement. |
 | `display/xgrid-video-timing.c`, `.h` | Guest VGA vertical-total and vblank refresh interval helpers (50 Hz for 625-line PAL50 modes, 60 Hz otherwise). |
 | `display/xgrid-pvideo.c`, `.h` | PVIDEO overlay register decoding and reset for both overlay buffers (geometry, scale, format and the shared color key) shared by the GL and Vulkan display paths. |
-| `display/xgrid-display.c` | Presentation filter/overlay selection, SIMD pixel-row conversion and the headless display sink. The core always owns the picture; the shell never presents frames. |
+| `display/xgrid-display.c` | Presentation filter/overlay selection, preset path/parameter settings, SIMD pixel-row conversion and the headless display sink. The core always owns the picture; the shell never presents frames. |
+| `presets/` | Bundled libretro slang shader presets (`crt/crt-guest-advanced.slangp`, `crt/crt-lottes.slangp`, `crt/crt-geom.slangp` and `subframe-bfi/crt-beam-simulator.slangp`) with their upstream notices and provenance in `presets/README.md`. |
 | `diagnostics/xgrid-stats-overlay.c`, `.h` | Rolling presented-frame cadence window, nearest-rank percentile snapshot and 5DO-style stats overlay text format. |
 | `settings/xgrid-settings.c` | Runtime settings resolver: launch argument > command > environment > TOML > default, with a lock-free seqcount snapshot refreshed on changes, the effective JSON and `config` events. |
 | `cpu/xgrid-p3-approx.h`, `cpu/xgrid-p3-tables.h` | Pentium III SSE `RCPSS/RCPPS/RSQRTSS/RSQRTPS` table approximation used by the QEMU TCG i386 helpers (`target/i386/ops_sse.h`, patch `0233`). The Bochs-derived lookup tables carry their LGPL-2.1-or-later notice in `xgrid-p3-tables.h`; `test-xgrid-p3-approx` pins known results, special values and every table index. |
@@ -38,6 +39,7 @@ is a patch rebase, not a re-port.
 | `abi-baseline.json` | Version and upstream commit checked by `scripts/core-baseline.ps1`. |
 | `thirdparty/libchdr/` | libchdr 0.3.0 (BSD-3-Clause, Copyright Romain Tisserand) and its small LZMA decoder, vendored so the build never fetches the network. |
 | `thirdparty/libcci/` | libCCI 0.1 (GPL-2.0-or-later, Copyright Team-Resurgent), vendored and built against the host LZ4. |
+| `thirdparty/librashader/` | librashader 0.12.0 C headers (`librashader.h`, `librashader_ld.h`, MIT) used to load and drive the optional runtime; the runtime itself (MPL-2.0) is never linked or committed. |
 | `thirdparty/stb_image_write/` | stb_image_write 1.16 (public domain or MIT, Copyright Sean Barrett), used by the AVI fallback encoder. |
 
 ## Host command contract
@@ -57,9 +59,32 @@ The shell selects one of nearest, bilinear, scanline, CRT, sharp-bilinear,
 crt-curved, bicubic, Lanczos, Scale2x, crt-slot, crt-shadow, CAS or FSR 1.0.
 The final blit shader in `ui/xemu-present.cc` applies it at source resolution;
 FSR runs EASU into a full-size GPU texture and RCAS in a second pass. The shell
-never processes pixels. The frame-rate, diagnostics, input-display and
-5DO-style stats overlays are core features drawn by `ui/xemu-overlay.cc`; the
-stats overlay toggle is `present.stats-overlay` (`XGRID_STATS_OVERLAY`) or the
+never processes pixels.
+
+On the Vulkan path `present.preset` (`XGRID_PRESET`, TOML
+`display.quality.shader_preset`) selects a libretro `.slangp` shader preset
+instead of the built-in filter. The presenter loads the optional MPL-2.0
+librashader runtime from `XGRID_LIBRASHADER`, from beside the core
+(`librashader.dll`, `librashader.so` or `librashader.dylib`), or through the
+platform library search. A prepass maps the display image through the DAC
+palette, active crop and signed overscan into a console-resolution RGBA8 target,
+librashader runs the preset chain into a target sized to the picture rectangle,
+and the final pass applies the user colour adjustments, HDR output and core
+overlays. The built-in presentation filter, FXAA, downsampling and FSR are
+bypassed while a preset chain is active. A missing runtime, missing preset or
+failed chain logs a warning and falls back to the selected built-in filter
+without retrying the failed path until it changes. Relative preset names resolve
+beside the core, in its `presets/` folder and in `shaders/` under the core
+settings base path. `present.preset-params` (`XGRID_PRESET_PARAMS`) carries
+semicolon-separated `name=value` tuning pairs; an empty value restores the
+preset defaults on the command layer and `CONFIG RESET present.preset-params`
+clears that layer back to the environment, TOML or default. Screenshots and
+recordings read the core display image, so they do not include the preset
+chain.
+
+The frame-rate, diagnostics, input-display and 5DO-style stats overlays are core
+features drawn by `ui/xemu-overlay.cc`; the stats overlay toggle is
+`present.stats-overlay` (`XGRID_STATS_OVERLAY`) or the
 `DISPLAY STATS-OVERLAY 0|1` control line, and defaults to the top-left corner.
 
 The render loop in `ui/xemu.c` owns presentation pacing. `xgrid_present_frame_limit`
@@ -109,7 +134,13 @@ The resolver publishes a seqcount-protected snapshot of all values and winning
 sources that is refreshed under the resolver lock only after a control change,
 so getters and batched presentation reads are lock-free in steady state.
 `CONFIG` returns the effective JSON with the winning source and every key emits
-one `config` event. `DIAGNOSTICS` returns build identity, OS/CPU, renderer and
+one `config` event. String settings (`present.preset` and
+`present.preset-params`, capacities `XGRID_PRESET_PATH_MAX` = 512 and
+`XGRID_PRESET_PARAMS_MAX` = 4096 bytes including the terminator) use the same
+five layers and precedence, appear in the `strings` array of the effective JSON,
+and accept `CONFIG SET` / `CONFIG RESET` as well as the `DISPLAY PRESET` and
+`DISPLAY PRESET-PARAMS` control lines (base64-encoded values; empty disables at
+the command layer). `DIAGNOSTICS` returns build identity, OS/CPU, renderer and
 graphics device strings, the recent structured events and the newest crash
 report path. It is the snapshot the shell attaches to a native-fault bug report;
 the core never sends the report itself. `tests/unit/test-xgrid-settings.c` pins

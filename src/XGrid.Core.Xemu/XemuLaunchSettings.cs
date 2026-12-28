@@ -307,6 +307,12 @@ public sealed record XemuLaunchSettings
     /// <summary>Gets the downsampling target (0 off, 1, 2 or 4).</summary>
     public int Downsample { get; init; }
 
+    /// <summary>Gets the Vulkan shader preset path (.slangp), or empty.</summary>
+    public string ShaderPreset { get; init; } = string.Empty;
+
+    /// <summary>Gets the Vulkan shader preset parameter list, or empty.</summary>
+    public string ShaderPresetParams { get; init; } = string.Empty;
+
     /// <summary>Gets the core texture filtering: <c>linear</c> or <c>nearest</c>.</summary>
     public string Filtering { get; init; } = "linear";
 
@@ -756,6 +762,26 @@ public sealed record XemuLaunchSettings
         if (Downsample is not (0 or 1 or 2 or 4))
         {
             errors.Add($"Downsampling must be off, 1x, 2x or 4x, not {Downsample}.");
+        }
+
+        if (System.Text.Encoding.UTF8.GetByteCount(ShaderPreset) > 511)
+        {
+            errors.Add("The shader preset path must be at most 511 bytes.");
+        }
+
+        if (ShaderPreset.IndexOfAny(['\0', '\r', '\n']) >= 0)
+        {
+            errors.Add("The shader preset path cannot contain NUL or line breaks.");
+        }
+
+        if (System.Text.Encoding.UTF8.GetByteCount(ShaderPresetParams) > 4095)
+        {
+            errors.Add("The shader preset parameters must be at most 4095 bytes.");
+        }
+
+        if (ShaderPresetParams.Contains('\0'))
+        {
+            errors.Add("The shader preset parameters cannot contain NUL.");
         }
 
         if (!string.Equals(Filtering, "linear", StringComparison.Ordinal)

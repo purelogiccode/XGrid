@@ -134,9 +134,13 @@ status=`${PIPESTATUS[0]}
 # writes dist/xemu.exe for upstream compatibility; the shell launches only
 # XGridCore.exe.
 if [ `$status -eq 0 ]; then
-  echo "[xgrid] staging XGridCore.exe"
+  echo "[xgrid] staging XGridCore.exe and presets"
   cp -f build/qemu-system-i386w.exe dist/XGridCore.exe
   rm -f dist/xemu.exe
+  if [ -d xgrid-core/presets ]; then
+    rm -rf dist/presets
+    cp -R xgrid-core/presets dist/presets
+  fi
 fi
 # The media checks read snapshot lists and disc descriptors with the QEMU
 # tools; they live in the object tree (copying them into dist would ship them

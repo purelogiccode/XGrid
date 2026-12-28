@@ -43,7 +43,12 @@ needed to rebuild the binaries.
 Third-party components keep their own upstream sources and licenses. The notices
 record where each one comes from. libchdr is vendored; its license text ships in
 `core/xgrid-core/thirdparty/libchdr/LICENSE.txt`. libCCI is vendored under
-`core/xgrid-core/thirdparty/libcci/` with its GPL-2.0 license text.
+`core/xgrid-core/thirdparty/libcci/` with its GPL-2.0 license text. The
+librashader C headers and license are under `core/xgrid-core/thirdparty/librashader/`;
+the optional MPL-2.0 librashader runtime is fetched from the pinned upstream
+release by `scripts/fetch-librashader.ps1` (or built from its upstream source)
+and can be replaced by the user. The bundled libretro CRT presets under
+`core/xgrid-core/presets/` keep their per-file notices and provenance README.
 
 ## No firmware or games
 

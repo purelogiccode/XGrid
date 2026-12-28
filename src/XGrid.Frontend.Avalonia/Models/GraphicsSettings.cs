@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text;
 
 namespace XGrid.Frontend.Avalonia.Models;
 
@@ -114,6 +115,21 @@ public sealed class GraphicsSettings
     /// <summary>Highest downsampling factor (console resolution times it).</summary>
     public const int DownsampleMax = 4;
 
+    /// <summary>Longest shader preset path in UTF-8 bytes.</summary>
+    public const int ShaderPresetMaxBytes = 511;
+
+    /// <summary>Longest shader preset parameter list in UTF-8 bytes.</summary>
+    public const int ShaderPresetParamsMaxBytes = 4095;
+
+    /// <summary>Gets the relative paths of the presets bundled with the core.</summary>
+    public static IReadOnlyList<string> BundledShaderPresets { get; } =
+    [
+        "crt/crt-guest-advanced.slangp",
+        "crt/crt-lottes.slangp",
+        "crt/crt-geom.slangp",
+        "subframe-bfi/crt-beam-simulator.slangp",
+    ];
+
     /// <summary>Gets or sets the final-blit brightness percentage (-100 to 100).</summary>
     public int Brightness { get; set; }
 
@@ -158,6 +174,18 @@ public sealed class GraphicsSettings
 
     /// <summary>Gets or sets the downsampling target: 0 off, or 1, 2 or 4.</summary>
     public int Downsample { get; set; }
+
+    /// <summary>
+    /// Gets or sets the Vulkan shader preset path (.slangp). Empty uses the
+    /// selected built-in filter; relative paths resolve beside the core.
+    /// </summary>
+    public string ShaderPreset { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Gets or sets the Vulkan shader preset tuning text: semicolon-separated
+    /// "name=value" pairs matching the preset's declared parameters.
+    /// </summary>
+    public string ShaderPresetParams { get; set; } = string.Empty;
 
     /// <summary>Gets or sets the core texture filtering (<c>linear</c> or <c>nearest</c>).</summary>
     public string Filtering { get; set; } = FilterLinear;
@@ -230,6 +258,8 @@ public sealed class GraphicsSettings
             Anisotropy = Anisotropy,
             Fxaa = Fxaa,
             Downsample = Downsample,
+            ShaderPreset = ShaderPreset,
+            ShaderPresetParams = ShaderPresetParams,
             Filtering = Filtering,
             StartupSize = StartupSize,
             VSync = VSync,
@@ -282,6 +312,10 @@ public sealed class GraphicsSettings
         CropBottom = Math.Clamp(CropBottom, 0, CropVerticalMax);
         Anisotropy = AnisotropyOptions.Contains(Anisotropy) ? Anisotropy : 0;
         Downsample = DownsampleOptions.Contains(Downsample) ? Downsample : 0;
+        ShaderPreset = LimitUtf8(NullSafe.Text(ShaderPreset).Trim(), ShaderPresetMaxBytes);
+        ShaderPresetParams = LimitUtf8(
+            NullSafe.Text(ShaderPresetParams).Trim(),
+            ShaderPresetParamsMaxBytes);
         Filtering = string.Equals(Filtering, FilterNearest, StringComparison.OrdinalIgnoreCase)
             ? FilterNearest
             : FilterLinear;
@@ -344,4 +378,28 @@ public sealed class GraphicsSettings
         "rfu",
         "none",
     ];
+
+    private static string LimitUtf8(string value, int maxBytes)
+    {
+        if (Encoding.UTF8.GetByteCount(value) <= maxBytes)
+        {
+            return value;
+        }
+
+        var builder = new StringBuilder(value.Length);
+        int bytes = 0;
+        foreach (Rune rune in value.EnumerateRunes())
+        {
+            int runeBytes = rune.Utf8SequenceLength;
+            if (bytes + runeBytes > maxBytes)
+            {
+                break;
+            }
+
+            builder.Append(rune);
+            bytes += runeBytes;
+        }
+
+        return builder.ToString();
+    }
 }

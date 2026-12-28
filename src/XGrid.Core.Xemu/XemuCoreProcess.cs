@@ -378,6 +378,18 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
     }
 
     /// <inheritdoc />
+    public bool TrySetShaderPreset(string? preset)
+    {
+        return _presentation.TrySetShaderPreset(preset);
+    }
+
+    /// <inheritdoc />
+    public bool TrySetShaderPresetParams(string? parameters)
+    {
+        return _presentation.TrySetShaderPresetParams(parameters);
+    }
+
+    /// <inheritdoc />
     public ICoreMemory? Memory { get; }
 
     /// <summary>Reads the events newer than a sequence from the core ring.</summary>
