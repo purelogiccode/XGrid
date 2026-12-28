@@ -1,0 +1,15 @@
+diff --git a/core/ui/xemu-vk-present.cc b/core/ui/xemu-vk-present.cc
+index e7960a08..6a3b06d6 100644
+--- a/core/ui/xemu-vk-present.cc
++++ b/core/ui/xemu-vk-present.cc
+@@ -178,8 +178,8 @@ static XGridLibraryHandle xgrid_librashader_open(void)
+         if (directory == NULL || directory[0] == '\0') {
+             continue;
+         }
+-        char *path =
+-            g_build_filename(directory, XGRID_LIBRASHADER_NAME, NULL);
++        char *path = g_build_filename(directory, XGRID_LIBRASHADER_NAME,
++                                      (const char *)NULL);
+         if (g_file_test(path, G_FILE_TEST_IS_REGULAR)) {
+             handle = xgrid_library_load(path);
+         } else {
