@@ -69,9 +69,14 @@ if [ "${CI:-}" = "true" ]; then
     target=qemu-system-i386-unsigned
 fi
 
-export CFLAGS="-DXBOX=1 -I$brew_prefix/include"
-export CXXFLAGS="-DXBOX=1 -I$brew_prefix/include"
-export LDFLAGS="-L$brew_prefix/lib -Wl,-rpath,$brew_prefix/lib"
+# The app's Info.plist and documented requirements target macOS 12. Building
+# on a newer hosted image otherwise records that image's SDK as the minimum OS
+# and makes the core fail to load its C++ runtime on older macOS releases.
+deployment_target="${MACOSX_DEPLOYMENT_TARGET:-12.0}"
+export MACOSX_DEPLOYMENT_TARGET="$deployment_target"
+export CFLAGS="-DXBOX=1 -I$brew_prefix/include -mmacosx-version-min=$deployment_target"
+export CXXFLAGS="-DXBOX=1 -I$brew_prefix/include -mmacosx-version-min=$deployment_target"
+export LDFLAGS="-L$brew_prefix/lib -Wl,-rpath,$brew_prefix/lib -mmacosx-version-min=$deployment_target"
 
 cd "$tree"
 ./configure --target-list=i386-softmmu \
