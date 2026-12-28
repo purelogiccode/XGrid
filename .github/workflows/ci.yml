@@ -712,6 +712,7 @@ jobs:
             core/dist/XGridCore
             core/dist/xgrid-core.json
             core/dist/LICENSE.txt
+            core/dist/presets
           if-no-files-found: error
           retention-days: 3
 

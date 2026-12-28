@@ -42,8 +42,10 @@ tests=(
     test-xgrid-dvd-auth
     test-xgrid-video-timing
     test-xgrid-pvideo
+    test-xgrid-p3-approx
     test-xgrid-pgraph
     test-xgrid-vk-overrides
+    test-xgrid-shader-cache
     test-xgrid-media-worker
     test-xgrid-fuzz
     test-xgrid-fuzz-block

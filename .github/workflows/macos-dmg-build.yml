@@ -19,7 +19,7 @@ on:
       libs_tag:
         description: Release tag whose osx-arm64 bundle supplies the arm64 runtime dylibs
         required: true
-        default: v0.8.0
+        default: v0.8.1
       runner:
         description: Runner label to use
         required: true
@@ -58,6 +58,7 @@ jobs:
           gh run download ${{ inputs.core_run_id }} -n xgrid-core-osx-arm64 -D cores
           test -f cores/osx-arm64/XGridCore
           test -f cores/osx-arm64/xgrid-core.json
+          test -d cores/osx-arm64/presets
 
       - name: Download arm64 runtime dylibs from the previous arm64 bundle
         shell: bash
@@ -105,6 +106,7 @@ jobs:
           cp cores/osx-arm64/XGridCore "$out/core/xgrid/XGridCore"
           cp cores/osx-arm64/xgrid-core.json "$out/core/xgrid/xgrid-core.json"
           cp cores/osx-arm64/LICENSE.txt "$out/core/xgrid/LICENSE.txt"
+          cp -R cores/osx-arm64/presets "$out/core/xgrid/presets"
           cp old-bundle/core/xgrid/libs/*.dylib "$out/core/xgrid/libs/"
           chmod 0755 "$out/XGrid" "$out/XGrid.Cli" "$out/core/xgrid/XGridCore"
 

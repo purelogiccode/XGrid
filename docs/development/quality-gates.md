@@ -253,7 +253,8 @@ available). Captures and `result.json` stay in `wt-data/present-preset/`.
 
 The shader-preset presentation benchmark runs the visible Vulkan window on the
 same sample at a fixed fast-forward speed and records the rolling presented-frame
-p50/p95/p99/mean for the built-in filter and each bundled CRT preset. The
+p50/p95/p99/mean for the built-in filter and the three bundled CRT presets
+(`crt-lottes`, `crt-geom` and `crt-guest-advanced`). The
 headless `core-benchmark.ps1` does not create the Vulkan swapchain, so this
 harness is the presentation-cost gate for the preset chain:
 

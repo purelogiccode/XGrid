@@ -79,7 +79,8 @@ cd "$tree"
     --disable-vnc --disable-spice --disable-gtk --disable-sdl-image \
     --disable-libssh --disable-curses --disable-brlapi --disable-rust \
     --disable-curl --disable-cocoa \
-    -Dzstd=enabled --enable-tools -Drenderdoc=enabled -Drdma=disabled $vulkan_option
+    -Dzstd=enabled --enable-tools -Drenderdoc=enabled -Drdma=disabled \
+    -Dqom_cast_debug=false $vulkan_option
 
 # configure recreates the Meson venv; its build helpers import PyYAML.
 if [ -x build/pyvenv/bin/python ]; then

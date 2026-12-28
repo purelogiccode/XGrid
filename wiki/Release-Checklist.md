@@ -8,6 +8,7 @@ Build the release tree from the clean commit that will be tagged.
 - [ ] Add/update `docs/release-notes/v<version>.md`.
 - [ ] Update the release-notes index, docs and wiki.
 - [ ] Build the Windows x64/ARM64, Linux x64 (Ubuntu 22.04 baseline) / ARM64 (Ubuntu 24.04 baseline) and macOS arm64 cores on their own hosts.
+- [ ] Fetch the pinned `librashader.dll` for each Windows RID with `scripts/fetch-librashader.ps1`; verify the four bundled `.slangp` presets are under `presets/` on every core.
 - [ ] Build the two Linux AppImages with `appimagetool`, stage the macOS portable bundle with `scripts/stage-release-bundle.sh`, and build the macOS DMG with `scripts/build-macos-dmg.sh`.
 - [ ] Verify `xgrid-core.json` beside each core.
 
@@ -29,6 +30,8 @@ jb inspectcode XGrid.sln --format=Text --output=wt-data/inspectcode.txt `
 - [ ] Native smoke/headless check passes.
 - [ ] All presentation filters produce a picture on OpenGL and Vulkan
       (`scripts/present-filter-check.ps1`).
+- [ ] Bundled Vulkan shader presets pass `scripts/present-preset-check.ps1`
+      on a Windows Vulkan GPU host, including the missing-runtime fallback.
 
 ## Product smoke
 
@@ -59,7 +62,7 @@ pwsh -File scripts/package.ps1 -Version <version> `
 pwsh -File scripts/package-verify.ps1
 ```
 
-- [ ] Five bundles, each with the frontend, `XGrid.Cli` and the core, plus two installers and the DMG; the macOS portable archive carries `core/xgrid/libs/*.dylib`.
+- [ ] Five bundles, each with the frontend, `XGrid.Cli` and the core, plus two installers and the DMG; every bundle carries `core/xgrid/presets/*.slangp`, Windows bundles carry `core/xgrid/librashader.dll`, and the macOS portable archive carries `core/xgrid/libs/*.dylib`.
 - [ ] Two Linux AppImages with the matching ELF machine.
 - [ ] Manifest commit matches the tag and `dirty: false`.
 - [ ] Checksums match.

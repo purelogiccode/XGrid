@@ -225,7 +225,10 @@ jobs:
             -Repository "${{ github.repository }}" `
             -ReleaseNotesUrl "https://github.com/${{ github.repository }}/blob/${{ inputs.tag }}/docs/release-notes/${{ inputs.tag }}.md" `
             -SigningKeyBase64 $env:XGRID_UPDATE_SIGNING_KEY
-          pwsh -File scripts/package-verify.ps1 -Dist dist
+
+      - name: Verify the release tree
+        shell: pwsh
+        run: pwsh -File scripts/package-verify.ps1 -Dist dist
 
       - name: Warn when the signed update manifest is skipped
         if: env.XGRID_UPDATE_SIGNING_KEY == ''

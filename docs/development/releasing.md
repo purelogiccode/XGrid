@@ -57,11 +57,13 @@ A bundle carries the validation CLI and the core when a build for that RID is
 available:
 
 ```text
-# win-x64
+# win-x64 and win-arm64
 XGrid.exe
 XGrid.Cli.exe
 core/xgrid/XGridCore.exe
 core/xgrid/xgrid-core.json
+core/xgrid/librashader.dll
+core/xgrid/presets/*.slangp
 <runtime DLLs>
 
 # linux-x64 and osx-arm64
@@ -70,6 +72,7 @@ XGrid.Cli
 core/xgrid/XGridCore
 core/xgrid/xgrid-core.json
 core/xgrid/LICENSE.txt
+core/xgrid/presets/*.slangp
 
 # osx-arm64 additionally carries the bundled Homebrew runtime libraries
 core/xgrid/libs/*.dylib
@@ -79,6 +82,8 @@ core/xgrid/libs/*.dylib
 
 ```powershell
 pwsh -File scripts/build-native-xemu.ps1   # Windows
+pwsh -File scripts/fetch-librashader.ps1 -Rid win-x64 -Destination core/dist
+pwsh -File scripts/fetch-librashader.ps1 -Rid win-arm64 -Destination cores/win-arm64
 ```
 
 ```bash
@@ -86,17 +91,23 @@ bash scripts/build-native-xemu.sh          # Linux
 bash scripts/build-native-xemu-macos.sh    # macOS Apple Silicon
 ```
 
+The packager requires `librashader.dll` and the bundled presets in every
+Windows core, and the four `.slangp` presets in every bundled core. Linux and
+macOS load a separately built `librashader.so` or `librashader.dylib` from
+beside the core or `XGRID_LIBRASHADER`; those runtimes are not downloaded by
+the packaging scripts.
+
 The default lookup is `core/dist`, which matches the host's RID. To package
 several RIDs from one host, build each core on its platform and collect the
 outputs in per-RID folders, then pass the parent directory:
 
 ```text
 cores/
-  win-x64/       # core/dist from Windows x64
-  win-arm64/     # core/dist from Windows ARM64
-  linux-x64/     # core/dist from Linux x64
-  linux-arm64/   # core/dist from Linux ARM64
-  osx-arm64/     # core/dist from macOS Apple Silicon
+  win-x64/       # core/dist from Windows x64 (with librashader.dll and presets/)
+  win-arm64/     # core/dist from Windows ARM64 (with librashader.dll and presets/)
+  linux-x64/     # core/dist from Linux x64 (with presets/)
+  linux-arm64/   # core/dist from Linux ARM64 (with presets/)
+  osx-arm64/     # core/dist from macOS Apple Silicon (with presets/)
 ```
 
 ```powershell
@@ -298,11 +309,11 @@ It uploads:
 
 ```text
 xgrid-cores/
-  win-x64/       # core/dist: XGridCore.exe, xgrid-core.json, DLLs
+  win-x64/       # core/dist: XGridCore.exe, xgrid-core.json, librashader.dll, presets/, DLLs
   win-arm64/     # same layout
-  linux-x64/     # XGridCore, xgrid-core.json, LICENSE.txt
+  linux-x64/     # XGridCore, xgrid-core.json, LICENSE.txt, presets/
   linux-arm64/   # same layout
-  osx-arm64/     # XGridCore, xgrid-core.json, LICENSE.txt
+  osx-arm64/     # XGridCore, xgrid-core.json, LICENSE.txt, presets/
 
 xgrid-appimages/
   linux-x64/XGrid-linux-x64.AppImage

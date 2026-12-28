@@ -33,7 +33,8 @@ $dest = if ([IO.Path]::IsPathRooted($Destination)) {
     Join-Path $root $Destination
 }
 
-if (-not $IsWindows) {
+$runningOnWindows = $PSVersionTable.PSVersion.Major -lt 6 -or $IsWindows
+if (-not $runningOnWindows) {
     throw 'This script fetches the official Windows librashader release; build librashader from source on Linux or macOS.'
 }
 
@@ -42,10 +43,12 @@ $artifacts = @{
     'win-x64' = @{
         File = 'librashader-x86_64-windows-v0.12.0-optimized.zip'
         Sha256 = '521FE0F364BFA705883F9E99FB1733A3A24F0F403BCC5591B6B78F6CFF289183'
+        DllSha256 = '1890F647C7FBE52D4CC591526DB24367CACA284996855C4565C6003C7E46F8CC'
     }
     'win-arm64' = @{
         File = 'librashader-aarch64-windows-v0.12.0-optimized.zip'
         Sha256 = 'ACEA3871D7C1CF345AE9DA47378B399D89A1E05496160A652103BA5B7B5EB775'
+        DllSha256 = '51DF606E1EB71D197BFC7B4C1095B0C995821BB4C49E81E9EE769FF7B9D969A7'
     }
 }
 $artifact = $artifacts[$Rid]
@@ -55,8 +58,12 @@ $dll = Join-Path $dest 'librashader.dll'
 
 if (-not $Force -and (Test-Path -LiteralPath $dll)) {
     $existing = (Get-FileHash -LiteralPath $dll -Algorithm SHA256).Hash
-    Write-Host "librashader.dll is already present ($existing)."
-    exit 0
+    if ($existing -eq $artifact.DllSha256) {
+        Write-Host "librashader.dll is already present ($existing)."
+        exit 0
+    }
+    Write-Host "librashader.dll does not match the pinned $Rid artifact ($existing); replacing it."
+    Remove-Item -LiteralPath $dll -Force
 }
 
 New-Item -ItemType Directory -Force $dest | Out-Null
@@ -87,6 +94,10 @@ try {
     }
 
     $dllHash = (Get-FileHash -LiteralPath $dll -Algorithm SHA256).Hash
+    if ($dllHash -ne $artifact.DllSha256) {
+        Remove-Item -LiteralPath $dll -Force -ErrorAction SilentlyContinue
+        throw "librashader.dll SHA-256 mismatch: got $dllHash, expected $($artifact.DllSha256)"
+    }
     Write-Host "librashader $tag ($Rid) -> $dll ($dllHash)"
 }
 finally {

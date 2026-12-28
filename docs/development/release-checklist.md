@@ -20,6 +20,8 @@ Build each core on its own host:
 ```powershell
 pwsh -File scripts/build-native-xemu.ps1                        # Windows x64
 pwsh -File scripts/build-native-xemu.ps1 -Architecture arm64    # Windows ARM64
+pwsh -File scripts/fetch-librashader.ps1 -Rid win-x64 -Destination core/dist
+pwsh -File scripts/fetch-librashader.ps1 -Rid win-arm64 -Destination wt-data/release-cores/win-arm64
 ```
 
 ```bash
@@ -27,6 +29,8 @@ bash scripts/build-native-xemu.sh          # Linux x64 and Linux ARM64
 bash scripts/build-native-xemu-macos.sh    # macOS Apple Silicon
 ```
 
+The Windows cores must carry the pinned `librashader.dll` beside `XGridCore.exe`;
+every core folder carries the four bundled `.slangp` presets under `presets/`.
 The same products come from the manual `native-media.yml` workflow, which builds
 them on hosted runners and uploads `xgrid-cores`, `xgrid-appimages`, `xgrid-dmg`
 and the staged `xgrid-macos-bundle`. Use it when a release host is unavailable;
@@ -40,14 +44,15 @@ pwsh -File scripts/core-smoke.ps1                        # GPU host: probe + nul
 pwsh -File scripts/core-smoke.ps1 -AudioDriversOnly      # build host without OpenGL
 ```
 
-- [ ] Windows `win-x64` core built.
-- [ ] Windows `win-arm64` core built.
+- [ ] Windows `win-x64` core built and carries `librashader.dll` and the bundled presets.
+- [ ] Windows `win-arm64` core built and carries `librashader.dll` and the bundled presets.
 - [ ] Linux `linux-x64` core built on Ubuntu 22.04 (glibc 2.35) and stripped.
 - [ ] Linux `linux-arm64` core built on Ubuntu 24.04 (glibc 2.39) and stripped.
 - [ ] Linux cores link no RDMA libraries (`libibverbs` or `librdmacm`).
 - [ ] macOS `osx-arm64` core built, its portable bundle staged with bundled
       Homebrew dylibs, and its DMG assembled and signed ad-hoc.
-- [ ] `xgrid-core.json` is present beside each core.
+- [ ] `xgrid-core.json` is present beside each core, and the four bundled
+      `.slangp` presets are under `presets/` on every core.
 - [ ] The native core smoke passes for each built core; the Windows ARM64 null
       run runs on the ARM64 release host.
 - [ ] Native dependency records are current.
@@ -70,6 +75,9 @@ jb inspectcode XGrid.sln --format=Text --output=wt-data/inspectcode.txt `
 - [ ] Native core smoke or headless check passes for the changed platform.
 - [ ] Presentation filters produce a picture on OpenGL and Vulkan:
       `pwsh -File scripts/present-filter-check.ps1`.
+- [ ] Bundled Vulkan shader presets load, accept parameters and fall back
+      without librashader on a Windows Vulkan GPU host:
+      `pwsh -File scripts/present-preset-check.ps1`.
 - [ ] The [compatibility matrix](../reference/compatibility-matrix.md) is run on
       the native hosts and its results are recorded.
 
@@ -111,7 +119,9 @@ pwsh -File scripts/package.ps1 -Version <version> `
 pwsh -File scripts/package-verify.ps1
 ```
 
-- [ ] Five bundles, each with the frontend, `XGrid.Cli` and the core.
+- [ ] Five bundles, each with the frontend, `XGrid.Cli` and the core; every
+      bundle carries `core/xgrid/presets/*.slangp`, and Windows bundles carry
+      `core/xgrid/librashader.dll`.
 - [ ] The macOS portable archive carries `core/xgrid/libs/*.dylib` and no
       Homebrew dependency paths.
 - [ ] Two Linux AppImages with the matching ELF machine, and a signed arm64 DMG.
