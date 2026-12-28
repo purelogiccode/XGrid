@@ -412,9 +412,12 @@ try {
         $coreDirectory = Join-Path $Destination 'core/xgrid'
         New-Item -ItemType Directory -Path $coreDirectory -Force | Out-Null
         if ($Rid.StartsWith('win-', [StringComparison]::Ordinal)) {
-            foreach ($required in 'XGridCore.exe', 'xgrid-core.json') {
+            foreach ($required in 'XGridCore.exe', 'xgrid-core.json', 'librashader.dll') {
                 if (-not (Test-Path (Join-Path $Source $required))) {
-                    throw "the $Rid core at $Source is missing $required"
+                    $hint = if ($required -eq 'librashader.dll') {
+                        "; run scripts/fetch-librashader.ps1 -Rid $Rid -Destination $Source"
+                    } else { '' }
+                    throw "the $Rid core at $Source is missing $required$hint"
                 }
             }
 

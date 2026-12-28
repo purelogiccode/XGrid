@@ -592,6 +592,10 @@ jobs:
         shell: pwsh
         run: pwsh -File scripts/build-native-xemu.ps1 -Architecture x64 -Jobs 4
 
+      - name: Fetch the shader-preset runtime
+        shell: pwsh
+        run: pwsh -File scripts/fetch-librashader.ps1 -Rid win-x64 -Destination core/dist
+
       - name: Check first-party warnings
         shell: pwsh
         run: python .github/scripts/native_warning_check.py
@@ -615,6 +619,7 @@ jobs:
           Get-ChildItem core/dist -File |
             Where-Object { $_.Extension -notin '.pdb', '.log', '.txt' -and $_.Name -notin 'xemu.exe', 'xemu' } |
             Copy-Item -Destination native-core
+          Copy-Item core/dist/presets native-core/presets -Recurse -Force
 
       - name: Upload the x64 core
         uses: actions/upload-artifact@v7
@@ -843,6 +848,14 @@ jobs:
           -FirmwareDir "$env:XGRID_FRAME_PARITY_FIRMWARE"
           -Hdd "$env:XGRID_FRAME_PARITY_HDD"
 
+      - name: Run the shader-preset visual and fallback check
+        shell: pwsh
+        run: >
+          pwsh -File scripts/present-preset-check.ps1
+          -Disc "$env:XGRID_RENDER_PARITY_DISC"
+          -FirmwareDir "$env:XGRID_FRAME_PARITY_FIRMWARE"
+          -Hdd "$env:XGRID_FRAME_PARITY_HDD"
+
       - name: Upload the still captures
         if: always()
         uses: actions/upload-artifact@v7
@@ -852,6 +865,8 @@ jobs:
             wt-data/render-parity/**/*.png
             wt-data/render-parity/**/*.json
             wt-data/render-parity/**/*.txt
+            wt-data/present-preset/**/*.png
+            wt-data/present-preset/**/*.json
           if-no-files-found: ignore
 
   # ---------------------------------------------------------------------------
@@ -914,6 +929,25 @@ jobs:
           -RunnerName win-x64
           -SceneName "4x4 Evo 2 (USA)@900"
           -Baseline benchmarks/core-benchmark/win-x64.json
+
+      - name: Run the shader-preset presentation benchmark
+        shell: pwsh
+        run: >
+          pwsh -File scripts/present-preset-benchmark.ps1
+          -Hdd "$env:XGRID_BENCHMARK_HDD"
+          -FirmwareDir "$env:XGRID_BENCHMARK_FIRMWARE"
+          -Runs 3
+          -Baseline benchmarks/present-preset/win-x64.json
+
+      - name: Upload the preset benchmark
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: present-preset-benchmark
+          path: |
+            wt-data/present-preset-benchmark/last.json
+            benchmarks/present-preset/win-x64.json
+          if-no-files-found: ignore
 
   # ---------------------------------------------------------------------------
   # Deterministic build: two clean builds must produce identical assemblies.

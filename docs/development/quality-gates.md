@@ -235,6 +235,38 @@ pwsh -File scripts/present-filter-check.ps1 -Renderers OPENGL -Filters fsr,neare
 The check needs the local firmware, HDD and a test disc; it stays out of CI for
 the same reason as the headless smoke check.
 
+The optional Vulkan shader-preset stack has a visible-window check. It runs the
+core with the xgu sample, captures the presented window with `PrintWindow`, and
+verifies that each bundled preset renders, changes the picture, accepts
+parameters and resets/disables back to the baseline. It then launches a copy of
+the core without `librashader.dll` to verify the warning and built-in-filter
+fallback:
+
+```powershell
+pwsh -File scripts/fetch-librashader.ps1
+pwsh -File scripts/present-preset-check.ps1
+```
+
+The check needs a Windows desktop session, a Vulkan GPU, local firmware and a
+scratch HDD (the script creates a small qcow2 overlay when `qemu-img` is
+available). Captures and `result.json` stay in `wt-data/present-preset/`.
+
+The shader-preset presentation benchmark runs the visible Vulkan window on the
+same sample at a fixed fast-forward speed and records the rolling presented-frame
+p50/p95/p99/mean for the built-in filter and each bundled CRT preset. The
+headless `core-benchmark.ps1` does not create the Vulkan swapchain, so this
+harness is the presentation-cost gate for the preset chain:
+
+```powershell
+pwsh -File scripts/present-preset-benchmark.ps1 -Runs 3
+pwsh -File scripts/present-preset-benchmark.ps1 -Runs 3 -UpdateBaseline
+```
+
+Its reference baseline is `benchmarks/present-preset/win-x64.json`; it fails on
+a material p50/p95/p99/mean regression or preset overhead over the built-in
+filter. It runs in the opt-in `native-benchmark` CI job alongside the headless
+benchmark.
+
 The fixed-workload benchmark uses the same headless path and the core's
 counters-only display sink. It runs a set number of guest flips (preferred) or
 presented frames, records the median frame time, p99 and 1% low, and compares

@@ -70,6 +70,10 @@ jobs:
         shell: pwsh
         run: pwsh -File scripts/build-native-xemu.ps1 -Architecture ${{ matrix.arch }} -Jobs 4
 
+      - name: Fetch the shader-preset runtime
+        shell: pwsh
+        run: pwsh -File scripts/fetch-librashader.ps1 -Rid ${{ matrix.rid }} -Destination core/dist
+
       - name: Probe the audio drivers
         shell: pwsh
         run: pwsh -File scripts/core-smoke.ps1 -AudioDriversOnly
@@ -92,6 +96,7 @@ jobs:
           Get-ChildItem core/dist -File |
             Where-Object { $_.Extension -notin '.pdb', '.log', '.txt' -and $_.Name -notin 'xemu.exe', 'xemu' } |
             Copy-Item -Destination "cores/${{ matrix.rid }}"
+          Copy-Item core/dist/presets "cores/${{ matrix.rid }}/presets" -Recurse -Force
 
       - uses: actions/upload-artifact@v7
         with:
@@ -145,6 +150,7 @@ jobs:
           mkdir -p "cores/${{ matrix.rid }}"
           cp core/dist/XGridCore core/dist/xgrid-core.json core/dist/LICENSE.txt \
             "cores/${{ matrix.rid }}/"
+          cp -R core/dist/presets "cores/${{ matrix.rid }}/presets"
 
       - uses: actions/upload-artifact@v7
         with:
@@ -180,6 +186,7 @@ jobs:
           mkdir -p cores/osx-arm64
           cp core/dist/XGridCore core/dist/xgrid-core.json core/dist/LICENSE.txt \
             cores/osx-arm64/
+          cp -R core/dist/presets cores/osx-arm64/presets
           cp core/dist/*.dylib cores/osx-arm64/ 2>/dev/null || true
 
       - uses: actions/upload-artifact@v7

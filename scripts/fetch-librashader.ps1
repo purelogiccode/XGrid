@@ -1,19 +1,24 @@
-# Fetch the optional librashader runtime for the Windows core.
+# Fetch the optional librashader runtime for a Windows core.
 #
 # The core loads librashader.dll beside XGridCore.exe when Vulkan shader
 # presets are selected and falls back to the built-in filters when it is
 # absent. The DLL is not committed to git: this script downloads the pinned
-# official release, verifies its SHA-256, and extracts only librashader.dll
-# into the core output directory so `scripts/package.ps1` can stage it.
+# official release for the requested Windows architecture, verifies its
+# SHA-256, and extracts only librashader.dll into the core output directory so
+# `scripts/package.ps1` can stage it. The official Windows release builds run
+# this script; source builds need it only when they want the optional presets.
 #
 # Usage:
 #   pwsh -File scripts/fetch-librashader.ps1
+#   pwsh -File scripts/fetch-librashader.ps1 -Rid win-arm64
 #   pwsh -File scripts/fetch-librashader.ps1 -Destination core/dist
 #
 # Linux and macOS: build librashader from the pinned source revision and put
 # librashader.so or librashader.dylib beside the core (or point
 # XGRID_LIBRASHADER at it). See docs/guides/display.md.
 param(
+    [ValidateSet('win-x64', 'win-arm64')]
+    [string]$Rid = 'win-x64',
     [string]$Destination = 'core/dist',
     [switch]$Force
 )
@@ -29,12 +34,23 @@ $dest = if ([IO.Path]::IsPathRooted($Destination)) {
 }
 
 if (-not $IsWindows) {
-    throw 'This script fetches the official Windows x64 librashader release; build librashader from source on Linux or macOS.'
+    throw 'This script fetches the official Windows librashader release; build librashader from source on Linux or macOS.'
 }
 
 $tag = 'librashader-v0.12.0'
-$url = "https://github.com/SnowflakePowered/librashader/releases/download/$tag/librashader-x86_64-windows-v0.12.0-optimized.zip"
-$expected = '521FE0F364BFA705883F9E99FB1733A3A24F0F403BCC5591B6B78F6CFF289183'
+$artifacts = @{
+    'win-x64' = @{
+        File = 'librashader-x86_64-windows-v0.12.0-optimized.zip'
+        Sha256 = '521FE0F364BFA705883F9E99FB1733A3A24F0F403BCC5591B6B78F6CFF289183'
+    }
+    'win-arm64' = @{
+        File = 'librashader-aarch64-windows-v0.12.0-optimized.zip'
+        Sha256 = 'ACEA3871D7C1CF345AE9DA47378B399D89A1E05496160A652103BA5B7B5EB775'
+    }
+}
+$artifact = $artifacts[$Rid]
+$url = "https://github.com/SnowflakePowered/librashader/releases/download/$tag/$($artifact.File)"
+$expected = $artifact.Sha256
 $dll = Join-Path $dest 'librashader.dll'
 
 if (-not $Force -and (Test-Path -LiteralPath $dll)) {
@@ -48,7 +64,7 @@ $temp = Join-Path ([IO.Path]::GetTempPath()) ("xgrid-librashader-" + [Guid]::New
 New-Item -ItemType Directory -Force $temp | Out-Null
 try {
     $zip = Join-Path $temp 'librashader.zip'
-    Write-Host "downloading $tag ..."
+    Write-Host "downloading $tag $Rid ..."
     Invoke-WebRequest -Uri $url -OutFile $zip -UseBasicParsing
     $actual = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash
     if ($actual -ne $expected) {
@@ -58,7 +74,9 @@ try {
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     $archive = [IO.Compression.ZipFile]::OpenRead($zip)
     try {
-        $entry = $archive.Entries | Where-Object { $_.FullName -eq 'librashader.dll' } | Select-Object -First 1
+        $entry = $archive.Entries |
+            Where-Object { $_.FullName -eq 'librashader.dll' } |
+            Select-Object -First 1
         if ($null -eq $entry) {
             throw 'the librashader archive does not contain librashader.dll'
         }
@@ -69,7 +87,7 @@ try {
     }
 
     $dllHash = (Get-FileHash -LiteralPath $dll -Algorithm SHA256).Hash
-    Write-Host "librashader $tag -> $dll ($dllHash)"
+    Write-Host "librashader $tag ($Rid) -> $dll ($dllHash)"
 }
 finally {
     Remove-Item -Recurse -Force $temp -ErrorAction SilentlyContinue

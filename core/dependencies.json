@@ -301,9 +301,9 @@
       "track": "tags",
       "version": "0.12.0",
       "upstream": "https://github.com/SnowflakePowered/librashader",
-      "license": "MIT (C headers); MPL-2.0 (optional runtime)",
+      "license": "MIT (C headers); MPL-2.0 (runtime)",
       "location": "core/xgrid-core/thirdparty/librashader",
-      "notes": "librashader 0.12.0 C headers (API 5, ABI 2) and MIT LICENSE used by the runtime-loaded Vulkan shader-preset path; librashader_ld.h carries XGrid's guarded _LIBRASHADER_LOAD hook. The optional MPL-2.0 runtime is never linked or committed; scripts/fetch-librashader.ps1 downloads the pinned Windows release archive (SHA-256 521fe0f364bfa705883f9e99fb1733a3a24f0f403bcc5591b6b78f6cff289183) into core/dist."
+      "notes": "librashader 0.12.0 C headers (API 5, ABI 2) and MIT LICENSE used by the runtime-loaded Vulkan shader-preset path; librashader_ld.h carries XGrid's guarded _LIBRASHADER_LOAD hook. The MPL-2.0 runtime is never linked or committed; scripts/fetch-librashader.ps1 downloads the pinned Windows release archives (win-x64 SHA-256 521fe0f364bfa705883f9e99fb1733a3a24f0f403bcc5591b6b78f6cff289183; win-arm64 SHA-256 acea3871d7c1cf345ae9da47378b399d89a1e05496160a652103ba5b7b5eb775) into core/dist, and official Windows packages ship librashader.dll."
     },
     {
       "id": "libretro-slang-presets",

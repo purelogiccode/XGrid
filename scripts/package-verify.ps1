@@ -584,7 +584,7 @@ try {
                 Fail "$file ships $($corePresets.Count) shader presets under core/xgrid/presets; the core bundle needs the built-in presets"
             }
             if ($rid.StartsWith('win-', [StringComparison]::Ordinal)) {
-                foreach ($entry in 'core/xgrid/XGridCore.exe', 'core/xgrid/xgrid-core.json') {
+                foreach ($entry in 'core/xgrid/XGridCore.exe', 'core/xgrid/xgrid-core.json', 'core/xgrid/librashader.dll') {
                     if (-not $archive.Names.ContainsKey($entry)) { Fail "$file is missing $entry" }
                 }
                 $coreLibraries = @($archive.Names.Keys | Where-Object { $_ -like 'core/xgrid/*.dll' })

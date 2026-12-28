@@ -71,12 +71,14 @@ The shell finds the core in this order: explicit **Emulator binary**,
 `XGRID_CORE`, `core/xgrid/`, `core/dist/` walking up, then `data/xemu/`.
 
 Both native build scripts copy the bundled `.slangp` presets into
-`core/dist/presets/`. The optional Vulkan preset runtime is not committed: on
-Windows, `pwsh -File scripts/fetch-librashader.ps1` downloads the pinned
-SHA-256-verified `librashader.dll` into `core/dist/`; on Linux and macOS build
-`librashader.so`/`librashader.dylib` from the pinned librashader source and place
-it beside `XGridCore` or point `XGRID_LIBRASHADER` at it. Without it the core
-falls back to the built-in presentation filters.
+`core/dist/presets/`. The optional Vulkan preset runtime is not committed.
+Official Windows packages carry `librashader.dll` beside the core; source builds
+can run `pwsh -File scripts/fetch-librashader.ps1` (add `-Rid win-arm64` for
+ARM64) to download the pinned SHA-256-verified DLL into `core/dist/` before
+packaging. On Linux and macOS build `librashader.so`/`librashader.dylib` from the
+pinned librashader source and place it beside `XGridCore` or point
+`XGRID_LIBRASHADER` at it. Without it the core falls back to the built-in
+presentation filters.
 
 ## Development firmware
 

@@ -1,0 +1,53 @@
+{
+  "generatedUtc": "2026-12-28T01:46:58.6742467Z",
+  "runner": "win-x64",
+  "hostName": "PETERSONPC",
+  "scene": "xgu-distance_fog_ffp@4x",
+  "discBytes": 2686976,
+  "mode": "presented-frames",
+  "speed": 4,
+  "runs": 3,
+  "settings": {
+    "renderer": "VULKAN",
+    "surfaceScale": 1,
+    "window": "960x720"
+  },
+  "configurations": {
+    "base": {
+      "p50Ms": 4.164,
+      "p95Ms": 4.318,
+      "p99Ms": 4.472,
+      "maxMs": 4.82,
+      "meanMs": 4.167,
+      "fps": 239.98,
+      "onePercentLowFps": 223.61
+    },
+    "crt/crt-lottes.slangp": {
+      "p50Ms": 4.168,
+      "p95Ms": 4.335,
+      "p99Ms": 5.113,
+      "maxMs": 5.418,
+      "meanMs": 4.167,
+      "fps": 239.98,
+      "onePercentLowFps": 195.58
+    },
+    "crt/crt-geom.slangp": {
+      "p50Ms": 4.165,
+      "p95Ms": 4.268,
+      "p99Ms": 4.372,
+      "maxMs": 4.516,
+      "meanMs": 4.167,
+      "fps": 239.98,
+      "onePercentLowFps": 228.73
+    },
+    "crt/crt-guest-advanced.slangp": {
+      "p50Ms": 4.166,
+      "p95Ms": 4.281,
+      "p99Ms": 4.465,
+      "maxMs": 4.544,
+      "meanMs": 4.167,
+      "fps": 239.98,
+      "onePercentLowFps": 223.96
+    }
+  }
+}

@@ -117,9 +117,11 @@ The script:
 - writes `core/dist/xgrid-core.json` with the compiled renderers, audio
   drivers and source commit.
 
-The optional Vulkan shader-preset runtime is not committed. Run
-`pwsh -File scripts/fetch-librashader.ps1` to download the pinned Windows x64
-`librashader.dll` (SHA-256 verified) into `core/dist/` before packaging; without
+The optional Vulkan shader-preset runtime is not committed. Official Windows
+release builds run `pwsh -File scripts/fetch-librashader.ps1 -Rid <rid>` to
+download the pinned `librashader.dll` (SHA-256 verified) into `core/dist/`, and
+the packages carry it beside `XGridCore.exe`. A local source build can run the
+same script for `win-x64` or `win-arm64` before `scripts/package.ps1`; without
 it the core keeps every built-in filter and reports that the preset needs the
 runtime.
 
@@ -217,7 +219,7 @@ Windows:
 core/dist/
   XGridCore.exe
   xgrid-core.json
-  librashader.dll        (optional, fetched separately)
+  librashader.dll        (official Windows packages; optional in source builds)
   presets/               bundled shader presets
   <runtime DLLs>
 ```

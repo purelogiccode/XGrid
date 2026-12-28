@@ -60,8 +60,10 @@ through the optional MPL-2.0 [librashader](https://github.com/SnowflakePowered/l
 runtime instead of the built-in filter. The runtime is loaded dynamically from
 `XGRID_LIBRASHADER`, beside the core (`librashader.dll`, `librashader.so` or
 `librashader.dylib`), or the platform library search; it is not linked or
-committed. On Windows, `pwsh -File scripts/fetch-librashader.ps1` downloads the
-pinned Windows release with SHA-256 verification into `core/dist/`.
+committed. Official Windows packages ship `librashader.dll` beside the core;
+source builds can run `pwsh -File scripts/fetch-librashader.ps1` (with
+`-Rid win-arm64` for ARM64) to download the pinned release with SHA-256
+verification into `core/dist/`.
 
 The core prepass applies the DAC palette, crop and signed overscan to a
 console-resolution target, runs the librashader chain at picture resolution and

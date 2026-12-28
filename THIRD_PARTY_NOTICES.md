@@ -96,15 +96,17 @@ OS or driver (`nvEncodeAPI64.dll`/CUDA, `amfrt64.dll` or `libamfrt64.so.1`,
 `libvpl-2.dll` or `libvpl.so.2`, and the macOS VideoToolbox frameworks). XGrid
 does not link, bundle or redistribute those vendor runtime libraries.
 
-The optional Vulkan shader-preset runtime is `librashader` (MPL-2.0,
+The Vulkan shader-preset runtime is `librashader` (MPL-2.0,
 <https://github.com/SnowflakePowered/librashader>, pinned release
 `librashader-v0.12.0`). It is loaded dynamically with `dlopen`/`LoadLibraryW`
 from `XGRID_LIBRASHADER`, beside the core (`librashader.dll`,
 `librashader.so` or `librashader.dylib`), or through the platform library
-search; it is not linked. `scripts/fetch-librashader.ps1` can fetch the pinned
-Windows x64 release archive (SHA-256 verified) into `core/dist/` for local and
-release packaging, and the packaging scripts copy it when present. If a release
-ships it, the MPL-2.0 runtime remains a separate, replaceable library, its text
+search; it is not linked. The official Windows packages run
+`scripts/fetch-librashader.ps1` to fetch the pinned `win-x64` or `win-arm64`
+release archive (SHA-256 verified) into `core/dist/` and ship
+`librashader.dll` beside `XGridCore.exe`. Linux and macOS packages keep the
+runtime optional and load a librashader built from the pinned source when
+present. The MPL-2.0 runtime remains a separate, replaceable library, its text
 ships as `licenses/MPL-2.0.txt`, and the corresponding source is available from
 the upstream project at that tag.
 

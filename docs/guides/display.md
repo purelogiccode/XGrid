@@ -109,10 +109,12 @@ the core through the optional [librashader](https://github.com/SnowflakePowered/
 runtime (MPL-2.0). The runtime is not linked or committed to the repository: the
 core loads it from `XGRID_LIBRASHADER`, from beside the core
 (`librashader.dll`, `librashader.so` or `librashader.dylib`), or through the
-platform library search. On Windows, `pwsh -File scripts/fetch-librashader.ps1`
-downloads the pinned Windows x64 release with SHA-256 verification into
-`core/dist/`. On Linux and macOS, build librashader from source and place the
-library beside `XGridCore` (or set `XGRID_LIBRASHADER`).
+platform library search. Official Windows packages ship `librashader.dll` beside
+`XGridCore.exe`; source builds can run `pwsh -File scripts/fetch-librashader.ps1`
+(pass `-Rid win-arm64` for the ARM64 build) to download the pinned Windows
+release with SHA-256 verification into `core/dist/`. On Linux and macOS, build
+librashader from source and place the library beside `XGridCore` (or set
+`XGRID_LIBRASHADER`).
 
 The core prepass converts the display image through the Xbox DAC palette, active
 crop and signed overscan into a console-resolution RGBA8 target; librashader runs
