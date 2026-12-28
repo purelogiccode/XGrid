@@ -48,67 +48,50 @@
 /* Leave the final sub-millisecond polling slice as a short spin. */
 #define XGRID_POLL_WAIT_MARGIN_NS 250000
 
-static int poll_clock_tuned;
-static __thread HANDLE poll_thread_timer;
+typedef long (WINAPI *NtDelayExecutionFn)(unsigned char, LARGE_INTEGER *);
+
+static gsize poll_win_once;
+static NtDelayExecutionFn poll_delay_execution;
 
 static void poll_tune_clock(void)
 {
-    if (qatomic_read(&poll_clock_tuned)) {
-        return;
-    }
-    qatomic_set(&poll_clock_tuned, 1);
-
-    HMODULE ntdll = GetModuleHandleW(L"ntdll.dll");
-    if (ntdll != NULL) {
-        typedef long (WINAPI *NtSetTimerResolutionFn)(unsigned long,
-                                                      unsigned char,
-                                                      unsigned long *);
-        NtSetTimerResolutionFn set_resolution =
-            (NtSetTimerResolutionFn)(void *)GetProcAddress(
-                ntdll, "NtSetTimerResolution");
-        if (set_resolution != NULL) {
-            unsigned long actual = 0;
-            set_resolution(5000, 1, &actual);
+    if (g_once_init_enter(&poll_win_once)) {
+        HMODULE ntdll = GetModuleHandleW(L"ntdll.dll");
+        if (ntdll != NULL) {
+            typedef long (WINAPI *NtSetTimerResolutionFn)(unsigned long,
+                                                          unsigned char,
+                                                          unsigned long *);
+            NtSetTimerResolutionFn set_resolution =
+                (NtSetTimerResolutionFn)(void *)GetProcAddress(
+                    ntdll, "NtSetTimerResolution");
+            if (set_resolution != NULL) {
+                unsigned long actual = 0;
+                set_resolution(5000, 1, &actual);
+            }
+            poll_delay_execution =
+                (NtDelayExecutionFn)(void *)GetProcAddress(
+                    ntdll, "NtDelayExecution");
         }
+        g_once_init_leave(&poll_win_once, 1);
     }
-}
-
-static HANDLE poll_get_timer(void)
-{
-    HANDLE timer = poll_thread_timer;
-
-    if (timer == NULL) {
-        timer = CreateWaitableTimerW(NULL, FALSE, NULL);
-        if (timer == NULL) {
-            timer = INVALID_HANDLE_VALUE;
-        }
-        poll_thread_timer = timer;
-    }
-    return timer == INVALID_HANDLE_VALUE ? NULL : timer;
 }
 
 static bool poll_wait_ns(int64_t ns)
 {
     LARGE_INTEGER due;
-    HANDLE timer;
 
     if (ns <= 0) {
         return false;
     }
     poll_tune_clock();
-    timer = poll_get_timer();
-    if (timer == NULL) {
+    if (poll_delay_execution == NULL) {
         return false;
     }
     due.QuadPart = -(ns / 100);
     if (due.QuadPart == 0) {
         due.QuadPart = -1;
     }
-    if (!SetWaitableTimer(timer, &due, 0, NULL, NULL, FALSE)) {
-        return false;
-    }
-    WaitForSingleObject(timer, INFINITE);
-    return true;
+    return poll_delay_execution(FALSE, &due) >= 0;
 }
 #endif
 

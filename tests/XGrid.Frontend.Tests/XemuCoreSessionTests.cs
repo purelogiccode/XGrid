@@ -60,6 +60,14 @@ public sealed class XemuCoreSessionTests
         Assert.True(XemuCoreFaults.IsStorageConflict("Could not open the image: sharing violation", null, hdd));
         Assert.False(XemuCoreFaults.IsStorageConflict(
             "The emulator exited unexpectedly (code 134). assertion failed", "assertion failed", hdd));
+        Assert.False(XemuCoreFaults.IsStorageConflict(
+            "Could not open 'other.iso': No such file or directory",
+            "drive file=" + hdd + ",locked=on",
+            hdd));
+        Assert.False(XemuCoreFaults.IsStorageConflict(
+            "Could not open 'other.iso': No such file or directory",
+            "sharing violation while closing an unrelated file",
+            hdd));
     }
 
     [Fact]

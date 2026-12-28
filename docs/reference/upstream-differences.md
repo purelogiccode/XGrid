@@ -19,7 +19,7 @@ described in the guides.
 | Recorded upstream commit | `aa54c34cae1c09410d74c69a44210a9867fe2d16` (`core/XEMU_COMMIT`) |
 | Reviewed upstream commit | `9896f073e739a46102d8f4b97c7eaa3bac54c1aa` (`core/XEMU_REVIEWED_COMMIT`) |
 | XGrid-native code | `core/xgrid-core/` |
-| Upstream edit record | `core/xemu-patches/` (retained patches through `0245`) |
+| Upstream edit record | `core/xemu-patches/` (retained patches through `0248`) |
 | Ported arcade machine | `core/hw/xbox/chihiro/` |
 | Third-party notices | `THIRD_PARTY_NOTICES.md`, `docs/legal/licensing.md` |
 
@@ -31,8 +31,8 @@ comparison, not a claim that every changed line is listed.
 
 | Measure | Count |
 | --- | --- |
-| Existing upstream source/build files changed | 145 |
-| Patch files in the current record | 231 |
+| Existing upstream source/build files changed | 150 |
+| Patch files in the current record | 243 |
 | New Sega Chihiro files | 34 |
 | Files under `core/xgrid-core/` (including vendored libraries and presets) | 248 |
 
@@ -259,14 +259,19 @@ read the current location from the map at the end of this page.
 | `0233-tcg-i386-p3-recip-rsqrt.patch` | Replace exact softfloat SSE reciprocal and reciprocal-square-root helpers with the Pentium III table approximations used by `RCPSS/RCPPS/RSQRTSS/RSQRTPS` | `target/i386/ops_sse.h` |
 | `0234-ui-presentation-extras.patch` | Add signed overscan, per-edge cropping, FXAA, GPU box downsampling and host-forced anisotropic filtering to the OpenGL and Vulkan presentation paths | `config_spec.yml`, `hw/xbox/nv2a/pgraph/gl/texture.c`, `hw/xbox/nv2a/pgraph/vk/texture.c`, `ui/xemu.c`, `ui/xemu-present.cc`, `ui/xemu-vk-present.cc` |
 | `0235-ui-shader-presets.patch` | Add `display.quality.shader_preset`/`shader_preset_params`, accept string keys in `-xgrid-config`, load TOML shader preset settings, and add the optional librashader Vulkan preset chain with a DAC/crop/overscan prepass, parameter tuning, runtime/executable-relative library lookup and fallback to the built-in filter | `config_spec.yml`, `ui/xemu.c`, `ui/xemu-vk-present.cc` |
-
 | `0236-present-cadence-stats.patch` | Publish the rolling presented-frame cadence (frames and p50/p95/p99/max/mean intervals) through the core overlay atomics for `STATS` version 10 | `ui/xemu-overlay.cc`, `ui/xemu-overlay.h` |
+| `0237-nv2a-vk-gpl-header-compat.patch` | Define the Vulkan graphics-pipeline-library constants and types when building against headers that predate `VK_EXT_graphics_pipeline_library` | `hw/xbox/nv2a/pgraph/vk/renderer.h` |
+| `0238-ui-shader-preset-dlopen-sentinel.patch` | Cast the `g_build_filename` varargs sentinel when opening the librashader candidate path | `ui/xemu-vk-present.cc` |
+| `0239-pgraph-test-heap-lru.patch` | Allocate the 1 MiB pgraph LRU test fixture on the heap so the Windows ARM64 1 MiB stack reserve is not exceeded | `tests/unit/test-xgrid-pgraph.c` |
 | `0240-util-windows-clock-fast-path.patch` | Convert Windows QueryPerformanceCounter ticks with a cached nanoseconds-per-tick multiplier when the QPC frequency divides one second, and fall back to an exact seconds/remainder split instead of 128-bit multiply-divide | `include/qemu/timer.h`, `util/qemu-timer-common.c` |
 | `0241-util-poll-hybrid-wait.patch` | Replace the Windows short-poll spin with a waitable-timer sleep plus a 250-microsecond final spin while keeping the existing near-millisecond sleep on non-Windows | `util/qemu-timer.c` |
 | `0242-core-i386-mmu-modes.patch` | Size the per-CPU TLB arrays for the Xbox i386 target's eight MMU modes instead of the upstream all-target maximum of 22 | `include/hw/core/cpu.h` |
 | `0243-physmem-dirty-single-page.patch` | Add single-page dirty-bitmap fast paths that take one RCU read guard and test or set the word bit directly, skip already-set bits, and check all dirty clients in one read-locked pass | `system/physmem.c` |
 | `0244-apu-voice-worker-wake.patch` | Give each voice worker its own condition and explicit index, wake only workers with queued voices, skip idle timing/clock calls, and complete the startup barrier through per-worker state | `hw/xbox/mcpx/apu/vp/vp.c`, `hw/xbox/mcpx/apu/vp/vp.h` |
 | `0245-dsp-interpreter-hot-path.patch` | Compute the DSP 56-bit multiply in 64-bit arithmetic, load the current PRAM instruction directly in the dispatch loop, and cache resolved emulator handlers per PRAM address | `hw/xbox/mcpx/apu/dsp/interp/dsp_cpu.c`, `hw/xbox/mcpx/apu/dsp/interp/dsp_cpu.h` |
+| `0246-ui-presentation-flip-overscan.patch` | Keep downstream Vulkan presentation passes from flipping intermediate targets again and make the preset downsample footprint follow positive overscan cropping | `ui/xemu-vk-present.cc` |
+| `0247-ui-overlay-cadence-seqlock.patch` | Publish the rolling presented-frame cadence through a seqlock so `STATS` reads a coherent set of percentile fields | `ui/xemu-overlay.cc` |
+| `0248-util-poll-nt-delay.patch` | Use `ntdll` `NtDelayExecution` for the Windows short poll wait instead of a leaked per-thread waitable-timer handle | `util/qemu-timer.c` |
 
 Later patch records are kept in the same directory; this table is selective and
 the patch files are the authoritative provenance record.

@@ -1,3 +1,4 @@
+using System;
 using System.Runtime.InteropServices;
 using XGrid.Core.Xemu;
 using Xunit;
@@ -43,6 +44,40 @@ public sealed class ExtendedCoreStatisticsTests
         Assert.Equal(228, Marshal.OffsetOf<ExtendedCoreStatistics>(nameof(ExtendedCoreStatistics.PresentedP99Microseconds)).ToInt32());
         Assert.Equal(232, Marshal.OffsetOf<ExtendedCoreStatistics>(nameof(ExtendedCoreStatistics.PresentedMaxMicroseconds)).ToInt32());
         Assert.Equal(236, Marshal.OffsetOf<ExtendedCoreStatistics>(nameof(ExtendedCoreStatistics.PresentedMeanMicroseconds)).ToInt32());
+    }
+
+    [Fact]
+    public void TryParse_AcceptsTheLegacy208ByteLayout()
+    {
+        byte[] payload = new byte[208];
+        BitConverter.GetBytes(208u).CopyTo(payload, 0);
+        BitConverter.GetBytes(9u).CopyTo(payload, 4);
+        BitConverter.GetBytes(60u).CopyTo(payload, 16);
+        BitConverter.GetBytes(60u).CopyTo(payload, 204);
+
+        Assert.True(ExtendedCoreStatistics.TryParse(payload, out ExtendedCoreStatistics stats));
+        Assert.Equal(9u, stats.Version);
+        Assert.Equal(208u, stats.StructSize);
+        Assert.Equal(60u, stats.FrameRate);
+        Assert.Equal(60u, stats.EffectiveFrameRateLimit);
+        Assert.Equal(0UL, stats.PresentedFrames);
+        Assert.Equal(0u, stats.PresentedP50Microseconds);
+    }
+
+    [Fact]
+    public void TryParse_RejectsShortOrInconsistentPayloads()
+    {
+        byte[] legacy = new byte[208];
+        BitConverter.GetBytes(208u).CopyTo(legacy, 0);
+        BitConverter.GetBytes(9u).CopyTo(legacy, 4);
+
+        Assert.False(ExtendedCoreStatistics.TryParse(new byte[207], out _));
+        byte[] oversized = (byte[])legacy.Clone();
+        BitConverter.GetBytes(240u).CopyTo(oversized, 0);
+        Assert.False(ExtendedCoreStatistics.TryParse(oversized, out _));
+        byte[] oldVersion = (byte[])legacy.Clone();
+        BitConverter.GetBytes(1u).CopyTo(oldVersion, 4);
+        Assert.False(ExtendedCoreStatistics.TryParse(oldVersion, out _));
     }
 
     [Fact]

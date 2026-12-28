@@ -4300,9 +4300,16 @@ extern "C" bool xemu_vk_present_frame(const XGridFrameSurface *frame,
             1L, std::lround((double)p.extent.width * scale[0]));
         preset_out_height = (uint32_t)std::max(
             1L, std::lround((double)p.extent.height * scale[1]));
-        float zoom =
-            1.0f / std::max(0.05f,
-                            1.0f - 2.0f * std::fabs(overscan / 100.0f));
+        /*
+         * Positive overscan crops the source before the preset samples it, so
+         * each preset input pixel covers less than one source pixel. Negative
+         * overscan adds a border and stretches the visible source region, so
+         * the equivalent box span grows instead.
+         */
+        float overscan_fraction = overscan / 100.0f;
+        float zoom = overscan >= 0
+            ? std::max(0.05f, 1.0f - 2.0f * overscan_fraction)
+            : 1.0f / std::max(0.05f, 1.0f + 2.0f * overscan_fraction);
         preset_span[0] = std::clamp(
             (float)frame->width * crop_fraction_x /
                 (float)preset_in_width * zoom,
@@ -4438,14 +4445,14 @@ extern "C" bool xemu_vk_present_frame(const XGridFrameSurface *frame,
                         frame->height, overscan / 100.0f, down_span, true,
                         overlay_ptr, p.extent.width, p.extent.height);
             if (fsr) {
-                fill_params(params1, filter, 0, !flip, scale, down_width,
+                fill_params(params1, filter, 0, false, scale, down_width,
                             down_height, overscan / 100.0f, no_span, false,
                             overlay_ptr, p.extent.width, p.extent.height);
-                fill_params(params2, filter, 1, !flip, scale, fsr_width,
+                fill_params(params2, filter, 1, false, scale, fsr_width,
                             fsr_height, overscan / 100.0f, no_span, false,
                             overlay_ptr, p.extent.width, p.extent.height);
             } else {
-                fill_params(params1, filter, 0, !flip, scale, down_width,
+                fill_params(params1, filter, 0, false, scale, down_width,
                             down_height, overscan / 100.0f, no_span, false,
                             overlay_ptr, p.extent.width, p.extent.height);
             }
@@ -4453,7 +4460,7 @@ extern "C" bool xemu_vk_present_frame(const XGridFrameSurface *frame,
             fill_params(params0, filter, 0, !flip, scale, frame->width,
                         frame->height, overscan / 100.0f, no_span, false,
                         overlay_ptr, p.extent.width, p.extent.height);
-            fill_params(params1, filter, 1, !flip, scale, fsr_width,
+            fill_params(params1, filter, 1, false, scale, fsr_width,
                         fsr_height, overscan / 100.0f, no_span, false,
                         overlay_ptr, p.extent.width, p.extent.height);
         } else {

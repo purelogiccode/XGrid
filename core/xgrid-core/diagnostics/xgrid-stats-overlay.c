@@ -32,6 +32,7 @@ void xgrid_stats_cadence_reset(XGridStatsCadence *cadence)
     memset(cadence->intervals_us, 0, sizeof(cadence->intervals_us));
     cadence->next = 0;
     cadence->count = 0;
+    cadence->has_last = false;
     cadence->last_us = 0;
 }
 
@@ -42,8 +43,9 @@ bool xgrid_stats_cadence_add(XGridStatsCadence *cadence, int64_t now_us)
     if (cadence == NULL) {
         return false;
     }
-    if (cadence->last_us == 0) {
+    if (!cadence->has_last) {
         cadence->last_us = now_us;
+        cadence->has_last = true;
         return false;
     }
     if (now_us <= cadence->last_us) {

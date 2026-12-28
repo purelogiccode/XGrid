@@ -28,8 +28,9 @@ See [Display and filters](display.md).
 - A steady guest rate with low frame time means the host is keeping up.
 - A guest rate below the title's target with high frame time means the renderer
   or host is the bottleneck.
-- A high output rate with a low guest rate means the core is presenting the same
-  guest frame repeatedly; it does not mean the game is running faster.
+- The presented rate follows new guest frames or surface updates; an unchanged
+  picture is not re-presented, so a low presented rate alone does not mean
+  dropped frames or a slow emulator.
 - A high guest rate with stutter can be a pacing or storage problem rather than
   a rendering problem.
 
@@ -41,6 +42,7 @@ The overlay is a core feature. It is not a shell overlay and adds no frame copy.
 configuration in one step:
 
 - 1x internal resolution and nearest texture filtering;
+- host anisotropic filtering, FXAA, downsampling and the shader preset off;
 - unlimited presented frame rate, frame skip on and vertical sync off;
 - Immediate Vulkan presentation when the core offers Vulkan;
 - SDR output and all core overlays off;

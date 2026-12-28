@@ -41,6 +41,19 @@ static void test_cadence_percentiles(void)
     g_assert_cmpuint(snapshot.samples, ==, 0);
 }
 
+static void test_cadence_accepts_zero_baseline(void)
+{
+    XGridStatsCadence cadence = { 0 };
+    XGridStatsCadenceSnapshot snapshot;
+
+    g_assert_false(xgrid_stats_cadence_add(&cadence, 0));
+    g_assert_true(xgrid_stats_cadence_add(&cadence, 16000));
+    g_assert_true(xgrid_stats_cadence_add(&cadence, 32000));
+    g_assert_true(xgrid_stats_cadence_snapshot(&cadence, 0.0, &snapshot));
+    g_assert_cmpuint(snapshot.samples, ==, 2);
+    g_assert_cmpfloat_with_epsilon(snapshot.mean_ms, 16.0, 0.0001);
+}
+
 static void test_cadence_ring_and_copy(void)
 {
     XGridStatsCadence cadence = { 0 };
@@ -165,6 +178,8 @@ int main(int argc, char **argv)
 
     g_test_add_func("/xgrid/stats-overlay/percentiles",
                     test_cadence_percentiles);
+    g_test_add_func("/xgrid/stats-overlay/zero-baseline",
+                    test_cadence_accepts_zero_baseline);
     g_test_add_func("/xgrid/stats-overlay/ring", test_cadence_ring_and_copy);
     g_test_add_func("/xgrid/stats-overlay/target", test_target_fps);
     g_test_add_func("/xgrid/stats-overlay/format", test_format);

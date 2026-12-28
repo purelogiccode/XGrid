@@ -315,10 +315,12 @@ The presentation filter, frame-rate limit, frame-skip choice, overlays and host
 audio selection can also be selected through the `DISPLAY` and `AUDIO` commands
 over the control channel, or through the `XGRID_PRESENT_FILTER`,
 `XGRID_FPS_LIMIT`, `XGRID_FRAME_SKIP`, `XGRID_FPS_OVERLAY`,
-`XGRID_DIAGNOSTIC_OVERLAY`, `XGRID_STATS_OVERLAY`, `XGRID_OVERLAY_POSITION`,
+`XGRID_DIAGNOSTIC_OVERLAY`, `XGRID_STATS_OVERLAY`, `XGRID_CROP_LEFT`,
+`XGRID_CROP_RIGHT`, `XGRID_CROP_TOP`, `XGRID_CROP_BOTTOM`, `XGRID_ANISOTROPY`,
+`XGRID_FXAA`, `XGRID_DOWNSAMPLE`, `XGRID_PRESET`, `XGRID_PRESET_PARAMS`,
+`XGRID_OVERLAY_POSITION`,
 `XGRID_OVERLAY_SCALE`, `XGRID_OVERLAY_OPACITY`, `XGRID_OVERLAY_DETAIL`,
-`XGRID_OVERLAY_INTERVAL`, `XGRID_OVERLAY_MARGIN`, `XGRID_PRESET` and
-`XGRID_PRESET_PARAMS` environment variables at launch. `DISPLAY STATS-OVERLAY
+`XGRID_OVERLAY_INTERVAL`, `XGRID_OVERLAY_MARGIN` environment variables at launch. `DISPLAY STATS-OVERLAY
 0|1` and the `present.stats-overlay` runtime setting toggle the 5DO-style stats
 overlay.
 
@@ -390,6 +392,14 @@ fall back.
 | `XGRID_PRESENT_FILTER` | Initial presentation filter for the core (`nearest`, `bilinear`, `scanline`, `crt`, `sharp-bilinear`, `crt-curved`, `bicubic`, `lanczos`, `scale2x`, `crt-slot`, `crt-shadow`, `cas`, `fsr`). |
 | `XGRID_FPS_OVERLAY` | `1` starts with the core-drawn frame-rate overlay. |
 | `XGRID_DIAGNOSTIC_OVERLAY` | `1` starts with the core-drawn diagnostics overlay. |
+| `XGRID_STATS_OVERLAY` | `1` starts with the core-drawn 5DO-style stats overlay. |
+| `XGRID_CROP_LEFT`, `XGRID_CROP_RIGHT` | Per-edge horizontal crop in console pixels (`0`-`96`). |
+| `XGRID_CROP_TOP`, `XGRID_CROP_BOTTOM` | Per-edge vertical crop in console pixels (`0`-`72`). |
+| `XGRID_ANISOTROPY` | Host anisotropic filtering: `0` (guest request) or `2`, `4`, `8`, `16`. |
+| `XGRID_FXAA` | `1` enables presentation FXAA. |
+| `XGRID_DOWNSAMPLE` | Downsample target: `0` off or `1`, `2`, `4` times the console resolution. |
+| `XGRID_PRESET` | Vulkan `.slangp` shader preset path, or empty for the built-in filter. |
+| `XGRID_PRESET_PARAMS` | Semicolon-separated preset parameter overrides; empty restores the preset defaults. |
 | `XGRID_OVERLAY_POSITION` | Overlay corner: `0` top-left, `1` top-right, `2` bottom-left, `3` bottom-right. |
 | `XGRID_OVERLAY_SCALE` | Overlay glyph scale: `0` automatic, `1` to `4` fixed. |
 | `XGRID_OVERLAY_OPACITY` | Overlay background opacity, 20-100 percent. |

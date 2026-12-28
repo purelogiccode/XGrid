@@ -24,20 +24,28 @@ public static class XemuCoreFaults
     public static bool IsStorageConflict(string? message, string? logTail, string? hddPath = null)
     {
         string text = (message ?? string.Empty) + "\n" + (logTail ?? string.Empty);
-        if (!text.Contains("Could not open", StringComparison.OrdinalIgnoreCase))
+        bool hasHddPath = !string.IsNullOrWhiteSpace(hddPath);
+        foreach (string line in text.Split('\n'))
         {
-            return false;
+            if (!line.Contains("Could not open", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            if (line.Contains("being used by another process", StringComparison.OrdinalIgnoreCase)
+                || line.Contains("used by another process", StringComparison.OrdinalIgnoreCase)
+                || line.Contains("sharing violation", StringComparison.OrdinalIgnoreCase)
+                || line.Contains("lock violation", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+
+            if (hasHddPath && line.Contains(hddPath!, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
         }
 
-        if (text.Contains("being used by another process", StringComparison.OrdinalIgnoreCase)
-            || text.Contains("used by another process", StringComparison.OrdinalIgnoreCase)
-            || text.Contains("sharing violation", StringComparison.OrdinalIgnoreCase)
-            || text.Contains("lock violation", StringComparison.OrdinalIgnoreCase))
-        {
-            return true;
-        }
-
-        return !string.IsNullOrWhiteSpace(hddPath)
-               && text.Contains(hddPath, StringComparison.OrdinalIgnoreCase);
+        return false;
     }
 }

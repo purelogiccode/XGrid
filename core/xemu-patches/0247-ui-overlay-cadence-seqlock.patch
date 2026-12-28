@@ -1,0 +1,127 @@
+diff --git a/core/ui/xemu-overlay.cc b/core/ui/xemu-overlay.cc
+index 5b290d0f..a0c036cc 100644
+--- a/core/ui/xemu-overlay.cc
++++ b/core/ui/xemu-overlay.cc
+@@ -90,8 +90,9 @@ static XGridStatsCadenceSnapshot g_stats_cadence_snapshot;
+ static bool g_stats_cadence_snapshot_valid;
+ static bool g_stats_cadence_sampled;
+ 
+-/* Lock-free publication of the rolling cadence for the control thread. */
++/* Seqlock publication of the rolling cadence for the control thread. */
+ static int64_t g_published_cadence_us;
++static std::atomic<uint32_t> g_published_seq{0};
+ static std::atomic<uint64_t> g_published_frames{0};
+ static std::atomic<uint32_t> g_published_samples{0};
+ static std::atomic<uint32_t> g_published_p50_us{0};
+@@ -213,21 +214,28 @@ static void overlay_publish_cadence(int64_t now)
+     g_published_cadence_us = now;
+ 
+     XGridStatsCadenceSnapshot snapshot;
+-    if (!xgrid_stats_cadence_snapshot(&g_stats_cadence, 0.0, &snapshot)) {
++    bool valid =
++        xgrid_stats_cadence_snapshot(&g_stats_cadence, 0.0, &snapshot);
++    uint32_t seq = g_published_seq.load(std::memory_order_relaxed);
++    g_published_seq.store(seq + 1u, std::memory_order_relaxed);
++    std::atomic_thread_fence(std::memory_order_release);
++    if (!valid) {
+         g_published_samples.store(0, std::memory_order_relaxed);
+-        return;
+-    }
+-    g_published_p50_us.store(overlay_cadence_us(snapshot.p50_ms),
+-                             std::memory_order_relaxed);
+-    g_published_p95_us.store(overlay_cadence_us(snapshot.p95_ms),
+-                             std::memory_order_relaxed);
+-    g_published_p99_us.store(overlay_cadence_us(snapshot.p99_ms),
+-                             std::memory_order_relaxed);
+-    g_published_max_us.store(overlay_cadence_us(snapshot.max_ms),
+-                             std::memory_order_relaxed);
+-    g_published_mean_us.store(overlay_cadence_us(snapshot.mean_ms),
+-                              std::memory_order_relaxed);
+-    g_published_samples.store(snapshot.samples, std::memory_order_release);
++    } else {
++        g_published_p50_us.store(overlay_cadence_us(snapshot.p50_ms),
++                                 std::memory_order_relaxed);
++        g_published_p95_us.store(overlay_cadence_us(snapshot.p95_ms),
++                                 std::memory_order_relaxed);
++        g_published_p99_us.store(overlay_cadence_us(snapshot.p99_ms),
++                                 std::memory_order_relaxed);
++        g_published_max_us.store(overlay_cadence_us(snapshot.max_ms),
++                                 std::memory_order_relaxed);
++        g_published_mean_us.store(overlay_cadence_us(snapshot.mean_ms),
++                                  std::memory_order_relaxed);
++        g_published_samples.store(snapshot.samples,
++                                  std::memory_order_relaxed);
++    }
++    g_published_seq.store(seq + 2u, std::memory_order_release);
+ }
+ 
+ static void overlay_count_present(int64_t now)
+@@ -1079,22 +1087,43 @@ void xemu_overlay_present_cadence(XemuOverlayCadence *out)
+         return;
+     }
+     out->frames = g_published_frames.load(std::memory_order_relaxed);
+-    uint32_t samples =
+-        g_published_samples.load(std::memory_order_acquire);
+-    out->samples = samples;
+-    if (samples < 2) {
+-        out->p50_us = 0;
+-        out->p95_us = 0;
+-        out->p99_us = 0;
+-        out->max_us = 0;
+-        out->mean_us = 0;
++    for (;;) {
++        uint32_t seq = g_published_seq.load(std::memory_order_acquire);
++        if ((seq & 1u) != 0) {
++            continue;
++        }
++        uint32_t samples =
++            g_published_samples.load(std::memory_order_relaxed);
++        uint32_t p50 =
++            g_published_p50_us.load(std::memory_order_relaxed);
++        uint32_t p95 =
++            g_published_p95_us.load(std::memory_order_relaxed);
++        uint32_t p99 =
++            g_published_p99_us.load(std::memory_order_relaxed);
++        uint32_t max =
++            g_published_max_us.load(std::memory_order_relaxed);
++        uint32_t mean =
++            g_published_mean_us.load(std::memory_order_relaxed);
++        std::atomic_thread_fence(std::memory_order_acquire);
++        if (g_published_seq.load(std::memory_order_acquire) != seq) {
++            continue;
++        }
++        out->samples = samples;
++        if (samples < 2) {
++            out->p50_us = 0;
++            out->p95_us = 0;
++            out->p99_us = 0;
++            out->max_us = 0;
++            out->mean_us = 0;
++        } else {
++            out->p50_us = p50;
++            out->p95_us = p95;
++            out->p99_us = p99;
++            out->max_us = max;
++            out->mean_us = mean;
++        }
+         return;
+     }
+-    out->p50_us = g_published_p50_us.load(std::memory_order_relaxed);
+-    out->p95_us = g_published_p95_us.load(std::memory_order_relaxed);
+-    out->p99_us = g_published_p99_us.load(std::memory_order_relaxed);
+-    out->max_us = g_published_max_us.load(std::memory_order_relaxed);
+-    out->mean_us = g_published_mean_us.load(std::memory_order_relaxed);
+ }
+ 
+ void xemu_overlay_shutdown(void)
+@@ -1128,8 +1157,9 @@ void xemu_overlay_shutdown(void)
+     g_stats_cadence_snapshot_valid = false;
+     g_stats_cadence_sampled = false;
+     g_published_cadence_us = 0;
++    g_published_seq.store(0, std::memory_order_relaxed);
+     g_published_frames.store(0, std::memory_order_relaxed);
+-    g_published_samples.store(0, std::memory_order_release);
++    g_published_samples.store(0, std::memory_order_relaxed);
+     g_published_p50_us.store(0, std::memory_order_relaxed);
+     g_published_p95_us.store(0, std::memory_order_relaxed);
+     g_published_p99_us.store(0, std::memory_order_relaxed);

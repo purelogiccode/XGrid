@@ -562,14 +562,7 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
             return false;
         }
 
-        int size = Marshal.SizeOf<ExtendedCoreStatistics>();
-        if (payload.Length < size)
-        {
-            return false;
-        }
-
-        stats = MemoryMarshal.Read<ExtendedCoreStatistics>(payload);
-        return stats.Version >= 2 && stats.StructSize >= size;
+        return ExtendedCoreStatistics.TryParse(payload, out stats);
     }
 
     /// <summary>Gets the process exit code once it has exited, or -1 before then.</summary>

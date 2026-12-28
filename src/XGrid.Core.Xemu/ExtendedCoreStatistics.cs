@@ -1,3 +1,4 @@
+using System;
 using System.Globalization;
 using System.Runtime.InteropServices;
 
@@ -246,6 +247,48 @@ public struct ExtendedCoreStatistics
 
     /// <summary>Gets the mean presented-frame interval in milliseconds.</summary>
     public readonly double PresentedMeanMilliseconds => PresentedMeanMicroseconds / 1000.0;
+
+    /// <summary>
+    /// Parses a STATS payload, accepting the 208-byte layout produced by cores
+    /// before presented-frame cadence was appended. Missing trailing fields stay
+    /// zero.
+    /// </summary>
+    /// <param name="payload">Decoded binary STATS response.</param>
+    /// <param name="stats">Receives the parsed snapshot.</param>
+    /// <returns>True when the payload carries a supported snapshot.</returns>
+    internal static bool TryParse(byte[] payload, out ExtendedCoreStatistics stats)
+    {
+        const int minimumStructSize = 208;
+        stats = default;
+        ArgumentNullException.ThrowIfNull(payload);
+        if (payload.Length < minimumStructSize)
+        {
+            return false;
+        }
+
+        int size = Marshal.SizeOf<ExtendedCoreStatistics>();
+        byte[] buffer;
+        if (payload.Length >= size)
+        {
+            buffer = payload;
+        }
+        else
+        {
+            buffer = new byte[size];
+            Buffer.BlockCopy(payload, 0, buffer, 0, payload.Length);
+        }
+
+        ExtendedCoreStatistics parsed = MemoryMarshal.Read<ExtendedCoreStatistics>(buffer);
+        if (parsed.Version < 2
+            || parsed.StructSize < minimumStructSize
+            || parsed.StructSize > (uint)payload.Length)
+        {
+            return false;
+        }
+
+        stats = parsed;
+        return true;
+    }
 
     /// <summary>Gets a value indicating whether the configured limit is Auto (-1).</summary>
     public readonly bool FrameRateLimitIsAuto => FrameRateLimit < 0;

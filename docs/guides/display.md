@@ -429,7 +429,7 @@ All toggles apply live through the control channel. The shell's **Activity** pag
 shows the same counters as text, including dedicated cache and audio lines.
 
 The core also draws a compact speed badge on its own picture, independent of
-the two overlay toggles: **Fast-forward x4** (or **x8** and other multipliers
+the overlay toggles: **Fast-forward x4** (or **x8** and other multipliers
 selected over the control channel) while fast-forward runs, and **Normal speed
 (1x)** for a couple of seconds after returning to real time. It uses the same
 corner, scale, opacity and margin as the core overlays and is never recorded or
@@ -437,9 +437,10 @@ written into a screenshot.
 
 **Frame-rate limit** caps presented frames per second. **Auto** is the default
 for new settings; it resolves to the active display refresh (rounded to the
-nearest whole Hz) and re-resolves on display or fullscreen changes. It stays
-unlimited until the display reports a refresh rate, and the resolved cap
-appears in Activity and the diagnostics overlay. **Unlimited** presents as
+nearest whole Hz) and re-resolves on display or fullscreen changes. It falls
+back to 60 fps while the display does not report a refresh rate, and the
+resolved cap appears in Activity and the diagnostics overlay. **Unlimited**
+presents as
 often as the host allows; the fixed choices (30, 60, 90, 120, 144 and 240 fps)
 limit presentation only. At normal speed the emulated machine keeps its own
 clock, so a frame-rate limit changes presentation rate, not game speed or
@@ -450,8 +451,8 @@ with the speed multiplier, so a 60 fps choice presents up to 240 fps at 4×.
 resolved limit. With skipping off, the core catches up by presenting the late
 frames back-to-back. With skipping on, it drops the missed deadlines and resumes
 at the next interval, trading smoothness for a lighter, more even render load.
-The option has no effect while the limit is **Unlimited** (or Auto with no known
-display refresh).
+The option has no effect while the limit is **Unlimited**; Auto resolves to an
+effective cap (60 fps when the refresh is unknown), so skipping still applies.
 
 The shell only selects these values; pacing and skipping run in the core's
 render loop. Changes apply live through the control channel.

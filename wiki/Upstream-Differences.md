@@ -56,7 +56,7 @@ Full page: [XGrid core vs upstream xemu](https://github.com/purelogiccode/XGrid/
 
 ## Upstream files changed
 
-The patch record is `core/xemu-patches/0007`-`0236`:
+The patch record is `core/xemu-patches/0007`-`0248`:
 
 | Patch | Area |
 | --- | --- |
@@ -163,8 +163,20 @@ The patch record is `core/xemu-patches/0007`-`0236`:
 | 0234 | Add signed overscan, per-edge cropping, FXAA, GPU box downsampling and host-forced anisotropic filtering in the core OpenGL and Vulkan presentation paths |
 | 0235 | Add optional librashader Vulkan shader presets with preset path/parameters, DAC/crop/overscan prepass and fallback to the built-in filter |
 | 0236 | Publish the rolling presented-frame cadence through the core overlay atomics for `STATS` version 10 |
+| 0237 | Define Vulkan graphics-pipeline-library types when building against older headers |
+| 0238 | Cast the `g_build_filename` varargs sentinel when opening librashader |
+| 0239 | Allocate the pgraph LRU test fixture on the heap for Windows ARM64 stack limits |
+| 0240 | Cache the Windows QPC nanoseconds-per-tick multiplier and split fallback |
+| 0241 | Replace the Windows short-poll spin with a hybrid waitable-timer sleep and final spin |
+| 0242 | Size per-CPU TLB arrays for the i386 target's eight MMU modes |
+| 0243 | Add single-page dirty-bitmap fast paths in `system/physmem.c` |
+| 0244 | Give each APU voice worker its own condition and wake only queued workers |
+| 0245 | Optimize the DSP 56-bit multiply and cache resolved handlers per PRAM address |
+| 0246 | Fix multi-pass Vulkan presentation flip flags and positive-overscan preset footprint |
+| 0247 | Publish presented-frame cadence through a seqlock for coherent `STATS` reads |
+| 0248 | Use `NtDelayExecution` for the Windows poll wait instead of a per-thread timer handle |
 
-145 existing source/build files are changed; `ui/xemu-input.c` carries
+150 existing source/build files are changed; `ui/xemu-input.c` carries
 the largest share because of Chihiro JVS, gun, card and force-feedback input.
 
 ## What did not change

@@ -41,6 +41,7 @@ typedef struct XGridStatsCadence {
     uint32_t intervals_us[XGRID_STATS_CADENCE_CAPACITY];
     uint32_t next;
     uint32_t count;
+    bool has_last;
     int64_t last_us;
 } XGridStatsCadence;
 

@@ -102,12 +102,14 @@ encoder token to `RECORD START <path> <fps> <quality> <encoder>` and query
 ## What is recorded
 
 The core samples the same composed picture it presents: the guest frame, the
-selected presentation filter, the colour adjustments and the overscan crop,
-with the core's own scaling. Integer scaling only changes the window
-presentation. Shell chrome such as the toolbar, log dock, notifications and
-dialogs is never included, and the core's presentation overlays are not sampled
-either. On an HDR host, captures read the SDR tone-mapped display image, so both
-hardware and software encoders receive SDR frames.
+selected presentation filter, the colour adjustments, FXAA/downsampling and the
+crop/overscan geometry, with the core's own scaling. Integer scaling only
+changes the window presentation, and a Vulkan shader preset is presentation-only
+and is not part of the recording. Shell chrome such as the toolbar, log dock,
+notifications and dialogs is never included, and the core's presentation
+overlays are not sampled either. On an HDR host, captures read the SDR
+tone-mapped display image, so both hardware and software encoders receive SDR
+frames.
 
 ## Troubleshooting
 
