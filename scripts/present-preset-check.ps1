@@ -15,7 +15,8 @@
 #
 # The check requires a real Windows desktop session and a Vulkan-capable GPU.
 # Firmware, game images and the HDD image stay local; pass a scratch HDD or let
-# the script create a small qcow2 overlay when qemu-img is available.
+# the script create a small qcow2 overlay when qemu-img is available (otherwise
+# it copies the HDD image into the work directory).
 param(
     [string]$Core = '',
     [string]$FirmwareDir = 'data/xemu',
@@ -94,7 +95,9 @@ function New-ScratchHdd([string]$source, [string]$workDirectory) {
         }
     }
 
-    return [pscustomobject]@{ Path = $source; Created = $false }
+    $copy = Join-Path $workDirectory ("hdd" + [IO.Path]::GetExtension($source))
+    Copy-Item -LiteralPath $source -Destination $copy -Force
+    return [pscustomobject]@{ Path = $copy; Created = $true }
 }
 
 function Write-CoreConfig([string]$path, [hashtable]$settings) {
@@ -314,7 +317,8 @@ function Wait-CoreLog([string]$pattern, [int]$timeoutSeconds, [string]$what) {
         }
         Start-Sleep -Milliseconds 100
     }
-    throw "Timed out waiting for $what."
+    $tail = @((Read-CoreLog) -split "`r?`n" | Select-Object -Last 12) -join "`n"
+    throw "Timed out waiting for $what.`n$tail"
 }
 
 function Get-Stats {

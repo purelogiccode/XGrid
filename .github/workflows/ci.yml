@@ -867,6 +867,7 @@ jobs:
             wt-data/render-parity/**/*.txt
             wt-data/present-preset/**/*.png
             wt-data/present-preset/**/*.json
+            wt-data/present-preset/*.log
           if-no-files-found: ignore
 
   # ---------------------------------------------------------------------------
@@ -950,6 +951,7 @@ jobs:
           name: present-preset-benchmark
           path: |
             wt-data/present-preset-benchmark/last.json
+            wt-data/present-preset-benchmark/*.log
             benchmarks/present-preset/win-x64.json
           if-no-files-found: ignore
 
