@@ -317,6 +317,14 @@ void xgrid_zar_image_close(XGridZarImage *s)
         return;
     }
 
+    /*
+     * Stop and join the read-ahead worker before releasing its file handle
+     * and compressed-block scratch buffer: an in-flight prefetch still uses
+     * both through the decode callback.
+     */
+    xgrid_decode_cache_free(s->cache);
+    s->cache = NULL;
+
     if (s->file != NULL) {
         fclose(s->file);
         s->file = NULL;
@@ -330,8 +338,6 @@ void xgrid_zar_image_close(XGridZarImage *s)
     s->file_tree = NULL;
     g_free(s->compressed);
     s->compressed = NULL;
-    xgrid_decode_cache_free(s->cache);
-    s->cache = NULL;
     zar_iso_free(s);
     g_free(s);
 }
