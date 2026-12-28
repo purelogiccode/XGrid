@@ -10,7 +10,7 @@ public sealed class ExtendedCoreStatisticsTests
     [Fact]
     public void LayoutMatchesTheNativeSnapshot()
     {
-        Assert.Equal(208, Marshal.SizeOf<ExtendedCoreStatistics>());
+        Assert.Equal(240, Marshal.SizeOf<ExtendedCoreStatistics>());
         Assert.Equal(0, Marshal.OffsetOf<ExtendedCoreStatistics>(nameof(ExtendedCoreStatistics.StructSize)).ToInt32());
         Assert.Equal(8, Marshal.OffsetOf<ExtendedCoreStatistics>(nameof(ExtendedCoreStatistics.FrameCount)).ToInt32());
         Assert.Equal(56, Marshal.OffsetOf<ExtendedCoreStatistics>(nameof(ExtendedCoreStatistics.AudioUnderruns)).ToInt32());
@@ -36,6 +36,30 @@ public sealed class ExtendedCoreStatisticsTests
         Assert.Equal(196, Marshal.OffsetOf<ExtendedCoreStatistics>(nameof(ExtendedCoreStatistics.PipelineCacheEvictions)).ToInt32());
         Assert.Equal(200, Marshal.OffsetOf<ExtendedCoreStatistics>(nameof(ExtendedCoreStatistics.FrameRateLimit)).ToInt32());
         Assert.Equal(204, Marshal.OffsetOf<ExtendedCoreStatistics>(nameof(ExtendedCoreStatistics.EffectiveFrameRateLimit)).ToInt32());
+        Assert.Equal(208, Marshal.OffsetOf<ExtendedCoreStatistics>(nameof(ExtendedCoreStatistics.PresentedFrames)).ToInt32());
+        Assert.Equal(216, Marshal.OffsetOf<ExtendedCoreStatistics>(nameof(ExtendedCoreStatistics.PresentedSamples)).ToInt32());
+        Assert.Equal(220, Marshal.OffsetOf<ExtendedCoreStatistics>(nameof(ExtendedCoreStatistics.PresentedP50Microseconds)).ToInt32());
+        Assert.Equal(224, Marshal.OffsetOf<ExtendedCoreStatistics>(nameof(ExtendedCoreStatistics.PresentedP95Microseconds)).ToInt32());
+        Assert.Equal(228, Marshal.OffsetOf<ExtendedCoreStatistics>(nameof(ExtendedCoreStatistics.PresentedP99Microseconds)).ToInt32());
+        Assert.Equal(232, Marshal.OffsetOf<ExtendedCoreStatistics>(nameof(ExtendedCoreStatistics.PresentedMaxMicroseconds)).ToInt32());
+        Assert.Equal(236, Marshal.OffsetOf<ExtendedCoreStatistics>(nameof(ExtendedCoreStatistics.PresentedMeanMicroseconds)).ToInt32());
+    }
+
+    [Fact]
+    public void PresentedCadenceHelpersConvertMicroseconds()
+    {
+        var stats = new ExtendedCoreStatistics
+        {
+            PresentedP50Microseconds = 4166,
+            PresentedP95Microseconds = 4335,
+            PresentedP99Microseconds = 5113,
+            PresentedMeanMicroseconds = 4167,
+        };
+
+        Assert.Equal(4.166, stats.PresentedP50Milliseconds, 3);
+        Assert.Equal(4.335, stats.PresentedP95Milliseconds, 3);
+        Assert.Equal(5.113, stats.PresentedP99Milliseconds, 3);
+        Assert.Equal(4.167, stats.PresentedMeanMilliseconds, 3);
     }
 
     [Fact]

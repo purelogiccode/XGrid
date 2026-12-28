@@ -1,0 +1,166 @@
+diff --git a/core/ui/xemu-overlay.cc b/core/ui/xemu-overlay.cc
+index 23f16f98..5b290d0f 100644
+--- a/core/ui/xemu-overlay.cc
++++ b/core/ui/xemu-overlay.cc
+@@ -11,6 +11,7 @@
+ 
+ #include "qemu/osdep.h"
+ 
++#include <atomic>
+ #include <stdio.h>
+ #include <string.h>
+ 
+@@ -88,6 +89,16 @@ static XGridStatsCadence g_stats_cadence;
+ static XGridStatsCadenceSnapshot g_stats_cadence_snapshot;
+ static bool g_stats_cadence_snapshot_valid;
+ static bool g_stats_cadence_sampled;
++
++/* Lock-free publication of the rolling cadence for the control thread. */
++static int64_t g_published_cadence_us;
++static std::atomic<uint64_t> g_published_frames{0};
++static std::atomic<uint32_t> g_published_samples{0};
++static std::atomic<uint32_t> g_published_p50_us{0};
++static std::atomic<uint32_t> g_published_p95_us{0};
++static std::atomic<uint32_t> g_published_p99_us{0};
++static std::atomic<uint32_t> g_published_max_us{0};
++static std::atomic<uint32_t> g_published_mean_us{0};
+ static bool g_stats_was_enabled;
+ static double g_stats_target_fps = XEMU_OVERLAY_DEFAULT_TARGET_FPS;
+ static double g_stats_target_ms =
+@@ -181,6 +192,44 @@ static uint16_t overlay_clamp_sample(double value)
+     return (uint16_t)(value + 0.5);
+ }
+ 
++static uint32_t overlay_cadence_us(double value_ms)
++{
++    double value_us = value_ms * 1000.0;
++    if (!(value_us > 0.0)) {
++        return 0;
++    }
++    if (value_us >= (double)UINT32_MAX) {
++        return UINT32_MAX;
++    }
++    return (uint32_t)(value_us + 0.5);
++}
++
++static void overlay_publish_cadence(int64_t now)
++{
++    if (g_published_cadence_us != 0 &&
++        now - g_published_cadence_us < XEMU_OVERLAY_STATS_INTERVAL_US) {
++        return;
++    }
++    g_published_cadence_us = now;
++
++    XGridStatsCadenceSnapshot snapshot;
++    if (!xgrid_stats_cadence_snapshot(&g_stats_cadence, 0.0, &snapshot)) {
++        g_published_samples.store(0, std::memory_order_relaxed);
++        return;
++    }
++    g_published_p50_us.store(overlay_cadence_us(snapshot.p50_ms),
++                             std::memory_order_relaxed);
++    g_published_p95_us.store(overlay_cadence_us(snapshot.p95_ms),
++                             std::memory_order_relaxed);
++    g_published_p99_us.store(overlay_cadence_us(snapshot.p99_ms),
++                             std::memory_order_relaxed);
++    g_published_max_us.store(overlay_cadence_us(snapshot.max_ms),
++                             std::memory_order_relaxed);
++    g_published_mean_us.store(overlay_cadence_us(snapshot.mean_ms),
++                              std::memory_order_relaxed);
++    g_published_samples.store(snapshot.samples, std::memory_order_release);
++}
++
+ static void overlay_count_present(int64_t now)
+ {
+     if (g_last_present_us != 0) {
+@@ -190,6 +239,7 @@ static void overlay_count_present(int64_t now)
+                                  g_present_frame_ms * 0.9 + delta_ms * 0.1;
+     }
+     g_last_present_us = now;
++    g_published_frames.fetch_add(1, std::memory_order_relaxed);
+ 
+     if (g_fps_window_us == 0) {
+         g_fps_window_us = now;
+@@ -205,6 +255,7 @@ static void overlay_count_present(int64_t now)
+         g_graph_generation++;
+     }
+     xgrid_stats_cadence_add(&g_stats_cadence, now);
++    overlay_publish_cadence(now);
+ }
+ 
+ static void overlay_sample_stats(int64_t now)
+@@ -1022,6 +1073,30 @@ bool xemu_overlay_frame(int surface_width, int surface_height,
+     return true;
+ }
+ 
++void xemu_overlay_present_cadence(XemuOverlayCadence *out)
++{
++    if (out == NULL) {
++        return;
++    }
++    out->frames = g_published_frames.load(std::memory_order_relaxed);
++    uint32_t samples =
++        g_published_samples.load(std::memory_order_acquire);
++    out->samples = samples;
++    if (samples < 2) {
++        out->p50_us = 0;
++        out->p95_us = 0;
++        out->p99_us = 0;
++        out->max_us = 0;
++        out->mean_us = 0;
++        return;
++    }
++    out->p50_us = g_published_p50_us.load(std::memory_order_relaxed);
++    out->p95_us = g_published_p95_us.load(std::memory_order_relaxed);
++    out->p99_us = g_published_p99_us.load(std::memory_order_relaxed);
++    out->max_us = g_published_max_us.load(std::memory_order_relaxed);
++    out->mean_us = g_published_mean_us.load(std::memory_order_relaxed);
++}
++
+ void xemu_overlay_shutdown(void)
+ {
+     g_free(g_pixels);
+@@ -1052,6 +1127,14 @@ void xemu_overlay_shutdown(void)
+     memset(&g_stats_cadence_snapshot, 0, sizeof(g_stats_cadence_snapshot));
+     g_stats_cadence_snapshot_valid = false;
+     g_stats_cadence_sampled = false;
++    g_published_cadence_us = 0;
++    g_published_frames.store(0, std::memory_order_relaxed);
++    g_published_samples.store(0, std::memory_order_release);
++    g_published_p50_us.store(0, std::memory_order_relaxed);
++    g_published_p95_us.store(0, std::memory_order_relaxed);
++    g_published_p99_us.store(0, std::memory_order_relaxed);
++    g_published_max_us.store(0, std::memory_order_relaxed);
++    g_published_mean_us.store(0, std::memory_order_relaxed);
+     g_stats_was_enabled = false;
+     g_stats_target_fps = XEMU_OVERLAY_DEFAULT_TARGET_FPS;
+     g_stats_target_ms = 1000.0 / XEMU_OVERLAY_DEFAULT_TARGET_FPS;
+diff --git a/core/ui/xemu-overlay.h b/core/ui/xemu-overlay.h
+index d744af62..b579e8f1 100644
+--- a/core/ui/xemu-overlay.h
++++ b/core/ui/xemu-overlay.h
+@@ -56,6 +56,25 @@ bool xemu_overlay_frame(int surface_width, int surface_height,
+ /** Releases the cached panel. */
+ void xemu_overlay_shutdown(void);
+ 
++/** Snapshot of the rolling presented-frame cadence published by the core. */
++typedef struct XemuOverlayCadence {
++    /** Presented frames counted since the overlay module started. */
++    uint64_t frames;
++    /** Number of intervals in the rolling window; zero until two presents. */
++    uint32_t samples;
++    uint32_t p50_us;
++    uint32_t p95_us;
++    uint32_t p99_us;
++    uint32_t max_us;
++    uint32_t mean_us;
++} XemuOverlayCadence;
++
++/**
++ * Copies the latest rolling presented-frame cadence. Safe to call from the
++ * control thread while the presenter counts frames.
++ */
++void xemu_overlay_present_cadence(XemuOverlayCadence *out);
++
+ #ifdef __cplusplus
+ }
+ #endif

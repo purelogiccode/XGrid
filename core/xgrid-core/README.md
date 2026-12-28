@@ -66,7 +66,9 @@ On the Vulkan path `present.preset` (`XGRID_PRESET`, TOML
 instead of the built-in filter. The presenter loads the optional MPL-2.0
 librashader runtime from `XGRID_LIBRASHADER`, from beside the core
 (`librashader.dll`, `librashader.so` or `librashader.dylib`), or through the
-platform library search. A prepass maps the display image through the DAC
+platform library search. Official Windows packages ship `librashader.dll`; the
+Windows build script `scripts/fetch-librashader.ps1` fetches the pinned x64 or
+ARM64 release. A prepass maps the display image through the DAC
 palette, active crop and signed overscan into a console-resolution RGBA8 target,
 librashader runs the preset chain into a target sized to the picture rectangle,
 and the final pass applies the user colour adjustments, HDR output and core
@@ -140,7 +142,11 @@ one `config` event. String settings (`present.preset` and
 five layers and precedence, appear in the `strings` array of the effective JSON,
 and accept `CONFIG SET` / `CONFIG RESET` as well as the `DISPLAY PRESET` and
 `DISPLAY PRESET-PARAMS` control lines (base64-encoded values; empty disables at
-the command layer). `DIAGNOSTICS` returns build identity, OS/CPU, renderer and
+the command layer). `STATS` (extended layout version 10, 240 bytes) also
+publishes the presented-frame count and the rolling presented-frame cadence
+p50/p95/p99/max/mean from the overlay window, including the preset chain
+because it runs before presentation. `DIAGNOSTICS` returns build identity,
+OS/CPU, renderer and
 graphics device strings, the recent structured events and the newest crash
 report path. It is the snapshot the shell attaches to a native-fault bug report;
 the core never sends the report itself. `tests/unit/test-xgrid-settings.c` pins

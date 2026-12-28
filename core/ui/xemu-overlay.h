@@ -56,6 +56,25 @@ bool xemu_overlay_frame(int surface_width, int surface_height,
 /** Releases the cached panel. */
 void xemu_overlay_shutdown(void);
 
+/** Snapshot of the rolling presented-frame cadence published by the core. */
+typedef struct XemuOverlayCadence {
+    /** Presented frames counted since the overlay module started. */
+    uint64_t frames;
+    /** Number of intervals in the rolling window; zero until two presents. */
+    uint32_t samples;
+    uint32_t p50_us;
+    uint32_t p95_us;
+    uint32_t p99_us;
+    uint32_t max_us;
+    uint32_t mean_us;
+} XemuOverlayCadence;
+
+/**
+ * Copies the latest rolling presented-frame cadence. Safe to call from the
+ * control thread while the presenter counts frames.
+ */
+void xemu_overlay_present_cadence(XemuOverlayCadence *out);
+
 #ifdef __cplusplus
 }
 #endif

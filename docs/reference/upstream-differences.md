@@ -19,7 +19,7 @@ described in the guides.
 | Recorded upstream commit | `aa54c34cae1c09410d74c69a44210a9867fe2d16` (`core/XEMU_COMMIT`) |
 | Reviewed upstream commit | `9896f073e739a46102d8f4b97c7eaa3bac54c1aa` (`core/XEMU_REVIEWED_COMMIT`) |
 | XGrid-native code | `core/xgrid-core/` |
-| Upstream edit record | `core/xemu-patches/` (retained patches `0007`-`0235`; 230 files) |
+| Upstream edit record | `core/xemu-patches/` (retained patches `0007`-`0236`; 231 files) |
 | Ported arcade machine | `core/hw/xbox/chihiro/` |
 | Third-party notices | `THIRD_PARTY_NOTICES.md`, `docs/legal/licensing.md` |
 
@@ -32,7 +32,7 @@ comparison, not a claim that every changed line is listed.
 | Measure | Count |
 | --- | --- |
 | Existing upstream source/build files changed | 145 |
-| Patch files in the current record | 230 |
+| Patch files in the current record | 231 |
 | New Sega Chihiro files | 34 |
 | Files under `core/xgrid-core/` (including vendored libraries and presets) | 248 |
 
@@ -260,7 +260,9 @@ read the current location from the map at the end of this page.
 | `0234-ui-presentation-extras.patch` | Add signed overscan, per-edge cropping, FXAA, GPU box downsampling and host-forced anisotropic filtering to the OpenGL and Vulkan presentation paths | `config_spec.yml`, `hw/xbox/nv2a/pgraph/gl/texture.c`, `hw/xbox/nv2a/pgraph/vk/texture.c`, `ui/xemu.c`, `ui/xemu-present.cc`, `ui/xemu-vk-present.cc` |
 | `0235-ui-shader-presets.patch` | Add `display.quality.shader_preset`/`shader_preset_params`, accept string keys in `-xgrid-config`, load TOML shader preset settings, and add the optional librashader Vulkan preset chain with a DAC/crop/overscan prepass, parameter tuning, runtime/executable-relative library lookup and fallback to the built-in filter | `config_spec.yml`, `ui/xemu.c`, `ui/xemu-vk-present.cc` |
 
-Later patch records 0056-0235 are kept in the same directory; this table is
+| `0236-present-cadence-stats.patch` | Publish the rolling presented-frame cadence (frames and p50/p95/p99/max/mean intervals) through the core overlay atomics for `STATS` version 10 | `ui/xemu-overlay.cc`, `ui/xemu-overlay.h` |
+
+Later patch records 0056-0236 are kept in the same directory; this table is
 selective and the patch files are the authoritative provenance record.
 
 Some files appear in more than one patch because they carry more than one

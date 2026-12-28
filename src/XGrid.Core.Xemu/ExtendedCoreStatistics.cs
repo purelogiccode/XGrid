@@ -158,6 +158,27 @@ public struct ExtendedCoreStatistics
     /// <summary>Resolved presentation limit in frames per second; 0 is unlimited.</summary>
     public uint EffectiveFrameRateLimit;
 
+    /// <summary>Presented frames counted since the core started.</summary>
+    public ulong PresentedFrames;
+
+    /// <summary>Intervals in the rolling presented-frame cadence window.</summary>
+    public uint PresentedSamples;
+
+    /// <summary>Median presented-frame interval in microseconds.</summary>
+    public uint PresentedP50Microseconds;
+
+    /// <summary>95th percentile presented-frame interval in microseconds.</summary>
+    public uint PresentedP95Microseconds;
+
+    /// <summary>99th percentile presented-frame interval in microseconds.</summary>
+    public uint PresentedP99Microseconds;
+
+    /// <summary>Longest presented-frame interval in the rolling window, in microseconds.</summary>
+    public uint PresentedMaxMicroseconds;
+
+    /// <summary>Mean presented-frame interval in microseconds.</summary>
+    public uint PresentedMeanMicroseconds;
+
     /// <summary>Gets the title ID as eight uppercase hex digits, or <c>--------</c>.</summary>
     public readonly string TitleIdText => TitleId == 0
         ? "--------"
@@ -213,6 +234,18 @@ public struct ExtendedCoreStatistics
 
     /// <summary>Gets the last Vulkan pipeline creation in milliseconds.</summary>
     public readonly double PipelineCompileMilliseconds => PipelineCompileMicroseconds / 1000.0;
+
+    /// <summary>Gets the median presented-frame interval in milliseconds.</summary>
+    public readonly double PresentedP50Milliseconds => PresentedP50Microseconds / 1000.0;
+
+    /// <summary>Gets the p95 presented-frame interval in milliseconds.</summary>
+    public readonly double PresentedP95Milliseconds => PresentedP95Microseconds / 1000.0;
+
+    /// <summary>Gets the p99 presented-frame interval in milliseconds.</summary>
+    public readonly double PresentedP99Milliseconds => PresentedP99Microseconds / 1000.0;
+
+    /// <summary>Gets the mean presented-frame interval in milliseconds.</summary>
+    public readonly double PresentedMeanMilliseconds => PresentedMeanMicroseconds / 1000.0;
 
     /// <summary>Gets a value indicating whether the configured limit is Auto (-1).</summary>
     public readonly bool FrameRateLimitIsAuto => FrameRateLimit < 0;

@@ -586,8 +586,10 @@ monitor refresh rate, the resolved Vulkan presentation mode after fallback and
 the active HDR mode, the configured frame-rate limit (`-1` Auto, `0` unlimited,
 `1..1000`) and its resolved effective limit, texture uploads,
 surface downloads/uploads, surface-to-texture fallbacks, shader generations,
-pipeline binds and inline draws. Layout version 9 is 208 bytes; 64-bit cache,
-compile and underrun counts saturate at the 32-bit wire maximum. The caller
+pipeline binds and inline draws, plus the presented-frame count and rolling
+presented-frame interval p50/p95/p99/max/mean from the core overlay cadence
+window. Layout version 10 is 240 bytes; 64-bit cache, compile and underrun
+counts saturate at the 32-bit wire maximum. The caller
 passes its buffer size; the core writes the filled size and layout version. The
 endpoint is written to the core log. The Activity page and the headless reports
 read the same snapshot. Compiles over 16 ms also emit a core warning.

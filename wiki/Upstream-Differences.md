@@ -56,7 +56,7 @@ Full page: [XGrid core vs upstream xemu](https://github.com/purelogiccode/XGrid/
 
 ## Upstream files changed
 
-The patch record is `core/xemu-patches/0007`-`0235`:
+The patch record is `core/xemu-patches/0007`-`0236`:
 
 | Patch | Area |
 | --- | --- |
@@ -162,6 +162,7 @@ The patch record is `core/xemu-patches/0007`-`0235`:
 | 0195 | Add the core-drawn 5DO-style stats overlay: rolling presented-frame cadence window, nearest-rank percentiles, dropped-frame count, stage/audio/host lines and a frame-time graph with target and late-frame markers |
 | 0234 | Add signed overscan, per-edge cropping, FXAA, GPU box downsampling and host-forced anisotropic filtering in the core OpenGL and Vulkan presentation paths |
 | 0235 | Add optional librashader Vulkan shader presets with preset path/parameters, DAC/crop/overscan prepass and fallback to the built-in filter |
+| 0236 | Publish the rolling presented-frame cadence through the core overlay atomics for `STATS` version 10 |
 
 145 existing source/build files are changed; `ui/xemu-input.c` carries
 the largest share because of Chihiro JVS, gun, card and force-feedback input.

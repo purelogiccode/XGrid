@@ -23,6 +23,7 @@
 #include "qapi/error.h"
 #include "qapi/qapi-commands-block.h"
 #include "system/runstate.h"
+#include "ui/xemu-overlay.h"
 #include "ui/xemu-run.h"
 #include "ui/xemu-settings.h"
 #include "ui/xemu-snapshots.h"
@@ -1303,6 +1304,7 @@ int xgrid_internal_get_stats_ex(XGridCoreStatsEx *stats,
     uint32_t encode_us = 0;
     uint32_t present_mode = 0;
     uint32_t hdr_mode = 0;
+    XemuOverlayCadence cadence;
     double refresh_hz;
 
     if (stats == NULL) {
@@ -1348,6 +1350,15 @@ int xgrid_internal_get_stats_ex(XGridCoreStatsEx *stats,
     stats->effective_frame_rate_limit = (uint32_t)
         xgrid_present_resolve_frame_limit(stats->frame_rate_limit,
                                           refresh_hz);
+
+    xemu_overlay_present_cadence(&cadence);
+    stats->presented_frames = cadence.frames;
+    stats->presented_samples = cadence.samples;
+    stats->presented_p50_us = cadence.p50_us;
+    stats->presented_p95_us = cadence.p95_us;
+    stats->presented_p99_us = cadence.p99_us;
+    stats->presented_max_us = cadence.max_us;
+    stats->presented_mean_us = cadence.mean_us;
 
     stats->texture_uploads = (uint32_t)MAX(
         0, nv2a_profile_get_counter_value(NV2A_PROF_TEX_UPLOAD));

@@ -297,9 +297,10 @@ WASAPI shared-mode engine period, the monitor refresh rate, the Vulkan
 presentation and HDR modes, the configured frame-rate limit (`-1` Auto, `0`
 unlimited, `1..1000`) with its resolved effective cap, and the last completed
 frame's texture-upload, surface download/upload, surface-to-texture fallback,
-shader-generation, pipeline-bind and inline-draw counters. The extended layout
-is version 9 at 208 bytes; counters wider than the wire fields saturate at
-their 32-bit maximum rather than wrapping.
+shader-generation, pipeline-bind and inline-draw counters, plus the presented
+frame count and rolling presented-frame interval p50/p95/p99/max/mean. The
+extended layout is version 10 at 240 bytes; counters wider than the wire fields
+saturate at their 32-bit maximum rather than wrapping.
 
 The counters come from the core's frame and NV2A profiling state. The shell
 reads them for the Activity page and headless reports; it
