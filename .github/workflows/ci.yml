@@ -873,9 +873,10 @@ jobs:
   # Fixed-scene performance budget on an idle reference GPU host. The host
   # provides the firmware, HDD image and benchmark disc through repository
   # variables:
-  #   XGRID_BENCHMARK_FIRMWARE  directory with BIOS, MCPX and EEPROM
-  #   XGRID_BENCHMARK_HDD       HDD image
-  #   XGRID_BENCHMARK_DISC      4x4 Evo 2 (USA) image referenced by the baseline
+  #   XGRID_BENCHMARK_FIRMWARE   directory with BIOS, MCPX and EEPROM
+  #   XGRID_BENCHMARK_HDD        HDD image
+  #   XGRID_BENCHMARK_DISC       4x4 Evo 2 (USA) image referenced by the baseline
+  #   XGRID_RENDER_PARITY_DISC   xgu-distance_fog_ffp.iso for the preset scene
   # The job is opt-in with XGRID_BENCHMARK_ENABLED because the shared Windows
   # desktop is not an idle benchmark machine; a busy host is advisory, not a
   # regression. Enable it for a dedicated/quiet release-host run.
@@ -887,7 +888,8 @@ jobs:
       vars.XGRID_BENCHMARK_ENABLED == 'true' &&
       vars.XGRID_BENCHMARK_FIRMWARE != '' &&
       vars.XGRID_BENCHMARK_HDD != '' &&
-      vars.XGRID_BENCHMARK_DISC != ''
+      vars.XGRID_BENCHMARK_DISC != '' &&
+      vars.XGRID_RENDER_PARITY_DISC != ''
     needs: [native-core-windows]
     runs-on: [self-hosted, Windows, X64, repofleet-ci, gpu]
     timeout-minutes: 45
@@ -895,6 +897,7 @@ jobs:
       XGRID_BENCHMARK_FIRMWARE: ${{ vars.XGRID_BENCHMARK_FIRMWARE }}
       XGRID_BENCHMARK_HDD: ${{ vars.XGRID_BENCHMARK_HDD }}
       XGRID_BENCHMARK_DISC: ${{ vars.XGRID_BENCHMARK_DISC }}
+      XGRID_RENDER_PARITY_DISC: ${{ vars.XGRID_RENDER_PARITY_DISC }}
     steps:
       - uses: actions/checkout@v7
 
@@ -934,6 +937,7 @@ jobs:
         shell: pwsh
         run: >
           pwsh -File scripts/present-preset-benchmark.ps1
+          -Disc "$env:XGRID_RENDER_PARITY_DISC"
           -Hdd "$env:XGRID_BENCHMARK_HDD"
           -FirmwareDir "$env:XGRID_BENCHMARK_FIRMWARE"
           -Runs 3

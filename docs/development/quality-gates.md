@@ -299,9 +299,10 @@ refresh the baseline without a reviewed before/after. A busy shared desktop is
 not a stable benchmark host; results from one are advisory. Other runners
 record their own `benchmarks/core-benchmark/<runner>.json` beside it. The
 `native-benchmark` CI job is opt-in with `XGRID_BENCHMARK_ENABLED=true` and
-needs the `XGRID_BENCHMARK_FIRMWARE`, `XGRID_BENCHMARK_HDD` and
-`XGRID_BENCHMARK_DISC` repository variables; enable it only when the GPU host
-is quiet.
+needs the `XGRID_BENCHMARK_FIRMWARE`, `XGRID_BENCHMARK_HDD`,
+`XGRID_BENCHMARK_DISC` and `XGRID_RENDER_PARITY_DISC` repository variables
+(the preset benchmark uses the fixed sample named by
+`XGRID_RENDER_PARITY_DISC`); enable it only when the GPU host is quiet.
 
 The guest memory path has a round-trip check against a booted core:
 
