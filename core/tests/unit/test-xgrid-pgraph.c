@@ -57,47 +57,51 @@ static bool test_lru_grow(Lru *lru)
 
 static void test_lru_grows_and_evicts(void)
 {
-    Lru lru;
-    lru_init(&lru);
-    lru.init_node = test_lru_node_init;
-    lru.compare_nodes = test_lru_node_compare;
-    lru.post_node_evict = test_lru_node_post_evict;
-    lru.grow = test_lru_grow;
+    /* Lru is about 1 MiB because of its bin array; Windows ARM64 has a 1 MiB
+     * stack reserve, so keep the fixture on the heap. */
+    Lru *lru = g_new0(Lru, 1);
+
+    lru_init(lru);
+    lru->init_node = test_lru_node_init;
+    lru->compare_nodes = test_lru_node_compare;
+    lru->post_node_evict = test_lru_node_post_evict;
+    lru->grow = test_lru_grow;
 
     test_lru_chunk_count = 0;
     test_lru_grow_calls = 0;
     test_lru_evictions = 0;
 
-    g_assert_true(test_lru_grow(&lru));
+    g_assert_true(test_lru_grow(lru));
     g_assert_cmpuint(test_lru_grow_calls, ==, 1);
-    g_assert_cmpuint(lru.num_free, ==, 2);
+    g_assert_cmpuint(lru->num_free, ==, 2);
 
     for (int key = 0; key < 4; key++) {
-        LruNode *node = lru_lookup(&lru, (uint64_t)key + 1, &key);
+        LruNode *node = lru_lookup(lru, (uint64_t)key + 1, &key);
         g_assert_cmpint(((TestLruNode *)node)->key, ==, key);
     }
 
     g_assert_cmpuint(test_lru_grow_calls, ==, 2);
-    g_assert_cmpuint(lru.num_used, ==, 4);
-    g_assert_cmpuint(lru.num_free, ==, 0);
+    g_assert_cmpuint(lru->num_used, ==, 4);
+    g_assert_cmpuint(lru->num_free, ==, 0);
     g_assert_cmpuint(test_lru_evictions, ==, 0);
 
     int key = 4;
-    LruNode *node = lru_lookup(&lru, 5, &key);
+    LruNode *node = lru_lookup(lru, 5, &key);
     g_assert_cmpint(((TestLruNode *)node)->key, ==, 4);
     g_assert_cmpuint(test_lru_grow_calls, ==, 2);
-    g_assert_cmpuint(lru.num_used, ==, 4);
+    g_assert_cmpuint(lru->num_used, ==, 4);
     g_assert_cmpuint(test_lru_evictions, ==, 1);
 
-    node = lru_lookup(&lru, 5, &key);
+    node = lru_lookup(lru, 5, &key);
     g_assert_cmpint(((TestLruNode *)node)->key, ==, 4);
     g_assert_cmpuint(test_lru_evictions, ==, 1);
 
-    lru_flush(&lru);
+    lru_flush(lru);
     for (size_t i = 0; i < test_lru_chunk_count; i++) {
         g_free(test_lru_chunks[i]);
         test_lru_chunks[i] = NULL;
     }
+    g_free(lru);
 }
 
 static void test_inside_no_clip(void)
