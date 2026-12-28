@@ -12,7 +12,7 @@ display/input plumbing, screenshots and packaging.
 
 | Page | What it covers |
 | --- | --- |
-| [What's new](Whats-New) | The 0.8.1 highlights, downloads and upgrade notes. |
+| [What's new](Whats-New) | The 0.9.0 highlights, downloads and upgrade notes. |
 | [Getting started](Getting-Started) | Install, configure firmware and boot. |
 | [Updating](Updating) | Automatic/manual update, rollback and portable data. |
 | [Game library](Game-Library) | Scan folders, search, favorites, play time, collections, notes/flags, custom covers, game info and render badges. |
@@ -62,10 +62,11 @@ display/input plumbing, screenshots and packaging.
   memory units and guest memory.
 - **Media:** ISO/XISO (optimized or full Redump), compressed CHD, CCI, ZArchive
   (entry form or file tree), raw/qcow2 HDD.
-- **Display:** core-owned picture, presentation filters, colour adjustments,
-  integer scaling and overscan, frame-rate limit
-  and skip, screenshots, video recording and `.xgin` input
-  recording/replay.
+- **Display:** core-owned picture, 13 presentation filters, optional Vulkan
+  librashader shader presets, FXAA, downsampling, host anisotropy, colour
+  adjustments, integer scaling, signed overscan and per-edge crop, core-drawn
+  FPS/diagnostics/stats overlays, frame-rate limit and skip, screenshots, video
+  recording and `.xgin` input recording/replay.
 - **Console profile:** EEPROM region, language and video standard without hand
   editing; auto region from the disc certificate.
 - **Input:** keyboard and controllers for players 1-4 (SDL3 on Windows, Linux and macOS, including DirectInput/HID PlayStation pads, with native XInput fallback on Windows through the shell input sink), including XID rumble return.

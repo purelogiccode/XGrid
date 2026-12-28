@@ -1,4 +1,64 @@
-# What's new in XGrid 0.8.1
+# What's new in XGrid 0.9.0
+
+XGrid 0.9.0 is a feature and performance release centered on core-owned
+presentation, faster shell and media behavior, and per-title polish.
+
+## Highlights
+
+- **Vulkan shader presets** - optional `.slangp` presets run in the core through
+  the dynamically loaded librashader 0.12.0 runtime, with four bundled presets,
+  semicolon-separated parameter overrides, live control-channel updates, and
+  fallback to the built-in filter when the runtime or preset is unavailable.
+  Windows packages ship `librashader.dll`; Linux and macOS load a separately
+  built runtime. Presets are presentation-only and excluded from screenshots
+  and recordings.
+- **Presentation extras** - signed overscan (-20% to 20%), per-edge crop
+  (96 px horizontal / 72 px vertical), presentation FXAA, GPU downsampling
+  (off, 1x, 2x, 4x) and host anisotropic filtering (0-16x) on OpenGL and
+  Vulkan, with live updates.
+- **Stats overlay and cadence** - core-drawn 5DO-style stats panel with rolling
+  presented-frame p50/p95/p99/max, dropped frames, cadence, stage/audio/host
+  lines and a frame-time graph; `STATS` version 10 (240 bytes) exposes the
+  300-frame cadence to Activity.
+- **Auto pacing and presentation gating** - new configurations default the
+  frame-rate limit to **Auto** (display refresh, 60 fps fallback); unchanged
+  pictures are not re-presented. **Maximum performance** also turns off
+  anisotropic filtering, FXAA, downsampling and the shader preset.
+- **Expanded per-title graphics** - the full graphics delta including crop,
+  anisotropy, FXAA, downsampling and shader preset/parameters, with explicit
+  **Off** and **Defaults** choices for shader presets.
+- **Update prompt actions** - verified staged updates can **Install now**
+  (restart after exit) or **Install on restart** (next exit), besides opening
+  the package manually.
+- **SDL3 on Windows** - Xbox/XInput and DirectInput/HID PlayStation pads
+  (DualShock/DualSense) use SDL3 when available, with native XInput fallback.
+- **Performance** - 256-block/16 MiB decoded media cache with background
+  prefetch, coalesced shell statistics polling, lock-free runtime settings,
+  Vulkan dynamic state/GPL/hybrid interpreter and async cache workers,
+  shared-context OpenGL display/preload, faster CPU/APU/DSP hot paths, and LTO
+  plus release QOM casts on x64 release cores.
+- **Fixes** - storage-lock launch errors, hover-preview startup crash, library
+  scan cancellation, recording capture-schedule skip, Vulkan VGA/display/fence
+  fixes, multi-pass flip and positive-overscan preset footprint, cadence
+  snapshot consistency, Windows poll timer handle leak and older 208-byte
+  `STATS` compatibility.
+
+See the [0.9.0 release notes](https://github.com/purelogiccode/XGrid/blob/master/docs/release-notes/v0.9.0.md)
+and the [documentation What's new](https://github.com/purelogiccode/XGrid/blob/master/docs/whatsnew.md).
+
+## Upgrade notes
+
+- Existing `settings.json` values are preserved. New configurations default
+  **Frame-rate limit** to **Auto**; explicitly saved limits keep their value.
+- Per-title overrides remain compatible; missing graphics fields inherit
+  globals and legacy `Renderer`/`Filtering` shortcuts migrate into `Graphics`.
+- Windows packages include `librashader.dll` and the bundled presets. Shader
+  presets still require Vulkan; Linux/macOS load a separately built runtime
+  beside the core or from `XGRID_LIBRASHADER`.
+- User firmware, libraries, save states, screenshots, recordings, covers and
+  patches stay in their existing data folders.
+
+## XGrid 0.8.1
 
 XGrid 0.8.1 is a maintenance release for the 0.8 line. It completes the
 first-run firmware setup, validates required files before a launch and updates

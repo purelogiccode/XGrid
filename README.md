@@ -12,7 +12,7 @@
 
 <p align="center">
   <a href="https://github.com/purelogiccode/XGrid/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/purelogiccode/XGrid/actions/workflows/ci.yml/badge.svg?branch=master"></a>
-  <a href="docs/release-notes/v0.8.1.md"><img alt="Version: 0.8.1 alpha" src="https://img.shields.io/badge/version-0.8.1-blue"></a>
+  <a href="docs/release-notes/v0.9.0.md"><img alt="Version: 0.9.0 alpha" src="https://img.shields.io/badge/version-0.9.0-blue"></a>
   <a href="COPYING"><img alt="License: GPL-2.0-or-later" src="https://img.shields.io/badge/license-GPL--2.0--or--later-blue.svg"></a>
   <a href="https://purelogiccode.github.io/XGrid/compatibility.html"><img alt="Render gallery" src="https://img.shields.io/badge/gallery-render%20proofs-2E7D32"></a>
   <img alt="Status: alpha" src="https://img.shields.io/badge/status-alpha-orange">
@@ -87,11 +87,53 @@ application.
   cabinet settings, linked cabinets, card readers, light guns and force feedback.
 - **A picture the core owns.** The emulator renders, filters and overlays every
   frame. The shell never copies, filters or redraws the console picture.
-- **Per-title settings.** Guest memory, renderer, texture filtering and the
-  presentation filter can differ for each game.
+- **Per-title settings.** Every graphics option - memory, renderer, filters,
+  shader preset and parameters, FXAA, downsampling, crop, anisotropy, pacing,
+  HDR and input profile - can be inherited, overridden or reset per game.
 - **Built for tinkering.** Command-line overrides, headless runs, JSON reports,
   rolling logs and a searchable Activity page. The portable bundle and installer
   include `XGrid.Cli.exe` beside the shell.
+
+## What's new in 0.9.0
+
+- **Vulkan shader presets:** optional `.slangp` presets run in the core through
+  the dynamically loaded librashader 0.12.0 runtime, with four bundled CRT/beam
+  presets, parameter tuning and live control-channel updates. Windows packages
+  ship `librashader.dll` and the presets; Linux/macOS can load a separately built
+  runtime. Presets are presentation-only and excluded from screenshots and
+  recordings.
+- **Presentation extras:** signed overscan (-20% to 20%), per-edge crop, FXAA,
+  GPU downsampling (off, 1x, 2x, 4x) and host anisotropic filtering (0-16x) on
+  OpenGL and Vulkan, applied live.
+- **Stats overlay and cadence:** a core-drawn 5DO-style statistics panel with
+  rolling presented-frame p50/p95/p99/max, dropped frames, cadence and a
+  frame-time graph; `STATS` version 10 (240 bytes) publishes the 300-frame window
+  to Activity.
+- **Auto pacing and gating:** new configurations default the frame-rate limit to
+  **Auto** (display refresh, 60 fps fallback), and unchanged pictures are not
+  re-presented. **Maximum performance** also turns off anisotropy, FXAA,
+  downsampling and shader presets.
+- **Expanded per-title graphics:** the full graphics delta including crop,
+  anisotropy, FXAA, downsampling and shader preset/parameters with explicit
+  **Off** and **Defaults** choices.
+- **Update prompt actions:** verified staged updates can **Install now**
+  (restart after exit) or **Install on restart** (next exit), besides opening
+  the package manually.
+- **SDL3 controllers on Windows:** Xbox/XInput and DirectInput/HID PlayStation
+  controllers (DualShock/DualSense) use SDL3 when available, with native XInput
+  fallback.
+- **Faster media, shell and core:** 256-block/16 MiB decoded media cache with
+  background prefetch; coalesced statistics polling and lock-free runtime
+  settings; Vulkan dynamic state/GPL/hybrid interpreter and async cache workers;
+  shared-context OpenGL display/preload; faster CPU/APU/DSP paths; LTO and
+  release QOM casts on x64 release cores.
+- **Fixes:** storage-lock launch messages, hover-preview startup crash, library
+  scan cancellation, recording capture-schedule skip, Vulkan VGA/display/fence
+  fixes, multi-pass flip and positive-overscan preset footprint, cadence
+  snapshot consistency, Windows poll timer handle leak and older 208-byte
+  `STATS` compatibility.
+
+See the [0.9.0 release notes](docs/release-notes/v0.9.0.md) for the details.
 
 ## What's new in 0.8.1
 
@@ -218,14 +260,14 @@ See [What's new](docs/whatsnew.md) and the
 | **Hosting** | Separate core process with its own game window on every host, driven by a local control channel for playback, save states, disc changes, memory units, recording and guest memory |
 | **Media** | ISO/XISO, CHD, CCI, ZArchive (entry form or file tree), Chihiro netboot `.bin` and GD-ROM sources, raw/qcow2 HDD |
 | **Arcade** | Sega Chihiro media board, DIMM, JVS, card readers, force feedback, two-to-four linked cabinets |
-| **Display** | Core-owned top-level game window on every host, 13 GPU presentation filters (nearest through FSR 1.0), colour adjustments, integer scaling and overscan, resolution scale, aspect/fit, fullscreen, FPS overlay |
+| **Display** | Core-owned top-level game window on every host, 13 GPU presentation filters (nearest through FSR 1.0), optional Vulkan librashader shader presets, FXAA, downsampling, host anisotropy, signed overscan and per-edge crop, colour adjustments, integer scaling, resolution scale, aspect/fit, fullscreen, core-drawn FPS/diagnostics/stats overlays and speed badge |
 | **Recording** | Core-side H.264 MP4 recording (MJPEG AVI fallback), `.xgin` input recording/replay selected from the shell; recordings include the core's mixed stereo audio |
 | **Input** | Keyboard and host-pad mapping for players 1-4 (SDL3 including DirectInput/HID PlayStation gamepads, with native XInput fallback on Windows), radial dead zones, trigger threshold, Y inversion, stick swap and shell-pad rumble |
 | **Save data** | Xbox memory units (XMU) in controller expansion slots: attach, create, eject, browse, import/export, create folders, rename and delete saves; per-title save-state slots with previews and a boot-with policy |
 | **Quality of life** | Four save-state slots, session resume, Xbox/Chihiro library filter, cached library startup, multiple library roots, favorites, play time, collections, notes and flags, custom titles and covers, game info, render-test badges, keyboard navigation, play history, per-title overrides and input profiles, EEPROM region/language/video profiles, screenshots, video recording, auto-pause, tray icon, Discord Rich Presence, Steam shortcuts, Dark/Light/System themes and UI scaling |
 | **Patches** | User-supplied per-title JSON patch files matched by XBE title ID and optional certificate version, with per-patch toggles, apply order and conflict reporting |
 | **Network play** | Two- to four-console Xbox System Link through the lobby with room slots, ready state, per-console local player counts, DHCP/ARP bridging, per-pair direct NAT punch-through and host-star UDP relay fallback; a two-cabinet Chihiro link over the lobby TCP relay; and the optional Xbox Live (Insignia) profile |
-| **Diagnostics** | Serilog rolling logs, Activity page with filters/export, warning/error bug reports with native core diagnostics, optional usage statistics, signed update manifest verification and verified download |
+| **Diagnostics** | Serilog rolling logs, Activity page with filters/export and presented-frame cadence, warning/error bug reports with native core diagnostics, optional usage statistics, signed update manifest verification and verified download with staged **Install now** / **Install on restart** actions |
 | **Automation** | Session overrides and headless runs with JSON reports for CI and benchmarks; `XGrid.Cli.exe` ships beside the shell in the same portable bundle, installer and version |
 | **Platforms** | Windows 10/11 x64 and ARM64 (installer and portable), Linux x64 and ARM64 (archives and AppImages), macOS Apple Silicon (DMG). |
 
@@ -244,7 +286,7 @@ areas:
 | **Disc images** | ISO/XISO and raw block images | ISO/XISO, CHD, CCI and ZArchive, with one XDVDFS detector that maps optimized XISO and retail XGD partitions to LBA 0 |
 | **Playback** | No host-facing pause, step or speed API | Shell-driven pause/resume, single-frame step, and 1–8× fast-forward that scales the guest virtual clock and vblank pace together with a core-drawn speed badge |
 | **Save states** | Core snapshot UI backed by the HDD image | The same QEMU snapshot machinery exposed through the control channel; raw-HDD and Chihiro launches use a dedicated qcow2 snapshot store |
-| **Picture** | Renderer output with no host filter or overlay API | A core-owned chain of 13 presentation filters (nearest through FSR 1.0), final-blit brightness/contrast/saturation/gamma, integer scaling and overscan, FPS overlay, frame-rate cap and frame skip, core-side screenshots, core-side H.264 MP4 recording, and a headless frame sink |
+| **Picture** | Renderer output with no host filter or overlay API | A core-owned chain of 13 presentation filters (nearest through FSR 1.0), optional Vulkan librashader shader presets, FXAA, downsampling, signed overscan and per-edge crop, host anisotropy, final-blit brightness/contrast/saturation/gamma, integer scaling, core-drawn FPS/diagnostics/stats overlays, speed badge, frame-rate cap and frame skip, core-side screenshots, core-side H.264 MP4 recording, and a headless frame sink |
 | **Input** | SDL keyboard and gamepad | Plus a four-port shared-memory pad sink with a rumble return path for the shell; Chihiro JVS, light guns, card readers and force feedback |
 | **Memory cards** | No host-facing memory-unit API | XMU attach/detach/list through the control channel; `[input.peripherals.*]` restores cards at launch |
 | **Tooling** | No host memory API | RAM-only guest memory read/write and a polling change hash through the control channel |
@@ -269,7 +311,7 @@ release-for-release.
 ## Requirements
 
 XGrid ships a per-user Windows installer, portable archives for Windows and
-Linux, Linux AppImages and a macOS Apple Silicon DMG. The 0.8.1 release bundles
+Linux, Linux AppImages and a macOS Apple Silicon DMG. The 0.9.0 release bundles
 a native core on every supported platform.
 
 ### Host
@@ -342,8 +384,8 @@ in the release notes and
 2. **Install or extract.** The Windows installer is per-user. The archives are
    portable and need no .NET runtime.
 3. **Run** `XGrid` (`XGrid.exe` on Windows, or the app in Applications on macOS).
-4. **Finish the first-run wizard** with your BIOS, EEPROM and HDD image, then add
-   a folder of games.
+4. **Finish the first-run wizard** with your BIOS, MCPX boot ROM, EEPROM and HDD
+   image, then add a folder of games.
 5. **Pick a game** in **Library**, or use **Emulation → Power On / Off** (`F5`)
    to boot the dashboard.
 
@@ -456,6 +498,7 @@ dotnet test XGrid.sln -c Release --nologo --no-build
 
 # Native core (Windows + MSYS2 MINGW64)
 pwsh -File scripts/build-native-xemu.ps1
+pwsh -File scripts/fetch-librashader.ps1   # optional Vulkan shader presets
 
 # Native core (Linux)
 bash scripts/build-native-xemu.sh

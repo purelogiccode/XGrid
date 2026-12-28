@@ -11,13 +11,15 @@ and input plumbing, diagnostics and packaging.
 > firmware, BIOS images, EEPROMs, hard-disk images or game data. You must supply
 > your own legally obtained files.
 
-> **New in 0.8.1:** MCPX boot ROM field in the first-run wizard, required-file
-> launch validation with the missing file named before the core starts,
-> 640x480 and frame-skip defaults, and a session-dismissible donation banner.
+> **New in 0.9.0:** optional Vulkan librashader shader presets, presentation
+> extras (signed overscan, per-edge crop, FXAA, downsampling, anisotropy), the
+> core-drawn stats overlay and presented-frame cadence, expanded per-title
+> graphics overrides, staged update install actions, SDL3 controller support on
+> Windows, and broad media/shell/core performance work.
 > Read [What's new](whatsnew.md) and the
-> [0.8.1 release notes](release-notes/v0.8.1.md).
+> [0.9.0 release notes](release-notes/v0.9.0.md).
 
-> **New in 0.8.0:** NV2A accuracy and fast-forward pacing, TAS studio and
+> **Also in 0.8.x:** NV2A accuracy and fast-forward pacing, TAS studio and
 > hardware recording, memory/cheats workbench, offline hard-drive manager,
 > four-console System Link rooms, signed patch catalog, staged update
 > apply/rollback, auto frame limit, media block cache and Core/Media hardening.
@@ -44,7 +46,7 @@ change next.
 | **Shell** | Avalonia 12.2 application with Library, Play history, automatic game view, Save states, Patches, Memory and cheats, Settings, Activity and About pages; localizable in nine languages |
 | **Hosting** | Separate core process with its own game window on every host, driven by a local control channel for playback, save states, disc changes, memory units, recording, input recording and guest memory |
 | **Media** | ISO/XISO, CHD, CCI, ZArchive (entry form or file tree), Chihiro netboot `.bin` and GD-ROM sources, raw/qcow2 HDD |
-| **Display** | Core-owned picture, GPU presentation filters (scalers, FXAA, downsampling, CRT masks and FSR), optional Vulkan librashader `.slangp` shader presets with parameter tuning, anisotropic filtering, final-blit colour adjustments, integer scaling, signed overscan and per-edge crop, resolution scale, aspect/fit, fullscreen, frame-rate limit and frame skip |
+| **Display** | Core-owned picture, 13 GPU presentation filters (scalers, CRT masks, CAS and FSR), optional Vulkan librashader `.slangp` shader presets with parameter tuning, FXAA, downsampling, anisotropic filtering, final-blit colour adjustments, integer scaling, signed overscan and per-edge crop, resolution scale, aspect/fit, fullscreen, core-drawn FPS/diagnostics/stats overlays and speed badge, frame-rate limit and frame skip |
 | **Recording** | Core-side H.264 MP4 recording (MJPEG AVI fallback), `.xgin` input recording/replay and the TAS studio timeline/rerecord/determinism workflow; recordings include the core's mixed stereo audio |
 | **Input** | Keyboard and host-pad mapping for players 1-4 (SDL3 on every host, including DirectInput/HID PlayStation gamepads, with native XInput fallback on Windows), dead zones, trigger threshold, stick options, shell-pad rumble, controller focus navigation and the handheld preset |
 | **Session** | Four save-state slots, automatic session save/resume, stay-open mode |
@@ -55,7 +57,7 @@ change next.
 | **Console profile** | EEPROM region, language and video standard applied without hand-editing; auto region from the disc certificate |
 | **Network play** | Two- to four-console Xbox System Link over the user's lobby (host/join codes, room slots, ready state, per-console local player counts, direct NAT punch-through, host-star UDP relay and local DHCP/ARP bridging), a two-cabinet Chihiro link over the lobby TCP relay, and the optional **Xbox Live (Insignia)** network profile with a core NAT DNS override and connectivity test |
 | **Library** | Recursive folder scan, cached startup, Xbox/Chihiro platform filter, search, filters, sorts, favorites, play time, collections, notes and flags, custom titles and covers, game info, render-test badges, keyboard and controller navigation, couch big-picture layout with a short action menu, local and online cover art |
-| **Diagnostics** | Serilog rolling logs, searchable Activity page, bug reports, usage statistics, signed update manifest with verified download |
+| **Diagnostics** | Serilog rolling logs, searchable Activity page, bug reports, usage statistics, signed update manifest with verified download plus staged **Install now** / **Install on restart** actions |
 | **Automation** | Bundled `XGrid.Cli.exe` for headless runs, scripted render test batches with core screenshots, JSON/HTML reports, media identity and session overrides |
 
 ## Highlights

@@ -1,5 +1,83 @@
 # What's new
 
+## XGrid 0.9.0
+
+XGrid 0.9.0 is a feature and performance release centered on core-owned
+presentation, faster shell and media behavior, and per-title polish.
+
+### Display and presentation
+
+- **Vulkan shader presets:** optional `.slangp` presets run inside the core
+  through the dynamically loaded librashader 0.12.0 runtime. Four presets are
+  bundled (CRT Lottes, CRT Geom, CRT Guest Advanced and beam simulator),
+  parameters can be tuned with semicolon-separated overrides, and the choice
+  applies live or from `xemu.toml` and `XGRID_PRESET` /
+  `XGRID_PRESET_PARAMS`. Windows packages ship `librashader.dll`; Linux and
+  macOS load a separately built runtime. Missing runtimes or bad presets fall
+  back to the built-in filter with a warning. Presets are presentation-only and
+  excluded from screenshots and recordings.
+- **Presentation extras:** signed overscan (-20% to 20%), per-edge crop
+  (96 px horizontal / 72 px vertical), presentation FXAA, GPU downsampling (off,
+  1x, 2x or 4x) and host-forced anisotropic filtering (0-16x) on OpenGL and
+  Vulkan, with live control-channel updates.
+- **Stats overlay and cadence:** a core-drawn 5DO-style stats overlay with
+  presented/target and guest rates, display refresh, presentation/HDR mode,
+  late presents, rolling p50/p95/p99/max presented-frame intervals, dropped
+  frames, stage/audio/host lines and a frame-time graph. `STATS` layout version
+  10 (240 bytes) also publishes the 300-frame cadence for the Activity page.
+- **Auto pacing and presentation gating:** new configurations default the
+  frame-rate limit to **Auto** (active display refresh, 60 fps fallback).
+  Unchanged pictures are no longer re-presented, except on the counters-only
+  headless benchmark path.
+- **Maximum performance preset** now also disables host anisotropic filtering,
+  FXAA, downsampling and the shader preset.
+
+### Per-title overrides
+
+- The graphics delta covers the full graphics surface: renderer, presentation
+  mode, HDR, scale, colour, crop, overscan, anisotropy, FXAA, downsampling,
+  shader preset/parameters, filtering, startup size, VSync, frame-rate limit,
+  frame skip, fullscreen, aspect, fit and AV pack.
+- A title can explicitly set a shader preset to **Off** or preset parameters to
+  **Defaults** while an empty field inherits the global value. The quick rows in
+  **Settings -> Titles** expose the shader preset and parameter selectors too.
+
+### Updates, input and media
+
+- **Update prompt install actions:** a verified staged package can be installed
+  with **Install now** (apply after the shell and core exit, then restart) or
+  **Install on restart** (next exit), in addition to opening it manually.
+- **SDL3 controllers on Windows:** SDL3 is preferred for Xbox/XInput and
+  DirectInput/HID PlayStation controllers (DualShock/DualSense), with native
+  XInput fallback when SDL3 cannot load.
+- **Media cache and prefetch:** compressed media uses a 256-block / 16 MiB
+  decoded-block cache with background read-ahead and random-seek cancellation.
+- **Shell performance:** coalesced core statistics polling, hidden Activity page
+  formatting skips, lock-free core runtime setting snapshots and cheaper
+  command/statistics polling.
+
+### Core performance and fixes
+
+- **Rendering:** Vulkan dynamic state, dynamic vertex input and GPL pipelines,
+  hybrid interpreter with asynchronous pipeline fallback, cached uniforms and
+  descriptor pools, framebuffer reuse, deferred report drains, asynchronous
+  SPIR-V/pipeline cache workers, pooled Z-pass queries and a shared-context
+  OpenGL display/preload path.
+- **CPU, media and platform:** Pentium III SSE reciprocal/rsqrt approximations,
+  faster DSP interpreter and APU voice wake path, batched surface downloads,
+  SIMD scaling rows, faster near-millisecond poll waits and Windows QPC clock
+  fast path, plus LTO and release QOM casts on x64 release cores.
+- **Fixes:** hard-disk lock detection before and after launch with a clear
+  message instead of a crash report; hover-preview startup crash; library scan
+  cancellation lifetime; recording capture-schedule skip; Vulkan VGA upload
+  ordering, auxiliary-slot `VK_NOT_READY` handling, display sync/view reuse and
+  fallback fence ownership; multi-pass Vulkan flip and positive-overscan preset
+  footprint; mixed cadence snapshots and zero-timestamp baseline; Windows poll
+  timer handle leak; older 208-byte `STATS` layout compatibility; Linux native
+  test list and release/script hardening.
+
+See the [0.9.0 release notes](release-notes/v0.9.0.md).
+
 ## XGrid 0.8.1
 
 XGrid 0.8.1 is a maintenance release for the 0.8 line. It completes the
