@@ -1024,6 +1024,21 @@ static bool physical_memory_get_dirty(ram_addr_t start, ram_addr_t length,
     end = TARGET_PAGE_ALIGN(start + length) >> TARGET_PAGE_BITS;
     page = start >> TARGET_PAGE_BITS;
 
+    if (length > 0 && end == page + 1) {
+        unsigned long word;
+        unsigned long bit;
+
+        idx = page / DIRTY_MEMORY_BLOCK_SIZE;
+        offset = page % DIRTY_MEMORY_BLOCK_SIZE;
+        word = offset / BITS_PER_LONG;
+        bit = 1UL << (offset % BITS_PER_LONG);
+        WITH_RCU_READ_LOCK_GUARD() {
+            blocks = qatomic_rcu_read(&ram_list.dirty_memory[client]);
+            dirty = (blocks->blocks[idx][word] & bit) != 0;
+        }
+        return dirty;
+    }
+
     WITH_RCU_READ_LOCK_GUARD() {
         blocks = qatomic_rcu_read(&ram_list.dirty_memory[client]);
 
@@ -1057,14 +1072,23 @@ bool physical_memory_get_dirty_flag(ram_addr_t addr, unsigned client)
 
 bool physical_memory_is_clean(ram_addr_t addr)
 {
-    bool nv2a = physical_memory_get_dirty_flag(addr, DIRTY_MEMORY_NV2A);
-    bool nv2a_tex = physical_memory_get_dirty_flag(addr, DIRTY_MEMORY_NV2A_TEX);
-    bool pvideo = physical_memory_get_dirty_flag(addr, DIRTY_MEMORY_PVIDEO);
-    bool vga = physical_memory_get_dirty_flag(addr, DIRTY_MEMORY_VGA);
-    bool code = physical_memory_get_dirty_flag(addr, DIRTY_MEMORY_CODE);
-    bool migration =
-        physical_memory_get_dirty_flag(addr, DIRTY_MEMORY_MIGRATION);
-    return !(nv2a && nv2a_tex && pvideo && vga && code && migration);
+    unsigned long page = addr >> TARGET_PAGE_BITS;
+    unsigned long idx = page / DIRTY_MEMORY_BLOCK_SIZE;
+    unsigned long offset = page % DIRTY_MEMORY_BLOCK_SIZE;
+    unsigned long word = offset / BITS_PER_LONG;
+    unsigned long bit = 1UL << (offset % BITS_PER_LONG);
+    unsigned int dirty_mask = 0;
+    int i;
+
+    RCU_READ_LOCK_GUARD();
+    for (i = 0; i < DIRTY_MEMORY_NUM; i++) {
+        DirtyMemoryBlocks *blocks =
+            qatomic_rcu_read(&ram_list.dirty_memory[i]);
+        if (blocks->blocks[idx][word] & bit) {
+            dirty_mask |= 1u << i;
+        }
+    }
+    return dirty_mask != DIRTY_CLIENTS_ALL;
 }
 
 static bool physical_memory_all_dirty(ram_addr_t start, ram_addr_t length,
@@ -1171,6 +1195,32 @@ void physical_memory_set_dirty_range(ram_addr_t start, ram_addr_t length,
 
     end = TARGET_PAGE_ALIGN(start + length) >> TARGET_PAGE_BITS;
     page = start >> TARGET_PAGE_BITS;
+
+    if (likely(end == page + 1)) {
+        unsigned long word;
+        unsigned long bit;
+
+        idx = page / DIRTY_MEMORY_BLOCK_SIZE;
+        offset = page % DIRTY_MEMORY_BLOCK_SIZE;
+        word = offset / BITS_PER_LONG;
+        bit = 1UL << (offset % BITS_PER_LONG);
+        WITH_RCU_READ_LOCK_GUARD() {
+            for (i = 0; i < DIRTY_MEMORY_NUM; i++) {
+                if (mask & (1 << i)) {
+                    unsigned long *wordp;
+                    blocks[i] = qatomic_rcu_read(&ram_list.dirty_memory[i]);
+                    wordp = &blocks[i]->blocks[idx][word];
+                    if (!(qatomic_read(wordp) & bit)) {
+                        qatomic_or(wordp, bit);
+                    }
+                }
+            }
+        }
+        if (xen_enabled()) {
+            xen_hvm_modified_memory(start, length);
+        }
+        return;
+    }
 
     WITH_RCU_READ_LOCK_GUARD() {
         for (i = 0; i < DIRTY_MEMORY_NUM; i++) {

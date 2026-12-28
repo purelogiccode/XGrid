@@ -1,0 +1,18 @@
+diff --git a/core/include/hw/core/cpu.h b/core/include/hw/core/cpu.h
+index 72dfd1f2..43977e62 100644
+--- a/core/include/hw/core/cpu.h
++++ b/core/include/hw/core/cpu.h
+@@ -199,9 +199,11 @@ struct CPUClass {
+ 
+ /*
+  * Fix the number of mmu modes across all targets.
+- * Current maximum is target/arm/.
++ * XGrid builds only the i386 Xbox target, whose indices are 0..7
++ * (MMU_KSMAP64_IDX..MMU_NESTED_IDX); keep the per-CPU TLB arrays sized for
++ * that target instead of the upstream all-target maximum of 22.
+  */
+-#define NB_MMU_MODES 22
++#define NB_MMU_MODES 8
+ typedef uint32_t MMUIdxMap;
+ 
+ /* Use a fully associative victim tlb of 8 entries. */

@@ -1,0 +1,131 @@
+diff --git a/core/hw/xbox/mcpx/apu/dsp/interp/dsp_cpu.c b/core/hw/xbox/mcpx/apu/dsp/interp/dsp_cpu.c
+index 90b421a6..4bdefd6d 100644
+--- a/core/hw/xbox/mcpx/apu/dsp/interp/dsp_cpu.c
++++ b/core/hw/xbox/mcpx/apu/dsp/interp/dsp_cpu.c
+@@ -597,7 +597,10 @@ void dsp56k_execute_instruction(dsp_core_t* dsp)
+     dsp->disasm_memory_ptr = 0;
+ 
+     /* Decode and execute current instruction */
+-    dsp->cur_inst = read_memory_p(dsp, dsp->pc);
++    assert((dsp->pc & 0xFF000000) == 0);
++    assert(dsp->pc < DSP_PRAM_SIZE);
++    dsp->cur_inst = ldl_le_p(&dsp->pram[dsp->pc]);
++    assert((dsp->cur_inst & 0xFF000000) == 0);
+ 
+     /* Initialize instruction size and cycle counter */
+     dsp->cur_inst_len = 1;
+@@ -621,17 +624,18 @@ void dsp56k_execute_instruction(dsp_core_t* dsp)
+     }
+ 
+     if (dsp->cur_inst < 0x100000) {
+-        const OpcodeEntry *op = dsp->pram_opcache[dsp->pc];
+-        if (op == NULL) {
+-            op = lookup_opcode(dsp->cur_inst);
+-            dsp->pram_opcache[dsp->pc] = op;
+-        }
+-        if (op->emu_func) {
+-            op->emu_func(dsp);
+-        } else {
+-            DPRINTF("%x - %s\n", dsp->cur_inst, op->name);
+-            emu_undefined(dsp);
++        emu_func_t emu_func = dsp->pram_opcache[dsp->pc];
++        if (emu_func == NULL) {
++            const OpcodeEntry *op = lookup_opcode(dsp->cur_inst);
++            if (op->emu_func) {
++                emu_func = op->emu_func;
++            } else {
++                DPRINTF("%x - %s\n", dsp->cur_inst, op->name);
++                emu_func = emu_undefined;
++            }
++            dsp->pram_opcache[dsp->pc] = emu_func;
+         }
++        emu_func(dsp);
+     } else {
+         /* Do parallel move read */
+         opcodes_parmove[(dsp->cur_inst>>20) & BITMASK(4)](dsp);
+@@ -1277,64 +1281,17 @@ static uint16_t dsp_sub56(uint32_t *source, uint32_t *dest)
+ 
+ static void dsp_mul56(uint32_t source1, uint32_t source2, uint32_t *dest, uint8_t signe)
+ {
+-    uint32_t part[4], zerodest[3], value;
+-
+-    /* Multiply: D = S1*S2 */
+-    if (source1 & (1<<23)) {
+-        signe ^= 1;
+-        source1 = (1<<24) - source1;
+-    }
+-    if (source2 & (1<<23)) {
+-        signe ^= 1;
+-        source2 = (1<<24) - source2;
+-    }
+-
+-    /* bits 0-11 * bits 0-11 */
+-    part[0]=(source1 & BITMASK(12))*(source2 & BITMASK(12));
+-    /* bits 12-23 * bits 0-11 */
+-    part[1]=((source1>>12) & BITMASK(12))*(source2 & BITMASK(12));
+-    /* bits 0-11 * bits 12-23 */
+-    part[2]=(source1 & BITMASK(12))*((source2>>12)  & BITMASK(12));
+-    /* bits 12-23 * bits 12-23 */
+-    part[3]=((source1>>12) & BITMASK(12))*((source2>>12) & BITMASK(12));
+-
+-    /* Calc dest 2 */
+-    dest[2] = part[0];
+-    dest[2] += (part[1] & BITMASK(12)) << 12;
+-    dest[2] += (part[2] & BITMASK(12)) << 12;
+-
+-    /* Calc dest 1 */
+-    dest[1] = (part[1]>>12) & BITMASK(12);
+-    dest[1] += (part[2]>>12) & BITMASK(12);
+-    dest[1] += part[3];
+-
+-    /* Calc dest 0 */
+-    dest[0] = 0;
+-
+-    /* Add carries */
+-    value = (dest[2]>>24) & BITMASK(8);
+-    if (value) {
+-        dest[1] += value;
+-        dest[2] &= BITMASK(24);
+-    }
+-    value = (dest[1]>>24) & BITMASK(8);
+-    if (value) {
+-        dest[0] += value;
+-        dest[1] &= BITMASK(24);
+-    }
+-
+-    /* Get rid of extra sign bit */
+-    dsp_asl56(dest, 1);
++    int64_t s1 = (int64_t)source1 - (int64_t)((source1 & (1u << 23)) << 1);
++    int64_t s2 = (int64_t)source2 - (int64_t)((source2 & (1u << 23)) << 1);
++    uint64_t product = (uint64_t)(s1 * s2) << 1;
+ 
+     if (signe) {
+-        zerodest[0] = zerodest[1] = zerodest[2] = 0;
+-
+-        dsp_sub56(dest, zerodest);
+-
+-        dest[0] = zerodest[0];
+-        dest[1] = zerodest[1];
+-        dest[2] = zerodest[2];
++        product = (uint64_t)0 - product;
+     }
++    product &= ((uint64_t)1 << 56) - 1;
++    dest[0] = (uint32_t)((product >> 48) & 0xff);
++    dest[1] = (uint32_t)((product >> 24) & 0xffffff);
++    dest[2] = (uint32_t)(product & 0xffffff);
+ }
+ 
+ static void dsp_rnd56(dsp_core_t* dsp, uint32_t *dest)
+diff --git a/core/hw/xbox/mcpx/apu/dsp/interp/dsp_cpu.h b/core/hw/xbox/mcpx/apu/dsp/interp/dsp_cpu.h
+index d9ee1636..c032b7a8 100644
+--- a/core/hw/xbox/mcpx/apu/dsp/interp/dsp_cpu.h
++++ b/core/hw/xbox/mcpx/apu/dsp/interp/dsp_cpu.h
+@@ -63,7 +63,7 @@ struct dsp_core_s {
+     uint32_t xram[DSP_XRAM_SIZE];
+     uint32_t yram[DSP_YRAM_SIZE];
+     uint32_t pram[DSP_PRAM_SIZE];
+-    const void *pram_opcache[DSP_PRAM_SIZE];
++    void (*pram_opcache[DSP_PRAM_SIZE])(dsp_core_t *dsp);
+ 
+     uint32_t mixbuffer[DSP_MIXBUFFER_SIZE];
+ 

@@ -77,8 +77,9 @@ Lower **Internal resolution scale** first when frames are slow:
 
 The core applies pacing live through the control channel. Activity and the
 diagnostics overlay show the configured limit and any resolved Auto cap.
-Near-millisecond device timer deadlines sleep in the host poll instead of
-busy-spinning a CPU core on Windows.
+Short device-timer deadlines sleep on a waitable timer and spin only the final
+fraction of a millisecond on Windows, so timer accuracy and frame pacing stay
+the same without busy-spinning a CPU core between deadlines.
 
 ## Recording
 

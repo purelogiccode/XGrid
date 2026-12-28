@@ -1584,21 +1584,31 @@ static void get_voice_bin_src_dst(MCPXAPUState *d, int v,
 
 static void *voice_worker_thread(void *arg)
 {
-    MCPXAPUState *d = arg;
+    VoiceWorker *self = arg;
+    MCPXAPUState *d = self->apu;
     VoiceWorkDispatch *vwd = &d->vp.voice_work_dispatch;
+    int worker_id = self->id;
 
     rcu_register_thread();
     qemu_mutex_lock(&vwd->lock);
-
-    int worker_id = ctz64(vwd->workers_pending);
-    VoiceWorker *self = &d->vp.voice_work_dispatch.workers[worker_id];
     self->queue_len = 0;
 
-    do {
-        int64_t start_time = qemu_clock_get_us(QEMU_CLOCK_REALTIME);
+    /* Complete the startup barrier, then wait until this worker has work. */
+    vwd->workers_pending &= ~(1ULL << worker_id);
+    if (!vwd->workers_pending) {
+        qemu_cond_signal(&vwd->work_finished);
+    }
+
+    while (!vwd->workers_should_exit) {
+        qemu_cond_wait(&self->work_pending, &vwd->lock);
+        if (vwd->workers_should_exit) {
+            break;
+        }
+
         g_dbg.vp.workers[worker_id].num_voices = self->queue_len;
 
         if (self->queue_len) {
+            int64_t start_time = qemu_clock_get_us(QEMU_CLOCK_REALTIME);
             qemu_mutex_unlock(&vwd->lock);
 
             // Process queued voices
@@ -1627,18 +1637,17 @@ static void *voice_worker_thread(void *arg)
             }
 
             self->queue_len = 0;
+            g_dbg.vp.workers[worker_id].time_us =
+                qemu_clock_get_us(QEMU_CLOCK_REALTIME) - start_time;
+        } else {
+            g_dbg.vp.workers[worker_id].time_us = 0;
         }
 
-        vwd->workers_pending &= ~(1 << worker_id);
+        vwd->workers_pending &= ~(1ULL << worker_id);
         if (!vwd->workers_pending) {
             qemu_cond_signal(&vwd->work_finished);
         }
-
-        int64_t end_time = qemu_clock_get_us(QEMU_CLOCK_REALTIME);
-        g_dbg.vp.workers[worker_id].time_us = end_time - start_time;
-
-        qemu_cond_wait(&vwd->work_pending, &vwd->lock);
-    } while (!vwd->workers_should_exit);
+    }
 
     rcu_unregister_thread();
     return NULL;
@@ -1690,7 +1699,7 @@ static void voice_work_schedule(MCPXAPUState *d)
         // Assign voice to worker
         VoiceWorker *worker = &vwd->workers[next_worker_to_schedule];
         worker->queue[worker->queue_len++] = vwd->queue[i];
-        vwd->workers_pending |= 1 << next_worker_to_schedule;
+        vwd->workers_pending |= 1ULL << next_worker_to_schedule;
 
         dirty = (dirty & ~clr) | dst;
         if (clr & MULTIPASS_BIN_MASK) {
@@ -1700,6 +1709,13 @@ static void voice_work_schedule(MCPXAPUState *d)
         if (!group) {
             next_worker_to_schedule =
                 (next_worker_to_schedule + 1) % vwd->num_workers;
+        }
+    }
+
+    /* Wake only the workers that received voices this frame. */
+    for (int i = 0; i < vwd->num_workers; i++) {
+        if (vwd->workers_pending & (1ULL << i)) {
+            qemu_cond_signal(&vwd->workers[i].work_pending);
         }
     }
 }
@@ -1723,8 +1739,6 @@ voice_work_dispatch(MCPXAPUState *d,
 {
     VoiceWorkDispatch *vwd = &d->vp.voice_work_dispatch;
 
-    int64_t start_time = qemu_clock_get_us(QEMU_CLOCK_REALTIME);
-
     while (true) {
         if (qatomic_read(&d->pause_requested)) {
             vwd->queue_len = 0;
@@ -1741,13 +1755,13 @@ voice_work_dispatch(MCPXAPUState *d,
     qemu_mutex_lock(&vwd->lock);
 
     if (vwd->queue_len) {
+        int64_t start_time = qemu_clock_get_us(QEMU_CLOCK_REALTIME);
         memset(vwd->mixbins, 0, sizeof(vwd->mixbins));
 
         // Signal workers and wait for completion. The guest must stay
         // serialized on d->lock while the workers read voice state; otherwise
         // guest voice/filter updates can race with voice processing.
         voice_work_schedule(d);
-        qemu_cond_broadcast(&vwd->work_pending);
         qemu_cond_wait(&vwd->work_finished, &vwd->lock);
         assert(!vwd->workers_pending);
         vwd->queue_len = 0;
@@ -1758,10 +1772,12 @@ voice_work_dispatch(MCPXAPUState *d,
                 mixbins[b][s] += vwd->mixbins[b][s];
             }
         }
-    }
 
-    int64_t end_time = qemu_clock_get_us(QEMU_CLOCK_REALTIME);
-    g_dbg.vp.total_worker_time_us = end_time - start_time;
+        g_dbg.vp.total_worker_time_us =
+            qemu_clock_get_us(QEMU_CLOCK_REALTIME) - start_time;
+    } else {
+        g_dbg.vp.total_worker_time_us = 0;
+    }
 
     qemu_mutex_unlock(&vwd->lock);
 }
@@ -1781,12 +1797,15 @@ static void voice_work_init(MCPXAPUState *d)
 
     qemu_mutex_init(&vwd->lock);
     qemu_mutex_lock(&vwd->lock);
-    qemu_cond_init(&vwd->work_pending);
     qemu_cond_init(&vwd->work_finished);
+    vwd->workers_pending = (1ULL << vwd->num_workers) - 1;
     for (int i = 0; i < vwd->num_workers; i++) {
-        vwd->workers_pending |= 1 << i;
-        qemu_thread_create(&vwd->workers[i].thread, "mcpx.voice_worker",
-                           voice_worker_thread, d, QEMU_THREAD_JOINABLE);
+        VoiceWorker *worker = &vwd->workers[i];
+        worker->apu = d;
+        worker->id = i;
+        qemu_cond_init(&worker->work_pending);
+        qemu_thread_create(&worker->thread, "mcpx.voice_worker",
+                           voice_worker_thread, worker, QEMU_THREAD_JOINABLE);
     }
     qemu_cond_wait(&vwd->work_finished, &vwd->lock);
     assert(!vwd->workers_pending);
@@ -1799,10 +1818,13 @@ static void voice_work_finalize(MCPXAPUState *d)
 
     qemu_mutex_lock(&vwd->lock);
     vwd->workers_should_exit = true;
-    qemu_cond_broadcast(&vwd->work_pending);
+    for (int i = 0; i < vwd->num_workers; i++) {
+        qemu_cond_signal(&vwd->workers[i].work_pending);
+    }
     qemu_mutex_unlock(&vwd->lock);
     for (int i = 0; i < vwd->num_workers; i++) {
         qemu_thread_join(&vwd->workers[i].thread);
+        qemu_cond_destroy(&vwd->workers[i].work_pending);
     }
     g_free(vwd->workers);
     vwd->workers = NULL;

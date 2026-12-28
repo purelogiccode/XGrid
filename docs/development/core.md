@@ -755,13 +755,26 @@ main loop; `system/cpus.c` publishes the scale/base/anchor triple through a
 seqlock so timer and vCPU readers never see a torn value. The shell returns to
 1x on the next toggle, pause or session end.
 
-On the non-`ppoll` poll path, a near-millisecond deadline that `qemu_timeout_ns_to_ms()`
-rounds to a millisecond wait within 250 microseconds sleeps in `g_poll` instead
-of spinning; shorter deadlines and 1-1.25 ms deadlines keep the short busy-wait
-so timer accuracy is preserved. Windows sets the 1 ms system timer period during
-early startup (`os_setup_early_signal_handling`), so these waits resolve at
-millisecond granularity rather than burning a main-loop core on the 1 kHz PIT
-timer.
+On the non-`ppoll` poll path, a short deadline that `qemu_timeout_ns_to_ms()`
+would round up by more than 250 microseconds would normally spin on Xbox. On
+Windows it now sleeps on a waitable timer until 250 microseconds before the
+deadline and spins only that final slice; the poll path requests 0.5 ms timer
+resolution, while `os_setup_early_signal_handling()` keeps the 1 ms system
+timer period.
+Deadlines whose millisecond rounding overshoots by at most 250 microseconds
+still sleep in `g_poll`, and non-Windows keeps the existing spin path, so device
+and PIT timer delivery retain their timing while the main loop stops burning a
+core between sub-millisecond deadlines.
+
+The core also keeps the hot emulation paths compact without changing guest
+timing: Windows QPC conversions multiply by a cached nanoseconds-per-tick
+factor when the frequency divides one second; the i386-only build sizes its
+per-CPU TLB arrays for the target's eight MMU modes; `system/physmem.c` tests
+and sets single-page dirty bits directly under one RCU read guard and skips
+already-set bits; each APU voice worker waits on its own condition and is woken
+only when it has queued voices; and the DSP interpreter folds the current
+instruction fetch into the dispatch loop, caches resolved emulator handlers per
+PRAM address and computes the 56-bit multiply directly in 64-bit arithmetic.
 
 The core draws a speed badge in `ui/xemu-overlay.cc`: **Fast-forward xN** while
 the multiplier is above 1 (including x4 and x8) and a short **Normal speed (1x)**

@@ -822,12 +822,35 @@ extern int64_t clock_start;
    an infinite recursion! */
 #ifdef _WIN32
 extern int64_t clock_freq;
+extern int64_t clock_ns_per_tick;
 
 static inline int64_t get_clock(void)
 {
     LARGE_INTEGER ti;
+    uint64_t ticks;
+    uint64_t freq;
+    uint64_t whole;
+    uint64_t rem;
+
     QueryPerformanceCounter(&ti);
-    return muldiv64(ti.QuadPart, NANOSECONDS_PER_SECOND, clock_freq);
+    ticks = (uint64_t)ti.QuadPart;
+    if (clock_ns_per_tick > 0) {
+        return (int64_t)(ticks * (uint64_t)clock_ns_per_tick);
+    }
+
+    /*
+     * Keep the conversion exact without a 128-bit division: split the tick
+     * count into seconds and the sub-second remainder. The remainder product
+     * fits in 64 bits for any QueryPerformanceFrequency up to ~18 GHz.
+     */
+    freq = (uint64_t)clock_freq;
+    if (freq == 0 || freq > UINT64_MAX / (uint64_t)NANOSECONDS_PER_SECOND) {
+        return muldiv64(ti.QuadPart, NANOSECONDS_PER_SECOND, clock_freq);
+    }
+    whole = ticks / freq;
+    rem = ticks - whole * freq;
+    return (int64_t)(whole * (uint64_t)NANOSECONDS_PER_SECOND +
+                     (rem * (uint64_t)NANOSECONDS_PER_SECOND) / freq);
 }
 
 #else
