@@ -2,9 +2,11 @@
 
 The Settings page is a draft editor. Change values, then click **Save settings**
 (or **Ctrl+S** while the page is open). Emulator settings apply on the next
-power-on; session stop/close choices apply immediately. The FPS overlay toggle
-applies immediately, and the presentation filter, frame-rate limit and frame-skip
-choice apply live through the core control channel.
+power-on; session stop/close choices apply immediately. The FPS, diagnostics and
+stats overlay toggles apply immediately, and presentation filters, colour,
+geometry, crop, FXAA, downsampling, host anisotropy, shader preset/parameters,
+frame-rate limit and frame-skip choice apply live through the core control
+channel when the running core supports the command.
 
 ## System
 

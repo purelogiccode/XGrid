@@ -48,7 +48,9 @@ did-not-launch, black-frame and no-capture outcomes.
 | Powered-off screen and stay-open mode | Supported |
 | Power on when XGrid starts | Supported |
 | Core filters (nearest, bilinear, scanlines, CRT, sharp bilinear, curved CRT, bicubic, Lanczos, Scale2x, CRT slot, CRT shadow, CAS, FSR 1.0) | Supported in the GPU core blit |
-| Core FPS and diagnostics overlays | Supported; the core draws them over its own picture and the shell only selects them. Live statistics are also on the Activity page. |
+| Presentation extras (signed overscan, per-edge crop, FXAA, downsampling, host anisotropy) | Supported by both GPU renderers with live control-channel updates |
+| Vulkan shader presets | Supported through the optional librashader 0.12.0 runtime on Vulkan; bundled CRT presets and parameter tuning. Windows packages ship `librashader.dll` and the presets; Linux and macOS load a runtime built from the pinned source when provided |
+| Core FPS, diagnostics and stats overlays | Supported; the core draws them over its own picture and the shell only selects them. Live statistics are also on the Activity page. |
 | EEPROM region/language/video profile | Supported; applied at launch to the configured EEPROM, preserving its serial, MAC and keys |
 | Per-title override (memory, graphics delta, input profile) | Supported |
 | Disc swap while running | Supported through the core control channel |
@@ -85,14 +87,14 @@ layout, conversion commands, cabinet settings and troubleshooting.
 | --- | --- |
 | **One core process on every host** | The separate core process is the product path on every host. The core always opens its own game window; shell-mapped pads and rumble work on Windows, Linux and macOS. A Chihiro launch leaves the shell sink empty and reads cabinet controls in the core. |
 | **Control-channel features** | Pause/step, speed, save states, disc changes, screenshots, recording, input recording and guest memory work through the separate process's local control channel. |
-| **Presentation settings** | Presentation filters, colour/geometry and pacing apply live; the initial values also come from the generated configuration. |
+| **Presentation settings** | Presentation filters, overlays, colour/geometry, crop, FXAA, downsampling, host anisotropy, shader preset/parameters and pacing apply live when the running core supports the command; the initial values also come from the generated configuration. |
 | **QEMU state is single-use per core process** | Every product session starts a fresh core process. The shell never hosts a second machine. |
 | **ZArchive file-tree names** | The synthesizer uses XDVDFS rules: Latin-1, up to 42 characters, no separators. Entry-form archives have no such limit. |
 | **Network play scope** | Two to four XGrid consoles can share one Ethernet segment through the lobby for Xbox System Link, or carry a two-cabinet Chihiro link through the lobby's TCP relay. System Link is not Xbox Live and does not provide deterministic lockstep; for Xbox Live use the **Xbox Live (Insignia)** profile on a normal launch (mutually exclusive with System Link). Three- or four-cabinet Chihiro links remain LAN/direct only. |
 | **Chihiro GD-ROM launch is cached** | The ported machine boots FATX images, not a GD-ROM drive. **File → Open Chihiro GD-ROM...** decrypts a cue/bin set, CHD, ZIP or XBOXOG ISO into `<data>/chihiro-cache/` on first launch and reuses it afterwards. A Redump/CHD source needs its MAME key ZIP; standalone conversion is still available in Settings or the CLI. |
 | **Chihiro network titles need the network firmware** | Put `ver1305.bin` in the firmware folder. MJ2, MJ3, MJ3 Evolution and OutRun 2 SP check its version; the MJ titles then wait for their cabinet network. |
 | **Chihiro audio is incomplete** | Upstream xemu's Chihiro audio emulation can produce silence or missing effects. The WAV capture and the Xbox audio path work. |
-| **Black gallery titles** | The seven black results classified against upstream xemu 0.8.140 are also black upstream, so they are upstream limitations, not XGrid regressions. Pro Fishing Challenge crashes upstream at the DSP instruction XGrid now implements, but is still black in XGrid. The 13 black results also include five newer demos/betas and Star Wars - The Clone Wars & Tetris Worlds (black after the boot logo). |
+| **Black gallery titles** | The current 1,350-CHD gallery has 1,329 renders and 21 not render (18 black, 2 dashboard and 1 no capture). The black outcomes include upstream xemu limitations, five newer demos/betas and Star Wars - The Clone Wars & Tetris Worlds (black after the boot logo); F1 2002 (Europe) renders with the optional Audio DSP JIT enabled. The full outcome breakdown is on the [compatibility matrix](compatibility-matrix.md). |
 | **NV2A watchlist edge cases** | The core answers the Xbox DVD security challenge/response flow, paces PAL50 modes at 50 Hz, implements PVIDEO overlay 1, the PVIDEO `SIZE_IN` derivation and overlay reset, and the vertex-shader exceptional-value rules, and includes the late NOP-trap, draw-array carryover, combiner clamp and PVIDEO edge-clamp fixes. Border-texture coordinate adjustment, legacy `CLAMP_OGL` edge blending, class `0x19` clip rectangles and fixed-function depth clipping match the hardware test images within 1-level filtering rounding on edge probes. |
 | **No firmware or games** | Everything copyrighted must come from the user. |
 | **Alpha shell** | UI and settings may change between releases. |

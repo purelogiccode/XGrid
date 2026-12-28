@@ -213,9 +213,10 @@ channel is unavailable, power off before changing the disc.
 ## How do I update?
 
 At launch, the update dialog can download the package for your platform, verify
-its published SHA-256 and open the installer or disk image. To update by hand,
-keep your data folder, replace the application folder with the new release, and
-start it. Save states live in the HDD image, so they survive.
+its signed size and SHA-256, then **Install now** (restart after exit), **Install
+on restart** (next exit) or open the verified package manually. To update by
+hand, keep your data folder, replace the application folder with the new release,
+and start it. Save states live in the HDD image, so they survive.
 
 ## How do I verify a download?
 

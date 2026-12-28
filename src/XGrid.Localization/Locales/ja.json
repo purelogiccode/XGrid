@@ -807,7 +807,7 @@
     "ui.open_download": "ダウンロードを開く",
     "ui.close": "閉じる",
     "ui.maximum_performance": "最大パフォーマンス",
-    "ui.maximum_performance_hint": "1x スケール、nearest フィルター、フレーム無制限、VSync・HDR・オーバーレイなし、インスタントリプレイなし、コアを高優先度で実行。",
+    "ui.maximum_performance_hint": "1x スケール、nearest テクスチャフィルター、異方性フィルター・FXAA・ダウンサンプリング・シェーダープリセットなし、フレーム無制限、VSync・HDR・オーバーレイなし、コアを高優先度で実行。",
     "ui.apply": "適用",
     "ui.apply_maximum_performance_values_to_this_settings_draft": "この設定案に最大パフォーマンスの値を適用",
     "ui.high_priority_core": "高優先度コア",

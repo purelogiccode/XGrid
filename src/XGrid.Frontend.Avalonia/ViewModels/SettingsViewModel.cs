@@ -2724,6 +2724,9 @@ public sealed partial class SettingsViewModel : PageViewModel
         SelectedFiltering = FilteringOptions.FirstOrDefault(option =>
             string.Equals(option.Key, GraphicsSettings.FilterNearest, StringComparison.OrdinalIgnoreCase))
             ?? SelectedFiltering;
+        SelectedAnisotropy = AnisotropyOptions.FirstOrDefault(option =>
+            string.Equals(option.Key, "0", StringComparison.Ordinal))
+            ?? SelectedAnisotropy;
         GraphicsFxaa = false;
         ShaderPreset = string.Empty;
         ShaderPresetParams = string.Empty;

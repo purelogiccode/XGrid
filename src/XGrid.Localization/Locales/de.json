@@ -807,7 +807,7 @@
     "ui.open_download": "Download öffnen",
     "ui.close": "Schließen",
     "ui.maximum_performance": "Maximale Leistung",
-    "ui.maximum_performance_hint": "1x-Skalierung, nächste Filterung, unbegrenzte Bilder, kein VSync, HDR oder Overlays, keine Sofortwiederholung und ein Core mit hoher Priorität.",
+    "ui.maximum_performance_hint": "1x-Skalierung, nächste Texturfilterung, kein anisotropes Filtern, FXAA, Downsampling oder Shader-Preset, unbegrenzte Bilder, kein VSync, HDR oder Overlays und ein Core mit hoher Priorität.",
     "ui.apply": "Anwenden",
     "ui.apply_maximum_performance_values_to_this_settings_draft": "Die Werte für maximale Leistung auf diesen Einstellungsentwurf anwenden",
     "ui.high_priority_core": "Core mit hoher Priorität",

@@ -327,7 +327,8 @@ keys the override by the XBE certificate title ID when possible, otherwise by th
 image path.
 
 The row's quick selectors set guest memory (64, 128 or 256 MB experimental), the
-renderer, texture filtering and the presentation filter. The gear button opens
+renderer, texture filtering, the presentation filter, shader preset and shader
+preset parameters. The gear button opens
 **Per-title settings**: every graphics field can be inherited, overridden or
 reset individually, the effective configuration can be compared with the global
 one and copied, and an optional input profile can replace the global bindings,

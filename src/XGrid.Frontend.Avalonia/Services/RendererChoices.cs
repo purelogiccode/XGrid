@@ -79,7 +79,12 @@ public static class RendererChoices
                     + " Select Vulkan to try it again.";
             }
 
-            return capabilities?.SupportsVulkan == true
+            if (capabilities is null)
+            {
+                return "Auto uses OpenGL because this emulator does not report renderer support.";
+            }
+
+            return capabilities.SupportsVulkan
                 ? "Auto uses OpenGL because Vulkan could not be selected."
                 : "Auto uses OpenGL because this emulator build has no Vulkan renderer.";
         }

@@ -175,15 +175,18 @@ Set `XGRID_DISABLE_STATISTICS=1` to opt out.
 
 After the main window opens, the shell asks GitHub for the latest release. If the
 tag is newer than the running build, a small dialog shows the current and latest
-versions. **Download update** fetches the release package for this platform,
-checks its published SHA-256 and offers to open the installer or disk image.
+versions. **Download update** fetches the release package for this platform and
+checks its signed size and SHA-256; once staged, **Install now** applies it after
+the shell and core exit and restarts, **Install on restart** queues it for the
+next exit, and **Open verified package** remains available for manual install.
 **Open GitHub** opens the release page and **Later** keeps the current build. If
 the repository has no release yet, the checker falls back to tags; the download
 action is then unavailable and the dialog points at the release page.
 
 The download is user-initiated. The verified file is stored under the platform
 local application-data folder in `XGrid/updates/<version>/`; nothing is executed
-or installed until you choose the open action after verification.
+or installed until you choose **Install now**, **Install on restart** or the
+manual open action after verification.
 
 The repository is public, so no authentication is required. `XGRID_GITHUB_TOKEN`
 is optional and only raises the GitHub API rate limit. A missing token never

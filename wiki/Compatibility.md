@@ -52,13 +52,12 @@ Known platform limits:
   probe); older builds could fail during shell startup.
 - The matrix covers boot and a rendered publisher/title frame, not every scene
   or FMV.
-- The seven black render-gallery titles classified against upstream xemu
-  0.8.140 are also black upstream; they are upstream limitations, not XGrid
-  regressions. Pro Fishing Challenge is black in XGrid after the DSP crash fix,
-  but crashes upstream at the same DSP instruction. The 13 black gallery
-  results also include five newer demos/betas and Star Wars - The Clone Wars &
-  Tetris Worlds (black after the boot logo with the retail BIOS; the debug BIOS
-  only shows the boot logo, not a game frame).
+- The current 1,350-CHD render gallery has 1,329 renders and 21 not render
+  (18 black, 2 dashboard and 1 no capture). The black outcomes include upstream
+  xemu 0.8.140 limitations, five newer demos/betas and Star Wars - The Clone
+  Wars & Tetris Worlds (black after the boot logo with the retail BIOS). F1 2002
+  (Europe) renders with the optional Audio DSP JIT enabled. The full breakdown
+  is in the compatibility matrix.
 - The core includes the adopted xemu 0.8.141 NV2A fixes: OpenGL/Vulkan logic
   operations, YB16YA16 textures, degenerate-primitive suppression,
   vertex-shader context constants, and Vulkan occlusion-query,

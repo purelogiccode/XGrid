@@ -376,6 +376,8 @@ internal sealed class PatchCatalogManager
         target.Anisotropy ??= source.Anisotropy;
         target.Fxaa ??= source.Fxaa;
         target.Downsample ??= source.Downsample;
+        target.ShaderPreset ??= source.ShaderPreset;
+        target.ShaderPresetParams ??= source.ShaderPresetParams;
         target.Filtering ??= source.Filtering;
         target.StartupSize ??= source.StartupSize;
         target.VSync ??= source.VSync;

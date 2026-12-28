@@ -322,6 +322,49 @@ public sealed class PatchCatalogTests : IDisposable
     }
 
     [Fact]
+    public void Enable_MergesRecommendedShaderPresetAndPreservesExplicitDefaults()
+    {
+        WriteSignedCatalog(recommendedSettingsJson: """
+            {
+              "graphics": {
+                "surfaceScale": 2,
+                "shaderPreset": "crt/crt-lottes.slangp",
+                "shaderPresetParams": "hardScan=-8"
+              }
+            }
+            """);
+        var manager = new PatchCatalogManager(_directory, PublicKeyPem);
+        PatchCatalogEntry entry = Assert.Single(manager.LoadCatalog(out _).Entries);
+        string titleKey = EmulatorSettings.TitleIdKey(entry.TitleId);
+        var settings = new EmulatorSettings();
+        settings.TitleOverrides[titleKey] = new TitleOverride
+        {
+            Graphics = new TitleGraphicsOverride
+            {
+                ShaderPresetParams = string.Empty,
+            },
+        };
+
+        bool enabled = manager.TryEnable(
+            entry,
+            settings,
+            updated =>
+            {
+                settings = updated;
+                return true;
+            },
+            out _,
+            out string problem);
+
+        Assert.True(enabled, problem);
+        TitleGraphicsOverride graphics = Assert.IsType<TitleGraphicsOverride>(
+            settings.TitleOverrides[titleKey].Graphics);
+        Assert.Equal(2, graphics.SurfaceScale);
+        Assert.Equal("crt/crt-lottes.slangp", graphics.ShaderPreset);
+        Assert.Equal(string.Empty, graphics.ShaderPresetParams);
+    }
+
+    [Fact]
     public void Enable_RemovesTheOverrideWhenThePreviousTitleInheritedEverything()
     {
         WriteSignedCatalog();

@@ -3791,16 +3791,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>
-    /// Samples the host once per second for the Activity header. The sample is
-    /// a host API read only; no console picture is involved.
+    /// Samples the host once per second so the baseline stays current even while
+    /// the Activity page is hidden; only the visible page formats the text. The
+    /// sample is a host API read only; no console picture is involved.
     /// </summary>
     private void PollHostLoad()
     {
-        if (!IsLogsPage)
-        {
-            return;
-        }
-
         _hostLoadTicks++;
         if (_hostLoadTicks < 10)
         {
@@ -3809,7 +3805,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
         _hostLoadTicks = 0;
         HostLoadSample? sample = _hostLoadSampler.Sample();
-        if (sample is not { } load)
+        if (!IsLogsPage || sample is not { } load)
         {
             return;
         }

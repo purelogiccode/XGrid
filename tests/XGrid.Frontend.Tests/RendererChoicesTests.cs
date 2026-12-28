@@ -102,6 +102,10 @@ public sealed class RendererChoicesTests : IDisposable
             "VULKAN is not available in this emulator build; using OPENGL.",
             RendererChoices.ResolutionNotice(
                 CoreCapabilities.RendererVulkan, CoreCapabilities.RendererOpenGl, without, null));
+        Assert.Equal(
+            "Auto uses OpenGL because this emulator does not report renderer support.",
+            RendererChoices.ResolutionNotice(
+                CoreCapabilities.RendererAuto, CoreCapabilities.RendererOpenGl, null, null));
         Assert.False(RendererChoices.IsResolutionWarning(
             CoreCapabilities.RendererAuto, without, null));
         Assert.True(RendererChoices.IsResolutionWarning(

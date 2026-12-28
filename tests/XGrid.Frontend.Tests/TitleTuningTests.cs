@@ -419,6 +419,31 @@ public sealed class TitleTuningTests
     }
 
     [Fact]
+    public void ShaderPresetOnlyOverrideCountsAsCustomGraphics()
+    {
+        var title = new TitleOverride
+        {
+            Graphics = new TitleGraphicsOverride
+            {
+                ShaderPreset = "crt/crt-lottes.slangp",
+            },
+        };
+        var parametersOnly = new TitleOverride
+        {
+            Graphics = new TitleGraphicsOverride
+            {
+                ShaderPresetParams = string.Empty,
+            },
+        };
+
+        title.Normalize();
+        parametersOnly.Normalize();
+
+        Assert.Equal("custom graphics", title.Describe());
+        Assert.Equal("custom graphics", parametersOnly.Describe());
+    }
+
+    [Fact]
     public void ShaderPresetRowsExposeExplicitOffAndDefaultsOverrides()
     {
         var title = new TitleOverride();

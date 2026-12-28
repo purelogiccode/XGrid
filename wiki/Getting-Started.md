@@ -44,10 +44,12 @@ published SHA-256 checksum before running.
 
 XGrid checks a signed release manifest at most once per day and shows a prompt
 when a newer version is published. **Download update** verifies the signed size
-and SHA-256 before the installer, AppImage or DMG can open; nothing installs
-silently. Choose **Skip this version** to hide one release, or change the
-channel and run **Check now** in **Settings → Updates**. The command line has
-the same check, download and verification under `XGrid.Cli update`.
+and SHA-256; **Install now** applies it after the shell and core exit and
+restarts, **Install on restart** queues it for the next exit, and the verified
+package can still be opened manually. Nothing installs without your choice.
+Choose **Skip this version** to hide one release, or change the channel and run
+**Check now** in **Settings → Updates**. The command line has the same check,
+download and verification under `XGrid.Cli update`.
 
 ## First boot
 

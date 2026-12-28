@@ -807,7 +807,7 @@
     "ui.open_download": "Open download",
     "ui.close": "Close",
     "ui.maximum_performance": "Maximum performance",
-    "ui.maximum_performance_hint": "1x scale, nearest filtering, unlimited frames, no VSync, HDR or overlays, and a high-priority core.",
+    "ui.maximum_performance_hint": "1x scale, nearest texture filtering, no anisotropic filtering, FXAA, downsampling or shader preset, unlimited frames, no VSync, HDR or overlays, and a high-priority core.",
     "ui.apply": "Apply",
     "ui.apply_maximum_performance_values_to_this_settings_draft": "Apply the maximum-performance values to this settings draft",
     "ui.high_priority_core": "High-priority core",

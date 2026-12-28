@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using Avalonia.Headless;
 using XGrid.Diagnostics;
@@ -76,6 +77,32 @@ public sealed class SettingsStartupTests : IDisposable
             Assert.False(shell.Config.LibraryHoverPreviews);
             Assert.False(shell.Settings.LibraryHoverPreviews);
             Assert.False(shell.Library.HoverPreviews);
+            return true;
+        });
+    }
+
+    [Fact]
+    public void MaximumPerformance_ResetsAnisotropyAndPresentationExtras()
+    {
+        _headless.Run(() =>
+        {
+            using var shell = new MainWindowViewModel();
+            SettingsViewModel settings = shell.Settings;
+            settings.SelectedAnisotropy = settings.AnisotropyOptions.Single(
+                option => string.Equals(option.Key, "16", StringComparison.Ordinal));
+            settings.SelectedDownsample = settings.DownsampleOptions.Single(
+                option => string.Equals(option.Key, "4", StringComparison.Ordinal));
+            settings.GraphicsFxaa = true;
+            settings.ShaderPreset = "crt/crt-lottes.slangp";
+            settings.ShaderPresetParams = "hardScan=-8";
+
+            settings.ApplyMaximumPerformanceCommand.Execute(null);
+
+            Assert.Equal("0", settings.SelectedAnisotropy?.Key);
+            Assert.Equal("0", settings.SelectedDownsample?.Key);
+            Assert.False(settings.GraphicsFxaa);
+            Assert.Equal(string.Empty, settings.ShaderPreset);
+            Assert.Equal(string.Empty, settings.ShaderPresetParams);
             return true;
         });
     }

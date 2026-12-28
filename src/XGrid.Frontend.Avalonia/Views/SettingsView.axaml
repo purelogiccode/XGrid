@@ -812,7 +812,7 @@
                 <Grid ColumnDefinitions="*,Auto">
                   <StackPanel Spacing="2">
                     <TextBlock Text="Maximum performance" Classes="label" />
-                    <TextBlock Text="1x scale, nearest filtering, unlimited frames, no VSync, HDR or overlays, and a high-priority core."
+                    <TextBlock Text="1x scale, nearest texture filtering, no anisotropic filtering, FXAA, downsampling or shader preset, unlimited frames, no VSync, HDR or overlays, and a high-priority core."
                                Classes="hint" TextWrapping="Wrap" />
                   </StackPanel>
                   <Button Grid.Column="1" Classes="ghost" Content="Apply"

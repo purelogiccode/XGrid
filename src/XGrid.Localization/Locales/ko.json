@@ -807,7 +807,7 @@
     "ui.open_download": "다운로드 열기",
     "ui.close": "닫기",
     "ui.maximum_performance": "최대 성능",
-    "ui.maximum_performance_hint": "1x 배율, nearest 필터, 무제한 프레임, VSync/HDR/오버레이 없음, 즉시 리플레이 없음, 코어 높은 우선순위.",
+    "ui.maximum_performance_hint": "1x 배율, nearest 텍스처 필터, 이방성 필터링·FXAA·다운샘플링·셰이더 프리셋 없음, 무제한 프레임, VSync/HDR/오버레이 없음, 코어 높은 우선순위.",
     "ui.apply": "적용",
     "ui.apply_maximum_performance_values_to_this_settings_draft": "이 설정 초안에 최대 성능 값을 적용",
     "ui.high_priority_core": "높은 우선순위 코어",

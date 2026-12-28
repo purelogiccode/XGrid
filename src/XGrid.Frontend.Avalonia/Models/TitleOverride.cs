@@ -213,6 +213,8 @@ public sealed class TitleOverride
                || graphics.Anisotropy is not null
                || graphics.Fxaa is not null
                || graphics.Downsample is not null
+               || graphics.ShaderPreset is not null
+               || graphics.ShaderPresetParams is not null
                || graphics.StartupSize is not null
                || graphics.VSync is not null
                || graphics.FrameRateLimit is not null

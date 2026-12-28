@@ -159,9 +159,10 @@ control channel. **Ctrl+E** ejects; **F5** powers off.
 
 Per-title overrides live under **Settings → Titles** and are keyed by title ID
 when readable, otherwise by image path. Each row has quick memory, renderer,
-filtering and presentation-filter selectors; the gear button opens the full
-nullable graphics delta and an optional input profile, with an effective-settings
-view and a comparison against the global configuration.
+filtering, presentation-filter, shader-preset and shader-parameter selectors;
+the gear button opens the full nullable graphics delta and an optional input
+profile, with an effective-settings view and a comparison against the global
+configuration.
 
 Screenshots moved out of the library into their own page. Use **View →
 Screenshots** to browse them; click a picture to open it, right-click for

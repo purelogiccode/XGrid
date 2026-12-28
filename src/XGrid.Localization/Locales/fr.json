@@ -807,7 +807,7 @@
     "ui.open_download": "Ouvrir le téléchargement",
     "ui.close": "Fermer",
     "ui.maximum_performance": "Performances maximales",
-    "ui.maximum_performance_hint": "Échelle 1x, filtrage nearest, images illimitées, sans VSync, HDR ni superpositions, sans répétition instantanée et cœur à priorité élevée.",
+    "ui.maximum_performance_hint": "Échelle 1x, filtrage de textures nearest, sans filtrage anisotrope, FXAA, downsampling ni shader preset, images illimitées, sans VSync, HDR ni superpositions et cœur à priorité élevée.",
     "ui.apply": "Appliquer",
     "ui.apply_maximum_performance_values_to_this_settings_draft": "Appliquer les valeurs de performances maximales à ce brouillon de paramètres",
     "ui.high_priority_core": "Cœur à priorité élevée",

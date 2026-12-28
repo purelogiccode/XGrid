@@ -90,8 +90,10 @@ saving.
 | **Emulator binary** | Optional explicit path to the core executable. Empty uses the packaged core under `core/xgrid/`, then the in-tree build. |
 | **Guest memory** | 64 MB (retail), 128 MB (debug kit) or 256 MB (experimental). A Chihiro launch is forced to 128 MB. |
 
-> Presentation filters, colour, geometry and pacing apply live.
-> The core runs as a separate process on every host, with its own game window.
+> Presentation filters, overlays, colour, geometry, crop, FXAA, downsampling,
+> host anisotropy, shader preset/parameters and pacing apply live through the
+> control channel. The core runs as a separate process on every host, with its
+> own game window.
 
 ## Graphics
 
@@ -405,8 +407,10 @@ Ghidra and IDA workflow.
 - `Ctrl+S` saves while the Settings page is open.
 - Failed writes are reported in the Activity log.
 - Settings apply on the next power-on; a running core keeps its generated
-  configuration. The presentation filter, colour/geometry, frame-rate limit and
-  frame-skip choice are the exceptions: the control channel applies them live.
+  configuration. The presentation filter, overlays, colour/geometry, crop, FXAA,
+  downsampling, host anisotropy, shader preset/parameters, frame-rate limit and
+  frame-skip choice are the exceptions: the control channel applies them live
+  when the running core supports the command.
 - Invalid values are repaired on load: RAM is 64, 128 or 256, scale is clamped to
   1–8, unknown renderers fall back to OpenGL, unknown filters fall back to
   nearest, and empty override rows are dropped.

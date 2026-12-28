@@ -807,7 +807,7 @@
     "ui.open_download": "打开下载",
     "ui.close": "关闭",
     "ui.maximum_performance": "最高性能",
-    "ui.maximum_performance_hint": "1x 缩放、nearest 过滤、无限帧、无 VSync/HDR/叠加层、无即时回放，并使用高优先级核心。",
+    "ui.maximum_performance_hint": "1x 缩放、nearest 纹理过滤、关闭各向异性过滤、FXAA、降采样与着色器预设、无限帧、无 VSync/HDR/叠加层，并使用高优先级核心。",
     "ui.apply": "应用",
     "ui.apply_maximum_performance_values_to_this_settings_draft": "将最高性能值应用到此设置草稿",
     "ui.high_priority_core": "高优先级核心",

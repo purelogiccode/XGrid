@@ -92,9 +92,12 @@ RDMA migration support, so `libibverbs` and `librdmacm` are not required.
 ### macOS
 
 The DMG and portable archive contain a native Apple Silicon shell and core with
-their Homebrew runtime dylibs bundled. The core opens its own SDL window; save
-states, pause/step and live disc swap remain Windows-only. macOS Intel is not
-produced. The core is OpenGL/NULL for this release.
+their Homebrew runtime dylibs bundled. The core opens its own SDL window, and
+save states, pause/step, speed, live disc swap, memory units, recording and guest
+memory work through the same local control channel as on Windows and Linux. The
+core is OpenGL/NULL by default; Vulkan through MoltenVK is experimental and
+opt-in. macOS Intel is not produced. The optional librashader runtime is not
+bundled with the macOS package.
 
 ## Data folder
 

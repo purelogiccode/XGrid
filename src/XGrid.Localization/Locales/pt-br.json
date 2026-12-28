@@ -807,7 +807,7 @@
     "ui.open_download": "Abrir download",
     "ui.close": "Fechar",
     "ui.maximum_performance": "Desempenho máximo",
-    "ui.maximum_performance_hint": "Escala 1x, filtragem nearest, quadros ilimitados, sem VSync, HDR ou sobreposições, sem replay instantâneo e núcleo de alta prioridade.",
+    "ui.maximum_performance_hint": "Escala 1x, filtragem de textura nearest, sem filtragem anisotrópica, FXAA, downsampling ou shader preset, quadros ilimitados, sem VSync, HDR ou sobreposições e núcleo de alta prioridade.",
     "ui.apply": "Aplicar",
     "ui.apply_maximum_performance_values_to_this_settings_draft": "Aplicar os valores de desempenho máximo a este rascunho de configurações",
     "ui.high_priority_core": "Núcleo de alta prioridade",
