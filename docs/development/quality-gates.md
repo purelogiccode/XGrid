@@ -265,7 +265,10 @@ pwsh -File scripts/present-preset-benchmark.ps1 -Runs 3 -UpdateBaseline
 Its reference baseline is `benchmarks/present-preset/win-x64.json`; it fails on
 a material p50/p95/p99/mean regression or preset overhead over the built-in
 filter. It runs in the opt-in `native-benchmark` CI job alongside the headless
-benchmark.
+benchmark. The preset check and this benchmark drive a visible Vulkan swapchain
+and capture it with `PrintWindow`, so the self-hosted GPU runner must be active
+in an interactive desktop session; a Session 0 runner service cannot present
+this window.
 
 The fixed-workload benchmark uses the same headless path and the core's
 counters-only display sink. It runs a set number of guest flips (preferred) or
