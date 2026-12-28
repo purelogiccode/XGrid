@@ -261,7 +261,10 @@ Per-title overrides:
   otherwise by the image path.
 - The row's quick selectors set guest memory (64, 128, 256 experimental or
   inherit), renderer, texture filtering, the presentation filter, shader preset
-  and shader preset parameters.
+  and shader preset parameters. For a shader preset or its parameters, leaving
+  the text empty inherits the global value; choosing the row's **Off**
+  (preset disabled) or **Defaults** (preset parameter defaults) checkbox
+  overrides the global value with that explicit empty setting for the title.
 - The gear button opens **Per-title settings**, a full tuning surface for the
   title. Every field defaults to **Inherit**, so only the values you change are
   stored. Use a field's reset button to inherit it again, or **Reset all

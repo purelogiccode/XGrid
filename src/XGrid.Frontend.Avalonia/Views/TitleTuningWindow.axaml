@@ -64,11 +64,21 @@
                                   </DataTemplate>
                                 </ComboBox.ItemTemplate>
                               </ComboBox>
-                              <TextBox Grid.Column="1"
-                                       Text="{Binding Text, Mode=TwoWay}"
-                                       PlaceholderText="{Binding InheritLabel}"
-                                       IsVisible="{Binding !HasOptions}"
-                                       ToolTip.Tip="Enter a number, or leave empty to inherit" />
+                              <Grid Grid.Column="1"
+                                    ColumnDefinitions="*,Auto"
+                                    ColumnSpacing="6"
+                                    IsVisible="{Binding !HasOptions}">
+                                <TextBox Grid.Column="0"
+                                         Text="{Binding Text, Mode=TwoWay}"
+                                         PlaceholderText="{Binding TextPlaceholder}"
+                                         ToolTip.Tip="Enter a value, or leave empty to inherit" />
+                                <CheckBox Grid.Column="1"
+                                          Content="{Binding OffLabel}"
+                                          IsChecked="{Binding IsOff, Mode=TwoWay}"
+                                          IsVisible="{Binding SupportsExplicitOff}"
+                                          VerticalAlignment="Center"
+                                          ToolTip.Tip="Override with the explicit off value" />
+                              </Grid>
                               <Button Grid.Column="2"
                                       Classes="subtle icon"
                                       Width="32"

@@ -28,6 +28,10 @@ public sealed class TitleFieldRow : ObservableObject
     /// <param name="inheritLabel">Text for empty/inherit in a numeric row.</param>
     /// <param name="get">Reads the current value, or null when inherited.</param>
     /// <param name="set">Writes a value, or null to inherit.</param>
+    /// <param name="offLabel">
+    /// Optional label for an explicit empty-string override (for example Off
+    /// or Defaults). Null leaves the row as a plain text field.
+    /// </param>
     public TitleFieldRow(
         string key,
         string label,
@@ -35,7 +39,8 @@ public sealed class TitleFieldRow : ObservableObject
         IReadOnlyList<KeyedOption> options,
         string inheritLabel,
         Func<string?> get,
-        Action<string?> set)
+        Action<string?> set,
+        string? offLabel = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(key);
         ArgumentException.ThrowIfNullOrWhiteSpace(label);
@@ -48,6 +53,8 @@ public sealed class TitleFieldRow : ObservableObject
         Hint = hint;
         Options = options;
         InheritLabel = inheritLabel;
+        SupportsExplicitOff = offLabel is not null;
+        OffLabel = offLabel ?? string.Empty;
         _get = get;
         _set = set;
         string? current = get();
@@ -80,8 +87,54 @@ public sealed class TitleFieldRow : ObservableObject
     /// <summary>Gets the inherit watermark for a numeric row.</summary>
     public string InheritLabel { get; }
 
+    /// <summary>Gets a value indicating whether a text row can explicitly override to an empty string.</summary>
+    public bool SupportsExplicitOff { get; }
+
+    /// <summary>Gets the checkbox label for the explicit empty-string override.</summary>
+    public string OffLabel { get; }
+
+    /// <summary>Gets the watermark for the text box.</summary>
+    public string TextPlaceholder => IsOff ? OffLabel : InheritLabel;
+
     /// <summary>Gets a value indicating whether the title overrides this field.</summary>
     public bool IsOverridden => _get() is not null;
+
+    /// <summary>
+    /// Gets or sets a value indicating whether a text row holds the explicit
+    /// empty-string override rather than inheriting. Setting it false restores
+    /// inheritance; editing the text leaves the explicit-off state.
+    /// </summary>
+    public bool IsOff
+    {
+        get => SupportsExplicitOff
+            && string.Equals(_get(), string.Empty, StringComparison.Ordinal);
+        set
+        {
+            if (!SupportsExplicitOff || value == IsOff)
+            {
+                return;
+            }
+
+            if (value)
+            {
+                if (_text.Length != 0)
+                {
+                    _text = string.Empty;
+                    OnPropertyChanged(nameof(Text));
+                }
+
+                _set(string.Empty);
+            }
+            else
+            {
+                _set(string.IsNullOrWhiteSpace(_text) ? null : _text.Trim());
+            }
+
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(IsOverridden));
+            OnPropertyChanged(nameof(TextPlaceholder));
+        }
+    }
 
     /// <summary>Gets or sets the selected choice.</summary>
     public KeyedOption SelectedOption
@@ -98,7 +151,7 @@ public sealed class TitleFieldRow : ObservableObject
         }
     }
 
-    /// <summary>Gets or sets the numeric text; an empty value inherits.</summary>
+    /// <summary>Gets or sets the row text; an empty value inherits.</summary>
     public string? Text
     {
         get => _text;
@@ -108,7 +161,9 @@ public sealed class TitleFieldRow : ObservableObject
             if (SetProperty(ref _text, text))
             {
                 _set(string.IsNullOrWhiteSpace(text) ? null : text.Trim());
+                OnPropertyChanged(nameof(IsOff));
                 OnPropertyChanged(nameof(IsOverridden));
+                OnPropertyChanged(nameof(TextPlaceholder));
             }
         }
     }
@@ -125,10 +180,18 @@ public sealed class TitleFieldRow : ObservableObject
         }
         else
         {
-            Text = string.Empty;
+            if (_text.Length != 0)
+            {
+                _text = string.Empty;
+                OnPropertyChanged(nameof(Text));
+            }
+
+            _set(null);
         }
 
         OnPropertyChanged(nameof(IsOverridden));
+        OnPropertyChanged(nameof(IsOff));
+        OnPropertyChanged(nameof(TextPlaceholder));
     }
 
     /// <summary>Re-reads the value after a bulk edit.</summary>
@@ -156,6 +219,8 @@ public sealed class TitleFieldRow : ObservableObject
         }
 
         OnPropertyChanged(nameof(IsOverridden));
+        OnPropertyChanged(nameof(IsOff));
+        OnPropertyChanged(nameof(TextPlaceholder));
     }
 }
 
@@ -466,17 +531,19 @@ public sealed class TitleGraphicsEditor
                     TextRow(
                         "shader-preset",
                         "Shader preset",
-                        "Vulkan .slangp path; empty inherits the global choice.",
+                        "Vulkan .slangp path; leave empty to inherit, or choose Off to disable the global preset.",
                         "Inherit (" + PresetLabel(global.Graphics.ShaderPreset) + ")",
                         () => Value(_value.Graphics?.ShaderPreset),
-                        text => SetGraphics(graphics => graphics.ShaderPreset = text)),
+                        text => SetGraphics(graphics => graphics.ShaderPreset = text),
+                        offLabel: "Off"),
                     TextRow(
                         "shader-preset-params",
                         "Shader preset parameters",
-                        "Semicolon-separated name=value pairs for the preset.",
-                        "Inherit (" + PresetLabel(global.Graphics.ShaderPresetParams) + ")",
+                        "Semicolon-separated name=value pairs for the preset; choose Defaults to clear global parameters.",
+                        "Inherit (" + PresetParamsLabel(global.Graphics.ShaderPresetParams) + ")",
                         () => Value(_value.Graphics?.ShaderPresetParams),
-                        text => SetGraphics(graphics => graphics.ShaderPresetParams = text)),
+                        text => SetGraphics(graphics => graphics.ShaderPresetParams = text),
+                        offLabel: "Defaults"),
                     ToggleRow(
                         "integer-scale",
                         "Integer scale",
@@ -655,9 +722,10 @@ public sealed class TitleGraphicsEditor
         string hint,
         string inheritLabel,
         Func<string?> get,
-        Action<string?> set)
+        Action<string?> set,
+        string? offLabel = null)
     {
-        return new TitleFieldRow(key, label, hint, [], inheritLabel, get, set);
+        return new TitleFieldRow(key, label, hint, [], inheritLabel, get, set, offLabel);
     }
 
     private void SetGraphics(Action<TitleGraphicsOverride> set)
@@ -810,5 +878,10 @@ public sealed class TitleGraphicsEditor
     private static string PresetLabel(string value)
     {
         return string.IsNullOrWhiteSpace(value) ? "Off" : value;
+    }
+
+    private static string PresetParamsLabel(string value)
+    {
+        return string.IsNullOrWhiteSpace(value) ? "Preset defaults" : value;
     }
 }

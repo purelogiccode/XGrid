@@ -160,7 +160,10 @@ channel:
   layer.
 
 The limits are 511 UTF-8 bytes for a preset path and 4095 UTF-8 bytes for the
-parameter list. If the runtime is missing, the path is not found or the chain
+parameter list. A per-title override can explicitly disable a global preset
+(**Off**) or clear its global parameters to the preset defaults (**Defaults**)
+while an empty field without the checkbox inherits the global choice. If the
+runtime is missing, the path is not found or the chain
 cannot be built, the core logs a warning, posts a notification and falls back to
 the selected built-in filter until the path changes. Other backends (OpenGL and
 Null) ignore the preset and keep the built-in filter. Shader presets are

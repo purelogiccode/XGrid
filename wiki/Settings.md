@@ -205,7 +205,9 @@ See [Memory cards and save data](Memory-Cards).
 Per-title overrides for guest memory (64/128/256 experimental/inherit), renderer,
 texture filtering, presentation filter, shader preset and shader preset
 parameters. Keyed by title ID when readable, otherwise by image path. Unset
-values inherit the global configuration.
+values inherit the global configuration. The shader preset row can explicitly
+choose **Off** and the parameters row **Defaults** to override a global preset
+with no preset or with the preset's default parameters.
 
 The gear button opens **Per-title settings**, where every graphics field can be
 inherited, overridden or reset individually. The **Effective** tab explains the

@@ -365,6 +365,105 @@ public sealed class TitleTuningTests
     }
 
     [Fact]
+    public void PerTitleShaderPresetCanDisableGlobalPresetAndClearParameters()
+    {
+        var global = new EmulatorSettings();
+        global.Graphics.ShaderPreset = "crt/crt-lottes.slangp";
+        global.Graphics.ShaderPresetParams = "hardScan=-8";
+        string image = Path.Combine(Path.GetTempPath(), "xgrid-games", "preset-off.iso");
+        var title = new TitleOverride
+        {
+            Graphics = new TitleGraphicsOverride
+            {
+                ShaderPreset = "   ",
+                ShaderPresetParams = "  ",
+            },
+        };
+
+        title.Normalize();
+
+        Assert.NotNull(title.Graphics);
+        Assert.Equal(string.Empty, title.Graphics.ShaderPreset);
+        Assert.Equal(string.Empty, title.Graphics.ShaderPresetParams);
+        Assert.False(title.Graphics.IsEmpty);
+        global.TitleOverrides[image] = title;
+        EmulatorSettings effective = global.WithTitleOverride(image);
+        Assert.Equal(string.Empty, effective.Graphics.ShaderPreset);
+        Assert.Equal(string.Empty, effective.Graphics.ShaderPresetParams);
+
+        string changes = TitleOverrideDescription.DescribeChanges(title, global);
+        Assert.Contains("Shader preset: Off (global crt/crt-lottes.slangp)", changes, StringComparison.Ordinal);
+        Assert.Contains(
+            "Shader preset parameters: Preset defaults (global hardScan=-8)",
+            changes,
+            StringComparison.Ordinal);
+        string effectiveText = TitleOverrideDescription.DescribeEffective(title, global);
+        Assert.Contains("Shader preset: Off (title)", effectiveText, StringComparison.Ordinal);
+        Assert.Contains("Shader preset parameters: Preset defaults (title)", effectiveText, StringComparison.Ordinal);
+        string delta = TitleOverrideDescription.DescribeDelta(title);
+        Assert.Contains("Shader preset: Off", delta, StringComparison.Ordinal);
+        Assert.Contains("Shader preset parameters: Preset defaults", delta, StringComparison.Ordinal);
+
+        var inherited = new TitleGraphicsOverride();
+        inherited.Normalize();
+        Assert.Null(inherited.ShaderPreset);
+        Assert.Null(inherited.ShaderPresetParams);
+        var target = new GraphicsSettings
+        {
+            ShaderPreset = "crt/crt-geom.slangp",
+            ShaderPresetParams = "CRTgamma=2.4",
+        };
+        inherited.ApplyTo(target);
+        Assert.Equal("crt/crt-geom.slangp", target.ShaderPreset);
+        Assert.Equal("CRTgamma=2.4", target.ShaderPresetParams);
+    }
+
+    [Fact]
+    public void ShaderPresetRowsExposeExplicitOffAndDefaultsOverrides()
+    {
+        var title = new TitleOverride();
+        var global = new EmulatorSettings();
+        global.Graphics.ShaderPreset = "crt/crt-lottes.slangp";
+        global.Graphics.ShaderPresetParams = "hardScan=-8";
+        var editor = new TitleGraphicsEditor(title, global, ["VULKAN"]);
+
+        TitleFieldRow preset = Assert.IsType<TitleFieldRow>(editor.Find("shader-preset"));
+        Assert.True(preset.SupportsExplicitOff);
+        Assert.Equal("Off", preset.OffLabel);
+        Assert.Equal("Inherit (crt/crt-lottes.slangp)", preset.InheritLabel);
+        Assert.False(preset.IsOff);
+        Assert.False(preset.IsOverridden);
+
+        preset.IsOff = true;
+        Assert.True(preset.IsOff);
+        Assert.True(preset.IsOverridden);
+        Assert.Equal("Off", preset.TextPlaceholder);
+        Assert.Equal(string.Empty, title.Graphics!.ShaderPreset);
+
+        preset.Text = "crt/crt-geom.slangp";
+        Assert.False(preset.IsOff);
+        Assert.Equal("crt/crt-geom.slangp", title.Graphics.ShaderPreset);
+        Assert.Equal("Inherit (crt/crt-lottes.slangp)", preset.TextPlaceholder);
+
+        preset.IsOff = true;
+        preset.Reset();
+        Assert.False(preset.IsOff);
+        Assert.False(preset.IsOverridden);
+        Assert.Null(title.Graphics?.ShaderPreset);
+
+        TitleFieldRow parameters = Assert.IsType<TitleFieldRow>(editor.Find("shader-preset-params"));
+        Assert.True(parameters.SupportsExplicitOff);
+        Assert.Equal("Defaults", parameters.OffLabel);
+        parameters.IsOff = true;
+        Assert.True(parameters.IsOff);
+        Assert.Equal("Defaults", parameters.TextPlaceholder);
+        Assert.Equal(string.Empty, title.Graphics!.ShaderPresetParams);
+        parameters.IsOff = false;
+        Assert.False(parameters.IsOff);
+        Assert.Null(title.Graphics?.ShaderPresetParams);
+    }
+
+    [Fact]
     public void InputProfileSwitchAppliesAndClearsTheTitleProfile()
     {
         var title = new TitleOverride();
@@ -505,5 +604,31 @@ public sealed class TitleTuningTests
         Assert.True(reset.IsEmpty);
         Assert.Null(reset.Graphics);
         Assert.Null(reset.Input);
+    }
+
+    [Fact]
+    public void TuningBuildKeepsExplicitOffShaderPresetOverride()
+    {
+        var title = new TitleOverride();
+        var global = new EmulatorSettings();
+        global.Graphics.ShaderPreset = "crt/crt-lottes.slangp";
+        var tuning = new TitleTuningViewModel(
+            "Halo",
+            HaloKey,
+            title,
+            global,
+            ["VULKAN"],
+            preview: null,
+            pulse: null);
+
+        TitleFieldRow preset = Assert.IsType<TitleFieldRow>(tuning.Graphics.Find("shader-preset"));
+        preset.IsOff = true;
+
+        TitleOverride built = tuning.Build();
+        Assert.NotNull(built.Graphics);
+        Assert.Equal(string.Empty, built.Graphics.ShaderPreset);
+
+        tuning.ResetAllCommand.Execute(null);
+        Assert.Null(tuning.Build().Graphics);
     }
 }

@@ -472,10 +472,15 @@ public sealed class TitleGraphicsOverride
 
     private static string? Limit(string? value, int maxBytes)
     {
-        string text = NullSafe.Text(value).Trim();
-        if (text.Length == 0)
+        if (value is null)
         {
             return null;
+        }
+
+        string text = value.Trim();
+        if (text.Length == 0)
+        {
+            return string.Empty;
         }
 
         if (Encoding.UTF8.GetByteCount(text) <= maxBytes)
@@ -497,7 +502,7 @@ public sealed class TitleGraphicsOverride
             bytes += runeBytes;
         }
 
-        return builder.Length == 0 ? null : builder.ToString();
+        return builder.ToString();
     }
 
     private static string? Allowed(string? value, IReadOnlyList<string> allowed)

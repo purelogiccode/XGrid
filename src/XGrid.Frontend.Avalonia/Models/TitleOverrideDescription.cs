@@ -207,14 +207,14 @@ public static class TitleOverrideDescription
                 Add("Downsampling", DownsampleLabel(downsample));
             }
 
-            if (!string.IsNullOrWhiteSpace(graphics.ShaderPreset))
+            if (graphics.ShaderPreset is { } shaderPreset)
             {
-                Add("Shader preset", graphics.ShaderPreset);
+                Add("Shader preset", PresetLabel(shaderPreset));
             }
 
-            if (!string.IsNullOrWhiteSpace(graphics.ShaderPresetParams))
+            if (graphics.ShaderPresetParams is { } shaderPresetParams)
             {
-                Add("Shader preset parameters", graphics.ShaderPresetParams);
+                Add("Shader preset parameters", PresetParamsLabel(shaderPresetParams));
             }
 
             if (graphics.Filtering is { } filtering)
@@ -406,8 +406,8 @@ public static class TitleOverrideDescription
                     StringComparison.Ordinal)),
             new(
                 "Shader preset parameters",
-                PresetLabel(global.Graphics.ShaderPresetParams),
-                PresetLabel(effective.Graphics.ShaderPresetParams),
+                PresetParamsLabel(global.Graphics.ShaderPresetParams),
+                PresetParamsLabel(effective.Graphics.ShaderPresetParams),
                 !string.Equals(
                     global.Graphics.ShaderPresetParams,
                     effective.Graphics.ShaderPresetParams,
@@ -593,6 +593,11 @@ public static class TitleOverrideDescription
     private static string PresetLabel(string value)
     {
         return string.IsNullOrWhiteSpace(value) ? "Off" : value;
+    }
+
+    private static string PresetParamsLabel(string value)
+    {
+        return string.IsNullOrWhiteSpace(value) ? "Preset defaults" : value;
     }
 
     private static string NitsLabel(int value)
