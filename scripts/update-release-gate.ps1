@@ -328,7 +328,7 @@ try {
             }
         }
         if ($appImageExit -ne 0) { Fail 'the updated AppImage did not start' }
-        if (($versionOutput | Out-String).Trim() -notmatch [regex]::Escape("XGrid $newVersion")) {
+        if (($versionOutput | Out-String).Trim() -notmatch [regex]::Escape("XGrid v$newVersion")) {
             Fail ("unexpected AppImage version: " + (($versionOutput | Out-String).Trim()))
         }
     }
