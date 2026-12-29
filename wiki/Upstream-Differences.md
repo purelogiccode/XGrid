@@ -24,7 +24,7 @@ Full page: [XGrid core vs upstream xemu](https://github.com/purelogiccode/XGrid/
 | Save states | Core snapshot UI | Shell slots + session state over the control channel |
 | Machines | Xbox | Plus Sega Chihiro |
 | EEPROM | Fixed North America/NTSC-M generation | Region, language, video standard, video/audio flags and DVD region applied in place; auto region from the disc certificate; per-title video flags in the shell |
-| Audio | QEMU backends | Plus WASAPI, DirectSound GUIDs and `-audio-drivers` probe |
+| Audio | QEMU backends | Plus WASAPI (including shared-mode latency), DirectSound GUIDs, optional 5.1 surround output and `-audio-drivers` probe |
 | Xbox Live Communicator | USB device source present but not attached | Peripheral type `2` on a controller expansion slot, `[audio.xblc]` microphone/earpiece enable and gain, lazy host streams and 1 ms frame sample pacing |
 | Build | Upstream Meson tree | `xgrid_vulkan` option and Windows ARM64 fixes |
 
@@ -35,11 +35,13 @@ Full page: [XGrid core vs upstream xemu](https://github.com/purelogiccode/XGrid/
   there is no exported C entry point.
 - `core/xgrid-core/block/` - `xgridiso`, `xgridchd`, `xgridcci`, `xgridzar`,
   `xgridfolder`, the shared ZArchive and folder readers, the shared XDVDFS
-  synthesizer and shared XDVDFS/XGD detection.
+  synthesizer, shared XDVDFS/XGD detection and community mod overlays.
+- `core/xgrid-core/cheats/` - per-title scripted cheat parsing, conditions,
+  pointer chains and core-side runtime execution.
 - `core/xgrid-core/media/` - direct media readers, XDVDFS/XBE/FATX identity
   parsing, the one-thread media worker, the probe cache and Xbox DVD
   authentication.
-- `core/xgrid-core/display/` - core-side presentation filters, colour and geometry adjustments, the headless `XGDS` frame sink, the asynchronous capture-lease contract, guest VGA/vblank timing helpers and PVIDEO overlay decoding and reset.
+- `core/xgrid-core/display/` - core-side presentation filters, colour and geometry adjustments, CRT beam subframe scheduling, the headless `XGDS` frame sink, the asynchronous capture-lease contract, guest VGA/vblank timing helpers and PVIDEO overlay decoding and reset.
 - `core/xgrid-core/input/` - four-port `XGDI` input sink, `.xgin` input recorder and frame-aligned replayer, XID gamepad/light-gun/Steel Battalion report builders and light-gun aim/reload state.
 - `core/xgrid-core/control/` - token-authenticated loopback control channel for the separate-process host.
 - `core/xgrid-core/memory/` - RAM-only guest physical memory read/write and polling hash.
@@ -185,7 +187,7 @@ The patch record is `core/xemu-patches/0007`-`0255`:
 | 0254 | Add six-channel `[audio] surround` output through the APU monitor ring, mixer and audio backends with stereo fallback, and register the mixeng test |
 | 0255 | Title the separate core window `Console` |
 
-153 existing source/build files are changed; `ui/xemu-input.c` carries
+162 existing source/build files are changed; `ui/xemu-input.c` carries
 the largest share because of Chihiro JVS, gun, card and force-feedback input.
 
 ## What did not change

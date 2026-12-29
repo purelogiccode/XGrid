@@ -31,10 +31,10 @@ comparison, not a claim that every changed line is listed.
 
 | Measure | Count |
 | --- | --- |
-| Existing upstream source/build files changed | 153 |
-| Patch files in the current record | 247 |
+| Existing upstream source/build files changed | 162 |
+| Patch files in the current record | 250 |
 | New Sega Chihiro files | 34 |
-| Files under `core/xgrid-core/` (including vendored libraries and presets) | 259 |
+| Files under `core/xgrid-core/` (including vendored libraries and presets) | 269 |
 
 `ui/xemu-input.c` alone accounts for 2,720 added lines because it carries the
 Chihiro JVS, gun, card and force-feedback input paths as well as the shell pad
@@ -306,6 +306,8 @@ upstream files; new XGrid-native files are ordinary commits in this repository.
 | `block/xgrid-xdvdfs-image.c`, `.h` | Shared synthesized XDVDFS volume builder for file-tree ZArchives and extracted game folders. |
 | `block/xgrid-folder-image.c`, `.h` | Extracted game folder reader backing `xgridfolder` and the media reader. |
 | `block/xgridfolder.c` | Folder block driver exposing a directory with `default.xbe` as a synthesized XDVDFS disc. |
+| `block/xgrid-mods.c`, `.h`, `block/xgrid-mod-image.c`, `.h` | Community mod overlay: `.ips` and Jay's Magic Patcher `.JMP` patches plus `mod.txt`/`files/` replacements, rebuilding the XDVDFS directory tree in memory for every disc driver. |
+| `cheats/xgrid-cheats.c`, `.h`, `cheats/xgrid-cheat-runtime.c`, `.h` | Per-title scripted cheat parsing, condition and pointer-expression evaluation, and core-side memory writes. |
 | `media/` | Direct media readers, XDVDFS/XBE/FATX identity parsing, the one-thread media worker and the probe cache. |
 | `media/xgrid-dvd-auth.c`, `media/xgrid-dvd-auth-core.c`, `media/xgrid-dvd-auth.h` | Xbox DVD authentication: MODE SENSE(10)/MODE SELECT(10) page `0x3e` challenge state, the encrypted synthetic Sphinx challenge table, the signed READ DVD STRUCTURE security sector, and the guest kernel public-key replacement. |
 | `audio/xgrid-xblc.c`, `.h` | Xbox Live Communicator helpers: 1 ms frame sample counts for 8-24 kHz, vendor sample-rate lookup and gain clamping. |
@@ -384,6 +386,9 @@ and Vulkan) instead of maintaining a Windows-only third one; patch
 | `tests/unit/test-xgrid-xid.c` | Unit test for gamepad, light-gun and Steel Battalion report encoding and SBC input-record words. |
 | `tests/unit/test-xgrid-lightgun.c` | Unit test for light-gun pointer/controller aiming and the off-screen reload pulse. |
 | `tests/unit/test-xgrid-mixeng.c` | Unit test for the six-channel mixing-engine conversion, unused-channel clearing and per-channel volume. |
+| `tests/unit/test-xgrid-subframe.c` | Unit test for CRT beam simulator subframe scheduling and display-refresh fitting. |
+| `tests/unit/test-xgrid-mods.c` | Unit test for community mod overlay parsing, patch validation and in-memory disc file overlay. |
+| `tests/unit/test-xgrid-cheats.c` | Unit test for scripted cheat syntax, condition evaluation and core-side cheat execution. |
 | `XEMU_VERSION`, `XEMU_COMMIT` | Lineage base release and commit markers. |
 | `XEMU_REVIEWED_COMMIT` | Latest upstream commit reviewed for a selective port. |
 | `dependencies.json`, `msys2-packages.lock` | Native dependency inventory and the Windows build-host package lock. |
