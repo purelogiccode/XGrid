@@ -2989,6 +2989,117 @@ static XboxEEPROMProfile get_eeprom_profile(void)
         }
     }
 
+    switch (g_config.sys.eeprom.video_aspect) {
+    case CONFIG_SYS_EEPROM_VIDEO_ASPECT_NORMAL:
+        profile.video_flags_mask |= XBOX_EEPROM_VIDEO_ASPECT_MASK;
+        break;
+    case CONFIG_SYS_EEPROM_VIDEO_ASPECT_WIDESCREEN:
+        profile.video_flags_mask |= XBOX_EEPROM_VIDEO_ASPECT_MASK;
+        profile.video_flags |= XBOX_EEPROM_VIDEO_FLAG_WIDESCREEN;
+        break;
+    case CONFIG_SYS_EEPROM_VIDEO_ASPECT_LETTERBOX:
+        profile.video_flags_mask |= XBOX_EEPROM_VIDEO_ASPECT_MASK;
+        profile.video_flags |= XBOX_EEPROM_VIDEO_FLAG_LETTERBOX;
+        break;
+    default:
+        break;
+    }
+
+#define EEPROM_FLAG_FROM_CONFIG(setting, prefix, bit)                         \
+    do {                                                                      \
+        if ((setting) == CONFIG_SYS_EEPROM_##prefix##_ON) {                   \
+            profile.video_flags_mask |= (bit);                                \
+            profile.video_flags |= (bit);                                     \
+        } else if ((setting) == CONFIG_SYS_EEPROM_##prefix##_OFF) {           \
+            profile.video_flags_mask |= (bit);                                \
+        }                                                                     \
+    } while (0)
+
+    EEPROM_FLAG_FROM_CONFIG(g_config.sys.eeprom.video_480p, VIDEO_480P,
+                            XBOX_EEPROM_VIDEO_FLAG_480P);
+    EEPROM_FLAG_FROM_CONFIG(g_config.sys.eeprom.video_720p, VIDEO_720P,
+                            XBOX_EEPROM_VIDEO_FLAG_720P);
+    EEPROM_FLAG_FROM_CONFIG(g_config.sys.eeprom.video_1080i, VIDEO_1080I,
+                            XBOX_EEPROM_VIDEO_FLAG_1080I);
+    EEPROM_FLAG_FROM_CONFIG(g_config.sys.eeprom.video_pal60, VIDEO_PAL60,
+                            XBOX_EEPROM_VIDEO_FLAG_PAL60);
+
+#undef EEPROM_FLAG_FROM_CONFIG
+
+#define EEPROM_AUDIO_FLAG_FROM_CONFIG(setting, prefix, bit)                   \
+    do {                                                                      \
+        if ((setting) == CONFIG_SYS_EEPROM_##prefix##_ON) {                   \
+            profile.audio_flags_mask |= (bit);                                \
+            profile.audio_flags |= (bit);                                     \
+        } else if ((setting) == CONFIG_SYS_EEPROM_##prefix##_OFF) {           \
+            profile.audio_flags_mask |= (bit);                                \
+        }                                                                     \
+    } while (0)
+
+    switch (g_config.sys.eeprom.audio_mode) {
+    case CONFIG_SYS_EEPROM_AUDIO_MODE_STEREO:
+        profile.audio_flags_mask |= XBOX_EEPROM_AUDIO_MODE_MASK;
+        break;
+    case CONFIG_SYS_EEPROM_AUDIO_MODE_MONO:
+        profile.audio_flags_mask |= XBOX_EEPROM_AUDIO_MODE_MASK;
+        profile.audio_flags |= XBOX_EEPROM_AUDIO_MODE_MONO;
+        break;
+    case CONFIG_SYS_EEPROM_AUDIO_MODE_SURROUND:
+        profile.audio_flags_mask |= XBOX_EEPROM_AUDIO_MODE_MASK;
+        profile.audio_flags |= XBOX_EEPROM_AUDIO_MODE_SURROUND;
+        break;
+    default:
+        break;
+    }
+
+    EEPROM_AUDIO_FLAG_FROM_CONFIG(g_config.sys.eeprom.audio_ac3, AUDIO_AC3,
+                                  XBOX_EEPROM_AUDIO_FLAG_AC3);
+    EEPROM_AUDIO_FLAG_FROM_CONFIG(g_config.sys.eeprom.audio_dts, AUDIO_DTS,
+                                  XBOX_EEPROM_AUDIO_FLAG_DTS);
+
+#undef EEPROM_AUDIO_FLAG_FROM_CONFIG
+
+    switch (g_config.sys.eeprom.dvd_region) {
+    case CONFIG_SYS_EEPROM_DVD_REGION_FREE:
+        profile.dvd_region = XBOX_EEPROM_DVD_REGION_FREE;
+        profile.dvd_region_set = true;
+        break;
+    case CONFIG_SYS_EEPROM_DVD_REGION_REGION_1:
+        profile.dvd_region = XBOX_EEPROM_DVD_REGION_1;
+        profile.dvd_region_set = true;
+        break;
+    case CONFIG_SYS_EEPROM_DVD_REGION_REGION_2:
+        profile.dvd_region = XBOX_EEPROM_DVD_REGION_2;
+        profile.dvd_region_set = true;
+        break;
+    case CONFIG_SYS_EEPROM_DVD_REGION_REGION_3:
+        profile.dvd_region = XBOX_EEPROM_DVD_REGION_3;
+        profile.dvd_region_set = true;
+        break;
+    case CONFIG_SYS_EEPROM_DVD_REGION_REGION_4:
+        profile.dvd_region = XBOX_EEPROM_DVD_REGION_4;
+        profile.dvd_region_set = true;
+        break;
+    case CONFIG_SYS_EEPROM_DVD_REGION_REGION_5:
+        profile.dvd_region = XBOX_EEPROM_DVD_REGION_5;
+        profile.dvd_region_set = true;
+        break;
+    case CONFIG_SYS_EEPROM_DVD_REGION_REGION_6:
+        profile.dvd_region = XBOX_EEPROM_DVD_REGION_6;
+        profile.dvd_region_set = true;
+        break;
+    case CONFIG_SYS_EEPROM_DVD_REGION_REGION_7:
+        profile.dvd_region = XBOX_EEPROM_DVD_REGION_7;
+        profile.dvd_region_set = true;
+        break;
+    case CONFIG_SYS_EEPROM_DVD_REGION_REGION_8:
+        profile.dvd_region = XBOX_EEPROM_DVD_REGION_INTERNATIONAL;
+        profile.dvd_region_set = true;
+        break;
+    default:
+        break;
+    }
+
     return profile;
 }
 

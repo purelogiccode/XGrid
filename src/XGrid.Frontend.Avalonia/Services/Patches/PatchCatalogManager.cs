@@ -344,6 +344,12 @@ internal sealed class PatchCatalogManager
             FillGraphicsMissing(result.Graphics, rec.Graphics);
         }
 
+        if (rec.VideoFlags is not null)
+        {
+            result.VideoFlags ??= new TitleVideoFlagsOverride();
+            FillVideoFlagsMissing(result.VideoFlags, rec.VideoFlags);
+        }
+
         if (result.Input is null && rec.Input is not null)
         {
             result.Input = rec.Input.Clone();
@@ -388,5 +394,16 @@ internal sealed class PatchCatalogManager
         target.AspectRatio ??= source.AspectRatio;
         target.Fit ??= source.Fit;
         target.AvPack ??= source.AvPack;
+    }
+
+    private static void FillVideoFlagsMissing(
+        TitleVideoFlagsOverride target,
+        TitleVideoFlagsOverride source)
+    {
+        target.Aspect ??= source.Aspect;
+        target.Hdtv480p ??= source.Hdtv480p;
+        target.Hdtv720p ??= source.Hdtv720p;
+        target.Hdtv1080i ??= source.Hdtv1080i;
+        target.Pal60 ??= source.Pal60;
     }
 }

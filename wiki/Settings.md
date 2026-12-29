@@ -32,6 +32,13 @@ channel when the running core supports the command.
   the EEPROM language IDs.
 - **Video standard** - Auto follows the region (NTSC-M, NTSC-J or PAL-I); with
   no resolved region it keeps the current value. PAL-M is explicit for Brazil.
+- **Video flags** - Aspect (normal, widescreen or letterbox), 480p, 720p, 1080i
+  and PAL-60. Auto (keep EEPROM) preserves the existing flag; On sets it and Off
+  clears it.
+- **Audio flags** - Output mode (stereo, mono or Dolby Surround), Dolby Digital
+  (AC-3) and DTS. Auto (keep EEPROM) preserves the existing value.
+- **DVD region** - Auto keeps the EEPROM value; Free or regions 1-8 override the
+  DVD playback kit zone.
 - The core patches the selected `eeprom.bin` in place and preserves its serial,
   MAC, HDD key and online key. The AV pack remains under Graphics.
 
@@ -211,12 +218,14 @@ values inherit the global configuration. The shader preset row can explicitly
 choose **Off** and the parameters row **Defaults** to override a global preset
 with no preset or with the preset's default parameters.
 
-The gear button opens **Per-title settings**, where every graphics field can be
-inherited, overridden or reset individually. The **Effective** tab explains the
-configuration the core receives and can compare it with the global one. An
-optional **Input profile** replaces the bindings, player assignment, dead zones,
-trigger threshold, inversion and stick swap for that title. An override the
-selected core cannot honour falls back to inherit.
+The gear button opens **Per-title settings**, where every graphics field and
+the console video flags (aspect, 480p, 720p, 1080i and PAL-60) can be inherited,
+overridden or reset individually. A per-title video flag overrides the global
+console profile for that launch and leaves the other flags inherited. The
+**Effective** tab explains the configuration the core receives and can compare
+it with the global one. An optional **Input profile** replaces the bindings,
+player assignment, dead zones, trigger threshold, inversion and stick swap for
+that title. An override the selected core cannot honour falls back to inherit.
 
 Per-title patches: **Apply patches** enables user-supplied JSON files from the
 `patches` folder, matched by XBE title ID and optional certificate version. An

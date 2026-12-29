@@ -43,6 +43,7 @@ $tests = @(
     'test-xgrid-media-cache'
     'test-xgrid-decode-cache'
     'test-xgrid-dvd-auth'
+    'test-xgrid-eeprom'
     'test-xgrid-video-timing'
     'test-xgrid-pvideo'
     'test-xgrid-p3-approx'

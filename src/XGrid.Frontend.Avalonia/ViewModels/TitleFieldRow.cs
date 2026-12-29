@@ -360,6 +360,15 @@ public sealed class TitleGraphicsEditor
             new(string.Empty, "Inherit (" + global.Graphics.AvPack + ")"),
             .. GraphicsSettings.AvPacks.Select(pack => new KeyedOption(pack, pack)),
         ];
+        KeyedOption[] videoAspectOptions =
+        [
+            new(
+                string.Empty,
+                "Inherit (" + EepromSettings.VideoAspectLabel(global.Eeprom.VideoAspect) + ")"),
+            new(EepromSettings.VideoAspectNormal, "Normal"),
+            new(EepromSettings.VideoAspectWidescreen, "Widescreen"),
+            new(EepromSettings.VideoAspectLetterbox, "Letterbox"),
+        ];
 
         var groups = new List<TitleFieldGroup>
         {
@@ -630,6 +639,45 @@ public sealed class TitleGraphicsEditor
                         () => _value.Graphics?.AvPack,
                         key => SetGraphics(graphics => graphics.AvPack = key)),
                 ]),
+            new(
+                "Console video flags",
+                [
+                    ChoiceRow(
+                        "video-aspect",
+                        "Video aspect",
+                        "Game-facing EEPROM video aspect: normal, widescreen or letterbox.",
+                        videoAspectOptions,
+                        () => _value.VideoFlags?.Aspect,
+                        key => SetVideoFlags(flags => flags.Aspect = key)),
+                    ToggleRow(
+                        "video-480p",
+                        "480p",
+                        "Report the 480p HDTV mode to games.",
+                        ToggleOptions,
+                        () => _value.VideoFlags?.Hdtv480p,
+                        enabled => SetVideoFlags(flags => flags.Hdtv480p = enabled)),
+                    ToggleRow(
+                        "video-720p",
+                        "720p",
+                        "Report the 720p HDTV mode to games.",
+                        ToggleOptions,
+                        () => _value.VideoFlags?.Hdtv720p,
+                        enabled => SetVideoFlags(flags => flags.Hdtv720p = enabled)),
+                    ToggleRow(
+                        "video-1080i",
+                        "1080i",
+                        "Report the 1080i HDTV mode to games.",
+                        ToggleOptions,
+                        () => _value.VideoFlags?.Hdtv1080i,
+                        enabled => SetVideoFlags(flags => flags.Hdtv1080i = enabled)),
+                    ToggleRow(
+                        "video-pal60",
+                        "PAL-60",
+                        "Report 60 Hz output on a PAL console.",
+                        ToggleOptions,
+                        () => _value.VideoFlags?.Pal60,
+                        enabled => SetVideoFlags(flags => flags.Pal60 = enabled)),
+                ]),
         };
 
         Groups = groups;
@@ -735,6 +783,16 @@ public sealed class TitleGraphicsEditor
         if (_value.Graphics.IsEmpty)
         {
             _value.Graphics = null;
+        }
+    }
+
+    private void SetVideoFlags(Action<TitleVideoFlagsOverride> set)
+    {
+        _value.VideoFlags ??= new TitleVideoFlagsOverride();
+        set(_value.VideoFlags);
+        if (_value.VideoFlags.IsEmpty)
+        {
+            _value.VideoFlags = null;
         }
     }
 

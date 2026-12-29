@@ -23,7 +23,7 @@ Full page: [XGrid core vs upstream xemu](https://github.com/purelogiccode/XGrid/
 | Speed | Upstream run loop | Pause/step and 1–8× fast-forward clock with a core speed badge |
 | Save states | Core snapshot UI | Shell slots + session state over the control channel |
 | Machines | Xbox | Plus Sega Chihiro |
-| EEPROM | Fixed North America/NTSC-M generation | Region, language and video-standard profile applied in place; auto region from the disc certificate |
+| EEPROM | Fixed North America/NTSC-M generation | Region, language, video standard, video/audio flags and DVD region applied in place; auto region from the disc certificate; per-title video flags in the shell |
 | Audio | QEMU backends | Plus WASAPI, DirectSound GUIDs and `-audio-drivers` probe |
 | Build | Upstream Meson tree | `xgrid_vulkan` option and Windows ARM64 fixes |
 
@@ -56,7 +56,7 @@ Full page: [XGrid core vs upstream xemu](https://github.com/purelogiccode/XGrid/
 
 ## Upstream files changed
 
-The patch record is `core/xemu-patches/0007`-`0248`:
+The patch record is `core/xemu-patches/0007`-`0249`:
 
 | Patch | Area |
 | --- | --- |
@@ -175,6 +175,7 @@ The patch record is `core/xemu-patches/0007`-`0248`:
 | 0246 | Fix multi-pass Vulkan presentation flip flags and positive-overscan preset footprint |
 | 0247 | Publish presented-frame cadence through a seqlock for coherent `STATS` reads |
 | 0248 | Use `NtDelayExecution` for the Windows poll wait instead of a per-thread timer handle |
+| 0249 | Masked EEPROM video/audio flags and DVD-region profile fields |
 
 150 existing source/build files are changed; `ui/xemu-input.c` carries
 the largest share because of Chihiro JVS, gun, card and force-feedback input.

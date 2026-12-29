@@ -268,6 +268,34 @@ public static class TitleOverrideDescription
             }
         }
 
+        if (normalized.VideoFlags is { } videoFlags)
+        {
+            if (videoFlags.Aspect is { } aspect)
+            {
+                Add("Video aspect", EepromSettings.VideoAspectLabel(aspect));
+            }
+
+            if (videoFlags.Hdtv480p is { } hdtv480p)
+            {
+                Add("480p", BoolLabel(hdtv480p));
+            }
+
+            if (videoFlags.Hdtv720p is { } hdtv720p)
+            {
+                Add("720p", BoolLabel(hdtv720p));
+            }
+
+            if (videoFlags.Hdtv1080i is { } hdtv1080i)
+            {
+                Add("1080i", BoolLabel(hdtv1080i));
+            }
+
+            if (videoFlags.Pal60 is { } pal60)
+            {
+                Add("PAL-60", BoolLabel(pal60));
+            }
+        }
+
         if (normalized.Input is not null)
         {
             Add("Input profile", "Custom profile");
@@ -467,6 +495,46 @@ public static class TitleOverrideDescription
                 global.Graphics.AvPack,
                 effective.Graphics.AvPack,
                 !string.Equals(global.Graphics.AvPack, effective.Graphics.AvPack, StringComparison.Ordinal)),
+            new(
+                "Video aspect",
+                EepromSettings.VideoAspectLabel(global.Eeprom.VideoAspect),
+                EepromSettings.VideoAspectLabel(effective.Eeprom.VideoAspect),
+                !string.Equals(
+                    global.Eeprom.VideoAspect,
+                    effective.Eeprom.VideoAspect,
+                    StringComparison.Ordinal)),
+            new(
+                "480p",
+                EepromSettings.FlagLabel(global.Eeprom.Video480p),
+                EepromSettings.FlagLabel(effective.Eeprom.Video480p),
+                !string.Equals(
+                    global.Eeprom.Video480p,
+                    effective.Eeprom.Video480p,
+                    StringComparison.Ordinal)),
+            new(
+                "720p",
+                EepromSettings.FlagLabel(global.Eeprom.Video720p),
+                EepromSettings.FlagLabel(effective.Eeprom.Video720p),
+                !string.Equals(
+                    global.Eeprom.Video720p,
+                    effective.Eeprom.Video720p,
+                    StringComparison.Ordinal)),
+            new(
+                "1080i",
+                EepromSettings.FlagLabel(global.Eeprom.Video1080i),
+                EepromSettings.FlagLabel(effective.Eeprom.Video1080i),
+                !string.Equals(
+                    global.Eeprom.Video1080i,
+                    effective.Eeprom.Video1080i,
+                    StringComparison.Ordinal)),
+            new(
+                "PAL-60",
+                EepromSettings.FlagLabel(global.Eeprom.VideoPal60),
+                EepromSettings.FlagLabel(effective.Eeprom.VideoPal60),
+                !string.Equals(
+                    global.Eeprom.VideoPal60,
+                    effective.Eeprom.VideoPal60,
+                    StringComparison.Ordinal)),
             new(
                 "Input profile",
                 "Global profile",

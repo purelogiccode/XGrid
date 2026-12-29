@@ -203,7 +203,7 @@
               <StackPanel Spacing="16">
                 <StackPanel Spacing="3">
                   <TextBlock Text="Console profile" Classes="h3" />
-                  <TextBlock Text="Region, language and video standard written into the configured eeprom.bin. XGrid updates the profile in place and keeps the serial, MAC, HDD key and online key."
+                  <TextBlock Text="Region, language, video, audio and DVD profile written into the configured eeprom.bin. XGrid updates the profile in place and keeps the serial, MAC, HDD key and online key."
                              Classes="hint" TextWrapping="Wrap" />
                 </StackPanel>
                 <Border Classes="divider" />
@@ -256,6 +256,134 @@
                             SelectedItem="{Binding SelectedEepromVideoStandard, Mode=TwoWay}"
                             VerticalAlignment="Center"
                             ToolTip.Tip="Choose the EEPROM video standard or follow the region">
+                    <ComboBox.ItemTemplate>
+                      <DataTemplate DataType="vm:KeyedOption">
+                        <TextBlock Text="{Binding Label}" />
+                      </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                  </ComboBox>
+                </Grid>
+
+                <Border Classes="divider" />
+
+                <StackPanel Spacing="8">
+                  <StackPanel Spacing="2">
+                    <TextBlock Text="Video flags" Classes="label" />
+                    <TextBlock Text="Game-facing EEPROM video options. Auto keeps the value already in the EEPROM; On and Off override it."
+                               Classes="hint" TextWrapping="Wrap" />
+                  </StackPanel>
+                  <Grid ColumnDefinitions="*,220" RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="8">
+                    <TextBlock Grid.Row="0" Text="Aspect" Classes="caption" VerticalAlignment="Center" />
+                    <ComboBox Grid.Row="0" Grid.Column="1" HorizontalAlignment="Stretch"
+                              ItemsSource="{Binding EepromVideoAspectOptions}"
+                              SelectedItem="{Binding SelectedEepromVideoAspect, Mode=TwoWay}"
+                              ToolTip.Tip="Choose the EEPROM video aspect or keep the existing value">
+                      <ComboBox.ItemTemplate>
+                        <DataTemplate DataType="vm:KeyedOption">
+                          <TextBlock Text="{Binding Label}" />
+                        </DataTemplate>
+                      </ComboBox.ItemTemplate>
+                    </ComboBox>
+                    <TextBlock Grid.Row="1" Text="480p" Classes="caption" VerticalAlignment="Center" />
+                    <ComboBox Grid.Row="1" Grid.Column="1" HorizontalAlignment="Stretch"
+                              ItemsSource="{Binding EepromFlagOptions}"
+                              SelectedItem="{Binding SelectedEepromVideo480p, Mode=TwoWay}"
+                              ToolTip.Tip="Report the 480p HDTV mode to games">
+                      <ComboBox.ItemTemplate>
+                        <DataTemplate DataType="vm:KeyedOption">
+                          <TextBlock Text="{Binding Label}" />
+                        </DataTemplate>
+                      </ComboBox.ItemTemplate>
+                    </ComboBox>
+                    <TextBlock Grid.Row="2" Text="720p" Classes="caption" VerticalAlignment="Center" />
+                    <ComboBox Grid.Row="2" Grid.Column="1" HorizontalAlignment="Stretch"
+                              ItemsSource="{Binding EepromFlagOptions}"
+                              SelectedItem="{Binding SelectedEepromVideo720p, Mode=TwoWay}"
+                              ToolTip.Tip="Report the 720p HDTV mode to games">
+                      <ComboBox.ItemTemplate>
+                        <DataTemplate DataType="vm:KeyedOption">
+                          <TextBlock Text="{Binding Label}" />
+                        </DataTemplate>
+                      </ComboBox.ItemTemplate>
+                    </ComboBox>
+                    <TextBlock Grid.Row="3" Text="1080i" Classes="caption" VerticalAlignment="Center" />
+                    <ComboBox Grid.Row="3" Grid.Column="1" HorizontalAlignment="Stretch"
+                              ItemsSource="{Binding EepromFlagOptions}"
+                              SelectedItem="{Binding SelectedEepromVideo1080i, Mode=TwoWay}"
+                              ToolTip.Tip="Report the 1080i HDTV mode to games">
+                      <ComboBox.ItemTemplate>
+                        <DataTemplate DataType="vm:KeyedOption">
+                          <TextBlock Text="{Binding Label}" />
+                        </DataTemplate>
+                      </ComboBox.ItemTemplate>
+                    </ComboBox>
+                    <TextBlock Grid.Row="4" Text="PAL-60" Classes="caption" VerticalAlignment="Center" />
+                    <ComboBox Grid.Row="4" Grid.Column="1" HorizontalAlignment="Stretch"
+                              ItemsSource="{Binding EepromFlagOptions}"
+                              SelectedItem="{Binding SelectedEepromVideoPal60, Mode=TwoWay}"
+                              ToolTip.Tip="Report 60 Hz output on a PAL console">
+                      <ComboBox.ItemTemplate>
+                        <DataTemplate DataType="vm:KeyedOption">
+                          <TextBlock Text="{Binding Label}" />
+                        </DataTemplate>
+                      </ComboBox.ItemTemplate>
+                    </ComboBox>
+                  </Grid>
+                </StackPanel>
+
+                <StackPanel Spacing="8">
+                  <StackPanel Spacing="2">
+                    <TextBlock Text="Audio flags" Classes="label" />
+                    <TextBlock Text="Audio capabilities reported to games through the EEPROM."
+                               Classes="hint" TextWrapping="Wrap" />
+                  </StackPanel>
+                  <Grid ColumnDefinitions="*,220" RowDefinitions="Auto,Auto,Auto" RowSpacing="8">
+                    <TextBlock Grid.Row="0" Text="Output" Classes="caption" VerticalAlignment="Center" />
+                    <ComboBox Grid.Row="0" Grid.Column="1" HorizontalAlignment="Stretch"
+                              ItemsSource="{Binding EepromAudioModeOptions}"
+                              SelectedItem="{Binding SelectedEepromAudioMode, Mode=TwoWay}"
+                              ToolTip.Tip="Choose the EEPROM audio output mode">
+                      <ComboBox.ItemTemplate>
+                        <DataTemplate DataType="vm:KeyedOption">
+                          <TextBlock Text="{Binding Label}" />
+                        </DataTemplate>
+                      </ComboBox.ItemTemplate>
+                    </ComboBox>
+                    <TextBlock Grid.Row="1" Text="Dolby Digital (AC-3)" Classes="caption" VerticalAlignment="Center" />
+                    <ComboBox Grid.Row="1" Grid.Column="1" HorizontalAlignment="Stretch"
+                              ItemsSource="{Binding EepromFlagOptions}"
+                              SelectedItem="{Binding SelectedEepromAudioAc3, Mode=TwoWay}"
+                              ToolTip.Tip="Report Dolby Digital support to games">
+                      <ComboBox.ItemTemplate>
+                        <DataTemplate DataType="vm:KeyedOption">
+                          <TextBlock Text="{Binding Label}" />
+                        </DataTemplate>
+                      </ComboBox.ItemTemplate>
+                    </ComboBox>
+                    <TextBlock Grid.Row="2" Text="DTS" Classes="caption" VerticalAlignment="Center" />
+                    <ComboBox Grid.Row="2" Grid.Column="1" HorizontalAlignment="Stretch"
+                              ItemsSource="{Binding EepromFlagOptions}"
+                              SelectedItem="{Binding SelectedEepromAudioDts, Mode=TwoWay}"
+                              ToolTip.Tip="Report DTS support to games">
+                      <ComboBox.ItemTemplate>
+                        <DataTemplate DataType="vm:KeyedOption">
+                          <TextBlock Text="{Binding Label}" />
+                        </DataTemplate>
+                      </ComboBox.ItemTemplate>
+                    </ComboBox>
+                  </Grid>
+                </StackPanel>
+
+                <Grid ColumnDefinitions="*,220">
+                  <StackPanel Spacing="2" VerticalAlignment="Center">
+                    <TextBlock Text="DVD region" Classes="label" />
+                    <TextBlock Text="DVD playback kit zone stored in the EEPROM." Classes="hint" TextWrapping="Wrap" />
+                  </StackPanel>
+                  <ComboBox Grid.Column="1" HorizontalAlignment="Stretch"
+                            ItemsSource="{Binding EepromDvdRegionOptions}"
+                            SelectedItem="{Binding SelectedEepromDvdRegion, Mode=TwoWay}"
+                            VerticalAlignment="Center"
+                            ToolTip.Tip="Choose the EEPROM DVD region">
                     <ComboBox.ItemTemplate>
                       <DataTemplate DataType="vm:KeyedOption">
                         <TextBlock Text="{Binding Label}" />
@@ -1714,6 +1842,7 @@
                 </Grid>
               </StackPanel>
             </Border>
+
           </StackPanel>
         </ScrollViewer>
       </TabItem>

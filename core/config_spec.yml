@@ -445,6 +445,44 @@ sys:
       type: enum
       values: [auto, ntsc_m, ntsc_j, pal_i, pal_m]
       default: auto
+    # Console-facing user settings. auto keeps the EEPROM value (or the
+    # generated default); on/off set or clear one flag bit.
+    video_aspect:
+      type: enum
+      values: [auto, normal, widescreen, letterbox]
+      default: auto
+    video_480p:
+      type: enum
+      values: [auto, 'on', 'off']
+      default: auto
+    video_720p:
+      type: enum
+      values: [auto, 'on', 'off']
+      default: auto
+    video_1080i:
+      type: enum
+      values: [auto, 'on', 'off']
+      default: auto
+    video_pal60:
+      type: enum
+      values: [auto, 'on', 'off']
+      default: auto
+    audio_mode:
+      type: enum
+      values: [auto, stereo, mono, surround]
+      default: auto
+    audio_ac3:
+      type: enum
+      values: [auto, 'on', 'off']
+      default: auto
+    audio_dts:
+      type: enum
+      values: [auto, 'on', 'off']
+      default: auto
+    dvd_region:
+      type: enum
+      values: [auto, free, region_1, region_2, region_3, region_4, region_5, region_6, region_7, region_8]
+      default: auto
   files:
     bootrom_path: string
     flashrom_path: string

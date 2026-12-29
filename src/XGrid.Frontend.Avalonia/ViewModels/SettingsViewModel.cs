@@ -1273,6 +1273,33 @@ public sealed partial class SettingsViewModel : PageViewModel
     [ObservableProperty]
     private KeyedOption? _selectedEepromVideoStandard;
 
+    [ObservableProperty]
+    private KeyedOption? _selectedEepromVideoAspect;
+
+    [ObservableProperty]
+    private KeyedOption? _selectedEepromVideo480p;
+
+    [ObservableProperty]
+    private KeyedOption? _selectedEepromVideo720p;
+
+    [ObservableProperty]
+    private KeyedOption? _selectedEepromVideo1080i;
+
+    [ObservableProperty]
+    private KeyedOption? _selectedEepromVideoPal60;
+
+    [ObservableProperty]
+    private KeyedOption? _selectedEepromAudioMode;
+
+    [ObservableProperty]
+    private KeyedOption? _selectedEepromAudioAc3;
+
+    [ObservableProperty]
+    private KeyedOption? _selectedEepromAudioDts;
+
+    [ObservableProperty]
+    private KeyedOption? _selectedEepromDvdRegion;
+
     /// <summary>
     /// Gets a value indicating whether the selected AV pack is VGA, which can
     /// leave some titles with no picture.
@@ -1465,6 +1492,47 @@ public sealed partial class SettingsViewModel : PageViewModel
         new KeyedOption(EepromSettings.VideoNtscJ, "NTSC-J"),
         new KeyedOption(EepromSettings.VideoPalI, "PAL-I"),
         new KeyedOption(EepromSettings.VideoPalM, "PAL-M"),
+    ];
+
+    /// <summary>Gets the selectable EEPROM video-aspect options.</summary>
+    public IReadOnlyList<KeyedOption> EepromVideoAspectOptions { get; } =
+    [
+        new KeyedOption(EepromSettings.VideoAspectAuto, "Auto (keep EEPROM)"),
+        new KeyedOption(EepromSettings.VideoAspectNormal, "Normal (4:3)"),
+        new KeyedOption(EepromSettings.VideoAspectWidescreen, "Widescreen (16:9)"),
+        new KeyedOption(EepromSettings.VideoAspectLetterbox, "Letterbox"),
+    ];
+
+    /// <summary>Gets the selectable tri-state EEPROM flag options.</summary>
+    public IReadOnlyList<KeyedOption> EepromFlagOptions { get; } =
+    [
+        new KeyedOption(EepromSettings.FlagAuto, "Auto (keep EEPROM)"),
+        new KeyedOption(EepromSettings.FlagOn, "On"),
+        new KeyedOption(EepromSettings.FlagOff, "Off"),
+    ];
+
+    /// <summary>Gets the selectable EEPROM audio-output options.</summary>
+    public IReadOnlyList<KeyedOption> EepromAudioModeOptions { get; } =
+    [
+        new KeyedOption(EepromSettings.AudioModeAuto, "Auto (keep EEPROM)"),
+        new KeyedOption(EepromSettings.AudioModeStereo, "Stereo"),
+        new KeyedOption(EepromSettings.AudioModeMono, "Mono"),
+        new KeyedOption(EepromSettings.AudioModeSurround, "Dolby Surround"),
+    ];
+
+    /// <summary>Gets the selectable DVD playback region options.</summary>
+    public IReadOnlyList<KeyedOption> EepromDvdRegionOptions { get; } =
+    [
+        new KeyedOption(EepromSettings.DvdRegionAuto, "Auto (keep EEPROM)"),
+        new KeyedOption(EepromSettings.DvdRegionFree, "Free"),
+        new KeyedOption(EepromSettings.DvdRegion1, "1 - USA / Canada"),
+        new KeyedOption(EepromSettings.DvdRegion2, "2 - Europe / Japan / Middle East"),
+        new KeyedOption(EepromSettings.DvdRegion3, "3 - Southeast Asia / South Korea"),
+        new KeyedOption(EepromSettings.DvdRegion4, "4 - Latin America / Oceania"),
+        new KeyedOption(EepromSettings.DvdRegion5, "5 - Africa / Russia / North Korea"),
+        new KeyedOption(EepromSettings.DvdRegion6, "6 - China"),
+        new KeyedOption(EepromSettings.DvdRegion7, "7 - Reserved"),
+        new KeyedOption(EepromSettings.DvdRegion8, "8 - International venues"),
     ];
 
     /// <summary>Gets the selectable Chihiro regions.</summary>
@@ -2162,6 +2230,21 @@ public sealed partial class SettingsViewModel : PageViewModel
         SelectedEepromVideoStandard = EepromVideoStandardOptions.FirstOrDefault(
             option => string.Equals(option.Key, settings.Eeprom.VideoStandard, StringComparison.Ordinal))
             ?? EepromVideoStandardOptions[0];
+        SelectedEepromVideoAspect = PickEepromOption(
+            EepromVideoAspectOptions,
+            settings.Eeprom.VideoAspect);
+        SelectedEepromVideo480p = PickEepromOption(EepromFlagOptions, settings.Eeprom.Video480p);
+        SelectedEepromVideo720p = PickEepromOption(EepromFlagOptions, settings.Eeprom.Video720p);
+        SelectedEepromVideo1080i = PickEepromOption(EepromFlagOptions, settings.Eeprom.Video1080i);
+        SelectedEepromVideoPal60 = PickEepromOption(EepromFlagOptions, settings.Eeprom.VideoPal60);
+        SelectedEepromAudioMode = PickEepromOption(
+            EepromAudioModeOptions,
+            settings.Eeprom.AudioMode);
+        SelectedEepromAudioAc3 = PickEepromOption(EepromFlagOptions, settings.Eeprom.AudioAc3);
+        SelectedEepromAudioDts = PickEepromOption(EepromFlagOptions, settings.Eeprom.AudioDts);
+        SelectedEepromDvdRegion = PickEepromOption(
+            EepromDvdRegionOptions,
+            settings.Eeprom.DvdRegion);
         UseDsp = settings.Audio.UseDsp;
         UseDspJit = settings.Audio.UseDspJit;
         Hrtf = settings.Audio.Hrtf;
@@ -2264,6 +2347,14 @@ public sealed partial class SettingsViewModel : PageViewModel
         OnPropertyChanged(nameof(ChihiroStatusText));
     }
 
+    private static KeyedOption PickEepromOption(IReadOnlyList<KeyedOption> options, string? key)
+    {
+        return options.FirstOrDefault(
+                   option => option.Key.Length > 0
+                       && string.Equals(option.Key, key, StringComparison.OrdinalIgnoreCase))
+               ?? options[0];
+    }
+
     /// <summary>Public command: saves the draft to disk and applies it.</summary>
     [RelayCommand]
     private void Save()
@@ -2349,6 +2440,15 @@ public sealed partial class SettingsViewModel : PageViewModel
                 Region = SelectedEepromRegion?.Key ?? EepromSettings.RegionAuto,
                 Language = SelectedEepromLanguage?.Key ?? EepromSettings.LanguageAuto,
                 VideoStandard = SelectedEepromVideoStandard?.Key ?? EepromSettings.VideoAuto,
+                VideoAspect = SelectedEepromVideoAspect?.Key ?? EepromSettings.VideoAspectAuto,
+                Video480p = SelectedEepromVideo480p?.Key ?? EepromSettings.FlagAuto,
+                Video720p = SelectedEepromVideo720p?.Key ?? EepromSettings.FlagAuto,
+                Video1080i = SelectedEepromVideo1080i?.Key ?? EepromSettings.FlagAuto,
+                VideoPal60 = SelectedEepromVideoPal60?.Key ?? EepromSettings.FlagAuto,
+                AudioMode = SelectedEepromAudioMode?.Key ?? EepromSettings.AudioModeAuto,
+                AudioAc3 = SelectedEepromAudioAc3?.Key ?? EepromSettings.FlagAuto,
+                AudioDts = SelectedEepromAudioDts?.Key ?? EepromSettings.FlagAuto,
+                DvdRegion = SelectedEepromDvdRegion?.Key ?? EepromSettings.DvdRegionAuto,
             },
             Audio = BuildAudioSettings(),
             XemuCorePath = XemuCorePath.Trim(),

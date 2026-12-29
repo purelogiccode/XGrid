@@ -206,14 +206,18 @@ screenshots and tooling.
 
 ### EEPROM profile
 
-The `sys.eeprom` section (`region`, `language`, `video_standard`) is read by
+The `sys.eeprom` section (`region`, `language`, `video_standard`,
+`video_aspect`, `video_480p`, `video_720p`, `video_1080i`, `video_pal60`,
+`audio_mode`, `audio_ac3`, `audio_dts` and `dvd_region`) is read by
 `system/vl.c`. `xbox_eeprom_generate_profile()` writes those fields into a new
 EEPROM; `xbox_eeprom_apply_profile()` patches an existing 256-byte file. The
 apply path detects the key version already used by the file, decrypts the
-security block, updates the profile, recomputes checksum 2/3 and re-encrypts the
-block, so serial, MAC, HDD key and online key survive. Zero fields leave the
-existing value alone; the shell resolves auto region/language/video before
-launch.
+security block, updates the profile, recomputes checksum 2/3 when the covered
+fields change and re-encrypts the block, so serial, MAC, HDD key and online key
+survive. Zero fields leave the existing value alone; video and audio flags also
+carry bit masks so auto preserves unselected flags. The shell resolves auto
+region/language/video before launch and merges per-title video flags into the
+effective profile.
 
 ### Playback control
 

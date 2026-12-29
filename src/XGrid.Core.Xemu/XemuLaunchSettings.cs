@@ -48,6 +48,42 @@ public sealed record XemuLaunchSettings
     /// </summary>
     public string EepromVideoStandard { get; init; } = "auto";
 
+    /// <summary>
+    /// Gets the EEPROM video-aspect key: <c>auto</c>, <c>normal</c>,
+    /// <c>widescreen</c> or <c>letterbox</c>.
+    /// </summary>
+    public string EepromVideoAspect { get; init; } = "auto";
+
+    /// <summary>Gets the 480p EEPROM video-flag key: <c>auto</c>, <c>on</c> or <c>off</c>.</summary>
+    public string EepromVideo480p { get; init; } = "auto";
+
+    /// <summary>Gets the 720p EEPROM video-flag key: <c>auto</c>, <c>on</c> or <c>off</c>.</summary>
+    public string EepromVideo720p { get; init; } = "auto";
+
+    /// <summary>Gets the 1080i EEPROM video-flag key: <c>auto</c>, <c>on</c> or <c>off</c>.</summary>
+    public string EepromVideo1080i { get; init; } = "auto";
+
+    /// <summary>Gets the PAL-60 EEPROM video-flag key: <c>auto</c>, <c>on</c> or <c>off</c>.</summary>
+    public string EepromVideoPal60 { get; init; } = "auto";
+
+    /// <summary>
+    /// Gets the EEPROM audio-mode key: <c>auto</c>, <c>stereo</c>, <c>mono</c>
+    /// or <c>surround</c>.
+    /// </summary>
+    public string EepromAudioMode { get; init; } = "auto";
+
+    /// <summary>Gets the Dolby Digital (AC-3) flag key: <c>auto</c>, <c>on</c> or <c>off</c>.</summary>
+    public string EepromAudioAc3 { get; init; } = "auto";
+
+    /// <summary>Gets the DTS flag key: <c>auto</c>, <c>on</c> or <c>off</c>.</summary>
+    public string EepromAudioDts { get; init; } = "auto";
+
+    /// <summary>
+    /// Gets the EEPROM DVD-region key: <c>auto</c>, <c>free</c> or
+    /// <c>region_1</c> through <c>region_8</c>.
+    /// </summary>
+    public string EepromDvdRegion { get; init; } = "auto";
+
     /// <summary>Gets the hard-disk image (raw or qcow2).</summary>
     public string HddPath { get; init; } = string.Empty;
 
@@ -622,6 +658,31 @@ public sealed record XemuLaunchSettings
             {
                 errors.Add($"Unknown EEPROM video standard '{EepromVideoStandard}'.");
             }
+
+            if (EepromVideoAspect is not ("auto" or "normal" or "widescreen" or "letterbox"))
+            {
+                errors.Add($"Unknown EEPROM video aspect '{EepromVideoAspect}'.");
+            }
+
+            RequireEepromFlag(errors, "480p", EepromVideo480p);
+            RequireEepromFlag(errors, "720p", EepromVideo720p);
+            RequireEepromFlag(errors, "1080i", EepromVideo1080i);
+            RequireEepromFlag(errors, "PAL-60", EepromVideoPal60);
+
+            if (EepromAudioMode is not ("auto" or "stereo" or "mono" or "surround"))
+            {
+                errors.Add($"Unknown EEPROM audio mode '{EepromAudioMode}'.");
+            }
+
+            RequireEepromFlag(errors, "AC-3", EepromAudioAc3);
+            RequireEepromFlag(errors, "DTS", EepromAudioDts);
+
+            if (EepromDvdRegion is not ("auto" or "free" or "region_1" or "region_2"
+                                        or "region_3" or "region_4" or "region_5"
+                                        or "region_6" or "region_7" or "region_8"))
+            {
+                errors.Add($"Unknown EEPROM DVD region '{EepromDvdRegion}'.");
+            }
         }
 
         if (RamMb is not (64 or 128 or 256))
@@ -946,6 +1007,14 @@ public sealed record XemuLaunchSettings
         else if (!System.IO.File.Exists(path))
         {
             errors.Add($"The {name} was not found: {path}");
+        }
+    }
+
+    private static void RequireEepromFlag(List<string> errors, string name, string value)
+    {
+        if (value is not ("auto" or "on" or "off"))
+        {
+            errors.Add($"Unknown EEPROM {name} setting '{value}'.");
         }
     }
 }

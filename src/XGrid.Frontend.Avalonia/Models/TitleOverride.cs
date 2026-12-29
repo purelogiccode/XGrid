@@ -49,6 +49,12 @@ public sealed class TitleOverride
     public TitleGraphicsOverride? Graphics { get; set; }
 
     /// <summary>
+    /// Gets or sets the nullable game-facing EEPROM video flags for this title.
+    /// Null inherits the global console profile.
+    /// </summary>
+    public TitleVideoFlagsOverride? VideoFlags { get; set; }
+
+    /// <summary>
     /// Gets or sets a complete input profile for this title. Null inherits the
     /// global keyboard, gamepad, player assignment and stick options.
     /// </summary>
@@ -64,6 +70,7 @@ public sealed class TitleOverride
             Renderer = Renderer,
             Filtering = Filtering,
             Graphics = Graphics?.Clone(),
+            VideoFlags = VideoFlags?.Clone(),
             Input = Input?.Clone(),
         };
     }
@@ -75,6 +82,7 @@ public sealed class TitleOverride
         && Renderer is null
         && Filtering is null
         && (Graphics is null || Graphics.IsEmpty)
+        && (VideoFlags is null || VideoFlags.IsEmpty)
         && Input is null;
 
     /// <summary>Returns true when the title carries its own input profile.</summary>
@@ -106,6 +114,12 @@ public sealed class TitleOverride
             Graphics = null;
         }
 
+        VideoFlags?.Normalize();
+        if (VideoFlags?.IsEmpty == true)
+        {
+            VideoFlags = null;
+        }
+
         Input?.Normalize();
     }
 
@@ -126,6 +140,7 @@ public sealed class TitleOverride
         }
 
         Graphics?.ApplyTo(target.Graphics);
+        VideoFlags?.ApplyTo(target.Eeprom);
         if (Input is not null)
         {
             target.Input = Input.Clone();
@@ -167,6 +182,11 @@ public sealed class TitleOverride
         if (Graphics is not null && HasOtherGraphics(Graphics))
         {
             parts.Add("custom graphics");
+        }
+
+        if (VideoFlags is not null)
+        {
+            parts.Add("console video flags");
         }
 
         if (Input is not null)

@@ -160,8 +160,8 @@ The shell writes indented JSON. The main fields are:
 | `SchemaVersion` | Settings schema written by this build. A newer schema is backed up and not loaded. |
 | `BiosPath` | BIOS/flash ROM image. Also supplies the certificate key for re-signing imported saves when paired with the MCPX 1.0 boot ROM. |
 | `McpxRomPath` | 512-byte MCPX boot ROM. |
-| `EepromPath` | 256-byte EEPROM image. The core updates its region, language and video standard in place; save/content import reads its hard-disk key and MAC address. |
-| `Eeprom` | Region, language and video-standard profile; `auto` is resolved before launch. |
+| `EepromPath` | 256-byte EEPROM image. The core updates its region, language, video standard, video flags, audio flags and DVD region in place; save/content import reads its hard-disk key and MAC address. |
+| `Eeprom` | Console profile: region, language, video standard, video flags, audio flags and DVD region. Automatic choices are resolved or left to preserve the EEPROM before launch. |
 | `HddPath` | Raw or qcow2 HDD image. Also opened offline by the [Hard drive](../guides/hdd-manager.md) page for browsing, FATX edits and save/content import. |
 | `DvdPath` | Default disc image, or a Chihiro netboot `.bin`. |
 | `Chihiro` | Chihiro switch, firmware directory, GD-ROM key paths, cabinet, pointer, card, JVS and link settings. |
@@ -205,7 +205,7 @@ The shell writes indented JSON. The main fields are:
 | `Netplay` | Lobby URL, display name and transport (`auto`, `direct` or `relay`) for Xbox System Link rooms and the Chihiro cabinet-link room. |
 | `Network` | Per-launch network profile (`default` or `insignia`) and the Insignia primary/secondary IPv4 resolvers. Invalid addresses fall back to the defaults. |
 | `RecentGames` | Recently launched titles (path, title and UTC time), newest first, up to 10. |
-| `TitleOverrides` | Per-title overrides keyed by `title:XXXXXXXX` or image path. Each row is a nullable delta: RAM, presentation filter, an expanded `Graphics` object and an optional `Input` profile. The original `Renderer` and `Filtering` members are read from older files and migrated into `Graphics`. |
+| `TitleOverrides` | Per-title overrides keyed by `title:XXXXXXXX` or image path. Each row is a nullable delta: RAM, presentation filter, an expanded `Graphics` object, an optional `VideoFlags` object (video aspect plus 480p, 720p, 1080i and PAL-60 flags) and an optional `Input` profile. The original `Renderer` and `Filtering` members are read from older files and migrated into `Graphics`. |
 | `DonationEmail` | Optional email used to recognize a donation; stored locally and sent only to the donation check. |
 | `HasDonated` | `true` after the donation service confirms a completed donation; hides the banner permanently. Closing the banner with its X button is per-run and is not saved. |
 | `DonationLastCheckedUtc` | Last successful or attempted donation check, in UTC. |
@@ -218,7 +218,8 @@ backup. See [Data folders](data-folders.md).
 Invalid values are repaired on load: RAM is 64, 128 or 256, scale is 1-8, unknown
 renderers fall back to OpenGL, unknown filters fall back to nearest, unknown
 network profiles fall back to `default`, invalid resolver addresses fall back to
-the Insignia defaults, and empty override keys or rows are dropped. A per-title delta is repaired the same way:
+the Insignia defaults, unknown EEPROM profile keys fall back to `auto`, and empty
+override keys or rows are dropped. A per-title delta is repaired the same way:
 null still means inherit, invalid enum values become null, and numeric values
 are clamped to the ranges above. Cover options are clamped to the supported
 fuzzy range and the catalog URL is normalized to a `catalog.json` URL. Favorite
@@ -248,7 +249,7 @@ complete file, so two launches cannot inherit each other's state.
 | `[audio]` | `use_dsp`, `use_dsp_jit`, `hrtf`, `volume_limit` |
 | `[audio.vp]` | `num_workers` |
 | `[sys]` | `default_machine`, `mem_limit`, `avpack` |
-| `[sys.eeprom]` | `region`, `language`, `video_standard` |
+| `[sys.eeprom]` | `region`, `language`, `video_standard`, `video_aspect`, `video_480p`, `video_720p`, `video_1080i`, `video_pal60`, `audio_mode`, `audio_ac3`, `audio_dts`, `dvd_region` |
 | `[sys.files]` | `bootrom_path`, `flashrom_path`, `eeprom_path`, `hdd_path`, `hdd_format`, `dvd_path`, `snapshot_store_path` |
 | `[chihiro.roms]` | Chihiro only: BIOS, media board, board EEPROMs, optional network firmware and the Chihiro `snapshot_store_path` |
 | `[chihiro.card_reader]` | Chihiro only: enable and card-file paths |
@@ -498,21 +499,42 @@ control channel can pass an optional encoder preference to
 
 ## EEPROM profile
 
-The core writes the selected region, language and video standard into the
-configured 256-byte EEPROM image at launch. It decrypts the security block with
-the key version already used by the file, changes the profile fields, recomputes
-the checksums and re-encrypts the block. Serial number, MAC address, HDD key,
-online key and the user section outside the language field are preserved.
+The core writes the selected console profile into the configured 256-byte
+EEPROM image at launch. It decrypts the security block with the key version
+already used by the file, changes the profile fields, recomputes the checksums
+and re-encrypts the block. Serial number, MAC address, HDD key, online key and
+every user-section field outside the profile are preserved.
 
 ```toml
 [sys.eeprom]
-region = 'north_america'   # auto, north_america, japan, europe
-language = 'english'       # auto, english, japanese, german, french, spanish,
-                           # italian, korean, chinese, portuguese
-video_standard = 'ntsc_m'  # auto, ntsc_m, ntsc_j, pal_i, pal_m
+region = 'north_america'      # auto, north_america, japan, europe
+language = 'english'          # auto, english, japanese, german, french, spanish,
+                              # italian, korean, chinese, portuguese
+video_standard = 'ntsc_m'     # auto, ntsc_m, ntsc_j, pal_i, pal_m
+video_aspect = 'widescreen'   # auto, normal, widescreen, letterbox
+video_480p = 'on'             # auto, on, off
+video_720p = 'auto'           # auto, on, off
+video_1080i = 'off'           # auto, on, off
+video_pal60 = 'auto'          # auto, on, off
+audio_mode = 'surround'       # auto, stereo, mono, surround
+audio_ac3 = 'on'              # auto, on, off
+audio_dts = 'off'             # auto, on, off
+dvd_region = 'region_2'       # auto, free, region_1 ... region_8
 ```
 
-The shell resolves `auto` before writing the launch configuration:
+The video flags are the game-facing user EEPROM values: aspect bits for
+normal, widescreen or letterbox, HDTV 480p/720p/1080i modes and the PAL-60 flag.
+The audio flags select stereo, mono or Dolby Surround and the AC-3 and DTS
+capability bits. `dvd_region` is the DVD playback kit zone stored in the user
+section. For every new field, `auto` preserves the existing EEPROM value (or
+uses the generated default for a new file), `on` sets the flag and `off` clears
+it. Masked updates only touch the bits selected by the profile, so overriding
+one video flag leaves the others unchanged; changing any user-section field
+recomputes the user checksum and changing the video standard recomputes the
+factory checksum.
+
+The shell resolves `auto` for the original three fields before writing the
+launch configuration:
 
 - **region** follows the game's XBE certificate mask, preferring North America,
   then Europe, then Japan. With no readable certificate the existing EEPROM
@@ -520,6 +542,13 @@ The shell resolves `auto` before writing the launch configuration:
 - **language** follows the XGrid UI locale.
 - **video standard** follows the resolved region: NTSC-M, NTSC-J or PAL-I. With
   no resolved region it also stays `auto`.
+
+A per-title `VideoFlags` override is applied to the effective launch profile
+before the game starts: setting a title's aspect or one of the 480p, 720p,
+1080i or PAL-60 flags replaces that part of the global profile for that launch,
+while unset members inherit the global profile. In `settings.json` the object
+uses the nullable members `Aspect` (`normal`, `widescreen` or `letterbox`),
+`Hdtv480p`, `Hdtv720p`, `Hdtv1080i` and `Pal60`.
 
 A core launched directly with `auto` keeps the file's existing field. If the
 security block cannot be decrypted, the core logs a warning and boots with the

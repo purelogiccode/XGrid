@@ -656,6 +656,15 @@ public sealed class XemuLaunchPlanTests : IDisposable
         settings.Eeprom.Region = EepromSettings.RegionJapan;
         settings.Eeprom.Language = EepromSettings.LanguageFrench;
         settings.Eeprom.VideoStandard = EepromSettings.VideoPalM;
+        settings.Eeprom.VideoAspect = EepromSettings.VideoAspectWidescreen;
+        settings.Eeprom.Video480p = EepromSettings.FlagOn;
+        settings.Eeprom.Video720p = EepromSettings.FlagOff;
+        settings.Eeprom.Video1080i = EepromSettings.FlagOn;
+        settings.Eeprom.VideoPal60 = EepromSettings.FlagOff;
+        settings.Eeprom.AudioMode = EepromSettings.AudioModeSurround;
+        settings.Eeprom.AudioAc3 = EepromSettings.FlagOn;
+        settings.Eeprom.AudioDts = EepromSettings.FlagOff;
+        settings.Eeprom.DvdRegion = EepromSettings.DvdRegion2;
 
         XemuLaunchSettings launch = XemuLaunchPlan.Create(
             settings,
@@ -668,6 +677,57 @@ public sealed class XemuLaunchPlanTests : IDisposable
         Assert.Equal(EepromSettings.RegionJapan, launch.EepromRegion);
         Assert.Equal(EepromSettings.LanguageFrench, launch.EepromLanguage);
         Assert.Equal(EepromSettings.VideoPalM, launch.EepromVideoStandard);
+        Assert.Equal(EepromSettings.VideoAspectWidescreen, launch.EepromVideoAspect);
+        Assert.Equal(EepromSettings.FlagOn, launch.EepromVideo480p);
+        Assert.Equal(EepromSettings.FlagOff, launch.EepromVideo720p);
+        Assert.Equal(EepromSettings.FlagOn, launch.EepromVideo1080i);
+        Assert.Equal(EepromSettings.FlagOff, launch.EepromVideoPal60);
+        Assert.Equal(EepromSettings.AudioModeSurround, launch.EepromAudioMode);
+        Assert.Equal(EepromSettings.FlagOn, launch.EepromAudioAc3);
+        Assert.Equal(EepromSettings.FlagOff, launch.EepromAudioDts);
+        Assert.Equal(EepromSettings.DvdRegion2, launch.EepromDvdRegion);
+    }
+
+    [Fact]
+    public void Create_AppliesPerTitleVideoFlagsToTheEepromProfile()
+    {
+        EmulatorSettings settings = Settings();
+        settings.Eeprom.VideoAspect = EepromSettings.VideoAspectNormal;
+        settings.Eeprom.Video480p = EepromSettings.FlagOff;
+        settings.Eeprom.Video720p = EepromSettings.FlagOn;
+        settings.Eeprom.AudioMode = EepromSettings.AudioModeStereo;
+        string image = Path.Combine(_root, "media", "game.iso");
+        settings.TitleOverrides[image] = new TitleOverride
+        {
+            VideoFlags = new TitleVideoFlagsOverride
+            {
+                Aspect = EepromSettings.VideoAspectWidescreen,
+                Hdtv480p = true,
+                Hdtv720p = false,
+                Hdtv1080i = true,
+                Pal60 = false,
+            },
+        };
+
+        EmulatorSettings effective = settings.WithTitleOverride(image);
+        XemuLaunchSettings launch = XemuLaunchPlan.Create(
+            effective,
+            image,
+            640,
+            480,
+            Path.Combine(_root, "work"));
+
+        Assert.Equal(EepromSettings.VideoAspectWidescreen, launch.EepromVideoAspect);
+        Assert.Equal(EepromSettings.FlagOn, launch.EepromVideo480p);
+        Assert.Equal(EepromSettings.FlagOff, launch.EepromVideo720p);
+        Assert.Equal(EepromSettings.FlagOn, launch.EepromVideo1080i);
+        Assert.Equal(EepromSettings.FlagOff, launch.EepromVideoPal60);
+        // Flags the title does not set keep the global profile.
+        Assert.Equal(EepromSettings.AudioModeStereo, launch.EepromAudioMode);
+        // The saved global profile is untouched.
+        Assert.Equal(EepromSettings.VideoAspectNormal, settings.Eeprom.VideoAspect);
+        Assert.Equal(EepromSettings.FlagOff, settings.Eeprom.Video480p);
+        Assert.Empty(launch.Validate());
     }
 
     [Fact]

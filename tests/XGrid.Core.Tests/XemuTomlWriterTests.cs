@@ -424,6 +424,15 @@ public sealed class XemuTomlWriterTests
             EepromRegion = "japan",
             EepromLanguage = "japanese",
             EepromVideoStandard = "ntsc_j",
+            EepromVideoAspect = "widescreen",
+            EepromVideo480p = "on",
+            EepromVideo720p = "off",
+            EepromVideo1080i = "on",
+            EepromVideoPal60 = "off",
+            EepromAudioMode = "surround",
+            EepromAudioAc3 = "on",
+            EepromAudioDts = "off",
+            EepromDvdRegion = "region_2",
             AudioDsp = true,
             AudioDspJit = true,
             Hrtf = false,
@@ -463,6 +472,15 @@ public sealed class XemuTomlWriterTests
         Assert.Contains("region = 'japan'", toml, StringComparison.Ordinal);
         Assert.Contains("language = 'japanese'", toml, StringComparison.Ordinal);
         Assert.Contains("video_standard = 'ntsc_j'", toml, StringComparison.Ordinal);
+        Assert.Contains("video_aspect = 'widescreen'", toml, StringComparison.Ordinal);
+        Assert.Contains("video_480p = 'on'", toml, StringComparison.Ordinal);
+        Assert.Contains("video_720p = 'off'", toml, StringComparison.Ordinal);
+        Assert.Contains("video_1080i = 'on'", toml, StringComparison.Ordinal);
+        Assert.Contains("video_pal60 = 'off'", toml, StringComparison.Ordinal);
+        Assert.Contains("audio_mode = 'surround'", toml, StringComparison.Ordinal);
+        Assert.Contains("audio_ac3 = 'on'", toml, StringComparison.Ordinal);
+        Assert.Contains("audio_dts = 'off'", toml, StringComparison.Ordinal);
+        Assert.Contains("dvd_region = 'region_2'", toml, StringComparison.Ordinal);
         Assert.Contains("use_dsp_jit = true", toml, StringComparison.Ordinal);
         Assert.Contains("hrtf = false", toml, StringComparison.Ordinal);
         Assert.Contains("volume_limit = 0.75", toml, StringComparison.Ordinal);
@@ -646,6 +664,53 @@ public sealed class XemuTomlWriterTests
         Assert.Contains(errors, error => error.Contains("EEPROM region", StringComparison.Ordinal));
         Assert.Contains(errors, error => error.Contains("EEPROM language", StringComparison.Ordinal));
         Assert.Contains(errors, error => error.Contains("EEPROM video standard", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Build_WritesAutomaticEepromConsoleSettingsByDefault()
+    {
+        string toml = XemuTomlWriter.Build(CreateSettings());
+
+        Assert.Contains("video_aspect = 'auto'", toml, StringComparison.Ordinal);
+        Assert.Contains("video_480p = 'auto'", toml, StringComparison.Ordinal);
+        Assert.Contains("video_720p = 'auto'", toml, StringComparison.Ordinal);
+        Assert.Contains("video_1080i = 'auto'", toml, StringComparison.Ordinal);
+        Assert.Contains("video_pal60 = 'auto'", toml, StringComparison.Ordinal);
+        Assert.Contains("audio_mode = 'auto'", toml, StringComparison.Ordinal);
+        Assert.Contains("audio_ac3 = 'auto'", toml, StringComparison.Ordinal);
+        Assert.Contains("audio_dts = 'auto'", toml, StringComparison.Ordinal);
+        Assert.Contains("dvd_region = 'auto'", toml, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Validate_RejectsUnknownEepromConsoleKeys()
+    {
+        using var files = new TemporaryFiles();
+        XemuLaunchSettings settings = files.Settings with
+        {
+            EepromVideoAspect = "panorama",
+            EepromVideo480p = "maybe",
+            EepromVideo720p = "yes",
+            EepromVideo1080i = "no",
+            EepromVideoPal60 = "sometimes",
+            EepromAudioMode = "quad",
+            EepromAudioAc3 = "enabled",
+            EepromAudioDts = "disabled",
+            EepromDvdRegion = "region_9",
+        };
+
+        IReadOnlyList<string> errors = settings.Validate();
+
+        Assert.Equal(9, errors.Count);
+        Assert.Contains(errors, error => error.Contains("EEPROM video aspect", StringComparison.Ordinal));
+        Assert.Contains(errors, error => error.Contains("EEPROM 480p", StringComparison.Ordinal));
+        Assert.Contains(errors, error => error.Contains("EEPROM 720p", StringComparison.Ordinal));
+        Assert.Contains(errors, error => error.Contains("EEPROM 1080i", StringComparison.Ordinal));
+        Assert.Contains(errors, error => error.Contains("EEPROM PAL-60", StringComparison.Ordinal));
+        Assert.Contains(errors, error => error.Contains("EEPROM audio mode", StringComparison.Ordinal));
+        Assert.Contains(errors, error => error.Contains("EEPROM AC-3", StringComparison.Ordinal));
+        Assert.Contains(errors, error => error.Contains("EEPROM DTS", StringComparison.Ordinal));
+        Assert.Contains(errors, error => error.Contains("EEPROM DVD region", StringComparison.Ordinal));
     }
 
     [Fact]

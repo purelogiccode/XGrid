@@ -67,8 +67,9 @@ display/input plumbing, screenshots and packaging.
   adjustments, integer scaling, signed overscan and per-edge crop, core-drawn
   FPS/diagnostics/stats overlays, frame-rate limit and skip, screenshots, video
   recording and `.xgin` input recording/replay.
-- **Console profile:** EEPROM region, language and video standard without hand
-  editing; auto region from the disc certificate.
+- **Console profile:** EEPROM region, language, video standard, video/audio
+  flags and DVD region without hand editing; auto region from the disc
+  certificate; per-title console video flags.
 - **Input:** keyboard and controllers for players 1-4 (SDL3 on Windows, Linux and macOS, including DirectInput/HID PlayStation pads, with native XInput fallback on Windows through the shell input sink), including XID rumble return.
 - **Session:** stay-open option, power on at launch and optional automatic
   save/resume.
