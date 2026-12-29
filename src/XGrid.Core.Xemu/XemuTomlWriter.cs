@@ -94,6 +94,19 @@ public static class XemuTomlWriter
         text.Append("aspect_ratio = '").Append(settings.AspectRatio).Append("'\n");
         text.Append('\n');
 
+        if (!string.IsNullOrWhiteSpace(settings.PreferredVulkanDevice))
+        {
+            text.Append("[display.vulkan]\n");
+            text.Append("preferred_physical_device = ")
+                .Append(String(settings.PreferredVulkanDevice)).Append('\n');
+            text.Append('\n');
+        }
+
+        text.Append("[perf]\n");
+        text.Append("hard_fpu = ").Append(Bool(settings.HardFpu)).Append('\n');
+        text.Append("cache_shaders = ").Append(Bool(settings.CacheShaders)).Append('\n');
+        text.Append('\n');
+
         // Bind the core's keyboard controller to port 1 when the shell supplies
         // the pad. The core only binds a controller whose device id matches the
         // port's binding (`port1`), and the shell's sink then replaces that
@@ -411,20 +424,50 @@ public static class XemuTomlWriter
         }
         else if (string.Equals(
                      settings.NetworkProfile,
+                     XemuLaunchSettings.NetworkProfileLan,
+                     StringComparison.Ordinal))
+        {
+            // The LAN adapter profile bridges the guest NIC through a host
+            // pcap adapter, matching the upstream LAN play path.
+            text.Append('\n');
+            text.Append("[net]\n");
+            text.Append("enable = true\n");
+            text.Append("backend = 'pcap'\n");
+            text.Append('\n');
+            text.Append("[net.pcap]\n");
+            text.Append("netif = ").Append(String(settings.PcapInterface)).Append('\n');
+        }
+        else if (string.Equals(
+                     settings.NetworkProfile,
                      XemuLaunchSettings.NetworkProfileInsignia,
                      StringComparison.Ordinal)
-                 && !string.IsNullOrWhiteSpace(settings.NetworkDns))
+                 || settings.NatForwardPorts.Count > 0)
         {
-            // Insignia uses the core's user-mode NAT with an explicit resolver.
-            // The core hands that resolver to the guest by DHCP and forwards
-            // DNS to it directly rather than the host resolver.
+            // Insignia and port forwarding use the core's user-mode NAT with an
+            // explicit resolver when the Insignia profile is active. The core
+            // hands that resolver to the guest by DHCP and forwards DNS to it
+            // directly rather than the host resolver.
             text.Append('\n');
             text.Append("[net]\n");
             text.Append("enable = true\n");
             text.Append("backend = 'nat'\n");
             text.Append('\n');
-            text.Append("[net.nat]\n");
-            text.Append("dns = ").Append(String(settings.NetworkDns)).Append('\n');
+            if (!string.IsNullOrWhiteSpace(settings.NetworkDns))
+            {
+                text.Append("[net.nat]\n");
+                text.Append("dns = ").Append(String(settings.NetworkDns)).Append('\n');
+            }
+
+            foreach (XemuPortForward forward in settings.NatForwardPorts)
+            {
+                text.Append('\n');
+                text.Append("[[net.nat.forward_ports]]\n");
+                text.Append("host = ")
+                    .Append(forward.HostPort.ToString(CultureInfo.InvariantCulture)).Append('\n');
+                text.Append("guest = ")
+                    .Append(forward.GuestPort.ToString(CultureInfo.InvariantCulture)).Append('\n');
+                text.Append("protocol = '").Append(forward.Protocol).Append("'\n");
+            }
         }
 
         return text.ToString();

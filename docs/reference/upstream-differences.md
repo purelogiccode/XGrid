@@ -585,8 +585,9 @@ display device UUID, with `display.vulkan.force_physical_device` as an override.
 XGrid's Vulkan path is GL-free: the core owns the window, the Vulkan presenter
 uses the renderer's selected device, and no GL context exists to provide a
 display UUID. XGrid keeps the name-based
-`display.vulkan.preferred_physical_device` override instead. This is an
-intentional divergence, not a missing port.
+`display.vulkan.preferred_physical_device` override instead and exposes it as
+**Settings → Graphics → Preferred Vulkan GPU**. This is an intentional
+divergence, not a missing port.
 
 ## Existing upstream files changed
 

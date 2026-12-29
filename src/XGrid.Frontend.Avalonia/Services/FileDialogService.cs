@@ -223,6 +223,16 @@ public sealed class FileDialogService
         new FilePickerFileType("All files") { Patterns = ["*"] },
     ];
 
+    /// <summary>Dynamic libraries used as an optional librashader runtime.</summary>
+    public static IReadOnlyList<FilePickerFileType> RuntimeLibraryTypes { get; } =
+    [
+        new FilePickerFileType("shader runtime libraries")
+        {
+            Patterns = ["*.dll", "*.so", "*.dylib"],
+        },
+        new FilePickerFileType("All files") { Patterns = ["*"] },
+    ];
+
     /// <summary>Common cheat and patch JSON files.</summary>
     public static IReadOnlyList<FilePickerFileType> CheatFileTypes { get; } =
     [

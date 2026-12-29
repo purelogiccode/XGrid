@@ -21,7 +21,9 @@ channel when the running core supports the command.
 - **Hard-disk image** - raw or qcow2. Boots the dashboard with no disc and holds
   save states. The same image is opened offline by the [Hard drive](Hard-Drive)
   page for browsing and FATX edits.
-- **Default disc image** — inserted when no game is selected.
+- **Default disc image** - inserted when no game is selected.
+- **Disc read-ahead** - decoded blocks prefetched for CHD, CCI and ZArchive
+  images: 0 disables it, 1-4 chooses the block count (default 2).
 
 **Console profile**
 
@@ -82,6 +84,11 @@ See [Network play](Network-Play).
 
 - **Emulator binary** - optional explicit core path.
 - **Guest memory** - 64 MB retail, 128 MB debug kit, 256 MB experimental.
+- **Skip startup animation** - skips the full Xbox boot animation sequence.
+- **Hard FPU emulation** - hardware-accelerated floating-point emulation (on by
+  default; applies on the next power-on).
+- **Cache shaders to disk** - caches compiled shaders so later launches stutter
+  less (on by default).
 - **Core process** - the core always runs in its own process. It can start a new
   machine every time, isolates a crash, and reaches pause/step, speed, save
   states, disc changes, screenshots, video/input recording and guest memory
@@ -89,8 +96,10 @@ See [Network play](Network-Play).
 
 ## Graphics
 
-- **Renderer** — OpenGL, Vulkan (if compiled),
+- **Renderer** - OpenGL, Vulkan (if compiled),
   Null. Only what the core reports is offered.
+- **Preferred Vulkan GPU** - exact Vulkan physical device name from the core
+  log; empty selects the first compatible GPU.
 - **Internal resolution scale** - 1, 2, 3, 4, 5, 6 or 8.
 - **Texture filtering** - Linear or Nearest.
 - **Anisotropic filtering** - Off (guest request) or 2x, 4x, 8x, 16x.
@@ -100,6 +109,8 @@ See [Network play](Network-Play).
   built-in filter. Needs the optional librashader runtime beside the core.
 - **Shader preset parameters** - semicolon-separated `name=value` tuning for the
   active preset; empty restores the preset defaults.
+- **Shader runtime** - optional librashader library path for Vulkan presets;
+  empty searches beside the core and the platform library path.
 - **Window startup size** - the core game window's startup size (`640x480` by
   default).
 - **Vertical sync**, **Presentation mode**, **HDR output**,
@@ -139,15 +150,19 @@ See [Network play](Network-Play).
 - **AV pack** - HDTV, Composite, S-Video, SCART, VGA, RFU, None.
 - **Presentation filter** - Nearest, Bilinear, Scanlines, CRT mask, Sharp bilinear, CRT curved, Bicubic, Lanczos, Scale2x, CRT slot mask, CRT shadow mask, CAS, FSR 1.0; applied by
   the core.
-- **Video recording** - recording frame rate (1-120) and video quality
-  (1-100). The core encodes the picture; see [Video recording](Recording).
+- **Video recording** - recording frame rate (1-120), video quality (1-100) and
+  encoder preference (Automatic, Hardware, Software x264, NVENC, AMF, QSV,
+  VideoToolbox or AV1). The core encodes the picture; see
+  [Video recording](Recording).
 
 ## Audio
 
 - **Host audio backend** — Auto, DirectSound (Windows), Core Audio (macOS),
   native Linux/BSD backends, **Null (no output)** and **WAV capture**.
-- **Output device** — DirectSound lists host devices; PulseAudio, PipeWire, ALSA,
-  OSS, sndio and JACK accept an optional device/server name.
+- **Output device** - DirectSound and WASAPI list host devices; PulseAudio,
+  PipeWire, ALSA, OSS, sndio and JACK accept an optional device/server name.
+- **Shared-mode latency** - WASAPI only: 10 ms or 20 ms use the Windows
+  low-latency engine when supported; 50 ms keeps the stable default buffer.
 - **Guest DSP**, **DSP JIT**, **HRTF**, **Volume limit**, **Voice workers**.
 - **Xbox Live Communicator (headset)** - controller expansion slot, microphone
   and earpiece enable switches, and 0 to 200% microphone gain and earpiece
@@ -170,8 +185,10 @@ settings. See [Input recording and replay](Input-Recording).
 
 ## Network
 
-- **Network profile** - **Default (core NAT, no DNS override)** or **Xbox Live
-  (Insignia)**. Insignia uses the core NAT with a guest DNS override.
+- **Network profile** - **Default (core NAT, no DNS override)**, **Xbox Live
+  (Insignia)** or **LAN adapter (pcap)**. Insignia uses the core NAT with a
+  guest DNS override. The LAN profile bridges the console NIC through a host
+  pcap adapter (Npcap on Windows, libpcap on Unix) and needs its device name.
 - **Primary DNS resolver** - default `46.101.64.175` (Insignia resolver).
 - **Secondary DNS resolver** - default `8.8.8.8` (public fallback for manual
   dashboard setup).
@@ -179,6 +196,9 @@ settings. See [Input recording and replay](Input-Recording).
 - **Test Insignia connection** - reports guest DHCP profile, a real DNS query
   for `as.xboxlive.com`, and TCP reachability to the resolved address on ports
   80, 443 or 3074.
+- **NAT port forwarding** - semicolon-separated `host:guest:protocol` rules
+  (for example `3074:3074:udp; 80:80:tcp`) forwarded through the core NAT by the
+  Default and Insignia profiles.
 
 System Link and Insignia are mutually exclusive per launch; System Link rooms
 ignore the Insignia profile and warn for Live-enabled titles. XGrid stores no

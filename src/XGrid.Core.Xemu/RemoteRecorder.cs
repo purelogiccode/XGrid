@@ -53,7 +53,19 @@ internal sealed class RemoteRecorder : ICoreRecorder
             : string.Empty;
 
     /// <inheritdoc />
-    public bool TryStart(string path, int fps, int quality, out string problem)
+    public string ActiveEncoder =>
+        _client.TryGetString("RECORD ENCODER", out string encoder, out _)
+        && encoder.Length > 0
+            ? encoder
+            : "none";
+
+    /// <inheritdoc />
+    public bool TryStart(
+        string path,
+        int fps,
+        int quality,
+        string encoderPreference,
+        out string problem)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         if (fps is < 1 or > 120 || quality is < 1 or > 100)
@@ -62,11 +74,18 @@ internal sealed class RemoteRecorder : ICoreRecorder
             return false;
         }
 
+        if (!RecordingEncoders.IsKnown(encoderPreference))
+        {
+            problem = "Unknown recording encoder preference.";
+            return false;
+        }
+
         return Describe(
             _client.Send(
                 "RECORD START " + CoreControlClient.Encode(path) + " "
                 + fps.ToString(CultureInfo.InvariantCulture) + " "
-                + quality.ToString(CultureInfo.InvariantCulture)),
+                + quality.ToString(CultureInfo.InvariantCulture) + " "
+                + RecordingEncoders.ToWireToken(encoderPreference)),
             "recording",
             out problem);
     }

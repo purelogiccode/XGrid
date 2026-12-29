@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using XGrid.Core.Xemu;
 using XGrid.Frontend.Avalonia.Models;
 using XGrid.Frontend.Avalonia.Services;
 using Xunit;
@@ -30,39 +31,54 @@ public sealed class RecordingSettingsTests : IDisposable
     }
 
     [Fact]
-    public void DefaultsUseSixtyFpsAndEightyQuality()
+    public void DefaultsUseSixtyFpsEightyQualityAndAutomaticEncoder()
     {
         var settings = new RecordingSettings();
 
         Assert.Equal(60, settings.Fps);
         Assert.Equal(80, settings.Quality);
+        Assert.Equal(RecordingEncoders.Auto, settings.Encoder);
     }
 
     [Fact]
-    public void Normalize_ClampsEveryValue()
+    public void Normalize_ClampsEveryValueAndCanonicalizesTheEncoder()
     {
         var settings = new RecordingSettings
         {
             Fps = 999,
             Quality = -4,
+            Encoder = " x264 ",
         };
 
         settings.Normalize();
 
         Assert.Equal(120, settings.Fps);
         Assert.Equal(1, settings.Quality);
+        Assert.Equal(RecordingEncoders.Software, settings.Encoder);
+
+        var invalid = new RecordingSettings { Encoder = "bogus" };
+        invalid.Normalize();
+        Assert.Equal(RecordingEncoders.Auto, invalid.Encoder);
     }
 
     [Fact]
     public void Clone_DoesNotShareState()
     {
-        var settings = new RecordingSettings { Fps = 30, Quality = 50 };
+        var settings = new RecordingSettings
+        {
+            Fps = 30,
+            Quality = 50,
+            Encoder = RecordingEncoders.Nvenc,
+        };
 
         RecordingSettings clone = settings.Clone();
         clone.Fps = 90;
+        clone.Encoder = RecordingEncoders.Amf;
 
         Assert.Equal(30, settings.Fps);
         Assert.Equal(90, clone.Fps);
+        Assert.Equal(RecordingEncoders.Nvenc, settings.Encoder);
+        Assert.Equal(RecordingEncoders.Amf, clone.Encoder);
     }
 
     [Fact]

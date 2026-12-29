@@ -77,9 +77,9 @@ recent blocks within a 16 MiB budget (CHD hunks, 2,048-byte CCI sectors or
 from memory. On sequential access a worker thread decodes the next blocks
 ahead while the guest continues, which helps FMV and streaming reads; random
 seeks cancel the queued sequence and decode the requested block, so positioning
-stays exact. Set `XGRID_MEDIA_READAHEAD` to `0` to disable read-ahead or to
-`1`-`4` to choose how many blocks are prefetched (default `2`).
-Nothing is extracted to disk and no compressed image is modified.
+stays exact. Choose **Settings → System → Disc read-ahead** from 0 (off) to 4
+blocks (default 2), or set `XGRID_MEDIA_READAHEAD` for a directly launched
+core. Nothing is extracted to disk and no compressed image is modified.
 
 ### Chihiro netboot (`.bin`) and GD-ROM sources
 

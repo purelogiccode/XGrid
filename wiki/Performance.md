@@ -76,6 +76,12 @@ Lower **Internal resolution scale** first when frames are slow:
   cannot quite hold the limit.
 - **Vertical sync**: off by default for latency; enable only to stop tearing.
 
+**Hard FPU emulation** and **Cache shaders to disk** are on by default under
+**Settings → System → Emulator**; turn them off only when troubleshooting an
+emulation or cache problem. **Preferred Vulkan GPU** under
+**Settings → Graphics** selects a physical device by exact name on multi-GPU
+systems; empty picks the first compatible GPU.
+
 The core applies pacing live through the control channel. Activity and the
 diagnostics overlay show the configured limit and any resolved Auto cap.
 Short device-timer deadlines sleep on a waitable timer and spin only the final
@@ -96,9 +102,10 @@ the bottleneck. See [Video recording](Recording).
 
 Keep the HDD image and game images on local storage. Compressed images cost CPU
 during reads through a bounded decoded-block cache (up to 16 MiB, at most 256
-blocks) with a background sequential read-ahead worker (two blocks by default;
-`XGRID_MEDIA_READAHEAD=0` disables it, `1`-`4` tunes it); random seeks cancel
-the queued prefetch and always decode the requested block. Snapshot writes briefly stop the guest while the
+blocks) with a background sequential read-ahead worker (two blocks by default).
+Choose **Settings → System → Disc read-ahead** from 0 (off) to 4 blocks, or set
+`XGRID_MEDIA_READAHEAD` for a directly launched core; random seeks cancel the
+queued prefetch and always decode the requested block. Snapshot writes briefly stop the guest while the
 core flushes the store; the status bar and Save states page show an
 indeterminate pending state with elapsed seconds. Compare with an ISO when
 isolating a slowdown. Network play adds

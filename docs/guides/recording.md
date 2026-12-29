@@ -40,9 +40,12 @@ The defaults are:
 | --- | --- | --- |
 | Frame rate | 60 fps | 1-120 fps |
 | Video quality | 80 | 1-100 |
+| Hardware encoder | Automatic (hardware first) | Automatic, Hardware, Software (x264), NVENC, AMF, Quick Sync (QSV), VideoToolbox or AV1 |
 
 Change these values under **Settings > Graphics > Video recording**. A new
-recording uses the current frame rate and quality.
+recording uses the current frame rate, quality and encoder preference. The
+Activity log reports the active encoder selected by the core when the
+recording starts.
 
 ## Where the files go
 
@@ -76,11 +79,12 @@ picture size, the core falls through to the next backend and finally to x264.
 | `nvenc`, `amf`, `qsv`, `videotoolbox` | Tries that vendor's H.264 backend, then x264. |
 | `av1` | Probes hardware AV1 (NVENC, AMF, QSV; VideoToolbox does not expose AV1 encoding), then x264 H.264. |
 
-The shell uses `auto`. Scripts and the control channel can pass the optional
-encoder token to `RECORD START <path> <fps> <quality> <encoder>` and query
-`RECORD ENCODER` for the active backend name (`h264_nvenc`, `av1_nvenc`,
-`h264_amf`, `h264_qsv`, `h264_videotoolbox`, `x264`, `mjpeg` or `none`).
-`RECORD START` accepts the preference names in the table case-insensitively.
+The shell's **Hardware encoder** setting sends the selected preference token
+to `RECORD START <path> <fps> <quality> <encoder>` and reads the active backend
+from `RECORD ENCODER` (`h264_nvenc`, `av1_nvenc`, `h264_amf`, `h264_qsv`,
+`h264_videotoolbox`, `x264`, `mjpeg` or `none`). `RECORD START` accepts the
+preference names in the table case-insensitively. Scripts can pass the same
+optional token and query `RECORD ENCODER` directly.
 
 ## Format and limits
 
@@ -118,7 +122,7 @@ frames.
 | **Record** does nothing | Check the Activity log for a recorder error; the core must be running and the destination folder writable. |
 | The button is disabled | No console is running, or the core does not answer the record command. |
 | A recording stops by itself | The game changed resolution, the disk is full, or an AVI fallback build reached its 4 GiB limit. The Activity log names the reason. |
-| Requested hardware encoder is not used | The driver/runtime was unavailable or refused the picture size; the core fell back to x264. Query `RECORD ENCODER` to see the active backend. |
+| Requested hardware encoder is not used | The driver/runtime was unavailable or refused the picture size; the core fell back to x264. Check the encoder reported in the Activity log or query `RECORD ENCODER` to see the active backend. |
 | The file plays without sound | The guest may be muted or the title may be silent; the recorder captures the APU mix, not host volume. Check the core log and the game's audio settings. |
 
 ## Related pages

@@ -61,9 +61,10 @@ built-in default. The core reports the winning values as `config` events.
 On the Vulkan path, **Shader preset** selects a libretro `.slangp` preset
 through the optional MPL-2.0 [librashader](https://github.com/SnowflakePowered/librashader)
 runtime instead of the built-in filter. The runtime is loaded dynamically from
-`XGRID_LIBRASHADER`, beside the core (`librashader.dll`, `librashader.so` or
-`librashader.dylib`), or the platform library search; it is not linked or
-committed. Official Windows packages ship `librashader.dll` beside the core;
+**Settings → Graphics → Shader runtime** (`XGRID_LIBRASHADER`), beside the core
+(`librashader.dll`, `librashader.so` or `librashader.dylib`), or the platform
+library search; it is not linked or committed. Official Windows packages ship
+`librashader.dll` beside the core;
 source builds can run `pwsh -File scripts/fetch-librashader.ps1` (with
 `-Rid win-arm64` for ARM64) to download the pinned release with SHA-256
 verification into `core/dist/`.
@@ -105,6 +106,8 @@ not included in screenshots or recordings.
 
 - **Renderer** — OpenGL, Vulkan (if compiled) or
   Null.
+- **Preferred Vulkan GPU** - exact GPU name from the core log; empty selects the
+  first compatible GPU.
 - **Internal resolution scale** — 1–6 or 8×.
 - **Texture filtering** - linear or nearest.
 - **Anisotropic filtering** - 0 (guest request only) or 2, 4, 8, 16 times;

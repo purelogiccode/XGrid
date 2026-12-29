@@ -96,6 +96,11 @@ display name, console options and transport:
 Values are saved in `settings.json` when the game starts. The Chihiro cabinet
 link uses two slots and hides the console options.
 
+**Settings → Network** also has a **LAN adapter (pcap)** profile for direct host
+adapter play (Npcap on Windows, libpcap on Unix) and semicolon-separated
+`host:guest:protocol` **NAT port forwarding** rules for the Default and Insignia
+profiles. A System Link room overrides the selected profile for its launch.
+
 ## Stopping and limits
 
 Stopping the game ends the room. The host asks the lobby to close it; joining

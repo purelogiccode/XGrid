@@ -109,14 +109,15 @@ On the Vulkan path, **Shader preset** selects a libretro/Vulkan `.slangp` shader
 preset instead of the selected built-in presentation filter. The preset runs in
 the core through the optional [librashader](https://github.com/SnowflakePowered/librashader)
 runtime (MPL-2.0). The runtime is not linked or committed to the repository: the
-core loads it from `XGRID_LIBRASHADER`, from beside the core
-(`librashader.dll`, `librashader.so` or `librashader.dylib`), or through the
-platform library search. Official Windows packages ship `librashader.dll` beside
+core loads it from **Settings → Graphics → Shader runtime**
+(`XGRID_LIBRASHADER`), from beside the core (`librashader.dll`,
+`librashader.so` or `librashader.dylib`), or through the platform library
+search. Official Windows packages ship `librashader.dll` beside
 `XGridCore.exe`; source builds can run `pwsh -File scripts/fetch-librashader.ps1`
 (pass `-Rid win-arm64` for the ARM64 build) to download the pinned Windows
 release with SHA-256 verification into `core/dist/`. On Linux and macOS, build
-librashader from source and place the library beside `XGridCore` (or set
-`XGRID_LIBRASHADER`).
+librashader from source and place the library beside `XGridCore` (or select it
+in **Shader runtime**).
 
 The core prepass converts the display image through the Xbox DAC palette, active
 crop and signed overscan into a console-resolution RGBA8 target; librashader runs
@@ -189,6 +190,8 @@ These belong to the emulator and affect the picture before the final blit:
 
 - **Renderer** - Auto, OpenGL, Vulkan (when compiled) or Null. Auto picks
   Vulkan when the selected core reports it and otherwise uses OpenGL.
+- **Preferred Vulkan GPU** - exact physical device name from the core log;
+  empty selects the first compatible Vulkan GPU.
 - **Internal resolution scale** - 1, 2, 3, 4, 5, 6 or 8 times the guest
   resolution. Higher scales cost GPU time and memory.
 - **Texture filtering** - linear or nearest.

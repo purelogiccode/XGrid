@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Text;
@@ -84,18 +85,37 @@ public static class XemuLaunchPlan
         bool hostInput = XemuInputSink.IsSupported;
 
         bool netplayEnabled = netplay is not null && !chihiro;
+        bool lan = !chihiro
+                   && !netplayEnabled
+                   && string.Equals(
+                       settings.Network.Profile,
+                       NetworkSettings.ProfileLan,
+                       StringComparison.Ordinal);
         bool insignia = !chihiro
                         && !netplayEnabled
+                        && !lan
                         && string.Equals(
                             settings.Network.Profile,
                             NetworkSettings.ProfileInsignia,
                             StringComparison.Ordinal);
         string networkProfile = netplayEnabled
             ? XemuLaunchSettings.NetworkProfileSystemLink
-            : insignia
-                ? XemuLaunchSettings.NetworkProfileInsignia
-                : XemuLaunchSettings.NetworkProfileDefault;
+            : lan
+                ? XemuLaunchSettings.NetworkProfileLan
+                : insignia
+                    ? XemuLaunchSettings.NetworkProfileInsignia
+                    : XemuLaunchSettings.NetworkProfileDefault;
         string networkDns = insignia ? settings.Network.InsigniaPrimaryDns : string.Empty;
+        string pcapInterface = lan ? settings.Network.PcapInterface : string.Empty;
+        var natForwardPorts = new List<XemuPortForward>();
+        if (!chihiro && !netplayEnabled && !lan)
+        {
+            foreach ((int hostPort, int guestPort, string protocol) in
+                     NetworkSettings.ParsePortForwards(settings.Network.NatForwardPorts))
+            {
+                natForwardPorts.Add(new XemuPortForward(hostPort, guestPort, protocol));
+            }
+        }
 
         // The disc's XBE certificate carries a region mask. Auto resolves it
         // here, before launch, because the core writes the EEPROM before the
@@ -194,6 +214,8 @@ public static class XemuLaunchPlan
             NetplayBridgePort = netplay?.BridgePort ?? 0,
             NetworkProfile = networkProfile,
             NetworkDns = networkDns,
+            PcapInterface = pcapInterface,
+            NatForwardPorts = natForwardPorts,
             RamMb = chihiro ? 128 : settings.RamMb,
             GdbEnabled = settings.Developer.GdbEnabled,
             GdbPort = settings.Developer.GdbPort,
@@ -221,6 +243,8 @@ public static class XemuLaunchPlan
             Downsample = settings.Graphics.Downsample,
             ShaderPreset = settings.Graphics.ShaderPreset,
             ShaderPresetParams = settings.Graphics.ShaderPresetParams,
+            ShaderRuntimePath = settings.Graphics.ShaderRuntimePath,
+            PreferredVulkanDevice = settings.Graphics.PreferredVulkanDevice,
             Filtering = settings.Graphics.Filtering,
             StartupSize = settings.Graphics.StartupSize,
             VSync = settings.Graphics.VSync,
@@ -235,7 +259,10 @@ public static class XemuLaunchPlan
             AspectRatio = settings.Graphics.AspectRatio,
             Fit = settings.Graphics.Fit,
             AvPack = settings.Graphics.AvPack,
-            SkipBootAnimation = false,
+            SkipBootAnimation = settings.SkipBootAnimation,
+            HardFpu = settings.HardFpu,
+            CacheShaders = settings.CacheShaders,
+            MediaReadahead = settings.MediaReadahead,
             ShowMenuBar = false,
             AudioDsp = settings.Audio.UseDsp,
             AudioDspJit = settings.Audio.UseDspJit,
@@ -316,7 +343,7 @@ public static class XemuLaunchPlan
         }
 
         XemuLaunchSettings launch = Create(settings, discPath, 640, 480, workingDirectory);
-        System.Collections.Generic.IReadOnlyList<string> errors = launch.Validate();
+        IReadOnlyList<string> errors = launch.Validate();
         if (errors.Count > 0)
         {
             return errors[0];

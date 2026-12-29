@@ -29,6 +29,7 @@ Settings are under **Settings > Graphics > Video recording**:
 | --- | --- | --- |
 | Frame rate | 60 fps | 1-120 |
 | Video quality | 80 | 1-100 |
+| Hardware encoder | Automatic (hardware first) | Automatic, Hardware, Software (x264), NVENC, AMF, QSV, VideoToolbox, AV1 |
 
 ## Files
 
@@ -45,9 +46,11 @@ Captured audio is resampled to the video duration when the host runs slower
 than wall-clock time, so the tracks stay aligned.
 
 The hardware probe loads the host's vendor runtime at run time and never bundles
-it. Scripts can choose a backend with the optional `RECORD START` encoder token
-(`auto`, `hardware`, `software`/`x264`, `nvenc`, `amf`, `qsv`, `videotoolbox`,
-`av1`) and read the active name from `RECORD ENCODER`. On an HDR host, captures
+it. The **Hardware encoder** setting sends the selected preference to the core,
+and the Activity log reports the active backend when recording starts. Scripts
+can choose a backend with the optional `RECORD START` encoder token (`auto`,
+`hardware`, `software`/`x264`, `nvenc`, `amf`, `qsv`, `videotoolbox`, `av1`) and
+read the active name from `RECORD ENCODER`. On an HDR host, captures
 use the SDR tone-mapped display image, so both hardware and software encoders
 receive SDR frames.
 

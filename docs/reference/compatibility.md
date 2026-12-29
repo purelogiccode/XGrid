@@ -29,7 +29,8 @@ did-not-launch, black-frame and no-capture outcomes.
 | Multi-disc `.m3u` playlists | Supported as one library entry; launch uses the first disc and later discs use the existing disc swap |
 | 64 MB, 128 MB and experimental 256 MB guest RAM | Supported; 256 MB is outside the default compatibility matrix |
 | OpenGL renderer | Supported |
-| Vulkan renderer | Only when the core build includes it; a device-initialization failure or device loss restarts the title with OpenGL |
+| Vulkan renderer | Only when the core build includes it; a device-initialization failure or device loss restarts the title with OpenGL. Settings → Graphics → Preferred Vulkan GPU selects a physical device by exact name |
+| Startup and emulator options | Skip startup animation, hard FPU emulation, shader caching to disk and disc read-ahead are exposed in Settings → System |
 | NULL/headless renderer | Supported, no picture |
 | Keyboard input | Supported |
 | Controllers, players 1-4 | Supported on Windows, Linux and macOS (SDL3, including DirectInput/HID PlayStation pads, with native XInput fallback on Windows) through shell mapping; a Chihiro launch reads cabinet controls in the core |
@@ -57,9 +58,10 @@ did-not-launch, black-frame and no-capture outcomes.
 | Disc swap while running | Supported through the core control channel |
 | Xbox System Link over the internet | Supported for two to four XGrid consoles with the same System Link title through the lobby; validated with a four-console Halo: Combat Evolved relay session on the production lobby and with Halo 2 |
 | Xbox Live via Insignia | Supported through the **Xbox Live (Insignia)** network profile on a normal launch: core NAT DHCP DNS override, Settings → Network connectivity test, Live badges for 216 supported titles and System Link warnings. Insignia is an external service; supported titles, dashboard `D:1.00.5960.01` and account setup come from insignia.live |
+| LAN adapter, NAT port forwarding | Supported through Settings → Network: a pcap adapter profile (Npcap on Windows, libpcap on Unix) and `host:guest:protocol` rules forwarded by the core NAT for the Default and Insignia profiles |
 | Chihiro cabinet link over the internet | Supported for two cabinets with the same netboot image through the lobby's TCP relay |
 | Console screenshots | Core-side on every host through the control channel; the shell captures its whole window only when no console is running |
-| Video recording and input recording | Core-side H.264 MP4 (MJPEG AVI fallback) and `.xgin` input capture through the control channel; TAS studio timeline editing, rerecording, segment export, core-drawn input display overlay and deterministic replay verification; video recordings include the core's mixed audio |
+| Video recording and input recording | Core-side H.264 MP4 (MJPEG AVI fallback) and `.xgin` input capture through the control channel; selectable recording encoder preference (Auto, Hardware, Software x264, NVENC, AMF, QSV, VideoToolbox or AV1); TAS studio timeline editing, rerecording, segment export, core-drawn input display overlay and deterministic replay verification; video recordings include the core's mixed audio |
 | Headless runs and CLI overrides | Supported with the XGrid core |
 | Linux core from the tracked tree | Supported on x64 and ARM64 as a separate process; the core opens its own game window on X11 and Wayland |
 | macOS core | Apple Silicon only; OpenGL/NULL by default. Vulkan through MoltenVK is experimental and opt-in; the Metal surface and VGA frame work, fan draws are converted to triangle lists, and texture component swizzles use the pixel shader when image-view remapping is unavailable. The still xgu 3D sample and Smashing Drive (USA) render through the Vulkan path on macOS 26/MoltenVK 1.4.2; select OpenGL for a title that fails on MoltenVK |

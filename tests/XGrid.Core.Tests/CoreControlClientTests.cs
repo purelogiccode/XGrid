@@ -226,9 +226,18 @@ public sealed class CoreControlClientTests : IDisposable
                     return "OK " + CoreControlClient.Encode(string.Empty);
                 }
 
+                if (string.Equals(line, "RECORD ENCODER", StringComparison.Ordinal))
+                {
+                    return "OK " + CoreControlClient.Encode("h264_nvenc");
+                }
+
                 if (string.Equals(
                         line,
-                        "RECORD START " + CoreControlClient.Encode(recordPath) + " 30 80",
+                        "RECORD START " + CoreControlClient.Encode(recordPath) + " 30 80 auto",
+                        StringComparison.Ordinal)
+                    || string.Equals(
+                        line,
+                        "RECORD START " + CoreControlClient.Encode(recordPath) + " 30 80 hardware",
                         StringComparison.Ordinal)
                     || string.Equals(line, "RECORD STOP", StringComparison.Ordinal))
                 {
@@ -241,11 +250,19 @@ public sealed class CoreControlClientTests : IDisposable
         var recorder = new RemoteRecorder(client);
 
         Assert.Equal("mp4", recorder.FileExtension);
+        Assert.Equal("h264_nvenc", recorder.ActiveEncoder);
         Assert.True(recorder.IsRecording);
-        Assert.True(recorder.TryStart(recordPath, 30, 80, out string startProblem), startProblem);
+        Assert.True(recorder.TryStart(recordPath, 30, 80, "auto", out string startProblem), startProblem);
+        Assert.True(recorder.TryStart(recordPath, 30, 80, "hardware", out startProblem), startProblem);
+        Assert.False(recorder.TryStart(recordPath, 30, 80, "unknown", out string invalidProblem));
+        Assert.Contains("encoder", invalidProblem, StringComparison.OrdinalIgnoreCase);
         recorder.Stop();
         Assert.Contains(
-            "RECORD START " + CoreControlClient.Encode(recordPath) + " 30 80",
+            "RECORD START " + CoreControlClient.Encode(recordPath) + " 30 80 auto",
+            received,
+            StringComparer.Ordinal);
+        Assert.Contains(
+            "RECORD START " + CoreControlClient.Encode(recordPath) + " 30 80 hardware",
             received,
             StringComparer.Ordinal);
     }

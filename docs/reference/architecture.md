@@ -107,9 +107,11 @@ a **reference oracle** for validation. They are not the product path.
   Vulkan shader preset path/parameters come from the generated `display.color`,
   `display.geometry` and `display.quality` sections (or `XGRID_PRESET` /
   `XGRID_PRESET_PARAMS`); they can also be changed live through the control
-  channel. The optional librashader runtime is loaded dynamically from
-  `XGRID_LIBRASHADER`, beside the core, or the platform library search and is
-  never linked.
+  channel. `XGRID_MEDIA_READAHEAD` carries the Settings disc read-ahead block
+  count. The optional librashader runtime is loaded dynamically from
+  `XGRID_LIBRASHADER` (filled from **Settings → Graphics → Shader runtime** when
+  configured), beside the core, or the platform library search and is never
+  linked.
 - `XGRID_CONTROL_FILE` and `XGRID_CONTROL_TOKEN` enable a loopback control
   channel. The core binds a random port on `127.0.0.1`, writes the port to the
   named file and accepts one authenticated shell connection. The shell maps the
