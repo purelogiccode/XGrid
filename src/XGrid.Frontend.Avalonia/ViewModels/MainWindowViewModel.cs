@@ -88,6 +88,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     private GamepadMappingOptions _gamepadOptions;
     private InputSettings _activeInput;
+    private string[] _sessionControllerKinds;
     private readonly IHostPadReader?[] _gamepads = new IHostPadReader?[XemuInputSink.PadCount];
     private readonly HostPad[] _gamepadPads = CreateNeutralPads();
     private readonly SteelBattalionInputState[] _sbcInputs =
@@ -310,6 +311,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         Config = settingsStore.Load();
         _firstRunPending = !settingsStore.ExistedAtLoad && !App.Autostart;
         _activeInput = Config.Input.Clone();
+        _sessionControllerKinds = XemuControllerKinds.NormalizePorts(_activeInput.ControllerKinds);
         _gamepadOptions = InputMapping.Create(_activeInput);
         _core = new XemuCoreSession();
         _core.Log += OnCoreLog;
@@ -959,6 +961,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     {
         XemuLaunchSettings.NetworkProfileInsignia => "Network: Xbox Live (Insignia)",
         XemuLaunchSettings.NetworkProfileSystemLink => "Network: System Link",
+        XemuLaunchSettings.NetworkProfileLan => "Network: LAN adapter",
         _ => string.Empty,
     };
 
@@ -2468,12 +2471,30 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private void ApplySessionInput(InputSettings input)
     {
         ArgumentNullException.ThrowIfNull(input);
+        InputSettings previous = _activeInput;
         _activeInput = input.Clone();
         _activeInput.Normalize();
-        _gamepadOptions = InputMapping.Create(_activeInput);
-        foreach (SteelBattalionInputState state in _sbcInputs)
+        if (IsRunning)
         {
-            state.Reset();
+            /*
+             * The core's emulated USB controller kinds are fixed when the
+             * session's TOML is written. Keep the launch kinds while the
+             * console runs so a settings save cannot switch a port's wire
+             * protocol under the core.
+             */
+            _activeInput.ControllerKinds = [.. _sessionControllerKinds];
+        }
+
+        bool kindsChanged = !previous.ControllerKinds.SequenceEqual(
+            _activeInput.ControllerKinds,
+            StringComparer.Ordinal);
+        _gamepadOptions = InputMapping.Create(_activeInput);
+        if (!IsRunning || kindsChanged)
+        {
+            foreach (SteelBattalionInputState state in _sbcInputs)
+            {
+                state.Reset();
+            }
         }
 
         ConfigureGamepads();
@@ -2692,6 +2713,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
         OnPropertyChanged(nameof(NetworkProfileText));
         OnPropertyChanged(nameof(ShowInsigniaSystemLinkWarning));
+        _sessionControllerKinds =
+            XemuControllerKinds.NormalizePorts(effective.Input.ControllerKinds);
         ApplySessionInput(effective.Input);
         _crashGuard.BeginLaunch(DescribeLaunch(launch, game));
         try
@@ -6597,9 +6620,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             History.CompleteSession(e.Faulted && !storageConflict);
             EndNetplay();
             StopGamepadVibration();
-            ApplySessionInput(Config.Input);
             FinishInputTools();
             IsRunning = false;
+            ApplySessionInput(Config.Input);
             ClearCoreStatistics();
             Memory.OnSessionEnded();
             _stopRequested = false;

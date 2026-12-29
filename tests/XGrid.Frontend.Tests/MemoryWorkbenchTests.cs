@@ -1086,6 +1086,236 @@ public sealed class MemoryWorkbenchTests : IDisposable
     }
 
     [Fact]
+    public async Task Workbench_RetriesScriptUploadWhenControlChannelBecomesReady()
+    {
+        PrepareDirectory();
+        var store = new MemoryCheatStore(_directory);
+        Assert.True(
+            store.SaveTitle(
+                TitleId,
+                XbeVersion,
+                TitleName,
+                [],
+                [
+                    new MemoryCheatScript
+                    {
+                        Name = "Ammo",
+                        Enabled = true,
+                        Lines = ["w8 0x200 1"],
+                    },
+                ],
+                out string problem),
+            problem);
+        using TestContext context = CreateSession(ramSize: 64 * 1024, start: false);
+        context.Host.CoreCheats.FailClear = true;
+
+        context.Vm.OnSessionStarted();
+        Assert.Empty(context.Host.CoreCheats.Entries);
+        Assert.Single(context.Vm.Scripts);
+        Assert.Equal(-1, context.Vm.Scripts[0].CoreIndex);
+        Assert.True(context.Vm.Scripts[0].Enabled);
+        Assert.Contains("not ready", context.Vm.Warning, StringComparison.Ordinal);
+
+        context.Host.CoreCheats.FailClear = false;
+        await Task.Delay(400);
+        context.Vm.OnTitleReported(TitleId);
+
+        FakeCheats.Entry entry = Assert.Single(context.Host.CoreCheats.Entries);
+        Assert.Equal("Ammo", entry.Name);
+        Assert.True(entry.Enabled);
+        Assert.Equal(0, context.Vm.Scripts[0].CoreIndex);
+        Assert.True(context.Vm.Scripts[0].RuntimeActive);
+        Assert.Equal(string.Empty, context.Vm.Warning);
+    }
+
+    [Fact]
+    public async Task Workbench_FirstTitleReportMergesPendingWatchIntoExistingFile()
+    {
+        PrepareDirectory();
+        var store = new MemoryCheatStore(_directory);
+        Assert.True(
+            store.SaveTitle(
+                TitleId,
+                XbeVersion,
+                TitleName,
+                [new MemoryCheatEntry { Address = 0x100u, Bytes = [3], Label = "Existing" }],
+                [
+                    new MemoryCheatScript
+                    {
+                        Name = "Existing script",
+                        Enabled = true,
+                        Lines = ["w8 0x300 1"],
+                    },
+                ],
+                out string problem),
+            problem);
+        using TestContext context = CreateSession(ramSize: 64 * 1024, start: false);
+        context.Host.CurrentTitleId = 0;
+        context.Vm.OnSessionStarted();
+
+        context.Memory.WriteBytesSilently(0x200, [7]);
+        context.Vm.SelectedWidth = 1;
+        context.Vm.ValueText = "7";
+        Assert.True(await context.Vm.RunFirstScanAsync(), context.Vm.ScanStatus);
+        context.Vm.WatchCandidate(Assert.Single(
+            context.Vm.Candidates,
+            candidate => candidate.Address == 0x200u));
+        Assert.Single(context.Vm.Watches);
+        Assert.Equal(0u, context.Vm.ActiveTitleId);
+
+        context.Host.CurrentTitleId = TitleId;
+        context.Host.CurrentTitleName = TitleName;
+        context.Host.CurrentXbeVersion = XbeVersion;
+        context.Vm.OnTitleReported(TitleId);
+
+        Assert.Equal(TitleId, context.Vm.ActiveTitleId);
+        Assert.Equal(2, context.Vm.Watches.Count);
+        Assert.Contains(context.Vm.Watches, item => item.Entry.Address == 0x100u);
+        Assert.Contains(context.Vm.Watches, item => item.Entry.Address == 0x200u);
+        Assert.Single(context.Vm.Scripts);
+        Assert.True(context.Vm.Scripts[0].RuntimeActive);
+        Assert.True(store.TryLoadTitle(TitleId, out MemoryCheatDocument saved, out problem), problem);
+        Assert.Equal(2, saved.Entries.Count);
+        Assert.Single(saved.Scripts);
+        Assert.Equal("Existing script", saved.Scripts[0].Name);
+    }
+
+    [Fact]
+    public void Workbench_TransientToggleFailureDoesNotBlockRetry()
+    {
+        PrepareDirectory();
+        var store = new MemoryCheatStore(_directory);
+        Assert.True(
+            store.SaveTitle(
+                TitleId,
+                XbeVersion,
+                TitleName,
+                [],
+                [
+                    new MemoryCheatScript
+                    {
+                        Name = "Manual",
+                        Enabled = false,
+                        Lines = ["w8 0x200 1"],
+                    },
+                ],
+                out string problem),
+            problem);
+        using TestContext context = CreateSession(ramSize: 64 * 1024);
+        MemoryCheatScriptItem script = Assert.Single(context.Vm.Scripts);
+        Assert.False(script.Enabled);
+        context.Host.CoreCheats.FailNextSet = true;
+
+        script.Enabled = true;
+        Assert.False(script.Enabled);
+        Assert.True(script.HasProblem);
+        Assert.False(script.CompileFailed);
+
+        script.Enabled = true;
+        Assert.True(script.Enabled);
+        Assert.True(script.RuntimeActive);
+        Assert.False(script.HasProblem);
+        Assert.True(store.TryLoadTitle(TitleId, out MemoryCheatDocument saved, out problem), problem);
+        Assert.True(saved.Scripts[0].Enabled);
+    }
+
+    [Fact]
+    public void Workbench_DisablesPersistedScriptWhenCoreIsUnavailable()
+    {
+        PrepareDirectory();
+        var store = new MemoryCheatStore(_directory);
+        Assert.True(
+            store.SaveTitle(
+                TitleId,
+                XbeVersion,
+                TitleName,
+                [],
+                [
+                    new MemoryCheatScript
+                    {
+                        Name = "Enabled at save",
+                        Enabled = true,
+                        Lines = ["w8 0x200 1"],
+                    },
+                ],
+                out string problem),
+            problem);
+        using TestContext context = CreateSession(ramSize: 64 * 1024, start: false);
+        context.Host.Cheats = null;
+        context.Vm.OnSessionStarted();
+        MemoryCheatScriptItem script = Assert.Single(context.Vm.Scripts);
+        Assert.True(script.Enabled);
+        Assert.Equal(-1, script.CoreIndex);
+
+        script.Enabled = false;
+
+        Assert.False(script.Enabled);
+        Assert.False(script.RuntimeActive);
+        Assert.True(store.TryLoadTitle(TitleId, out MemoryCheatDocument saved, out problem), problem);
+        Assert.False(saved.Scripts[0].Enabled);
+    }
+
+    [Fact]
+    public void Workbench_SkipsBlankScriptLinesWhenUploading()
+    {
+        PrepareDirectory();
+        var store = new MemoryCheatStore(_directory);
+        Assert.True(
+            store.SaveTitle(
+                TitleId,
+                XbeVersion,
+                TitleName,
+                [],
+                [
+                    new MemoryCheatScript
+                    {
+                        Name = "Blank line",
+                        Enabled = true,
+                        Lines = ["", "w8 0x200 1"],
+                    },
+                ],
+                out string problem),
+            problem);
+        using TestContext context = CreateSession(ramSize: 64 * 1024);
+
+        FakeCheats.Entry entry = Assert.Single(context.Host.CoreCheats.Entries);
+        Assert.Equal(["w8 0x200 1"], entry.Lines);
+        Assert.True(entry.Enabled);
+        Assert.True(context.Vm.Scripts[0].RuntimeActive);
+    }
+
+    [Fact]
+    public void CheatStore_RejectsSerializedFileAboveLoaderLimit()
+    {
+        PrepareDirectory();
+        var store = new MemoryCheatStore(_directory);
+        string longLine = "w8 0x200 1 # " + new string('x', 1000);
+        var lines = new List<string>();
+        for (int index = 0; index < 2100; index++)
+        {
+            lines.Add(longLine);
+        }
+
+        Assert.False(
+            store.SaveTitle(
+                TitleId,
+                XbeVersion,
+                TitleName,
+                [],
+                [
+                    new MemoryCheatScript
+                    {
+                        Name = "Too large",
+                        Enabled = false,
+                        Lines = lines,
+                    },
+                ],
+                out string problem));
+        Assert.Contains("2 MiB", problem, StringComparison.Ordinal);
+        Assert.False(File.Exists(store.PathForTitle(TitleId)));
+    }
+
+    [Fact]
     public void CheatStore_RejectsMalformedFilesAndTooManyEntries()
     {
         PrepareDirectory();
@@ -1361,10 +1591,20 @@ public sealed class MemoryWorkbenchTests : IDisposable
 
         public int SetCalls { get; private set; }
 
+        public bool FailClear { get; set; }
+
+        public bool FailNextSet { get; set; }
+
         public bool TryClear(out string problem)
         {
             ClearCalls++;
             Operations.Add("clear");
+            if (FailClear)
+            {
+                problem = "The core control channel is not ready yet.";
+                return false;
+            }
+
             Entries.Clear();
             problem = string.Empty;
             return true;
@@ -1407,6 +1647,13 @@ public sealed class MemoryWorkbenchTests : IDisposable
         public bool TrySetEnabled(int index, bool enabled, out string problem)
         {
             SetCalls++;
+            if (FailNextSet)
+            {
+                FailNextSet = false;
+                problem = "The core control channel is temporarily busy.";
+                return false;
+            }
+
             if (index < 0 || index >= Entries.Count)
             {
                 problem = "The cheat index is out of range.";

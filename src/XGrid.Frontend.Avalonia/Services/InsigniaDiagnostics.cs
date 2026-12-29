@@ -17,12 +17,14 @@ namespace XGrid.Frontend.Avalonia.Services;
 /// <param name="Running">True while a console session is running.</param>
 /// <param name="PrimaryDns">Configured primary resolver.</param>
 /// <param name="SecondaryDns">Configured public fallback resolver.</param>
+/// <param name="LanSelected">True when the LAN adapter (pcap) profile is selected.</param>
 public sealed record InsigniaProbeRequest(
     bool InsigniaSelected,
     bool SystemLinkActive,
     bool Running,
     string PrimaryDns,
-    string SecondaryDns);
+    string SecondaryDns,
+    bool LanSelected = false);
 
 /// <summary>The three status lines returned by the Insignia check.</summary>
 /// <param name="DhcpStatus">Guest DHCP profile status.</param>
@@ -171,7 +173,9 @@ public static class InsigniaDiagnostics
     {
         if (!request.InsigniaSelected)
         {
-            return "Guest DHCP: Insignia profile is off; normal launches use the core NAT default DNS.";
+            return request.LanSelected
+                ? "Guest DHCP: LAN adapter profile is selected; the console uses the pcap bridge and no Insignia DNS override."
+                : "Guest DHCP: Insignia profile is off; normal launches use the core NAT default DNS.";
         }
 
         if (request.SystemLinkActive)

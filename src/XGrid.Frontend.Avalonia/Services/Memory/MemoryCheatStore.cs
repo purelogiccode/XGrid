@@ -442,6 +442,12 @@ internal sealed class MemoryCheatStore
         }
 
         string json = BuildJson(titleId, version, name, entries, scripts, includeEntryMetadata: true);
+        if (Encoding.UTF8.GetByteCount(json) > TitlePatchStore.MaxDocumentBytes)
+        {
+            problem = "The cheat file would be larger than 2 MiB.";
+            return false;
+        }
+
         return WriteAtomic(path, json, out problem);
     }
 

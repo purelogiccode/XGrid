@@ -283,6 +283,7 @@ public sealed class MemoryCheatScriptItem : ObservableObject
     private bool _enabled;
     private string _problemText = string.Empty;
     private MemoryCheatScript _script;
+    private bool _compileFailed;
 
     /// <summary>Creates a script row.</summary>
     /// <param name="owner">Workbench that owns the row.</param>
@@ -350,6 +351,8 @@ public sealed class MemoryCheatScriptItem : ObservableObject
 
     internal bool RuntimeActive { get; set; }
 
+    internal bool CompileFailed => _compileFailed;
+
     internal MemoryCheatScript Script => _script;
 
     internal void SetEnabledState(bool enabled)
@@ -375,6 +378,12 @@ public sealed class MemoryCheatScriptItem : ObservableObject
         _problemText = problem;
         OnPropertyChanged(nameof(ProblemText));
         OnPropertyChanged(nameof(HasProblem));
+    }
+
+    internal void SetCompileProblem(string problem)
+    {
+        _compileFailed = problem.Length > 0;
+        SetProblem(problem);
     }
 
     internal MemoryCheatScript Snapshot(bool enabled)
@@ -415,6 +424,9 @@ public sealed partial class MemoryWorkbenchViewModel : PageViewModel
     private long _nextFreezeAt;
     private long _nextWatchReadAt;
     private long _nextHexRefreshAt;
+    private bool _scriptsNeedUpload;
+    private long _nextScriptUploadAttempt;
+    private const int ScriptUploadRetryMs = 250;
 
     /// <summary>Creates the workbench for the shell.</summary>
     /// <param name="shell">Application shell.</param>
@@ -672,21 +684,69 @@ public sealed partial class MemoryWorkbenchViewModel : PageViewModel
     /// <param name="titleId">Title id reported by the core, or 0.</param>
     internal void OnTitleReported(uint titleId)
     {
-        if (_shutDown || !_host.IsRunning || titleId == 0 || titleId == _titleId)
+        if (_shutDown || !_host.IsRunning || titleId == 0)
         {
+            return;
+        }
+
+        if (titleId == _titleId)
+        {
+            if (_scriptsNeedUpload
+                && Environment.TickCount64 >= _nextScriptUploadAttempt)
+            {
+                ApplyScriptsToCore(log: false);
+            }
+
             return;
         }
 
         if (_titleId == 0 && Watches.Count > 0)
         {
-            _titleId = titleId;
-            _titleVersion = _host.CurrentXbeVersion;
-            _titleName = _host.CurrentTitleName;
-            UpdateTitleText();
-            if (!PersistWatches(out string problem))
+            MemoryCheatEntry[] pending = Watches
+                .Select(static item => new MemoryCheatEntry
+                {
+                    Address = item.Entry.Address,
+                    Bytes = (item.Entry.Frozen
+                             && item.Entry.FrozenValue.Length == item.Entry.Width
+                            ? item.Entry.FrozenValue
+                            : item.Entry.Value).ToArray(),
+                    Label = item.Entry.Label,
+                    Frozen = item.Entry.Frozen,
+                })
+                .ToArray();
+            LoadTitle(titleId, _host.CurrentXbeVersion, _host.CurrentTitleName, log: true);
+            bool added = false;
+            foreach (MemoryCheatEntry entry in pending)
             {
-                _host.LogWarning("Cheat file: " + problem);
-                _host.ShowToast("Could not save the cheat file.");
+                if (Watches.Any(item =>
+                        item.Entry.Address == entry.Address
+                        && item.Entry.Width == entry.Width))
+                {
+                    continue;
+                }
+
+                var runtime = new MemoryWatchEntry
+                {
+                    Address = entry.Address,
+                    Width = entry.Bytes.Length,
+                    Label = entry.Label,
+                    Value = entry.Bytes.ToArray(),
+                    FrozenValue = entry.Bytes.ToArray(),
+                    Frozen = entry.Frozen,
+                };
+                Watches.Add(new MemoryWatchItem(this, runtime));
+                added = true;
+            }
+
+            if (added)
+            {
+                if (!PersistWatches(out string problem))
+                {
+                    _host.LogWarning("Cheat file: " + problem);
+                    _host.ShowToast("Could not save the cheat file.");
+                }
+
+                UpdateWatchSummary();
             }
 
             return;
@@ -715,6 +775,8 @@ public sealed partial class MemoryWorkbenchViewModel : PageViewModel
             ? $"Powered off. Last view was 0x{_viewAddress:X8}; power on to refresh."
             : "Power on the console to read guest memory.";
         WriteStatus = "Power on the console before writing guest RAM.";
+        _scriptsNeedUpload = false;
+        _nextScriptUploadAttempt = 0;
         ClearCoreScripts();
         foreach (MemoryCheatScriptItem script in Scripts)
         {
@@ -755,6 +817,13 @@ public sealed partial class MemoryWorkbenchViewModel : PageViewModel
         }
 
         SyncTitleFromHost();
+        if (_scriptsNeedUpload
+            && Environment.TickCount64 >= _nextScriptUploadAttempt)
+        {
+            _nextScriptUploadAttempt = Environment.TickCount64 + ScriptUploadRetryMs;
+            ApplyScriptsToCore(log: false);
+        }
+
         long now = Environment.TickCount64;
         if (IsScanning)
         {
@@ -930,6 +999,8 @@ public sealed partial class MemoryWorkbenchViewModel : PageViewModel
         UpdateTitleText();
         Watches.Clear();
         Scripts.Clear();
+        _scriptsNeedUpload = false;
+        _nextScriptUploadAttempt = 0;
         ClearCoreScripts();
         UpdateScriptSummary();
         if (titleId == 0)
@@ -1108,16 +1179,11 @@ public sealed partial class MemoryWorkbenchViewModel : PageViewModel
 
     private void ApplyScriptsToCore(bool log)
     {
-        foreach (MemoryCheatScriptItem item in Scripts)
-        {
-            item.CoreIndex = -1;
-            item.RuntimeActive = false;
-            item.SetProblem(string.Empty);
-        }
-
+        _scriptsNeedUpload = false;
         ICoreCheats? cheats = _host.Cheats;
         if (!_host.IsRunning || cheats is null)
         {
+            ResetScriptRuntimeState();
             if (log && Scripts.Count > 0)
             {
                 _host.LogWarning("Scripted cheats need a core with the scripted cheat service.");
@@ -1129,18 +1195,31 @@ public sealed partial class MemoryWorkbenchViewModel : PageViewModel
 
         if (!cheats.TryClear(out string clearProblem))
         {
-            Warning = "Scripted cheats: " + clearProblem;
-            _host.LogWarning("Scripted cheats: " + clearProblem);
+            _scriptsNeedUpload = true;
+            _nextScriptUploadAttempt = Environment.TickCount64 + ScriptUploadRetryMs;
+            string message = "Scripted cheats: " + clearProblem;
+            if (log || !string.Equals(Warning, message, StringComparison.Ordinal))
+            {
+                Warning = message;
+                _host.LogWarning(message);
+            }
+
             UpdateScriptSummary();
             return;
         }
 
+        if (Warning.StartsWith("Scripted cheats:", StringComparison.Ordinal))
+        {
+            Warning = string.Empty;
+        }
+
+        ResetScriptRuntimeState();
         foreach (MemoryCheatScriptItem item in Scripts)
         {
             int index = cheats.Add(item.Name, item.Script.Once, enabled: false, out string problem);
             if (index < 0)
             {
-                item.SetProblem(problem);
+                item.SetCompileProblem(problem);
                 _host.LogWarning($"Scripted cheat '{item.Name}': {problem}");
                 continue;
             }
@@ -1151,19 +1230,25 @@ public sealed partial class MemoryWorkbenchViewModel : PageViewModel
             foreach (string line in item.Script.Lines)
             {
                 lineNumber++;
+                if (line.Length == 0)
+                {
+                    continue;
+                }
+
                 if (!cheats.TryAddLine(index, line, out string lineProblem))
                 {
                     compiled = false;
                     string message = string.Create(
                         CultureInfo.InvariantCulture,
                         $"line {lineNumber}: {lineProblem}");
-                    item.SetProblem(message);
+                    item.SetCompileProblem(message);
                     _host.LogWarning($"Scripted cheat '{item.Name}' {message}");
                 }
             }
 
             if (!compiled)
             {
+                item.CoreIndex = -1;
                 continue;
             }
 
@@ -1184,6 +1269,16 @@ public sealed partial class MemoryWorkbenchViewModel : PageViewModel
         UpdateScriptSummary();
     }
 
+    private void ResetScriptRuntimeState()
+    {
+        foreach (MemoryCheatScriptItem item in Scripts)
+        {
+            item.CoreIndex = -1;
+            item.RuntimeActive = false;
+            item.SetCompileProblem(string.Empty);
+        }
+    }
+
     internal async Task SetScriptEnabledAsync(MemoryCheatScriptItem item, bool enabled)
     {
         if (_shutDown || item.Approving || !Scripts.Contains(item))
@@ -1196,12 +1291,21 @@ public sealed partial class MemoryWorkbenchViewModel : PageViewModel
         {
             if (enabled)
             {
-                if (item.CoreIndex < 0 || item.HasProblem)
+                if (item.CompileFailed)
                 {
                     item.SetEnabledState(false);
                     _host.LogWarning(
                         $"Scripted cheat '{item.Name}' cannot be enabled until its compile problem is fixed.");
                     _host.ShowToast("Fix the script problem before enabling it.");
+                    return;
+                }
+
+                if (item.CoreIndex < 0)
+                {
+                    item.SetEnabledState(false);
+                    _host.LogWarning(
+                        $"Scripted cheat '{item.Name}' has not been uploaded to the core yet.");
+                    _host.ShowToast("The core has not accepted the scripted cheats yet.");
                     return;
                 }
 
@@ -1221,7 +1325,34 @@ public sealed partial class MemoryWorkbenchViewModel : PageViewModel
             }
 
             ICoreCheats? cheats = _host.Cheats;
-            if (item.CoreIndex < 0 || cheats is null || !_host.IsRunning)
+            bool coreAvailable = item.CoreIndex >= 0 && cheats is not null && _host.IsRunning;
+            if (!enabled && !coreAvailable)
+            {
+                /*
+                 * A persisted script can still be disabled while the core is
+                 * unavailable or the upload had to wait for the channel.
+                 */
+                item.RuntimeActive = false;
+                if (!item.CompileFailed)
+                {
+                    item.SetProblem(string.Empty);
+                }
+
+                item.SetEnabledState(false);
+                item.SetScript(item.Snapshot(false));
+                if (!PersistWatches(out string saveProblem))
+                {
+                    item.SetEnabledState(true);
+                    item.SetScript(item.Snapshot(true));
+                    _host.LogWarning("Cheat file: " + saveProblem);
+                    _host.ShowToast("Could not save the cheat toggle.");
+                }
+
+                UpdateScriptSummary();
+                return;
+            }
+
+            if (!coreAvailable || cheats is null)
             {
                 item.SetEnabledState(!enabled);
                 _host.LogWarning("The running core does not accept scripted cheat toggles.");
@@ -1239,7 +1370,11 @@ public sealed partial class MemoryWorkbenchViewModel : PageViewModel
             }
 
             item.RuntimeActive = enabled;
-            item.SetProblem(string.Empty);
+            if (!item.CompileFailed)
+            {
+                item.SetProblem(string.Empty);
+            }
+
             item.SetEnabledState(enabled);
             item.SetScript(item.Snapshot(enabled));
 

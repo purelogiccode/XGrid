@@ -555,6 +555,35 @@ public sealed class CoreControlClientTests : IDisposable
     }
 
     [Fact]
+    public void RemoteCheats_RejectsANegativeToggleResult()
+    {
+        const string token = "0123456789abcdef";
+        string portFile = Path.Combine(_root, "control.port");
+        using var server = new FakeCoreServer(
+            portFile,
+            token,
+            line => line switch
+            {
+                "CHEAT CLEAR" => "OK 0",
+                "CHEAT ADD 0 0 QW1tbw==" => "OK 3",
+                "CHEAT LINE 3 dzMyIDB4MTAwMCAx" => "OK " + CoreControlClient.Encode(string.Empty),
+                "CHEAT SET 0 1" => "OK 0",
+                "CHEAT SET 1 1" => "OK -2",
+                _ => "ERR -2",
+            });
+        using var client = new CoreControlClient(portFile, token);
+        var cheats = new RemoteCheats(client);
+
+        Assert.True(cheats.TryClear(out string problem), problem);
+        int index = cheats.Add("Ammo", once: false, enabled: false, out problem);
+        Assert.Equal(3, index);
+        Assert.True(cheats.TryAddLine(index, "w32 0x1000 1", out problem), problem);
+        Assert.True(cheats.TrySetEnabled(0, true, out problem), problem);
+        Assert.False(cheats.TrySetEnabled(1, true, out problem));
+        Assert.Contains("refused", problem, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void ClientExposesAnErrorStatusFromTheCore()
     {
         const string token = "0123456789abcdef";

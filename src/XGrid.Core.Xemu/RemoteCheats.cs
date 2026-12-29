@@ -76,8 +76,18 @@ internal sealed class RemoteCheats : ICoreCheats
                          + index.ToString(System.Globalization.CultureInfo.InvariantCulture)
                          + " "
                          + (enabled ? "1" : "0");
-        ControlResponse response = _client.Send(command);
-        problem = response.Ok ? string.Empty : response.Problem;
-        return response.Ok;
+        if (!_client.TryGetInt(command, out int result, out problem))
+        {
+            return false;
+        }
+
+        if (result < 0)
+        {
+            problem = "The core refused the scripted cheat toggle.";
+            return false;
+        }
+
+        problem = string.Empty;
+        return true;
     }
 }

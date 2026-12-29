@@ -299,7 +299,7 @@
                         </DataTemplate>
                       </ComboBox.ItemTemplate>
                     </ComboBox>
-                    <TextBlock Grid.Row="1" Text="480p" Classes="caption" VerticalAlignment="Center" />
+                    <TextBlock Grid.Row="1" Grid.Column="0" Text="480p" Classes="caption" VerticalAlignment="Center" />
                     <ComboBox Grid.Row="1" Grid.Column="1" HorizontalAlignment="Stretch"
                               ItemsSource="{Binding EepromFlagOptions}"
                               SelectedItem="{Binding SelectedEepromVideo480p, Mode=TwoWay}"
@@ -310,7 +310,7 @@
                         </DataTemplate>
                       </ComboBox.ItemTemplate>
                     </ComboBox>
-                    <TextBlock Grid.Row="2" Text="720p" Classes="caption" VerticalAlignment="Center" />
+                    <TextBlock Grid.Row="2" Grid.Column="0" Text="720p" Classes="caption" VerticalAlignment="Center" />
                     <ComboBox Grid.Row="2" Grid.Column="1" HorizontalAlignment="Stretch"
                               ItemsSource="{Binding EepromFlagOptions}"
                               SelectedItem="{Binding SelectedEepromVideo720p, Mode=TwoWay}"
@@ -321,7 +321,7 @@
                         </DataTemplate>
                       </ComboBox.ItemTemplate>
                     </ComboBox>
-                    <TextBlock Grid.Row="3" Text="1080i" Classes="caption" VerticalAlignment="Center" />
+                    <TextBlock Grid.Row="3" Grid.Column="0" Text="1080i" Classes="caption" VerticalAlignment="Center" />
                     <ComboBox Grid.Row="3" Grid.Column="1" HorizontalAlignment="Stretch"
                               ItemsSource="{Binding EepromFlagOptions}"
                               SelectedItem="{Binding SelectedEepromVideo1080i, Mode=TwoWay}"
@@ -332,7 +332,7 @@
                         </DataTemplate>
                       </ComboBox.ItemTemplate>
                     </ComboBox>
-                    <TextBlock Grid.Row="4" Text="PAL-60" Classes="caption" VerticalAlignment="Center" />
+                    <TextBlock Grid.Row="4" Grid.Column="0" Text="PAL-60" Classes="caption" VerticalAlignment="Center" />
                     <ComboBox Grid.Row="4" Grid.Column="1" HorizontalAlignment="Stretch"
                               ItemsSource="{Binding EepromFlagOptions}"
                               SelectedItem="{Binding SelectedEepromVideoPal60, Mode=TwoWay}"
@@ -364,7 +364,7 @@
                         </DataTemplate>
                       </ComboBox.ItemTemplate>
                     </ComboBox>
-                    <TextBlock Grid.Row="1" Text="Dolby Digital (AC-3)" Classes="caption" VerticalAlignment="Center" />
+                    <TextBlock Grid.Row="1" Grid.Column="0" Text="Dolby Digital (AC-3)" Classes="caption" VerticalAlignment="Center" />
                     <ComboBox Grid.Row="1" Grid.Column="1" HorizontalAlignment="Stretch"
                               ItemsSource="{Binding EepromFlagOptions}"
                               SelectedItem="{Binding SelectedEepromAudioAc3, Mode=TwoWay}"
@@ -375,7 +375,7 @@
                         </DataTemplate>
                       </ComboBox.ItemTemplate>
                     </ComboBox>
-                    <TextBlock Grid.Row="2" Text="DTS" Classes="caption" VerticalAlignment="Center" />
+                    <TextBlock Grid.Row="2" Grid.Column="0" Text="DTS" Classes="caption" VerticalAlignment="Center" />
                     <ComboBox Grid.Row="2" Grid.Column="1" HorizontalAlignment="Stretch"
                               ItemsSource="{Binding EepromFlagOptions}"
                               SelectedItem="{Binding SelectedEepromAudioDts, Mode=TwoWay}"

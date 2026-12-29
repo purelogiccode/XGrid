@@ -143,6 +143,11 @@ public sealed class InsigniaTests
         InsigniaProbeResult systemLink = await InsigniaDiagnostics.ProbeAsync(
             new InsigniaProbeRequest(true, true, true, "46.101.64.175", "8.8.8.8"), probe);
         Assert.Contains("System Link bridge is active", systemLink.DhcpStatus, StringComparison.Ordinal);
+
+        InsigniaProbeResult lan = await InsigniaDiagnostics.ProbeAsync(
+            new InsigniaProbeRequest(false, false, false, "46.101.64.175", "8.8.8.8", LanSelected: true),
+            probe);
+        Assert.Contains("LAN adapter profile", lan.DhcpStatus, StringComparison.Ordinal);
     }
 
     [Fact]

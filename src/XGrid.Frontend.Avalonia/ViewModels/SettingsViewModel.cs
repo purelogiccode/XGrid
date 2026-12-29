@@ -4373,7 +4373,8 @@ public sealed partial class SettingsViewModel : PageViewModel
                 Shell.IsNetplayActive,
                 Shell.IsRunning,
                 InsigniaPrimaryDns,
-                InsigniaSecondaryDns);
+                InsigniaSecondaryDns,
+                IsLanProfileSelected);
             InsigniaProbeResult result = await InsigniaDiagnostics
                 .ProbeAsync(request)
                 .ConfigureAwait(true);
