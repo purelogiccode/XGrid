@@ -153,6 +153,92 @@ public static class MemoryCardWriter
         WriteFile(disk, fileSystem, fileSystem.Layout, directory, name, sourcePath, (uint)size, overwrite);
     }
 
+    /// <summary>
+    /// Writes an in-memory byte array as a file in a directory of an
+    /// already-open FATX volume. The caller owns the surrounding transaction.
+    /// </summary>
+    /// <param name="disk">Writable disk image holding the volume.</param>
+    /// <param name="fileSystem">FATX volume opened on the same disk image.</param>
+    /// <param name="directoryPath">FATX directory, <c>\</c> for the root.</param>
+    /// <param name="name">New file name.</param>
+    /// <param name="data">File contents.</param>
+    /// <param name="overwrite">True to replace an existing file with the same name.</param>
+    public static void ImportBytes(
+        IDiskImage disk,
+        FatxFileSystem fileSystem,
+        string directoryPath,
+        string name,
+        byte[] data,
+        bool overwrite = false)
+    {
+        ArgumentNullException.ThrowIfNull(disk);
+        ArgumentNullException.ThrowIfNull(fileSystem);
+        ArgumentNullException.ThrowIfNull(data);
+        string fileName = ValidateName(name);
+        string directory = NormalizeDirectory(directoryPath);
+        if (data.LongLength > uint.MaxValue)
+        {
+            throw new IOException("The file is too large for a FATX volume.");
+        }
+
+        using var source = new MemoryStream(data, writable: false);
+        WriteFileCore(
+            disk,
+            fileSystem,
+            fileSystem.Layout,
+            directory,
+            fileName,
+            source,
+            (uint)data.Length,
+            overwrite);
+    }
+
+    /// <summary>
+    /// Streams a file of known length into a directory of an already-open FATX
+    /// volume. The caller owns the surrounding transaction.
+    /// </summary>
+    /// <param name="disk">Writable disk image holding the volume.</param>
+    /// <param name="fileSystem">FATX volume opened on the same disk image.</param>
+    /// <param name="directoryPath">FATX directory, <c>\</c> for the root.</param>
+    /// <param name="name">New file name.</param>
+    /// <param name="source">Readable stream positioned at the file's start.</param>
+    /// <param name="size">Exact number of bytes to copy from <paramref name="source"/>.</param>
+    /// <param name="overwrite">True to replace an existing file with the same name.</param>
+    public static void ImportStream(
+        IDiskImage disk,
+        FatxFileSystem fileSystem,
+        string directoryPath,
+        string name,
+        Stream source,
+        long size,
+        bool overwrite = false)
+    {
+        ArgumentNullException.ThrowIfNull(disk);
+        ArgumentNullException.ThrowIfNull(fileSystem);
+        ArgumentNullException.ThrowIfNull(source);
+        if (!source.CanRead)
+        {
+            throw new ArgumentException("The source stream is not readable.", nameof(source));
+        }
+
+        string fileName = ValidateName(name);
+        string directory = NormalizeDirectory(directoryPath);
+        if (size < 0 || size > uint.MaxValue)
+        {
+            throw new IOException("The file is too large for a FATX volume.");
+        }
+
+        WriteFileCore(
+            disk,
+            fileSystem,
+            fileSystem.Layout,
+            directory,
+            fileName,
+            source,
+            (uint)size,
+            overwrite);
+    }
+
     /// <summary>Rejects missing, directory or reparse-point import sources.</summary>
     /// <param name="sourcePath">Host source path.</param>
     internal static void EnsureImportSource(string sourcePath)
@@ -437,6 +523,249 @@ public static class MemoryCardWriter
         }
     }
 
+    /// <summary>
+    /// Caches the FAT for a batch of writes inside one caller-owned
+    /// transaction. Directory entries and file data are written to the disk
+    /// immediately; the FAT is stored on <see cref="Commit"/>.
+    /// </summary>
+    internal sealed class Session
+    {
+        private readonly IDiskImage _disk;
+        private readonly FatxLayout _layout;
+        private readonly byte[] _fat;
+
+        public Session(IDiskImage disk, FatxFileSystem fileSystem)
+        {
+            ArgumentNullException.ThrowIfNull(disk);
+            ArgumentNullException.ThrowIfNull(fileSystem);
+            _disk = disk;
+            _layout = fileSystem.Layout;
+            _fat = LoadFat(disk, _layout);
+        }
+
+        public string EnsureDirectory(string parentPath, string desiredName)
+        {
+            string name = ValidateName(desiredName);
+            string parent = NormalizeDirectory(parentPath);
+            uint parentCluster = ResolveDirectoryCached(parent);
+            LocatedEntry? existing = FindEntry(_disk, _layout, _fat, parentCluster, name);
+            if (existing is { } found)
+            {
+                string path = string.Equals(parent, "\\", StringComparison.Ordinal)
+                    ? "\\" + found.Name
+                    : parent + "\\" + found.Name;
+                if (!found.IsDirectory)
+                {
+                    throw new IOException($"A file named '{found.Name}' already exists in that folder.");
+                }
+
+                if (found.IsReadOnly)
+                {
+                    throw new IOException($"The folder '{path}' is read-only.");
+                }
+
+                return found.Name;
+            }
+
+            uint search = 2;
+            uint cluster = FindFreeCluster(_layout, _fat, ref search);
+            if (cluster == 0)
+            {
+                throw new IOException("The FATX volume does not have enough free space.");
+            }
+
+            SetFatEntry(_fat, cluster, EndMarker(_layout), _layout.Wide);
+            ZeroCluster(_disk, _layout, cluster);
+            DirectorySlot slot = FindDirectorySlot(_disk, _layout, _fat, parentCluster);
+            WriteEntry(_disk, _layout, slot, name, attributes: 0x10, cluster, 0);
+            return name;
+        }
+
+        public void ImportBytes(string directoryPath, string name, byte[] data, bool overwrite)
+        {
+            ArgumentNullException.ThrowIfNull(data);
+            string fileName = ValidateName(name);
+            string directory = NormalizeDirectory(directoryPath);
+            if (data.LongLength > uint.MaxValue)
+            {
+                throw new IOException("The file is too large for a FATX volume.");
+            }
+
+            using var source = new MemoryStream(data, writable: false);
+            WriteFile(directory, fileName, source, (uint)data.Length, overwrite);
+        }
+
+        public void ImportStream(
+            string directoryPath,
+            string name,
+            Stream source,
+            long size,
+            bool overwrite)
+        {
+            ArgumentNullException.ThrowIfNull(source);
+            if (!source.CanRead)
+            {
+                throw new ArgumentException("The source stream is not readable.", nameof(source));
+            }
+
+            string fileName = ValidateName(name);
+            string directory = NormalizeDirectory(directoryPath);
+            if (size < 0 || size > uint.MaxValue)
+            {
+                throw new IOException("The file is too large for a FATX volume.");
+            }
+
+            WriteFile(directory, fileName, source, (uint)size, overwrite);
+        }
+
+        public void Commit()
+        {
+            StoreFat(_disk, _layout, _fat);
+        }
+
+        private void WriteFile(
+            string directoryPath,
+            string name,
+            Stream? source,
+            uint size,
+            bool overwrite)
+        {
+            uint directoryCluster = ResolveDirectoryCached(directoryPath);
+            LocatedEntry? existing = FindEntry(_disk, _layout, _fat, directoryCluster, name);
+            if (existing is { } conflict)
+            {
+                if (!overwrite)
+                {
+                    throw new IOException($"A file named '{name}' already exists in that folder.");
+                }
+
+                if (conflict.IsDirectory)
+                {
+                    throw new IOException($"A folder named '{name}' already exists in that folder.");
+                }
+
+                if (conflict.IsReadOnly)
+                {
+                    throw new IOException($"The file '{name}' is read-only.");
+                }
+
+                FreeChain(_fat, _layout, conflict.StartCluster);
+                MarkSlotDeleted(_disk, conflict.Slot);
+            }
+
+            uint clusterBytes = _layout.ClusterSectors * 512;
+            ulong needed = size == 0
+                ? 0
+                : (((ulong)size + clusterBytes - 1) / clusterBytes);
+            if (needed > _layout.MaxCluster)
+            {
+                throw new IOException("The FATX volume does not have enough free space.");
+            }
+
+            var clusters = new List<uint>((int)needed);
+            uint searchFrom = 2;
+            for (ulong i = 0; i < needed; i++)
+            {
+                uint cluster = FindFreeCluster(_layout, _fat, ref searchFrom);
+                if (cluster == 0)
+                {
+                    throw new IOException("The FATX volume does not have enough free space.");
+                }
+
+                clusters.Add(cluster);
+                SetFatEntry(_fat, cluster, EndMarker(_layout), _layout.Wide);
+            }
+
+            for (int i = 0; i < clusters.Count; i++)
+            {
+                uint next = i + 1 < clusters.Count
+                    ? clusters[i + 1]
+                    : EndMarker(_layout);
+                SetFatEntry(_fat, clusters[i], next, _layout.Wide);
+            }
+
+            if (clusters.Count > 0)
+            {
+                if (source is null)
+                {
+                    throw new InvalidOperationException("A non-empty file needs a source stream.");
+                }
+
+                byte[] buffer = new byte[clusterBytes];
+                ulong remaining = size;
+                for (int i = 0; i < clusters.Count; i++)
+                {
+                    int wanted = (int)Math.Min(remaining, clusterBytes);
+                    source.ReadExactly(buffer, 0, wanted);
+                    if (wanted < clusterBytes)
+                    {
+                        Array.Clear(buffer, wanted, (int)clusterBytes - wanted);
+                    }
+
+                    uint baseLba = _layout.DataStartLba + ((clusters[i] - 1) * _layout.ClusterSectors);
+                    for (uint sector = 0; sector < _layout.ClusterSectors; sector++)
+                    {
+                        _disk.WriteSector(baseLba + sector, buffer.AsSpan((int)(sector * 512), 512));
+                    }
+
+                    remaining -= (uint)wanted;
+                }
+            }
+
+            DirectorySlot slot = FindDirectorySlot(_disk, _layout, _fat, directoryCluster);
+            WriteEntry(
+                _disk,
+                _layout,
+                slot,
+                name,
+                attributes: 0,
+                clusters.Count > 0 ? clusters[0] : 0,
+                size);
+        }
+
+        private uint ResolveDirectoryCached(string directoryPath)
+        {
+            if (string.Equals(directoryPath, "\\", StringComparison.Ordinal))
+            {
+                return 1;
+            }
+
+            uint cluster = 1;
+            string currentPath = "\\";
+            foreach (string part in directoryPath.Split('\\', StringSplitOptions.RemoveEmptyEntries))
+            {
+                LocatedEntry? directory = null;
+                foreach (LocatedEntry entry in ReadEntries(_disk, _layout, _fat, cluster))
+                {
+                    if (entry.IsDirectory
+                        && string.Equals(entry.Name, part, StringComparison.OrdinalIgnoreCase))
+                    {
+                        directory = entry;
+                        break;
+                    }
+                }
+
+                string childPath = string.Equals(currentPath, "\\", StringComparison.Ordinal)
+                    ? "\\" + part
+                    : currentPath + "\\" + part;
+                if (directory is not { } found)
+                {
+                    throw new DirectoryNotFoundException($"Directory '{directoryPath}' was not found.");
+                }
+
+                if (found.IsReadOnly)
+                {
+                    throw new IOException($"The folder '{childPath}' is read-only.");
+                }
+
+                cluster = found.StartCluster;
+                currentPath = childPath;
+            }
+
+            return cluster;
+        }
+    }
+
     private static void WriteFile(
         IDiskImage disk,
         FatxFileSystem fileSystem,
@@ -444,6 +773,32 @@ public static class MemoryCardWriter
         string directoryPath,
         string name,
         string sourcePath,
+        uint size,
+        bool overwrite)
+    {
+        if (size > 0)
+        {
+            using var source = new FileStream(
+                sourcePath,
+                FileMode.Open,
+                FileAccess.Read,
+                FileShare.Read,
+                128 * 1024,
+                FileOptions.SequentialScan);
+            WriteFileCore(disk, fileSystem, layout, directoryPath, name, source, size, overwrite);
+            return;
+        }
+
+        WriteFileCore(disk, fileSystem, layout, directoryPath, name, source: null, size, overwrite);
+    }
+
+    private static void WriteFileCore(
+        IDiskImage disk,
+        FatxFileSystem fileSystem,
+        FatxLayout layout,
+        string directoryPath,
+        string name,
+        Stream? source,
         uint size,
         bool overwrite)
     {
@@ -504,14 +859,11 @@ public static class MemoryCardWriter
 
         if (clusters.Count > 0)
         {
-            EnsureImportSource(sourcePath);
-            using var source = new FileStream(
-                sourcePath,
-                FileMode.Open,
-                FileAccess.Read,
-                FileShare.Read,
-                128 * 1024,
-                FileOptions.SequentialScan);
+            if (source is null)
+            {
+                throw new InvalidOperationException("A non-empty file needs a source stream.");
+            }
+
             byte[] buffer = new byte[clusterBytes];
             ulong remaining = size;
             for (int i = 0; i < clusters.Count; i++)

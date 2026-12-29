@@ -1,4 +1,5 @@
 using System;
+using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.IO;
 using System.Runtime.InteropServices;
@@ -174,6 +175,15 @@ public sealed class XbeImage
     /// <summary>Gets the disc version.</summary>
     public uint Version { get; private set; }
 
+    /// <summary>Gets the 16-byte certificate signature key, or an empty array when the certificate is shorter.</summary>
+    public byte[] SignatureKey { get; private set; } = [];
+
+    /// <summary>Gets the 16 alternate title ids in the certificate (zero entries are unused).</summary>
+    public IReadOnlyList<uint> AlternateTitleIds { get; private set; } = [];
+
+    /// <summary>Gets the alternate certificate signature keys when the full certificate is present.</summary>
+    public IReadOnlyList<byte[]> AlternateSignatureKeys { get; private set; } = [];
+
     /// <summary>Gets the section headers.</summary>
     public IReadOnlyList<Section> Sections { get; private set; } = Array.Empty<Section>();
 
@@ -245,7 +255,7 @@ public sealed class XbeImage
     {
         uint certAddr = ReadU32(image, 0x118);
         uint certOffset = ToFileOffset(certAddr, image.Length, "certificate");
-        if (certOffset + 0xB0 > (uint)image.Length)
+        if ((ulong)certOffset + 0xB0 > (ulong)image.Length)
         {
             throw new InvalidDataException("XBE certificate extends past the file.");
         }
@@ -255,6 +265,79 @@ public sealed class XbeImage
         AllowedMedia = ReadU32(image, (int)certOffset + 0x9C);
         GameRegion = ReadU32(image, (int)certOffset + 0xA0);
         Version = ReadU32(image, (int)certOffset + 0xAC);
+
+        var alternateIds = new uint[16];
+        for (int i = 0; i < alternateIds.Length; i++)
+        {
+            alternateIds[i] = ReadU32(image, (int)certOffset + 0x5C + (i * 4));
+        }
+
+        AlternateTitleIds = alternateIds;
+        if ((ulong)certOffset + 0xD0 <= (ulong)image.Length)
+        {
+            SignatureKey = image.Slice((int)certOffset + 0xC0, 16).ToArray();
+        }
+
+        if ((ulong)certOffset + 0x1D0 <= (ulong)image.Length)
+        {
+            var alternateKeys = new byte[16][];
+            for (int i = 0; i < alternateKeys.Length; i++)
+            {
+                alternateKeys[i] = image.Slice((int)certOffset + 0xD0 + (i * 16), 16).ToArray();
+            }
+
+            AlternateSignatureKeys = alternateKeys;
+        }
+    }
+
+    /// <summary>
+    /// Reads only the certificate fields needed to derive per-title save keys.
+    /// Unlike <see cref="Load"/>, this does not parse or copy XBE sections.
+    /// </summary>
+    /// <param name="image">Complete XBE image bytes.</param>
+    /// <param name="keys">Parsed title and signature keys.</param>
+    /// <returns>True when the header and certificate signature key are present.</returns>
+    public static bool TryReadTitleKeys(ReadOnlySpan<byte> image, out XbeTitleKeys? keys)
+    {
+        keys = null;
+        if (image.Length < 0x11C || BinaryPrimitives.ReadUInt32LittleEndian(image) != Magic)
+        {
+            return false;
+        }
+
+        uint baseAddress = BinaryPrimitives.ReadUInt32LittleEndian(image[0x104..]);
+        uint certificateAddress = BinaryPrimitives.ReadUInt32LittleEndian(image[0x118..]);
+        if (certificateAddress < baseAddress)
+        {
+            return false;
+        }
+
+        ulong certificateOffset = certificateAddress - baseAddress;
+        if (certificateOffset + 0xD0 > (ulong)image.Length)
+        {
+            return false;
+        }
+
+        int cert = (int)certificateOffset;
+        uint titleId = BinaryPrimitives.ReadUInt32LittleEndian(image[(cert + 0x08)..]);
+        byte[] signatureKey = image.Slice(cert + 0xC0, 16).ToArray();
+        var alternateIds = new uint[16];
+        for (int i = 0; i < alternateIds.Length; i++)
+        {
+            alternateIds[i] = BinaryPrimitives.ReadUInt32LittleEndian(image[(cert + 0x5C + (i * 4))..]);
+        }
+
+        var alternateKeys = new List<byte[]>();
+        if (certificateOffset + 0x1D0 <= (ulong)image.Length)
+        {
+            for (int i = 0; i < 16; i++)
+            {
+                alternateKeys.Add(image.Slice(cert + 0xD0 + (i * 16), 16).ToArray());
+            }
+        }
+
+        keys = new XbeTitleKeys(titleId, signatureKey, alternateIds, alternateKeys);
+        return true;
     }
 
     private void ReadSections(ReadOnlySpan<byte> image)

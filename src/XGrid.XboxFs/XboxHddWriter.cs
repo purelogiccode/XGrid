@@ -64,6 +64,11 @@ public static class XboxHddWriter
 {
     private const int MaxImportFolderDepth = 28;
 
+    internal static string ValidateImportName(string name)
+    {
+        return MemoryCardWriter.ValidateName(name);
+    }
+
     /// <summary>Gets the backup path used for a hard-disk image.</summary>
     /// <param name="imagePath">Hard-disk image path.</param>
     /// <returns>The sidecar path holding the previous image.</returns>
@@ -348,7 +353,7 @@ public static class XboxHddWriter
         }
     }
 
-    private static void Mutate(
+    internal static void Mutate(
         string imagePath,
         string partitionLetter,
         Action<XboxHddImage, XboxHddPartition> mutate,

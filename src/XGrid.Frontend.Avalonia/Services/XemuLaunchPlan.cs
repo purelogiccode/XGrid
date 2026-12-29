@@ -116,20 +116,20 @@ public static class XemuLaunchPlan
         {
             CorePath = core ?? string.Empty,
             Machine = chihiro ? XemuLaunchSettings.MachineChihiro : XemuLaunchSettings.MachineXbox,
-            BootRomPath = Resolve(settings.McpxRomPath, firmwareDirectory, "mcpx_1.0.bin"),
+            BootRomPath = ResolveBootRomPath(settings),
             FlashRomPath = chihiro
                 ? ResolveChihiro(chihiroDirectory, ChihiroSettings.BiosFileName, firmwareDirectory)
-                : settings.BiosPath,
-            EepromPath = Resolve(settings.EepromPath, firmwareDirectory, "eeprom.bin"),
+                : ResolveBiosPath(settings),
+            EepromPath = ResolveEepromPath(settings),
             EepromRegion = eepromRegion,
             EepromLanguage = eepromLanguage,
             EepromVideoStandard = eepromVideoStandard,
             HddPath = chihiro
                 ? string.Empty
-                : Resolve(settings.HddPath, firmwareDirectory, "xbox_hdd.qcow2"),
+                : ResolveHddPath(settings),
             HddFormat = chihiro
                 ? "auto"
-                : HddFormatFor(Resolve(settings.HddPath, firmwareDirectory, "xbox_hdd.qcow2")),
+                : HddFormatFor(ResolveHddPath(settings)),
             SnapshotStorePath = chihiro
                 ? string.Empty
                 : Path.Combine(workingDirectory, "xbox_snapshots.qcow2"),
@@ -458,6 +458,49 @@ public static class XemuLaunchPlan
     }
 
     /// <summary>
+    /// Resolves the BIOS image path the same way the launch plan does.
+    /// </summary>
+    /// <param name="settings">Shell settings.</param>
+    public static string ResolveBiosPath(EmulatorSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        return settings.BiosPath;
+    }
+
+    /// <summary>
+    /// Resolves the MCPX 1.0 boot ROM path, falling back to the firmware file
+    /// beside the core when the setting is blank.
+    /// </summary>
+    /// <param name="settings">Shell settings.</param>
+    public static string ResolveBootRomPath(EmulatorSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        return Resolve(settings.McpxRomPath, FindFirmwareDirectory(settings), "mcpx_1.0.bin");
+    }
+
+    /// <summary>
+    /// Resolves the EEPROM image path, falling back to <c>eeprom.bin</c> beside
+    /// the core when the setting is blank.
+    /// </summary>
+    /// <param name="settings">Shell settings.</param>
+    public static string ResolveEepromPath(EmulatorSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        return Resolve(settings.EepromPath, FindFirmwareDirectory(settings), "eeprom.bin");
+    }
+
+    /// <summary>
+    /// Resolves the hard-disk image path, falling back to
+    /// <c>xbox_hdd.qcow2</c> beside the core when the setting is blank.
+    /// </summary>
+    /// <param name="settings">Shell settings.</param>
+    public static string ResolveHddPath(EmulatorSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        return Resolve(settings.HddPath, FindFirmwareDirectory(settings), "xbox_hdd.qcow2");
+    }
+
+    /// <summary>
     /// Returns true when a path is a Chihiro netboot image. These are raw FATX
     /// images, not Xbox XISOs, and the extension is the only cheap signal.
     /// </summary>
@@ -467,6 +510,12 @@ public static class XemuLaunchPlan
     {
         return !string.IsNullOrWhiteSpace(path)
                && Path.GetExtension(path).Equals(".bin", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static string? FindFirmwareDirectory(EmulatorSettings settings)
+    {
+        string? core = XemuPaths.FindCore(settings.XemuCorePath);
+        return XemuPaths.FindFirmwareDirectory(core);
     }
 
     private static string ResolveChihiro(string directory, string fileName, string? firmwareDirectory)

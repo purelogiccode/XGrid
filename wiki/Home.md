@@ -29,7 +29,7 @@ display/input plumbing, screenshots and packaging.
 | [Audio](Audio) | Backends, DSP, HRTF and WAV capture. |
 | [Save states](Save-States) | Four per-title slots, previews, F6/F7, boot-with-state and automatic resume. |
 | [Memory cards and save data](Memory-Cards) | Create/attach XMU cards, browse and export saves. |
-| [Hard drive](Hard-Drive) | Offline raw/qcow2 HDD browsing, FATX import/export, folder install, cache clearing and restore. |
+| [Hard drive](Hard-Drive) | Offline raw/qcow2 HDD browsing, FATX import/export, folder install, save/download import and re-signing, cache clearing and restore. |
 | [Memory and cheats](Memory-Cheats) | Hex viewer, exact/changed scans, watch list, freezes and per-title cheat files. |
 | [Media formats](Media-Formats) | ISO, CHD, CCI, ZAR and XBE behavior. |
 | [Sega Chihiro](Chihiro) | Firmware, netboot and GD-ROM launch, linked cabinets. |

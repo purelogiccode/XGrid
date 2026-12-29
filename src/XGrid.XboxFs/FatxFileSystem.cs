@@ -430,6 +430,33 @@ public sealed class FatxFileSystem
     }
 
     /// <summary>
+    /// Opens a sequential read-only stream over a file entry without buffering
+    /// the whole file in memory.
+    /// </summary>
+    /// <param name="entry">File entry to read.</param>
+    /// <returns>A stream positioned at the start of the file.</returns>
+    public Stream OpenFile(Entry entry)
+    {
+        if (entry.IsDirectory)
+        {
+            throw new InvalidOperationException($"'{entry.Name}' is a directory.");
+        }
+
+        ulong dataStartByte = (ulong)_dataStart * 512;
+        ulong volumeEndByte = ((ulong)_base + _sectors) * 512;
+        ulong capacity = dataStartByte <= volumeEndByte
+            ? volumeEndByte - dataStartByte
+            : 0;
+        if (entry.Size > capacity)
+        {
+            throw new InvalidDataException(
+                $"File '{entry.Name}' declares {entry.Size} bytes, but the FATX data area holds {capacity}.");
+        }
+
+        return new FatxFileReadStream(this, entry);
+    }
+
+    /// <summary>
     /// Streams a file's contents into a host stream without buffering the whole
     /// file in memory.
     /// </summary>
@@ -762,5 +789,135 @@ public sealed class FatxFileSystem
     private static uint ReadU16(ReadOnlySpan<byte> data, int offset)
     {
         return (uint)(data[offset] | (data[offset + 1] << 8));
+    }
+
+    private sealed class FatxFileReadStream : Stream
+    {
+        private readonly FatxFileSystem _owner;
+        private readonly uint _size;
+        private readonly uint _clusterBytes;
+        private readonly byte[] _buffer;
+        private long _position;
+        private uint _nextCluster;
+        private bool _hasCluster;
+        private int _bufferOffset;
+        private int _bufferLength;
+
+        public FatxFileReadStream(FatxFileSystem owner, Entry entry)
+        {
+            _owner = owner;
+            _size = entry.Size;
+            _clusterBytes = owner._clusterSectors * 512;
+            _buffer = new byte[_clusterBytes];
+            if (entry.Size > 0)
+            {
+                if (entry.StartCluster == 0 || entry.StartCluster > owner._maxCluster)
+                {
+                    throw new InvalidDataException($"File '{entry.Name}' has an invalid cluster.");
+                }
+
+                _nextCluster = entry.StartCluster;
+            }
+        }
+
+        public override bool CanRead => true;
+
+        public override bool CanSeek => false;
+
+        public override bool CanWrite => false;
+
+        public override long Length => _size;
+
+        public override long Position
+        {
+            get => _position;
+            set => throw new NotSupportedException();
+        }
+
+        public override void Flush()
+        {
+        }
+
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            return Read(buffer.AsSpan(offset, count));
+        }
+
+        public override int Read(Span<byte> buffer)
+        {
+            int total = 0;
+            while (!buffer.IsEmpty)
+            {
+                if (_bufferOffset >= _bufferLength)
+                {
+                    if (!Fill())
+                    {
+                        break;
+                    }
+                }
+
+                int take = Math.Min(buffer.Length, _bufferLength - _bufferOffset);
+                _buffer.AsSpan(_bufferOffset, take).CopyTo(buffer);
+                _bufferOffset += take;
+                _position += take;
+                buffer = buffer[take..];
+                total += take;
+            }
+
+            return total;
+        }
+
+        public override long Seek(long offset, SeekOrigin origin)
+        {
+            throw new NotSupportedException();
+        }
+
+        public override void SetLength(long value)
+        {
+            throw new NotSupportedException();
+        }
+
+        public override void Write(byte[] buffer, int offset, int count)
+        {
+            throw new NotSupportedException();
+        }
+
+        private bool Fill()
+        {
+            if (_position >= _size)
+            {
+                return false;
+            }
+
+            if (!_hasCluster)
+            {
+                _hasCluster = true;
+            }
+            else
+            {
+                if (_nextCluster == 0 || _nextCluster >= _owner._endMarker)
+                {
+                    throw new InvalidDataException("The FATX file is truncated.");
+                }
+
+                if (_nextCluster > _owner._maxCluster)
+                {
+                    throw new InvalidDataException($"The FATX file chain leaves the partition at {_nextCluster}.");
+                }
+            }
+
+            uint cluster = _nextCluster;
+            if (cluster == 0 || cluster > _owner._maxCluster)
+            {
+                throw new InvalidDataException($"File cluster {cluster} is out of range.");
+            }
+
+            int wanted = (int)Math.Min(_clusterBytes, _size - _position);
+            _owner.ReadCluster(cluster, _buffer.AsSpan(0, wanted));
+            _nextCluster = _owner.ReadFat(cluster);
+            _bufferOffset = 0;
+            _bufferLength = wanted;
+            return true;
+        }
     }
 }

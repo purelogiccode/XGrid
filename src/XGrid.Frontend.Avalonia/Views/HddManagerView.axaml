@@ -38,11 +38,24 @@
             <CheckBox Content="Overwrite existing files"
                       IsChecked="{Binding OverwriteExisting}"
                       ToolTip.Tip="Replace files with the same name instead of refusing an import" />
+            <TextBlock Text="Saves and downloads" Classes="h3" Margin="0,6,0,0" />
+            <Button Content="Import xemu saves..."
+                    Command="{Binding ImportXemuSavesCommand}"
+                    HorizontalAlignment="Stretch"
+                    ToolTip.Tip="Import UDATA and TDATA from an xemu hard-disk image and re-sign them for this console" />
+            <Button Content="Import saves folder..."
+                    Command="{Binding ImportSavesFolderCommand}"
+                    HorizontalAlignment="Stretch"
+                    ToolTip.Tip="Import saves from a folder holding UDATA, TDATA or title folders and re-sign them for this console" />
+            <Button Content="Import downloads..."
+                    Command="{Binding ImportContentFolderCommand}"
+                    HorizontalAlignment="Stretch"
+                    ToolTip.Tip="Import downloads or title updates from a folder and re-sign their ContentMeta.xbx metadata" />
             <TextBlock Text="Partitions" Classes="h3" Margin="0,6,0,0" />
             <ListBox ItemsSource="{Binding Partitions}"
                      SelectedItem="{Binding SelectedPartition, Mode=TwoWay}"
                      ToolTip.Tip="Select a partition to browse its files"
-                     MaxHeight="360">
+                     MaxHeight="200">
               <ListBox.ItemTemplate>
                 <DataTemplate x:DataType="vm:HddPartitionItem">
                   <Grid RowDefinitions="Auto,Auto"

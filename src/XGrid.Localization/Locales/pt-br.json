@@ -1389,6 +1389,13 @@
     "ui.override_parameters_declared_by_the_selected_shader_preset": "Override parameters declared by the selected shader preset",
     "ui.semicolon_separated_name_value_pairs_that_tune_the_active_preset_for_example_shadowmask_1_5_maskstr_0_5": "Semicolon-separated name=value pairs that tune the active preset, for example shadowMask=1.5;maskstr=0.5.",
     "ui.crt_crt_lottes_slangp": "crt/crt-lottes.slangp",
-    "ui.shadowmask_1_5_maskstr_0_5": "shadowMask=1.5;maskstr=0.5"
+    "ui.shadowmask_1_5_maskstr_0_5": "shadowMask=1.5;maskstr=0.5",
+    "ui.saves_and_downloads": "Saves e downloads",
+    "ui.import_xemu_saves": "Importar saves do xemu...",
+    "ui.import_saves_folder": "Importar pasta de saves...",
+    "ui.import_downloads": "Importar downloads...",
+    "ui.import_udata_and_tdata_from_an_xemu_hard_disk_image_and_re_sign_them_for_this_console": "Importar UDATA e TDATA de uma imagem de disco rígido do xemu e assiná-los novamente para este console",
+    "ui.import_saves_from_a_folder_holding_udata_tdata_or_title_folders_and_re_sign_them_for_this_console": "Importar saves de uma pasta com UDATA, TDATA ou pastas de título e assiná-los novamente para este console",
+    "ui.import_downloads_or_title_updates_from_a_folder_and_re_sign_their_contentmeta_xbx_metadata": "Importar downloads ou atualizações de título de uma pasta e assinar novamente seus metadados ContentMeta.xbx"
   }
 }

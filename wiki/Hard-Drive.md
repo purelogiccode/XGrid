@@ -2,7 +2,9 @@
 
 The **Hard drive** page (toolbar **Drive**, or **View > Hard drive**) browses
 and edits the Xbox hard-disk image while the console is off. It opens the raw
-or qcow2 image configured as `HddPath` and exposes its FATX partitions.
+or qcow2 image configured as `HddPath` and exposes its FATX partitions. Saves
+from xemu or another folder, and downloads/title updates, can be imported and
+re-signed for the configured console.
 
 > XGrid ships no game, dashboard, title-update or DLC content. Anything added
 > to a partition is copied from files you supply. Only use content you are
@@ -46,6 +48,31 @@ be renamed or deleted, and a read-only folder refuses writes inside it and its
 subfolders. Imports are guarded to 4 GB minus one byte per file, 4 GiB and
 10,000 files per **Install folder**, and 28 nested folder levels; symbolic
 links and junctions in a source folder are refused.
+
+## Saves, downloads and re-signing
+
+- **Import xemu saves...** reads `xemu.toml`'s `[sys.files]` paths and copies
+  the raw or qcow2 image's `UDATA` and `TDATA` title folders into the open HDD,
+  re-signing them for the configured console.
+- **Import saves folder...** imports a folder holding `UDATA`/`TDATA`, a folder
+  with title-id folders or one title-id folder. A folder `eeprom.bin`, MCPX 1.0
+  boot ROM and BIOS supply the source keys when present; the retail certificate
+  key is the fallback. Game images in the Library folders supply each title's
+  XBE signature key.
+- **Import downloads...** copies `TDATA`, a title folder, `$c`/`$u` or one
+  download folder into `E:\TDATA\<title id>` and re-signs every affected
+  `ContentMeta.xbx` for the destination EEPROM's hard-disk key.
+
+The configured destination EEPROM (`EepromPath` or `eeprom.bin` beside the core)
+provides the hard-disk key and MAC address; the configured BIOS and MCPX 1.0
+boot ROM provide the certificate key. Saves locked to the source console are
+matched with the source EEPROM; saves encrypted under the source MAC address are
+re-encrypted when the MACs differ. Files for titles not in the Library are copied
+without re-signing and reported as missing title keys. Keys stay in memory and
+are never written or logged. Every import uses the same verified temporary copy,
+backup and restore transaction as the other HDD edits and is disabled while the
+console runs or the image is read-only. Use only content you are legally
+entitled to use.
 
 ## Safety and restore
 

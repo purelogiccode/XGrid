@@ -34,6 +34,17 @@ dependency or its license changes.
 | Copetti, "Xbox Architecture" | local snapshot | https://www.copetti.org/writings/consoles/xbox/ | CC BY 4.0 (attribution required) | Documentation orientation only. |
 | 5DO | local snapshot (`D:\repos\CSharp_5DO`) | local sibling project | FreeDO modified GNU LGPL-2.1 | The UI locale set and exact shared UI translations used to seed the XGrid locale catalogs. No 5DO emulator code, firmware, BIOS or game data is included. |
 
+### Save and content import
+
+The managed EEPROM and BIOS certificate-key readers, save signature
+re-signer, MAC-bound save re-encryption and `ContentMeta.xbx` signer in
+`src/XGrid.XboxFs/` are independent C# implementations of the documented Xbox
+storage and signature formats. Format facts came from XboxDevWiki, xemu's
+EEPROM generation (`core/hw/xbox/eeprom_generation.c`), Cxbx-Reloaded and the
+behavior review of xbased's `xemu_import.c` (GPL-3.0, used as reference only; no
+xbased source was copied). Blowfish, Mersenne Twister and SHA-1/HMAC/RC4 follow
+their published specifications.
+
 ## Bundled media assets
 
 | Asset | Source | Terms |
