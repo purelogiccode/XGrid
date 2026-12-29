@@ -238,6 +238,39 @@ core/dist/
 `qemu-img` and `qemu-io` are built in `core/build/` for the media checks; they
 are not part of the packaged core.
 
+### Fallback core (xbased)
+
+The optional fallback core is the **xbased 1.4.10** emulator core, imported
+unmodified under `core/xbased/` (GPL-3.0-or-later; see
+`core/xbased/XGRID-PROVENANCE.md`). Its XGrid host lives in
+`core/xgrid2/`, and it builds as a separate program, `XGridCore2.exe`:
+
+```powershell
+pwsh -File scripts/build-native-xbased.ps1
+```
+
+It outputs:
+
+```text
+core/dist/xgrid2/
+  XGridCore2.exe
+  xgrid-core.json
+  librashader.dll
+  COPYING
+  LICENSE
+```
+
+At runtime the packaged fallback core lives in `core/xgrid2/` beside the main
+core in `core/xgrid/`; its game window is titled `Console2`.
+
+The build needs MSYS2's **CLANG64** toolchain (`mingw-w64-clang-x86_64-clang`,
+`lld`, `compiler-rt`, `libc++`, `zlib`, `winpthreads`) and fetches its pinned
+third-party sources into `wt-data/xbased-deps` with
+`core/xbased/tools/fetch_deps.sh`. The host has no dashboard or menus: it opens
+its own `Console2` window, reads the XGrid input section, exposes the loopback
+control channel (`HELLO`, `PAUSE`, `STEP`, `SPEED`, `STOP`, window fullscreen
+and a subset of picture options) and draws every pixel itself.
+
 ## Run the shell
 
 ```powershell

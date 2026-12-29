@@ -25,7 +25,7 @@ dependency or its license changes.
 | XPSemu-Chihiro | alpha 2 | https://github.com/ZiZc3/XPSemu (unofficial fork) | GPL-2.0 overall; per-file LGPL-2+, BSD-3-Clause (MAME DES routines) | Cross-check and later Chihiro fixes; the ported files carry the notices of their original authors, including Réda Chérif-Touil and the MAME `naomigd.cpp` DES routines. |
 | Cxbx-Reloaded | master | https://github.com/Cxbx-Reloaded/Cxbx-Reloaded | GPL-2.0 (some files LGPL-2) | Facts and, where useful, ported source. |
 | xqemu | master | https://github.com/xqemu/xqemu | GPL-2.0 (mixed per-file) | Facts and, where useful, ported source. |
-| xbased | 1.2.3, 1.4.7 | https://github.com/crazyriddler/xbased | **GPL-3.0** | Facts and UI/architecture cross-check. 1.4.7 `mods/README.md`, `native/app/mod_jmp.c`, `native/app/win_mods.c` and `native/core/cheats.c` informed the community mod (IPS/JMP/mod.txt/files) and scripted-cheat format behavior. No code is ported; GPL-3.0 source remains reference-only until a build-scoped audit permits porting. |
+| xbased | 1.4.10 (imported at `core/xbased/`) | https://github.com/crazyriddler/xbased | **GPL-3.0-or-later** (GPL-3.0 in the upstream badge; per-file LGPL-2.1+, GPL-2.0+, BSD-3-Clause, MIT and public-domain notices in `core/xbased/licenses/`) | The fallback emulation core for titles that do not run well on the xemu-lineage core. Imported unmodified at `core/xbased/` (provenance in `core/xbased/XGRID-PROVENANCE.md`) and built as its own `XGridCore2.exe` executable under `core/xgrid2/`, separate from the xemu/QEMU core. Earlier 1.2.3/1.4.7 snapshots also informed the community mod format behavior. |
 | Bochs | `cpu/sse_rcp.cc` | https://github.com/bochs-emu/Bochs | LGPL-2.1-or-later (table values; Copyright (c) 2003-2018 Stanislav Shwartsman) | Pentium III `RCPSS/RCPPS/RSQRTSS/RSQRTPS` lookup tables in `core/xgrid-core/cpu/xgrid-p3-tables.h`, used by `core/xgrid-core/cpu/xgrid-p3-approx.h` and the TCG i386 SSE helpers (`core/xemu-patches/0233-tcg-i386-p3-recip-rsqrt.patch`). |
 | envytools | master | https://github.com/envytools/envytools | MIT | Facts, register/method tables, GPU docs. |
 | AMD FidelityFX Super Resolution 1.0 | v1.20210629 | https://github.com/GPUOpen-Effects/FidelityFX-FSR | MIT | EASU/RCAS shader algorithms adapted for the core's GPU final blit; the implementation is recorded in `core/xemu-patches/0027-ui-more-gpu-filters.patch`. |
@@ -185,6 +185,13 @@ XGrid's own code and the core additions are **GPL-2.0-or-later**: the combined
 work is distributed under GPL-3.0-or-later where those libraries are included.
 The core's GPL-2.0-only files (xemu/QEMU) are used under GPL-2.0, which the
 GPL-3.0-or-later combination permits.
+
+The xbased fallback core (`core/xbased/`, `XGridCore2.exe`) is
+GPL-3.0-or-later and is a separate program, not linked with the xemu/QEMU core
+or the shell. It is distributed under GPL-3.0-or-later; XGrid's own source
+stays GPL-2.0-or-later, which can be used under GPL-3.0-or-later where the
+fallback core is included. Its third-party components keep the notices in
+`core/xbased/licenses/` and `core/xbased/LICENSE`.
 
 The license texts for these libraries ship in `licenses/` in every release
 archive; `licenses/README.md` maps each component to its text. The copyright

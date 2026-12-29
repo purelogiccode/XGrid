@@ -16,9 +16,12 @@ XGrid's own code is GPL-2.0-or-later, so code may be ported from:
 - xemu-Playtest-v2 and XPSemu-Chihiro for the Chihiro port;
 - other GPL-2.0-compatible sources.
 
-**GPL-3.0 code** (for example xbased) may be ported only when the build-scoped
-audit proves the combined build is GPL-3.0-compatible. Until then it is facts and
-architecture reference only.
+**GPL-3.0 code** (for example xbased) may be used in a component whose license
+is GPL-3.0-or-later. The xbased fallback core under `core/xbased/` is such a
+component: it keeps its GPL-3.0-or-later license and is built as a separate
+executable, not linked with the GPL-2.0-only xemu/QEMU files or GPL-2.0-or-later
+XGrid code. Copying GPL-3.0 code into the xemu-lineage core or a GPL-2.0-only
+file is not allowed.
 
 ## Rules
 
@@ -33,7 +36,8 @@ architecture reference only.
 4. **Test it.** A port needs a differential test that fails before the port and
    passes after it, or an equally strong acceptance test.
 5. **Keep the license compatible.** Do not add code whose license cannot be
-   combined with GPL-2.0-or-later.
+   combined with the license of the component it lands in (GPL-2.0-or-later for
+   XGrid code; GPL-3.0-or-later for the xbased fallback core).
 6. **Do not copy firmware or game data.** Reference material is facts and source,
    not copyrighted content.
 
