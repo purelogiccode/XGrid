@@ -1,0 +1,8 @@
+shaders = 1
+
+shader0 = shaders/ntsc-simple.slang
+filter_linear0 = false
+scale_type0 = viewport
+u_mode = 1.0
+u_pal = 1.0
+u_cable = 1.0

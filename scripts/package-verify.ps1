@@ -421,8 +421,21 @@ try {
             $corePresets = @($archive.Names.Keys | Where-Object {
                 $_ -like 'core/xgrid/presets/*' -and $_.EndsWith('.slangp', [StringComparison]::OrdinalIgnoreCase)
             })
-            if ($corePresets.Count -lt 4) {
+            if ($corePresets.Count -lt 8) {
                 Fail "$file ships $($corePresets.Count) shader presets under core/xgrid/presets; the core bundle needs the built-in presets"
+            }
+            foreach ($entry in @(
+                'core/xgrid/presets/crt/crt-guest-advanced.slangp',
+                'core/xgrid/presets/crt/crt-lottes.slangp',
+                'core/xgrid/presets/crt/crt-geom.slangp',
+                'core/xgrid/presets/subframe-bfi/crt-beam-simulator.slangp',
+                'core/xgrid/presets/signal/ntsc-composite.slangp',
+                'core/xgrid/presets/signal/ntsc-svideo.slangp',
+                'core/xgrid/presets/signal/ntsc-rf.slangp',
+                'core/xgrid/presets/signal/pal-composite.slangp',
+                'core/xgrid/presets/signal/shaders/ntsc-simple.slang'
+            )) {
+                if (-not $archive.Names.ContainsKey($entry)) { Fail "$file is missing $entry" }
             }
             if ($rid.StartsWith('win-', [StringComparison]::Ordinal)) {
                 foreach ($entry in 'core/xgrid/XGridCore.exe', 'core/xgrid/xgrid-core.json', 'core/xgrid/librashader.dll') {

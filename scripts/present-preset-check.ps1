@@ -521,10 +521,14 @@ try {
     $presented = $stats.PresentedFrames
 
     $presets = @(
-        [ordered]@{ Name = 'crt/crt-lottes.slangp'; File = 'crt-lottes.png'; ExpectChange = $true; ParamTest = $true },
-        [ordered]@{ Name = 'crt/crt-geom.slangp'; File = 'crt-geom.png'; ExpectChange = $true; ParamTest = $false },
-        [ordered]@{ Name = 'crt/crt-guest-advanced.slangp'; File = 'crt-guest-advanced.png'; ExpectChange = $true; ParamTest = $false },
-        [ordered]@{ Name = 'subframe-bfi/crt-beam-simulator.slangp'; File = 'crt-beam-simulator.png'; ExpectChange = $false; ParamTest = $false }
+        [ordered]@{ Name = 'crt/crt-lottes.slangp'; File = 'crt-lottes.png'; ExpectChange = $true; ParamTest = $true; Params = 'hardScan = -2.0 ; brightBoost = 1.5' },
+        [ordered]@{ Name = 'crt/crt-geom.slangp'; File = 'crt-geom.png'; ExpectChange = $true; ParamTest = $false; Params = '' },
+        [ordered]@{ Name = 'crt/crt-guest-advanced.slangp'; File = 'crt-guest-advanced.png'; ExpectChange = $true; ParamTest = $false; Params = '' },
+        [ordered]@{ Name = 'subframe-bfi/crt-beam-simulator.slangp'; File = 'crt-beam-simulator.png'; ExpectChange = $false; ParamTest = $false; Params = '' },
+        [ordered]@{ Name = 'signal/ntsc-composite.slangp'; File = 'signal-ntsc-composite.png'; ExpectChange = $true; ParamTest = $true; Params = 'u_gain = 0.0'; ResetChangedLimit = 50.0; ResetMeanLimit = 2.5 },
+        [ordered]@{ Name = 'signal/ntsc-svideo.slangp'; File = 'signal-ntsc-svideo.png'; ExpectChange = $true; ParamTest = $false; Params = '' },
+        [ordered]@{ Name = 'signal/ntsc-rf.slangp'; File = 'signal-ntsc-rf.png'; ExpectChange = $true; ParamTest = $false; Params = '' },
+        [ordered]@{ Name = 'signal/pal-composite.slangp'; File = 'signal-pal-composite.png'; ExpectChange = $true; ParamTest = $false; Params = '' }
     )
     foreach ($preset in $presets) {
         $encoded = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($preset.Name))
@@ -550,34 +554,41 @@ try {
 
         if ($preset.ParamTest) {
             $defaultCapture = $capture
-            $params = 'hardScan = -2.0 ; brightBoost = 1.5'
+            $params = $preset.Params
+            $paramStem = [IO.Path]::GetFileNameWithoutExtension($preset.File)
             $encodedParams = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($params))
             $null = Send-Line "DISPLAY PRESET-PARAMS $encodedParams"
             $stats = Wait-PresentedFrames $presented 12 $TimeoutSeconds
             $presented = $stats.PresentedFrames
             Start-Sleep -Milliseconds 250
 
-            $paramCapture = Join-Path $work 'crt-lottes-params.png'
+            $paramCapture = Join-Path $work ($paramStem + '-params.png')
             Save-CoreCapture $paramCapture
             $null = Assert-Picture $paramCapture 'the parameter override capture'
             $diff = Get-PictureDiff $defaultCapture $paramCapture
             if ($diff.ChangedPercent -lt 1.0 -or $diff.MaxMean -lt 0.5) {
                 throw "Preset parameters did not change the picture ($($diff.Text))."
             }
-            Add-Check 'preset-params' ("changed=$([math]::Round($diff.ChangedPercent, 2))% dmean=$([math]::Round($diff.MaxMean, 2))")
+            Add-Check ("preset-params:" + $preset.Name) ("changed=$([math]::Round($diff.ChangedPercent, 2))% dmean=$([math]::Round($diff.MaxMean, 2))")
 
             $null = Send-Line 'DISPLAY PRESET-PARAMS'
             $stats = Wait-PresentedFrames $presented 12 $TimeoutSeconds
             $presented = $stats.PresentedFrames
             Start-Sleep -Milliseconds 250
-            $resetCapture = Join-Path $work 'crt-lottes-reset.png'
+            $resetCapture = Join-Path $work ($paramStem + '-reset.png')
             Save-CoreCapture $resetCapture
             $null = Assert-Picture $resetCapture 'the parameter reset capture'
             $resetDiff = Get-PictureDiff $defaultCapture $resetCapture
-            if ($resetDiff.ChangedPercent -gt 1.0 -or $resetDiff.MaxMean -gt 1.0) {
+            # The signal shader alternates line phase with FrameCount, so two
+            # default captures of consecutive frames already differ in chroma
+            # dots; allow that temporal tolerance while a changed u_gain still
+            # differs far more.
+            $resetChangedLimit = if ($preset.Contains('ResetChangedLimit')) { $preset.ResetChangedLimit } else { 1.0 }
+            $resetMeanLimit = if ($preset.Contains('ResetMeanLimit')) { $preset.ResetMeanLimit } else { 1.0 }
+            if ($resetDiff.ChangedPercent -gt $resetChangedLimit -or $resetDiff.MaxMean -gt $resetMeanLimit) {
                 throw "Resetting preset parameters did not restore the default preset picture ($($resetDiff.Text))."
             }
-            Add-Check 'preset-params-reset' ("changed=$([math]::Round($resetDiff.ChangedPercent, 2))%")
+            Add-Check ("preset-params-reset:" + $preset.Name) ("changed=$([math]::Round($resetDiff.ChangedPercent, 2))%")
         }
     }
 

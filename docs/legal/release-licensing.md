@@ -20,7 +20,7 @@ The `win-x64` and `win-arm64` bundles also redistribute:
 - `XGridCore.exe`;
 - `xgrid-core.json`;
 - the runtime DLLs those binaries import;
-- `core/xgrid/presets/` (the bundled CRT shader presets);
+- `core/xgrid/presets/` (the bundled CRT and video-signal shader presets);
 - `core/xgrid/librashader.dll` (the pinned MPL-2.0 shader-preset runtime,
   fetched and SHA-256 verified by the release workflow).
 
@@ -29,6 +29,7 @@ them, including the LGPL-3.0-or-later libraries that make the combined package
 GPL-3.0-or-later where included. `licenses/MPL-2.0.txt` covers the librashader
 runtime; the bundled presets retain their per-file GPL-2.0-or-later, MIT and
 public-domain notices in `core/xgrid/presets/` and in `THIRD_PARTY_NOTICES.md`.
+The video-signal presets are GPL-2.0-or-later (`ntsc-simple` by DariusG).
 
 ## The Linux core package
 

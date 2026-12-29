@@ -76,7 +76,16 @@ replaces the built-in filter, FXAA, downsampling and FSR while active. Relative
 names resolve in the current directory, beside the core (including its
 `presets/` folder) and in `shaders/` under the core settings base path. Bundled
 presets are `crt/crt-lottes.slangp`, `crt/crt-guest-advanced.slangp`,
-`crt/crt-geom.slangp` and `subframe-bfi/crt-beam-simulator.slangp`.
+`crt/crt-geom.slangp`, `subframe-bfi/crt-beam-simulator.slangp`,
+`signal/ntsc-composite.slangp`, `signal/ntsc-svideo.slangp`,
+`signal/ntsc-rf.slangp` and `signal/pal-composite.slangp`.
+
+The four `signal/` presets use DariusG's GPL-2.0-or-later `ntsc-simple` shader
+as one viewport pass: NTSC composite, NTSC S-Video, NTSC RF and PAL composite.
+They set the shader's `u_cable` (0 RF, 1 composite, 2 S-Video), `u_pal` and
+`u_mode` parameters; `l_bw`, `c_bw` and `u_gain` are tunable through
+**Shader preset parameters** (for example `l_bw=3.0;u_gain=1.2`). NTSC uses
+`u_mode=0`; PAL composite uses `u_mode=1` for alternating line phase.
 
 The CRT beam simulator receives librashader subframes when the display refresh
 is a whole multiple (2 to 8 times, within 1%) of the console's 50 or 60 Hz

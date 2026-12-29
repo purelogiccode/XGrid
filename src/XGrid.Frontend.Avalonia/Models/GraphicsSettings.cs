@@ -134,6 +134,10 @@ public sealed class GraphicsSettings
         "crt/crt-lottes.slangp",
         "crt/crt-geom.slangp",
         "subframe-bfi/crt-beam-simulator.slangp",
+        "signal/ntsc-composite.slangp",
+        "signal/ntsc-svideo.slangp",
+        "signal/ntsc-rf.slangp",
+        "signal/pal-composite.slangp",
     ];
 
     /// <summary>Gets or sets the final-blit brightness percentage (-100 to 100).</summary>

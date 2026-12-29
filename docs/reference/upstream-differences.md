@@ -325,7 +325,7 @@ upstream files; new XGrid-native files are ordinary commits in this repository.
 | `control/xgrid-control.c`, `.h` | Token-authenticated loopback control channel for the separate-process host. |
 | `memory/xgrid-memory.c`, `.h` | RAM-only guest physical memory read/write and a polling hash for tools. |
 | `record/xgrid-record-mp4.c`, `record/xgrid-mp4.c`, `record/xgrid-record-avi.c`, `record/xgrid-record-queue.c`, `.h` | Core-side H.264 MP4 writer with x264, MJPEG AVI fallback, PCM audio tracks, asynchronous capture leases and one bounded encode worker. |
-| `presets/` | Bundled libretro slang CRT presets (`crt/crt-guest-advanced.slangp`, `crt/crt-lottes.slangp`, `crt/crt-geom.slangp`, `subframe-bfi/crt-beam-simulator.slangp`) with per-file notices and `README.md` provenance. |
+| `presets/` | Bundled libretro slang CRT, beam simulator and video-signal presets (`crt/crt-guest-advanced.slangp`, `crt/crt-lottes.slangp`, `crt/crt-geom.slangp`, `subframe-bfi/crt-beam-simulator.slangp`, `signal/ntsc-composite.slangp`, `signal/ntsc-svideo.slangp`, `signal/ntsc-rf.slangp`, `signal/pal-composite.slangp`) with per-file notices and `README.md` provenance. |
 | `thirdparty/libchdr/` | Vendored libchdr 0.3.0 and its LZMA decoder (BSD-3-Clause). |
 | `thirdparty/libcci/` | Vendored libCCI 0.1, built against the host LZ4 (GPL-2.0-or-later). |
 | `thirdparty/librashader/` | Vendored librashader 0.12.0 C headers (`librashader.h`, `librashader_ld.h`, MIT) for the dynamically loaded optional runtime (MPL-2.0; not linked or committed). |
