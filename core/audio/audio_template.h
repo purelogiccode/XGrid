@@ -174,10 +174,12 @@ static int glue (audio_pcm_sw_init_, TYPE) (
 
     if (sw->info.is_float) {
 #ifdef DAC
-        sw->conv = mixeng_conv_float[sw->info.nchannels == 2]
+        sw->conv = mixeng_conv_float[
+            mixeng_channel_layout_index(sw->info.nchannels)]
             [sw->info.swap_endianness];
 #else
-        sw->clip = mixeng_clip_float[sw->info.nchannels == 2]
+        sw->clip = mixeng_clip_float[
+            mixeng_channel_layout_index(sw->info.nchannels)]
             [sw->info.swap_endianness];
 #endif
     } else {
@@ -186,7 +188,7 @@ static int glue (audio_pcm_sw_init_, TYPE) (
 #else
         sw->clip = mixeng_clip
 #endif
-            [sw->info.nchannels == 2]
+            [mixeng_channel_layout_index(sw->info.nchannels)]
             [sw->info.is_signed]
             [sw->info.swap_endianness]
             [audio_bits_to_index(sw->info.bits)];
@@ -298,6 +300,14 @@ static HW *glue(audio_pcm_hw_add_new_, TYPE)(AudioBackend *s,
         goto err0;
     }
 
+    if (as->nchannels > 2 && hw->info.nchannels != as->nchannels) {
+        dolog("backend returned %d channels for a %d-channel voice\n",
+              hw->info.nchannels, as->nchannels);
+        glue (hw->pcm_ops->fini_, TYPE) (hw);
+        g_free(hw);
+        return NULL;
+    }
+
     if (audio_bug(__func__, hw->samples <= 0)) {
         dolog("hw->samples=%zd\n", hw->samples);
         goto err1;
@@ -305,10 +315,12 @@ static HW *glue(audio_pcm_hw_add_new_, TYPE)(AudioBackend *s,
 
     if (hw->info.is_float) {
 #ifdef DAC
-        hw->clip = mixeng_clip_float[hw->info.nchannels == 2]
+        hw->clip = mixeng_clip_float[
+            mixeng_channel_layout_index(hw->info.nchannels)]
             [hw->info.swap_endianness];
 #else
-        hw->conv = mixeng_conv_float[hw->info.nchannels == 2]
+        hw->conv = mixeng_conv_float[
+            mixeng_channel_layout_index(hw->info.nchannels)]
             [hw->info.swap_endianness];
 #endif
     } else {
@@ -317,7 +329,7 @@ static HW *glue(audio_pcm_hw_add_new_, TYPE)(AudioBackend *s,
 #else
         hw->conv = mixeng_conv
 #endif
-            [hw->info.nchannels == 2]
+            [mixeng_channel_layout_index(hw->info.nchannels)]
             [hw->info.is_signed]
             [hw->info.swap_endianness]
             [audio_bits_to_index(hw->info.bits)];
@@ -438,7 +450,7 @@ static SW *glue(audio_pcm_create_voice_pair_, TYPE)(
     struct audsettings hw_as;
     AudiodevPerDirectionOptions *pdo = glue(audio_get_pdo_, TYPE)(s->dev);
 
-    if (pdo->fixed_settings) {
+    if (pdo->fixed_settings && as->nchannels <= 2) {
         hw_as = audiodev_to_audsettings(pdo);
     } else {
         hw_as = *as;

@@ -19,7 +19,7 @@ described in the guides.
 | Recorded upstream commit | `aa54c34cae1c09410d74c69a44210a9867fe2d16` (`core/XEMU_COMMIT`) |
 | Reviewed upstream commit | `9896f073e739a46102d8f4b97c7eaa3bac54c1aa` (`core/XEMU_REVIEWED_COMMIT`) |
 | XGrid-native code | `core/xgrid-core/` |
-| Upstream edit record | `core/xemu-patches/` (retained patches through `0251`) |
+| Upstream edit record | `core/xemu-patches/` (retained patches through `0252`) |
 | Ported arcade machine | `core/hw/xbox/chihiro/` |
 | Third-party notices | `THIRD_PARTY_NOTICES.md`, `docs/legal/licensing.md` |
 
@@ -276,6 +276,7 @@ read the current location from the map at the end of this page.
 | `0249-core-eeprom-profile-fields.patch` | Add masked video aspect/HDTV/PAL-60, audio mode/AC-3/DTS and DVD-region fields to the EEPROM profile, update checksums only for the fields changed, preserve untouched user bits and identity, and register the EEPROM unit test | `config_spec.yml`, `hw/xbox/eeprom_generation.c`, `hw/xbox/eeprom_generation.h`, `system/vl.c`, `tests/unit/meson.build` |
 | `0250-folder-games.patch` | Route an extracted game folder or its `default.xbe` to the `xgridfolder` block driver with the executable as the file child, and register the folder unit test | `system/vl.c`, `tests/unit/meson.build` |
 | `0251-core-xblc-peripheral.patch` | Attach the Xbox Live Communicator as peripheral type `2` on controller expansion slots, add `[audio.xblc]` microphone/earpiece enable and gain settings, open the host streams lazily, deliver one 1 ms frame of samples with silence fill and bounded queues, and accept the AGC control request | `config_spec.yml`, `hw/xbox/xblc.c`, `ui/xemu-input.c`, `ui/xemu-input.h` |
+| `0252-core-51-surround.patch` | Add the `[audio] surround` option, route the VP's six speaker mixbins and the GP's six speaker outputs (with a stereo fold) to a six-channel monitor ring, carry six-channel audio through the QEMU mixer and WASAPI/DirectSound/WAV backends, and fall back to stereo when an endpoint rejects six channels | `audio/audio.c`, `audio/audio_template.h`, `audio/mixeng.c`, `audio/mixeng.h`, `audio/mixeng_template.h`, `audio/rate_template.h`, `audio/dsound_template.h`, `audio/audio_win_int.c`, `audio/audio_win_int.h`, `audio/wasapiaudio.c`, `audio/wavaudio.c`, `config_spec.yml`, `hw/xbox/mcpx/apu/apu.c`, `hw/xbox/mcpx/apu/apu_int.h`, `hw/xbox/mcpx/apu/apu_regs.h`, `hw/xbox/mcpx/apu/monitor.c`, `hw/xbox/mcpx/apu/vp/vp.c`, `hw/xbox/mcpx/apu/vp/vp.h`, `hw/xbox/mcpx/apu/dsp/gp_ep.c` |
 
 Later patch records are kept in the same directory; this table is selective and
 the patch files are the authoritative provenance record.
@@ -374,6 +375,7 @@ and Vulkan) instead of maintaining a Windows-only third one; patch
 | `hw/xbox/nv2a/pgraph/vk/overrides.c`, `.h` | Debug-only Vulkan capability and driver-quirk override parser, defaults/override masks and log formatting. |
 | `tests/unit/test-xgrid-vk-overrides.c` | Unit test for the Vulkan debug override parser. |
 | `tests/unit/test-xgrid-xblc.c` | Unit test for the Xbox Live Communicator sample-rate table, 1 ms frame sample counts and gain clamping. |
+| `tests/unit/test-xgrid-mixeng.c` | Unit test for the six-channel mixing-engine conversion, unused-channel clearing and per-channel volume. |
 | `XEMU_VERSION`, `XEMU_COMMIT` | Lineage base release and commit markers. |
 | `XEMU_REVIEWED_COMMIT` | Latest upstream commit reviewed for a selective port. |
 | `dependencies.json`, `msys2-packages.lock` | Native dependency inventory and the Windows build-host package lock. |

@@ -25,6 +25,7 @@
 
 #define MONITOR_AUDIO_SAMPLES 256
 #define MONITOR_AUDIO_RING 32
+#define MONITOR_MAX_CHANNELS 6
 
 static uint8_t monitor_audio_volume(void)
 {
@@ -48,32 +49,36 @@ static uint8_t monitor_audio_volume(void)
 static void monitor_audio_callback(void *opaque, int avail)
 {
     MCPXAPUState *d = opaque;
-    int16_t frame[MONITOR_AUDIO_SAMPLES][2];
+    int16_t frame[MONITOR_AUDIO_SAMPLES * MONITOR_MAX_CHANNELS];
+    int channels = d->monitor.channels > 0 ? d->monitor.channels : 2;
+    size_t frame_bytes =
+        (size_t)MONITOR_AUDIO_SAMPLES * channels * sizeof(int16_t);
     uint8_t volume = monitor_audio_volume();
 
     if (d->monitor.audio_device == NULL) {
         return;
     }
 
-    xgrid_host_audio_device_set_volume(d->monitor.audio_device, volume, volume);
+    xgrid_host_audio_device_set_volume(d->monitor.audio_device, volume,
+                                       volume);
 
-    while (avail >= (int)sizeof(frame)) {
+    while (avail >= (int)frame_bytes) {
         qemu_mutex_lock(&d->monitor.audio_lock);
         if (d->monitor.audio_head == d->monitor.audio_tail) {
             qemu_mutex_unlock(&d->monitor.audio_lock);
             break;
         }
         memcpy(frame, d->monitor.audio_ring[d->monitor.audio_tail],
-               sizeof(frame));
+               frame_bytes);
         d->monitor.audio_tail =
             (d->monitor.audio_tail + 1) % MONITOR_AUDIO_RING;
         qemu_mutex_unlock(&d->monitor.audio_lock);
 
         size_t written = xgrid_host_audio_device_write(d->monitor.audio_device,
-                                                       frame, sizeof(frame));
-        if (written < sizeof(frame)) {
+                                                       frame, frame_bytes);
+        if (written < frame_bytes) {
             d->monitor.audio_dropped +=
-                (sizeof(frame) - written) / (sizeof(int16_t) * 2);
+                (frame_bytes - written) / (sizeof(int16_t) * channels);
             break;
         }
         avail -= (int)written;
@@ -84,12 +89,12 @@ static void monitor_audio_callback(void *opaque, int avail)
      * APU thread only queues frames it produced; without this fill a quiet
      * guest drains the host buffer and every resume looks like an underrun.
      */
-    if (avail >= (int)sizeof(frame)) {
-        memset(frame, 0, sizeof(frame));
-        while (avail >= (int)sizeof(frame)) {
+    if (avail >= (int)frame_bytes) {
+        memset(frame, 0, frame_bytes);
+        while (avail >= (int)frame_bytes) {
             size_t written = xgrid_host_audio_device_write(
-                d->monitor.audio_device, frame, sizeof(frame));
-            if (written < sizeof(frame)) {
+                d->monitor.audio_device, frame, frame_bytes);
+            if (written < frame_bytes) {
                 break;
             }
             avail -= (int)written;
@@ -99,6 +104,7 @@ static void monitor_audio_callback(void *opaque, int avail)
 
 void mcpx_apu_monitor_init(MCPXAPUState *d, Error **errp)
 {
+    d->monitor.channels = 2;
     d->monitor.stream = NULL;
     d->monitor.audio_device = NULL;
     d->monitor.audio_head = 0;
@@ -109,26 +115,69 @@ void mcpx_apu_monitor_init(MCPXAPUState *d, Error **errp)
     /*
      * Feed the selected QEMU backend from the APU mix. The host stream below
      * stays as a pacing clock and, if the host device cannot open, as the
-     * audio fallback.
+     * audio fallback. 5.1 asks for six channels and folds the APU's own mix
+     * back to stereo if the selected backend or endpoint cannot take them.
      */
-    char error[256];
-    d->monitor.audio_device = xgrid_host_audio_device_open(
-        "mcpx-apu", 48000, 2, monitor_audio_callback, d, error, sizeof(error));
-    if (d->monitor.audio_device == NULL) {
-        warn_report("APU monitor host audio device unavailable: %s", error);
+    int channels = g_config.audio.surround ? 6 : 2;
+    char error[256] = "";
+
+    if (channels == 6) {
+        d->monitor.audio_device = xgrid_host_audio_device_open(
+            "mcpx-apu", 48000, 6, monitor_audio_callback, d, error,
+            sizeof(error));
+        if (d->monitor.audio_device == NULL) {
+            warn_report("APU monitor 5.1 host audio device unavailable (%s); "
+                        "using stereo", error);
+            channels = 2;
+        }
+    }
+    if (channels == 2 && d->monitor.audio_device == NULL) {
+        d->monitor.audio_device = xgrid_host_audio_device_open(
+            "mcpx-apu", 48000, 2, monitor_audio_callback, d, error,
+            sizeof(error));
+        if (d->monitor.audio_device == NULL) {
+            warn_report("APU monitor host audio device unavailable: %s",
+                        error);
+        }
     }
 
-    d->monitor.stream = xgrid_host_audio_open(
-        XGRID_HOST_AUDIO_PLAYBACK, 2, 48000, error, sizeof(error));
+    d->monitor.stream = xgrid_host_audio_open(XGRID_HOST_AUDIO_PLAYBACK,
+                                              channels, 48000, error,
+                                              sizeof(error));
+    if (d->monitor.stream == NULL && channels == 6) {
+        warn_report("APU monitor 5.1 host audio stream unavailable (%s); "
+                    "using stereo", error);
+        if (d->monitor.audio_device != NULL) {
+            xgrid_host_audio_device_set_active(d->monitor.audio_device,
+                                               false);
+            xgrid_host_audio_device_close(d->monitor.audio_device);
+            d->monitor.audio_device = NULL;
+        }
+        channels = 2;
+        d->monitor.audio_device = xgrid_host_audio_device_open(
+            "mcpx-apu", 48000, 2, monitor_audio_callback, d, error,
+            sizeof(error));
+        if (d->monitor.audio_device == NULL) {
+            warn_report("APU monitor host audio device unavailable: %s",
+                        error);
+        }
+        d->monitor.stream = xgrid_host_audio_open(
+            XGRID_HOST_AUDIO_PLAYBACK, 2, 48000, error, sizeof(error));
+    }
     if (d->monitor.stream == NULL) {
+        if (d->monitor.audio_device != NULL) {
+            xgrid_host_audio_device_close(d->monitor.audio_device);
+            d->monitor.audio_device = NULL;
+        }
         error_setg(errp, "%s", error);
         return;
     }
+    d->monitor.channels = channels;
 
     int dev_buf_frames =
         xgrid_host_audio_device_buffer_frames(d->monitor.stream);
-    int dev_drain_bytes = dev_buf_frames * 2 * sizeof(int16_t);
-    int frame_bytes = sizeof(d->monitor.frame_buf);
+    int dev_drain_bytes = dev_buf_frames * channels * sizeof(int16_t);
+    int frame_bytes = MONITOR_AUDIO_SAMPLES * channels * sizeof(int16_t);
     int drain = MAX(dev_drain_bytes, frame_bytes);
     d->monitor.queued_bytes_low = drain;
     d->monitor.queued_bytes_high = 3 * drain;
@@ -172,6 +221,12 @@ void mcpx_apu_monitor_frame(MCPXAPUState *d)
         return;
     }
 
+    int channels = d->monitor.channels > 0 ? d->monitor.channels : 2;
+    const int16_t *out = channels == 6 ? &d->monitor.frame6_buf[0][0]
+                                       : &d->monitor.frame_buf[0][0];
+    size_t out_bytes =
+        (size_t)MONITOR_AUDIO_SAMPLES * channels * sizeof(int16_t);
+
     /*
      * Fast-forward drives the APU at guest-virtual pace, which is faster than
      * the real-time host endpoint can play. Mute the host paths while scaled
@@ -180,9 +235,11 @@ void mcpx_apu_monitor_frame(MCPXAPUState *d)
      */
     if (cpus_get_virtual_clock_scale() > 1) {
         memset(d->monitor.frame_buf, 0, sizeof(d->monitor.frame_buf));
+        if (channels == 6) {
+            memset(d->monitor.frame6_buf, 0, sizeof(d->monitor.frame6_buf));
+        }
         xgrid_record_audio_write(&d->monitor.frame_buf[0][0],
-                                 sizeof(d->monitor.frame_buf) /
-                                     (sizeof(int16_t) * 2));
+                                 MONITOR_AUDIO_SAMPLES);
         return;
     }
 
@@ -192,8 +249,7 @@ void mcpx_apu_monitor_frame(MCPXAPUState *d)
      * their sound.
      */
     xgrid_record_audio_write(&d->monitor.frame_buf[0][0],
-                             sizeof(d->monitor.frame_buf) /
-                                 (sizeof(int16_t) * 2));
+                             MONITOR_AUDIO_SAMPLES);
 
     if (d->monitor.audio_device != NULL) {
         qemu_mutex_lock(&d->monitor.audio_lock);
@@ -202,8 +258,8 @@ void mcpx_apu_monitor_frame(MCPXAPUState *d)
         if (next == d->monitor.audio_tail) {
             d->monitor.audio_dropped += MONITOR_AUDIO_SAMPLES;
         } else {
-            memcpy(d->monitor.audio_ring[d->monitor.audio_head],
-                   d->monitor.frame_buf, sizeof(d->monitor.frame_buf));
+            memcpy(d->monitor.audio_ring[d->monitor.audio_head], out,
+                   out_bytes);
             d->monitor.audio_head = next;
         }
         qemu_mutex_unlock(&d->monitor.audio_lock);
@@ -213,9 +269,11 @@ void mcpx_apu_monitor_frame(MCPXAPUState *d)
         float vu = d->monitor.muted ? 0.0f :
             pow(fmax(0.0, fmin(g_config.audio.volume_limit, 1.0)), M_E);
         xgrid_host_audio_set_gain(d->monitor.stream, vu);
-        xgrid_host_audio_write(d->monitor.stream, d->monitor.frame_buf,
-                               sizeof(d->monitor.frame_buf));
+        xgrid_host_audio_write(d->monitor.stream, out, out_bytes);
     }
 
     memset(d->monitor.frame_buf, 0, sizeof(d->monitor.frame_buf));
+    if (channels == 6) {
+        memset(d->monitor.frame6_buf, 0, sizeof(d->monitor.frame6_buf));
+    }
 }

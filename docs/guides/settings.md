@@ -44,11 +44,13 @@ file is named, and XGrid opens Settings instead of starting the core.
 
 The core applies this profile to the EEPROM file selected in System, updating
 region, language, video standard, video flags, audio flags and DVD region in
-place. It preserves the file's serial number, MAC address, HDD key and online
-key. A EEPROM encrypted with an unknown key version is left unchanged and the
-core logs that the profile was skipped. The **Auto (keep EEPROM)** choices for
-the new fields touch only the selected bits, so changing one video flag keeps
-the others in the file.
+place. To play six-channel surround, also turn on **5.1 surround (Dolby Digital)**
+under **Audio**; the game usually needs the EEPROM's Dolby Digital (AC-3) flag
+and Dolby Surround mode to mix all six speakers. It preserves the file's serial
+number, MAC address, HDD key and online key. A EEPROM encrypted with an unknown
+key version is left unchanged and the core logs that the profile was skipped.
+The **Auto (keep EEPROM)** choices for the new fields touch only the selected
+bits, so changing one video flag keeps the others in the file.
 
 The **AV pack** remains under **Graphics**; it is the SMC's reported cable, not
 an EEPROM field. See [Configuration](../reference/configuration.md#eeprom-profile).
@@ -160,6 +162,7 @@ implemented in the core. See [Display and filters](display.md).
 | **Guest DSP** | Runs the APU's GP/EP microcode. Required for game audio. |
 | **DSP JIT** | Native code generation for the DSP. Off keeps the interpreter. |
 | **HRTF** | Head-related filtering for 3D voices. |
+| **5.1 surround (Dolby Digital)** | Send the APU's six speaker channels to a 5.1 host output. Stereo devices receive the console's downmix; games also need Dolby Digital enabled in the EEPROM profile. |
 | **Volume limit** | Caps the mixed output; 100% is the core default. |
 | **Voice workers** | Voice-processor worker count; 0 = auto, up to 16. |
 | **Xbox Live Communicator (headset)** | Attach the voice headset to a controller expansion slot, enable or disable its microphone and earpiece, and set each gain from 0 to 200%. A slot holds either the headset or a memory card. Applies on the next launch. |

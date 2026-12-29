@@ -22,7 +22,10 @@ The list is read from the core, so an uncompiled backend is not offered.
 
 Null discards host audio; headless runs use it automatically. WAV capture writes
 `<data>/xemu/audio.wav`. Neither leaks through the APU monitor's host stream,
-which is a muted pacing clock while the QEMU voice is active.
+which is a muted pacing clock while the QEMU voice is active. With **5.1
+surround (Dolby Digital)** on, the six-channel APU mix goes to a 5.1 host
+endpoint (and WAV capture writes six channels); a stereo device receives the
+console's stereo fold. Video recordings remain stereo.
 
 ## Output device
 
@@ -80,6 +83,7 @@ are written to `[input.peripherals.*]` (type `2`) and `[audio.xblc]`.
 | Guest DSP | on | Runs the APU microcode. Required for game audio. |
 | DSP JIT | off | Native code generation for the DSP. |
 | HRTF | on | Head-related filtering for 3D voices. |
+| 5.1 surround (Dolby Digital) | off | Sends six speaker channels to a 5.1 host device; stereo devices receive the console's fold. Games also need Dolby Digital enabled in the EEPROM profile. |
 | Volume limit | 1.0 | Caps mixed output. |
 | Voice workers | 0 | Voice-processor workers; 0 = auto. |
 | Shared-mode latency | 50 ms | WASAPI period: 10 or 20 ms uses the low-latency engine when supported; 50 ms is the stable default. |
@@ -88,6 +92,7 @@ are written to `[input.peripherals.*]` (type `2`) and `[audio.xblc]`.
 
 - No sound: backend not Null, Guest DSP on, output device working.
 - Crackling: lower resolution scale, close background work, try another backend.
+- 5.1 is still stereo: check **5.1 surround (Dolby Digital)** is on, the host endpoint is configured for 5.1/7.1, and the EEPROM profile enables AC-3/Dolby Surround. The core log says when it falls back to stereo.
 - Empty WAV: guest produced no audio, or DSP is off.
 - Headset silent: check the microphone/earpiece toggles and gain, the host default audio devices, and save then relaunch.
 - Headset cannot attach: the slot already holds a memory card; choose another slot or eject the card.

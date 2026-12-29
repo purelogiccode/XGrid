@@ -255,6 +255,7 @@ public sealed class InputSettingsTests
         var audio = new AudioSettings
         {
             Backend = "asio",
+            Surround = true,
             VolumeLimit = 4.0,
             VoiceWorkers = 99,
         };
@@ -262,6 +263,7 @@ public sealed class InputSettingsTests
         audio.Normalize();
 
         Assert.Equal(AudioSettings.BackendAuto, audio.Backend);
+        Assert.True(audio.Surround);
         Assert.Equal(1.0, audio.VolumeLimit);
         Assert.Equal(16, audio.VoiceWorkers);
     }

@@ -1434,6 +1434,9 @@
     "ui.earpiece": "耳机",
     "ui.play_the_title_s_voice_output_through_the_default_playback_device": "通过默认播放设备播放游戏的语音输出。",
     "ui.earpiece_volume": "耳机音量",
-    "ui.scales_earpiece_output_100_is_neutral": "缩放耳机输出；100% 为原始音量。"
+    "ui.scales_earpiece_output_100_is_neutral": "缩放耳机输出；100% 为原始音量。",
+    "ui.5_1_surround_dolby_digital": "5.1 环绕声（杜比数字）",
+    "ui.send_the_apu_s_six_speaker_channels_to_a_5_1_device_stereo": "将 APU 的六个扬声器声道发送到 5.1 设备。立体声设备会收到主机的下混音；游戏还需要在 EEPROM 配置文件中启用杜比数字。",
+    "ui.enable_5_1_surround_output": "启用 5.1 环绕声输出"
   }
 }

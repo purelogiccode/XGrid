@@ -186,7 +186,7 @@ The shell writes indented JSON. The main fields are:
 | `Filter` | `nearest`, `bilinear`, `scanline`, `crt`, `sharp-bilinear`, `crt-curved`, `bicubic`, `lanczos`, `scale2x`, `crt-slot`, `crt-shadow`, `cas` or `fsr`. |
 | `Graphics` | Renderer, scale, filtering, anisotropic filtering, FXAA, downsampling, shader preset and parameters, overscan, per-edge crop, window, aspect, fit, AV pack. |
 | `Recording` | recording frame rate and video quality. |
-| `Audio` | Backend key, output device, DSP, JIT, HRTF, volume and worker count. |
+| `Audio` | Backend key, output device, DSP, JIT, HRTF, 5.1 surround, volume and worker count. |
 | `Communicator` | Xbox Live Communicator: expansion slot (`-1` detached, `0..7` player-major), microphone/earpiece enable switches and 0-200% gain percentages. |
 | `Input` | Keyboard and gamepad maps, player-to-controller-slot assignments, dead zones, trigger threshold, inversion, stick swap. |
 | `MemoryCards` | Eight memory-unit image paths, player-major: player 1 slots A and B first. Empty entries leave the slot unused. |
@@ -247,7 +247,7 @@ complete file, so two launches cannot inherit each other's state.
 | `[display.ui]` | `show_menubar`, `show_notifications`, `fit`, `aspect_ratio` |
 | `[input.bindings]` | `port1 = 'keyboard'` when the shell supplies the pad |
 | `[input.peripherals.portN]` | `peripheral_type_0/1` and `peripheral_param_0/1` for each of the four controller ports; type `1` is a memory unit and type `2` is an Xbox Live Communicator headset. |
-| `[audio]` | `use_dsp`, `use_dsp_jit`, `hrtf`, `volume_limit` |
+| `[audio]` | `use_dsp`, `use_dsp_jit`, `hrtf`, `surround`, `volume_limit` |
 | `[audio.vp]` | `num_workers` |
 | `[audio.xblc]` | `microphone`, `microphone_gain`, `earpiece`, `earpiece_gain` for the headset, with gains from 0 to 2. |
 | `[sys]` | `default_machine`, `mem_limit`, `avpack` |

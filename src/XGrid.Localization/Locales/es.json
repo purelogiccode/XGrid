@@ -1434,6 +1434,9 @@
     "ui.earpiece": "Auricular",
     "ui.play_the_title_s_voice_output_through_the_default_playback_device": "Reproduce la salida de voz del título por el dispositivo de reproducción predeterminado.",
     "ui.earpiece_volume": "Volumen del auricular",
-    "ui.scales_earpiece_output_100_is_neutral": "Escala la salida del auricular; 100 % es neutro."
+    "ui.scales_earpiece_output_100_is_neutral": "Escala la salida del auricular; 100 % es neutro.",
+    "ui.5_1_surround_dolby_digital": "Sonido envolvente 5.1 (Dolby Digital)",
+    "ui.send_the_apu_s_six_speaker_channels_to_a_5_1_device_stereo": "Envía los seis canales de altavoz de la APU a un dispositivo 5.1. Los dispositivos estéreo reciben la mezcla de la consola; los juegos también necesitan Dolby Digital activado en el perfil de EEPROM.",
+    "ui.enable_5_1_surround_output": "Activar salida de sonido envolvente 5.1"
   }
 }

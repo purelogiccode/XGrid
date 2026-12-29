@@ -49,8 +49,9 @@ void NAME (void *opaque, struct st_sample *ibuf, struct st_sample *obuf,
     if (rate->opos_inc == (1ULL + UINT_MAX)) {
         int i, n = *isamp > *osamp ? *osamp : *isamp;
         for (i = 0; i < n; i++) {
-            OP (obuf[i].l, ibuf[i].l);
-            OP (obuf[i].r, ibuf[i].r);
+            for (int c = 0; c < MIXENG_MAX_CHANNELS; c++) {
+                OP (obuf[i].ch[c], ibuf[i].ch[c]);
+            }
         }
         *isamp = n;
         *osamp = n;
@@ -98,17 +99,21 @@ void NAME (void *opaque, struct st_sample *ibuf, struct st_sample *obuf,
 #else
         t = (rate->opos & UINT_MAX) / (mixeng_real) UINT_MAX;
 #endif
-        out.l = (ilast.l * (1.0 - t)) + icur.l * t;
-        out.r = (ilast.r * (1.0 - t)) + icur.r * t;
+        for (int c = 0; c < MIXENG_MAX_CHANNELS; c++) {
+            out.ch[c] = (ilast.ch[c] * (1.0 - t)) + icur.ch[c] * t;
+        }
 #else
         t = rate->opos & 0xffffffff;
-        out.l = (ilast.l * ((int64_t) UINT_MAX - t) + icur.l * t) >> 32;
-        out.r = (ilast.r * ((int64_t) UINT_MAX - t) + icur.r * t) >> 32;
+        for (int c = 0; c < MIXENG_MAX_CHANNELS; c++) {
+            out.ch[c] = (ilast.ch[c] * ((int64_t) UINT_MAX - t) +
+                         icur.ch[c] * t) >> 32;
+        }
 #endif
 
         /* output sample & increment position */
-        OP (obuf->l, out.l);
-        OP (obuf->r, out.r);
+        for (int c = 0; c < MIXENG_MAX_CHANNELS; c++) {
+            OP (obuf->ch[c], out.ch[c]);
+        }
         obuf += 1;
         rate->opos += rate->opos_inc;
     }

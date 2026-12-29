@@ -167,7 +167,7 @@ static int dsound_init_out(HWVoiceOut *hw, struct audsettings *as,
     int err;
     HRESULT hr;
     dsound *s = drv_opaque;
-    WAVEFORMATEX wfx;
+    WAVEFORMATEXTENSIBLE wfx;
     struct audsettings obt_as;
 #ifdef DSBTYPE_IN
     const char *typ = "ADC";
@@ -188,14 +188,14 @@ static int dsound_init_out(HWVoiceOut *hw, struct audsettings *as,
         return -1;
     }
 
-    err = waveformat_from_audio_settings (&wfx, as);
+    err = waveformat_ext_from_audio_settings (&wfx, as);
     if (err) {
         return -1;
     }
 
     memset (&bd, 0, sizeof (bd));
     bd.dwSize = sizeof (bd);
-    bd.lpwfxFormat = &wfx;
+    bd.lpwfxFormat = &wfx.Format;
     bd.dwBufferBytes = audio_buffer_bytes(pdo, as, 92880);
 #ifdef DSBTYPE_IN
     hr = IDirectSoundCapture_CreateCaptureBuffer (
@@ -219,7 +219,8 @@ static int dsound_init_out(HWVoiceOut *hw, struct audsettings *as,
         return -1;
     }
 
-    hr = glue (IFACE, _GetFormat) (ds->FIELD, &wfx, sizeof (wfx), NULL);
+    hr = glue (IFACE, _GetFormat) (ds->FIELD, &wfx.Format, sizeof (wfx),
+                                   NULL);
     if (FAILED (hr)) {
         dsound_logerr2 (hr, typ, "Could not get " NAME " format\n");
         goto fail0;
@@ -227,7 +228,7 @@ static int dsound_init_out(HWVoiceOut *hw, struct audsettings *as,
 
 #ifdef DEBUG_DSOUND
     dolog (NAME "\n");
-    print_wave_format (&wfx);
+    print_wave_format (&wfx.Format);
 #endif
 
     memset (&bc, 0, sizeof (bc));
@@ -239,7 +240,7 @@ static int dsound_init_out(HWVoiceOut *hw, struct audsettings *as,
         goto fail0;
     }
 
-    err = waveformat_to_audio_settings (&wfx, &obt_as);
+    err = waveformat_to_audio_settings (&wfx.Format, &obt_as);
     if (err) {
         goto fail0;
     }

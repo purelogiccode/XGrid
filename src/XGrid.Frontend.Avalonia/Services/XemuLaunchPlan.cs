@@ -240,6 +240,7 @@ public static class XemuLaunchPlan
             AudioDsp = settings.Audio.UseDsp,
             AudioDspJit = settings.Audio.UseDspJit,
             Hrtf = settings.Audio.Hrtf,
+            AudioSurround = settings.Audio.Surround,
             VolumeLimit = settings.Audio.VolumeLimit,
             VoiceWorkers = settings.Audio.VoiceWorkers,
             AudioBackend = settings.Audio.Backend,

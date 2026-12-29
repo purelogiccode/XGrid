@@ -477,14 +477,22 @@ gain helpers and the `test-xgrid-xblc` unit test.
 
 ## Audio path
 
-The MCPX APU mixes the guest voices and DSP output. The monitor stores each
-5.3 ms frame in a small ring buffer; the host output device
-(`xgrid-core/audio/xgrid-host-audio-device.c`) drains it through the selected
-QEMU backend (WASAPI, DirectSound, PulseAudio and so on). The monitor's host
-audio stream (`xgrid-core/audio/xgrid-host-audio.c`) stays open as a pacing
-clock and is muted while the QEMU voice is active, so the selected backend is
-the only host output. If the QEMU voice cannot open, the host stream is the
-fallback. Null and WAV never open a speaker path; WAV receives the same mix.
+The MCPX APU mixes the guest voices and DSP output. When `[audio] surround` is
+enabled the VP routes each voice's speaker mixbins to six channels and the GP
+supplies its six speaker outputs (FL FR C LFE BL BR); otherwise the mix is
+folded to stereo. The monitor stores each 5.3 ms frame in a small ring buffer;
+the host output device (`xgrid-core/audio/xgrid-host-audio-device.c`) drains it
+through the selected QEMU backend (WASAPI, DirectSound, PulseAudio and so on).
+The QEMU audio mixer carries the six-channel voice for that output, and the
+backends pass the six-channel layout through (WASAPI and DirectSound use the
+WAVE_FORMAT_EXTENSIBLE 5.1 layout, WAV writes a six-channel extensible file,
+and the SDL host stream accepts six channels). A backend or endpoint that
+cannot take six channels makes the monitor fall back to the stereo fold. The
+monitor's host audio stream
+(`xgrid-core/audio/xgrid-host-audio.c`) stays open as a pacing clock and is
+muted while the QEMU voice is active, so the selected backend is the only host
+output. If the QEMU voice cannot open, the host stream is the fallback. Null and
+WAV never open a speaker path; WAV receives the same mix.
 
 ## Headless display sink
 

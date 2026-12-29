@@ -368,6 +368,7 @@ public sealed class AudioSettingsTests
         Assert.Equal(AudioSettings.BackendAuto, settings.Backend);
         Assert.True(settings.UseDsp);
         Assert.True(settings.Hrtf);
+        Assert.False(settings.Surround);
         Assert.Equal(1.0, settings.VolumeLimit);
         Assert.Equal(0, settings.VoiceWorkers);
         Assert.Equal(50, settings.LatencyMs);
@@ -447,11 +448,14 @@ public sealed class AudioSettingsTests
     [Fact]
     public void Clone_IsIndependent()
     {
-        var settings = new AudioSettings { UseDspJit = true, VoiceWorkers = 4 };
+        var settings = new AudioSettings { UseDspJit = true, Surround = true, VoiceWorkers = 4 };
         AudioSettings copy = settings.Clone();
         copy.VoiceWorkers = 8;
+        copy.Surround = false;
 
         Assert.Equal(4, settings.VoiceWorkers);
+        Assert.True(settings.Surround);
+        Assert.False(copy.Surround);
         Assert.True(copy.UseDspJit);
     }
 }

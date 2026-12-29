@@ -1317,6 +1317,9 @@ public sealed partial class SettingsViewModel : PageViewModel
     private bool _hrtf = true;
 
     [ObservableProperty]
+    private bool _audioSurround;
+
+    [ObservableProperty]
     private double _volumeLimit = 1.0;
 
     [ObservableProperty]
@@ -2267,6 +2270,7 @@ public sealed partial class SettingsViewModel : PageViewModel
         UseDsp = settings.Audio.UseDsp;
         UseDspJit = settings.Audio.UseDspJit;
         Hrtf = settings.Audio.Hrtf;
+        AudioSurround = settings.Audio.Surround;
         VolumeLimit = settings.Audio.VolumeLimit;
         VoiceWorkers = settings.Audio.VoiceWorkers;
         RefreshAudioBackends(settings.Audio.Backend);
@@ -2825,6 +2829,7 @@ public sealed partial class SettingsViewModel : PageViewModel
             UseDsp = UseDsp,
             UseDspJit = UseDspJit,
             Hrtf = Hrtf,
+            Surround = AudioSurround,
             VolumeLimit = VolumeLimit,
             VoiceWorkers = VoiceWorkers,
             Backend = backend,

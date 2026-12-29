@@ -34,6 +34,7 @@ typedef struct WAVVoiceOut {
     FILE *f;
     RateCtl rate;
     int total_samples;
+    size_t header_size;
 } WAVVoiceOut;
 
 static size_t wav_write_out(HWVoiceOut *hw, void *buf, size_t len)
@@ -65,28 +66,23 @@ static int wav_init_out(HWVoiceOut *hw, struct audsettings *as,
                         void *drv_opaque)
 {
     WAVVoiceOut *wav = (WAVVoiceOut *) hw;
-    int bits16 = 0, stereo = 0;
-    uint8_t hdr[] = {
-        0x52, 0x49, 0x46, 0x46, 0x00, 0x00, 0x00, 0x00, 0x57, 0x41, 0x56,
-        0x45, 0x66, 0x6d, 0x74, 0x20, 0x10, 0x00, 0x00, 0x00, 0x01, 0x00,
-        0x02, 0x00, 0x44, 0xac, 0x00, 0x00, 0x10, 0xb1, 0x02, 0x00, 0x04,
-        0x00, 0x10, 0x00, 0x64, 0x61, 0x74, 0x61, 0x00, 0x00, 0x00, 0x00
-    };
+    uint8_t hdr[68];
+    size_t hdr_len = 0;
     Audiodev *dev = drv_opaque;
     AudiodevWavOptions *wopts = &dev->u.wav;
-    struct audsettings wav_as = audiodev_to_audsettings(dev->u.wav.out);
+    struct audsettings wav_as = *as;
     const char *wav_path = wopts->path ?: "qemu.wav";
+    int bytes_per_sample;
 
-    stereo = wav_as.nchannels == 2;
     switch (wav_as.fmt) {
     case AUDIO_FORMAT_S8:
     case AUDIO_FORMAT_U8:
-        bits16 = 0;
+        bytes_per_sample = 1;
         break;
 
     case AUDIO_FORMAT_S16:
     case AUDIO_FORMAT_U16:
-        bits16 = 1;
+        bytes_per_sample = 2;
         break;
 
     case AUDIO_FORMAT_S32:
@@ -102,16 +98,55 @@ static int wav_init_out(HWVoiceOut *hw, struct audsettings *as,
         abort();
     }
 
-    hdr[34] = bits16 ? 0x10 : 0x08;
-
     wav_as.endianness = 0;
     audio_pcm_init_info (&hw->info, &wav_as);
+    if (hw->info.nchannels != 1 && hw->info.nchannels != 2 &&
+        hw->info.nchannels != MIXENG_MAX_CHANNELS) {
+        dolog("WAVE files cannot carry %d channels\n", hw->info.nchannels);
+        return -1;
+    }
 
     hw->samples = 1024;
-    le_store (hdr + 22, hw->info.nchannels, 2);
-    le_store (hdr + 24, hw->info.freq, 4);
-    le_store (hdr + 28, hw->info.freq << (bits16 + stereo), 4);
-    le_store (hdr + 32, 1 << (bits16 + stereo), 2);
+
+    if (hw->info.nchannels == MIXENG_MAX_CHANNELS) {
+        /* WAVE_FORMAT_EXTENSIBLE with the 5.1 channel mask (FL FR C LFE BL BR). */
+        static const uint8_t pcm_guid[16] = {
+            0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x10, 0x00,
+            0x80, 0x00, 0x00, 0xaa, 0x00, 0x38, 0x9b, 0x71
+        };
+        hdr_len = sizeof(hdr);
+        memset(hdr, 0, sizeof(hdr));
+        memcpy(hdr + 0, "RIFF", 4);
+        memcpy(hdr + 8, "WAVEfmt ", 8);
+        le_store(hdr + 16, 40, 4);
+        le_store(hdr + 20, 0xfffe, 2);
+        le_store(hdr + 22, hw->info.nchannels, 2);
+        le_store(hdr + 24, hw->info.freq, 4);
+        le_store(hdr + 28, hw->info.freq * hw->info.nchannels *
+                              bytes_per_sample, 4);
+        le_store(hdr + 32, hw->info.nchannels * bytes_per_sample, 2);
+        le_store(hdr + 34, bytes_per_sample * 8, 2);
+        le_store(hdr + 36, 22, 2);
+        le_store(hdr + 38, bytes_per_sample * 8, 2);
+        le_store(hdr + 40, 0x3f, 4);
+        memcpy(hdr + 44, pcm_guid, sizeof(pcm_guid));
+        memcpy(hdr + 60, "data", 4);
+    } else {
+        static const uint8_t base_hdr[] = {
+            0x52, 0x49, 0x46, 0x46, 0x00, 0x00, 0x00, 0x00, 0x57, 0x41, 0x56,
+            0x45, 0x66, 0x6d, 0x74, 0x20, 0x10, 0x00, 0x00, 0x00, 0x01, 0x00,
+            0x02, 0x00, 0x44, 0xac, 0x00, 0x00, 0x10, 0xb1, 0x02, 0x00, 0x04,
+            0x00, 0x10, 0x00, 0x64, 0x61, 0x74, 0x61, 0x00, 0x00, 0x00, 0x00
+        };
+        hdr_len = sizeof(base_hdr);
+        memcpy(hdr, base_hdr, hdr_len);
+        hdr[34] = bytes_per_sample * 8;
+        le_store(hdr + 22, hw->info.nchannels, 2);
+        le_store(hdr + 24, hw->info.freq, 4);
+        le_store(hdr + 28, hw->info.freq * hw->info.nchannels *
+                              bytes_per_sample, 4);
+        le_store(hdr + 32, hw->info.nchannels * bytes_per_sample, 2);
+    }
 
     int fd = qemu_open_old(wav_path,
                            O_WRONLY | O_CREAT | O_TRUNC | O_BINARY, 0600);
@@ -129,11 +164,12 @@ static int wav_init_out(HWVoiceOut *hw, struct audsettings *as,
         return -1;
     }
 
-    if (fwrite (hdr, sizeof (hdr), 1, wav->f) != 1) {
+    if (fwrite (hdr, hdr_len, 1, wav->f) != 1) {
         dolog ("wav_init_out: failed to write header\nReason: %s\n",
                strerror(errno));
         return -1;
     }
+    wav->header_size = hdr_len;
 
     audio_rate_start(&wav->rate);
     return 0;
@@ -145,7 +181,7 @@ static void wav_fini_out (HWVoiceOut *hw)
     uint8_t rlen[4];
     uint8_t dlen[4];
     uint32_t datalen = wav->total_samples * hw->info.bytes_per_frame;
-    uint32_t rifflen = datalen + 36;
+    uint32_t rifflen = datalen + (uint32_t)wav->header_size - 8;
 
     if (!wav->f) {
         return;
@@ -164,7 +200,7 @@ static void wav_fini_out (HWVoiceOut *hw)
                strerror (errno));
         goto doclose;
     }
-    if (fseek (wav->f, 32, SEEK_CUR)) {
+    if (fseek (wav->f, (long)wav->header_size - 4, SEEK_SET)) {
         dolog ("wav_fini_out: fseek to dlen failed\nReason: %s\n",
                strerror (errno));
         goto doclose;

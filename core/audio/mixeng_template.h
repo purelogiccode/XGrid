@@ -106,6 +106,9 @@ static void glue (glue (conv_, ET), _to_stereo)
     while (samples--) {
         out->l = glue (conv_, ET) (*in++);
         out->r = glue (conv_, ET) (*in++);
+        for (int c = 2; c < MIXENG_MAX_CHANNELS; c++) {
+            out->ch[c] = 0;
+        }
         out += 1;
     }
 }
@@ -119,8 +122,25 @@ static void glue (glue (conv_, ET), _to_mono)
     while (samples--) {
         out->l = glue (conv_, ET) (in[0]);
         out->r = out->l;
+        for (int c = 2; c < MIXENG_MAX_CHANNELS; c++) {
+            out->ch[c] = 0;
+        }
         out += 1;
         in += 1;
+    }
+}
+
+static void glue (glue (conv_, ET), _to_6ch)
+    (struct st_sample *dst, const void *src, int samples)
+{
+    struct st_sample *out = dst;
+    IN_T *in = (IN_T *) src;
+
+    while (samples--) {
+        for (int c = 0; c < MIXENG_MAX_CHANNELS; c++) {
+            out->ch[c] = glue (conv_, ET) (*in++);
+        }
+        out += 1;
     }
 }
 
@@ -143,6 +163,19 @@ static void glue (glue (clip_, ET), _from_mono)
     IN_T *out = (IN_T *) dst;
     while (samples--) {
         *out++ = glue (clip_, ET) (in->l + in->r);
+        in += 1;
+    }
+}
+
+static void glue (glue (clip_, ET), _from_6ch)
+    (void *dst, const struct st_sample *src, int samples)
+{
+    const struct st_sample *in = src;
+    IN_T *out = (IN_T *) dst;
+    while (samples--) {
+        for (int c = 0; c < MIXENG_MAX_CHANNELS; c++) {
+            *out++ = glue (clip_, ET) (in->ch[c]);
+        }
         in += 1;
     }
 }

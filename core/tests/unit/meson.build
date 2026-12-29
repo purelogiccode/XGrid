@@ -136,6 +136,9 @@ tests = {
   'test-xgrid-xblc': [
     '../../xgrid-core/audio/xgrid-xblc.c',
   ],
+  'test-xgrid-mixeng': [
+    '../../audio/mixeng.c',
+  ],
 }
 
 if have_system or have_tools

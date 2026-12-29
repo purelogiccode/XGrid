@@ -1434,6 +1434,9 @@
     "ui.earpiece": "イヤピース",
     "ui.play_the_title_s_voice_output_through_the_default_playback_device": "タイトルの音声出力を既定の再生デバイスで再生します。",
     "ui.earpiece_volume": "イヤピースの音量",
-    "ui.scales_earpiece_output_100_is_neutral": "イヤピースの出力を拡大縮小します。100% が無変更です。"
+    "ui.scales_earpiece_output_100_is_neutral": "イヤピースの出力を拡大縮小します。100% が無変更です。",
+    "ui.5_1_surround_dolby_digital": "5.1chサラウンド（Dolby Digital）",
+    "ui.send_the_apu_s_six_speaker_channels_to_a_5_1_device_stereo": "APU の 6 つのスピーカー チャンネルを 5.1 デバイスに送ります。ステレオ デバイスには本体のダウンミックスが届きます。ゲーム側でも EEPROM プロファイルの Dolby Digital を有効にする必要があります。",
+    "ui.enable_5_1_surround_output": "5.1 サラウンド出力を有効にする"
   }
 }

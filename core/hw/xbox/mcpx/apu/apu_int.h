@@ -119,13 +119,15 @@ typedef struct MCPXAPUState {
 
     struct {
         McpxApuDebugMonitorPoint point;
+        int channels; // 2 stereo, or 6 for 5.1 surround (FL FR C LFE BL BR)
         int16_t frame_buf[256][2]; // 1 EP frame (0x400 bytes)
+        int16_t frame6_buf[256][6]; // 1 EP frame of the six speaker outputs
         XGridHostAudioStream *stream;
         int queued_bytes_low, queued_bytes_high;
         bool muted;
         XGridHostAudioDevice *audio_device;
         QemuMutex audio_lock;
-        int16_t audio_ring[32][256][2];
+        int16_t audio_ring[32][256 * 6];
         unsigned int audio_head, audio_tail;
         uint64_t audio_dropped;
     } monitor;

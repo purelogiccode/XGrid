@@ -1,0 +1,1548 @@
+diff --git a/core/audio/audio.c b/core/audio/audio.c
+index 01f389e6..98ffd931 100644
+--- a/core/audio/audio.c
++++ b/core/audio/audio.c
+@@ -125,15 +125,19 @@ static void default_audio_be_set(AudioBackend *backend)
+     }
+ }
+ 
+-const struct mixeng_volume nominal_volume = {
+-    .mute = 0,
+ #ifdef FLOAT_MIXENG
+-    .r = 1.0,
+-    .l = 1.0,
++#define NOMINAL_VOLUME_CHANNEL 1.0
+ #else
+-    .r = 1ULL << 32,
+-    .l = 1ULL << 32,
++#define NOMINAL_VOLUME_CHANNEL (1ULL << 32)
+ #endif
++
++const struct mixeng_volume nominal_volume = {
++    .mute = 0,
++    .v = {
++        NOMINAL_VOLUME_CHANNEL, NOMINAL_VOLUME_CHANNEL,
++        NOMINAL_VOLUME_CHANNEL, NOMINAL_VOLUME_CHANNEL,
++        NOMINAL_VOLUME_CHANNEL, NOMINAL_VOLUME_CHANNEL,
++    },
+ };
+ 
+ int audio_bug (const char *funcname, int cond)
+@@ -618,7 +622,8 @@ static size_t audio_pcm_sw_read(SWVoiceIn *sw, void *buf, size_t buf_len)
+     audio_pcm_sw_resample_in(sw, live, frames_out_max, &total_in, &total_out);
+ 
+     if (!hw->pcm_ops->volume_in) {
+-        mixeng_volume(sw->resample_buf.buffer, total_out, &sw->vol);
++        mixeng_volume(sw->resample_buf.buffer, total_out, &sw->vol,
++                      sw->info.nchannels);
+     }
+     sw->clip(buf, sw->resample_buf.buffer, total_out);
+ 
+@@ -766,7 +771,8 @@ static size_t audio_pcm_sw_write(SWVoiceOut *sw, void *buf, size_t buf_len)
+                  buf, frames_in_max - sw->resample_buf.pos);
+         if (!sw->hw->pcm_ops->volume_out) {
+             mixeng_volume(sw->resample_buf.buffer + sw->resample_buf.pos,
+-                          frames_in_max - sw->resample_buf.pos, &sw->vol);
++                          frames_in_max - sw->resample_buf.pos, &sw->vol,
++                          sw->info.nchannels);
+         }
+     }
+ 
+@@ -1907,11 +1913,12 @@ CaptureVoiceOut *AUD_add_capture(
+         cap->buf = g_malloc0_n(hw->mix_buf.size, hw->info.bytes_per_frame);
+ 
+         if (hw->info.is_float) {
+-            hw->clip = mixeng_clip_float[hw->info.nchannels == 2]
++            hw->clip = mixeng_clip_float[
++                mixeng_channel_layout_index(hw->info.nchannels)]
+                 [hw->info.swap_endianness];
+         } else {
+             hw->clip = mixeng_clip
+-                [hw->info.nchannels == 2]
++                [mixeng_channel_layout_index(hw->info.nchannels)]
+                 [hw->info.is_signed]
+                 [hw->info.swap_endianness]
+                 [audio_bits_to_index(hw->info.bits)];
+@@ -1967,15 +1974,23 @@ void AUD_del_capture (CaptureVoiceOut *cap, void *cb_opaque)
+     }
+ }
+ 
++static void audio_set_volume_channels(struct mixeng_volume *dst,
++                                      const Volume *vol)
++{
++    dst->mute = vol->mute;
++    for (int c = 0; c < MIXENG_MAX_CHANNELS; c++) {
++        int index = vol->channels > c ? c :
++                    vol->channels > 1 ? (c & 1) : 0;
++        dst->v[c] = nominal_volume.v[c] * vol->vol[index] / 255;
++    }
++}
++
+ void AUD_set_volume_out(SWVoiceOut *sw, Volume *vol)
+ {
+     if (sw) {
+         HWVoiceOut *hw = sw->hw;
+ 
+-        sw->vol.mute = vol->mute;
+-        sw->vol.l = nominal_volume.l * vol->vol[0] / 255;
+-        sw->vol.r = nominal_volume.l * vol->vol[vol->channels > 1 ? 1 : 0] /
+-            255;
++        audio_set_volume_channels(&sw->vol, vol);
+ 
+         if (hw->pcm_ops->volume_out) {
+             hw->pcm_ops->volume_out(hw, vol);
+@@ -1988,10 +2003,7 @@ void AUD_set_volume_in(SWVoiceIn *sw, Volume *vol)
+     if (sw) {
+         HWVoiceIn *hw = sw->hw;
+ 
+-        sw->vol.mute = vol->mute;
+-        sw->vol.l = nominal_volume.l * vol->vol[0] / 255;
+-        sw->vol.r = nominal_volume.r * vol->vol[vol->channels > 1 ? 1 : 0] /
+-            255;
++        audio_set_volume_channels(&sw->vol, vol);
+ 
+         if (hw->pcm_ops->volume_in) {
+             hw->pcm_ops->volume_in(hw, vol);
+diff --git a/core/audio/audio_template.h b/core/audio/audio_template.h
+index da0d7209..9d7e9bbf 100644
+--- a/core/audio/audio_template.h
++++ b/core/audio/audio_template.h
+@@ -174,10 +174,12 @@ static int glue (audio_pcm_sw_init_, TYPE) (
+ 
+     if (sw->info.is_float) {
+ #ifdef DAC
+-        sw->conv = mixeng_conv_float[sw->info.nchannels == 2]
++        sw->conv = mixeng_conv_float[
++            mixeng_channel_layout_index(sw->info.nchannels)]
+             [sw->info.swap_endianness];
+ #else
+-        sw->clip = mixeng_clip_float[sw->info.nchannels == 2]
++        sw->clip = mixeng_clip_float[
++            mixeng_channel_layout_index(sw->info.nchannels)]
+             [sw->info.swap_endianness];
+ #endif
+     } else {
+@@ -186,7 +188,7 @@ static int glue (audio_pcm_sw_init_, TYPE) (
+ #else
+         sw->clip = mixeng_clip
+ #endif
+-            [sw->info.nchannels == 2]
++            [mixeng_channel_layout_index(sw->info.nchannels)]
+             [sw->info.is_signed]
+             [sw->info.swap_endianness]
+             [audio_bits_to_index(sw->info.bits)];
+@@ -298,6 +300,14 @@ static HW *glue(audio_pcm_hw_add_new_, TYPE)(AudioBackend *s,
+         goto err0;
+     }
+ 
++    if (as->nchannels > 2 && hw->info.nchannels != as->nchannels) {
++        dolog("backend returned %d channels for a %d-channel voice\n",
++              hw->info.nchannels, as->nchannels);
++        glue (hw->pcm_ops->fini_, TYPE) (hw);
++        g_free(hw);
++        return NULL;
++    }
++
+     if (audio_bug(__func__, hw->samples <= 0)) {
+         dolog("hw->samples=%zd\n", hw->samples);
+         goto err1;
+@@ -305,10 +315,12 @@ static HW *glue(audio_pcm_hw_add_new_, TYPE)(AudioBackend *s,
+ 
+     if (hw->info.is_float) {
+ #ifdef DAC
+-        hw->clip = mixeng_clip_float[hw->info.nchannels == 2]
++        hw->clip = mixeng_clip_float[
++            mixeng_channel_layout_index(hw->info.nchannels)]
+             [hw->info.swap_endianness];
+ #else
+-        hw->conv = mixeng_conv_float[hw->info.nchannels == 2]
++        hw->conv = mixeng_conv_float[
++            mixeng_channel_layout_index(hw->info.nchannels)]
+             [hw->info.swap_endianness];
+ #endif
+     } else {
+@@ -317,7 +329,7 @@ static HW *glue(audio_pcm_hw_add_new_, TYPE)(AudioBackend *s,
+ #else
+         hw->conv = mixeng_conv
+ #endif
+-            [hw->info.nchannels == 2]
++            [mixeng_channel_layout_index(hw->info.nchannels)]
+             [hw->info.is_signed]
+             [hw->info.swap_endianness]
+             [audio_bits_to_index(hw->info.bits)];
+@@ -438,7 +450,7 @@ static SW *glue(audio_pcm_create_voice_pair_, TYPE)(
+     struct audsettings hw_as;
+     AudiodevPerDirectionOptions *pdo = glue(audio_get_pdo_, TYPE)(s->dev);
+ 
+-    if (pdo->fixed_settings) {
++    if (pdo->fixed_settings && as->nchannels <= 2) {
+         hw_as = audiodev_to_audsettings(pdo);
+     } else {
+         hw_as = *as;
+diff --git a/core/audio/audio_win_int.c b/core/audio/audio_win_int.c
+index 44a8ff24..83e1a96f 100644
+--- a/core/audio/audio_win_int.c
++++ b/core/audio/audio_win_int.c
+@@ -14,12 +14,12 @@
+ int waveformat_from_audio_settings (WAVEFORMATEX *wfx,
+                                     struct audsettings *as)
+ {
++    int bytes_per_sample;
++
+     memset (wfx, 0, sizeof (*wfx));
+ 
+     wfx->nChannels = as->nchannels;
+     wfx->nSamplesPerSec = as->freq;
+-    wfx->nAvgBytesPerSec = as->freq << (as->nchannels == 2);
+-    wfx->nBlockAlign = 1 << (as->nchannels == 2);
+     wfx->cbSize = 0;
+ 
+     switch (as->fmt) {
+@@ -27,29 +27,27 @@ int waveformat_from_audio_settings (WAVEFORMATEX *wfx,
+     case AUDIO_FORMAT_U8:
+         wfx->wFormatTag = WAVE_FORMAT_PCM;
+         wfx->wBitsPerSample = 8;
++        bytes_per_sample = 1;
+         break;
+ 
+     case AUDIO_FORMAT_S16:
+     case AUDIO_FORMAT_U16:
+         wfx->wFormatTag = WAVE_FORMAT_PCM;
+         wfx->wBitsPerSample = 16;
+-        wfx->nAvgBytesPerSec <<= 1;
+-        wfx->nBlockAlign <<= 1;
++        bytes_per_sample = 2;
+         break;
+ 
+     case AUDIO_FORMAT_S32:
+     case AUDIO_FORMAT_U32:
+         wfx->wFormatTag = WAVE_FORMAT_PCM;
+         wfx->wBitsPerSample = 32;
+-        wfx->nAvgBytesPerSec <<= 2;
+-        wfx->nBlockAlign <<= 2;
++        bytes_per_sample = 4;
+         break;
+ 
+     case AUDIO_FORMAT_F32:
+         wfx->wFormatTag = WAVE_FORMAT_IEEE_FLOAT;
+         wfx->wBitsPerSample = 32;
+-        wfx->nAvgBytesPerSec <<= 2;
+-        wfx->nBlockAlign <<= 2;
++        bytes_per_sample = 4;
+         break;
+ 
+     default:
+@@ -57,6 +55,34 @@ int waveformat_from_audio_settings (WAVEFORMATEX *wfx,
+         return -1;
+     }
+ 
++    wfx->nBlockAlign = (WORD)(as->nchannels * bytes_per_sample);
++    wfx->nAvgBytesPerSec = (DWORD)as->freq * wfx->nBlockAlign;
++    return 0;
++}
++
++static const GUID xgrid_pcm_subformat = {
++    0x00000001, 0x0000, 0x0010,
++    { 0x80, 0x00, 0x00, 0xaa, 0x00, 0x38, 0x9b, 0x71 }
++};
++
++int waveformat_ext_from_audio_settings (WAVEFORMATEXTENSIBLE *wfx,
++                                        struct audsettings *as)
++{
++    memset(wfx, 0, sizeof(*wfx));
++    if (waveformat_from_audio_settings(&wfx->Format, as)) {
++        return -1;
++    }
++    if (as->nchannels > 2) {
++        wfx->Format.wFormatTag = WAVE_FORMAT_EXTENSIBLE;
++        wfx->Format.cbSize = sizeof(*wfx) - sizeof(WAVEFORMATEX);
++        wfx->Samples.wValidBitsPerSample = wfx->Format.wBitsPerSample;
++        wfx->dwChannelMask = as->nchannels == 6
++            ? SPEAKER_FRONT_LEFT | SPEAKER_FRONT_RIGHT |
++              SPEAKER_FRONT_CENTER | SPEAKER_LOW_FREQUENCY |
++              SPEAKER_BACK_LEFT | SPEAKER_BACK_RIGHT
++            : 0;
++        wfx->SubFormat = xgrid_pcm_subformat;
++    }
+     return 0;
+ }
+ 
+@@ -78,15 +104,20 @@ int waveformat_to_audio_settings (WAVEFORMATEX *wfx,
+         as->nchannels = 2;
+         break;
+ 
++    case 6:
++        as->nchannels = 6;
++        break;
++
+     default:
+         dolog (
+-            "Invalid wave format, number of channels is not 1 or 2, but %d\n",
++            "Invalid wave format, number of channels is not 1, 2 or 6, but %d\n",
+             wfx->nChannels
+             );
+         return -1;
+     }
+ 
+-    if (wfx->wFormatTag == WAVE_FORMAT_PCM) {
++    if (wfx->wFormatTag == WAVE_FORMAT_PCM ||
++        wfx->wFormatTag == WAVE_FORMAT_EXTENSIBLE) {
+         switch (wfx->wBitsPerSample) {
+         case 8:
+             as->fmt = AUDIO_FORMAT_U8;
+diff --git a/core/audio/audio_win_int.h b/core/audio/audio_win_int.h
+index fa5b3cb8..3a0e0281 100644
+--- a/core/audio/audio_win_int.h
++++ b/core/audio/audio_win_int.h
+@@ -1,9 +1,14 @@
+ #ifndef AUDIO_WIN_INT_H
+ #define AUDIO_WIN_INT_H
+ 
++#include <mmreg.h>
++
+ int waveformat_from_audio_settings (WAVEFORMATEX *wfx,
+                                     struct audsettings *as);
+ 
++int waveformat_ext_from_audio_settings (WAVEFORMATEXTENSIBLE *wfx,
++                                        struct audsettings *as);
++
+ int waveformat_to_audio_settings (WAVEFORMATEX *wfx,
+                                   struct audsettings *as);
+ 
+diff --git a/core/audio/dsound_template.h b/core/audio/dsound_template.h
+index 0678f2de..5695a3a8 100644
+--- a/core/audio/dsound_template.h
++++ b/core/audio/dsound_template.h
+@@ -167,7 +167,7 @@ static int dsound_init_out(HWVoiceOut *hw, struct audsettings *as,
+     int err;
+     HRESULT hr;
+     dsound *s = drv_opaque;
+-    WAVEFORMATEX wfx;
++    WAVEFORMATEXTENSIBLE wfx;
+     struct audsettings obt_as;
+ #ifdef DSBTYPE_IN
+     const char *typ = "ADC";
+@@ -188,14 +188,14 @@ static int dsound_init_out(HWVoiceOut *hw, struct audsettings *as,
+         return -1;
+     }
+ 
+-    err = waveformat_from_audio_settings (&wfx, as);
++    err = waveformat_ext_from_audio_settings (&wfx, as);
+     if (err) {
+         return -1;
+     }
+ 
+     memset (&bd, 0, sizeof (bd));
+     bd.dwSize = sizeof (bd);
+-    bd.lpwfxFormat = &wfx;
++    bd.lpwfxFormat = &wfx.Format;
+     bd.dwBufferBytes = audio_buffer_bytes(pdo, as, 92880);
+ #ifdef DSBTYPE_IN
+     hr = IDirectSoundCapture_CreateCaptureBuffer (
+@@ -219,7 +219,8 @@ static int dsound_init_out(HWVoiceOut *hw, struct audsettings *as,
+         return -1;
+     }
+ 
+-    hr = glue (IFACE, _GetFormat) (ds->FIELD, &wfx, sizeof (wfx), NULL);
++    hr = glue (IFACE, _GetFormat) (ds->FIELD, &wfx.Format, sizeof (wfx),
++                                   NULL);
+     if (FAILED (hr)) {
+         dsound_logerr2 (hr, typ, "Could not get " NAME " format\n");
+         goto fail0;
+@@ -227,7 +228,7 @@ static int dsound_init_out(HWVoiceOut *hw, struct audsettings *as,
+ 
+ #ifdef DEBUG_DSOUND
+     dolog (NAME "\n");
+-    print_wave_format (&wfx);
++    print_wave_format (&wfx.Format);
+ #endif
+ 
+     memset (&bc, 0, sizeof (bc));
+@@ -239,7 +240,7 @@ static int dsound_init_out(HWVoiceOut *hw, struct audsettings *as,
+         goto fail0;
+     }
+ 
+-    err = waveformat_to_audio_settings (&wfx, &obt_as);
++    err = waveformat_to_audio_settings (&wfx.Format, &obt_as);
+     if (err) {
+         goto fail0;
+     }
+diff --git a/core/audio/mixeng.c b/core/audio/mixeng.c
+index e63c76e0..c94eeead 100644
+--- a/core/audio/mixeng.c
++++ b/core/audio/mixeng.c
+@@ -159,7 +159,7 @@
+ #undef ITYPE
+ #undef SHIFT
+ 
+-t_sample *mixeng_conv[2][2][2][3] = {
++t_sample *mixeng_conv[3][2][2][3] = {
+     {
+         {
+             {
+@@ -211,10 +211,36 @@ t_sample *mixeng_conv[2][2][2][3] = {
+                 conv_swap_int32_t_to_stereo,
+             }
+         }
++    },
++    {
++        {
++            {
++                conv_natural_uint8_t_to_6ch,
++                conv_natural_uint16_t_to_6ch,
++                conv_natural_uint32_t_to_6ch
++            },
++            {
++                conv_natural_uint8_t_to_6ch,
++                conv_swap_uint16_t_to_6ch,
++                conv_swap_uint32_t_to_6ch
++            }
++        },
++        {
++            {
++                conv_natural_int8_t_to_6ch,
++                conv_natural_int16_t_to_6ch,
++                conv_natural_int32_t_to_6ch
++            },
++            {
++                conv_natural_int8_t_to_6ch,
++                conv_swap_int16_t_to_6ch,
++                conv_swap_int32_t_to_6ch,
++            }
++        }
+     }
+ };
+ 
+-f_sample *mixeng_clip[2][2][2][3] = {
++f_sample *mixeng_clip[3][2][2][3] = {
+     {
+         {
+             {
+@@ -266,6 +292,32 @@ f_sample *mixeng_clip[2][2][2][3] = {
+                 clip_swap_int32_t_from_stereo
+             }
+         }
++    },
++    {
++        {
++            {
++                clip_natural_uint8_t_from_6ch,
++                clip_natural_uint16_t_from_6ch,
++                clip_natural_uint32_t_from_6ch
++            },
++            {
++                clip_natural_uint8_t_from_6ch,
++                clip_swap_uint16_t_from_6ch,
++                clip_swap_uint32_t_from_6ch
++            }
++        },
++        {
++            {
++                clip_natural_int8_t_from_6ch,
++                clip_natural_int16_t_from_6ch,
++                clip_natural_int32_t_from_6ch
++            },
++            {
++                clip_natural_int8_t_from_6ch,
++                clip_swap_int16_t_from_6ch,
++                clip_swap_int32_t_from_6ch
++            }
++        }
+     }
+ };
+ 
+@@ -297,6 +349,9 @@ static void conv_natural_float_to_mono(struct st_sample *dst, const void *src,
+ 
+     while (samples--) {
+         dst->r = dst->l = CONV_NATURAL_FLOAT(*in++);
++        for (int c = 2; c < MIXENG_MAX_CHANNELS; c++) {
++            dst->ch[c] = 0;
++        }
+         dst++;
+     }
+ }
+@@ -308,6 +363,9 @@ static void conv_swap_float_to_mono(struct st_sample *dst, const void *src,
+ 
+     while (samples--) {
+         dst->r = dst->l = CONV_NATURAL_FLOAT(F32S_TO_F32(*in_f32s++));
++        for (int c = 2; c < MIXENG_MAX_CHANNELS; c++) {
++            dst->ch[c] = 0;
++        }
+         dst++;
+     }
+ }
+@@ -320,6 +378,9 @@ static void conv_natural_float_to_stereo(struct st_sample *dst, const void *src,
+     while (samples--) {
+         dst->l = CONV_NATURAL_FLOAT(*in++);
+         dst->r = CONV_NATURAL_FLOAT(*in++);
++        for (int c = 2; c < MIXENG_MAX_CHANNELS; c++) {
++            dst->ch[c] = 0;
++        }
+         dst++;
+     }
+ }
+@@ -332,11 +393,40 @@ static void conv_swap_float_to_stereo(struct st_sample *dst, const void *src,
+     while (samples--) {
+         dst->l = CONV_NATURAL_FLOAT(F32S_TO_F32(*in_f32s++));
+         dst->r = CONV_NATURAL_FLOAT(F32S_TO_F32(*in_f32s++));
++        for (int c = 2; c < MIXENG_MAX_CHANNELS; c++) {
++            dst->ch[c] = 0;
++        }
++        dst++;
++    }
++}
++
++static void conv_natural_float_to_6ch(struct st_sample *dst, const void *src,
++                                      int samples)
++{
++    const float *in = src;
++
++    while (samples--) {
++        for (int c = 0; c < MIXENG_MAX_CHANNELS; c++) {
++            dst->ch[c] = CONV_NATURAL_FLOAT(*in++);
++        }
++        dst++;
++    }
++}
++
++static void conv_swap_float_to_6ch(struct st_sample *dst, const void *src,
++                                   int samples)
++{
++    const uint32_t *in_f32s = src;
++
++    while (samples--) {
++        for (int c = 0; c < MIXENG_MAX_CHANNELS; c++) {
++            dst->ch[c] = CONV_NATURAL_FLOAT(F32S_TO_F32(*in_f32s++));
++        }
+         dst++;
+     }
+ }
+ 
+-t_sample *mixeng_conv_float[2][2] = {
++t_sample *mixeng_conv_float[3][2] = {
+     {
+         conv_natural_float_to_mono,
+         conv_swap_float_to_mono,
+@@ -344,6 +434,10 @@ t_sample *mixeng_conv_float[2][2] = {
+     {
+         conv_natural_float_to_stereo,
+         conv_swap_float_to_stereo,
++    },
++    {
++        conv_natural_float_to_6ch,
++        conv_swap_float_to_6ch,
+     }
+ };
+ 
+@@ -393,7 +487,33 @@ static void clip_swap_float_from_stereo(
+     }
+ }
+ 
+-f_sample *mixeng_clip_float[2][2] = {
++static void clip_natural_float_from_6ch(
++    void *dst, const struct st_sample *src, int samples)
++{
++    float *out = dst;
++
++    while (samples--) {
++        for (int c = 0; c < MIXENG_MAX_CHANNELS; c++) {
++            *out++ = CLIP_NATURAL_FLOAT(src->ch[c]);
++        }
++        src++;
++    }
++}
++
++static void clip_swap_float_from_6ch(
++    void *dst, const struct st_sample *src, int samples)
++{
++    uint32_t *out_f32s = dst;
++
++    while (samples--) {
++        for (int c = 0; c < MIXENG_MAX_CHANNELS; c++) {
++            *out_f32s++ = F32_TO_F32S(CLIP_NATURAL_FLOAT(src->ch[c]));
++        }
++        src++;
++    }
++}
++
++f_sample *mixeng_clip_float[3][2] = {
+     {
+         clip_natural_float_from_mono,
+         clip_swap_float_from_mono,
+@@ -401,6 +521,10 @@ f_sample *mixeng_clip_float[2][2] = {
+     {
+         clip_natural_float_from_stereo,
+         clip_swap_float_from_stereo,
++    },
++    {
++        clip_natural_float_from_6ch,
++        clip_swap_float_from_6ch,
+     }
+ };
+ 
+@@ -485,8 +609,7 @@ void *st_rate_start (int inrate, int outrate)
+     rate->opos_inc = ((uint64_t) inrate << 32) / outrate;
+ 
+     rate->ipos = 0;
+-    rate->ilast.l = 0;
+-    rate->ilast.r = 0;
++    memset(&rate->ilast, 0, sizeof(rate->ilast));
+     return rate;
+ }
+ 
+@@ -588,21 +711,26 @@ void mixeng_clear (struct st_sample *buf, int len)
+     memset (buf, 0, len * sizeof (struct st_sample));
+ }
+ 
+-void mixeng_volume (struct st_sample *buf, int len, struct mixeng_volume *vol)
++void mixeng_volume (struct st_sample *buf, int len, struct mixeng_volume *vol,
++                    int channels)
+ {
+     if (vol->mute) {
+         mixeng_clear (buf, len);
+         return;
+     }
+ 
++    if (channels < 1 || channels > MIXENG_MAX_CHANNELS) {
++        channels = MIXENG_MAX_CHANNELS;
++    }
++
+     while (len--) {
++        for (int c = 0; c < channels; c++) {
+ #ifdef FLOAT_MIXENG
+-        buf->l = buf->l * vol->l;
+-        buf->r = buf->r * vol->r;
++            buf->ch[c] = buf->ch[c] * vol->v[c];
+ #else
+-        buf->l = (buf->l * vol->l) >> 32;
+-        buf->r = (buf->r * vol->r) >> 32;
++            buf->ch[c] = (buf->ch[c] * vol->v[c]) >> 32;
+ #endif
++        }
+         buf += 1;
+     }
+ }
+diff --git a/core/audio/mixeng.h b/core/audio/mixeng.h
+index f63283f4..5ab71801 100644
+--- a/core/audio/mixeng.h
++++ b/core/audio/mixeng.h
+@@ -25,25 +25,58 @@
+ #ifndef QEMU_MIXENG_H
+ #define QEMU_MIXENG_H
+ 
++#define MIXENG_MAX_CHANNELS 6
++
++/*
++ * Layouts the mixing engine carries: mono, stereo and 5.1 (FL FR C LFE BL BR).
++ * A stereo or mono stream leaves the unused channels zero.
++ */
++static inline int mixeng_channel_layout_index(int nchannels)
++{
++    return nchannels == 6 ? 2 : nchannels == 2 ? 1 : 0;
++}
++
+ #ifdef FLOAT_MIXENG
+ typedef float mixeng_real;
+-struct mixeng_volume { int mute; mixeng_real r; mixeng_real l; };
+-struct st_sample { mixeng_real l; mixeng_real r; };
++struct mixeng_volume {
++    int mute;
++    union {
++        struct { mixeng_real l, r; };
++        mixeng_real v[MIXENG_MAX_CHANNELS];
++    };
++};
++struct st_sample {
++    union {
++        struct { mixeng_real l, r; };
++        mixeng_real ch[MIXENG_MAX_CHANNELS];
++    };
++};
+ #else
+-struct mixeng_volume { int mute; int64_t r; int64_t l; };
+-struct st_sample { int64_t l; int64_t r; };
++struct mixeng_volume {
++    int mute;
++    union {
++        struct { int64_t l, r; };
++        int64_t v[MIXENG_MAX_CHANNELS];
++    };
++};
++struct st_sample {
++    union {
++        struct { int64_t l, r; };
++        int64_t ch[MIXENG_MAX_CHANNELS];
++    };
++};
+ #endif
+ 
+ typedef void (t_sample) (struct st_sample *dst, const void *src, int samples);
+ typedef void (f_sample) (void *dst, const struct st_sample *src, int samples);
+ 
+-/* indices: [stereo][signed][swap endianness][8, 16 or 32-bits] */
+-extern t_sample *mixeng_conv[2][2][2][3];
+-extern f_sample *mixeng_clip[2][2][2][3];
++/* indices: [layout: mono/stereo/5.1][signed][swap endianness][8, 16 or 32-bits] */
++extern t_sample *mixeng_conv[3][2][2][3];
++extern f_sample *mixeng_clip[3][2][2][3];
+ 
+-/* indices: [stereo][swap endianness] */
+-extern t_sample *mixeng_conv_float[2][2];
+-extern f_sample *mixeng_clip_float[2][2];
++/* indices: [layout: mono/stereo/5.1][swap endianness] */
++extern t_sample *mixeng_conv_float[3][2];
++extern f_sample *mixeng_clip_float[3][2];
+ 
+ void *st_rate_start (int inrate, int outrate);
+ void st_rate_flow(void *opaque, st_sample *ibuf, st_sample *obuf,
+@@ -54,6 +87,7 @@ void st_rate_stop (void *opaque);
+ uint32_t st_rate_frames_out(void *opaque, uint32_t frames_in);
+ uint32_t st_rate_frames_in(void *opaque, uint32_t frames_out);
+ void mixeng_clear (struct st_sample *buf, int len);
+-void mixeng_volume (struct st_sample *buf, int len, struct mixeng_volume *vol);
++void mixeng_volume (struct st_sample *buf, int len, struct mixeng_volume *vol,
++                    int channels);
+ 
+ #endif /* QEMU_MIXENG_H */
+diff --git a/core/audio/mixeng_template.h b/core/audio/mixeng_template.h
+index bc8509e4..bfde9e5a 100644
+--- a/core/audio/mixeng_template.h
++++ b/core/audio/mixeng_template.h
+@@ -106,6 +106,9 @@ static void glue (glue (conv_, ET), _to_stereo)
+     while (samples--) {
+         out->l = glue (conv_, ET) (*in++);
+         out->r = glue (conv_, ET) (*in++);
++        for (int c = 2; c < MIXENG_MAX_CHANNELS; c++) {
++            out->ch[c] = 0;
++        }
+         out += 1;
+     }
+ }
+@@ -119,11 +122,28 @@ static void glue (glue (conv_, ET), _to_mono)
+     while (samples--) {
+         out->l = glue (conv_, ET) (in[0]);
+         out->r = out->l;
++        for (int c = 2; c < MIXENG_MAX_CHANNELS; c++) {
++            out->ch[c] = 0;
++        }
+         out += 1;
+         in += 1;
+     }
+ }
+ 
++static void glue (glue (conv_, ET), _to_6ch)
++    (struct st_sample *dst, const void *src, int samples)
++{
++    struct st_sample *out = dst;
++    IN_T *in = (IN_T *) src;
++
++    while (samples--) {
++        for (int c = 0; c < MIXENG_MAX_CHANNELS; c++) {
++            out->ch[c] = glue (conv_, ET) (*in++);
++        }
++        out += 1;
++    }
++}
++
+ static void glue (glue (clip_, ET), _from_stereo)
+     (void *dst, const struct st_sample *src, int samples)
+ {
+@@ -147,6 +167,19 @@ static void glue (glue (clip_, ET), _from_mono)
+     }
+ }
+ 
++static void glue (glue (clip_, ET), _from_6ch)
++    (void *dst, const struct st_sample *src, int samples)
++{
++    const struct st_sample *in = src;
++    IN_T *out = (IN_T *) dst;
++    while (samples--) {
++        for (int c = 0; c < MIXENG_MAX_CHANNELS; c++) {
++            *out++ = glue (clip_, ET) (in->ch[c]);
++        }
++        in += 1;
++    }
++}
++
+ #undef ET
+ #undef HALF
+ #undef IN_T
+diff --git a/core/audio/rate_template.h b/core/audio/rate_template.h
+index 6648f0d2..5e0c2333 100644
+--- a/core/audio/rate_template.h
++++ b/core/audio/rate_template.h
+@@ -49,8 +49,9 @@ void NAME (void *opaque, struct st_sample *ibuf, struct st_sample *obuf,
+     if (rate->opos_inc == (1ULL + UINT_MAX)) {
+         int i, n = *isamp > *osamp ? *osamp : *isamp;
+         for (i = 0; i < n; i++) {
+-            OP (obuf[i].l, ibuf[i].l);
+-            OP (obuf[i].r, ibuf[i].r);
++            for (int c = 0; c < MIXENG_MAX_CHANNELS; c++) {
++                OP (obuf[i].ch[c], ibuf[i].ch[c]);
++            }
+         }
+         *isamp = n;
+         *osamp = n;
+@@ -98,17 +99,21 @@ void NAME (void *opaque, struct st_sample *ibuf, struct st_sample *obuf,
+ #else
+         t = (rate->opos & UINT_MAX) / (mixeng_real) UINT_MAX;
+ #endif
+-        out.l = (ilast.l * (1.0 - t)) + icur.l * t;
+-        out.r = (ilast.r * (1.0 - t)) + icur.r * t;
++        for (int c = 0; c < MIXENG_MAX_CHANNELS; c++) {
++            out.ch[c] = (ilast.ch[c] * (1.0 - t)) + icur.ch[c] * t;
++        }
+ #else
+         t = rate->opos & 0xffffffff;
+-        out.l = (ilast.l * ((int64_t) UINT_MAX - t) + icur.l * t) >> 32;
+-        out.r = (ilast.r * ((int64_t) UINT_MAX - t) + icur.r * t) >> 32;
++        for (int c = 0; c < MIXENG_MAX_CHANNELS; c++) {
++            out.ch[c] = (ilast.ch[c] * ((int64_t) UINT_MAX - t) +
++                         icur.ch[c] * t) >> 32;
++        }
+ #endif
+ 
+         /* output sample & increment position */
+-        OP (obuf->l, out.l);
+-        OP (obuf->r, out.r);
++        for (int c = 0; c < MIXENG_MAX_CHANNELS; c++) {
++            OP (obuf->ch[c], out.ch[c]);
++        }
+         obuf += 1;
+         rate->opos += rate->opos_inc;
+     }
+diff --git a/core/audio/wasapiaudio.c b/core/audio/wasapiaudio.c
+index 714ba4ed..79009c88 100644
+--- a/core/audio/wasapiaudio.c
++++ b/core/audio/wasapiaudio.c
+@@ -224,9 +224,15 @@ static WAVEFORMATEXTENSIBLE *wasapi_create_format(Wasapi *s,
+         wfx->Format.nSamplesPerSec * wfx->Format.nBlockAlign;
+     wfx->Format.cbSize = sizeof(WAVEFORMATEXTENSIBLE) - sizeof(WAVEFORMATEX);
+     wfx->Samples.wValidBitsPerSample = 16;
+-    wfx->dwChannelMask = as->nchannels == 2
+-        ? SPEAKER_FRONT_LEFT | SPEAKER_FRONT_RIGHT
+-        : 0;
++    if (as->nchannels == 6) {
++        wfx->dwChannelMask = SPEAKER_FRONT_LEFT | SPEAKER_FRONT_RIGHT |
++                             SPEAKER_FRONT_CENTER | SPEAKER_LOW_FREQUENCY |
++                             SPEAKER_BACK_LEFT | SPEAKER_BACK_RIGHT;
++    } else if (as->nchannels == 2) {
++        wfx->dwChannelMask = SPEAKER_FRONT_LEFT | SPEAKER_FRONT_RIGHT;
++    } else {
++        wfx->dwChannelMask = 0;
++    }
+     wfx->SubFormat = KSDATAFORMAT_SUBTYPE_PCM;
+ 
+     s->format = as->fmt;
+@@ -363,6 +369,22 @@ static int wasapi_initialize_client(Wasapi *s, struct audsettings *as,
+     REFERENCE_TIME period;
+     HRESULT hr;
+ 
++    if (!exclusive && as->nchannels > 2) {
++        WAVEFORMATEX *mix = NULL;
++        if (SUCCEEDED(IAudioClient_GetMixFormat(s->client, &mix)) &&
++            mix != NULL) {
++            int endpoint_channels = mix->nChannels;
++            CoTaskMemFree(mix);
++            if (endpoint_channels < as->nchannels) {
++                error_setg(errp,
++                           "WASAPI endpoint mixes %d channels; %d-channel "
++                           "output needs a matching endpoint",
++                           endpoint_channels, as->nchannels);
++                return -1;
++            }
++        }
++    }
++
+     wfx = wasapi_create_format(s, as, errp);
+     if (wfx == NULL) {
+         return -1;
+diff --git a/core/audio/wavaudio.c b/core/audio/wavaudio.c
+index 6dcd0752..c27421ae 100644
+--- a/core/audio/wavaudio.c
++++ b/core/audio/wavaudio.c
+@@ -34,6 +34,7 @@ typedef struct WAVVoiceOut {
+     FILE *f;
+     RateCtl rate;
+     int total_samples;
++    size_t header_size;
+ } WAVVoiceOut;
+ 
+ static size_t wav_write_out(HWVoiceOut *hw, void *buf, size_t len)
+@@ -65,28 +66,23 @@ static int wav_init_out(HWVoiceOut *hw, struct audsettings *as,
+                         void *drv_opaque)
+ {
+     WAVVoiceOut *wav = (WAVVoiceOut *) hw;
+-    int bits16 = 0, stereo = 0;
+-    uint8_t hdr[] = {
+-        0x52, 0x49, 0x46, 0x46, 0x00, 0x00, 0x00, 0x00, 0x57, 0x41, 0x56,
+-        0x45, 0x66, 0x6d, 0x74, 0x20, 0x10, 0x00, 0x00, 0x00, 0x01, 0x00,
+-        0x02, 0x00, 0x44, 0xac, 0x00, 0x00, 0x10, 0xb1, 0x02, 0x00, 0x04,
+-        0x00, 0x10, 0x00, 0x64, 0x61, 0x74, 0x61, 0x00, 0x00, 0x00, 0x00
+-    };
++    uint8_t hdr[68];
++    size_t hdr_len = 0;
+     Audiodev *dev = drv_opaque;
+     AudiodevWavOptions *wopts = &dev->u.wav;
+-    struct audsettings wav_as = audiodev_to_audsettings(dev->u.wav.out);
++    struct audsettings wav_as = *as;
+     const char *wav_path = wopts->path ?: "qemu.wav";
++    int bytes_per_sample;
+ 
+-    stereo = wav_as.nchannels == 2;
+     switch (wav_as.fmt) {
+     case AUDIO_FORMAT_S8:
+     case AUDIO_FORMAT_U8:
+-        bits16 = 0;
++        bytes_per_sample = 1;
+         break;
+ 
+     case AUDIO_FORMAT_S16:
+     case AUDIO_FORMAT_U16:
+-        bits16 = 1;
++        bytes_per_sample = 2;
+         break;
+ 
+     case AUDIO_FORMAT_S32:
+@@ -102,16 +98,55 @@ static int wav_init_out(HWVoiceOut *hw, struct audsettings *as,
+         abort();
+     }
+ 
+-    hdr[34] = bits16 ? 0x10 : 0x08;
+-
+     wav_as.endianness = 0;
+     audio_pcm_init_info (&hw->info, &wav_as);
++    if (hw->info.nchannels != 1 && hw->info.nchannels != 2 &&
++        hw->info.nchannels != MIXENG_MAX_CHANNELS) {
++        dolog("WAVE files cannot carry %d channels\n", hw->info.nchannels);
++        return -1;
++    }
+ 
+     hw->samples = 1024;
+-    le_store (hdr + 22, hw->info.nchannels, 2);
+-    le_store (hdr + 24, hw->info.freq, 4);
+-    le_store (hdr + 28, hw->info.freq << (bits16 + stereo), 4);
+-    le_store (hdr + 32, 1 << (bits16 + stereo), 2);
++
++    if (hw->info.nchannels == MIXENG_MAX_CHANNELS) {
++        /* WAVE_FORMAT_EXTENSIBLE with the 5.1 channel mask (FL FR C LFE BL BR). */
++        static const uint8_t pcm_guid[16] = {
++            0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x10, 0x00,
++            0x80, 0x00, 0x00, 0xaa, 0x00, 0x38, 0x9b, 0x71
++        };
++        hdr_len = sizeof(hdr);
++        memset(hdr, 0, sizeof(hdr));
++        memcpy(hdr + 0, "RIFF", 4);
++        memcpy(hdr + 8, "WAVEfmt ", 8);
++        le_store(hdr + 16, 40, 4);
++        le_store(hdr + 20, 0xfffe, 2);
++        le_store(hdr + 22, hw->info.nchannels, 2);
++        le_store(hdr + 24, hw->info.freq, 4);
++        le_store(hdr + 28, hw->info.freq * hw->info.nchannels *
++                              bytes_per_sample, 4);
++        le_store(hdr + 32, hw->info.nchannels * bytes_per_sample, 2);
++        le_store(hdr + 34, bytes_per_sample * 8, 2);
++        le_store(hdr + 36, 22, 2);
++        le_store(hdr + 38, bytes_per_sample * 8, 2);
++        le_store(hdr + 40, 0x3f, 4);
++        memcpy(hdr + 44, pcm_guid, sizeof(pcm_guid));
++        memcpy(hdr + 60, "data", 4);
++    } else {
++        static const uint8_t base_hdr[] = {
++            0x52, 0x49, 0x46, 0x46, 0x00, 0x00, 0x00, 0x00, 0x57, 0x41, 0x56,
++            0x45, 0x66, 0x6d, 0x74, 0x20, 0x10, 0x00, 0x00, 0x00, 0x01, 0x00,
++            0x02, 0x00, 0x44, 0xac, 0x00, 0x00, 0x10, 0xb1, 0x02, 0x00, 0x04,
++            0x00, 0x10, 0x00, 0x64, 0x61, 0x74, 0x61, 0x00, 0x00, 0x00, 0x00
++        };
++        hdr_len = sizeof(base_hdr);
++        memcpy(hdr, base_hdr, hdr_len);
++        hdr[34] = bytes_per_sample * 8;
++        le_store(hdr + 22, hw->info.nchannels, 2);
++        le_store(hdr + 24, hw->info.freq, 4);
++        le_store(hdr + 28, hw->info.freq * hw->info.nchannels *
++                              bytes_per_sample, 4);
++        le_store(hdr + 32, hw->info.nchannels * bytes_per_sample, 2);
++    }
+ 
+     int fd = qemu_open_old(wav_path,
+                            O_WRONLY | O_CREAT | O_TRUNC | O_BINARY, 0600);
+@@ -129,11 +164,12 @@ static int wav_init_out(HWVoiceOut *hw, struct audsettings *as,
+         return -1;
+     }
+ 
+-    if (fwrite (hdr, sizeof (hdr), 1, wav->f) != 1) {
++    if (fwrite (hdr, hdr_len, 1, wav->f) != 1) {
+         dolog ("wav_init_out: failed to write header\nReason: %s\n",
+                strerror(errno));
+         return -1;
+     }
++    wav->header_size = hdr_len;
+ 
+     audio_rate_start(&wav->rate);
+     return 0;
+@@ -145,7 +181,7 @@ static void wav_fini_out (HWVoiceOut *hw)
+     uint8_t rlen[4];
+     uint8_t dlen[4];
+     uint32_t datalen = wav->total_samples * hw->info.bytes_per_frame;
+-    uint32_t rifflen = datalen + 36;
++    uint32_t rifflen = datalen + (uint32_t)wav->header_size - 8;
+ 
+     if (!wav->f) {
+         return;
+@@ -164,7 +200,7 @@ static void wav_fini_out (HWVoiceOut *hw)
+                strerror (errno));
+         goto doclose;
+     }
+-    if (fseek (wav->f, 32, SEEK_CUR)) {
++    if (fseek (wav->f, (long)wav->header_size - 4, SEEK_SET)) {
+         dolog ("wav_fini_out: fseek to dlen failed\nReason: %s\n",
+                strerror (errno));
+         goto doclose;
+diff --git a/core/config_spec.yml b/core/config_spec.yml
+index ef9fb154..7b558d12 100644
+--- a/core/config_spec.yml
++++ b/core/config_spec.yml
+@@ -376,6 +376,9 @@ audio:
+   hrtf:
+     type: bool
+     default: true
++  surround:
++    type: bool
++    default: false
+   volume_limit:
+     type: number
+     default: 1
+diff --git a/core/hw/xbox/mcpx/apu/apu.c b/core/hw/xbox/mcpx/apu/apu.c
+index bbdf8176..c1829b42 100644
+--- a/core/hw/xbox/mcpx/apu/apu.c
++++ b/core/hw/xbox/mcpx/apu/apu.c
+@@ -134,12 +134,14 @@ static void throttle_publish_debug(MCPXAPUState *d)
+     g_dbg.throttle.deviation.avg_us = d->throttle.deviation.sum_us / d->throttle.deviation.count;
+     g_dbg.throttle.deviation.max_us = d->throttle.deviation.max_us;
+     if (d->throttle.queued_bytes_count > 0) {
+-        g_dbg.throttle.latency.min_ms = d->throttle.queued_bytes_min / (float)MONITOR_BYTES_PER_MS;
++        float bytes_per_ms = 48000.0f * MAX(d->monitor.channels, 2) * 2 /
++                             1000.0f;
++        g_dbg.throttle.latency.min_ms = d->throttle.queued_bytes_min / bytes_per_ms;
+         g_dbg.throttle.latency.avg_ms = d->throttle.queued_bytes_sum /
+-            (d->throttle.queued_bytes_count * (float)MONITOR_BYTES_PER_MS);
+-        g_dbg.throttle.latency.max_ms = d->throttle.queued_bytes_max / (float)MONITOR_BYTES_PER_MS;
+-        g_dbg.throttle.latency.low_ms = d->monitor.queued_bytes_low / (float)MONITOR_BYTES_PER_MS;
+-        g_dbg.throttle.latency.high_ms = d->monitor.queued_bytes_high / (float)MONITOR_BYTES_PER_MS;
++            (d->throttle.queued_bytes_count * bytes_per_ms);
++        g_dbg.throttle.latency.max_ms = d->throttle.queued_bytes_max / bytes_per_ms;
++        g_dbg.throttle.latency.low_ms = d->monitor.queued_bytes_low / bytes_per_ms;
++        g_dbg.throttle.latency.high_ms = d->monitor.queued_bytes_high / bytes_per_ms;
+     }
+     d->throttle.pacing.backoff = d->throttle.pacing.ok = d->throttle.pacing.speedup = 0;
+     d->throttle.deviation.min_us = d->throttle.deviation.max_us = d->throttle.deviation.sum_us = 0;
+diff --git a/core/hw/xbox/mcpx/apu/apu_int.h b/core/hw/xbox/mcpx/apu/apu_int.h
+index 2365ba2a..0b5e50b1 100644
+--- a/core/hw/xbox/mcpx/apu/apu_int.h
++++ b/core/hw/xbox/mcpx/apu/apu_int.h
+@@ -119,13 +119,15 @@ typedef struct MCPXAPUState {
+ 
+     struct {
+         McpxApuDebugMonitorPoint point;
++        int channels; // 2 stereo, or 6 for 5.1 surround (FL FR C LFE BL BR)
+         int16_t frame_buf[256][2]; // 1 EP frame (0x400 bytes)
++        int16_t frame6_buf[256][6]; // 1 EP frame of the six speaker outputs
+         XGridHostAudioStream *stream;
+         int queued_bytes_low, queued_bytes_high;
+         bool muted;
+         XGridHostAudioDevice *audio_device;
+         QemuMutex audio_lock;
+-        int16_t audio_ring[32][256][2];
++        int16_t audio_ring[32][256 * 6];
+         unsigned int audio_head, audio_tail;
+         uint64_t audio_dropped;
+     } monitor;
+diff --git a/core/hw/xbox/mcpx/apu/apu_regs.h b/core/hw/xbox/mcpx/apu/apu_regs.h
+index 2deee37f..eeadb74f 100644
+--- a/core/hw/xbox/mcpx/apu/apu_regs.h
++++ b/core/hw/xbox/mcpx/apu/apu_regs.h
+@@ -361,6 +361,7 @@ enum MCPX_HW_NOTIFIER {
+ // clang-format on
+ 
+ #define EP_FRAME_US       5333 /* 256/48000 sec (~5.33ms) */
+-#define MONITOR_BYTES_PER_MS 192  /* 48000 Hz * 2ch * 2 bytes / 1000 */
++/* 48000 Hz * 2 channels * 2 bytes / 1000; the monitor scales by its channels. */
++#define MONITOR_BYTES_PER_MS 192
+ 
+ #endif
+diff --git a/core/hw/xbox/mcpx/apu/dsp/gp_ep.c b/core/hw/xbox/mcpx/apu/dsp/gp_ep.c
+index a1212acb..707e317e 100644
+--- a/core/hw/xbox/mcpx/apu/dsp/gp_ep.c
++++ b/core/hw/xbox/mcpx/apu/dsp/gp_ep.c
+@@ -465,15 +465,60 @@ void mcpx_apu_dsp_frame(MCPXAPUState *d, float mixbins[NUM_MIXBINS][NUM_SAMPLES_
+         } while (!dsp_get_halt_requested(d->gp.dsp) && d->gp.realtime);
+         g_dbg.gp.cycles = dsp_get_cycle_count(d->gp.dsp);
+ 
++        /*
++         * 5.1: the GP's six speaker outputs (X:0x1400, 32 samples a channel,
++         * FL FR C LFE BL BR), what its EP encodes for the Dolby Digital out.
++         * The VP's own mix has its own route to the speakers (vp.c).
++         */
++        if (d->monitor.channels == 6 &&
++            d->monitor.point != MCPX_APU_DEBUG_MON_VP) {
++            int off = (d->ep_frame_div % 8) * NUM_SAMPLES_PER_FRAME;
++            for (int c = 0; c < 6; c++) {
++                for (int i = 0; i < NUM_SAMPLES_PER_FRAME; i++) {
++                    uint32_t v =
++                        dsp_read_memory(d->gp.dsp, 'X', 0x1400 + c * 0x20 + i);
++                    d->monitor.frame6_buf[off + i][c] = v >> 8;
++                }
++            }
++        }
++
+         if ((d->monitor.point == MCPX_APU_DEBUG_MON_GP) ||
+             (d->monitor.point == MCPX_APU_DEBUG_MON_GP_OR_EP && !ep_enabled)) {
+             int off = (d->ep_frame_div % 8) * NUM_SAMPLES_PER_FRAME;
+-            for (int i = 0; i < NUM_SAMPLES_PER_FRAME; i++) {
+-                uint32_t l = dsp_read_memory(d->gp.dsp, 'X', 0x1400 + i);
+-                d->monitor.frame_buf[off + i][0] = l >> 8;
+-                uint32_t r =
+-                    dsp_read_memory(d->gp.dsp, 'X', 0x1400 + 1 * 0x20 + i);
+-                d->monitor.frame_buf[off + i][1] = r >> 8;
++            if (g_config.audio.surround) {
++                int32_t s[6][NUM_SAMPLES_PER_FRAME];
++                for (int c = 0; c < 6; c++) {
++                    for (int i = 0; i < NUM_SAMPLES_PER_FRAME; i++) {
++                        const uint32_t v = dsp_read_memory(
++                            d->gp.dsp, 'X', 0x1400 + c * 0x20 + i);
++                        s[c][i] = (int32_t)(v << 8) >> 8;
++                    }
++                }
++                /*
++                 * Stereo fold for recording and two-channel fallback:
++                 * L + 0.707(C + BL), R + 0.707(C + BR).
++                 */
++                const int64_t side = 46341; /* -3 dB in 16.16 */
++                for (int i = 0; i < NUM_SAMPLES_PER_FRAME; i++) {
++                    const int64_t l = ((int64_t)s[0][i] << 16) +
++                                      side * ((int64_t)s[2][i] + s[4][i]);
++                    const int64_t r = ((int64_t)s[1][i] << 16) +
++                                      side * ((int64_t)s[2][i] + s[5][i]);
++                    const int64_t l16 = l >> 24;
++                    const int64_t r16 = r >> 24;
++                    d->monitor.frame_buf[off + i][0] = (int16_t)(
++                        l16 > 32767 ? 32767 : l16 < -32768 ? -32768 : l16);
++                    d->monitor.frame_buf[off + i][1] = (int16_t)(
++                        r16 > 32767 ? 32767 : r16 < -32768 ? -32768 : r16);
++                }
++            } else {
++                for (int i = 0; i < NUM_SAMPLES_PER_FRAME; i++) {
++                    uint32_t l = dsp_read_memory(d->gp.dsp, 'X', 0x1400 + i);
++                    d->monitor.frame_buf[off + i][0] = l >> 8;
++                    uint32_t r = dsp_read_memory(
++                        d->gp.dsp, 'X', 0x1400 + 1 * 0x20 + i);
++                    d->monitor.frame_buf[off + i][1] = r >> 8;
++                }
+             }
+         }
+     }
+diff --git a/core/hw/xbox/mcpx/apu/monitor.c b/core/hw/xbox/mcpx/apu/monitor.c
+index b082a486..a242a83a 100644
+--- a/core/hw/xbox/mcpx/apu/monitor.c
++++ b/core/hw/xbox/mcpx/apu/monitor.c
+@@ -25,6 +25,7 @@
+ 
+ #define MONITOR_AUDIO_SAMPLES 256
+ #define MONITOR_AUDIO_RING 32
++#define MONITOR_MAX_CHANNELS 6
+ 
+ static uint8_t monitor_audio_volume(void)
+ {
+@@ -48,32 +49,36 @@ static uint8_t monitor_audio_volume(void)
+ static void monitor_audio_callback(void *opaque, int avail)
+ {
+     MCPXAPUState *d = opaque;
+-    int16_t frame[MONITOR_AUDIO_SAMPLES][2];
++    int16_t frame[MONITOR_AUDIO_SAMPLES * MONITOR_MAX_CHANNELS];
++    int channels = d->monitor.channels > 0 ? d->monitor.channels : 2;
++    size_t frame_bytes =
++        (size_t)MONITOR_AUDIO_SAMPLES * channels * sizeof(int16_t);
+     uint8_t volume = monitor_audio_volume();
+ 
+     if (d->monitor.audio_device == NULL) {
+         return;
+     }
+ 
+-    xgrid_host_audio_device_set_volume(d->monitor.audio_device, volume, volume);
++    xgrid_host_audio_device_set_volume(d->monitor.audio_device, volume,
++                                       volume);
+ 
+-    while (avail >= (int)sizeof(frame)) {
++    while (avail >= (int)frame_bytes) {
+         qemu_mutex_lock(&d->monitor.audio_lock);
+         if (d->monitor.audio_head == d->monitor.audio_tail) {
+             qemu_mutex_unlock(&d->monitor.audio_lock);
+             break;
+         }
+         memcpy(frame, d->monitor.audio_ring[d->monitor.audio_tail],
+-               sizeof(frame));
++               frame_bytes);
+         d->monitor.audio_tail =
+             (d->monitor.audio_tail + 1) % MONITOR_AUDIO_RING;
+         qemu_mutex_unlock(&d->monitor.audio_lock);
+ 
+         size_t written = xgrid_host_audio_device_write(d->monitor.audio_device,
+-                                                       frame, sizeof(frame));
+-        if (written < sizeof(frame)) {
++                                                       frame, frame_bytes);
++        if (written < frame_bytes) {
+             d->monitor.audio_dropped +=
+-                (sizeof(frame) - written) / (sizeof(int16_t) * 2);
++                (frame_bytes - written) / (sizeof(int16_t) * channels);
+             break;
+         }
+         avail -= (int)written;
+@@ -84,12 +89,12 @@ static void monitor_audio_callback(void *opaque, int avail)
+      * APU thread only queues frames it produced; without this fill a quiet
+      * guest drains the host buffer and every resume looks like an underrun.
+      */
+-    if (avail >= (int)sizeof(frame)) {
+-        memset(frame, 0, sizeof(frame));
+-        while (avail >= (int)sizeof(frame)) {
++    if (avail >= (int)frame_bytes) {
++        memset(frame, 0, frame_bytes);
++        while (avail >= (int)frame_bytes) {
+             size_t written = xgrid_host_audio_device_write(
+-                d->monitor.audio_device, frame, sizeof(frame));
+-            if (written < sizeof(frame)) {
++                d->monitor.audio_device, frame, frame_bytes);
++            if (written < frame_bytes) {
+                 break;
+             }
+             avail -= (int)written;
+@@ -99,6 +104,7 @@ static void monitor_audio_callback(void *opaque, int avail)
+ 
+ void mcpx_apu_monitor_init(MCPXAPUState *d, Error **errp)
+ {
++    d->monitor.channels = 2;
+     d->monitor.stream = NULL;
+     d->monitor.audio_device = NULL;
+     d->monitor.audio_head = 0;
+@@ -109,26 +115,69 @@ void mcpx_apu_monitor_init(MCPXAPUState *d, Error **errp)
+     /*
+      * Feed the selected QEMU backend from the APU mix. The host stream below
+      * stays as a pacing clock and, if the host device cannot open, as the
+-     * audio fallback.
++     * audio fallback. 5.1 asks for six channels and folds the APU's own mix
++     * back to stereo if the selected backend or endpoint cannot take them.
+      */
+-    char error[256];
+-    d->monitor.audio_device = xgrid_host_audio_device_open(
+-        "mcpx-apu", 48000, 2, monitor_audio_callback, d, error, sizeof(error));
+-    if (d->monitor.audio_device == NULL) {
+-        warn_report("APU monitor host audio device unavailable: %s", error);
++    int channels = g_config.audio.surround ? 6 : 2;
++    char error[256] = "";
++
++    if (channels == 6) {
++        d->monitor.audio_device = xgrid_host_audio_device_open(
++            "mcpx-apu", 48000, 6, monitor_audio_callback, d, error,
++            sizeof(error));
++        if (d->monitor.audio_device == NULL) {
++            warn_report("APU monitor 5.1 host audio device unavailable (%s); "
++                        "using stereo", error);
++            channels = 2;
++        }
++    }
++    if (channels == 2 && d->monitor.audio_device == NULL) {
++        d->monitor.audio_device = xgrid_host_audio_device_open(
++            "mcpx-apu", 48000, 2, monitor_audio_callback, d, error,
++            sizeof(error));
++        if (d->monitor.audio_device == NULL) {
++            warn_report("APU monitor host audio device unavailable: %s",
++                        error);
++        }
+     }
+ 
+-    d->monitor.stream = xgrid_host_audio_open(
+-        XGRID_HOST_AUDIO_PLAYBACK, 2, 48000, error, sizeof(error));
++    d->monitor.stream = xgrid_host_audio_open(XGRID_HOST_AUDIO_PLAYBACK,
++                                              channels, 48000, error,
++                                              sizeof(error));
++    if (d->monitor.stream == NULL && channels == 6) {
++        warn_report("APU monitor 5.1 host audio stream unavailable (%s); "
++                    "using stereo", error);
++        if (d->monitor.audio_device != NULL) {
++            xgrid_host_audio_device_set_active(d->monitor.audio_device,
++                                               false);
++            xgrid_host_audio_device_close(d->monitor.audio_device);
++            d->monitor.audio_device = NULL;
++        }
++        channels = 2;
++        d->monitor.audio_device = xgrid_host_audio_device_open(
++            "mcpx-apu", 48000, 2, monitor_audio_callback, d, error,
++            sizeof(error));
++        if (d->monitor.audio_device == NULL) {
++            warn_report("APU monitor host audio device unavailable: %s",
++                        error);
++        }
++        d->monitor.stream = xgrid_host_audio_open(
++            XGRID_HOST_AUDIO_PLAYBACK, 2, 48000, error, sizeof(error));
++    }
+     if (d->monitor.stream == NULL) {
++        if (d->monitor.audio_device != NULL) {
++            xgrid_host_audio_device_close(d->monitor.audio_device);
++            d->monitor.audio_device = NULL;
++        }
+         error_setg(errp, "%s", error);
+         return;
+     }
++    d->monitor.channels = channels;
+ 
+     int dev_buf_frames =
+         xgrid_host_audio_device_buffer_frames(d->monitor.stream);
+-    int dev_drain_bytes = dev_buf_frames * 2 * sizeof(int16_t);
+-    int frame_bytes = sizeof(d->monitor.frame_buf);
++    int dev_drain_bytes = dev_buf_frames * channels * sizeof(int16_t);
++    int frame_bytes = MONITOR_AUDIO_SAMPLES * channels * sizeof(int16_t);
+     int drain = MAX(dev_drain_bytes, frame_bytes);
+     d->monitor.queued_bytes_low = drain;
+     d->monitor.queued_bytes_high = 3 * drain;
+@@ -172,6 +221,12 @@ void mcpx_apu_monitor_frame(MCPXAPUState *d)
+         return;
+     }
+ 
++    int channels = d->monitor.channels > 0 ? d->monitor.channels : 2;
++    const int16_t *out = channels == 6 ? &d->monitor.frame6_buf[0][0]
++                                       : &d->monitor.frame_buf[0][0];
++    size_t out_bytes =
++        (size_t)MONITOR_AUDIO_SAMPLES * channels * sizeof(int16_t);
++
+     /*
+      * Fast-forward drives the APU at guest-virtual pace, which is faster than
+      * the real-time host endpoint can play. Mute the host paths while scaled
+@@ -180,9 +235,11 @@ void mcpx_apu_monitor_frame(MCPXAPUState *d)
+      */
+     if (cpus_get_virtual_clock_scale() > 1) {
+         memset(d->monitor.frame_buf, 0, sizeof(d->monitor.frame_buf));
++        if (channels == 6) {
++            memset(d->monitor.frame6_buf, 0, sizeof(d->monitor.frame6_buf));
++        }
+         xgrid_record_audio_write(&d->monitor.frame_buf[0][0],
+-                                 sizeof(d->monitor.frame_buf) /
+-                                     (sizeof(int16_t) * 2));
++                                 MONITOR_AUDIO_SAMPLES);
+         return;
+     }
+ 
+@@ -192,8 +249,7 @@ void mcpx_apu_monitor_frame(MCPXAPUState *d)
+      * their sound.
+      */
+     xgrid_record_audio_write(&d->monitor.frame_buf[0][0],
+-                             sizeof(d->monitor.frame_buf) /
+-                                 (sizeof(int16_t) * 2));
++                             MONITOR_AUDIO_SAMPLES);
+ 
+     if (d->monitor.audio_device != NULL) {
+         qemu_mutex_lock(&d->monitor.audio_lock);
+@@ -202,8 +258,8 @@ void mcpx_apu_monitor_frame(MCPXAPUState *d)
+         if (next == d->monitor.audio_tail) {
+             d->monitor.audio_dropped += MONITOR_AUDIO_SAMPLES;
+         } else {
+-            memcpy(d->monitor.audio_ring[d->monitor.audio_head],
+-                   d->monitor.frame_buf, sizeof(d->monitor.frame_buf));
++            memcpy(d->monitor.audio_ring[d->monitor.audio_head], out,
++                   out_bytes);
+             d->monitor.audio_head = next;
+         }
+         qemu_mutex_unlock(&d->monitor.audio_lock);
+@@ -213,9 +269,11 @@ void mcpx_apu_monitor_frame(MCPXAPUState *d)
+         float vu = d->monitor.muted ? 0.0f :
+             pow(fmax(0.0, fmin(g_config.audio.volume_limit, 1.0)), M_E);
+         xgrid_host_audio_set_gain(d->monitor.stream, vu);
+-        xgrid_host_audio_write(d->monitor.stream, d->monitor.frame_buf,
+-                               sizeof(d->monitor.frame_buf));
++        xgrid_host_audio_write(d->monitor.stream, out, out_bytes);
+     }
+ 
+     memset(d->monitor.frame_buf, 0, sizeof(d->monitor.frame_buf));
++    if (channels == 6) {
++        memset(d->monitor.frame6_buf, 0, sizeof(d->monitor.frame6_buf));
++    }
+ }
+diff --git a/core/hw/xbox/mcpx/apu/vp/vp.c b/core/hw/xbox/mcpx/apu/vp/vp.c
+index 292b5968..e80f9028 100644
+--- a/core/hw/xbox/mcpx/apu/vp/vp.c
++++ b/core/hw/xbox/mcpx/apu/vp/vp.c
+@@ -97,6 +97,13 @@ static float attenuate(uint16_t vol)
+     return (vol == 0xFFF) ? 0.0 : powf(10.0f, vol/(64.0 * -20.0f));
+ }
+ 
++static void add_sample_s16(int16_t *dst, float sample)
++{
++    const float s = fminf(fmaxf(sample, -1.0f), 1.0f);
++    const int acc = *dst + (int)lrintf(s * 32767.0f);
++    *dst = (int16_t)(acc > 32767 ? 32767 : acc < -32768 ? -32768 : acc);
++}
++
+ static uint32_t voice_get_mask(MCPXAPUState *d, uint16_t voice_handle,
+                                hwaddr offset, uint32_t mask)
+ {
+@@ -1288,6 +1295,7 @@ static void get_multipass_samples(MCPXAPUState *d,
+ static void voice_process(MCPXAPUState *d,
+                           float mixbins[NUM_MIXBINS][NUM_SAMPLES_PER_FRAME],
+                           float sample_buf[NUM_SAMPLES_PER_FRAME][2],
++                          float sample6[NUM_SAMPLES_PER_FRAME][6],
+                           uint16_t v, int voice_list)
+ {
+     assert(v < MCPX_HW_MAX_VOICES);
+@@ -1519,6 +1527,36 @@ static void voice_process(MCPXAPUState *d,
+             sample_buf[i][0] += g*samples[i][0];
+             sample_buf[i][1] += g*samples[i][1];
+         }
++
++        if (g_config.audio.surround) {
++            /*
++             * 5.1: each voice route into speaker mixbins 0-5 (FL FR C LFE BL
++             * BR) plays on that speaker at its own volume. A voice in none of
++             * them (a submix, an effect send: the DSP's, not run here) plays
++             * in the front pair as in stereo.
++             */
++            bool spoke = false;
++            for (int b = 0; b < 8; b++) {
++                if (bin[b] > 5 || (bin[b] == mp_bin && !debug_isolation)) {
++                    continue;
++                }
++                if (vol[b] == 0xFFF) {
++                    continue;
++                }
++                spoke = true;
++                float hr = 1 << d->vp.submix_headroom[bin[b]];
++                float gb = ea_value * attenuate(vol[b]) / hr;
++                for (int i = 0; i < NUM_SAMPLES_PER_FRAME; i++) {
++                    sample6[i][bin[b]] += gb * samples[i][b % channels];
++                }
++            }
++            if (!spoke) {
++                for (int i = 0; i < NUM_SAMPLES_PER_FRAME; i++) {
++                    sample6[i][0] += g * samples[i][0];
++                    sample6[i][1] += g * samples[i][1];
++                }
++            }
++        }
+     }
+ }
+ 
+@@ -1615,9 +1653,12 @@ static void *voice_worker_thread(void *arg)
+             memset(self->mixbins, 0, sizeof(self->mixbins));
+             if (d->monitor.point == MCPX_APU_DEBUG_MON_VP) {
+                 memset(self->sample_buf, 0, sizeof(self->sample_buf));
++                if (g_config.audio.surround) {
++                    memset(self->sample6, 0, sizeof(self->sample6));
++                }
+             }
+             for (int i = 0; i < self->queue_len; i++) {
+-                voice_process(d, self->mixbins, self->sample_buf,
++                voice_process(d, self->mixbins, self->sample_buf, self->sample6,
+                               self->queue[i].voice, self->queue[i].list);
+             }
+ 
+@@ -1634,6 +1675,13 @@ static void *voice_worker_thread(void *arg)
+                     d->vp.sample_buf[i][0] += self->sample_buf[i][0];
+                     d->vp.sample_buf[i][1] += self->sample_buf[i][1];
+                 }
++                if (g_config.audio.surround) {
++                    for (int i = 0; i < NUM_SAMPLES_PER_FRAME; i++) {
++                        for (int ch = 0; ch < 6; ch++) {
++                            d->vp.sample6[i][ch] += self->sample6[i][ch];
++                        }
++                    }
++                }
+             }
+ 
+             self->queue_len = 0;
+@@ -1833,6 +1881,9 @@ static void voice_work_finalize(MCPXAPUState *d)
+ void mcpx_apu_vp_frame(MCPXAPUState *d, float mixbins[NUM_MIXBINS][NUM_SAMPLES_PER_FRAME])
+ {
+     memset(d->vp.sample_buf, 0, sizeof(d->vp.sample_buf));
++    if (g_config.audio.surround) {
++        memset(d->vp.sample6, 0, sizeof(d->vp.sample6));
++    }
+ 
+     /* Process all voices, mixing each into the affected MIXBINs */
+     for (int list = 0; list < 3; list++) {
+@@ -1867,13 +1918,30 @@ void mcpx_apu_vp_frame(MCPXAPUState *d, float mixbins[NUM_MIXBINS][NUM_SAMPLES_P
+ 
+     if (d->monitor.point == MCPX_APU_DEBUG_MON_VP) {
+         /* Mix all voices together to hear any audible voice */
+-        int16_t isamp[NUM_SAMPLES_PER_FRAME * 2];
+-        src_float_to_short_array((float *)d->vp.sample_buf, isamp,
+-                                 NUM_SAMPLES_PER_FRAME * 2);
+         int off = (d->ep_frame_div % 8) * NUM_SAMPLES_PER_FRAME;
+-        for (int i = 0; i < NUM_SAMPLES_PER_FRAME; i++) {
+-            d->monitor.frame_buf[off + i][0] += isamp[2*i];
+-            d->monitor.frame_buf[off + i][1] += isamp[2*i+1];
++        if (g_config.audio.surround) {
++            for (int i = 0; i < NUM_SAMPLES_PER_FRAME; i++) {
++                const float *s = d->vp.sample6[i];
++                add_sample_s16(&d->monitor.frame_buf[off + i][0],
++                               s[0] + 0.70710678f * (s[2] + s[4]));
++                add_sample_s16(&d->monitor.frame_buf[off + i][1],
++                               s[1] + 0.70710678f * (s[2] + s[5]));
++                if (d->monitor.channels == 6) {
++                    for (int ch = 0; ch < 6; ch++) {
++                        add_sample_s16(&d->monitor.frame6_buf[off + i][ch],
++                                       s[ch]);
++                    }
++                }
++            }
++            memset(d->vp.sample6, 0, sizeof(d->vp.sample6));
++        } else {
++            int16_t isamp[NUM_SAMPLES_PER_FRAME * 2];
++            src_float_to_short_array((float *)d->vp.sample_buf, isamp,
++                                     NUM_SAMPLES_PER_FRAME * 2);
++            for (int i = 0; i < NUM_SAMPLES_PER_FRAME; i++) {
++                d->monitor.frame_buf[off + i][0] += isamp[2*i];
++                d->monitor.frame_buf[off + i][1] += isamp[2*i+1];
++            }
+         }
+ 
+         memset(d->vp.sample_buf, 0, sizeof(d->vp.sample_buf));
+@@ -1898,6 +1966,8 @@ void mcpx_apu_vp_reset(MCPXAPUState *d)
+     memset(d->vp.ssl, 0, sizeof(d->vp.ssl));
+     memset(d->vp.hrtf_submix, 0, sizeof(d->vp.hrtf_submix));
+     memset(d->vp.submix_headroom, 0, sizeof(d->vp.submix_headroom));
++    memset(d->vp.sample_buf, 0, sizeof(d->vp.sample_buf));
++    memset(d->vp.sample6, 0, sizeof(d->vp.sample6));
+     memset(d->vp.voice_locked, 0, sizeof(d->vp.voice_locked));
+     for (int v = 0; v < ARRAY_SIZE(d->vp.filters); v++) {
+         hrtf_filter_init(&d->vp.filters[v].hrtf);
+diff --git a/core/hw/xbox/mcpx/apu/vp/vp.h b/core/hw/xbox/mcpx/apu/vp/vp.h
+index 1d912f75..8cc2fd1a 100644
+--- a/core/hw/xbox/mcpx/apu/vp/vp.h
++++ b/core/hw/xbox/mcpx/apu/vp/vp.h
+@@ -60,6 +60,7 @@ typedef struct VoiceWorker {
+     int id;
+     float mixbins[NUM_MIXBINS][NUM_SAMPLES_PER_FRAME];
+     float sample_buf[NUM_SAMPLES_PER_FRAME][2];
++    float sample6[NUM_SAMPLES_PER_FRAME][6];
+     VoiceWorkItem queue[MCPX_HW_MAX_VOICES];
+     int queue_len;
+ } VoiceWorker;
+@@ -88,6 +89,7 @@ typedef struct {
+     uint8_t hrtf_submix[4];
+     uint8_t submix_headroom[NUM_MIXBINS];
+     float sample_buf[NUM_SAMPLES_PER_FRAME][2];
++    float sample6[NUM_SAMPLES_PER_FRAME][6];
+     uint64_t voice_locked[4];
+ 
+     struct {
+diff --git a/core/tests/unit/meson.build b/core/tests/unit/meson.build
+index bd2e1a40..f1ab398f 100644
+--- a/core/tests/unit/meson.build
++++ b/core/tests/unit/meson.build
+@@ -136,6 +136,9 @@ tests = {
+   'test-xgrid-xblc': [
+     '../../xgrid-core/audio/xgrid-xblc.c',
+   ],
++  'test-xgrid-mixeng': [
++    '../../audio/mixeng.c',
++  ],
+ }
+ 
+ if have_system or have_tools

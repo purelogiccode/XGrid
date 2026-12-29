@@ -1434,6 +1434,9 @@
     "ui.earpiece": "Écouteur",
     "ui.play_the_title_s_voice_output_through_the_default_playback_device": "Lit la sortie vocale du titre sur le périphérique de lecture par défaut.",
     "ui.earpiece_volume": "Volume de l'écouteur",
-    "ui.scales_earpiece_output_100_is_neutral": "Met à l'échelle la sortie de l'écouteur ; 100 % est neutre."
+    "ui.scales_earpiece_output_100_is_neutral": "Met à l'échelle la sortie de l'écouteur ; 100 % est neutre.",
+    "ui.5_1_surround_dolby_digital": "Surround 5.1 (Dolby Digital)",
+    "ui.send_the_apu_s_six_speaker_channels_to_a_5_1_device_stereo": "Envoie les six canaux d'enceinte de l'APU vers un périphérique 5.1. Les périphériques stéréo reçoivent le downmix de la console ; les jeux doivent aussi activer Dolby Digital dans le profil EEPROM.",
+    "ui.enable_5_1_surround_output": "Activer la sortie surround 5.1"
   }
 }

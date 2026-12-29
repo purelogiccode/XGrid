@@ -158,6 +158,7 @@ public static class XemuTomlWriter
         text.Append("use_dsp = ").Append(Bool(settings.AudioDsp)).Append('\n');
         text.Append("use_dsp_jit = ").Append(Bool(settings.AudioDspJit)).Append('\n');
         text.Append("hrtf = ").Append(Bool(settings.Hrtf)).Append('\n');
+        text.Append("surround = ").Append(Bool(settings.AudioSurround)).Append('\n');
         text.Append("volume_limit = ")
             .Append(settings.VolumeLimit.ToString("0.###", CultureInfo.InvariantCulture))
             .Append('\n');
