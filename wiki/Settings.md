@@ -227,6 +227,9 @@ one row and **Reset all shortcuts** restores the defaults. See
   the running title, title ID, elapsed time and pause state to the local Discord
   client; no paths, settings or guest data are sent and no native dependency is
   added.
+- **GameMode (Linux)** - opt-in and off by default. While a console session runs
+  XGrid requests Feral GameMode through `libgamemode`; it is inactive without
+  the GameMode library and daemon and is not shown on Windows or macOS.
 - **Steam shortcuts** - **Create Steam shortcut** in the Library context menu
   backs up `shortcuts.vdf`, refuses while Steam is running, preserves existing
   shortcuts and offers a copy-ready manual launch command when it cannot write.

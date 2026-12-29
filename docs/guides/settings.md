@@ -263,6 +263,14 @@ and `XGRID_DISCORD_CLIENT_ID` must be set to the numeric Discord application id
 created in the Discord Developer Portal. Without that value the option stays
 inactive and XGrid logs a warning.
 
+### GameMode (Linux)
+
+**Enable GameMode** is Linux-only and off by default. While a console session
+runs, XGrid loads `libgamemode.so.0` and calls `gamemode_request_start`; when
+the session ends it calls `gamemode_request_end`. The option needs the Feral
+GameMode library and daemon installed and otherwise stays inactive without
+affecting the game. Windows and macOS do not show the row.
+
 ### Steam shortcuts
 
 Create a non-Steam shortcut for the selected game from the Library context menu

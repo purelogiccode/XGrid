@@ -1,7 +1,8 @@
 # Performance and frame pacing
 
 The core owns the picture; the shell does not add per-frame work. Tune the core,
-not the Avalonia layout.
+not the Avalonia layout. On Linux, **Settings > Integrations > Enable GameMode**
+requests Feral GameMode while a console session runs when it is installed.
 
 ## Measure first
 

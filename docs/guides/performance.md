@@ -3,7 +3,9 @@
 XGrid's performance is mostly the core's performance. The Avalonia shell does
 not receive, copy, filter or redraw the console picture, so shell tuning cannot
 recover a slow emulator frame. The useful controls are renderer choice, internal
-resolution, presentation pacing and host storage.
+resolution, presentation pacing and host storage. On Linux, **Settings >
+Integrations > Enable GameMode** requests Feral GameMode for the running
+session when the library and daemon are installed.
 
 ## Start with the Activity page
 

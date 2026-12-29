@@ -1107,6 +1107,14 @@ public sealed partial class SettingsViewModel : PageViewModel
     private bool _discordRichPresence;
 
     [ObservableProperty]
+    private bool _enableGameMode;
+
+    private readonly bool _linuxHost = OperatingSystem.IsLinux();
+
+    /// <summary>Gets a value indicating whether the host is Linux (GameMode rows are shown there).</summary>
+    public bool IsLinuxHost => _linuxHost;
+
+    [ObservableProperty]
     private KeyedOption? _selectedNetworkProfile;
 
     [ObservableProperty]
@@ -2421,6 +2429,7 @@ public sealed partial class SettingsViewModel : PageViewModel
         MinimizeToTray = settings.MinimizeToTray;
         CloseToTray = settings.CloseToTray;
         DiscordRichPresence = settings.DiscordRichPresence;
+        EnableGameMode = settings.EnableGameMode;
         SelectedNetworkProfile = NetworkProfileOptions.FirstOrDefault(
             option => string.Equals(option.Key, settings.Network.Profile, StringComparison.OrdinalIgnoreCase))
             ?? NetworkProfileOptions[0];
@@ -2619,6 +2628,7 @@ public sealed partial class SettingsViewModel : PageViewModel
             MinimizeToTray = MinimizeToTray,
             CloseToTray = CloseToTray,
             DiscordRichPresence = DiscordRichPresence,
+            EnableGameMode = EnableGameMode,
             Network = new NetworkSettings
             {
                 Profile = SelectedNetworkProfile?.Key ?? NetworkSettings.ProfileDefault,

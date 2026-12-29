@@ -264,6 +264,12 @@ public sealed class EmulatorSettings
     /// </summary>
     public bool DiscordRichPresence { get; set; }
 
+    /// <summary>
+    /// Gets or sets a value indicating whether a running console requests the
+    /// Linux Feral GameMode performance profile. Off by default; Linux only.
+    /// </summary>
+    public bool EnableGameMode { get; set; }
+
     /// <summary>Gets or sets the accent palette key.</summary>
     public string Accent { get; set; } = "Blue";
 
