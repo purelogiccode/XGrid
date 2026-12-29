@@ -1389,6 +1389,13 @@
     "ui.override_parameters_declared_by_the_selected_shader_preset": "Override parameters declared by the selected shader preset",
     "ui.semicolon_separated_name_value_pairs_that_tune_the_active_preset_for_example_shadowmask_1_5_maskstr_0_5": "Semicolon-separated name=value pairs that tune the active preset, for example shadowMask=1.5;maskstr=0.5.",
     "ui.crt_crt_lottes_slangp": "crt/crt-lottes.slangp",
-    "ui.shadowmask_1_5_maskstr_0_5": "shadowMask=1.5;maskstr=0.5"
+    "ui.shadowmask_1_5_maskstr_0_5": "shadowMask=1.5;maskstr=0.5",
+    "ui.saves_and_downloads": "存档与下载",
+    "ui.import_xemu_saves": "导入 xemu 存档...",
+    "ui.import_saves_folder": "导入存档文件夹...",
+    "ui.import_downloads": "导入下载内容...",
+    "ui.import_udata_and_tdata_from_an_xemu_hard_disk_image_and_re_sign_them_for_this_console": "从 xemu 硬盘镜像导入 UDATA 和 TDATA，并为当前主机重新签名",
+    "ui.import_saves_from_a_folder_holding_udata_tdata_or_title_folders_and_re_sign_them_for_this_console": "从包含 UDATA、TDATA 或标题文件夹的目录导入存档，并为当前主机重新签名",
+    "ui.import_downloads_or_title_updates_from_a_folder_and_re_sign_their_contentmeta_xbx_metadata": "从目录导入下载内容或标题更新，并为其 ContentMeta.xbx 元数据重新签名"
   }
 }

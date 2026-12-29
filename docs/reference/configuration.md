@@ -158,11 +158,11 @@ The shell writes indented JSON. The main fields are:
 | Field | Meaning |
 | --- | --- |
 | `SchemaVersion` | Settings schema written by this build. A newer schema is backed up and not loaded. |
-| `BiosPath` | BIOS/flash ROM image. |
+| `BiosPath` | BIOS/flash ROM image. Also supplies the certificate key for re-signing imported saves when paired with the MCPX 1.0 boot ROM. |
 | `McpxRomPath` | 512-byte MCPX boot ROM. |
-| `EepromPath` | 256-byte EEPROM image. The core updates its region, language and video standard in place. |
+| `EepromPath` | 256-byte EEPROM image. The core updates its region, language and video standard in place; save/content import reads its hard-disk key and MAC address. |
 | `Eeprom` | Region, language and video-standard profile; `auto` is resolved before launch. |
-| `HddPath` | Raw or qcow2 HDD image. Also opened offline by the [Hard drive](../guides/hdd-manager.md) page for browsing and FATX edits. |
+| `HddPath` | Raw or qcow2 HDD image. Also opened offline by the [Hard drive](../guides/hdd-manager.md) page for browsing, FATX edits and save/content import. |
 | `DvdPath` | Default disc image, or a Chihiro netboot `.bin`. |
 | `Chihiro` | Chihiro switch, firmware directory, GD-ROM key paths, cabinet, pointer, card, JVS and link settings. |
 | `Developer` | QEMU gdbstub switch, port, start-paused and remote-access opt-in, plus the XBE and symbol paths for the gdb script builder. |
@@ -192,7 +192,7 @@ The shell writes indented JSON. The main fields are:
 | `Accent` | Accent palette key. |
 | `Language` | UI locale code, or `system` for the host locale. |
 | `XemuCorePath` | Explicit core executable, or empty for auto-detect. |
-| `LibraryFolders` | Folders scanned by the Library. |
+| `LibraryFolders` | Folders scanned by the Library; their XBE certificates also supply per-title keys when imported saves are re-signed. |
 | `LibraryGridView` | `true` for tiles, `false` for the detailed list. |
 | `LibraryIconSize` | Tile width in pixels (128-384). |
 | `CouchLayout` | `true` for the big-picture Library with large cover cards and the short action menu. |

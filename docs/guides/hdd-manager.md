@@ -72,6 +72,51 @@ may total at most 4 GiB and 10,000 files, and a folder deeper than 28 levels is
 refused. Symbolic links and junctions in a source folder are refused. A full
 partition fails with an error and leaves the image unchanged.
 
+## Import saves and downloads
+
+The **Saves and downloads** buttons import saves, downloads and title updates
+with signatures rewritten for the console configured in XGrid. They use the
+same temporary-copy, verification and `<image>.bak` transaction as every other
+edit, are disabled while the console runs or the image is read-only, and honour
+**Overwrite existing files**.
+
+- **Import xemu saves...** asks for an `xemu.toml`. XGrid reads its
+  `[sys.files]` section (`hdd_path`, `eeprom_path`, `bootrom_path`,
+  `flashrom_path`), copies the `E:\UDATA` and `E:\TDATA` title folders from
+  xemu's raw or qcow2 hard-disk image, and re-signs them. xemu's EEPROM supplies
+  the source hard-disk key and MAC address. Missing or unreadable files are
+  reported before the image is touched.
+- **Import saves folder...** accepts a folder containing `UDATA`/`TDATA`, a
+  `UDATA` or `TDATA` folder itself, a folder with title-id folders, or one
+  title-id folder. A folder `eeprom.bin` supplies the source hard-disk key, MAC
+  address and, for saves encrypted under the console MAC address such as Dead
+  or Alive 2 Ultimate's `ups.dat`, the source encryption key. An MCPX 1.0 boot
+  ROM and BIOS in the same folder supply the source certificate key when
+  available. Without a folder EEPROM, roaming signatures can still be matched;
+  console-locked signatures are left unchanged and counted as unsigned.
+- **Import downloads...** accepts a folder containing `TDATA`, a `TDATA` folder,
+  a title-id folder, a title's `$c` or `$u` folder, or one download folder with
+  `ContentMeta.xbx`. Files are copied into `E:\TDATA\<title id>` at the
+  matching location and every `ContentMeta.xbx` under the affected titles is
+  re-signed for the destination EEPROM's hard-disk key.
+
+Re-signing uses the configured destination EEPROM (`EepromPath`, or
+`eeprom.bin` beside the core) for the console hard-disk key and MAC address and
+the destination BIOS (`BiosPath` plus the MCPX 1.0 boot ROM) for the certificate
+key. When the BIOS certificate key cannot be read, the retail Xbox certificate
+key is used. Save signatures are matched under the source title keys derived
+from the source certificate key and each game's XBE signature key; the game
+images are read from the configured Library folders (and the current/default
+disc). When a title is not found in the library, its files are copied without
+re-signing and reported as missing title keys. Alternate title ids and signature keys in the XBE
+certificate are supported.
+
+Only the keys needed for the import are read in memory and are never written,
+logged or returned by the report. A download import needs no source keys. On a
+successful import the result message reports files, titles, re-signed
+signatures, re-signed `ContentMeta.xbx` files and unsigned files; retail-key
+fallbacks and missing title keys are also recorded in the Activity log.
+
 ## Safety, backups and restore
 
 Every edit follows the same transaction:
@@ -106,10 +151,13 @@ FATX reader and writer also serve memory cards.
 
 Title updates, DLC packages, replacement dashboards and homebrew builds are
 user-supplied files. XGrid does not include, download or bundle game data,
-dashboards, title updates or DLC. Use **Install folder...** to copy a
-user-supplied dashboard or homebrew folder to C: or E:, and copy user-supplied
-title updates or DLC to the location your title expects. Power off the console
-before editing, then power it on again to boot the edited image.
+dashboards, title updates or DLC. Use **Import downloads...** for downloads and
+title updates so their `ContentMeta.xbx` metadata is signed for your console, or
+**Install folder...** to copy a user-supplied dashboard or homebrew folder to
+C: or E:. Saves from xemu or another folder can be brought in with **Import xemu
+saves...** or **Import saves folder...**. Power off the console before editing,
+then power it on again to boot the edited image. Only use content you are
+legally entitled to use.
 
 ## Troubleshooting
 

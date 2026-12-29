@@ -201,6 +201,13 @@ public sealed partial class HddManagerViewModel : PageViewModel
         && !_imageReadOnly
         && SelectedPartition is { IsFormatted: true, IsDamaged: false };
 
+    /// <summary>Gets a value indicating whether saves or content can be imported into the image.</summary>
+    public bool CanImport =>
+        !IsBusy
+        && HasImage
+        && !Shell.IsRunning
+        && !_imageReadOnly;
+
     /// <summary>Gets a value indicating whether the selected game-cache partition can be cleared.</summary>
     public bool CanClearCache =>
         !IsBusy
@@ -352,6 +359,105 @@ public sealed partial class HddManagerViewModel : PageViewModel
                 return "Installed " + name + ".";
             },
             reload: true);
+    }
+
+    [RelayCommand(CanExecute = nameof(CanImport))]
+    private async Task ImportXemuSavesAsync()
+    {
+        if (!EnsureImageAvailable(out string imagePath))
+        {
+            return;
+        }
+
+        string? config = await Shell.Dialogs.PickFileAsync(
+            "Choose xemu's xemu.toml",
+            FileDialogService.XemuConfigTypes);
+        if (config is null)
+        {
+            return;
+        }
+
+        XboxSaveImportOptions options = CreateSaveImportOptions();
+        _ = await RunImportActionAsync(() =>
+        {
+            XboxSaveImportResult result = XboxSaveImporter.ImportFromXemu(config, imagePath, options);
+            return (result.Describe(), result.Warnings);
+        });
+    }
+
+    [RelayCommand(CanExecute = nameof(CanImport))]
+    private async Task ImportSavesFolderAsync()
+    {
+        if (!EnsureImageAvailable(out string imagePath))
+        {
+            return;
+        }
+
+        string? folder = await Shell.Dialogs.PickFolderAsync(
+            "Choose a folder with Xbox saves (UDATA/TDATA or title folders)");
+        if (folder is null)
+        {
+            return;
+        }
+
+        XboxSaveImportOptions options = CreateSaveImportOptions();
+        _ = await RunImportActionAsync(() =>
+        {
+            XboxSaveImportResult result = XboxSaveImporter.ImportSavesFromFolder(folder, imagePath, options);
+            return (result.Describe(), result.Warnings);
+        });
+    }
+
+    [RelayCommand(CanExecute = nameof(CanImport))]
+    private async Task ImportContentFolderAsync()
+    {
+        if (!EnsureImageAvailable(out string imagePath))
+        {
+            return;
+        }
+
+        string? folder = await Shell.Dialogs.PickFolderAsync(
+            "Choose a folder with downloads or title updates");
+        if (folder is null)
+        {
+            return;
+        }
+
+        var options = new XboxContentImportOptions
+        {
+            OverwriteExisting = OverwriteExisting,
+            DestinationEepromPath = XemuLaunchPlan.ResolveEepromPath(Shell.Config),
+        };
+        _ = await RunImportActionAsync(() =>
+        {
+            XboxContentImportResult result = XboxSaveImporter.ImportContentFromFolder(folder, imagePath, options);
+            return (result.Describe(), result.Warnings);
+        });
+    }
+
+    private XboxSaveImportOptions CreateSaveImportOptions()
+    {
+        var extraPaths = new List<string>();
+        if (!string.IsNullOrWhiteSpace(Shell.Config.DvdPath))
+        {
+            extraPaths.Add(Shell.Config.DvdPath);
+        }
+
+        if (Shell.CurrentGame is { } current)
+        {
+            extraPaths.Add(current.Path);
+        }
+
+        return new XboxSaveImportOptions
+        {
+            OverwriteExisting = OverwriteExisting,
+            DestinationEepromPath = XemuLaunchPlan.ResolveEepromPath(Shell.Config),
+            DestinationBiosPath = XemuLaunchPlan.ResolveBiosPath(Shell.Config),
+            DestinationMcpxRomPath = XemuLaunchPlan.ResolveBootRomPath(Shell.Config),
+            TitleSearchFolders = [.. Shell.Config.LibraryFolders],
+            TitleSearchFiles = extraPaths,
+            FallbackXemuConfigPath = XemuConfiguration.FindDefaultPath(),
+        };
     }
 
     [RelayCommand(CanExecute = nameof(CanEditPartition))]
@@ -878,6 +984,33 @@ public sealed partial class HddManagerViewModel : PageViewModel
         }
     }
 
+    private async Task<bool> RunImportActionAsync(
+        Func<(string Message, IReadOnlyList<string> Warnings)> action)
+    {
+        IReadOnlyList<string> warnings = [];
+        bool succeeded = await RunImageActionAsync(
+            () =>
+            {
+                (string message, IReadOnlyList<string> actionWarnings) = action();
+                warnings = actionWarnings;
+                return message;
+            },
+            reload: true);
+        if (succeeded)
+        {
+            foreach (string warning in warnings)
+            {
+                Shell.AddLog(
+                    LogLevel.Warning,
+                    warning,
+                    reportBug: false,
+                    category: LogCategory.HardDrive);
+            }
+        }
+
+        return succeeded;
+    }
+
     private void CloseEditors()
     {
         IsRenameOpen = false;
@@ -893,11 +1026,15 @@ public sealed partial class HddManagerViewModel : PageViewModel
     {
         OnPropertyChanged(nameof(CanChooseImage));
         OnPropertyChanged(nameof(CanEditPartition));
+        OnPropertyChanged(nameof(CanImport));
         OnPropertyChanged(nameof(CanClearCache));
         OnPropertyChanged(nameof(CanRestoreBackup));
         OpenImageCommand.NotifyCanExecuteChanged();
         ImportFileCommand.NotifyCanExecuteChanged();
         ImportFolderCommand.NotifyCanExecuteChanged();
+        ImportXemuSavesCommand.NotifyCanExecuteChanged();
+        ImportSavesFolderCommand.NotifyCanExecuteChanged();
+        ImportContentFolderCommand.NotifyCanExecuteChanged();
         NewFolderCommand.NotifyCanExecuteChanged();
         ClearCacheCommand.NotifyCanExecuteChanged();
         RestoreBackupCommand.NotifyCanExecuteChanged();

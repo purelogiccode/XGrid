@@ -1389,6 +1389,13 @@
     "ui.override_parameters_declared_by_the_selected_shader_preset": "Override parameters declared by the selected shader preset",
     "ui.semicolon_separated_name_value_pairs_that_tune_the_active_preset_for_example_shadowmask_1_5_maskstr_0_5": "Semicolon-separated name=value pairs that tune the active preset, for example shadowMask=1.5;maskstr=0.5.",
     "ui.crt_crt_lottes_slangp": "crt/crt-lottes.slangp",
-    "ui.shadowmask_1_5_maskstr_0_5": "shadowMask=1.5;maskstr=0.5"
+    "ui.shadowmask_1_5_maskstr_0_5": "shadowMask=1.5;maskstr=0.5",
+    "ui.saves_and_downloads": "Salvataggi e download",
+    "ui.import_xemu_saves": "Importa salvataggi xemu...",
+    "ui.import_saves_folder": "Importa cartella salvataggi...",
+    "ui.import_downloads": "Importa download...",
+    "ui.import_udata_and_tdata_from_an_xemu_hard_disk_image_and_re_sign_them_for_this_console": "Importa UDATA e TDATA da un'immagine disco di xemu e li ri-firma per questa console",
+    "ui.import_saves_from_a_folder_holding_udata_tdata_or_title_folders_and_re_sign_them_for_this_console": "Importa salvataggi da una cartella con UDATA, TDATA o cartelle di titolo e li ri-firma per questa console",
+    "ui.import_downloads_or_title_updates_from_a_folder_and_re_sign_their_contentmeta_xbx_metadata": "Importa download o aggiornamenti di titolo da una cartella e ri-firma i relativi metadati ContentMeta.xbx"
   }
 }

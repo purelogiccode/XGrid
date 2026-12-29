@@ -136,6 +136,13 @@ public sealed class FileDialogService
         new FilePickerFileType("All files") { Patterns = ["*"] },
     ];
 
+    /// <summary>xemu configuration files.</summary>
+    public static IReadOnlyList<FilePickerFileType> XemuConfigTypes { get; } =
+    [
+        new FilePickerFileType("xemu configuration") { Patterns = ["*.toml"] },
+        new FilePickerFileType("All files") { Patterns = ["*"] },
+    ];
+
     /// <summary>Raw and qcow2 Xbox hard-disk images.</summary>
     public static IReadOnlyList<FilePickerFileType> HardDiskTypes { get; } =
     [

@@ -1113,6 +1113,27 @@ public sealed class XemuLaunchPlanTests : IDisposable
             error => error.Contains("mutually exclusive", StringComparison.Ordinal));
     }
 
+    [Fact]
+    public void ResolvePaths_UseConfiguredFilesAndFirmwareFallbacks()
+    {
+        EmulatorSettings settings = Settings();
+        Assert.Equal(settings.BiosPath, XemuLaunchPlan.ResolveBiosPath(settings));
+        Assert.Equal(settings.McpxRomPath, XemuLaunchPlan.ResolveBootRomPath(settings));
+        Assert.Equal(settings.EepromPath, XemuLaunchPlan.ResolveEepromPath(settings));
+        Assert.Equal(settings.HddPath, XemuLaunchPlan.ResolveHddPath(settings));
+
+        EmulatorSettings blank = Settings();
+        blank.BiosPath = string.Empty;
+        blank.McpxRomPath = string.Empty;
+        blank.EepromPath = string.Empty;
+        blank.HddPath = string.Empty;
+        string firmware = Path.Combine(_root, "firmware");
+        Assert.Equal(string.Empty, XemuLaunchPlan.ResolveBiosPath(blank));
+        Assert.Equal(Path.Combine(firmware, "mcpx_1.0.bin"), XemuLaunchPlan.ResolveBootRomPath(blank));
+        Assert.Equal(Path.Combine(firmware, "eeprom.bin"), XemuLaunchPlan.ResolveEepromPath(blank));
+        Assert.Equal(Path.Combine(firmware, "xbox_hdd.qcow2"), XemuLaunchPlan.ResolveHddPath(blank));
+    }
+
     public void Dispose()
     {
         Directory.Delete(_root, recursive: true);

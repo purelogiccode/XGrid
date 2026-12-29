@@ -1389,6 +1389,13 @@
     "ui.override_parameters_declared_by_the_selected_shader_preset": "Override parameters declared by the selected shader preset",
     "ui.semicolon_separated_name_value_pairs_that_tune_the_active_preset_for_example_shadowmask_1_5_maskstr_0_5": "Semicolon-separated name=value pairs that tune the active preset, for example shadowMask=1.5;maskstr=0.5.",
     "ui.crt_crt_lottes_slangp": "crt/crt-lottes.slangp",
-    "ui.shadowmask_1_5_maskstr_0_5": "shadowMask=1.5;maskstr=0.5"
+    "ui.shadowmask_1_5_maskstr_0_5": "shadowMask=1.5;maskstr=0.5",
+    "ui.saves_and_downloads": "세이브 및 다운로드",
+    "ui.import_xemu_saves": "xemu 세이브 가져오기...",
+    "ui.import_saves_folder": "세이브 폴더 가져오기...",
+    "ui.import_downloads": "다운로드 가져오기...",
+    "ui.import_udata_and_tdata_from_an_xemu_hard_disk_image_and_re_sign_them_for_this_console": "xemu 하드 디스크 이미지에서 UDATA 및 TDATA를 가져와 이 콘솔용으로 다시 서명합니다",
+    "ui.import_saves_from_a_folder_holding_udata_tdata_or_title_folders_and_re_sign_them_for_this_console": "UDATA, TDATA 또는 타이틀 폴더가 있는 폴더에서 세이브를 가져와 이 콘솔용으로 다시 서명합니다",
+    "ui.import_downloads_or_title_updates_from_a_folder_and_re_sign_their_contentmeta_xbx_metadata": "폴더에서 다운로드 또는 타이틀 업데이트를 가져와 ContentMeta.xbx 메타데이터를 다시 서명합니다"
   }
 }
