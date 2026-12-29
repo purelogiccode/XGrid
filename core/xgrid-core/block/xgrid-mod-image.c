@@ -21,6 +21,7 @@
 #define XGRID_MOD_DIRECTORY_HEADER 14u
 #define XGRID_MOD_MAX_TABLE (1u << 20)
 #define XGRID_MOD_MAX_DEPTH 64u
+#define XGRID_MOD_MAX_NODE_DEPTH 256u
 #define XGRID_MOD_MAX_ENTRIES 32768
 #define XGRID_MOD_MAX_XBE (64u * 1024u * 1024u)
 
@@ -217,7 +218,8 @@ static bool mod_table_find_entry(const uint8_t *table, size_t table_size,
                                  const char *target, uint32_t *start_sector,
                                  uint32_t *file_size)
 {
-    if (depth > 64 || *budget <= 0 || offset > table_size ||
+    if (depth > XGRID_MOD_MAX_NODE_DEPTH || *budget <= 0 ||
+        offset > table_size ||
         table_size - offset < XGRID_MOD_DIRECTORY_HEADER) {
         return false;
     }
@@ -225,10 +227,15 @@ static bool mod_table_find_entry(const uint8_t *table, size_t table_size,
 
     uint16_t left = mod_rd16(table + offset);
     uint16_t right = mod_rd16(table + offset + 2);
-    if (left == 0xFFFF && right == 0xFFFF) {
-        return false;
+    if (left == 0xFFFF) {
+        uint32_t padded = (offset / XGRID_MOD_SECTOR + 1u) * XGRID_MOD_SECTOR;
+        if (padded >= table_size) {
+            return false;
+        }
+        return mod_table_find_entry(table, table_size, padded, depth + 1,
+                                    budget, target, start_sector, file_size);
     }
-    if (left != 0 && left != 0xFFFF &&
+    if (left != 0 &&
         mod_table_find_entry(table, table_size, (uint32_t)left * 4u, depth + 1,
                              budget, target, start_sector, file_size)) {
         return true;
@@ -473,7 +480,7 @@ static bool mod_parse_directory(XGridModImage *image, uint32_t sector,
 
 static bool mod_walk_nodes(ModWalk *walk, uint32_t offset, unsigned node_depth)
 {
-    if (node_depth > XGRID_MOD_MAX_DEPTH || *walk->budget <= 0 ||
+    if (node_depth > XGRID_MOD_MAX_NODE_DEPTH || *walk->budget <= 0 ||
         offset > walk->table_size ||
         walk->table_size - offset < XGRID_MOD_DIRECTORY_HEADER) {
         mod_image_error(walk->errp, "xgridmods: the directory tree is invalid");
@@ -484,10 +491,14 @@ static bool mod_walk_nodes(ModWalk *walk, uint32_t offset, unsigned node_depth)
     const uint8_t *table = walk->table;
     uint16_t left = mod_rd16(table + offset);
     uint16_t right = mod_rd16(table + offset + 2);
-    if (left == 0xFFFF && right == 0xFFFF) {
-        return true;
+    if (left == 0xFFFF) {
+        uint32_t padded = (offset / XGRID_MOD_SECTOR + 1u) * XGRID_MOD_SECTOR;
+        if (padded >= walk->table_size) {
+            return true;
+        }
+        return mod_walk_nodes(walk, padded, node_depth + 1);
     }
-    if (left != 0 && left != 0xFFFF &&
+    if (left != 0 &&
         !mod_walk_nodes(walk, (uint32_t)left * 4u, node_depth + 1)) {
         return false;
     }
@@ -629,7 +640,18 @@ static bool mod_apply_file_op(XGridModImage *image, const XGridModFileOp *op,
         }
         XGridModEntry *dir =
             mod_ensure_dir(image, op->disc_path, changed, errp);
-        return dir != NULL;
+        if (dir == NULL) {
+            if (errp != NULL && *errp != NULL) {
+                error_free(*errp);
+                *errp = NULL;
+            }
+            fprintf(stderr,
+                    "xgrid-mods: folder '%s' conflicts with a disc entry, "
+                    "skipped\n",
+                    op->disc_path);
+            return true;
+        }
+        return true;
     }
 
     GStatBuf st;
@@ -671,8 +693,16 @@ static bool mod_apply_file_op(XGridModImage *image, const XGridModFileOp *op,
     if (parent_path[0] != '\0') {
         parent = mod_ensure_dir(image, parent_path, changed, errp);
         if (parent == NULL) {
+            if (errp != NULL && *errp != NULL) {
+                error_free(*errp);
+                *errp = NULL;
+            }
+            fprintf(stderr,
+                    "xgrid-mods: file '%s' conflicts with a disc entry, "
+                    "skipped\n",
+                    op->disc_path);
             g_free(parent_path);
-            return false;
+            return true;
         }
     }
 

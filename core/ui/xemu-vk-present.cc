@@ -21,6 +21,7 @@
 #include "ui/xemu-settings.h"
 #include "ui/xemu-notifications.h"
 #include "ui/xemu-overlay.h"
+#include "ui/xemu-input.h"
 #include "ui/xemu-present.hh"
 #include "ui/xemu-vk-present.h"
 #include "ui/xemu-window.h"
@@ -4749,6 +4750,11 @@ extern "C" bool xemu_vk_present_frame(const XGridFrameSurface *frame,
 
     bool presented = submit_recorded_frame(submission, frame_ready, width,
                                            height, true);
+    if (presented) {
+        xemu_input_set_display_viewport((1.0f - scale[0]) * 0.5f,
+                                        (1.0f - scale[1]) * 0.5f,
+                                        scale[0], scale[1]);
+    }
     if (presented && preset && !screen_off && !p.preset_frame_error) {
         p.preset_cached_input_valid = true;
         p.preset_cached_total = submission.total_subframes;

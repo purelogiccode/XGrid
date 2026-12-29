@@ -176,8 +176,8 @@ per-title cheat file, and compile problems are shown on the script row so a
 broken script cannot be enabled.
 
 The core runs enabled scripts in a small VM once per published guest frame
-through a main-loop bottom half; guest memory is reached through the CPU's
-virtual-memory debug path. Disabling, changing titles, powering off or closing
+through a main-loop bottom half on the CPU thread under the BQL; guest memory is
+reached through the CPU's virtual-memory debug path. Disabling, changing titles, powering off or closing
 the session clears the core's script list; the next title start re-uploads the
 saved enabled scripts.
 

@@ -293,6 +293,9 @@ static void usb_xbox_xid_realize(USBDevice *dev, XIDControllerKind kind,
     s->sbc_pointer_initialized = false;
     s->sbc_pointer_x = 0.0f;
     s->sbc_pointer_y = 0.0f;
+    s->sbc_fallback_gear = -1;
+    s->sbc_fallback_gear_up = false;
+    s->sbc_fallback_gear_down = false;
 }
 
 static void usb_xbox_gamepad_realize(USBDevice *dev, Error **errp)

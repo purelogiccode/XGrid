@@ -798,7 +798,6 @@ bool xgrid_mods_apply_jmp(const char *path, uint8_t *xbe, size_t xbe_len,
     size_t original_size = original_xbe != NULL ? original_len : xbe_len;
     XGridJmpPatch patch;
     uint8_t *work = NULL;
-    uint8_t *copy = NULL;
     bool have_offsets = false;
     uint32_t regions;
 
@@ -861,19 +860,19 @@ bool xgrid_mods_apply_jmp(const char *path, uint8_t *xbe, size_t xbe_len,
         goto fail;
     }
 
-    copy = g_try_malloc(xbe_len > 0 ? xbe_len : 1);
-    work = g_try_malloc(original_size > 0 ? original_size : 1);
-    if (copy == NULL || work == NULL) {
-        g_free(copy);
-        g_free(work);
+    /*
+     * The CRC checks the executable before patches (after any files/
+     * replacement), but records apply to the current executable so a later
+     * mod can override or revert bytes an earlier patch wrote. All records of
+     * one JMP also see the bytes changed by its earlier records.
+     */
+    work = g_try_malloc(xbe_len > 0 ? xbe_len : 1);
+    if (work == NULL) {
         snprintf(why, why_size, "out of memory");
         goto fail;
     }
     if (xbe_len > 0) {
-        memcpy(copy, xbe, xbe_len);
-    }
-    if (original_size > 0) {
-        memcpy(work, original, original_size);
+        memcpy(work, xbe, xbe_len);
     }
 
     for (guint i = 0; i < patch.records->len; i++) {
@@ -881,7 +880,6 @@ bool xgrid_mods_apply_jmp(const char *path, uint8_t *xbe, size_t xbe_len,
             &g_array_index(patch.records, XGridJmpRecord, i);
         if (record->kind == 2) {
             snprintf(why, why_size, "APPEND records are not supported");
-            g_free(copy);
             g_free(work);
             goto fail;
         }
@@ -893,27 +891,19 @@ bool xgrid_mods_apply_jmp(const char *path, uint8_t *xbe, size_t xbe_len,
         if (offset < 0) {
             snprintf(why, why_size, "record %u bytes are not in the executable",
                      i + 1);
-            g_free(copy);
             g_free(work);
             goto fail;
         }
         if ((uint64_t)offset + record->length > original_size) {
             snprintf(why, why_size,
                      "record %u is past the end of the executable", i + 1);
-            g_free(copy);
             g_free(work);
             goto fail;
         }
         memcpy(work + offset, record->repl, record->length);
     }
 
-    for (size_t i = 0; i < original_size; i++) {
-        if (work[i] != original[i]) {
-            copy[i] = work[i];
-        }
-    }
-    memcpy(xbe, copy, xbe_len);
-    g_free(copy);
+    memcpy(xbe, work, xbe_len);
     g_free(work);
     jmp_patch_clear(&patch);
     return true;

@@ -16,6 +16,16 @@ void xgrid_host_input_set_source(const XGridHostInputSource *source)
     host_input_source = source;
 }
 
+bool xgrid_host_input_read_fallback(void *opaque, int pad, XGridHostPad *out)
+{
+    if (out == NULL || pad < 0) {
+        return false;
+    }
+
+    return host_input_source != NULL && host_input_source->read != NULL &&
+           host_input_source->read(opaque, pad, out);
+}
+
 bool xgrid_host_input_read(void *opaque, int pad, XGridHostPad *out)
 {
     if (out == NULL || pad < 0) {
@@ -29,8 +39,7 @@ bool xgrid_host_input_read(void *opaque, int pad, XGridHostPad *out)
         return true;
     }
 
-    return host_input_source != NULL && host_input_source->read != NULL &&
-           host_input_source->read(opaque, pad, out);
+    return xgrid_host_input_read_fallback(opaque, pad, out);
 }
 
 void xgrid_host_input_rumble(void *opaque, int pad, uint16_t left,

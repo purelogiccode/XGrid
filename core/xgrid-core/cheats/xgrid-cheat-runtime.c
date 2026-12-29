@@ -10,6 +10,7 @@
 #include "qemu/main-loop.h"
 #include "block/aio.h"
 #include "hw/core/cpu.h"
+#include "system/runstate.h"
 
 #include "xgrid-cheat-runtime.h"
 #include "xgrid-cheats.h"
@@ -32,13 +33,31 @@ static bool cheat_mem_write(void *opaque, uint32_t address, const void *buffer,
     return cpu_memory_rw_debug(cs, address, (void *)buffer, size, true) == 0;
 }
 
+/*
+ * Run on the vCPU thread with the BQL held and the CPU out of execution, so
+ * the guest page tables and CPU state read by cpu_memory_rw_debug cannot
+ * change underneath the script. Main-loop cheat commands and resets are
+ * serialized by the same BQL.
+ */
+static void cheat_run_on_cpu(CPUState *cs, run_on_cpu_data data)
+{
+    XGridCheatMem memory = {
+        .opaque = cs,
+        .read = cheat_mem_read,
+        .write = cheat_mem_write,
+    };
+
+    (void)data;
+    (void)xgrid_cheats_run(&memory);
+}
+
 static void cheat_frame_bh(void *opaque)
 {
     CPUState *cs;
 
     (void)opaque;
     qatomic_set(&g_frame_pending, 0);
-    if (!xgrid_cheats_has_enabled()) {
+    if (!xgrid_cheats_has_enabled() || !runstate_is_running()) {
         return;
     }
     cs = qemu_get_cpu(0);
@@ -46,12 +65,7 @@ static void cheat_frame_bh(void *opaque)
         return;
     }
 
-    XGridCheatMem memory = {
-        .opaque = cs,
-        .read = cheat_mem_read,
-        .write = cheat_mem_write,
-    };
-    (void)xgrid_cheats_run(&memory);
+    async_run_on_cpu(cs, cheat_run_on_cpu, RUN_ON_CPU_NULL);
 }
 
 void xgrid_cheat_runtime_tick(void)

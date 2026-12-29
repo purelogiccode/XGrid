@@ -21,6 +21,7 @@
 #include "qemu/osdep.h"
 #include "qapi/error.h"
 #include "qemu/error-report.h"
+#include "qemu/timer.h"
 #include "migration/vmstate.h"
 #include "hw/usb.h"
 #include "hw/usb/desc.h"
@@ -71,6 +72,7 @@ typedef struct USBXBLCState {
 
     XGridHostAudioStream *in;
     XGridHostAudioStream *out;
+    QEMUTimer *capture_timer;
 } USBXBLCState;
 
 enum {
@@ -203,6 +205,30 @@ static XGridHostAudioStream *xblc_ensure_stream(USBXBLCState *s, bool capture)
     xgrid_host_audio_set_gain(*channel, xblc_channel_gain(capture));
     xgrid_host_audio_resume(*channel);
     return *channel;
+}
+
+/*
+ * The guest normally drains the capture stream every isochronous IN packet.
+ * If it stops polling (or has not started yet), keep SDL's capture queue
+ * bounded with the same 100 ms limit the packet path applies.
+ */
+static void xblc_capture_timer(void *opaque)
+{
+    USBXBLCState *s = opaque;
+
+    if (s->in != NULL) {
+        int limit = s->sample_rate * XBLC_BYTES_PER_SAMPLE *
+                    XBLC_QUEUE_SIZE_MS / 1000;
+        int available = xgrid_host_audio_available(s->in);
+        if (available > limit) {
+            DPRINTF("Capture queue exceeded max threshold. Clearing stream.");
+            xgrid_host_audio_clear(s->in);
+        }
+    }
+    if (s->capture_timer != NULL) {
+        timer_mod(s->capture_timer,
+                  qemu_clock_get_ms(QEMU_CLOCK_REALTIME) + XBLC_QUEUE_SIZE_MS);
+    }
 }
 
 static void xblc_handle_reset(USBDevice *dev)
@@ -364,7 +390,7 @@ static void xblc_handle_data(USBDevice *dev, USBPacket *p)
         break;
     }
 
-    if (p->iov.size > p->actual_length) {
+    if (p->pid == USB_TOKEN_OUT && p->iov.size > p->actual_length) {
         usb_packet_skip(p, p->iov.size - p->actual_length);
     }
 }
@@ -384,12 +410,22 @@ static void xblc_realize(USBDevice *dev, Error **errp)
     s->in_frames = 0;
     s->in_attempted = false;
     s->out_attempted = false;
+    s->capture_timer =
+        timer_new_ms(QEMU_CLOCK_REALTIME, xblc_capture_timer, s);
+    if (s->capture_timer != NULL) {
+        timer_mod(s->capture_timer,
+                  qemu_clock_get_ms(QEMU_CLOCK_REALTIME) + XBLC_QUEUE_SIZE_MS);
+    }
 }
 
 static void xblc_unrealize(USBDevice *dev)
 {
     USBXBLCState *s = USB_XBLC(dev);
 
+    if (s->capture_timer != NULL) {
+        timer_free(s->capture_timer);
+        s->capture_timer = NULL;
+    }
     if (s->in) {
         xgrid_host_audio_close(s->in);
         s->in = NULL;

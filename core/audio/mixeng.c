@@ -724,12 +724,26 @@ void mixeng_volume (struct st_sample *buf, int len, struct mixeng_volume *vol,
     }
 
     while (len--) {
-        for (int c = 0; c < channels; c++) {
+        if (channels == 1) {
+            /*
+             * Mono samples duplicate the sample into both l and r (and the
+             * mono clip path sums them), so the mono gain scales both halves.
+             */
 #ifdef FLOAT_MIXENG
-            buf->ch[c] = buf->ch[c] * vol->v[c];
+            buf->l = buf->l * vol->v[0];
+            buf->r = buf->r * vol->v[0];
 #else
-            buf->ch[c] = (buf->ch[c] * vol->v[c]) >> 32;
+            buf->l = (buf->l * vol->v[0]) >> 32;
+            buf->r = (buf->r * vol->v[0]) >> 32;
 #endif
+        } else {
+            for (int c = 0; c < channels; c++) {
+#ifdef FLOAT_MIXENG
+                buf->ch[c] = buf->ch[c] * vol->v[c];
+#else
+                buf->ch[c] = (buf->ch[c] * vol->v[c]) >> 32;
+#endif
+            }
         }
         buf += 1;
     }

@@ -37,6 +37,9 @@ typedef struct XGridHostInputSource {
 /** Registers the fallback source, or clears it with NULL. */
 void xgrid_host_input_set_source(const XGridHostInputSource *source);
 
+/** Reads one pad from the fallback source only, bypassing the shared sink. */
+bool xgrid_host_input_read_fallback(void *opaque, int pad, XGridHostPad *out);
+
 /** Reads one pad. Uses the shared sink when enabled, then the fallback. */
 bool xgrid_host_input_read(void *opaque, int pad, XGridHostPad *out);
 

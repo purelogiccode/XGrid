@@ -108,6 +108,9 @@ typedef struct USBXIDGamepadState {
     bool sbc_pointer_initialized;
     float sbc_pointer_x;
     float sbc_pointer_y;
+    int8_t sbc_fallback_gear;
+    bool sbc_fallback_gear_up;
+    bool sbc_fallback_gear_down;
 } USBXIDGamepadState;
 
 void update_input(USBXIDGamepadState *s);

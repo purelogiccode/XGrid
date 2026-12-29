@@ -61,7 +61,8 @@ static float xid_clampf(float value, float low, float high)
 }
 
 /** Maps a standard host pad (no shell sink) to a usable SBC state. */
-static void xid_sbc_state_from_host_pad(const XGridHostPad *pad,
+static void xid_sbc_state_from_host_pad(USBXIDGamepadState *s,
+                                        const XGridHostPad *pad,
                                         XGridXidSbcState *sbc)
 {
     int32_t rx = pad->rstick_x;
@@ -69,6 +70,8 @@ static void xid_sbc_state_from_host_pad(const XGridHostPad *pad,
     int32_t lx = pad->lstick_x;
 
     memset(sbc, 0, sizeof(*sbc));
+    sbc->aim_x = 128;
+    sbc->aim_y = 128;
     if (pad->buttons & XGRID_XID_BUTTON_MASK(XGRID_XID_BUTTON_A)) {
         sbc->buttons |= 1ull << 0;
     }
@@ -86,6 +89,9 @@ static void xid_sbc_state_from_host_pad(const XGridHostPad *pad,
     }
     if (pad->buttons & XGRID_XID_BUTTON_MASK(XGRID_XID_BUTTON_BACK)) {
         sbc->buttons |= 1ull << 4;
+    }
+    if (pad->buttons & XGRID_XID_BUTTON_MASK(XGRID_XID_BUTTON_RSTICK)) {
+        sbc->buttons |= 1ull << 5;
     }
     if (pad->buttons & XGRID_XID_BUTTON_MASK(XGRID_XID_BUTTON_LSTICK)) {
         sbc->left_pedal = 0xffff;
@@ -133,9 +139,33 @@ static void xid_sbc_state_from_host_pad(const XGridHostPad *pad,
     } else if (ry > 32767) {
         ry = 32767;
     }
-    sbc->aim_x = (uint8_t)lroundf(128.0f + (float)rx * 127.0f / 32767.0f);
-    sbc->aim_y = (uint8_t)lroundf(128.0f - (float)ry * 127.0f / 32767.0f);
-    sbc->gear = -1;
+    if (rx != 0 || ry != 0) {
+        sbc->aim_x = (uint8_t)lroundf(128.0f + (float)rx * 127.0f / 32767.0f);
+        sbc->aim_y = (uint8_t)lroundf(128.0f - (float)ry * 127.0f / 32767.0f);
+        if (abs(rx) > 4915 || abs(ry) > 4915) {
+            sbc->flags |= XGRID_XID_SBC_FLAG_PAD_AIM;
+        }
+    }
+
+    bool gear_up =
+        (pad->buttons & XGRID_XID_BUTTON_MASK(XGRID_XID_BUTTON_WHITE)) != 0;
+    bool gear_down =
+        (pad->buttons & XGRID_XID_BUTTON_MASK(XGRID_XID_BUTTON_BLACK)) != 0;
+    if (gear_up && !s->sbc_fallback_gear_up) {
+        s->sbc_fallback_gear = s->sbc_fallback_gear == -2 ? -1 :
+                               s->sbc_fallback_gear == -1 ? 1 :
+                               s->sbc_fallback_gear < 5   ? s->sbc_fallback_gear + 1 :
+                                                            s->sbc_fallback_gear;
+    }
+    if (gear_down && !s->sbc_fallback_gear_down) {
+        s->sbc_fallback_gear = s->sbc_fallback_gear == 1  ? -1 :
+                               s->sbc_fallback_gear == -1 ? -2 :
+                               s->sbc_fallback_gear > 1  ? s->sbc_fallback_gear - 1 :
+                                                           s->sbc_fallback_gear;
+    }
+    s->sbc_fallback_gear_up = gear_up;
+    s->sbc_fallback_gear_down = gear_down;
+    sbc->gear = s->sbc_fallback_gear;
 }
 
 static void update_input_sbc(USBXIDGamepadState *s)
@@ -150,24 +180,28 @@ static void update_input_sbc(USBXIDGamepadState *s)
     assert(state);
     memset(&host, 0, sizeof(host));
     memset(&sbc, 0, sizeof(sbc));
+    sbc.aim_x = 128;
+    sbc.aim_y = 128;
     sbc.gear = -1;
 
-    if (xgrid_host_input_read(state, s->device_index, &host)) {
-        if (xgrid_input_enabled()) {
-            const uint32_t words[XGRID_XID_SBC_WORDS] = {
-                host.buttons,
-                (uint32_t)host.lstick_x,
-                (uint32_t)host.lstick_y,
-                (uint32_t)host.rstick_x,
-                (uint32_t)host.rstick_y,
-                (uint32_t)host.left_trigger,
-                (uint32_t)host.right_trigger,
-            };
+    if (xgrid_input_enabled() &&
+        xgrid_input_read(s->device_index, &host.buttons, &host.lstick_x,
+                         &host.lstick_y, &host.rstick_x, &host.rstick_y,
+                         &host.left_trigger, &host.right_trigger)) {
+        const uint32_t words[XGRID_XID_SBC_WORDS] = {
+            host.buttons,
+            (uint32_t)host.lstick_x,
+            (uint32_t)host.lstick_y,
+            (uint32_t)host.rstick_x,
+            (uint32_t)host.rstick_y,
+            (uint32_t)host.left_trigger,
+            (uint32_t)host.right_trigger,
+        };
 
-            xgrid_xid_decode_sbc_words(words, &sbc);
-        } else {
-            xid_sbc_state_from_host_pad(&host, &sbc);
-        }
+        xgrid_xid_decode_sbc_words(words, &sbc);
+    } else if (xgrid_host_input_read_fallback(state, s->device_index,
+                                              &host)) {
+        xid_sbc_state_from_host_pad(s, &host, &sbc);
     }
 
     xemu_input_get_pointer(&over_picture, &pointer_x, &pointer_y,
@@ -301,6 +335,9 @@ void usb_xid_handle_reset(USBDevice *dev)
     memset(&s->lightgun, 0, sizeof(s->lightgun));
     s->sbc_pointer_active = false;
     s->sbc_pointer_initialized = false;
+    s->sbc_fallback_gear = -1;
+    s->sbc_fallback_gear_up = false;
+    s->sbc_fallback_gear_down = false;
 }
 
 void usb_xid_handle_control(USBDevice *dev, USBPacket *p,

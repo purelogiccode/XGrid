@@ -1,0 +1,334 @@
+diff --git a/core/audio/mixeng.c b/core/audio/mixeng.c
+index c94eeead..09ae9756 100644
+--- a/core/audio/mixeng.c
++++ b/core/audio/mixeng.c
+@@ -724,12 +724,26 @@ void mixeng_volume (struct st_sample *buf, int len, struct mixeng_volume *vol,
+     }
+ 
+     while (len--) {
+-        for (int c = 0; c < channels; c++) {
++        if (channels == 1) {
++            /*
++             * Mono samples duplicate the sample into both l and r (and the
++             * mono clip path sums them), so the mono gain scales both halves.
++             */
+ #ifdef FLOAT_MIXENG
+-            buf->ch[c] = buf->ch[c] * vol->v[c];
++            buf->l = buf->l * vol->v[0];
++            buf->r = buf->r * vol->v[0];
+ #else
+-            buf->ch[c] = (buf->ch[c] * vol->v[c]) >> 32;
++            buf->l = (buf->l * vol->v[0]) >> 32;
++            buf->r = (buf->r * vol->v[0]) >> 32;
+ #endif
++        } else {
++            for (int c = 0; c < channels; c++) {
++#ifdef FLOAT_MIXENG
++                buf->ch[c] = buf->ch[c] * vol->v[c];
++#else
++                buf->ch[c] = (buf->ch[c] * vol->v[c]) >> 32;
++#endif
++            }
+         }
+         buf += 1;
+     }
+diff --git a/core/hw/xbox/xblc.c b/core/hw/xbox/xblc.c
+index daa43cb5..49a95fc4 100644
+--- a/core/hw/xbox/xblc.c
++++ b/core/hw/xbox/xblc.c
+@@ -21,6 +21,7 @@
+ #include "qemu/osdep.h"
+ #include "qapi/error.h"
+ #include "qemu/error-report.h"
++#include "qemu/timer.h"
+ #include "migration/vmstate.h"
+ #include "hw/usb.h"
+ #include "hw/usb/desc.h"
+@@ -71,6 +72,7 @@ typedef struct USBXBLCState {
+ 
+     XGridHostAudioStream *in;
+     XGridHostAudioStream *out;
++    QEMUTimer *capture_timer;
+ } USBXBLCState;
+ 
+ enum {
+@@ -205,6 +207,30 @@ static XGridHostAudioStream *xblc_ensure_stream(USBXBLCState *s, bool capture)
+     return *channel;
+ }
+ 
++/*
++ * The guest normally drains the capture stream every isochronous IN packet.
++ * If it stops polling (or has not started yet), keep SDL's capture queue
++ * bounded with the same 100 ms limit the packet path applies.
++ */
++static void xblc_capture_timer(void *opaque)
++{
++    USBXBLCState *s = opaque;
++
++    if (s->in != NULL) {
++        int limit = s->sample_rate * XBLC_BYTES_PER_SAMPLE *
++                    XBLC_QUEUE_SIZE_MS / 1000;
++        int available = xgrid_host_audio_available(s->in);
++        if (available > limit) {
++            DPRINTF("Capture queue exceeded max threshold. Clearing stream.");
++            xgrid_host_audio_clear(s->in);
++        }
++    }
++    if (s->capture_timer != NULL) {
++        timer_mod(s->capture_timer,
++                  qemu_clock_get_ms(QEMU_CLOCK_REALTIME) + XBLC_QUEUE_SIZE_MS);
++    }
++}
++
+ static void xblc_handle_reset(USBDevice *dev)
+ {
+     USBXBLCState *s = USB_XBLC(dev);
+@@ -364,7 +390,7 @@ static void xblc_handle_data(USBDevice *dev, USBPacket *p)
+         break;
+     }
+ 
+-    if (p->iov.size > p->actual_length) {
++    if (p->pid == USB_TOKEN_OUT && p->iov.size > p->actual_length) {
+         usb_packet_skip(p, p->iov.size - p->actual_length);
+     }
+ }
+@@ -384,12 +410,22 @@ static void xblc_realize(USBDevice *dev, Error **errp)
+     s->in_frames = 0;
+     s->in_attempted = false;
+     s->out_attempted = false;
++    s->capture_timer =
++        timer_new_ms(QEMU_CLOCK_REALTIME, xblc_capture_timer, s);
++    if (s->capture_timer != NULL) {
++        timer_mod(s->capture_timer,
++                  qemu_clock_get_ms(QEMU_CLOCK_REALTIME) + XBLC_QUEUE_SIZE_MS);
++    }
+ }
+ 
+ static void xblc_unrealize(USBDevice *dev)
+ {
+     USBXBLCState *s = USB_XBLC(dev);
+ 
++    if (s->capture_timer != NULL) {
++        timer_free(s->capture_timer);
++        s->capture_timer = NULL;
++    }
+     if (s->in) {
+         xgrid_host_audio_close(s->in);
+         s->in = NULL;
+diff --git a/core/hw/xbox/xid-gamepad.c b/core/hw/xbox/xid-gamepad.c
+index 7cc77264..f23f8ae9 100644
+--- a/core/hw/xbox/xid-gamepad.c
++++ b/core/hw/xbox/xid-gamepad.c
+@@ -293,6 +293,9 @@ static void usb_xbox_xid_realize(USBDevice *dev, XIDControllerKind kind,
+     s->sbc_pointer_initialized = false;
+     s->sbc_pointer_x = 0.0f;
+     s->sbc_pointer_y = 0.0f;
++    s->sbc_fallback_gear = -1;
++    s->sbc_fallback_gear_up = false;
++    s->sbc_fallback_gear_down = false;
+ }
+ 
+ static void usb_xbox_gamepad_realize(USBDevice *dev, Error **errp)
+diff --git a/core/hw/xbox/xid.c b/core/hw/xbox/xid.c
+index 6f873ce5..32f6a7e5 100644
+--- a/core/hw/xbox/xid.c
++++ b/core/hw/xbox/xid.c
+@@ -61,7 +61,8 @@ static float xid_clampf(float value, float low, float high)
+ }
+ 
+ /** Maps a standard host pad (no shell sink) to a usable SBC state. */
+-static void xid_sbc_state_from_host_pad(const XGridHostPad *pad,
++static void xid_sbc_state_from_host_pad(USBXIDGamepadState *s,
++                                        const XGridHostPad *pad,
+                                         XGridXidSbcState *sbc)
+ {
+     int32_t rx = pad->rstick_x;
+@@ -69,6 +70,8 @@ static void xid_sbc_state_from_host_pad(const XGridHostPad *pad,
+     int32_t lx = pad->lstick_x;
+ 
+     memset(sbc, 0, sizeof(*sbc));
++    sbc->aim_x = 128;
++    sbc->aim_y = 128;
+     if (pad->buttons & XGRID_XID_BUTTON_MASK(XGRID_XID_BUTTON_A)) {
+         sbc->buttons |= 1ull << 0;
+     }
+@@ -87,6 +90,9 @@ static void xid_sbc_state_from_host_pad(const XGridHostPad *pad,
+     if (pad->buttons & XGRID_XID_BUTTON_MASK(XGRID_XID_BUTTON_BACK)) {
+         sbc->buttons |= 1ull << 4;
+     }
++    if (pad->buttons & XGRID_XID_BUTTON_MASK(XGRID_XID_BUTTON_RSTICK)) {
++        sbc->buttons |= 1ull << 5;
++    }
+     if (pad->buttons & XGRID_XID_BUTTON_MASK(XGRID_XID_BUTTON_LSTICK)) {
+         sbc->left_pedal = 0xffff;
+     }
+@@ -133,9 +139,33 @@ static void xid_sbc_state_from_host_pad(const XGridHostPad *pad,
+     } else if (ry > 32767) {
+         ry = 32767;
+     }
+-    sbc->aim_x = (uint8_t)lroundf(128.0f + (float)rx * 127.0f / 32767.0f);
+-    sbc->aim_y = (uint8_t)lroundf(128.0f - (float)ry * 127.0f / 32767.0f);
+-    sbc->gear = -1;
++    if (rx != 0 || ry != 0) {
++        sbc->aim_x = (uint8_t)lroundf(128.0f + (float)rx * 127.0f / 32767.0f);
++        sbc->aim_y = (uint8_t)lroundf(128.0f - (float)ry * 127.0f / 32767.0f);
++        if (abs(rx) > 4915 || abs(ry) > 4915) {
++            sbc->flags |= XGRID_XID_SBC_FLAG_PAD_AIM;
++        }
++    }
++
++    bool gear_up =
++        (pad->buttons & XGRID_XID_BUTTON_MASK(XGRID_XID_BUTTON_WHITE)) != 0;
++    bool gear_down =
++        (pad->buttons & XGRID_XID_BUTTON_MASK(XGRID_XID_BUTTON_BLACK)) != 0;
++    if (gear_up && !s->sbc_fallback_gear_up) {
++        s->sbc_fallback_gear = s->sbc_fallback_gear == -2 ? -1 :
++                               s->sbc_fallback_gear == -1 ? 1 :
++                               s->sbc_fallback_gear < 5   ? s->sbc_fallback_gear + 1 :
++                                                            s->sbc_fallback_gear;
++    }
++    if (gear_down && !s->sbc_fallback_gear_down) {
++        s->sbc_fallback_gear = s->sbc_fallback_gear == 1  ? -1 :
++                               s->sbc_fallback_gear == -1 ? -2 :
++                               s->sbc_fallback_gear > 1  ? s->sbc_fallback_gear - 1 :
++                                                           s->sbc_fallback_gear;
++    }
++    s->sbc_fallback_gear_up = gear_up;
++    s->sbc_fallback_gear_down = gear_down;
++    sbc->gear = s->sbc_fallback_gear;
+ }
+ 
+ static void update_input_sbc(USBXIDGamepadState *s)
+@@ -150,24 +180,28 @@ static void update_input_sbc(USBXIDGamepadState *s)
+     assert(state);
+     memset(&host, 0, sizeof(host));
+     memset(&sbc, 0, sizeof(sbc));
++    sbc.aim_x = 128;
++    sbc.aim_y = 128;
+     sbc.gear = -1;
+ 
+-    if (xgrid_host_input_read(state, s->device_index, &host)) {
+-        if (xgrid_input_enabled()) {
+-            const uint32_t words[XGRID_XID_SBC_WORDS] = {
+-                host.buttons,
+-                (uint32_t)host.lstick_x,
+-                (uint32_t)host.lstick_y,
+-                (uint32_t)host.rstick_x,
+-                (uint32_t)host.rstick_y,
+-                (uint32_t)host.left_trigger,
+-                (uint32_t)host.right_trigger,
+-            };
+-
+-            xgrid_xid_decode_sbc_words(words, &sbc);
+-        } else {
+-            xid_sbc_state_from_host_pad(&host, &sbc);
+-        }
++    if (xgrid_input_enabled() &&
++        xgrid_input_read(s->device_index, &host.buttons, &host.lstick_x,
++                         &host.lstick_y, &host.rstick_x, &host.rstick_y,
++                         &host.left_trigger, &host.right_trigger)) {
++        const uint32_t words[XGRID_XID_SBC_WORDS] = {
++            host.buttons,
++            (uint32_t)host.lstick_x,
++            (uint32_t)host.lstick_y,
++            (uint32_t)host.rstick_x,
++            (uint32_t)host.rstick_y,
++            (uint32_t)host.left_trigger,
++            (uint32_t)host.right_trigger,
++        };
++
++        xgrid_xid_decode_sbc_words(words, &sbc);
++    } else if (xgrid_host_input_read_fallback(state, s->device_index,
++                                              &host)) {
++        xid_sbc_state_from_host_pad(s, &host, &sbc);
+     }
+ 
+     xemu_input_get_pointer(&over_picture, &pointer_x, &pointer_y,
+@@ -301,6 +335,9 @@ void usb_xid_handle_reset(USBDevice *dev)
+     memset(&s->lightgun, 0, sizeof(s->lightgun));
+     s->sbc_pointer_active = false;
+     s->sbc_pointer_initialized = false;
++    s->sbc_fallback_gear = -1;
++    s->sbc_fallback_gear_up = false;
++    s->sbc_fallback_gear_down = false;
+ }
+ 
+ void usb_xid_handle_control(USBDevice *dev, USBPacket *p,
+diff --git a/core/hw/xbox/xid.h b/core/hw/xbox/xid.h
+index 86e50023..3d6f1609 100644
+--- a/core/hw/xbox/xid.h
++++ b/core/hw/xbox/xid.h
+@@ -108,6 +108,9 @@ typedef struct USBXIDGamepadState {
+     bool sbc_pointer_initialized;
+     float sbc_pointer_x;
+     float sbc_pointer_y;
++    int8_t sbc_fallback_gear;
++    bool sbc_fallback_gear_up;
++    bool sbc_fallback_gear_down;
+ } USBXIDGamepadState;
+ 
+ void update_input(USBXIDGamepadState *s);
+diff --git a/core/ui/xemu-present.cc b/core/ui/xemu-present.cc
+index a0858bb3..e09f3fbb 100644
+--- a/core/ui/xemu-present.cc
++++ b/core/ui/xemu-present.cc
+@@ -1293,14 +1293,6 @@ static void RenderFramebuffer(GLint tex, int width, int height, bool flip, float
+     glActiveTexture(GL_TEXTURE0);
+     glBindTexture(GL_TEXTURE_2D, tex);
+ 
+-    if (width > 0 && height > 0) {
+-        float vp_w = width * scale[0];
+-        float vp_h = height * scale[1];
+-        xemu_input_set_display_viewport((width - vp_w) / (2.0f * width),
+-                                        (height - vp_h) / (2.0f * height),
+-                                        vp_w / width, vp_h / height);
+-    }
+-
+     /*
+      * The shell selects the presentation filter. A standalone launch has no
+      * selection (-1) and keeps the core's configured filter method.
+@@ -1565,6 +1557,20 @@ static void RenderFramebuffer(GLint tex, int width, int height, bool flip)
+ 
+     xemu_present_scale(tw, th, width, height, scale);
+ 
++    /*
++     * Only the on-screen presentation publishes the picture's viewport for
++     * pointer aiming. The capture readbacks call the scaled RenderFramebuffer
++     * overload directly so a screenshot or recording does not overwrite the
++     * letterboxed/pillarboxed picture rectangle with the captured frame.
++     */
++    if (width > 0 && height > 0) {
++        float vp_w = width * scale[0];
++        float vp_h = height * scale[1];
++        xemu_input_set_display_viewport((width - vp_w) / (2.0f * width),
++                                        (height - vp_h) / (2.0f * height),
++                                        vp_w / width, vp_h / height);
++    }
++
+     RenderFramebuffer(tex, width, height, flip, scale);
+ }
+ 
+diff --git a/core/ui/xemu-vk-present.cc b/core/ui/xemu-vk-present.cc
+index 36772128..bd5b68e9 100644
+--- a/core/ui/xemu-vk-present.cc
++++ b/core/ui/xemu-vk-present.cc
+@@ -21,6 +21,7 @@
+ #include "ui/xemu-settings.h"
+ #include "ui/xemu-notifications.h"
+ #include "ui/xemu-overlay.h"
++#include "ui/xemu-input.h"
+ #include "ui/xemu-present.hh"
+ #include "ui/xemu-vk-present.h"
+ #include "ui/xemu-window.h"
+@@ -4749,6 +4750,11 @@ extern "C" bool xemu_vk_present_frame(const XGridFrameSurface *frame,
+ 
+     bool presented = submit_recorded_frame(submission, frame_ready, width,
+                                            height, true);
++    if (presented) {
++        xemu_input_set_display_viewport((1.0f - scale[0]) * 0.5f,
++                                        (1.0f - scale[1]) * 0.5f,
++                                        scale[0], scale[1]);
++    }
+     if (presented && preset && !screen_off && !p.preset_frame_error) {
+         p.preset_cached_input_valid = true;
+         p.preset_cached_total = submission.total_subframes;

@@ -62,6 +62,31 @@ static void test_six_channel_volume(void)
     }
 }
 
+static void test_mono_volume_scales_both_halves(void)
+{
+    struct st_sample sample;
+    struct mixeng_volume vol = { 0 };
+
+#ifdef FLOAT_MIXENG
+    sample.l = 1.0f;
+    sample.r = 1.0f;
+    vol.v[0] = 0.5f;
+#else
+    sample.l = (int64_t)1 << 31;
+    sample.r = (int64_t)1 << 31;
+    vol.v[0] = (int64_t)1 << 31;
+#endif
+    mixeng_volume(&sample, 1, &vol, 1);
+
+#ifdef FLOAT_MIXENG
+    g_assert_cmpfloat(sample.l, ==, 0.5f);
+    g_assert_cmpfloat(sample.r, ==, 0.5f);
+#else
+    g_assert_cmpint(sample.l, ==, (int64_t)1 << 30);
+    g_assert_cmpint(sample.r, ==, (int64_t)1 << 30);
+#endif
+}
+
 int main(int argc, char **argv)
 {
     g_test_init(&argc, &argv, NULL);
@@ -71,5 +96,7 @@ int main(int argc, char **argv)
                     test_stereo_clears_unused_channels);
     g_test_add_func("/xgrid/mixeng/six-channel-volume",
                     test_six_channel_volume);
+    g_test_add_func("/xgrid/mixeng/mono-volume",
+                    test_mono_volume_scales_both_halves);
     return g_test_run();
 }

@@ -391,6 +391,37 @@ static void test_jmp_patch(void)
                                         sizeof(original), TEST_TITLE_ID, 1u,
                                         why, sizeof(why)));
 
+    /*
+     * A later patch writes the current executable, so it can override or
+     * revert bytes an earlier patch changed, and find records see the current
+     * bytes.
+     */
+    memcpy(xbe, original, sizeof(xbe));
+    write_text(path, "version=4D530004\n00000420: 98 76\n");
+    g_assert_true(xgrid_mods_apply_jmp(path, xbe, sizeof(xbe), original,
+                                       sizeof(original), TEST_TITLE_ID, 1u, why,
+                                       sizeof(why)));
+    g_assert_cmphex(xbe[0x420], ==, 0x98);
+    g_assert_cmphex(xbe[0x421], ==, 0x76);
+    write_text(path,
+               "version=4D530004\n"
+               "98 76\n"
+               "11 22\n"
+               "00000420: 03 04\n");
+    g_assert_true(xgrid_mods_apply_jmp(path, xbe, sizeof(xbe), original,
+                                       sizeof(original), TEST_TITLE_ID, 1u, why,
+                                       sizeof(why)));
+    g_assert_cmphex(xbe[0x420], ==, 0x03);
+    g_assert_cmphex(xbe[0x421], ==, 0x04);
+    snprintf(text, sizeof(text), "version=4D530004\n00000420: %02X %02X\n",
+             original[0x420], original[0x421]);
+    write_text(path, text);
+    g_assert_true(xgrid_mods_apply_jmp(path, xbe, sizeof(xbe), original,
+                                       sizeof(original), TEST_TITLE_ID, 1u, why,
+                                       sizeof(why)));
+    g_assert_cmphex(xbe[0x420], ==, original[0x420]);
+    g_assert_cmphex(xbe[0x421], ==, original[0x421]);
+
     g_free(path);
     remove_tree(root);
     g_free(root);
@@ -439,6 +470,9 @@ static void test_plan_and_overlay(void)
     char *files_dir = g_build_filename(mod_dir, "files", NULL);
     char *new_file = g_build_filename(files_dir, "NEW", "info.txt", NULL);
     char *keep_file = g_build_filename(files_dir, "DATA", "keep.bin", NULL);
+    char *conflict_dir = g_build_filename(files_dir, "default.xbe", NULL);
+    char *conflict_file =
+        g_build_filename(conflict_dir, "inner.txt", NULL);
 
     g_assert_nonnull(root);
     uint8_t xbe[TEST_XBE_SIZE];
@@ -474,12 +508,14 @@ static void test_plan_and_overlay(void)
                         "0x00010000: 11\n");
     write_text(new_file, "hello overlay");
     write_text(keep_file, "NEW-CONTENT-LONGER");
+    g_assert_cmpint(g_mkdir_with_parents(conflict_dir, 0755), ==, 0);
+    write_text(conflict_file, "conflicts with the root default.xbe file");
 
     XGridModsPlan *plan = NULL;
     g_assert_true(xgrid_mods_plan_build(mods, TEST_TITLE_ID, TEST_XBE_VERSION,
                                         1u, &plan));
     g_assert_nonnull(plan);
-    g_assert_cmpuint(xgrid_mods_plan_file_count(plan), ==, 4u);
+    g_assert_cmpuint(xgrid_mods_plan_file_count(plan), ==, 6u);
     g_assert_cmpuint(xgrid_mods_plan_patch_count(plan), ==, 4u);
 
     bool saw_new = false;
@@ -584,6 +620,8 @@ static void test_plan_and_overlay(void)
     xgrid_mods_plan_free(plan);
     g_free(keep_file);
     g_free(new_file);
+    g_free(conflict_file);
+    g_free(conflict_dir);
     g_free(files_dir);
     g_free(mod_txt);
     g_free(mod_dir);

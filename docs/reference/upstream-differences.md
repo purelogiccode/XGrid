@@ -19,7 +19,7 @@ described in the guides.
 | Recorded upstream commit | `aa54c34cae1c09410d74c69a44210a9867fe2d16` (`core/XEMU_COMMIT`) |
 | Reviewed upstream commit | `9896f073e739a46102d8f4b97c7eaa3bac54c1aa` (`core/XEMU_REVIEWED_COMMIT`) |
 | XGrid-native code | `core/xgrid-core/` |
-| Upstream edit record | `core/xemu-patches/` (retained patches through `0255`) |
+| Upstream edit record | `core/xemu-patches/` (retained patches through `0256`) |
 | Ported arcade machine | `core/hw/xbox/chihiro/` |
 | Third-party notices | `THIRD_PARTY_NOTICES.md`, `docs/legal/licensing.md` |
 
@@ -32,7 +32,7 @@ comparison, not a claim that every changed line is listed.
 | Measure | Count |
 | --- | --- |
 | Existing upstream source/build files changed | 162 |
-| Patch files in the current record | 250 |
+| Patch files in the current record | 251 |
 | New Sega Chihiro files | 34 |
 | Files under `core/xgrid-core/` (including vendored libraries and presets) | 269 |
 
@@ -280,6 +280,7 @@ read the current location from the map at the end of this page.
 | `0253-ui-subframe-presentation.patch` | Schedule librashader subframes for the CRT beam simulator: feed `total_subframes`/`current_subframe`, cache the preset input for cached subframe and rescan presents, drive the Vulkan present loop at display refresh while the beam preset fits, and register `test-xgrid-subframe` | `tests/unit/meson.build`, `ui/xemu.c`, `ui/xemu-vk-present-stub.c`, `ui/xemu-vk-present.cc`, `ui/xemu-vk-present.h` |
 | `0254-core-51-surround.patch` | Add the `[audio] surround` option, route the VP's six speaker mixbins and the GP's six speaker outputs (with a stereo fold) to a six-channel monitor ring, carry six-channel audio through the QEMU mixer and WASAPI/DirectSound/WAV backends, and fall back to stereo when an endpoint rejects six channels | `audio/audio.c`, `audio/audio_template.h`, `audio/mixeng.c`, `audio/mixeng.h`, `audio/mixeng_template.h`, `audio/rate_template.h`, `audio/dsound_template.h`, `audio/audio_win_int.c`, `audio/audio_win_int.h`, `audio/wasapiaudio.c`, `audio/wavaudio.c`, `config_spec.yml`, `hw/xbox/mcpx/apu/apu.c`, `hw/xbox/mcpx/apu/apu_int.h`, `hw/xbox/mcpx/apu/apu_regs.h`, `hw/xbox/mcpx/apu/monitor.c`, `hw/xbox/mcpx/apu/vp/vp.c`, `hw/xbox/mcpx/apu/vp/vp.h`, `hw/xbox/mcpx/apu/dsp/gp_ep.c` |
 | `0255-console-window-title.patch` | Title the separate core window `Console` so the shell can locate and keep it above the frontend | `ui/xemu.c` |
+| `0256-core-review-fixes.patch` | Publish the pointer viewport only from the on-screen GL/Vulkan present paths so screenshots and recordings do not overwrite it; report the true length of XBLC capture IN packets and bound the unread capture queue with a timer; scale both halves of a mono mix sample by the mono volume; centre and add ignition/gears to the SBC fallback mapping and distinguish shared-sink data from fallback host pads | `audio/mixeng.c`, `hw/xbox/xblc.c`, `hw/xbox/xid.c`, `hw/xbox/xid.h`, `hw/xbox/xid-gamepad.c`, `ui/xemu-present.cc`, `ui/xemu-vk-present.cc` |
 
 Later patch records are kept in the same directory; this table is selective and
 the patch files are the authoritative provenance record.
