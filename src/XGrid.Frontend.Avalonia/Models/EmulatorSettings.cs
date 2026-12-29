@@ -243,6 +243,12 @@ public sealed class EmulatorSettings
     /// </summary>
     public bool PauseWhenUnfocused { get; set; }
 
+    /// <summary>
+    /// Gets or sets a value indicating whether the shell keeps the host display
+    /// and system awake while a console session runs. On by default.
+    /// </summary>
+    public bool PreventDisplaySleep { get; set; } = true;
+
     /// <summary>Gets or sets a value indicating whether the shell keeps a tray icon.</summary>
     public bool EnableTrayIcon { get; set; }
 

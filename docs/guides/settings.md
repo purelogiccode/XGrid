@@ -88,6 +88,7 @@ saving.
 | **Autosave interval** | Write the automatic session snapshot every 1 to 120 minutes while the console runs. **Off** disables the timer. A pause save restarts the interval. |
 | **Pause when minimized** | Pause a running console when the shell or the game window is minimized. Resume manually when you return. |
 | **Pause when unfocused** | Pause a running console when neither the shell nor the game window has focus. A short grace period avoids pausing during the hand-off between the two windows. |
+| **Prevent display sleep** | Keep the host display and computer awake while a console session runs. On by default; off lets the operating system sleep as usual. Uses a power request on Windows, an IOKit assertion on macOS and the screen-saver D-Bus service on Linux. |
 
 > Network play has its own **Lobby and transport** section in
 > **Emulation > Network Play...**. The lobby address, display name and

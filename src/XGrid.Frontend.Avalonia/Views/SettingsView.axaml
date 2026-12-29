@@ -895,6 +895,17 @@
                                 OnContent="" OffContent="" VerticalAlignment="Center"
                                 ToolTip.Tip="Pause the console automatically when neither window has focus" />
                 </Grid>
+
+                <Grid ColumnDefinitions="*,Auto">
+                  <StackPanel Spacing="2">
+                    <TextBlock Text="Prevent display sleep" Classes="label" />
+                    <TextBlock Text="Keep the display and computer awake while a game runs. Off lets the operating system sleep as usual."
+                               Classes="hint" TextWrapping="Wrap" />
+                  </StackPanel>
+                  <ToggleSwitch Grid.Column="1" IsChecked="{Binding PreventDisplaySleep, Mode=TwoWay}"
+                                OnContent="" OffContent="" VerticalAlignment="Center"
+                                ToolTip.Tip="Keep the display and computer awake while a console session runs" />
+                </Grid>
               </StackPanel>
             </Border>
 

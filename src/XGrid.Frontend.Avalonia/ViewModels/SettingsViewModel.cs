@@ -1092,6 +1092,9 @@ public sealed partial class SettingsViewModel : PageViewModel
     private bool _pauseWhenUnfocused;
 
     [ObservableProperty]
+    private bool _preventDisplaySleep;
+
+    [ObservableProperty]
     private bool _enableTrayIcon;
 
     [ObservableProperty]
@@ -2413,6 +2416,7 @@ public sealed partial class SettingsViewModel : PageViewModel
         AutoSaveStateIntervalMinutes = settings.AutoSaveStateIntervalMinutes;
         PauseWhenMinimized = settings.PauseWhenMinimized;
         PauseWhenUnfocused = settings.PauseWhenUnfocused;
+        PreventDisplaySleep = settings.PreventDisplaySleep;
         EnableTrayIcon = settings.EnableTrayIcon;
         MinimizeToTray = settings.MinimizeToTray;
         CloseToTray = settings.CloseToTray;
@@ -2610,6 +2614,7 @@ public sealed partial class SettingsViewModel : PageViewModel
             AutoSaveStateIntervalMinutes = AutoSaveStateIntervalMinutes,
             PauseWhenMinimized = PauseWhenMinimized,
             PauseWhenUnfocused = PauseWhenUnfocused,
+            PreventDisplaySleep = PreventDisplaySleep,
             EnableTrayIcon = EnableTrayIcon,
             MinimizeToTray = MinimizeToTray,
             CloseToTray = CloseToTray,

@@ -74,6 +74,9 @@ returns to the Library.
   window is minimized; resume manually on return.
 - **Pause when unfocused** - pause a running console when neither the shell nor
   the game window has focus, after a short grace period for the window hand-off.
+- **Prevent display sleep** - keep the host display and computer awake while a
+  console session runs. On by default; off lets the operating system sleep as
+  usual.
 
 Network play is configured in **Emulation > Network Play...** under **Lobby**
 (lobby address and display name; the UDP transport choice applies to Xbox
