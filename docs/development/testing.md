@@ -22,7 +22,7 @@ condition.
 | `XGrid.GpuGl.Tests` | OpenGL state mapping, shader generation, presentation and live GPU paths. |
 | `XGrid.Input.Tests` | Pad mapping, XInput and SDL3 translation. |
 | `XGrid.Xbe.Tests` | XBE headers, sections, libraries, TLS, oversized section totals and malformed files. |
-| `XGrid.XboxFs.Tests` | FATX and XDVDFS readers, including oversized entries and truncated images. |
+| `XGrid.XboxFs.Tests` | FATX and XDVDFS readers, including oversized entries and truncated images, plus hard-disk editing and custom-soundtrack ST.DB/WMA import. |
 | `XGrid.Integration.Tests` | Machine boot, discs, EEPROM, snapshots and network integration. |
 
 The `XGrid.Cpu.Tests` oracle corpus records x64 host FXSAVE state, so it runs

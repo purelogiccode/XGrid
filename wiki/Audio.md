@@ -46,6 +46,13 @@ which is a muted pacing clock while the QEMU voice is active.
 
 The device name cannot contain a comma.
 
+## In-game custom soundtracks
+
+Games with built-in custom-soundtrack support read `E:\TDATA\FFFE0000\MUSIC`
+(`ST.DB` and WMA songs). **Hard drive > Import music...** builds them from a
+host music folder and converts other formats with ffmpeg; see
+[Hard drive](Hard-Drive).
+
 ## DSP and mixing
 
 | Setting | Default | Meaning |

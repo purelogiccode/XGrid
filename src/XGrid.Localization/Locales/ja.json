@@ -1347,6 +1347,8 @@
     "ui.format_this_game_cache_partition_x_y_or_z_and_delete_all_cached_data": "このゲームキャッシュパーティション (X、Y、Z) をフォーマットし、キャッシュデータをすべて削除",
     "ui.hard_drive": "ハードドライブ",
     "ui.install_folder": "フォルダーをインストール...",
+    "ui.import_music": "音楽をインポート...",
+    "ui.convert_a_host_music_folder_into_custom_soundtracks_on_the_hard_drive_power_off_the_console_first": "ホストの音楽フォルダーをハードディスクのカスタムサウンドトラックに変換します (先にコンソールの電源を切ってください)",
     "ui.open_image": "イメージを開く...",
     "ui.overwrite_existing_files": "既存のファイルを上書き",
     "ui.partition_contents": "パーティションの内容",

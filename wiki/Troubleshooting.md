@@ -92,6 +92,7 @@ dump; the dump stays local.
 | No sound | Backend not Null; Guest DSP on; output device works. |
 | Crackling | Lower scale; close background work; try another backend. |
 | Empty WAV | Guest produced no audio or DSP is off. |
+| Custom soundtrack not listed in a game | Import it with **Hard drive > Import music...**; non-WMA files need ffmpeg. Check the toast or Activity log. |
 
 ## Media
 

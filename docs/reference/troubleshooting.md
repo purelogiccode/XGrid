@@ -124,6 +124,7 @@ checking that it does not contain guest memory you want to keep private.
 | Crackling | Host CPU load or backend issue. | Lower scale, close background work, try another backend. |
 | WAV empty | No guest audio yet or DSP not running. | Check Activity and the core log; confirm DSP on. |
 | Device disappeared | DirectSound device unplugged. | Refresh the device list or use **System default**. |
+| Custom soundtrack not listed in a game | No valid `ST.DB`/WMA files on `E:`, or the import skipped the songs. | Use **Hard drive > Import music...**, check the toast or Activity log, and install ffmpeg for non-WMA files. |
 
 ## Media problems
 

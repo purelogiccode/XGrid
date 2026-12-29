@@ -20,7 +20,7 @@ release gate; the matrix below is the map for a focused change.
 | `XGrid.GpuGl.Tests` | GL state mapping, shader generation, presentation; live GPU paths are opt-in | Live paths need a GPU |
 | `XGrid.Input.Tests` | Pad mapping, XInput and SDL3 translation | No |
 | `XGrid.Xbe.Tests` | XBE headers, sections, libraries, TLS, malformed files | No |
-| `XGrid.XboxFs.Tests` | FATX, XDVDFS, Chihiro netboot and Redump conversion | No |
+| `XGrid.XboxFs.Tests` | FATX, XDVDFS, HDD editor, custom soundtracks, Chihiro netboot and Redump conversion | No |
 | `XGrid.Integration.Tests` | Machine boot, discs, EEPROM, snapshots, NVNet, test ROMs | Some paths need a built core |
 
 ## Scenario matrix
