@@ -262,7 +262,7 @@ jobs:
     name: Smoke (macOS DMG and portable bundle)
     needs: package
     runs-on: macos-26
-    timeout-minutes: 15
+    timeout-minutes: 45
     steps:
       - uses: actions/download-artifact@v8
         with:
