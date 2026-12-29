@@ -60,6 +60,7 @@ typedef struct VoiceWorker {
     int id;
     float mixbins[NUM_MIXBINS][NUM_SAMPLES_PER_FRAME];
     float sample_buf[NUM_SAMPLES_PER_FRAME][2];
+    float sample6[NUM_SAMPLES_PER_FRAME][6];
     VoiceWorkItem queue[MCPX_HW_MAX_VOICES];
     int queue_len;
 } VoiceWorker;
@@ -88,6 +89,7 @@ typedef struct {
     uint8_t hrtf_submix[4];
     uint8_t submix_headroom[NUM_MIXBINS];
     float sample_buf[NUM_SAMPLES_PER_FRAME][2];
+    float sample6[NUM_SAMPLES_PER_FRAME][6];
     uint64_t voice_locked[4];
 
     struct {

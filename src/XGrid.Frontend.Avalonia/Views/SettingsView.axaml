@@ -1816,6 +1816,16 @@
                                 ToolTip.Tip="Enable head-related filtering for 3D voices" />
                 </Grid>
 
+                <Grid ColumnDefinitions="*,Auto">
+                  <StackPanel Spacing="2">
+                    <TextBlock Text="5.1 surround (Dolby Digital)" Classes="label" />
+                    <TextBlock Text="Send the APU's six speaker channels to a 5.1 device. Stereo devices receive the console's downmix; games also need Dolby Digital enabled in the EEPROM profile." Classes="hint" TextWrapping="Wrap" />
+                  </StackPanel>
+                  <ToggleSwitch Grid.Column="1" IsChecked="{Binding AudioSurround, Mode=TwoWay}"
+                                OnContent="" OffContent="" VerticalAlignment="Center"
+                                ToolTip.Tip="Enable 5.1 surround output" />
+                </Grid>
+
                 <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
                   <StackPanel Spacing="2" VerticalAlignment="Center">
                     <TextBlock Text="Volume limit" Classes="label" />

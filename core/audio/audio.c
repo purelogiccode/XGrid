@@ -125,15 +125,19 @@ static void default_audio_be_set(AudioBackend *backend)
     }
 }
 
+#ifdef FLOAT_MIXENG
+#define NOMINAL_VOLUME_CHANNEL 1.0
+#else
+#define NOMINAL_VOLUME_CHANNEL (1ULL << 32)
+#endif
+
 const struct mixeng_volume nominal_volume = {
     .mute = 0,
-#ifdef FLOAT_MIXENG
-    .r = 1.0,
-    .l = 1.0,
-#else
-    .r = 1ULL << 32,
-    .l = 1ULL << 32,
-#endif
+    .v = {
+        NOMINAL_VOLUME_CHANNEL, NOMINAL_VOLUME_CHANNEL,
+        NOMINAL_VOLUME_CHANNEL, NOMINAL_VOLUME_CHANNEL,
+        NOMINAL_VOLUME_CHANNEL, NOMINAL_VOLUME_CHANNEL,
+    },
 };
 
 int audio_bug (const char *funcname, int cond)
@@ -618,7 +622,8 @@ static size_t audio_pcm_sw_read(SWVoiceIn *sw, void *buf, size_t buf_len)
     audio_pcm_sw_resample_in(sw, live, frames_out_max, &total_in, &total_out);
 
     if (!hw->pcm_ops->volume_in) {
-        mixeng_volume(sw->resample_buf.buffer, total_out, &sw->vol);
+        mixeng_volume(sw->resample_buf.buffer, total_out, &sw->vol,
+                      sw->info.nchannels);
     }
     sw->clip(buf, sw->resample_buf.buffer, total_out);
 
@@ -766,7 +771,8 @@ static size_t audio_pcm_sw_write(SWVoiceOut *sw, void *buf, size_t buf_len)
                  buf, frames_in_max - sw->resample_buf.pos);
         if (!sw->hw->pcm_ops->volume_out) {
             mixeng_volume(sw->resample_buf.buffer + sw->resample_buf.pos,
-                          frames_in_max - sw->resample_buf.pos, &sw->vol);
+                          frames_in_max - sw->resample_buf.pos, &sw->vol,
+                          sw->info.nchannels);
         }
     }
 
@@ -1907,11 +1913,12 @@ CaptureVoiceOut *AUD_add_capture(
         cap->buf = g_malloc0_n(hw->mix_buf.size, hw->info.bytes_per_frame);
 
         if (hw->info.is_float) {
-            hw->clip = mixeng_clip_float[hw->info.nchannels == 2]
+            hw->clip = mixeng_clip_float[
+                mixeng_channel_layout_index(hw->info.nchannels)]
                 [hw->info.swap_endianness];
         } else {
             hw->clip = mixeng_clip
-                [hw->info.nchannels == 2]
+                [mixeng_channel_layout_index(hw->info.nchannels)]
                 [hw->info.is_signed]
                 [hw->info.swap_endianness]
                 [audio_bits_to_index(hw->info.bits)];
@@ -1967,15 +1974,23 @@ void AUD_del_capture (CaptureVoiceOut *cap, void *cb_opaque)
     }
 }
 
+static void audio_set_volume_channels(struct mixeng_volume *dst,
+                                      const Volume *vol)
+{
+    dst->mute = vol->mute;
+    for (int c = 0; c < MIXENG_MAX_CHANNELS; c++) {
+        int index = vol->channels > c ? c :
+                    vol->channels > 1 ? (c & 1) : 0;
+        dst->v[c] = nominal_volume.v[c] * vol->vol[index] / 255;
+    }
+}
+
 void AUD_set_volume_out(SWVoiceOut *sw, Volume *vol)
 {
     if (sw) {
         HWVoiceOut *hw = sw->hw;
 
-        sw->vol.mute = vol->mute;
-        sw->vol.l = nominal_volume.l * vol->vol[0] / 255;
-        sw->vol.r = nominal_volume.l * vol->vol[vol->channels > 1 ? 1 : 0] /
-            255;
+        audio_set_volume_channels(&sw->vol, vol);
 
         if (hw->pcm_ops->volume_out) {
             hw->pcm_ops->volume_out(hw, vol);
@@ -1988,10 +2003,7 @@ void AUD_set_volume_in(SWVoiceIn *sw, Volume *vol)
     if (sw) {
         HWVoiceIn *hw = sw->hw;
 
-        sw->vol.mute = vol->mute;
-        sw->vol.l = nominal_volume.l * vol->vol[0] / 255;
-        sw->vol.r = nominal_volume.r * vol->vol[vol->channels > 1 ? 1 : 0] /
-            255;
+        audio_set_volume_channels(&sw->vol, vol);
 
         if (hw->pcm_ops->volume_in) {
             hw->pcm_ops->volume_in(hw, vol);

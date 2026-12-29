@@ -31,6 +31,20 @@ the binary did not compile is never offered.
 WAV capture is useful for diagnostics and content capture. It is not a
 replacement for live audio.
 
+## 5.1 surround output
+
+**Settings > Audio > 5.1 surround (Dolby Digital)** sends the APU's six
+speaker channels (front left, front right, centre, LFE, back left, back right)
+to a 5.1 host output instead of folding them to stereo. It is off by default.
+The selected backend and endpoint must accept six channels; if the endpoint is
+stereo the APU falls back to its own stereo fold and logs why. WAV capture
+writes a six-channel `audio.wav` when this is on; video recordings remain 48 kHz
+stereo.
+
+Games normally mix six channels only when the console reports Dolby Digital
+support, so enable **Dolby Digital (AC-3)** (and **Dolby Surround** output
+mode) in the EEPROM profile as well. See [Settings](settings.md#console-profile).
+
 ## Output device
 
 The device row depends on the backend:
@@ -140,6 +154,7 @@ unless `--audio` explicitly selects another backend.
 | **Guest DSP** | on | Runs the APU GP/EP microcode. Required for game audio. |
 | **DSP JIT** | off | Native code generation for the DSP. Off keeps the interpreter. |
 | **HRTF** | on | Head-related filtering for 3D voices. |
+| **5.1 surround (Dolby Digital)** | off | Sends six speaker channels to a 5.1 host device; stereo devices receive the console's fold. |
 | **Volume limit** | 1.0 | Caps the mixed output. |
 | **Voice workers** | 0 | Voice-processor worker count; 0 = auto. |
 
@@ -161,6 +176,7 @@ The file is created when the core starts with the WAV backend. The core uses
 | No sound at all | Backend is not **Null**; **Guest DSP** is on; system output device works. |
 | Sound in menus but not in game | The title may not initialize audio yet, or compatibility is incomplete. |
 | Crackling or stutter | Host CPU load; lower resolution scale, close background work, try another backend. |
+| 5.1 is still stereo | Check **5.1 surround (Dolby Digital)** is on, the host endpoint is configured for 5.1/7.1, and the EEPROM profile enables AC-3/Dolby Surround. The core log says when it falls back to stereo. |
 | DirectSound device is missing | Power off, open **Settings → Audio**, refresh the device list and pick an attached device, or use **System default**. |
 | Backend refused at launch | The core build did not compile that backend. Pick one from the Settings list; it is read from the core's report. |
 | WAV file is empty | The guest produced no audio yet, or the DSP did not run. Check the Activity log and the core log. |

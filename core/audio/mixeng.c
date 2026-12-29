@@ -159,7 +159,7 @@
 #undef ITYPE
 #undef SHIFT
 
-t_sample *mixeng_conv[2][2][2][3] = {
+t_sample *mixeng_conv[3][2][2][3] = {
     {
         {
             {
@@ -211,10 +211,36 @@ t_sample *mixeng_conv[2][2][2][3] = {
                 conv_swap_int32_t_to_stereo,
             }
         }
+    },
+    {
+        {
+            {
+                conv_natural_uint8_t_to_6ch,
+                conv_natural_uint16_t_to_6ch,
+                conv_natural_uint32_t_to_6ch
+            },
+            {
+                conv_natural_uint8_t_to_6ch,
+                conv_swap_uint16_t_to_6ch,
+                conv_swap_uint32_t_to_6ch
+            }
+        },
+        {
+            {
+                conv_natural_int8_t_to_6ch,
+                conv_natural_int16_t_to_6ch,
+                conv_natural_int32_t_to_6ch
+            },
+            {
+                conv_natural_int8_t_to_6ch,
+                conv_swap_int16_t_to_6ch,
+                conv_swap_int32_t_to_6ch,
+            }
+        }
     }
 };
 
-f_sample *mixeng_clip[2][2][2][3] = {
+f_sample *mixeng_clip[3][2][2][3] = {
     {
         {
             {
@@ -266,6 +292,32 @@ f_sample *mixeng_clip[2][2][2][3] = {
                 clip_swap_int32_t_from_stereo
             }
         }
+    },
+    {
+        {
+            {
+                clip_natural_uint8_t_from_6ch,
+                clip_natural_uint16_t_from_6ch,
+                clip_natural_uint32_t_from_6ch
+            },
+            {
+                clip_natural_uint8_t_from_6ch,
+                clip_swap_uint16_t_from_6ch,
+                clip_swap_uint32_t_from_6ch
+            }
+        },
+        {
+            {
+                clip_natural_int8_t_from_6ch,
+                clip_natural_int16_t_from_6ch,
+                clip_natural_int32_t_from_6ch
+            },
+            {
+                clip_natural_int8_t_from_6ch,
+                clip_swap_int16_t_from_6ch,
+                clip_swap_int32_t_from_6ch
+            }
+        }
     }
 };
 
@@ -297,6 +349,9 @@ static void conv_natural_float_to_mono(struct st_sample *dst, const void *src,
 
     while (samples--) {
         dst->r = dst->l = CONV_NATURAL_FLOAT(*in++);
+        for (int c = 2; c < MIXENG_MAX_CHANNELS; c++) {
+            dst->ch[c] = 0;
+        }
         dst++;
     }
 }
@@ -308,6 +363,9 @@ static void conv_swap_float_to_mono(struct st_sample *dst, const void *src,
 
     while (samples--) {
         dst->r = dst->l = CONV_NATURAL_FLOAT(F32S_TO_F32(*in_f32s++));
+        for (int c = 2; c < MIXENG_MAX_CHANNELS; c++) {
+            dst->ch[c] = 0;
+        }
         dst++;
     }
 }
@@ -320,6 +378,9 @@ static void conv_natural_float_to_stereo(struct st_sample *dst, const void *src,
     while (samples--) {
         dst->l = CONV_NATURAL_FLOAT(*in++);
         dst->r = CONV_NATURAL_FLOAT(*in++);
+        for (int c = 2; c < MIXENG_MAX_CHANNELS; c++) {
+            dst->ch[c] = 0;
+        }
         dst++;
     }
 }
@@ -332,11 +393,40 @@ static void conv_swap_float_to_stereo(struct st_sample *dst, const void *src,
     while (samples--) {
         dst->l = CONV_NATURAL_FLOAT(F32S_TO_F32(*in_f32s++));
         dst->r = CONV_NATURAL_FLOAT(F32S_TO_F32(*in_f32s++));
+        for (int c = 2; c < MIXENG_MAX_CHANNELS; c++) {
+            dst->ch[c] = 0;
+        }
         dst++;
     }
 }
 
-t_sample *mixeng_conv_float[2][2] = {
+static void conv_natural_float_to_6ch(struct st_sample *dst, const void *src,
+                                      int samples)
+{
+    const float *in = src;
+
+    while (samples--) {
+        for (int c = 0; c < MIXENG_MAX_CHANNELS; c++) {
+            dst->ch[c] = CONV_NATURAL_FLOAT(*in++);
+        }
+        dst++;
+    }
+}
+
+static void conv_swap_float_to_6ch(struct st_sample *dst, const void *src,
+                                   int samples)
+{
+    const uint32_t *in_f32s = src;
+
+    while (samples--) {
+        for (int c = 0; c < MIXENG_MAX_CHANNELS; c++) {
+            dst->ch[c] = CONV_NATURAL_FLOAT(F32S_TO_F32(*in_f32s++));
+        }
+        dst++;
+    }
+}
+
+t_sample *mixeng_conv_float[3][2] = {
     {
         conv_natural_float_to_mono,
         conv_swap_float_to_mono,
@@ -344,6 +434,10 @@ t_sample *mixeng_conv_float[2][2] = {
     {
         conv_natural_float_to_stereo,
         conv_swap_float_to_stereo,
+    },
+    {
+        conv_natural_float_to_6ch,
+        conv_swap_float_to_6ch,
     }
 };
 
@@ -393,7 +487,33 @@ static void clip_swap_float_from_stereo(
     }
 }
 
-f_sample *mixeng_clip_float[2][2] = {
+static void clip_natural_float_from_6ch(
+    void *dst, const struct st_sample *src, int samples)
+{
+    float *out = dst;
+
+    while (samples--) {
+        for (int c = 0; c < MIXENG_MAX_CHANNELS; c++) {
+            *out++ = CLIP_NATURAL_FLOAT(src->ch[c]);
+        }
+        src++;
+    }
+}
+
+static void clip_swap_float_from_6ch(
+    void *dst, const struct st_sample *src, int samples)
+{
+    uint32_t *out_f32s = dst;
+
+    while (samples--) {
+        for (int c = 0; c < MIXENG_MAX_CHANNELS; c++) {
+            *out_f32s++ = F32_TO_F32S(CLIP_NATURAL_FLOAT(src->ch[c]));
+        }
+        src++;
+    }
+}
+
+f_sample *mixeng_clip_float[3][2] = {
     {
         clip_natural_float_from_mono,
         clip_swap_float_from_mono,
@@ -401,6 +521,10 @@ f_sample *mixeng_clip_float[2][2] = {
     {
         clip_natural_float_from_stereo,
         clip_swap_float_from_stereo,
+    },
+    {
+        clip_natural_float_from_6ch,
+        clip_swap_float_from_6ch,
     }
 };
 
@@ -485,8 +609,7 @@ void *st_rate_start (int inrate, int outrate)
     rate->opos_inc = ((uint64_t) inrate << 32) / outrate;
 
     rate->ipos = 0;
-    rate->ilast.l = 0;
-    rate->ilast.r = 0;
+    memset(&rate->ilast, 0, sizeof(rate->ilast));
     return rate;
 }
 
@@ -588,21 +711,26 @@ void mixeng_clear (struct st_sample *buf, int len)
     memset (buf, 0, len * sizeof (struct st_sample));
 }
 
-void mixeng_volume (struct st_sample *buf, int len, struct mixeng_volume *vol)
+void mixeng_volume (struct st_sample *buf, int len, struct mixeng_volume *vol,
+                    int channels)
 {
     if (vol->mute) {
         mixeng_clear (buf, len);
         return;
     }
 
+    if (channels < 1 || channels > MIXENG_MAX_CHANNELS) {
+        channels = MIXENG_MAX_CHANNELS;
+    }
+
     while (len--) {
+        for (int c = 0; c < channels; c++) {
 #ifdef FLOAT_MIXENG
-        buf->l = buf->l * vol->l;
-        buf->r = buf->r * vol->r;
+            buf->ch[c] = buf->ch[c] * vol->v[c];
 #else
-        buf->l = (buf->l * vol->l) >> 32;
-        buf->r = (buf->r * vol->r) >> 32;
+            buf->ch[c] = (buf->ch[c] * vol->v[c]) >> 32;
 #endif
+        }
         buf += 1;
     }
 }

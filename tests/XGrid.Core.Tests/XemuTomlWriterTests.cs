@@ -436,6 +436,7 @@ public sealed class XemuTomlWriterTests
             AudioDsp = true,
             AudioDspJit = true,
             Hrtf = false,
+            AudioSurround = true,
             VolumeLimit = 0.75,
             VoiceWorkers = 4,
         };
@@ -483,6 +484,7 @@ public sealed class XemuTomlWriterTests
         Assert.Contains("dvd_region = 'region_2'", toml, StringComparison.Ordinal);
         Assert.Contains("use_dsp_jit = true", toml, StringComparison.Ordinal);
         Assert.Contains("hrtf = false", toml, StringComparison.Ordinal);
+        Assert.Contains("surround = true", toml, StringComparison.Ordinal);
         Assert.Contains("volume_limit = 0.75", toml, StringComparison.Ordinal);
         Assert.Contains("num_workers = 4", toml, StringComparison.Ordinal);
     }
@@ -705,6 +707,7 @@ public sealed class XemuTomlWriterTests
         Assert.Contains("audio_ac3 = 'auto'", toml, StringComparison.Ordinal);
         Assert.Contains("audio_dts = 'auto'", toml, StringComparison.Ordinal);
         Assert.Contains("dvd_region = 'auto'", toml, StringComparison.Ordinal);
+        Assert.Contains("surround = false", toml, StringComparison.Ordinal);
     }
 
     [Fact]

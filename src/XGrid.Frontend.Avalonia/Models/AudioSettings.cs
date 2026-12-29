@@ -30,6 +30,12 @@ public sealed class AudioSettings
     /// <summary>Gets or sets a value indicating whether HRTF filtering is applied.</summary>
     public bool Hrtf { get; set; } = true;
 
+    /// <summary>
+    /// Gets or sets a value indicating whether the APU's six speaker channels
+    /// are sent to a 5.1 host device instead of a stereo fold.
+    /// </summary>
+    public bool Surround { get; set; }
+
     /// <summary>Gets or sets the output volume limit (0-1).</summary>
     public double VolumeLimit { get; set; } = 1.0;
 
@@ -63,6 +69,7 @@ public sealed class AudioSettings
             UseDsp = UseDsp,
             UseDspJit = UseDspJit,
             Hrtf = Hrtf,
+            Surround = Surround,
             VolumeLimit = VolumeLimit,
             VoiceWorkers = VoiceWorkers,
             Backend = Backend,

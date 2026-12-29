@@ -377,6 +377,12 @@ public sealed record XemuLaunchSettings
     /// <summary>Gets a value indicating whether HRTF filtering is applied.</summary>
     public bool Hrtf { get; init; } = true;
 
+    /// <summary>
+    /// Gets a value indicating whether the APU's six speaker channels are
+    /// sent to a 5.1 host device instead of a stereo fold.
+    /// </summary>
+    public bool AudioSurround { get; init; }
+
     /// <summary>Gets the output volume limit (0-1).</summary>
     public double VolumeLimit { get; init; } = 1.0;
 

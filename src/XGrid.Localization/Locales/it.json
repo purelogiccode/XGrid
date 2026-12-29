@@ -1435,6 +1435,9 @@
     "ui.earpiece": "Auricolare",
     "ui.play_the_title_s_voice_output_through_the_default_playback_device": "Riproduce l'uscita vocale del titolo tramite il dispositivo di riproduzione predefinito.",
     "ui.earpiece_volume": "Volume dell'auricolare",
-    "ui.scales_earpiece_output_100_is_neutral": "Regola il volume dell'auricolare; 100% è neutro."
+    "ui.scales_earpiece_output_100_is_neutral": "Regola il volume dell'auricolare; 100% è neutro.",
+    "ui.5_1_surround_dolby_digital": "Surround 5.1 (Dolby Digital)",
+    "ui.send_the_apu_s_six_speaker_channels_to_a_5_1_device_stereo": "Invia i sei canali diffusori dell'APU a un dispositivo 5.1. I dispositivi stereo ricevono il downmix della console; i giochi richiedono anche Dolby Digital attivo nel profilo EEPROM.",
+    "ui.enable_5_1_surround_output": "Abilita l'uscita surround 5.1"
   }
 }

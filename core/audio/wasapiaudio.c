@@ -224,9 +224,15 @@ static WAVEFORMATEXTENSIBLE *wasapi_create_format(Wasapi *s,
         wfx->Format.nSamplesPerSec * wfx->Format.nBlockAlign;
     wfx->Format.cbSize = sizeof(WAVEFORMATEXTENSIBLE) - sizeof(WAVEFORMATEX);
     wfx->Samples.wValidBitsPerSample = 16;
-    wfx->dwChannelMask = as->nchannels == 2
-        ? SPEAKER_FRONT_LEFT | SPEAKER_FRONT_RIGHT
-        : 0;
+    if (as->nchannels == 6) {
+        wfx->dwChannelMask = SPEAKER_FRONT_LEFT | SPEAKER_FRONT_RIGHT |
+                             SPEAKER_FRONT_CENTER | SPEAKER_LOW_FREQUENCY |
+                             SPEAKER_BACK_LEFT | SPEAKER_BACK_RIGHT;
+    } else if (as->nchannels == 2) {
+        wfx->dwChannelMask = SPEAKER_FRONT_LEFT | SPEAKER_FRONT_RIGHT;
+    } else {
+        wfx->dwChannelMask = 0;
+    }
     wfx->SubFormat = KSDATAFORMAT_SUBTYPE_PCM;
 
     s->format = as->fmt;
@@ -362,6 +368,22 @@ static int wasapi_initialize_client(Wasapi *s, struct audsettings *as,
     DWORD flags;
     REFERENCE_TIME period;
     HRESULT hr;
+
+    if (!exclusive && as->nchannels > 2) {
+        WAVEFORMATEX *mix = NULL;
+        if (SUCCEEDED(IAudioClient_GetMixFormat(s->client, &mix)) &&
+            mix != NULL) {
+            int endpoint_channels = mix->nChannels;
+            CoTaskMemFree(mix);
+            if (endpoint_channels < as->nchannels) {
+                error_setg(errp,
+                           "WASAPI endpoint mixes %d channels; %d-channel "
+                           "output needs a matching endpoint",
+                           endpoint_channels, as->nchannels);
+                return -1;
+            }
+        }
+    }
 
     wfx = wasapi_create_format(s, as, errp);
     if (wfx == NULL) {

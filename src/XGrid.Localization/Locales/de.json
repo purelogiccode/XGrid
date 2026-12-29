@@ -1435,6 +1435,9 @@
     "ui.earpiece": "Ohrhörer",
     "ui.play_the_title_s_voice_output_through_the_default_playback_device": "Gibt die Sprachausgabe des Titels über das Standard-Wiedergabegerät aus.",
     "ui.earpiece_volume": "Ohrhörer-Lautstärke",
-    "ui.scales_earpiece_output_100_is_neutral": "Skaliert die Ohrhörer-Ausgabe; 100 % sind neutral."
+    "ui.scales_earpiece_output_100_is_neutral": "Skaliert die Ohrhörer-Ausgabe; 100 % sind neutral.",
+    "ui.5_1_surround_dolby_digital": "5.1 Surround (Dolby Digital)",
+    "ui.send_the_apu_s_six_speaker_channels_to_a_5_1_device_stereo": "Sendet die sechs Lautsprecherkanäle der APU an ein 5.1-Gerät. Stereogeräte erhalten die Konsolenmischung; Spiele benötigen außerdem Dolby Digital im EEPROM-Profil.",
+    "ui.enable_5_1_surround_output": "5.1-Surround-Ausgabe aktivieren"
   }
 }

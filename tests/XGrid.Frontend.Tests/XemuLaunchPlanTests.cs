@@ -655,6 +655,7 @@ public sealed class XemuLaunchPlanTests : IDisposable
         settings.Audio.UseDsp = true;
         settings.Audio.UseDspJit = true;
         settings.Audio.Hrtf = false;
+        settings.Audio.Surround = true;
         settings.Audio.VolumeLimit = 0.75;
         settings.Audio.VoiceWorkers = 4;
         settings.Audio.Backend = AudioSettings.BackendWav;
@@ -688,6 +689,7 @@ public sealed class XemuLaunchPlanTests : IDisposable
         Assert.Equal("composite", launch.AvPack);
         Assert.True(launch.AudioDspJit);
         Assert.False(launch.Hrtf);
+        Assert.True(launch.AudioSurround);
         Assert.Equal(0.75, launch.VolumeLimit);
         Assert.Equal(4, launch.VoiceWorkers);
         Assert.Equal(Path.Combine(_root, "work", "audio.wav"), launch.AudioWavPath);

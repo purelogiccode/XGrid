@@ -465,15 +465,60 @@ void mcpx_apu_dsp_frame(MCPXAPUState *d, float mixbins[NUM_MIXBINS][NUM_SAMPLES_
         } while (!dsp_get_halt_requested(d->gp.dsp) && d->gp.realtime);
         g_dbg.gp.cycles = dsp_get_cycle_count(d->gp.dsp);
 
+        /*
+         * 5.1: the GP's six speaker outputs (X:0x1400, 32 samples a channel,
+         * FL FR C LFE BL BR), what its EP encodes for the Dolby Digital out.
+         * The VP's own mix has its own route to the speakers (vp.c).
+         */
+        if (d->monitor.channels == 6 &&
+            d->monitor.point != MCPX_APU_DEBUG_MON_VP) {
+            int off = (d->ep_frame_div % 8) * NUM_SAMPLES_PER_FRAME;
+            for (int c = 0; c < 6; c++) {
+                for (int i = 0; i < NUM_SAMPLES_PER_FRAME; i++) {
+                    uint32_t v =
+                        dsp_read_memory(d->gp.dsp, 'X', 0x1400 + c * 0x20 + i);
+                    d->monitor.frame6_buf[off + i][c] = v >> 8;
+                }
+            }
+        }
+
         if ((d->monitor.point == MCPX_APU_DEBUG_MON_GP) ||
             (d->monitor.point == MCPX_APU_DEBUG_MON_GP_OR_EP && !ep_enabled)) {
             int off = (d->ep_frame_div % 8) * NUM_SAMPLES_PER_FRAME;
-            for (int i = 0; i < NUM_SAMPLES_PER_FRAME; i++) {
-                uint32_t l = dsp_read_memory(d->gp.dsp, 'X', 0x1400 + i);
-                d->monitor.frame_buf[off + i][0] = l >> 8;
-                uint32_t r =
-                    dsp_read_memory(d->gp.dsp, 'X', 0x1400 + 1 * 0x20 + i);
-                d->monitor.frame_buf[off + i][1] = r >> 8;
+            if (g_config.audio.surround) {
+                int32_t s[6][NUM_SAMPLES_PER_FRAME];
+                for (int c = 0; c < 6; c++) {
+                    for (int i = 0; i < NUM_SAMPLES_PER_FRAME; i++) {
+                        const uint32_t v = dsp_read_memory(
+                            d->gp.dsp, 'X', 0x1400 + c * 0x20 + i);
+                        s[c][i] = (int32_t)(v << 8) >> 8;
+                    }
+                }
+                /*
+                 * Stereo fold for recording and two-channel fallback:
+                 * L + 0.707(C + BL), R + 0.707(C + BR).
+                 */
+                const int64_t side = 46341; /* -3 dB in 16.16 */
+                for (int i = 0; i < NUM_SAMPLES_PER_FRAME; i++) {
+                    const int64_t l = ((int64_t)s[0][i] << 16) +
+                                      side * ((int64_t)s[2][i] + s[4][i]);
+                    const int64_t r = ((int64_t)s[1][i] << 16) +
+                                      side * ((int64_t)s[2][i] + s[5][i]);
+                    const int64_t l16 = l >> 24;
+                    const int64_t r16 = r >> 24;
+                    d->monitor.frame_buf[off + i][0] = (int16_t)(
+                        l16 > 32767 ? 32767 : l16 < -32768 ? -32768 : l16);
+                    d->monitor.frame_buf[off + i][1] = (int16_t)(
+                        r16 > 32767 ? 32767 : r16 < -32768 ? -32768 : r16);
+                }
+            } else {
+                for (int i = 0; i < NUM_SAMPLES_PER_FRAME; i++) {
+                    uint32_t l = dsp_read_memory(d->gp.dsp, 'X', 0x1400 + i);
+                    d->monitor.frame_buf[off + i][0] = l >> 8;
+                    uint32_t r = dsp_read_memory(
+                        d->gp.dsp, 'X', 0x1400 + 1 * 0x20 + i);
+                    d->monitor.frame_buf[off + i][1] = r >> 8;
+                }
             }
         }
     }

@@ -376,6 +376,9 @@ audio:
   hrtf:
     type: bool
     default: true
+  surround:
+    type: bool
+    default: false
   volume_limit:
     type: number
     default: 1

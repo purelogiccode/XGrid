@@ -97,6 +97,13 @@ static float attenuate(uint16_t vol)
     return (vol == 0xFFF) ? 0.0 : powf(10.0f, vol/(64.0 * -20.0f));
 }
 
+static void add_sample_s16(int16_t *dst, float sample)
+{
+    const float s = fminf(fmaxf(sample, -1.0f), 1.0f);
+    const int acc = *dst + (int)lrintf(s * 32767.0f);
+    *dst = (int16_t)(acc > 32767 ? 32767 : acc < -32768 ? -32768 : acc);
+}
+
 static uint32_t voice_get_mask(MCPXAPUState *d, uint16_t voice_handle,
                                hwaddr offset, uint32_t mask)
 {
@@ -1288,6 +1295,7 @@ static void get_multipass_samples(MCPXAPUState *d,
 static void voice_process(MCPXAPUState *d,
                           float mixbins[NUM_MIXBINS][NUM_SAMPLES_PER_FRAME],
                           float sample_buf[NUM_SAMPLES_PER_FRAME][2],
+                          float sample6[NUM_SAMPLES_PER_FRAME][6],
                           uint16_t v, int voice_list)
 {
     assert(v < MCPX_HW_MAX_VOICES);
@@ -1519,6 +1527,36 @@ static void voice_process(MCPXAPUState *d,
             sample_buf[i][0] += g*samples[i][0];
             sample_buf[i][1] += g*samples[i][1];
         }
+
+        if (g_config.audio.surround) {
+            /*
+             * 5.1: each voice route into speaker mixbins 0-5 (FL FR C LFE BL
+             * BR) plays on that speaker at its own volume. A voice in none of
+             * them (a submix, an effect send: the DSP's, not run here) plays
+             * in the front pair as in stereo.
+             */
+            bool spoke = false;
+            for (int b = 0; b < 8; b++) {
+                if (bin[b] > 5 || (bin[b] == mp_bin && !debug_isolation)) {
+                    continue;
+                }
+                if (vol[b] == 0xFFF) {
+                    continue;
+                }
+                spoke = true;
+                float hr = 1 << d->vp.submix_headroom[bin[b]];
+                float gb = ea_value * attenuate(vol[b]) / hr;
+                for (int i = 0; i < NUM_SAMPLES_PER_FRAME; i++) {
+                    sample6[i][bin[b]] += gb * samples[i][b % channels];
+                }
+            }
+            if (!spoke) {
+                for (int i = 0; i < NUM_SAMPLES_PER_FRAME; i++) {
+                    sample6[i][0] += g * samples[i][0];
+                    sample6[i][1] += g * samples[i][1];
+                }
+            }
+        }
     }
 }
 
@@ -1615,9 +1653,12 @@ static void *voice_worker_thread(void *arg)
             memset(self->mixbins, 0, sizeof(self->mixbins));
             if (d->monitor.point == MCPX_APU_DEBUG_MON_VP) {
                 memset(self->sample_buf, 0, sizeof(self->sample_buf));
+                if (g_config.audio.surround) {
+                    memset(self->sample6, 0, sizeof(self->sample6));
+                }
             }
             for (int i = 0; i < self->queue_len; i++) {
-                voice_process(d, self->mixbins, self->sample_buf,
+                voice_process(d, self->mixbins, self->sample_buf, self->sample6,
                               self->queue[i].voice, self->queue[i].list);
             }
 
@@ -1633,6 +1674,13 @@ static void *voice_worker_thread(void *arg)
                 for (int i = 0; i < NUM_SAMPLES_PER_FRAME; i++) {
                     d->vp.sample_buf[i][0] += self->sample_buf[i][0];
                     d->vp.sample_buf[i][1] += self->sample_buf[i][1];
+                }
+                if (g_config.audio.surround) {
+                    for (int i = 0; i < NUM_SAMPLES_PER_FRAME; i++) {
+                        for (int ch = 0; ch < 6; ch++) {
+                            d->vp.sample6[i][ch] += self->sample6[i][ch];
+                        }
+                    }
                 }
             }
 
@@ -1833,6 +1881,9 @@ static void voice_work_finalize(MCPXAPUState *d)
 void mcpx_apu_vp_frame(MCPXAPUState *d, float mixbins[NUM_MIXBINS][NUM_SAMPLES_PER_FRAME])
 {
     memset(d->vp.sample_buf, 0, sizeof(d->vp.sample_buf));
+    if (g_config.audio.surround) {
+        memset(d->vp.sample6, 0, sizeof(d->vp.sample6));
+    }
 
     /* Process all voices, mixing each into the affected MIXBINs */
     for (int list = 0; list < 3; list++) {
@@ -1867,13 +1918,30 @@ void mcpx_apu_vp_frame(MCPXAPUState *d, float mixbins[NUM_MIXBINS][NUM_SAMPLES_P
 
     if (d->monitor.point == MCPX_APU_DEBUG_MON_VP) {
         /* Mix all voices together to hear any audible voice */
-        int16_t isamp[NUM_SAMPLES_PER_FRAME * 2];
-        src_float_to_short_array((float *)d->vp.sample_buf, isamp,
-                                 NUM_SAMPLES_PER_FRAME * 2);
         int off = (d->ep_frame_div % 8) * NUM_SAMPLES_PER_FRAME;
-        for (int i = 0; i < NUM_SAMPLES_PER_FRAME; i++) {
-            d->monitor.frame_buf[off + i][0] += isamp[2*i];
-            d->monitor.frame_buf[off + i][1] += isamp[2*i+1];
+        if (g_config.audio.surround) {
+            for (int i = 0; i < NUM_SAMPLES_PER_FRAME; i++) {
+                const float *s = d->vp.sample6[i];
+                add_sample_s16(&d->monitor.frame_buf[off + i][0],
+                               s[0] + 0.70710678f * (s[2] + s[4]));
+                add_sample_s16(&d->monitor.frame_buf[off + i][1],
+                               s[1] + 0.70710678f * (s[2] + s[5]));
+                if (d->monitor.channels == 6) {
+                    for (int ch = 0; ch < 6; ch++) {
+                        add_sample_s16(&d->monitor.frame6_buf[off + i][ch],
+                                       s[ch]);
+                    }
+                }
+            }
+            memset(d->vp.sample6, 0, sizeof(d->vp.sample6));
+        } else {
+            int16_t isamp[NUM_SAMPLES_PER_FRAME * 2];
+            src_float_to_short_array((float *)d->vp.sample_buf, isamp,
+                                     NUM_SAMPLES_PER_FRAME * 2);
+            for (int i = 0; i < NUM_SAMPLES_PER_FRAME; i++) {
+                d->monitor.frame_buf[off + i][0] += isamp[2*i];
+                d->monitor.frame_buf[off + i][1] += isamp[2*i+1];
+            }
         }
 
         memset(d->vp.sample_buf, 0, sizeof(d->vp.sample_buf));
@@ -1898,6 +1966,8 @@ void mcpx_apu_vp_reset(MCPXAPUState *d)
     memset(d->vp.ssl, 0, sizeof(d->vp.ssl));
     memset(d->vp.hrtf_submix, 0, sizeof(d->vp.hrtf_submix));
     memset(d->vp.submix_headroom, 0, sizeof(d->vp.submix_headroom));
+    memset(d->vp.sample_buf, 0, sizeof(d->vp.sample_buf));
+    memset(d->vp.sample6, 0, sizeof(d->vp.sample6));
     memset(d->vp.voice_locked, 0, sizeof(d->vp.voice_locked));
     for (int v = 0; v < ARRAY_SIZE(d->vp.filters); v++) {
         hrtf_filter_init(&d->vp.filters[v].hrtf);

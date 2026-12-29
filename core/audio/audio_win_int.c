@@ -14,12 +14,12 @@
 int waveformat_from_audio_settings (WAVEFORMATEX *wfx,
                                     struct audsettings *as)
 {
+    int bytes_per_sample;
+
     memset (wfx, 0, sizeof (*wfx));
 
     wfx->nChannels = as->nchannels;
     wfx->nSamplesPerSec = as->freq;
-    wfx->nAvgBytesPerSec = as->freq << (as->nchannels == 2);
-    wfx->nBlockAlign = 1 << (as->nchannels == 2);
     wfx->cbSize = 0;
 
     switch (as->fmt) {
@@ -27,29 +27,27 @@ int waveformat_from_audio_settings (WAVEFORMATEX *wfx,
     case AUDIO_FORMAT_U8:
         wfx->wFormatTag = WAVE_FORMAT_PCM;
         wfx->wBitsPerSample = 8;
+        bytes_per_sample = 1;
         break;
 
     case AUDIO_FORMAT_S16:
     case AUDIO_FORMAT_U16:
         wfx->wFormatTag = WAVE_FORMAT_PCM;
         wfx->wBitsPerSample = 16;
-        wfx->nAvgBytesPerSec <<= 1;
-        wfx->nBlockAlign <<= 1;
+        bytes_per_sample = 2;
         break;
 
     case AUDIO_FORMAT_S32:
     case AUDIO_FORMAT_U32:
         wfx->wFormatTag = WAVE_FORMAT_PCM;
         wfx->wBitsPerSample = 32;
-        wfx->nAvgBytesPerSec <<= 2;
-        wfx->nBlockAlign <<= 2;
+        bytes_per_sample = 4;
         break;
 
     case AUDIO_FORMAT_F32:
         wfx->wFormatTag = WAVE_FORMAT_IEEE_FLOAT;
         wfx->wBitsPerSample = 32;
-        wfx->nAvgBytesPerSec <<= 2;
-        wfx->nBlockAlign <<= 2;
+        bytes_per_sample = 4;
         break;
 
     default:
@@ -57,6 +55,34 @@ int waveformat_from_audio_settings (WAVEFORMATEX *wfx,
         return -1;
     }
 
+    wfx->nBlockAlign = (WORD)(as->nchannels * bytes_per_sample);
+    wfx->nAvgBytesPerSec = (DWORD)as->freq * wfx->nBlockAlign;
+    return 0;
+}
+
+static const GUID xgrid_pcm_subformat = {
+    0x00000001, 0x0000, 0x0010,
+    { 0x80, 0x00, 0x00, 0xaa, 0x00, 0x38, 0x9b, 0x71 }
+};
+
+int waveformat_ext_from_audio_settings (WAVEFORMATEXTENSIBLE *wfx,
+                                        struct audsettings *as)
+{
+    memset(wfx, 0, sizeof(*wfx));
+    if (waveformat_from_audio_settings(&wfx->Format, as)) {
+        return -1;
+    }
+    if (as->nchannels > 2) {
+        wfx->Format.wFormatTag = WAVE_FORMAT_EXTENSIBLE;
+        wfx->Format.cbSize = sizeof(*wfx) - sizeof(WAVEFORMATEX);
+        wfx->Samples.wValidBitsPerSample = wfx->Format.wBitsPerSample;
+        wfx->dwChannelMask = as->nchannels == 6
+            ? SPEAKER_FRONT_LEFT | SPEAKER_FRONT_RIGHT |
+              SPEAKER_FRONT_CENTER | SPEAKER_LOW_FREQUENCY |
+              SPEAKER_BACK_LEFT | SPEAKER_BACK_RIGHT
+            : 0;
+        wfx->SubFormat = xgrid_pcm_subformat;
+    }
     return 0;
 }
 
@@ -78,15 +104,20 @@ int waveformat_to_audio_settings (WAVEFORMATEX *wfx,
         as->nchannels = 2;
         break;
 
+    case 6:
+        as->nchannels = 6;
+        break;
+
     default:
         dolog (
-            "Invalid wave format, number of channels is not 1 or 2, but %d\n",
+            "Invalid wave format, number of channels is not 1, 2 or 6, but %d\n",
             wfx->nChannels
             );
         return -1;
     }
 
-    if (wfx->wFormatTag == WAVE_FORMAT_PCM) {
+    if (wfx->wFormatTag == WAVE_FORMAT_PCM ||
+        wfx->wFormatTag == WAVE_FORMAT_EXTENSIBLE) {
         switch (wfx->wBitsPerSample) {
         case 8:
             as->fmt = AUDIO_FORMAT_U8;

@@ -34,7 +34,7 @@ did-not-launch, black-frame and no-capture outcomes.
 | Keyboard input | Supported |
 | Controllers, players 1-4 | Supported on Windows, Linux and macOS (SDL3, including DirectInput/HID PlayStation pads, with native XInput fallback on Windows) through shell mapping; a Chihiro launch reads cabinet controls in the core |
 | Shell-mapped rumble | Supported on Windows, Linux and macOS (XID output reports); a Chihiro launch uses the core's cabinet path |
-| Live host audio and WAV capture | Supported through the core |
+| Live host audio and WAV capture | Supported through the core, including optional six-channel 5.1 surround output (with a stereo fold on two-channel endpoints) |
 | Audio backend and device selection | Supported; the list comes from the core. WASAPI endpoints and DirectSound devices are enumerated, a missing selection falls back to the default, a host with no render endpoint discards audio instead of failing the launch, and WASAPI reopens the endpoint after a removal or default change |
 | Null audio sink for headless runs | Supported (automatic) |
 | Sega Chihiro netboot `.bin` images | Supported with the Chihiro machine; firmware and a FATX netboot image are required |
