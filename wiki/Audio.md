@@ -46,6 +46,26 @@ which is a muted pacing clock while the QEMU voice is active.
 
 The device name cannot contain a comma.
 
+## Xbox Live Communicator (headset)
+
+**Settings > Audio > Xbox Live Communicator (headset)** attaches the emulated
+headset to one controller expansion slot (Player 1-4 slot A or B). A slot holds
+either the headset or a memory card, never both. The change applies on the next
+launch; Chihiro launches ignore it.
+
+| Setting | Meaning |
+| --- | --- |
+| **Microphone** | Capture the host's default recording device; off returns silence. |
+| **Microphone gain** | 0 to 200%; 100% is neutral. |
+| **Earpiece** | Play the title's voice output through the default playback device; off drops earpiece packets. |
+| **Earpiece volume** | 0 to 200%; 100% is neutral. |
+
+The title sets 8, 11.025, 16, 22.05 or 24 kHz with the headset's vendor request.
+The core delivers one mono 16-bit packet per 1 ms frame, pads short microphone
+reads with silence, trims a 100 ms microphone backlog and a 200 ms earpiece
+queue, and opens the host devices only when the title uses voice. The settings
+are written to `[input.peripherals.*]` (type `2`) and `[audio.xblc]`.
+
 ## DSP and mixing
 
 | Setting | Default | Meaning |
@@ -62,6 +82,8 @@ The device name cannot contain a comma.
 - No sound: backend not Null, Guest DSP on, output device working.
 - Crackling: lower resolution scale, close background work, try another backend.
 - Empty WAV: guest produced no audio, or DSP is off.
+- Headset silent: check the microphone/earpiece toggles and gain, the host default audio devices, and save then relaunch.
+- Headset cannot attach: the slot already holds a memory card; choose another slot or eject the card.
 - Chihiro game silent: known upstream xemu Chihiro limitation.
 
 Full guide: [Audio](https://github.com/purelogiccode/XGrid/blob/master/docs/guides/audio.md).

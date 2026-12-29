@@ -19,7 +19,7 @@ described in the guides.
 | Recorded upstream commit | `aa54c34cae1c09410d74c69a44210a9867fe2d16` (`core/XEMU_COMMIT`) |
 | Reviewed upstream commit | `9896f073e739a46102d8f4b97c7eaa3bac54c1aa` (`core/XEMU_REVIEWED_COMMIT`) |
 | XGrid-native code | `core/xgrid-core/` |
-| Upstream edit record | `core/xemu-patches/` (retained patches through `0248`) |
+| Upstream edit record | `core/xemu-patches/` (retained patches through `0249`) |
 | Ported arcade machine | `core/hw/xbox/chihiro/` |
 | Third-party notices | `THIRD_PARTY_NOTICES.md`, `docs/legal/licensing.md` |
 
@@ -32,9 +32,9 @@ comparison, not a claim that every changed line is listed.
 | Measure | Count |
 | --- | --- |
 | Existing upstream source/build files changed | 150 |
-| Patch files in the current record | 243 |
+| Patch files in the current record | 244 |
 | New Sega Chihiro files | 34 |
-| Files under `core/xgrid-core/` (including vendored libraries and presets) | 248 |
+| Files under `core/xgrid-core/` (including vendored libraries and presets) | 250 |
 
 `ui/xemu-input.c` alone accounts for 2,720 added lines because it carries the
 Chihiro JVS, gun, card and force-feedback input paths as well as the shell pad
@@ -57,6 +57,7 @@ hooks.
 | **Machines** | Xbox | Xbox **plus** Sega Chihiro media board, DIMM, JVS, cards and netboard |
 | **EEPROM profile** | Fixed North America / NTSC-M generation | Region, language and video-standard profile applied to an existing EEPROM, preserving its keys and identity; the shell resolves the region from the disc's XBE certificate |
 | **Audio** | QEMU audio backends | Backends **plus** DirectSound device GUIDs and the `-audio-drivers` probe |
+| **Xbox Live Communicator** | USB XBLC device source exists but is not attached | Configuration-selected expansion-slot peripheral type `2`, lazy host microphone/earpiece streams, `[audio.xblc]` enable/gain settings, 1 ms frame sample pacing with silence fill and bounded queues |
 | **Build** | Upstream Meson options | `xgrid_vulkan`, the `xgrid-core` subdir and Windows ARM64 build fixes |
 
 ## Current patch record
@@ -272,6 +273,7 @@ read the current location from the map at the end of this page.
 | `0246-ui-presentation-flip-overscan.patch` | Keep downstream Vulkan presentation passes from flipping intermediate targets again and make the preset downsample footprint follow positive overscan cropping | `ui/xemu-vk-present.cc` |
 | `0247-ui-overlay-cadence-seqlock.patch` | Publish the rolling presented-frame cadence through a seqlock so `STATS` reads a coherent set of percentile fields | `ui/xemu-overlay.cc` |
 | `0248-util-poll-nt-delay.patch` | Use `ntdll` `NtDelayExecution` for the Windows short poll wait instead of a leaked per-thread waitable-timer handle | `util/qemu-timer.c` |
+| `0249-core-xblc-peripheral.patch` | Attach the Xbox Live Communicator as peripheral type `2` on controller expansion slots, add `[audio.xblc]` microphone/earpiece enable and gain settings, open the host streams lazily, deliver one 1 ms frame of samples with silence fill and bounded queues, and accept the AGC control request | `config_spec.yml`, `hw/xbox/xblc.c`, `ui/xemu-input.c`, `ui/xemu-input.h` |
 
 Later patch records are kept in the same directory; this table is selective and
 the patch files are the authoritative provenance record.
@@ -297,6 +299,7 @@ upstream files; new XGrid-native files are ordinary commits in this repository.
 | `block/xgrid-zar-image.c` | ZArchive decoder shared by the block driver and the media worker. |
 | `media/` | Direct media readers, XDVDFS/XBE/FATX identity parsing, the one-thread media worker and the probe cache. |
 | `media/xgrid-dvd-auth.c`, `media/xgrid-dvd-auth-core.c`, `media/xgrid-dvd-auth.h` | Xbox DVD authentication: MODE SENSE(10)/MODE SELECT(10) page `0x3e` challenge state, the encrypted synthetic Sphinx challenge table, the signed READ DVD STRUCTURE security sector, and the guest kernel public-key replacement. |
+| `audio/xgrid-xblc.c`, `.h` | Xbox Live Communicator helpers: 1 ms frame sample counts for 8-24 kHz, vendor sample-rate lookup and gain clamping. |
 | `display/xgrid-display.c`, `.h` | Core-side presentation filter, colour/geometry and shader preset path/parameter selection (batched from lock-free settings snapshots), frame pacing and the headless shared-memory frame sink (`XGDS`). |
 | `display/xgrid-video-timing.c`, `.h` | Guest VGA vertical-total and vblank refresh interval helpers (50 Hz for 625-line PAL50 modes, 60 Hz otherwise). |
 | `display/xgrid-pvideo.c`, `.h` | PVIDEO overlay register decoding and reset for both overlay buffers (geometry, scale, format and shared color key). |
@@ -365,6 +368,7 @@ and Vulkan) instead of maintaining a Windows-only third one; patch
 | `hw/xbox/nv2a/pgraph/glsl/interp.c`, `.h` | Generic NV2A shader interpreter config packing and GLSL generators used for the Vulkan hybrid pipeline fallback. |
 | `hw/xbox/nv2a/pgraph/vk/overrides.c`, `.h` | Debug-only Vulkan capability and driver-quirk override parser, defaults/override masks and log formatting. |
 | `tests/unit/test-xgrid-vk-overrides.c` | Unit test for the Vulkan debug override parser. |
+| `tests/unit/test-xgrid-xblc.c` | Unit test for the Xbox Live Communicator sample-rate table, 1 ms frame sample counts and gain clamping. |
 | `XEMU_VERSION`, `XEMU_COMMIT` | Lineage base release and commit markers. |
 | `XEMU_REVIEWED_COMMIT` | Latest upstream commit reviewed for a selective port. |
 | `dependencies.json`, `msys2-packages.lock` | Native dependency inventory and the Windows build-host package lock. |

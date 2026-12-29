@@ -124,7 +124,10 @@ public static class XemuTomlWriter
         }
 
         string[] memoryCards = settings.MemoryCards;
-        if (memoryCards.Any(static path => !string.IsNullOrWhiteSpace(path)))
+        bool hasCommunicator = settings.CommunicatorSlot >= 0
+            && settings.CommunicatorSlot < XemuLaunchSettings.MemoryCardSlotCount;
+        if (hasCommunicator
+            || memoryCards.Any(static path => !string.IsNullOrWhiteSpace(path)))
         {
             for (int player = 0; player < 4; player++)
             {
@@ -137,11 +140,14 @@ public static class XemuTomlWriter
                     string path = index < memoryCards.Length
                         ? memoryCards[index]
                         : string.Empty;
-                    bool attached = !string.IsNullOrWhiteSpace(path);
+                    bool card = !string.IsNullOrWhiteSpace(path);
+                    bool communicator = !card && hasCommunicator
+                        && settings.CommunicatorSlot == index;
+                    int peripheralType = card ? 1 : communicator ? 2 : 0;
                     text.Append("peripheral_type_").Append(slot).Append(" = ")
-                        .Append(attached ? '1' : '0').Append('\n');
+                        .Append(peripheralType).Append('\n');
                     text.Append("peripheral_param_").Append(slot).Append(" = ")
-                        .Append(String(attached ? path : string.Empty)).Append('\n');
+                        .Append(String(card ? path : string.Empty)).Append('\n');
                 }
 
                 text.Append('\n');
@@ -159,6 +165,17 @@ public static class XemuTomlWriter
 
         text.Append("[audio.vp]\n");
         text.Append("num_workers = ").Append(settings.VoiceWorkers.ToString(CultureInfo.InvariantCulture)).Append('\n');
+        text.Append('\n');
+
+        text.Append("[audio.xblc]\n");
+        text.Append("microphone = ").Append(Bool(settings.CommunicatorMicrophoneEnabled)).Append('\n');
+        text.Append("microphone_gain = ")
+            .Append(settings.CommunicatorMicrophoneGain.ToString("0.###", CultureInfo.InvariantCulture))
+            .Append('\n');
+        text.Append("earpiece = ").Append(Bool(settings.CommunicatorEarpieceEnabled)).Append('\n');
+        text.Append("earpiece_gain = ")
+            .Append(settings.CommunicatorEarpieceGain.ToString("0.###", CultureInfo.InvariantCulture))
+            .Append('\n');
         text.Append('\n');
 
         text.Append("[sys]\n");

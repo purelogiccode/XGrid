@@ -1714,6 +1714,92 @@
                 </Grid>
               </StackPanel>
             </Border>
+
+            <Border Classes="card">
+              <StackPanel Spacing="16">
+                <StackPanel Spacing="3">
+                  <TextBlock Text="Xbox Live Communicator (headset)" Classes="h3" />
+                  <TextBlock Text="Attach a headset to one controller expansion slot. The microphone uses the host's default recording device and the earpiece uses the default playback device; a memory card cannot share the slot. Changes apply on the next launch."
+                             Classes="hint" TextWrapping="Wrap" />
+                </StackPanel>
+                <Border Classes="divider" />
+
+                <Grid ColumnDefinitions="*,Auto">
+                  <StackPanel Spacing="2" VerticalAlignment="Center">
+                    <TextBlock Text="Controller slot" Classes="label" />
+                    <TextBlock Text="Choose a controller expansion slot, or leave the headset detached. A slot holds either the headset or a memory card."
+                               Classes="hint" TextWrapping="Wrap" />
+                  </StackPanel>
+                  <ComboBox Grid.Column="1" Width="220"
+                            ItemsSource="{Binding CommunicatorSlotOptions}"
+                            SelectedItem="{Binding SelectedCommunicatorSlot, Mode=TwoWay}"
+                            VerticalAlignment="Center"
+                            ToolTip.Tip="Choose the controller slot for this player">
+                    <ComboBox.ItemTemplate>
+                      <DataTemplate DataType="vm:KeyedOption">
+                        <TextBlock Text="{Binding Label}" />
+                      </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                  </ComboBox>
+                </Grid>
+
+                <Border Classes="divider" />
+
+                <Grid ColumnDefinitions="*,Auto">
+                  <StackPanel Spacing="2" VerticalAlignment="Center">
+                    <TextBlock Text="Microphone" Classes="label" />
+                    <TextBlock Text="Capture the default recording device for the title's voice input."
+                               Classes="hint" TextWrapping="Wrap" />
+                  </StackPanel>
+                  <ToggleSwitch Grid.Column="1"
+                                IsChecked="{Binding CommunicatorMicrophoneEnabled, Mode=TwoWay}"
+                                OnContent="" OffContent="" VerticalAlignment="Center"
+                                ToolTip.Tip="Capture the default recording device for the title's voice input." />
+                </Grid>
+
+                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
+                  <StackPanel Spacing="2" VerticalAlignment="Center">
+                    <TextBlock Text="Microphone gain" Classes="label" />
+                    <TextBlock Text="Scales captured voice; 100% is neutral." Classes="hint" />
+                  </StackPanel>
+                  <Slider Grid.Column="1" Width="220"
+                          Minimum="0" Maximum="200" TickFrequency="5"
+                          IsEnabled="{Binding CommunicatorMicrophoneEnabled}"
+                          Value="{Binding CommunicatorMicrophoneGain, Mode=TwoWay}"
+                          ToolTip.Tip="Scales captured voice; 100% is neutral." />
+                  <TextBlock Grid.Column="2" Width="48" Classes="mono" FontSize="11"
+                             VerticalAlignment="Center" TextAlignment="Right"
+                             Text="{Binding CommunicatorMicrophoneGain, StringFormat={}{0}%}" />
+                </Grid>
+
+                <Grid ColumnDefinitions="*,Auto">
+                  <StackPanel Spacing="2" VerticalAlignment="Center">
+                    <TextBlock Text="Earpiece" Classes="label" />
+                    <TextBlock Text="Play the title's voice output through the default playback device."
+                               Classes="hint" TextWrapping="Wrap" />
+                  </StackPanel>
+                  <ToggleSwitch Grid.Column="1"
+                                IsChecked="{Binding CommunicatorEarpieceEnabled, Mode=TwoWay}"
+                                OnContent="" OffContent="" VerticalAlignment="Center"
+                                ToolTip.Tip="Play the title's voice output through the default playback device." />
+                </Grid>
+
+                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
+                  <StackPanel Spacing="2" VerticalAlignment="Center">
+                    <TextBlock Text="Earpiece volume" Classes="label" />
+                    <TextBlock Text="Scales earpiece output; 100% is neutral." Classes="hint" />
+                  </StackPanel>
+                  <Slider Grid.Column="1" Width="220"
+                          Minimum="0" Maximum="200" TickFrequency="5"
+                          IsEnabled="{Binding CommunicatorEarpieceEnabled}"
+                          Value="{Binding CommunicatorEarpieceVolume, Mode=TwoWay}"
+                          ToolTip.Tip="Scales earpiece output; 100% is neutral." />
+                  <TextBlock Grid.Column="2" Width="48" Classes="mono" FontSize="11"
+                             VerticalAlignment="Center" TextAlignment="Right"
+                             Text="{Binding CommunicatorEarpieceVolume, StringFormat={}{0}%}" />
+                </Grid>
+              </StackPanel>
+            </Border>
           </StackPanel>
         </ScrollViewer>
       </TabItem>

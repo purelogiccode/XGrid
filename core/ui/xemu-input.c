@@ -3476,15 +3476,17 @@ void xemu_input_bind(int index, ControllerState *state, int save)
         assert(bound_controllers[index]->device != NULL);
         Error *err = NULL;
 
-        // Unbind any XMUs
+        // Unbind any expansion-slot peripherals
         for (int i = 0; i < 2; i++) {
             if (bound_controllers[index]->peripherals[i]) {
-                // If this was an XMU, unbind the XMU
                 if (bound_controllers[index]->peripheral_types[i] ==
-                    PERIPHERAL_XMU)
+                    PERIPHERAL_XMU) {
                     xemu_input_unbind_xmu(index, i);
+                } else if (bound_controllers[index]->peripheral_types[i] ==
+                           PERIPHERAL_XBLC) {
+                    xemu_input_unbind_xblc(index, i);
+                }
 
-                // Free up the XmuState and set the peripheral type to none
                 g_free(bound_controllers[index]->peripherals[i]);
                 bound_controllers[index]->peripherals[i] = NULL;
                 bound_controllers[index]->peripheral_types[i] = PERIPHERAL_NONE;
@@ -3697,10 +3699,89 @@ void xemu_input_unbind_xmu(int player_index, int expansion_slot_index)
     }
 }
 
+bool xemu_input_bind_xblc(int player_index, int expansion_slot_index,
+                          bool is_rebind)
+{
+    assert(player_index >= 0 && player_index < 4);
+    assert(expansion_slot_index >= 0 && expansion_slot_index < 2);
+
+    ControllerState *player = bound_controllers[player_index];
+    if (player == NULL ||
+        player->peripheral_types[expansion_slot_index] != PERIPHERAL_XBLC) {
+        return false;
+    }
+
+    XblcState *xblc = (XblcState *)player->peripherals[expansion_slot_index];
+    if (xblc == NULL) {
+        return false;
+    }
+
+    if (xblc->dev != NULL) {
+        xemu_input_unbind_xblc(player_index, expansion_slot_index);
+    }
+
+    const int expansion_map[2] = { 2, 3 };
+    static int id_counter = 0;
+    char *tmp = g_strdup_printf("xblc_%d", id_counter++);
+
+    QDict *qdict = qdict_new();
+    qdict_put_str(qdict, "driver", "usb-xblc");
+    qdict_put_str(qdict, "id", tmp);
+    g_free(tmp);
+
+    tmp = g_strdup_printf("1.%d.%d", port_map[player_index],
+                          expansion_map[expansion_slot_index]);
+    qdict_put_str(qdict, "port", tmp);
+    g_free(tmp);
+
+    QemuOpts *opts =
+        qemu_opts_from_qdict(qemu_find_opts("device"), qdict, &error_abort);
+    DeviceState *dev = qdev_device_add(opts, &error_abort);
+    assert(dev);
+
+    xblc->dev = (void *)dev;
+    qobject_unref(qdict);
+
+    if (!is_rebind) {
+        xemu_save_peripheral_settings(player_index, expansion_slot_index,
+                                      PERIPHERAL_XBLC, NULL);
+    }
+
+    return true;
+}
+
+void xemu_input_unbind_xblc(int player_index, int expansion_slot_index)
+{
+    assert(player_index >= 0 && player_index < 4);
+    assert(expansion_slot_index >= 0 && expansion_slot_index < 2);
+
+    ControllerState *state = bound_controllers[player_index];
+    if (state == NULL ||
+        state->peripheral_types[expansion_slot_index] != PERIPHERAL_XBLC) {
+        return;
+    }
+
+    XblcState *xblc = (XblcState *)state->peripherals[expansion_slot_index];
+    if (xblc != NULL && xblc->dev != NULL) {
+        qdev_unplug((DeviceState *)xblc->dev, &error_abort);
+        object_unref(OBJECT(xblc->dev));
+        xblc->dev = NULL;
+    }
+}
+
 void xemu_input_rebind_xmu(int port)
+{
+    xemu_input_rebind_peripherals(port);
+}
+
+void xemu_input_rebind_peripherals(int port)
 {
     // Try to bind peripherals back to controller
     for (int i = 0; i < 2; i++) {
+        if (bound_controllers[port] == NULL) {
+            return;
+        }
+
         enum peripheral_type peripheral_type =
             (enum peripheral_type)(*peripheral_types_settings_map[port][i]);
 
@@ -3739,6 +3820,21 @@ void xemu_input_rebind_xmu(int port)
                     xemu_queue_error_message(buf);
                     g_free(buf);
                 }
+            }
+        } else if (peripheral_type == PERIPHERAL_XBLC) {
+            bound_controllers[port]->peripheral_types[i] = peripheral_type;
+            bound_controllers[port]->peripherals[i] = g_malloc0(sizeof(XblcState));
+            bool did_bind = xemu_input_bind_xblc(port, i, true);
+            if (did_bind) {
+                char *buf = g_strdup_printf(
+                    "Connected Xbox Live Communicator to port %d%c", port + 1,
+                    'A' + i);
+                xemu_queue_notification(buf);
+                g_free(buf);
+            } else {
+                g_free(bound_controllers[port]->peripherals[i]);
+                bound_controllers[port]->peripherals[i] = NULL;
+                bound_controllers[port]->peripheral_types[i] = PERIPHERAL_NONE;
             }
         }
     }

@@ -1685,6 +1685,25 @@ public sealed partial class SettingsViewModel : PageViewModel
     /// <summary>Gets the selectable voice-worker counts (0 = auto).</summary>
     public IReadOnlyList<int> VoiceWorkerOptions { get; } = [0, 1, 2, 4, 8];
 
+    /// <summary>Gets the controller expansion slot choices for the headset.</summary>
+    public IReadOnlyList<KeyedOption> CommunicatorSlotOptions { get; } =
+        CreateCommunicatorSlotOptions();
+
+    [ObservableProperty]
+    private KeyedOption? _selectedCommunicatorSlot;
+
+    [ObservableProperty]
+    private bool _communicatorMicrophoneEnabled = true;
+
+    [ObservableProperty]
+    private int _communicatorMicrophoneGain = CommunicatorSettings.DefaultGainPercent;
+
+    [ObservableProperty]
+    private bool _communicatorEarpieceEnabled = true;
+
+    [ObservableProperty]
+    private int _communicatorEarpieceVolume = CommunicatorSettings.DefaultGainPercent;
+
     /// <summary>Gets the keyboard binding rows.</summary>
     public ObservableCollection<KeyboardBindingItem> KeyboardBindings { get; } = [];
 
@@ -2181,6 +2200,17 @@ public sealed partial class SettingsViewModel : PageViewModel
         _loadingAudioSettings = false;
         AudioDevice = settings.Audio.Device;
         RefreshAudioDevices();
+        CommunicatorSettings communicator =
+            NullSafe.Value(settings.Communicator, new CommunicatorSettings()).Clone();
+        communicator.Normalize();
+        string communicatorSlot = communicator.Slot.ToString(CultureInfo.InvariantCulture);
+        SelectedCommunicatorSlot = CommunicatorSlotOptions.FirstOrDefault(
+            option => string.Equals(option.Key, communicatorSlot, StringComparison.Ordinal))
+            ?? CommunicatorSlotOptions[0];
+        CommunicatorMicrophoneEnabled = communicator.MicrophoneEnabled;
+        CommunicatorMicrophoneGain = communicator.MicrophoneGainPercent;
+        CommunicatorEarpieceEnabled = communicator.EarpieceEnabled;
+        CommunicatorEarpieceVolume = communicator.EarpieceVolumePercent;
         PowerOnAtStartup = settings.PowerOnAtStartup;
         StayOpenAfterPowerOff = settings.StayOpenAfterPowerOff;
         SaveStateOnExit = settings.SaveStateOnExit;
@@ -2351,6 +2381,7 @@ public sealed partial class SettingsViewModel : PageViewModel
                 VideoStandard = SelectedEepromVideoStandard?.Key ?? EepromSettings.VideoAuto,
             },
             Audio = BuildAudioSettings(),
+            Communicator = BuildCommunicatorSettings(),
             XemuCorePath = XemuCorePath.Trim(),
             HighPriorityCore = HighPriorityCore,
             PowerOnAtStartup = PowerOnAtStartup,
@@ -2710,6 +2741,26 @@ public sealed partial class SettingsViewModel : PageViewModel
         return audio;
     }
 
+    private CommunicatorSettings BuildCommunicatorSettings()
+    {
+        var communicator = new CommunicatorSettings
+        {
+            Slot = int.TryParse(
+                SelectedCommunicatorSlot?.Key,
+                NumberStyles.Integer,
+                CultureInfo.InvariantCulture,
+                out int slot)
+                ? slot
+                : CommunicatorSettings.DetachedSlot,
+            MicrophoneEnabled = CommunicatorMicrophoneEnabled,
+            MicrophoneGainPercent = CommunicatorMicrophoneGain,
+            EarpieceEnabled = CommunicatorEarpieceEnabled,
+            EarpieceVolumePercent = CommunicatorEarpieceVolume,
+        };
+        communicator.Normalize();
+        return communicator;
+    }
+
     /// <summary>
     /// Public command: applies the settings that give the core the most host
     /// resources for gameplay. The user still saves the page to persist them.
@@ -3018,6 +3069,28 @@ public sealed partial class SettingsViewModel : PageViewModel
     {
         ChihiroGamepadBindings.Add(
             new ChihiroGamepadBindingItem(name, get, set, ChihiroGamepadSourceOptions));
+    }
+
+    private static List<KeyedOption> CreateCommunicatorSlotOptions()
+    {
+        var options = new List<KeyedOption>
+        {
+            new(
+                CommunicatorSettings.DetachedSlot.ToString(CultureInfo.InvariantCulture),
+                "Not attached"),
+        };
+        for (int player = 0; player < 4; player++)
+        {
+            for (int slot = 0; slot < 2; slot++)
+            {
+                int index = (player * 2) + slot;
+                options.Add(new KeyedOption(
+                    index.ToString(CultureInfo.InvariantCulture),
+                    $"Player {player + 1} - Slot {(char)('A' + slot)}"));
+            }
+        }
+
+        return options;
     }
 
     private static List<KeyedOption> CreateLanguageOptions()

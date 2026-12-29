@@ -25,6 +25,7 @@ Full page: [XGrid core vs upstream xemu](https://github.com/purelogiccode/XGrid/
 | Machines | Xbox | Plus Sega Chihiro |
 | EEPROM | Fixed North America/NTSC-M generation | Region, language and video-standard profile applied in place; auto region from the disc certificate |
 | Audio | QEMU backends | Plus WASAPI, DirectSound GUIDs and `-audio-drivers` probe |
+| Xbox Live Communicator | USB device source present but not attached | Peripheral type `2` on a controller expansion slot, `[audio.xblc]` microphone/earpiece enable and gain, lazy host streams and 1 ms frame sample pacing |
 | Build | Upstream Meson tree | `xgrid_vulkan` option and Windows ARM64 fixes |
 
 ## Native additions
@@ -56,7 +57,7 @@ Full page: [XGrid core vs upstream xemu](https://github.com/purelogiccode/XGrid/
 
 ## Upstream files changed
 
-The patch record is `core/xemu-patches/0007`-`0248`:
+The patch record is `core/xemu-patches/0007`-`0249`:
 
 | Patch | Area |
 | --- | --- |
@@ -175,6 +176,7 @@ The patch record is `core/xemu-patches/0007`-`0248`:
 | 0246 | Fix multi-pass Vulkan presentation flip flags and positive-overscan preset footprint |
 | 0247 | Publish presented-frame cadence through a seqlock for coherent `STATS` reads |
 | 0248 | Use `NtDelayExecution` for the Windows poll wait instead of a per-thread timer handle |
+| 0249 | Attach the Xbox Live Communicator as peripheral type `2` on controller expansion slots, add `[audio.xblc]` microphone/earpiece enable and gain settings, lazy host audio opens, 1 ms frame sample pacing with silence fill, bounded queues and AGC acceptance |
 
 150 existing source/build files are changed; `ui/xemu-input.c` carries
 the largest share because of Chihiro JVS, gun, card and force-feedback input.

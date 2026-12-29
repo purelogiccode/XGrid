@@ -159,6 +159,9 @@ public sealed class EmulatorSettings
     /// </summary>
     public string[] MemoryCards { get; set; } = new string[MemoryCardSlotCount];
 
+    /// <summary>Gets or sets the Xbox Live Communicator headset configuration.</summary>
+    public CommunicatorSettings Communicator { get; set; } = new();
+
     /// <summary>Gets the player-1 keyboard and gamepad configuration.</summary>
     public InputSettings Input { get; set; } = new();
 
@@ -480,6 +483,7 @@ public sealed class EmulatorSettings
             DiscordRichPresence = DiscordRichPresence,
             Shortcuts = NullSafe.Value(Shortcuts, new ShortcutSettings()).Clone(),
             MemoryCards = NormalizeMemoryCards(MemoryCards),
+            Communicator = NullSafe.Value(Communicator, new CommunicatorSettings()).Clone(),
             Input = NullSafe.Value(Input, new InputSettings()).Clone(),
             Graphics = NullSafe.Value(Graphics, new GraphicsSettings()).Clone(),
             Recording = NullSafe.Value(Recording, new RecordingSettings()).Clone(),
@@ -566,6 +570,8 @@ public sealed class EmulatorSettings
         OverlayUpdateMilliseconds = Math.Clamp(OverlayUpdateMilliseconds, 100, 2000);
         OverlayMargin = Math.Clamp(OverlayMargin, 0, 96);
         MemoryCards = NormalizeMemoryCards(MemoryCards);
+        Communicator = NullSafe.Value(Communicator, new CommunicatorSettings());
+        Communicator.Normalize();
         Input = NullSafe.Value(Input, new InputSettings());
         Graphics = NullSafe.Value(Graphics, new GraphicsSettings());
         Recording = NullSafe.Value(Recording, new RecordingSettings());

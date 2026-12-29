@@ -48,6 +48,7 @@ $tests = @(
     'test-xgrid-p3-approx'
     'test-xgrid-pgraph'
     'test-xgrid-vk-overrides'
+    'test-xgrid-xblc'
     'test-xgrid-media-worker'
     'test-xgrid-fuzz'
     'test-xgrid-fuzz-block'

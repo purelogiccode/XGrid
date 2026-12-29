@@ -140,6 +140,13 @@ they are. The Linux AppImage on a Steam Deck should be run under `gamescope`
 with the preset saved; see the checklist in
 [Controllers and input](https://github.com/purelogiccode/XGrid/blob/master/docs/guides/input.md#handheld-preset-and-steam-deck).
 
+## Memory units and headset
+
+Each controller has two expansion slots for Xbox memory units and the Xbox Live
+Communicator headset. Memory cards are managed on the **Memory cards** page; the
+headset is configured in **Settings > Audio**. A slot holds either a card or the
+headset. See [Memory cards](Memory-Cards) and [Audio](Audio).
+
 ## Troubleshooting
 
 - Controller missing: connect it and check the Activity log, Windows Game

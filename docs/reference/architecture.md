@@ -449,6 +449,27 @@ write a temporary copy of a detached card, verify the result, and only then
 replace the image; a card mounted on a running core cannot be edited. Creating
 a blank card is likewise a host-side image write before attachment.
 
+## Xbox Live Communicator
+
+An Xbox Live Communicator (XBLC) is an emulated USB `045e:0283` device attached
+to one of the same controller expansion ports as a memory unit. The generated
+`[input.peripherals.*]` section uses peripheral type `2`; `ui/xemu-input.c`
+creates the `usb-xblc` device on the controller's internal hub when it binds the
+controller, and unbinds it when the controller is released. One slot cannot
+hold both a memory card and the headset.
+
+`hw/xbox/xblc.c` implements the two class-`0x78` interfaces with isochronous
+endpoints 0x04 (earpiece OUT) and 0x85 (microphone IN). Its audio streams come
+from `xgrid-core/audio/xgrid-host-audio.c`, never SDL directly. The streams open
+on the first voice sample-rate request or data packet, so a title that never
+uses voice does not hold the host microphone. Each 1 ms frame carries the
+title's mono 16-bit sample share (8, 11.025, 16, 22.05 or 24 kHz, with
+fractional frames alternating counts); short microphone reads are padded with
+silence, the capture backlog is capped at 100 ms and the earpiece queue at
+200 ms. `[audio.xblc]` selects microphone and earpiece enable and their 0-2
+gains. `xgrid-core/audio/xgrid-xblc.c` holds the frame-sample, rate-index and
+gain helpers and the `test-xgrid-xblc` unit test.
+
 ## Audio path
 
 The MCPX APU mixes the guest voices and DSP output. The monitor stores each

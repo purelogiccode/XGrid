@@ -5,8 +5,10 @@ unit is an 8 MB FATX card that appears as USB storage in one of the two
 expansion slots on a controller. It is separate from VM snapshots; see
 [Save States](Save-States).
 
-> The Xbox Live Communicator (XBLC) is a headset, not storage. The console's
-> own hard disk is managed on the [Hard drive](Hard-Drive) page.
+> The Xbox Live Communicator (XBLC) is a headset, not storage. Configure it
+> under **Settings > Audio** instead; a slot holds either the headset or a
+> memory card. The console's own hard disk is managed on the
+> [Hard drive](Hard-Drive) page.
 
 ## Attach and create
 

@@ -142,6 +142,10 @@ See [Network play](Network-Play).
 - **Output device** — DirectSound lists host devices; PulseAudio, PipeWire, ALSA,
   OSS, sndio and JACK accept an optional device/server name.
 - **Guest DSP**, **DSP JIT**, **HRTF**, **Volume limit**, **Voice workers**.
+- **Xbox Live Communicator (headset)** - controller expansion slot, microphone
+  and earpiece enable switches, and 0 to 200% microphone gain and earpiece
+  volume. A slot holds either the headset or a memory card; applies on the next
+  launch.
 
 ## Input
 

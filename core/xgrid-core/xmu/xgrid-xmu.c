@@ -196,6 +196,9 @@ bool xgrid_xmu_attach(int player, int slot, const char *path, char *error,
     }
 
     if (controller->peripheral_types[slot] != PERIPHERAL_XMU) {
+        if (controller->peripheral_types[slot] == PERIPHERAL_XBLC) {
+            xemu_input_unbind_xblc(player, slot);
+        }
         if (controller->peripherals[slot] != NULL) {
             g_free(controller->peripherals[slot]);
             controller->peripherals[slot] = NULL;

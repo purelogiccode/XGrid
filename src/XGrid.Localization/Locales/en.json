@@ -1389,6 +1389,18 @@
     "ui.override_parameters_declared_by_the_selected_shader_preset": "Override parameters declared by the selected shader preset",
     "ui.semicolon_separated_name_value_pairs_that_tune_the_active_preset_for_example_shadowmask_1_5_maskstr_0_5": "Semicolon-separated name=value pairs that tune the active preset, for example shadowMask=1.5;maskstr=0.5.",
     "ui.crt_crt_lottes_slangp": "crt/crt-lottes.slangp",
-    "ui.shadowmask_1_5_maskstr_0_5": "shadowMask=1.5;maskstr=0.5"
+    "ui.shadowmask_1_5_maskstr_0_5": "shadowMask=1.5;maskstr=0.5",
+    "ui.xbox_live_communicator_headset": "Xbox Live Communicator (headset)",
+    "ui.xblc_hint": "Attach a headset to one controller expansion slot. The microphone uses the host's default recording device and the earpiece uses the default playback device; a memory card cannot share the slot. Changes apply on the next launch.",
+    "ui.controller_slot": "Controller slot",
+    "ui.choose_a_controller_expansion_slot_or_leave_the_headset_detached_a_slot_holds_either_the_headset_or_a_memory_card": "Choose a controller expansion slot, or leave the headset detached. A slot holds either the headset or a memory card.",
+    "ui.microphone": "Microphone",
+    "ui.capture_the_default_recording_device_for_the_title_s_voice_input": "Capture the default recording device for the title's voice input.",
+    "ui.microphone_gain": "Microphone gain",
+    "ui.scales_captured_voice_100_is_neutral": "Scales captured voice; 100% is neutral.",
+    "ui.earpiece": "Earpiece",
+    "ui.play_the_title_s_voice_output_through_the_default_playback_device": "Play the title's voice output through the default playback device.",
+    "ui.earpiece_volume": "Earpiece volume",
+    "ui.scales_earpiece_output_100_is_neutral": "Scales earpiece output; 100% is neutral."
   }
 }

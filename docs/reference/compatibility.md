@@ -42,6 +42,7 @@ did-not-launch, black-frame and no-capture outcomes.
 | Chihiro cabinet controls, cards and force feedback | Supported; see [Chihiro controls](../guides/chihiro-controls.md) |
 | Four save-state slots | Supported through the core control channel |
 | Xbox memory units (XMU) | Supported: 8 MB FATX images, attach/eject through the control channel, browse, export and edit |
+| Xbox Live Communicator (XBLC) headset | Supported on a controller expansion slot: host default microphone/earpiece, enable switches and gain/volume settings, title-selected 8-24 kHz mono sample rates, lazy host device open and silence padding |
 | Memory-unit save management | Import, new folder, rename and delete (folders recursively) for one entry at a time; the card must be ejected while the image is rewritten |
 | Automatic session save/resume | Supported through the control channel; a crash-safe rotating `xgrid-session`/`xgrid-session-backup` pair, written on exit, pause or a configured interval |
 | Pause, frame step and speed | Supported through the control channel |

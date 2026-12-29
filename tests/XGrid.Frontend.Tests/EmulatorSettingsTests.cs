@@ -257,6 +257,53 @@ public sealed class EmulatorSettingsTests
     }
 
     [Fact]
+    public void NormalizeRepairsCommunicatorSettings()
+    {
+        var settings = new EmulatorSettings
+        {
+            Communicator = new CommunicatorSettings
+            {
+                Slot = 9,
+                MicrophoneGainPercent = 300,
+                EarpieceVolumePercent = -5,
+            },
+        };
+
+        settings.Normalize();
+
+        Assert.Equal(CommunicatorSettings.DetachedSlot, settings.Communicator.Slot);
+        Assert.Equal(CommunicatorSettings.MaxGainPercent, settings.Communicator.MicrophoneGainPercent);
+        Assert.Equal(0, settings.Communicator.EarpieceVolumePercent);
+    }
+
+    [Fact]
+    public void CloneCopiesCommunicatorSettingsIndependently()
+    {
+        var settings = new EmulatorSettings
+        {
+            Communicator = new CommunicatorSettings
+            {
+                Slot = 3,
+                MicrophoneEnabled = false,
+                MicrophoneGainPercent = 125,
+                EarpieceEnabled = false,
+                EarpieceVolumePercent = 50,
+            },
+        };
+
+        EmulatorSettings copy = settings.Clone();
+        copy.Communicator.Slot = 5;
+
+        Assert.Equal(3, settings.Communicator.Slot);
+        Assert.Equal(5, copy.Communicator.Slot);
+        Assert.False(copy.Communicator.MicrophoneEnabled);
+        Assert.Equal(125, copy.Communicator.MicrophoneGainPercent);
+        Assert.False(copy.Communicator.EarpieceEnabled);
+        Assert.Equal(50, copy.Communicator.EarpieceVolumePercent);
+        Assert.NotSame(settings.Communicator, copy.Communicator);
+    }
+
+    [Fact]
     public void MemoryCardIndexMapsPlayersAndSlots()
     {
         Assert.Equal(0, EmulatorSettings.MemoryCardIndex(0, 0));

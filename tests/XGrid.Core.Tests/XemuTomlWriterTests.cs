@@ -716,6 +716,78 @@ public sealed class XemuTomlWriterTests
     }
 
     [Fact]
+    public void Build_WritesTheCommunicatorPeripheralAndAudioSettings()
+    {
+        using var files = new TemporaryFiles();
+        string card = Path.Combine(files.Settings.WorkingDirectory, "card.img");
+        File.WriteAllBytes(card, [1]);
+        XemuLaunchSettings settings = files.Settings with
+        {
+            MemoryCards = [card, string.Empty, string.Empty, string.Empty, string.Empty, string.Empty, string.Empty, string.Empty],
+            CommunicatorSlot = 1,
+            CommunicatorMicrophoneEnabled = true,
+            CommunicatorMicrophoneGain = 0.6,
+            CommunicatorEarpieceEnabled = false,
+            CommunicatorEarpieceGain = 1.25,
+        };
+
+        string toml = XemuTomlWriter.Build(settings);
+
+        Assert.Contains("[input.peripherals.port1]", toml, StringComparison.Ordinal);
+        Assert.Contains("peripheral_type_0 = 1", toml, StringComparison.Ordinal);
+        Assert.Contains($"peripheral_param_0 = '{card}'", toml, StringComparison.Ordinal);
+        Assert.Contains("peripheral_type_1 = 2", toml, StringComparison.Ordinal);
+        Assert.Contains("peripheral_param_1 = ''", toml, StringComparison.Ordinal);
+        Assert.Contains("[audio.xblc]", toml, StringComparison.Ordinal);
+        Assert.Contains("microphone = true", toml, StringComparison.Ordinal);
+        Assert.Contains("microphone_gain = 0.6", toml, StringComparison.Ordinal);
+        Assert.Contains("earpiece = false", toml, StringComparison.Ordinal);
+        Assert.Contains("earpiece_gain = 1.25", toml, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Build_WritesADetachedHeadsetAudioSectionWithoutPeripheralSlots()
+    {
+        using var files = new TemporaryFiles();
+
+        string toml = XemuTomlWriter.Build(files.Settings);
+
+        Assert.Contains("[audio.xblc]", toml, StringComparison.Ordinal);
+        Assert.Contains("microphone = true", toml, StringComparison.Ordinal);
+        Assert.Contains("microphone_gain = 1", toml, StringComparison.Ordinal);
+        Assert.Contains("earpiece = true", toml, StringComparison.Ordinal);
+        Assert.Contains("earpiece_gain = 1", toml, StringComparison.Ordinal);
+        Assert.DoesNotContain("[input.peripherals.", toml, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Validate_RejectsACommunicatorConflictAndOutOfRangeGain()
+    {
+        using var files = new TemporaryFiles();
+        string card = Path.Combine(files.Settings.WorkingDirectory, "card.img");
+        File.WriteAllBytes(card, [1]);
+        XemuLaunchSettings conflict = files.Settings with
+        {
+            MemoryCards = [card, string.Empty, string.Empty, string.Empty, string.Empty, string.Empty, string.Empty, string.Empty],
+            CommunicatorSlot = 0,
+        };
+        XemuLaunchSettings invalid = files.Settings with
+        {
+            CommunicatorSlot = 8,
+            CommunicatorMicrophoneGain = 2.5,
+            CommunicatorEarpieceGain = -0.1,
+        };
+
+        Assert.Contains(
+            conflict.Validate(),
+            error => error.Contains("cannot share", StringComparison.Ordinal));
+        IReadOnlyList<string> errors = invalid.Validate();
+        Assert.Contains(errors, error => error.Contains("Communicator slot", StringComparison.Ordinal));
+        Assert.Contains(errors, error => error.Contains("microphone gain", StringComparison.Ordinal));
+        Assert.Contains(errors, error => error.Contains("earpiece gain", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void Validate_RejectsAMissingMemoryCardAndADuplicate()
     {
         using var files = new TemporaryFiles();

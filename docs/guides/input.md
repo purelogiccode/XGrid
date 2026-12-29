@@ -247,6 +247,10 @@ Each controller has two expansion slots for Xbox memory units. Open the
 **Memory cards** page to attach or create an 8 MB FATX card, then browse and
 export its saves. See [Memory cards and save data](memory-cards.md).
 
+The same expansion slots accept an Xbox Live Communicator headset through
+**Settings > Audio**. A slot holds either a memory card or the headset; see
+[Audio](audio.md#xbox-live-communicator-headset).
+
 ## Sega Chihiro controls
 
 The Chihiro cabinet has its own keyboard, mouse, gamepad and light-gun map,

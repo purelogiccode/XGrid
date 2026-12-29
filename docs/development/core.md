@@ -40,6 +40,7 @@ core/
 | `diagnostics/xgrid-renderdoc.c`, `.h` | Off-by-default RenderDoc capture policy (`XGRID_RENDERDOC_FRAMES`/`XGRID_RENDERDOC_DELAY_FRAMES`) and one finite frame-boundary schedule shared by the GL and Vulkan renderers. |
 | `audio/xgrid-host-audio.c` | Host audio stream interface for the APU monitor pacing clock and the Xbox Live Communicator headset; SDL stays out of `hw/`. |
 | `audio/xgrid-host-audio-device.c` | Host output-device interface over the selected QEMU audio backend; the APU monitor uses it instead of QEMU audio types. |
+| `audio/xgrid-xblc.c`, `.h` | Xbox Live Communicator helpers: frame sample counts for 8-24 kHz, vendor sample-rate lookup and gain clamping; covered by `test-xgrid-xblc`. |
 | `cpu/xgrid-p3-approx.h`, `cpu/xgrid-p3-tables.h` | Pentium III SSE reciprocal/reciprocal-square-root table approximation for the TCG i386 helpers (`target/i386/ops_sse.h`, patch `0233`), with Bochs LGPL-2.1-or-later tables and the `test-xgrid-p3-approx` unit test. |
 | `window/xgrid-host-window.h` | Host window contract: native handles, size, visibility, fullscreen and focus; `ui/xemu.c` implements it for SDL, the presenters consume it, and the shell only locates/focuses the separate game window. |
 | `gl/xgrid-host-gl.h` | Host GL entry-point contract used by the macOS debug loader; `ui/xemu-gl-context.c` implements it and owns the SDL offscreen context behind `gloffscreen.h`. |
