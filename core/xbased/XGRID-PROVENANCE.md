@@ -27,7 +27,7 @@ documentation and the Android/GitHub packaging of xbased's own dashboard.
 ## XGrid additions
 
 XGrid does not use xbased's dashboard. The XGrid fallback core host lives in
-`core/xgrid-xbased/` and is built by `scripts/build-native-xbased.ps1`. Any
+`core/xgrid2/` and builds `XGridCore2.exe` by `scripts/build-native-xbased.ps1`. Any
 change made to a file under `core/xbased/` is recorded as a patch in
 `core/xbased-patches/`.
 

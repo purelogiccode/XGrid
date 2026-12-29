@@ -1,7 +1,7 @@
 # XGrid fallback core host on xbased (GPL-3.0-or-later).
 #
 # Builds the xbased core libraries from core/xbased and the thin XGrid host in
-# this folder (XGridXbasedCore). xbased's own dashboard target is configured
+# this folder (XGridCore2). xbased's own dashboard target is configured
 # by its CMake tree but not built here.
 cmake_minimum_required(VERSION 3.20)
 project(xgrid_xbased_host C CXX)
@@ -19,18 +19,18 @@ set(NC_DEPS "${CMAKE_CURRENT_LIST_DIR}/../../wt-data/xbased-deps" CACHE PATH "xb
 set(XB "${CMAKE_CURRENT_LIST_DIR}/../xbased")
 add_subdirectory("${XB}/native" "${CMAKE_BINARY_DIR}/xbased")
 
-add_executable(XGridXbasedCore
+add_executable(XGridCore2
   xgrid_main.c
   "${XB}/native/app/present.c")
 
-target_include_directories(XGridXbasedCore BEFORE PRIVATE
+target_include_directories(XGridCore2 BEFORE PRIVATE
   "${XB}/native/compat/win/include"
   "${CMAKE_CURRENT_LIST_DIR}/..")
-target_compile_definitions(XGridXbasedCore PRIVATE
+target_compile_definitions(XGridCore2 PRIVATE
   _GNU_SOURCE WIN32_LEAN_AND_MEAN NOMINMAX _WIN32_WINNT=0x0A00)
-target_compile_options(XGridXbasedCore PRIVATE
+target_compile_options(XGridCore2 PRIVATE
   "SHELL:-include nc_win_posix.h"
   -fno-delete-null-pointer-checks -g1 -msse4.1 -mpopcnt -Wall -Wno-unused-parameter)
-target_link_options(XGridXbasedCore PRIVATE
+target_link_options(XGridCore2 PRIVATE
   -Wl,--high-entropy-va -Wl,--dynamicbase -static)
-target_link_libraries(XGridXbasedCore PRIVATE xbased_native xbased_hle SDL3::SDL3)
+target_link_libraries(XGridCore2 PRIVATE xbased_native xbased_hle SDL3::SDL3)

@@ -18,7 +18,7 @@ original edit provenance is recorded in `core/xemu-patches/`.
 
 `core/xbased/` is an unmodified source import of xbased 1.4.10, licensed
 **GPL-3.0-or-later** (per-file third-party notices under `core/xbased/licenses/`).
-It builds as its own `XGridXbasedCore` executable and is not linked with the
+It builds as its own `XGridCore2.exe` executable (under `core/xgrid2/`) and is not linked with the
 xemu/QEMU core. Provenance is in `core/xbased/XGRID-PROVENANCE.md`; XGrid edits
 to it, if any, are recorded in `core/xbased-patches/`.
 

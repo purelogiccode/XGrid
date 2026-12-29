@@ -1,8 +1,8 @@
 # Build the XGrid fallback core (xbased 1.4.10) from the tracked tree in core/xbased.
 #
 # The tree at core/xbased is a pinned import of xbased 1.4.10 (GPL-3.0-or-later).
-# The XGrid host around it is core/xgrid-xbased. The output is
-# core/dist/xbased/XGridXbasedCore.exe, a separate program from XGridCore.exe.
+# The XGrid host around it is core/xgrid2. The output is
+# core/dist/xgrid2/XGridCore2.exe, a separate program from XGridCore.exe.
 #
 # Usage:
 #   pwsh -File scripts/build-native-xbased.ps1
@@ -18,11 +18,11 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
-$hostSource = Join-Path $root 'core/xgrid-xbased'
+$hostSource = Join-Path $root 'core/xgrid2'
 $xbasedSource = Join-Path $root 'core/xbased'
 $buildDir = Join-Path $root 'wt-data/xgrid-xbased-build'
 if ([string]::IsNullOrWhiteSpace($DepsDir)) { $DepsDir = Join-Path $root 'wt-data/xbased-deps' }
-if ([string]::IsNullOrWhiteSpace($OutputDirectory)) { $OutputDirectory = Join-Path $root 'core/dist/xbased' }
+if ([string]::IsNullOrWhiteSpace($OutputDirectory)) { $OutputDirectory = Join-Path $root 'core/dist/xgrid2' }
 
 if (-not (Test-Path (Join-Path $xbasedSource 'native/CMakeLists.txt'))) {
     throw "Missing $xbasedSource; the xbased source import is part of this repository."
@@ -43,6 +43,7 @@ if ([string]::IsNullOrWhiteSpace($MsysRoot) -or -not (Test-Path (Join-Path $Msys
 $MsysRoot = (Resolve-Path $MsysRoot).Path
 $msysBash = Join-Path $MsysRoot 'usr/bin/bash.exe'
 $clangBin = Join-Path $MsysRoot 'clang64/bin'
+$clangRoot = Join-Path $MsysRoot 'clang64'
 if (-not (Test-Path (Join-Path $clangBin 'clang.exe'))) {
     throw "The MSYS2 CLANG64 toolchain is missing ($clangBin). Install mingw-w64-clang-x86_64-{clang,lld,compiler-rt,libc++,zlib,winpthreads} in an MSYS2 CLANG64 shell."
 }
@@ -104,6 +105,17 @@ Write-Host "Fetching xbased third-party sources into $depsFull ..."
 if ($LASTEXITCODE -ne 0) { throw "xbased dependency fetch failed ($LASTEXITCODE)" }
 
 if ($Clean -and (Test-Path $buildDir)) { Remove-Item -Recurse -Force $buildDir }
+$cacheFile = Join-Path $buildDir 'CMakeCache.txt'
+if (Test-Path $cacheFile) {
+    $homeEntry = Select-String -Path $cacheFile -Pattern '^CMAKE_HOME_DIRECTORY:INTERNAL=(.+)$' | Select-Object -First 1
+    if ($homeEntry) {
+        $cachedSource = $homeEntry.Matches[0].Groups[1].Value.Trim().TrimEnd('\', '/').Replace('\', '/')
+        $expectedSource = [System.IO.Path]::GetFullPath($hostSource).TrimEnd('\', '/').Replace('\', '/')
+        if (-not [string]::Equals($cachedSource, $expectedSource, [System.StringComparison]::OrdinalIgnoreCase)) {
+            Remove-Item -Recurse -Force $buildDir
+        }
+    }
+}
 New-Item -ItemType Directory -Force $buildDir | Out-Null
 
 $env:PATH = "$clangBin;$env:PATH"
@@ -115,25 +127,25 @@ $configure = @(
     '-DCMAKE_C_COMPILER=clang',
     '-DCMAKE_CXX_COMPILER=clang++',
     "-DCMAKE_MAKE_PROGRAM=$ninja",
-    "-DCMAKE_PREFIX_PATH=$($clangBin.Replace('\', '/'))",
+    "-DCMAKE_PREFIX_PATH=$($clangRoot.Replace('\', '/'))",
     "-DNC_DEPS=$($depsFull.Replace('\', '/'))"
 )
 if ($NoLto) { $configure += '-DXBASED_LTO=OFF' }
-Write-Host "Configuring XGridXbasedCore..."
+Write-Host "Configuring XGridCore2..."
 & $cmake @configure
 if ($LASTEXITCODE -ne 0) { throw "cmake configure failed ($LASTEXITCODE)" }
 
-$build = @('-C', $buildDir, 'XGridXbasedCore')
+$build = @('-C', $buildDir, 'XGridCore2')
 if ($Jobs -gt 0) { $build += @('-j', $Jobs.ToString()) }
-Write-Host 'Building XGridXbasedCore...'
+Write-Host 'Building XGridCore2...'
 & $ninja @build
 if ($LASTEXITCODE -ne 0) { throw "ninja failed ($LASTEXITCODE)" }
 
-$exe = Join-Path $buildDir 'XGridXbasedCore.exe'
+$exe = Join-Path $buildDir 'XGridCore2.exe'
 if (-not (Test-Path $exe)) { throw "The build did not produce $exe" }
 
 New-Item -ItemType Directory -Force $OutputDirectory | Out-Null
-Copy-Item $exe (Join-Path $OutputDirectory 'XGridXbasedCore.exe') -Force
+Copy-Item $exe (Join-Path $OutputDirectory 'XGridCore2.exe') -Force
 if (Test-Path $libraDll) { Copy-Item $libraDll (Join-Path $OutputDirectory 'librashader.dll') -Force }
 
 $commit = ''
@@ -150,4 +162,4 @@ $manifest | ConvertTo-Json -Depth 4 | Set-Content -Path (Join-Path $OutputDirect
 Copy-Item (Join-Path $xbasedSource 'COPYING') (Join-Path $OutputDirectory 'COPYING') -Force
 Copy-Item (Join-Path $xbasedSource 'LICENSE') (Join-Path $OutputDirectory 'LICENSE') -Force
 
-Write-Host "Fallback core ready: $(Join-Path $OutputDirectory 'XGridXbasedCore.exe')"
+Write-Host "Fallback core ready: $(Join-Path $OutputDirectory 'XGridCore2.exe')"

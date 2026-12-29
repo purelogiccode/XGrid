@@ -2,7 +2,7 @@
  * XGrid fallback core host on xbased (GPL-3.0-or-later).
  *
  * Boots one title with the xbased native core and presents its own window,
- * with the XGrid contracts: a window titled "Console", the XGDI shared-memory
+ * with the XGrid contracts: a window titled "Console2", the XGDI shared-memory
  * input, and the loopback control channel (HELLO, PAUSE, SPEED, STOP and the
  * picture options). It has no dashboard, menus or dialogs: the XGrid shell
  * owns the user interface and the core owns every emulated pixel.
@@ -555,7 +555,7 @@ static void *core_thread(void *arg)
 static void usage(void)
 {
     fprintf(stderr,
-            "usage: XGridXbasedCore [--data-dir DIR] [--width W] [--height H] [--fullscreen]\n"
+            "usage: XGridCore2 [--data-dir DIR] [--width W] [--height H] [--fullscreen]\n"
             "                       <disc.iso|.chd|.cci|folder> [xbased options: scale=2 aspect=16:9 ...]\n");
 }
 
@@ -656,7 +656,7 @@ int main(int argc, char *argv[])
     nc_win_thread_name("window");
     SDL_SetHint(SDL_HINT_QUIT_ON_LAST_WINDOW_CLOSE, "0");
 
-    SDL_Window *win = SDL_CreateWindow("Console", width, height,
+    SDL_Window *win = SDL_CreateWindow("Console2", width, height,
                                        SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
     if (!win) {
         nc_log("xgrid-xbased", "window failed: %s", SDL_GetError());

@@ -30,7 +30,7 @@ GPL-3.0-or-later where included. `licenses/MPL-2.0.txt` covers the librashader
 runtime; the bundled presets retain their per-file GPL-2.0-or-later, MIT and
 public-domain notices in `core/xgrid/presets/` and in `THIRD_PARTY_NOTICES.md`.
 
-The fallback core `XGridXbasedCore` is GPL-3.0-or-later, built from
+The fallback core `XGridCore2.exe` is GPL-3.0-or-later, built from
 `core/xbased/`. Its archive carries the xbased source tree's `COPYING` and
 `licenses/` notices; it is a separate program from the xemu/QEMU core.
 
