@@ -87,9 +87,10 @@ a **reference oracle** for validation. They are not the product path.
   `-config_path <generated xemu.toml>`.
 - The process gets the input sink name (Windows) or shared-memory file path
   (Linux/macOS) through `XGRID_INPUT_SHM`.
-- The core creates a visible, resizable top-level game window titled
-  `XGridCore`; the shell focuses it and keeps the library visible. The shell
-  never reparents or embeds the picture.
+- The core creates a visible, resizable top-level console window titled
+  `Console`; the shell focuses it and keeps it above the frontend window
+  (owned by the shell on Windows and transient for it on X11) while keeping
+  the library visible. The shell never reparents or embeds the picture.
 - `XGRID_PRESENT_FILTER`, `XGRID_FPS_LIMIT`, `XGRID_FRAME_SKIP`,
   `XGRID_FPS_OVERLAY`, `XGRID_DIAGNOSTIC_OVERLAY`, `XGRID_STATS_OVERLAY`,
   `XGRID_OVERLAY_POSITION`, `XGRID_OVERLAY_SCALE`, `XGRID_OVERLAY_OPACITY`,

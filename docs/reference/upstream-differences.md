@@ -19,7 +19,7 @@ described in the guides.
 | Recorded upstream commit | `aa54c34cae1c09410d74c69a44210a9867fe2d16` (`core/XEMU_COMMIT`) |
 | Reviewed upstream commit | `9896f073e739a46102d8f4b97c7eaa3bac54c1aa` (`core/XEMU_REVIEWED_COMMIT`) |
 | XGrid-native code | `core/xgrid-core/` |
-| Upstream edit record | `core/xemu-patches/` (retained patches through `0251`) |
+| Upstream edit record | `core/xemu-patches/` (retained patches through `0253`) |
 | Ported arcade machine | `core/hw/xbox/chihiro/` |
 | Third-party notices | `THIRD_PARTY_NOTICES.md`, `docs/legal/licensing.md` |
 
@@ -32,7 +32,7 @@ comparison, not a claim that every changed line is listed.
 | Measure | Count |
 | --- | --- |
 | Existing upstream source/build files changed | 150 |
-| Patch files in the current record | 246 |
+| Patch files in the current record | 247 |
 | New Sega Chihiro files | 34 |
 | Files under `core/xgrid-core/` (including vendored libraries and presets) | 255 |
 
@@ -276,6 +276,7 @@ read the current location from the map at the end of this page.
 | `0249-core-eeprom-profile-fields.patch` | Add masked video aspect/HDTV/PAL-60, audio mode/AC-3/DTS and DVD-region fields to the EEPROM profile, update checksums only for the fields changed, preserve untouched user bits and identity, and register the EEPROM unit test | `config_spec.yml`, `hw/xbox/eeprom_generation.c`, `hw/xbox/eeprom_generation.h`, `system/vl.c`, `tests/unit/meson.build` |
 | `0250-folder-games.patch` | Route an extracted game folder or its `default.xbe` to the `xgridfolder` block driver with the executable as the file child, and register the folder unit test | `system/vl.c`, `tests/unit/meson.build` |
 | `0251-core-xblc-peripheral.patch` | Attach the Xbox Live Communicator as peripheral type `2` on controller expansion slots, add `[audio.xblc]` microphone/earpiece enable and gain settings, open the host streams lazily, deliver one 1 ms frame of samples with silence fill and bounded queues, and accept the AGC control request | `config_spec.yml`, `hw/xbox/xblc.c`, `ui/xemu-input.c`, `ui/xemu-input.h` |
+| `0253-console-window-title.patch` | Title the separate core window `Console` so the shell can locate and keep it above the frontend | `ui/xemu.c` |
 
 Later patch records are kept in the same directory; this table is selective and
 the patch files are the authoritative provenance record.

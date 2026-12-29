@@ -91,6 +91,29 @@ internal static class X11Window
         }
     }
 
+    /// <summary>
+    /// Marks the core window as transient for the shell window so the window
+    /// manager keeps the core window above the frontend.
+    /// </summary>
+    /// <param name="window">The core's X11 window.</param>
+    /// <param name="parent">The shell's X11 window.</param>
+    /// <returns>True when the transient hint was set.</returns>
+    internal static bool TrySetTransientFor(IntPtr window, IntPtr parent)
+    {
+        if (window == IntPtr.Zero || parent == IntPtr.Zero || window == parent
+            || Display == IntPtr.Zero)
+        {
+            return false;
+        }
+
+        lock (Sync)
+        {
+            bool applied = XSetTransientForHint(_display, window, parent) != 0;
+            _ = XSync(_display, 0);
+            return applied;
+        }
+    }
+
     /// <summary>Finds the core's top-level X11 window by its title.</summary>
     /// <param name="title">Window title to match.</param>
     /// <returns>The window, or zero when it has not appeared yet.</returns>
@@ -276,6 +299,9 @@ internal static class X11Window
 
     [DllImport(LibX11)]
     private static extern int XFree(IntPtr data);
+
+    [DllImport(LibX11)]
+    private static extern int XSetTransientForHint(IntPtr display, IntPtr window, IntPtr propWindow);
 
     [DllImport(LibX11)]
     private static extern int XSetInputFocus(IntPtr display, IntPtr focus, int revertTo, nuint time);

@@ -998,6 +998,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     {
         ArgumentNullException.ThrowIfNull(window);
         _window = window;
+        SyncFrontendWindow();
         Dialogs.Window = window;
         window.Closing += OnWindowClosing;
         _tray = new TrayIconController(
@@ -1049,6 +1050,23 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         }
     }
 
+    /// <summary>
+    /// Gives the core session the shell window handle so the console window
+    /// stays above the shell while a game runs.
+    /// </summary>
+    internal void SyncFrontendWindow()
+    {
+        if (_window is null)
+        {
+            return;
+        }
+
+        IntPtr handle = XemuHostWindow.IsSupported
+            ? _window.TryGetPlatformHandle()?.Handle ?? IntPtr.Zero
+            : IntPtr.Zero;
+        _core.SetFrontendWindow(handle);
+    }
+
     private void OnDonationWindowOpened(object? sender, EventArgs e)
     {
         if (sender is Window window)
@@ -1081,6 +1099,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         }
 
         _windowReady = true;
+        SyncFrontendWindow();
         try
         {
             try
@@ -2649,6 +2668,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _crashGuard.BeginLaunch(DescribeLaunch(launch, game));
         try
         {
+            SyncFrontendWindow();
             _core.Start(launch);
         }
         catch
