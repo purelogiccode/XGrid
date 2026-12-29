@@ -391,3 +391,184 @@ bool xgrid_media_browse_fatx(XGridMediaReadFn read, void *opaque, uint64_t size,
     return xgrid_fatx_walk_directory(&fatx, cluster, xgrid_media_listing_visit,
                                      &listing_visitor, error, error_size);
 }
+
+typedef struct XGridFatxFinder {
+    const char *name;
+    XGridMediaEntry entry;
+    bool found;
+} XGridFatxFinder;
+
+static bool xgrid_fatx_find_visit(void *opaque, const XGridMediaEntry *entry)
+{
+    XGridFatxFinder *finder = opaque;
+
+    if (!finder->found &&
+        g_ascii_strcasecmp(entry->name, finder->name) == 0) {
+        finder->entry = *entry;
+        finder->found = true;
+        return false;
+    }
+    return true;
+}
+
+static bool xgrid_fatx_find(const XGridFatx *fatx, uint32_t start,
+                            const char *name, XGridMediaEntry *entry,
+                            char *error, size_t error_size)
+{
+    XGridFatxFinder finder = {
+        .name = name,
+    };
+
+    if (!xgrid_fatx_walk_directory(fatx, start, xgrid_fatx_find_visit, &finder,
+                                   error, error_size)) {
+        return false;
+    }
+    if (!finder.found) {
+        xgrid_media_set_error(error, error_size,
+                              "the FATX path entry was not found");
+        return false;
+    }
+    *entry = finder.entry;
+    return true;
+}
+
+bool xgrid_media_fatx_read_file(XGridMediaReadFn read, void *opaque,
+                                uint64_t size, const char *const *segments,
+                                uint32_t segment_count, uint8_t **out_data,
+                                size_t *out_length,
+                                XGridMediaExtent **out_extents,
+                                size_t *out_extent_count, char *error,
+                                size_t error_size)
+{
+    XGridFatx fatx;
+    uint32_t cluster = 1;
+    XGridMediaEntry entry;
+    uint8_t *data = NULL;
+    XGridMediaExtent *extents = NULL;
+    size_t extent_count = 0;
+    uint64_t max_extents;
+    uint64_t copied = 0;
+
+    if (out_data != NULL) {
+        *out_data = NULL;
+    }
+    if (out_length != NULL) {
+        *out_length = 0;
+    }
+    if (out_extents != NULL) {
+        *out_extents = NULL;
+    }
+    if (out_extent_count != NULL) {
+        *out_extent_count = 0;
+    }
+    if (out_data == NULL || out_length == NULL || segments == NULL ||
+        segment_count == 0) {
+        xgrid_media_set_error(error, error_size, "invalid FATX file request");
+        return false;
+    }
+    if (!xgrid_fatx_open(&fatx, read, opaque, size, error, error_size)) {
+        return false;
+    }
+
+    for (uint32_t i = 0; i < segment_count; i++) {
+        if (!xgrid_fatx_find(&fatx, cluster, segments[i], &entry, error,
+                             error_size)) {
+            return false;
+        }
+        if (i + 1 < segment_count) {
+            if (!entry.is_directory) {
+                xgrid_media_set_error(
+                    error, error_size,
+                    "a FATX path segment is not a directory");
+                return false;
+            }
+            if (entry.start == 0 || entry.start > fatx.max_cluster) {
+                xgrid_media_set_error(error, error_size,
+                                      "the FATX directory cluster is invalid");
+                return false;
+            }
+            cluster = entry.start;
+        } else if (entry.is_directory) {
+            xgrid_media_set_error(error, error_size,
+                                  "the FATX entry is a directory");
+            return false;
+        }
+    }
+
+    if (entry.size > XGRID_MEDIA_FATX_MAX_READ) {
+        xgrid_media_set_error(error, error_size,
+                              "the FATX file is larger than the 64 MiB read "
+                              "limit");
+        return false;
+    }
+
+    size_t length = entry.size;
+    data = g_try_malloc(length > 0 ? length : 1);
+    if (data == NULL) {
+        xgrid_media_set_error(error, error_size, "out of memory");
+        return false;
+    }
+    max_extents = length / fatx.cluster_bytes +
+                  (length % fatx.cluster_bytes != 0 ? 1u : 0u);
+    extents = g_new0(XGridMediaExtent, max_extents > 0 ? max_extents : 1);
+
+    uint32_t current = entry.start;
+    uint32_t guard = fatx.max_cluster + 1;
+    while (copied < length) {
+        uint64_t offset;
+
+        if (current == 0 || guard-- == 0) {
+            xgrid_media_set_error(error, error_size,
+                                  "the FATX allocation chain ends before the "
+                                  "file does");
+            goto fail;
+        }
+        if (!xgrid_fatx_cluster_offset(&fatx, current, &offset, error,
+                                       error_size)) {
+            goto fail;
+        }
+        uint32_t take =
+            (uint32_t)MIN((uint64_t)fatx.cluster_bytes,
+                          (uint64_t)length - copied);
+        if (!xgrid_media_read_at(fatx.read, fatx.opaque, fatx.size, offset,
+                                 data + copied, take)) {
+            xgrid_media_set_error(error, error_size,
+                                  "the FATX file data is outside the image");
+            goto fail;
+        }
+        if (extent_count > 0 &&
+            extents[extent_count - 1].offset +
+                    extents[extent_count - 1].length ==
+                offset) {
+            extents[extent_count - 1].length += take;
+        } else {
+            extents[extent_count].offset = offset;
+            extents[extent_count].length = take;
+            extent_count++;
+        }
+        copied += take;
+        if (copied < length) {
+            if (!xgrid_fatx_next_cluster(&fatx, current, &current, error,
+                                         error_size)) {
+                goto fail;
+            }
+        }
+    }
+
+    *out_data = data;
+    *out_length = length;
+    if (out_extents != NULL) {
+        *out_extents = extents;
+    } else {
+        g_free(extents);
+    }
+    if (out_extent_count != NULL) {
+        *out_extent_count = extent_count;
+    }
+    return true;
+
+fail:
+    g_free(data);
+    g_free(extents);
+    return false;
+}

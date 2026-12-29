@@ -37,11 +37,13 @@ bytes. There is no per-mod toggle yet; remove a mod to stop applying it.
 - A `.JMP` in a title folder applies to that title; a root `.JMP` applies only
   when its `version=` names the running title id. `version=` title id and
   `{CRC32}` checks are enforced. Records are find/replace byte pairs or
-  `<offset>: <hex>` writes, applied in order. `APPEND:` is unsupported and
-  rejects the patch; `#` comments containing `[-]` skip following records.
-  Offset records without a CRC list are rejected for a release of another
-  region (`region=` or a trailing `(NTSC)`/`(PAL)` name). A failed record skips
-  the whole patch and leaves the executable unchanged.
+  `<offset>: <hex>` writes, applied in order. `APPEND: <hex>` adds the bytes
+  at the end of the executable (up to the 64 MiB executable limit); later
+  records can find or overwrite the appended bytes. `#` comments containing
+  `[-]` skip following records. Offset or `APPEND` records without a CRC list
+  are rejected for a release of another region (`region=` or a trailing
+  `(NTSC)`/`(PAL)` name). A failed record skips the whole patch and leaves the
+  executable unchanged.
 
 ## `mod.txt` and `files/`
 
@@ -59,8 +61,17 @@ author: Example author
 lines use console virtual addresses: hex bytes write directly, and
 `old -> new` checks the existing bytes first (same length required). Addresses
 map through the XBE headers and sections; addresses outside loaded XBE data are
-skipped. `refresh:` is ignored and `[$u\default.xbe]` title-update sections are
-skipped with a log message.
+skipped. `refresh: <Hz>` in the header runs the console's vblank at that rate
+for a 60 Hz video mode (20 to 480 Hz; a 50 Hz mode scales by the same ratio)
+and the highest matching value wins.
+
+`[$u\default.xbe]` patches the game's Xbox Live title update on the hard disk
+(`E:\TDATA\<title id>\$u\<file>`) with the update XBE's own virtual addresses;
+the disc executable is unchanged. Without an installed title update the section
+does nothing and the log says so. Applying the section does not write to the
+hard-disk image: patched bytes are served to guest reads, and a guest write to
+those bytes replaces the patch for that range. This applies only to the Xbox
+hard disk.
 
 `files/` mirrors the disc root: `files/media/title.xpr` replaces
 `media\title.xpr`, and new paths are added with new folders. Names are

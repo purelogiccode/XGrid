@@ -57,6 +57,7 @@
 #include "../xgrid-core/context/xgrid-context.h"
 #include "../xgrid-core/lifecycle/xgrid-lifecycle.h"
 #include "../xgrid-core/window/xgrid-host-window.h"
+#include "../xgrid-core/block/xgrid-mods-runtime.h"
 #include "../xgrid-core/settings/xgrid-settings.h"
 #include "../xgrid-core/media/xgrid-media-service.h"
 #include "xemu-input.h"
@@ -2677,6 +2678,9 @@ char **gArgv;
 static void *qemu_main(void *opaque)
 {
     qemu_init(gArgc, gArgv);
+    if (!xemu_chihiro_mode()) {
+        xgrid_mods_runtime_refresh(g_config.sys.files.dvd_path);
+    }
     exit_status = qemu_main_loop();
     qatomic_set(&qemu_exiting, true);
     bql_unlock();

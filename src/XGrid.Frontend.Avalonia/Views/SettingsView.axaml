@@ -896,6 +896,17 @@
                                 OnContent="" OffContent="" VerticalAlignment="Center"
                                 ToolTip.Tip="Pause the console automatically when neither window has focus" />
                 </Grid>
+
+                <Grid ColumnDefinitions="*,Auto">
+                  <StackPanel Spacing="2">
+                    <TextBlock Text="Prevent display sleep" Classes="label" />
+                    <TextBlock Text="Keep the display and computer awake while a game runs. Off lets the operating system sleep as usual."
+                               Classes="hint" TextWrapping="Wrap" />
+                  </StackPanel>
+                  <ToggleSwitch Grid.Column="1" IsChecked="{Binding PreventDisplaySleep, Mode=TwoWay}"
+                                OnContent="" OffContent="" VerticalAlignment="Center"
+                                ToolTip.Tip="Keep the display and computer awake while a console session runs" />
+                </Grid>
               </StackPanel>
             </Border>
 
@@ -3398,7 +3409,7 @@
       </TabItem>
 
       <!-- ===================== Integrations ===================== -->
-      <TabItem Header="Integrations" ToolTip.Tip="Tray icon, Discord Rich Presence and Steam shortcuts">
+      <TabItem Header="Integrations" ToolTip.Tip="Tray icon, Discord Rich Presence, GameMode and Steam shortcuts">
         <ScrollViewer>
           <StackPanel Spacing="16" MaxWidth="1040" HorizontalAlignment="Stretch">
             <Border Classes="card">
@@ -3462,6 +3473,27 @@
                 </Grid>
                 <TextBlock Text="Steam shortcuts are created per game from the Library context menu. XGrid backs up shortcuts.vdf, refuses while Steam is running and offers a manual copy command when it cannot write."
                            Classes="hint" TextWrapping="Wrap" />
+              </StackPanel>
+            </Border>
+
+            <Border Classes="card" IsVisible="{Binding IsLinuxHost}">
+              <StackPanel Spacing="16">
+                <StackPanel Spacing="3">
+                  <TextBlock Text="GameMode (Linux)" Classes="h3" />
+                  <TextBlock Text="Ask Feral GameMode for its performance profile while a console session runs. Requires the GameMode library and daemon on Linux; other systems ignore it."
+                             Classes="hint" TextWrapping="Wrap" />
+                </StackPanel>
+                <Border Classes="divider" />
+                <Grid ColumnDefinitions="*,Auto">
+                  <StackPanel Spacing="2">
+                    <TextBlock Text="Enable GameMode" Classes="label" />
+                    <TextBlock Text="Off by default. Uses the installed libgamemode through the session bus."
+                               Classes="hint" TextWrapping="Wrap" />
+                  </StackPanel>
+                  <ToggleSwitch Grid.Column="1" IsChecked="{Binding EnableGameMode, Mode=TwoWay}"
+                                OnContent="" OffContent="" VerticalAlignment="Center"
+                                ToolTip.Tip="Request the Feral GameMode performance profile while a console runs" />
+                </Grid>
               </StackPanel>
             </Border>
           </StackPanel>

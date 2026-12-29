@@ -63,7 +63,12 @@ applies to that title; a `.JMP` directly in `mods/` applies only when its
   the same length, searched in order) or `<offset>: <hex bytes>` (written at a
   file offset). Records apply in file order; find records search the bytes as
   changed by the previous records in the same file.
-- `APPEND:` records are not supported and reject that patch.
+- `APPEND: <hex bytes>` adds those bytes at the end of the executable file.
+  Later records in the same patch can find or overwrite the appended bytes by
+  offset, and a later `APPEND:` continues after the first. The grown
+  executable is limited to 64 MiB; the file header is not rewritten
+  automatically, so a patch that maps the new bytes has to change the header
+  with its own records.
 - A `#` comment containing `[-]` skips following records until the next `#`
   comment, matching the patcher's disabled-toggle convention.
 - Offset records are rejected for a release of another region when the patch
@@ -76,8 +81,8 @@ applies to that title; a `.JMP` directly in `mods/` applies only when its
 ## `mod.txt` and `files/`
 
 A folder mod has a `mod.txt` and an optional `files/` tree. `mod.txt` starts
-with optional `name:`, `description:` and `author:` headers (the folder name is
-the mod label), then one or more sections:
+with optional `name:`, `description:`, `author:` and `refresh:` headers (the
+folder name is the mod label), then one or more sections:
 
 ```text
 name: Example overlay
@@ -102,9 +107,21 @@ author: Example author
 - Addresses are mapped through the XBE headers and section table (header bytes
   and section raw data). Addresses outside loaded XBE file data are skipped.
 - Patches apply in order. Later mods can override earlier bytes.
-- `[$u\default.xbe]` title-update sections are recognized but not applied yet
-  (the disc's `default.xbe` is what the overlay patches); the core log notes
-  that they were skipped. `refresh:` frame-pacing hints are also not applied.
+- `refresh: <Hz>` in the header runs the console's vblank at that rate (20 to
+  480 Hz) for a 60 Hz video mode; a 50 Hz mode scales by the same ratio. A
+  frame-locked title then runs faster, and a title that is not frame-locked can
+  run inconsistently, so only use mods that account for the change. When
+  several matching mods set it, the highest value wins; values outside the
+  range are ignored with a log message. The hint is applied when the disc is
+  inserted and cleared on eject.
+- `[$u\default.xbe]` patches the game's Xbox Live title update on the hard
+  disk (`E:\TDATA\<title id>\$u\<file>`), using the title-update XBE's own
+  virtual addresses and section table; the disc executable is unchanged. The
+  title update must already be installed on the configured hard disk; without
+  one the section does nothing and the core log says so. Applying the section
+  does not write to the hard-disk image: the patched bytes are served to guest
+  reads, and a guest write to one of those byte ranges replaces the patch for
+  that range. This applies only to the Xbox hard disk, not the Chihiro.
 
 `files/` mirrors the disc root: `files/media/title.xpr` replaces
 `media\title.xpr`, and a path the disc does not have is added (including new

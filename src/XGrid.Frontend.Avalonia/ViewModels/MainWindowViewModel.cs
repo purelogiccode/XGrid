@@ -136,6 +136,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private readonly HostLoadSampler _hostLoadSampler = new();
     private readonly AutoPauseController _autoPause = new();
     private readonly DiscordPresence _discord = new();
+    private readonly DisplaySleepGuard _displaySleep = new();
+    private readonly GameModeGuard _gameMode = new();
     private TrayIconController? _tray;
     private bool _shellFocused = true;
     private bool _shellMinimized;
@@ -1345,6 +1347,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         Screenshots.Dispose();
         _hostLoadSampler.Dispose();
         _discord.Dispose();
+        _displaySleep.Dispose();
+        _gameMode.Dispose();
         _tray?.Dispose();
         _tray = null;
         foreach (IHostPadReader? reader in _gamepads)
@@ -6960,6 +6964,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         Tas.Poll();
         Memory.Poll();
         PollDiscordPresence();
+        _displaySleep.Update(IsRunning && Config.PreventDisplaySleep);
+        _gameMode.Update(IsRunning && Config.EnableGameMode);
         EvaluateAutoPause();
         PollCoreDiagnostics();
         SyncFastForwardFromCore();

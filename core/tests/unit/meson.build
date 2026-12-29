@@ -114,9 +114,14 @@ tests = {
     '../../xgrid-core/block/xgrid-mods.c',
     '../../xgrid-core/block/xgrid-mod-image.c',
     '../../xgrid-core/block/xgrid-xdvdfs-image.c',
+    '../../xgrid-core/block/xgrid-hdd-patches.c',
+    '../../xgrid-core/block/xgrid-title-update.c',
     '../../xgrid-core/media/xgrid-media.c',
     '../../xgrid-core/media/xgrid-media-fatx.c',
     xgrid_core_dep,
+  ],
+  'test-xgrid-hdd-mods': [
+    testblock,
   ],
   'test-xgrid-dvd-auth': [
     '../../xgrid-core/media/xgrid-dvd-auth.c',

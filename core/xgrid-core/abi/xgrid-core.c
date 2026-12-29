@@ -42,6 +42,7 @@
 #include "../input/xgrid-input-record.h"
 #include "../record/xgrid-record.h"
 #include "../block/xgrid-folder-image.h"
+#include "../block/xgrid-mods-runtime.h"
 #include "../cheats/xgrid-cheat-runtime.h"
 #include "../cheats/xgrid-cheats.h"
 #include "../xmu/xgrid-xmu.h"
@@ -808,6 +809,7 @@ static void xgrid_core_disc_change(const char *path, Error **errp)
         error_propagate(errp, err);
     } else {
         xemu_settings_set_string(&g_config.sys.files.dvd_path, path);
+        xgrid_mods_runtime_refresh(path);
     }
 
     xbox_smc_update_tray_state();
@@ -823,6 +825,8 @@ static void xgrid_core_disc_eject_medium(Error **errp)
     qmp_eject("ide0-cd1", NULL, true, false, &err);
     if (err != NULL) {
         error_propagate(errp, err);
+    } else {
+        xgrid_mods_runtime_refresh(NULL);
     }
 
     xbox_smc_update_tray_state();

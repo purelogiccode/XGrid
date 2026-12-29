@@ -31,6 +31,9 @@ typedef enum XGridModPatchKind {
     XGRID_MOD_PATCH_IPS = 0,
     XGRID_MOD_PATCH_JMP = 1,
     XGRID_MOD_PATCH_LINE = 2,
+    /* A mod.txt line in a [$u\...] section: @disc_path is the path under
+     * E:\TDATA\<title id>\$u\ (for example default.xbe). */
+    XGRID_MOD_PATCH_UPDATE_LINE = 3,
 } XGridModPatchKind;
 
 typedef struct XGridModPatchOp {
@@ -47,6 +50,10 @@ typedef struct XGridModPatchOp {
     size_t new_len;
 } XGridModPatchOp;
 
+/* Smallest and largest vblank rate a mod.txt refresh: header can request. */
+#define XGRID_MODS_REFRESH_MIN_HZ 20u
+#define XGRID_MODS_REFRESH_MAX_HZ 480u
+
 typedef struct XGridModsPlan XGridModsPlan;
 
 /* Builds the ordered overlay plan for one XBE identity. Missing roots or no
@@ -61,6 +68,9 @@ const XGridModFileOp *xgrid_mods_plan_file(const XGridModsPlan *plan,
 size_t xgrid_mods_plan_patch_count(const XGridModsPlan *plan);
 const XGridModPatchOp *xgrid_mods_plan_patch(const XGridModsPlan *plan,
                                              size_t index);
+
+/* Highest refresh: rate requested by a matching mod.txt, or 0 for none. */
+uint32_t xgrid_mods_plan_refresh_hz(const XGridModsPlan *plan);
 
 /* Normalizes a disc-relative path to slash-separated form. Rejects empty,
  * absolute, drive-qualified, parent-relative and overlong paths. */
@@ -77,12 +87,21 @@ bool xgrid_mods_xbe_identity(const uint8_t *xbe, size_t length,
  * documents). */
 bool xgrid_mods_apply_ips(const uint8_t *ips, size_t ips_len, uint8_t *xbe,
                           size_t xbe_len, char *why, size_t why_size);
-bool xgrid_mods_apply_jmp(const char *path, uint8_t *xbe, size_t xbe_len,
+/* Applies a JMP patch. @xbe may grow through APPEND records; on success
+ * *out_xbe (a new buffer owned by the caller) and *out_len hold the patched
+ * executable. On failure *out_xbe is NULL and the input is unchanged. */
+bool xgrid_mods_apply_jmp(const char *path, const uint8_t *xbe, size_t xbe_len,
                           const uint8_t *original_xbe, size_t original_len,
-                          uint32_t title_id, uint32_t game_region, char *why,
+                          uint32_t title_id, uint32_t game_region,
+                          uint8_t **out_xbe, size_t *out_len, char *why,
                           size_t why_size);
 bool xgrid_mods_apply_line(const XGridModPatchOp *op, uint8_t *xbe,
                            size_t xbe_len, char *why, size_t why_size);
+/* Same, and reports the executable file offset written through @offset_out
+ * when it is not NULL. */
+bool xgrid_mods_apply_line_offset(const XGridModPatchOp *op, uint8_t *xbe,
+                                  size_t xbe_len, uint32_t *offset_out,
+                                  char *why, size_t why_size);
 
 /* Returns the title id named by a JMP header's version= line, or 0. */
 uint32_t xgrid_mods_jmp_title(const char *path);

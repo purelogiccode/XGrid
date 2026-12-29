@@ -18,6 +18,7 @@
 #define XGRID_MODS_MAX_LINE 8192u
 #define XGRID_MODS_MAX_PATCH_BYTES 512u
 #define XGRID_JMP_MAX_RECORDS 8192
+#define XGRID_MODS_MAX_EXECUTABLE (64u * 1024u * 1024u)
 
 #define XGRID_XBE_OFFSET_BASE 0x104u
 #define XGRID_XBE_OFFSET_HEADERS_SIZE 0x108u
@@ -38,6 +39,7 @@ typedef struct XGridModCandidate {
 struct XGridModsPlan {
     GPtrArray *files;
     GPtrArray *patches;
+    uint32_t refresh_hz;
 };
 
 typedef struct XGridJmpRecord {
@@ -775,39 +777,76 @@ static uint32_t jmp_crc32(const uint8_t *data, size_t length)
     return crc ^ 0xFFFFFFFFu;
 }
 
-static long jmp_find_bytes(const uint8_t *data, size_t length,
-                           const uint8_t *find, uint32_t find_len)
+static int64_t jmp_find_bytes(const uint8_t *data, size_t length,
+                              const uint8_t *find, uint32_t find_len)
 {
     if (find_len == 0 || find_len > length) {
         return -1;
     }
     for (size_t offset = 0; offset + find_len <= length; offset++) {
         if (memcmp(data + offset, find, find_len) == 0) {
-            return (long)offset;
+            return (int64_t)offset;
         }
     }
     return -1;
 }
 
-bool xgrid_mods_apply_jmp(const char *path, uint8_t *xbe, size_t xbe_len,
+static bool jmp_grow(uint8_t **data, size_t *capacity, size_t needed,
+                     char *why, size_t why_size)
+{
+    if (needed > XGRID_MODS_MAX_EXECUTABLE) {
+        snprintf(why, why_size,
+                 "the appended executable would exceed 64 MiB");
+        return false;
+    }
+    if (needed <= *capacity) {
+        return true;
+    }
+
+    size_t grown_capacity = *capacity > 0 ? *capacity : 1;
+    while (grown_capacity < needed) {
+        if (grown_capacity > XGRID_MODS_MAX_EXECUTABLE / 2) {
+            grown_capacity = XGRID_MODS_MAX_EXECUTABLE;
+        } else {
+            grown_capacity *= 2;
+        }
+    }
+
+    uint8_t *grown = g_try_realloc(*data, grown_capacity);
+    if (grown == NULL) {
+        snprintf(why, why_size, "out of memory");
+        return false;
+    }
+    *data = grown;
+    *capacity = grown_capacity;
+    return true;
+}
+
+bool xgrid_mods_apply_jmp(const char *path, const uint8_t *xbe, size_t xbe_len,
                           const uint8_t *original_xbe, size_t original_len,
-                          uint32_t title_id, uint32_t game_region, char *why,
+                          uint32_t title_id, uint32_t game_region,
+                          uint8_t **out_xbe, size_t *out_len, char *why,
                           size_t why_size)
 {
     const uint8_t *original = original_xbe != NULL ? original_xbe : xbe;
     size_t original_size = original_xbe != NULL ? original_len : xbe_len;
     XGridJmpPatch patch;
     uint8_t *work = NULL;
-    bool have_offsets = false;
+    size_t length = xbe_len;
+    size_t capacity = 0;
+    bool blind = false;
     uint32_t regions;
+
+    if (out_xbe == NULL || out_len == NULL) {
+        snprintf(why, why_size, "invalid JMP result");
+        return false;
+    }
+    *out_xbe = NULL;
+    *out_len = 0;
 
     if (!jmp_load(path, &patch)) {
         snprintf(why, why_size, "not a valid JMP patch");
         return false;
-    }
-    if (original_size != xbe_len) {
-        snprintf(why, why_size, "executable size changed");
-        goto fail;
     }
 
     if (patch.title_id != 0 && patch.title_id != title_id) {
@@ -833,8 +872,9 @@ bool xgrid_mods_apply_jmp(const char *path, uint8_t *xbe, size_t xbe_len,
     }
 
     for (guint i = 0; i < patch.records->len; i++) {
-        if (g_array_index(patch.records, XGridJmpRecord, i).kind == 1) {
-            have_offsets = true;
+        int kind = g_array_index(patch.records, XGridJmpRecord, i).kind;
+        if (kind == 1 || kind == 2) {
+            blind = true;
             break;
         }
     }
@@ -853,10 +893,10 @@ bool xgrid_mods_apply_jmp(const char *path, uint8_t *xbe, size_t xbe_len,
     }
 
     uint32_t sold = game_region & 7u;
-    if (have_offsets && patch.crc_count == 0 && regions != 0 && sold != 0 &&
+    if (blind && patch.crc_count == 0 && regions != 0 && sold != 0 &&
         (regions & sold) == 0) {
         snprintf(why, why_size,
-                 "offset records target another region's executable");
+                 "offset or APPEND records target another region's executable");
         goto fail;
     }
 
@@ -864,13 +904,15 @@ bool xgrid_mods_apply_jmp(const char *path, uint8_t *xbe, size_t xbe_len,
      * The CRC checks the executable before patches (after any files/
      * replacement), but records apply to the current executable so a later
      * mod can override or revert bytes an earlier patch wrote. All records of
-     * one JMP also see the bytes changed by its earlier records.
+     * one JMP also see the bytes changed by its earlier records; APPEND adds
+     * its bytes at the current end of the executable.
      */
     work = g_try_malloc(xbe_len > 0 ? xbe_len : 1);
     if (work == NULL) {
         snprintf(why, why_size, "out of memory");
         goto fail;
     }
+    capacity = xbe_len;
     if (xbe_len > 0) {
         memcpy(work, xbe, xbe_len);
     }
@@ -879,22 +921,27 @@ bool xgrid_mods_apply_jmp(const char *path, uint8_t *xbe, size_t xbe_len,
         const XGridJmpRecord *record =
             &g_array_index(patch.records, XGridJmpRecord, i);
         if (record->kind == 2) {
-            snprintf(why, why_size, "APPEND records are not supported");
-            g_free(work);
-            goto fail;
+            if (!jmp_grow(&work, &capacity, length + record->length, why,
+                          why_size)) {
+                g_free(work);
+                goto fail;
+            }
+            memcpy(work + length, record->repl, record->length);
+            length += record->length;
+            continue;
         }
 
-        long offset = record->kind == 1 ?
-                          (long)record->offset :
-                          jmp_find_bytes(work, original_size, record->find,
-                                         record->length);
+        int64_t offset =
+            record->kind == 1 ?
+                (int64_t)record->offset :
+                jmp_find_bytes(work, length, record->find, record->length);
         if (offset < 0) {
             snprintf(why, why_size, "record %u bytes are not in the executable",
                      i + 1);
             g_free(work);
             goto fail;
         }
-        if ((uint64_t)offset + record->length > original_size) {
+        if ((uint64_t)offset + record->length > length) {
             snprintf(why, why_size,
                      "record %u is past the end of the executable", i + 1);
             g_free(work);
@@ -903,9 +950,9 @@ bool xgrid_mods_apply_jmp(const char *path, uint8_t *xbe, size_t xbe_len,
         memcpy(work + offset, record->repl, record->length);
     }
 
-    memcpy(xbe, work, xbe_len);
-    g_free(work);
     jmp_patch_clear(&patch);
+    *out_xbe = work;
+    *out_len = length;
     return true;
 
 fail:
@@ -987,6 +1034,11 @@ const XGridModPatchOp *xgrid_mods_plan_patch(const XGridModsPlan *plan,
     return g_ptr_array_index(plan->patches, index);
 }
 
+uint32_t xgrid_mods_plan_refresh_hz(const XGridModsPlan *plan)
+{
+    return plan != NULL ? plan->refresh_hz : 0;
+}
+
 static void plan_add_file(XGridModsPlan *plan, XGridModFileKind kind,
                           const char *disc_path, const char *host_path)
 {
@@ -1052,7 +1104,8 @@ static uint8_t *mods_parse_hex_bytes(const char *text, size_t *length,
 }
 
 static bool mod_txt_parse_line(XGridModsPlan *plan, const char *disc_path,
-                               const char *label, const char *line)
+                               const char *label, XGridModPatchKind kind,
+                               const char *line)
 {
     while (*line == ' ' || *line == '\t') {
         line++;
@@ -1129,7 +1182,7 @@ static bool mod_txt_parse_line(XGridModsPlan *plan, const char *disc_path,
     }
 
     XGridModPatchOp *op = g_new0(XGridModPatchOp, 1);
-    op->kind = XGRID_MOD_PATCH_LINE;
+    op->kind = kind;
     op->disc_path = g_strdup(disc_path);
     op->label = g_strdup(label);
     op->va = (uint32_t)va;
@@ -1141,13 +1194,44 @@ static bool mod_txt_parse_line(XGridModsPlan *plan, const char *disc_path,
     return true;
 }
 
+static void mod_txt_parse_refresh(XGridModsPlan *plan, const char *value,
+                                  const char *label)
+{
+    char *end = NULL;
+    errno = 0;
+    unsigned long hz = strtoul(value, &end, 10);
+
+    while (end != NULL && (*end == ' ' || *end == '\t')) {
+        end++;
+    }
+    if (end == value || errno != 0 || hz < XGRID_MODS_REFRESH_MIN_HZ ||
+        hz > XGRID_MODS_REFRESH_MAX_HZ || (end != NULL && *end != '\0')) {
+        fprintf(stderr,
+                "xgrid-mods: %s: invalid refresh '%s' (expected %u..%u Hz)\n",
+                label, value, XGRID_MODS_REFRESH_MIN_HZ,
+                XGRID_MODS_REFRESH_MAX_HZ);
+        return;
+    }
+
+    if (hz > plan->refresh_hz) {
+        plan->refresh_hz = (uint32_t)hz;
+    }
+}
+
+typedef enum XGridModTxtSection {
+    XGRID_MOD_TXT_HEADERS = 0,
+    XGRID_MOD_TXT_XBE,
+    XGRID_MOD_TXT_UPDATE,
+    XGRID_MOD_TXT_INVALID,
+} XGridModTxtSection;
+
 static void mod_txt_parse(XGridModsPlan *plan, const char *path,
                           const char *folder_label)
 {
     char *text = NULL;
     size_t length = 0;
+    XGridModTxtSection section_state = XGRID_MOD_TXT_HEADERS;
     char current_xbe[256] = "";
-    bool current_supported = false;
 
     if (!mods_read_text(path, &text, &length)) {
         return;
@@ -1176,36 +1260,41 @@ static void mod_txt_parse(XGridModsPlan *plan, const char *path,
                 trimmed[trimmed_len - 1] == ']') {
                 trimmed[trimmed_len - 1] = '\0';
                 char *section = mods_trim(trimmed + 1);
-                current_supported = false;
+                current_xbe[0] = '\0';
+                section_state = XGRID_MOD_TXT_INVALID;
                 if (section[0] == '$' &&
-                    (section[1] == 'u' || section[1] == 'U')) {
-                    current_xbe[0] = '\0';
-                    fprintf(stderr,
-                            "xgrid-mods: %s: title-update section [%s] is not "
-                            "applied\n",
-                            folder_label, section);
+                    (section[1] == 'u' || section[1] == 'U') &&
+                    (section[2] == '\\' || section[2] == '/') &&
+                    xgrid_mods_normalize_disc_path(
+                        section + 3, current_xbe, sizeof(current_xbe))) {
+                    section_state = XGRID_MOD_TXT_UPDATE;
                 } else if (xgrid_mods_normalize_disc_path(
                                section, current_xbe, sizeof(current_xbe))) {
-                    current_supported = true;
+                    section_state = XGRID_MOD_TXT_XBE;
                 } else {
                     current_xbe[0] = '\0';
                     fprintf(stderr,
                             "xgrid-mods: %s: invalid patch section [%s]\n",
                             folder_label, section);
                 }
-            } else if (current_supported) {
-                if (!mod_txt_parse_line(plan, current_xbe, folder_label,
+            } else if (section_state == XGRID_MOD_TXT_XBE ||
+                       section_state == XGRID_MOD_TXT_UPDATE) {
+                XGridModPatchKind kind =
+                    section_state == XGRID_MOD_TXT_UPDATE ?
+                        XGRID_MOD_PATCH_UPDATE_LINE :
+                        XGRID_MOD_PATCH_LINE;
+                if (!mod_txt_parse_line(plan, current_xbe, folder_label, kind,
                                         trimmed)) {
                     fprintf(stderr,
                             "xgrid-mods: %s: [%s] \"%s\": not a patch line\n",
                             folder_label, current_xbe, trimmed);
                 }
-            } else if (current_xbe[0] == '\0') {
+            } else if (section_state == XGRID_MOD_TXT_HEADERS) {
                 char key[32];
                 const char *value = NULL;
                 if (mods_header_value(trimmed, key, sizeof(key), &value) &&
                     strcmp(key, "refresh") == 0 && value[0] != '\0') {
-                    /* Frame pacing hints are not applied by the core. */
+                    mod_txt_parse_refresh(plan, value, folder_label);
                 }
             }
         }
@@ -1547,13 +1636,17 @@ bool xgrid_mods_plan_build(const char *mods_root, uint32_t title_id,
     return true;
 }
 
-bool xgrid_mods_apply_line(const XGridModPatchOp *op, uint8_t *xbe,
-                           size_t xbe_len, char *why, size_t why_size)
+bool xgrid_mods_apply_line_offset(const XGridModPatchOp *op, uint8_t *xbe,
+                                  size_t xbe_len, uint32_t *offset_out,
+                                  char *why, size_t why_size)
 {
     uint32_t offset = 0;
     uint32_t available;
 
-    if (op == NULL || op->kind != XGRID_MOD_PATCH_LINE || xbe == NULL) {
+    if (op == NULL ||
+        (op->kind != XGRID_MOD_PATCH_LINE &&
+         op->kind != XGRID_MOD_PATCH_UPDATE_LINE) ||
+        xbe == NULL) {
         snprintf(why, why_size, "invalid line patch");
         return false;
     }
@@ -1578,5 +1671,14 @@ bool xgrid_mods_apply_line(const XGridModPatchOp *op, uint8_t *xbe,
     }
 
     memcpy(xbe + offset, op->new_bytes, op->new_len);
+    if (offset_out != NULL) {
+        *offset_out = offset;
+    }
     return true;
+}
+
+bool xgrid_mods_apply_line(const XGridModPatchOp *op, uint8_t *xbe,
+                           size_t xbe_len, char *why, size_t why_size)
+{
+    return xgrid_mods_apply_line_offset(op, xbe, xbe_len, NULL, why, why_size);
 }

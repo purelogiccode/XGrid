@@ -243,6 +243,12 @@ public sealed class EmulatorSettings
     /// </summary>
     public bool PauseWhenUnfocused { get; set; }
 
+    /// <summary>
+    /// Gets or sets a value indicating whether the shell keeps the host display
+    /// and system awake while a console session runs. On by default.
+    /// </summary>
+    public bool PreventDisplaySleep { get; set; } = true;
+
     /// <summary>Gets or sets a value indicating whether the shell keeps a tray icon.</summary>
     public bool EnableTrayIcon { get; set; }
 
@@ -257,6 +263,12 @@ public sealed class EmulatorSettings
     /// to local Discord Rich Presence. Off by default; no paths are sent.
     /// </summary>
     public bool DiscordRichPresence { get; set; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether a running console requests the
+    /// Linux Feral GameMode performance profile. Off by default; Linux only.
+    /// </summary>
+    public bool EnableGameMode { get; set; }
 
     /// <summary>Gets or sets the accent palette key.</summary>
     public string Accent { get; set; } = "Blue";

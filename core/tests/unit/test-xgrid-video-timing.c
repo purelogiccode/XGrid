@@ -32,11 +32,54 @@ static void test_refresh_interval(void)
                      XGRID_VIDEO_TIMING_60HZ_NS);
 }
 
+static void test_refresh_hint(void)
+{
+    g_assert_cmpuint(xgrid_video_timing_refresh_hint_hz(), ==, 0);
+
+    /* A 120 Hz hint doubles the vblank pace, and a 50 Hz mode scales too. */
+    xgrid_video_timing_set_refresh_hint_hz(120);
+    g_assert_cmpuint(xgrid_video_timing_refresh_hint_hz(), ==, 120);
+    g_assert_cmpuint(xgrid_video_timing_refresh_interval_ns(525), ==,
+                     XGRID_VIDEO_TIMING_60HZ_NS * 60u / 120u);
+    g_assert_cmpuint(xgrid_video_timing_refresh_interval_ns(625), ==,
+                     XGRID_VIDEO_TIMING_50HZ_NS * 60u / 120u);
+
+    /* Any rate in range is honoured rather than rounded to 60 Hz steps. */
+    xgrid_video_timing_set_refresh_hint_hz(144);
+    g_assert_cmpuint(xgrid_video_timing_refresh_interval_ns(525), ==,
+                     XGRID_VIDEO_TIMING_60HZ_NS * 60u / 144u);
+
+    /* The boundaries are accepted. */
+    xgrid_video_timing_set_refresh_hint_hz(XGRID_VIDEO_TIMING_HINT_MIN_HZ);
+    g_assert_cmpuint(xgrid_video_timing_refresh_hint_hz(), ==,
+                     XGRID_VIDEO_TIMING_HINT_MIN_HZ);
+    xgrid_video_timing_set_refresh_hint_hz(XGRID_VIDEO_TIMING_HINT_MAX_HZ);
+    g_assert_cmpuint(xgrid_video_timing_refresh_hint_hz(), ==,
+                     XGRID_VIDEO_TIMING_HINT_MAX_HZ);
+    g_assert_cmpuint(xgrid_video_timing_refresh_interval_ns(525), ==,
+                     XGRID_VIDEO_TIMING_60HZ_NS * 60u /
+                         XGRID_VIDEO_TIMING_HINT_MAX_HZ);
+
+    /* Out-of-range values clear the hint and leave the base interval. */
+    xgrid_video_timing_set_refresh_hint_hz(10);
+    g_assert_cmpuint(xgrid_video_timing_refresh_hint_hz(), ==, 0);
+    g_assert_cmpuint(xgrid_video_timing_refresh_interval_ns(525), ==,
+                     XGRID_VIDEO_TIMING_60HZ_NS);
+    xgrid_video_timing_set_refresh_hint_hz(500);
+    g_assert_cmpuint(xgrid_video_timing_refresh_hint_hz(), ==, 0);
+
+    xgrid_video_timing_set_refresh_hint_hz(120);
+    xgrid_video_timing_set_refresh_hint_hz(0);
+    g_assert_cmpuint(xgrid_video_timing_refresh_interval_ns(525), ==,
+                     XGRID_VIDEO_TIMING_60HZ_NS);
+}
+
 int main(int argc, char **argv)
 {
     g_test_init(&argc, &argv, NULL);
     g_test_add_func("/xgrid/video-timing/vertical-total", test_vertical_total);
     g_test_add_func("/xgrid/video-timing/refresh-interval",
                     test_refresh_interval);
+    g_test_add_func("/xgrid/video-timing/refresh-hint", test_refresh_hint);
     return g_test_run();
 }

@@ -1114,6 +1114,9 @@ public sealed partial class SettingsViewModel : PageViewModel
     private bool _pauseWhenUnfocused;
 
     [ObservableProperty]
+    private bool _preventDisplaySleep;
+
+    [ObservableProperty]
     private bool _enableTrayIcon;
 
     [ObservableProperty]
@@ -1124,6 +1127,14 @@ public sealed partial class SettingsViewModel : PageViewModel
 
     [ObservableProperty]
     private bool _discordRichPresence;
+
+    [ObservableProperty]
+    private bool _enableGameMode;
+
+    private readonly bool _linuxHost = OperatingSystem.IsLinux();
+
+    /// <summary>Gets a value indicating whether the host is Linux (GameMode rows are shown there).</summary>
+    public bool IsLinuxHost => _linuxHost;
 
     [ObservableProperty]
     private KeyedOption? _selectedNetworkProfile;
@@ -2457,10 +2468,12 @@ public sealed partial class SettingsViewModel : PageViewModel
         AutoSaveStateIntervalMinutes = settings.AutoSaveStateIntervalMinutes;
         PauseWhenMinimized = settings.PauseWhenMinimized;
         PauseWhenUnfocused = settings.PauseWhenUnfocused;
+        PreventDisplaySleep = settings.PreventDisplaySleep;
         EnableTrayIcon = settings.EnableTrayIcon;
         MinimizeToTray = settings.MinimizeToTray;
         CloseToTray = settings.CloseToTray;
         DiscordRichPresence = settings.DiscordRichPresence;
+        EnableGameMode = settings.EnableGameMode;
         SelectedNetworkProfile = NetworkProfileOptions.FirstOrDefault(
             option => string.Equals(option.Key, settings.Network.Profile, StringComparison.OrdinalIgnoreCase))
             ?? NetworkProfileOptions[0];
@@ -2654,10 +2667,12 @@ public sealed partial class SettingsViewModel : PageViewModel
             AutoSaveStateIntervalMinutes = AutoSaveStateIntervalMinutes,
             PauseWhenMinimized = PauseWhenMinimized,
             PauseWhenUnfocused = PauseWhenUnfocused,
+            PreventDisplaySleep = PreventDisplaySleep,
             EnableTrayIcon = EnableTrayIcon,
             MinimizeToTray = MinimizeToTray,
             CloseToTray = CloseToTray,
             DiscordRichPresence = DiscordRichPresence,
+            EnableGameMode = EnableGameMode,
             Network = new NetworkSettings
             {
                 Profile = SelectedNetworkProfile?.Key ?? NetworkSettings.ProfileDefault,
