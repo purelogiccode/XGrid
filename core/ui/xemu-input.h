@@ -34,6 +34,9 @@
 
 #define DRIVER_DUKE "usb-xbox-gamepad"
 #define DRIVER_S "usb-xbox-gamepad-s"
+#define DRIVER_WHEEL "usb-xbox-wheel"
+#define DRIVER_LIGHTGUN "usb-xbox-lightgun"
+#define DRIVER_STEEL_BATTALION "usb-xbox-steel-battalion"
 
 #define DRIVER_DUKE_DISPLAY_NAME "Xbox Controller"
 #define DRIVER_S_DISPLAY_NAME "Xbox Controller S"
@@ -166,6 +169,14 @@ bool xemu_input_chihiro_gun_active(void);
 /* The picture's displayed rectangle in normalized window coordinates. */
 void xemu_input_set_display_viewport(float x, float y, float w, float h);
 bool xemu_input_get_display_viewport(float *x, float *y, float *w, float *h);
+
+/*
+ * Reads the host pointer over the core window's picture. `x`/`y` are -1..1
+ * with positive y down; the button flags report the pointer buttons while the
+ * core window has mouse focus.
+ */
+void xemu_input_get_pointer(bool *over_picture, float *x, float *y,
+                            bool *left, bool *right, bool *middle);
 
 #ifdef __cplusplus
 }

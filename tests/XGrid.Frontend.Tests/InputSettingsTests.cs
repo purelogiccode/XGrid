@@ -1,6 +1,7 @@
 using System;
 using System.Text.Json;
 using Avalonia.Input;
+using XGrid.Core.Xemu;
 using XGrid.Frontend.Avalonia.Models;
 using XGrid.Frontend.Avalonia.Services;
 using XGrid.Input;
@@ -70,12 +71,41 @@ public sealed class InputSettingsTests
     {
         var settings = new InputSettings();
         Assert.Equal([0, 1, 2, 3], settings.PlayerGamepads);
+        Assert.Equal(XemuControllerKinds.Defaults(), settings.ControllerKinds);
 
         InputSettings copy = settings.Clone();
         copy.PlayerGamepads[0] = -1;
+        copy.ControllerKinds[1] = XemuControllerKinds.LightGun;
 
         Assert.Equal(0, settings.PlayerGamepads[0]);
         Assert.Equal(-1, copy.PlayerGamepads[0]);
+        Assert.Equal(XemuControllerKinds.Gamepad, settings.ControllerKinds[1]);
+        Assert.Equal(XemuControllerKinds.LightGun, copy.ControllerKinds[1]);
+    }
+
+    [Fact]
+    public void Normalize_RepairsControllerKinds()
+    {
+        var settings = new InputSettings
+        {
+            ControllerKinds =
+            [
+                XemuControllerKinds.LightGun,
+                "bogus",
+                XemuControllerKinds.SteelBattalion,
+            ],
+        };
+
+        settings.Normalize();
+
+        Assert.Equal(
+            [
+                XemuControllerKinds.LightGun,
+                XemuControllerKinds.Gamepad,
+                XemuControllerKinds.SteelBattalion,
+                XemuControllerKinds.Gamepad,
+            ],
+            settings.ControllerKinds);
     }
 
     [Fact]
@@ -272,6 +302,7 @@ public sealed class InputSettingsTests
         var settings = new EmulatorSettings();
         settings.Input.Keyboard[nameof(PadAction.A)] = "Q";
         settings.Input.LeftDeadZonePercent = 10;
+        settings.Input.ControllerKinds[2] = XemuControllerKinds.LightGun;
         settings.Graphics.Renderer = GraphicsSettings.RendererVulkan;
         settings.Graphics.SurfaceScale = 4;
         settings.Graphics.Filtering = GraphicsSettings.FilterNearest;
@@ -285,6 +316,7 @@ public sealed class InputSettingsTests
 
         Assert.Equal("Q", loaded.Input.Keyboard[nameof(PadAction.A)]);
         Assert.Equal(10, loaded.Input.LeftDeadZonePercent);
+        Assert.Equal(XemuControllerKinds.LightGun, loaded.Input.ControllerKinds[2]);
         Assert.Equal(GraphicsSettings.RendererVulkan, loaded.Graphics.Renderer);
         Assert.Equal(4, loaded.Graphics.SurfaceScale);
         Assert.Equal(GraphicsSettings.FilterNearest, loaded.Graphics.Filtering);

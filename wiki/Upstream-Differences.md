@@ -17,7 +17,7 @@ Full page: [XGrid core vs upstream xemu](https://github.com/purelogiccode/XGrid/
 | Media | ISO/XISO | ISO/XISO, CHD, CCI, ZArchive and extracted game folders with XGD offset detection |
 | Renderers | OpenGL, Vulkan, NULL | OpenGL, Vulkan, NULL; Vulkan keeps disk-backed SPIR-V and pipeline caches |
 | Picture controls | DAC palette and gamma only | Final-blit brightness, contrast, saturation, gamma, FXAA, downsampling, integer scaling, signed overscan, per-edge cropping, host anisotropic filtering and optional Vulkan librashader shader presets |
-| Input | SDL | Plus shell pads and their XID rumble return path, `.xgin` input recording/replay, Chihiro JVS, guns and cards |
+| Input | SDL | Plus shell pads and their XID rumble return path, per-port XID controller types (Steering wheel, Light gun, Steel Battalion controller, Controller S), light-gun/SBC pointer aim, `.xgin` input recording/replay, Chihiro JVS, guns and cards |
 | Memory cards | No host API | XMU attach/detach/list over the control channel, plus shell-side FATX create, browse, import/export, folders, rename and delete |
 | Tooling | None | RAM-only guest memory read/write and polling hash over the control channel, plus core-side input recording and replay |
 | Speed | Upstream run loop | Pause/step and 1–8× fast-forward clock with a core speed badge |
@@ -40,7 +40,7 @@ Full page: [XGrid core vs upstream xemu](https://github.com/purelogiccode/XGrid/
   parsing, the one-thread media worker, the probe cache and Xbox DVD
   authentication.
 - `core/xgrid-core/display/` - core-side presentation filters, colour and geometry adjustments, the headless `XGDS` frame sink, the asynchronous capture-lease contract, guest VGA/vblank timing helpers and PVIDEO overlay decoding and reset.
-- `core/xgrid-core/input/` - four-port `XGDI` input sink plus the `.xgin` input recorder and frame-aligned replayer.
+- `core/xgrid-core/input/` - four-port `XGDI` input sink, `.xgin` input recorder and frame-aligned replayer, XID gamepad/light-gun/Steel Battalion report builders and light-gun aim/reload state.
 - `core/xgrid-core/control/` - token-authenticated loopback control channel for the separate-process host.
 - `core/xgrid-core/memory/` - RAM-only guest physical memory read/write and polling hash.
 - `core/xgrid-core/record/` - H.264 MP4 writer with x264, MJPEG AVI fallback, PCM audio,
@@ -58,7 +58,7 @@ Full page: [XGrid core vs upstream xemu](https://github.com/purelogiccode/XGrid/
 
 ## Upstream files changed
 
-The patch record is `core/xemu-patches/0007`-`0249`:
+The patch record is `core/xemu-patches/0007`-`0252`:
 
 | Patch | Area |
 | --- | --- |
@@ -180,14 +180,16 @@ The patch record is `core/xemu-patches/0007`-`0249`:
 | 0249 | Masked EEPROM video/audio flags and DVD-region profile fields |
 | 0250 | Route extracted game folders to the `xgridfolder` block driver and register the folder test |
 | 0251 | Attach the Xbox Live Communicator as peripheral type `2` on controller expansion slots, add `[audio.xblc]` microphone/earpiece enable and gain settings, lazy host audio opens, 1 ms frame sample pacing with silence fill, bounded queues and AGC acceptance |
+| 0252 | Add steering-wheel, light-gun and Steel Battalion XID devices with their report sizes, exact pointer aim and calibration acceptance, new port driver names, and XID/light-gun tests |
 
-150 existing source/build files are changed; `ui/xemu-input.c` carries
+153 existing source/build files are changed; `ui/xemu-input.c` carries
 the largest share because of Chihiro JVS, gun, card and force-feedback input.
 
 ## What did not change
 
 - The Xbox machine, QEMU TCG, MCPX/APU/ACI, IDE, USB, SMBus and retail boot chain
-  remain upstream except for the Chihiro hooks, the cold-RAM pattern (`0183`),
+  remain upstream except for the Chihiro hooks, the XID controller types
+  (`0252`), the cold-RAM pattern (`0183`),
   the IDE/ATAPI DVD authentication and challenge commands (`0182`, `0184`),
   the NV2A vblank/trap/timing fixes (`0185`, `0186`), PVIDEO overlay 1
   (`0187`), the PVIDEO `SIZE_IN` derivation and overlay reset (`0189`), the

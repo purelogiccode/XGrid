@@ -184,14 +184,26 @@
                   <ItemsControl ItemsSource="{Binding Input.PlayerPads}">
                     <ItemsControl.ItemTemplate>
                       <DataTemplate x:DataType="vm:PlayerPadItem">
-                        <Grid ColumnDefinitions="170,*" ColumnSpacing="10" Margin="0,0,0,6">
+                        <Grid ColumnDefinitions="170,190,230" ColumnSpacing="10" Margin="0,0,0,6">
                           <TextBlock Text="{Binding Label}" Classes="caption" VerticalAlignment="Center" />
                           <ComboBox Grid.Column="1"
-                                    Width="200"
+                                    Width="180"
                                     HorizontalAlignment="Left"
                                     ItemsSource="{Binding Options}"
                                     SelectedItem="{Binding Selected, Mode=TwoWay}"
                                     ToolTip.Tip="Choose the controller slot for this player">
+                            <ComboBox.ItemTemplate>
+                              <DataTemplate x:DataType="vm:KeyedOption">
+                                <TextBlock Text="{Binding Label}" />
+                              </DataTemplate>
+                            </ComboBox.ItemTemplate>
+                          </ComboBox>
+                          <ComboBox Grid.Column="2"
+                                    Width="220"
+                                    HorizontalAlignment="Left"
+                                    ItemsSource="{Binding KindOptions}"
+                                    SelectedItem="{Binding SelectedKind, Mode=TwoWay}"
+                                    ToolTip.Tip="Choose the controller type emulated for this player">
                             <ComboBox.ItemTemplate>
                               <DataTemplate x:DataType="vm:KeyedOption">
                                 <TextBlock Text="{Binding Label}" />

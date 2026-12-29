@@ -97,7 +97,8 @@ public static class XemuTomlWriter
         // Bind the core's keyboard controller to port 1 when the shell supplies
         // the pad. The core only binds a controller whose device id matches the
         // port's binding (`port1`), and the shell's sink then replaces that
-        // controller's state; `port1_driver` stays at its Duke default.
+        // controller's state. Each port's driver selects the emulated USB XID
+        // device (gamepad, wheel, light gun or Steel Battalion controller).
         if (!settings.InputAutoBind)
         {
             // A Chihiro cabinet reads its controls through the JVS/drive
@@ -118,8 +119,16 @@ public static class XemuTomlWriter
         }
         else if (!string.IsNullOrWhiteSpace(settings.InputSinkName))
         {
+            string[] controllerKinds = XemuControllerKinds.NormalizePorts(settings.ControllerKinds);
             text.Append("[input.bindings]\n");
             text.Append("port1 = 'keyboard'\n");
+            for (int port = 0; port < controllerKinds.Length; port++)
+            {
+                text.Append("port").Append(port + 1).Append("_driver = '")
+                    .Append(XemuControllerKinds.DriverName(controllerKinds[port]))
+                    .Append("'\n");
+            }
+
             text.Append('\n');
         }
 

@@ -85,6 +85,57 @@ itself. A Chihiro launch bypasses the shell sink and reads its cabinet controls
 through the core's own SDL path, so one physical pad is never fed to both
 paths.
 
+### Controller types
+
+Each player row in **Settings > Input > Players** has a controller slot and an
+emulated controller type for that Xbox port. The type is saved in the global
+input settings and in a title's input profile, and applies when the console
+next starts.
+
+| Controller | Emulated XID device | Behavior |
+| --- | --- | --- |
+| **Xbox Controller** | Microsoft `045e:0202`, gamepad | The default Duke gamepad. |
+| **Xbox Controller S** | Microsoft `045e:0289`, gamepad S | Controller S identity for titles that request it. |
+| **Steering wheel** | Microsoft gamepad id, wheel subtype `0x10` | The standard pad map drives it: the left stick steers, triggers are pedals, buttons and rumble work as mapped. |
+| **Light gun** | Microsoft gamepad id, light-gun subtype `0x50` | Aims with the pointer over the core game window. Pointer left button fires and the right button reloads by reporting the gun off-screen briefly and firing. The assigned pad or keyboard also fires (A or right trigger) and reloads (left trigger); the right stick aims when the pointer is outside the picture. Calibration requests are accepted without an offset because the pointer aim is exact. |
+| **Steel Battalion controller** | Capcom `0a7b:d000`, XID type `0x80` | A full 26-byte Steel Battalion report with the lights output accepted. The pointer over the picture aims after it moves, or the right stick aims while deflected; the fixed default keyboard and gamepad layout is below. |
+
+A light gun or Steel Battalion controller reads the pointer over the core game
+window, so keep the pointer inside the console picture to aim; outside the
+picture the light gun reports off-screen. Keyboard controls need the shell
+window focused; gamepads keep publishing while the core game window has focus.
+
+#### Steel Battalion controller layout
+
+The default layout is fixed; the keyboard rows below are read directly rather
+than through the standard keyboard action map. Gamepad buttons and axes still
+pass through the mapped host pad.
+
+| Control | Gamepad | Keyboard |
+| --- | --- | --- |
+| Main weapon / sub weapon / lock-on | A / B / X | `J` / `K` / `L`, or pointer left / middle / right |
+| Sight change | Y | `V` |
+| Aiming lever | Right stick, or pointer over the picture | Pointer over the picture |
+| Rotation lever | Left stick X | `A` / `D` |
+| Sight-change stick | D-pad | Arrow keys |
+| Left / middle / right pedal | Left-stick click / LT / RT | `Left Shift` / `S` / `W` |
+| Gear up / down | RB / LB | `R` / `F` |
+| Start | Start | `Enter` |
+| Cockpit hatch / ignition | Back / Right-stick click | `H` / `I` |
+| System switches (filter, oxygen, fuel, buffer, VT location) | — | `6`, `7`, `8`, `9`, `0` |
+| Eject, open/close, map zoom, mode select, sub-monitor | — | `End`, `O`, `[`, `]`, `\` |
+| Zoom in/out, FSS, manipulator, line colour | — | `Page Up`/`Page Down`, `B`, `M`, `,` |
+| Washing, extinguisher, chaff, tank detach | — | `Z`, `X`, `C`, `Delete` |
+| Override, night scope, F1/F2/F3 | — | `.`, `N`, `T`/`Y`/`U` |
+| Weapon control main/sub/magazine | — | `Q` / `E` / `G` |
+| Comm 1-5 | — | `1`-`5` |
+| Tuner dial left/right | — | `Insert` / `Home` |
+
+The cockpit hatch, ignition and the five system switches latch on each key or
+button press. The gear starts in neutral and `R`/RB steps up (`N` to `1`-`5`);
+`F`/LB steps down (`5` to `N` to `R`). The tuner wraps through 0-15 on each
+`Insert`/`Home` press.
+
 ### Stick and trigger options
 
 | Option | Meaning |
@@ -113,10 +164,11 @@ device.
 
 A title can carry its own input profile without changing the global
 configuration. Open **Settings → Titles**, choose the gear button beside the
-override, and switch on **Input profile**. The profile covers the keyboard and
-gamepad bindings, player-to-port assignment, both stick dead zones, trigger
-threshold, Y inversion and stick swap. **Copy global input** starts from the
-current global map; **Reset input defaults** starts from the shipped map.
+override, and switch on **Input profile**. The profile covers the emulated
+controller type per port, keyboard and gamepad bindings, player-to-port
+assignment, both stick dead zones, trigger threshold, Y inversion and stick
+swap. **Copy global input** starts from the current global map; **Reset input
+defaults** starts from the shipped map.
 
 The profile is stored on the title override and applies when that title starts.
 The active mapping returns to the global configuration when the console powers
@@ -265,6 +317,8 @@ including the Gundam cockpit and player 2 in gun games. See
 | **Wrong button** | Remap the action or reset defaults. |
 | **Stick drifts** | Raise the dead zone. |
 | **No input in game** | Confirm the console is running and check the Activity log for a pad backend error. Assigned gamepads keep publishing while the session runs; keyboard mappings need the shell window focused. |
+| **Light gun does not aim** | Move the pointer over the console picture in the core game window; outside the picture the gun reports off-screen. |
+| **Steel Battalion controller has no input** | Check the port's controller type is **Steel Battalion controller**; the keyboard layout needs the shell window focused and uses the keys in the layout table. |
 | **Keyboard goes to the game field** | Click the console picture or shell window; shell keyboard shortcuts are ignored while a text control has focus. |
 | **Player 2-4 does nothing** | Assign a controller slot to that port in **Settings → Input → Players** and confirm the controller is connected. |
 | **No rumble** | The game must send an XID output report, the machine must be running, and the host driver must support rumble for that pad. |

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using XGrid.Core.Xemu;
 using XGrid.Frontend.Avalonia.Services;
 using XGrid.Input;
 
@@ -30,6 +31,13 @@ public sealed class InputSettings
     /// </summary>
     public int[] PlayerGamepads { get; set; } = [0, 1, 2, 3];
 
+    /// <summary>
+    /// Gets or sets the emulated controller kind for each Xbox port (player 1
+    /// to 4): <c>gamepad</c>, <c>controller_s</c>, <c>steering_wheel</c>,
+    /// <c>light_gun</c> or <c>steel_battalion</c>.
+    /// </summary>
+    public string[] ControllerKinds { get; set; } = XemuControllerKinds.Defaults();
+
     /// <summary>Gets or sets the left-stick radial dead zone (0-100%).</summary>
     public int LeftDeadZonePercent { get; set; } = GamepadMappingOptions.DefaultLeftDeadZonePercent;
 
@@ -56,6 +64,7 @@ public sealed class InputSettings
             Keyboard = new Dictionary<string, string>(Keyboard, StringComparer.OrdinalIgnoreCase),
             Gamepad = new Dictionary<string, string>(Gamepad, StringComparer.OrdinalIgnoreCase),
             PlayerGamepads = [.. PlayerGamepads],
+            ControllerKinds = [.. ControllerKinds],
             LeftDeadZonePercent = LeftDeadZonePercent,
             RightDeadZonePercent = RightDeadZonePercent,
             TriggerThresholdPercent = TriggerThresholdPercent,
@@ -94,6 +103,7 @@ public sealed class InputSettings
 
         Gamepad = gamepad;
         PlayerGamepads = NormalizePlayerGamepads(PlayerGamepads);
+        ControllerKinds = XemuControllerKinds.NormalizePorts(ControllerKinds);
         LeftDeadZonePercent = Math.Clamp(LeftDeadZonePercent, 0, 100);
         RightDeadZonePercent = Math.Clamp(RightDeadZonePercent, 0, 100);
         TriggerThresholdPercent = Math.Clamp(TriggerThresholdPercent, 0, 100);

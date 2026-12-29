@@ -113,6 +113,13 @@ system_ss.add(files(
   'input/xgrid-host-input.c',
 ))
 
+# XID report builders (gamepad/wheel/light gun/Steel Battalion) and light-gun
+# aim/reload state.
+system_ss.add(files(
+  'input/xgrid-xid.c',
+  'input/xgrid-lightgun.c',
+))
+
 # Guest physical RAM access for trainers, achievements and save editors.
 system_ss.add(files('memory/xgrid-memory.c'))
 

@@ -5,6 +5,7 @@ using System.Linq;
 using Avalonia.Input;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using XGrid.Core.Xemu;
 using XGrid.Frontend.Avalonia.Models;
 using XGrid.Input;
 
@@ -186,6 +187,7 @@ public sealed class TitleInputEditorViewModel : ObservableObject
                 item => item.SelectedSource.Key,
                 StringComparer.OrdinalIgnoreCase),
             PlayerGamepads = [.. PlayerPads.Select(item => item.ToSlot())],
+            ControllerKinds = [.. PlayerPads.Select(item => item.ToControllerKind())],
             LeftDeadZonePercent = (int)Math.Round(LeftDeadZone),
             RightDeadZonePercent = (int)Math.Round(RightDeadZone),
             TriggerThresholdPercent = (int)Math.Round(TriggerThreshold),
@@ -234,10 +236,11 @@ public sealed class TitleInputEditorViewModel : ObservableObject
 
         PlayerPads.Clear();
         int[]? slots = input.PlayerGamepads;
+        string[] kinds = XemuControllerKinds.NormalizePorts(input.ControllerKinds);
         for (int port = 0; port < 4; port++)
         {
             int slot = slots is not null && port < slots.Length ? slots[port] : port;
-            PlayerPads.Add(new PlayerPadItem(port + 1, slot));
+            PlayerPads.Add(new PlayerPadItem(port + 1, slot, kinds[port]));
         }
 
         LeftDeadZone = input.LeftDeadZonePercent;

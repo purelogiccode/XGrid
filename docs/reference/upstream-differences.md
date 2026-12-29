@@ -19,7 +19,7 @@ described in the guides.
 | Recorded upstream commit | `aa54c34cae1c09410d74c69a44210a9867fe2d16` (`core/XEMU_COMMIT`) |
 | Reviewed upstream commit | `9896f073e739a46102d8f4b97c7eaa3bac54c1aa` (`core/XEMU_REVIEWED_COMMIT`) |
 | XGrid-native code | `core/xgrid-core/` |
-| Upstream edit record | `core/xemu-patches/` (retained patches through `0251`) |
+| Upstream edit record | `core/xemu-patches/` (retained patches through `0252`) |
 | Ported arcade machine | `core/hw/xbox/chihiro/` |
 | Third-party notices | `THIRD_PARTY_NOTICES.md`, `docs/legal/licensing.md` |
 
@@ -31,10 +31,10 @@ comparison, not a claim that every changed line is listed.
 
 | Measure | Count |
 | --- | --- |
-| Existing upstream source/build files changed | 150 |
-| Patch files in the current record | 246 |
+| Existing upstream source/build files changed | 153 |
+| Patch files in the current record | 247 |
 | New Sega Chihiro files | 34 |
-| Files under `core/xgrid-core/` (including vendored libraries and presets) | 255 |
+| Files under `core/xgrid-core/` (including vendored libraries and presets) | 259 |
 
 `ui/xemu-input.c` alone accounts for 2,720 added lines because it carries the
 Chihiro JVS, gun, card and force-feedback input paths as well as the shell pad
@@ -50,7 +50,7 @@ hooks.
 | **Media** | ISO/XISO and raw block images | ISO/XISO, CHD, CCI, ZArchive and extracted game folder drivers with XGD offset detection |
 | **Renderers** | OpenGL, Vulkan, NULL | OpenGL, Vulkan, NULL; Vulkan keeps disk-backed SPIR-V and pipeline caches |
 | **Picture controls** | DAC palette and gamma only | Final-blit brightness, contrast, saturation and gamma, FXAA, downsampling, integer scaling, signed overscan, per-edge cropping, host anisotropic filtering and optional Vulkan librashader shader presets selected by the shell |
-| **Input** | SDL keyboard/gamepad | SDL **plus** the shell's four-port shared section; Chihiro JVS and light guns |
+| **Input** | SDL keyboard/gamepad | SDL **plus** the shell's four-port shared section; per-port XID controller types (Xbox Controller, Controller S, steering wheel, light gun, Steel Battalion controller) with light-gun/SBC pointer aim and the SBC report; Chihiro JVS and light guns |
 | **Fast-forward** | Standalone emulation speed only | 1–8× vblank pace, guest virtual-clock scale and virtual-rate APU pacing with host audio muted while scaled and a core-drawn speed badge; Space cycles 4× → 8× → 1×, or the shell selects 1–8× over the control channel |
 | **Save states** | Core snapshot UI | Core snapshots exposed as four slots and a session state over the control channel |
 | **Memory cards** | No host-facing memory-unit API | XMU attach/detach/list through the control channel, restored from `[input.peripherals.*]`; the shell creates, browses, imports, exports, organizes and deletes 8 MB FATX card entries |
@@ -276,6 +276,7 @@ read the current location from the map at the end of this page.
 | `0249-core-eeprom-profile-fields.patch` | Add masked video aspect/HDTV/PAL-60, audio mode/AC-3/DTS and DVD-region fields to the EEPROM profile, update checksums only for the fields changed, preserve untouched user bits and identity, and register the EEPROM unit test | `config_spec.yml`, `hw/xbox/eeprom_generation.c`, `hw/xbox/eeprom_generation.h`, `system/vl.c`, `tests/unit/meson.build` |
 | `0250-folder-games.patch` | Route an extracted game folder or its `default.xbe` to the `xgridfolder` block driver with the executable as the file child, and register the folder unit test | `system/vl.c`, `tests/unit/meson.build` |
 | `0251-core-xblc-peripheral.patch` | Attach the Xbox Live Communicator as peripheral type `2` on controller expansion slots, add `[audio.xblc]` microphone/earpiece enable and gain settings, open the host streams lazily, deliver one 1 ms frame of samples with silence fill and bounded queues, and accept the AGC control request | `config_spec.yml`, `hw/xbox/xblc.c`, `ui/xemu-input.c`, `ui/xemu-input.h` |
+| `0252-core-controller-types.patch` | Add steering-wheel (`usb-xbox-wheel`, subtype `0x10`), light-gun (`usb-xbox-lightgun`, subtype `0x50`) and Capcom Steel Battalion (`usb-xbox-steel-battalion`, type `0x80`, 26-byte input/22-byte lights output) XID devices; build 20-byte gamepad/light-gun and 26-byte SBC reports; accept light-gun calibration without an offset; expose the pointer over the core picture to light-gun and SBC aim; accept the new port driver names and register the XID report and light-gun state tests | `hw/xbox/xid.c`, `hw/xbox/xid.h`, `hw/xbox/xid-gamepad.c`, `ui/xemu-input.c`, `ui/xemu-input.h`, `tests/unit/meson.build` |
 
 Later patch records are kept in the same directory; this table is selective and
 the patch files are the authoritative provenance record.
@@ -312,6 +313,8 @@ upstream files; new XGrid-native files are ordinary commits in this repository.
 | `diagnostics/xgrid-stats-overlay.c`, `.h` | Rolling presented-frame cadence window, nearest-rank percentile snapshot and 5DO-style stats overlay text format. |
 | `input/xgrid-input.c`, `.h` | Four-port shell input source (`XGDI`), one 48-byte record per Xbox pad (32-byte input + 16-byte rumble tail), plus the recorder/replayer hook. |
 | `input/xgrid-input-record.c`, `.h` | `.xgin` input recorder and frame-aligned replayer for the four-pad stream. |
+| `input/xgrid-xid.c`, `.h` | XID report builders for the gamepad, steering wheel, light gun and 26-byte Steel Battalion report, plus the seven-word SBC input-record packing. |
+| `input/xgrid-lightgun.c`, `.h` | Light-gun pointer/controller aim, off-screen reload pulse and on-screen flag state. |
 | `control/xgrid-control.c`, `.h` | Token-authenticated loopback control channel for the separate-process host. |
 | `memory/xgrid-memory.c`, `.h` | RAM-only guest physical memory read/write and a polling hash for tools. |
 | `record/xgrid-record-mp4.c`, `record/xgrid-mp4.c`, `record/xgrid-record-avi.c`, `record/xgrid-record-queue.c`, `.h` | Core-side H.264 MP4 writer with x264, MJPEG AVI fallback, PCM audio tracks, asynchronous capture leases and one bounded encode worker. |
@@ -374,6 +377,8 @@ and Vulkan) instead of maintaining a Windows-only third one; patch
 | `hw/xbox/nv2a/pgraph/vk/overrides.c`, `.h` | Debug-only Vulkan capability and driver-quirk override parser, defaults/override masks and log formatting. |
 | `tests/unit/test-xgrid-vk-overrides.c` | Unit test for the Vulkan debug override parser. |
 | `tests/unit/test-xgrid-xblc.c` | Unit test for the Xbox Live Communicator sample-rate table, 1 ms frame sample counts and gain clamping. |
+| `tests/unit/test-xgrid-xid.c` | Unit test for gamepad, light-gun and Steel Battalion report encoding and SBC input-record words. |
+| `tests/unit/test-xgrid-lightgun.c` | Unit test for light-gun pointer/controller aiming and the off-screen reload pulse. |
 | `XEMU_VERSION`, `XEMU_COMMIT` | Lineage base release and commit markers. |
 | `XEMU_REVIEWED_COMMIT` | Latest upstream commit reviewed for a selective port. |
 | `dependencies.json`, `msys2-packages.lock` | Native dependency inventory and the Windows build-host package lock. |
@@ -598,6 +603,9 @@ because they carry more than one feature.
 | `hw/ide/core.c` | Chihiro baseboard IDENTIFY geometry, DIMM capacity and DMA service hook. |
 | `hw/usb/hcd-ohci.c` | Chihiro USB enumeration/re-enumeration hooks and port behavior. |
 | `hw/xbox/meson.build` | Build the `chihiro` subdirectory. |
+| `hw/xbox/xid-gamepad.c` | Add the steering-wheel, light-gun and Steel Battalion XID devices, descriptors and report sizes. |
+| `hw/xbox/xid.c` | Route controller reports through the XID builders; add SBC packed input decode and pointer aim/overlay for light guns and the SBC. |
+| `hw/xbox/xid.h` | Define the new XID device types and the multi-kind report/capability state. |
 | `hw/xbox/mcpx/apu/monitor.c` | Feed the mixed APU frame buffer to the core recorder. |
 | `hw/xbox/nv2a/nv2a.c` | Renderer `post_load` hook; Chihiro shader-cache game-name hook (currently a no-op). |
 | `hw/xbox/nv2a/nv2a.h` | Declares the hooks above. |
@@ -622,8 +630,8 @@ because they carry more than one feature.
 | `system/cpus.c` | Apply the virtual-clock scale. |
 | `system/vl.c` | Select Xbox/Chihiro, choose Chihiro firmware/EEPROM, skip the HDD/DVD for Chihiro and select XGrid disc drivers. |
 | `ui/meson.build` | Link CoreFoundation/IOKit on macOS for Chihiro pointer input. |
-| `ui/xemu-input.c` | Add the shell pad sink and the entire Chihiro JVS/gun/card/force-feedback input path. |
-| `ui/xemu-input.h` | Declare the new input hooks. |
+| `ui/xemu-input.c` | Add the shell pad sink, the Chihiro JVS/gun/card/force-feedback input path, the new XID controller drivers and the core-window pointer query for light-gun/SBC aim. |
+| `ui/xemu-input.h` | Declare the new input hooks, driver names and pointer query. |
 | `ui/xemu-notifications.h` | Add a warning notification entry point. |
 | `ui/xemu-settings.cc` | Add Chihiro machine detection/settings and media probing. |
 | `ui/xemu-settings.h` | Declare the Chihiro helpers. |
@@ -656,8 +664,9 @@ because they carry more than one feature.
 ## What did not change
 
 - The Xbox machine, QEMU TCG CPU, MCPX/APU/ACI, USB/OHCI and SMBus remain the
-  upstream implementation except for the Chihiro hooks, the cold-boot RAM
-  pattern (`0183`), the Pentium III SSE reciprocal/rsqrt approximation
+  upstream implementation except for the Chihiro hooks, the XID controller
+  types (`0252`), the cold-boot RAM pattern (`0183`), the Pentium III SSE
+  reciprocal/rsqrt approximation
   (`0233`; tables from Bochs, model in `xgrid-core/cpu/`), the IDE/ATAPI DVD
   authentication and challenge commands (`0182`, `0184`), the PVIDEO overlay 1,
   PVIDEO `SIZE_IN` reset, vertex-shader exceptional-value work and NV2A

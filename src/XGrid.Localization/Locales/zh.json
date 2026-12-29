@@ -146,6 +146,7 @@
     "ui.choose_the_second_player_s_sdl_gamepad": "选择第二个玩家的SDL游戏手柄",
     "ui.choose_the_window_size_used_when_the_core_starts": "选择核心启动时使用的窗口大小",
     "ui.choose_the_xinput_slot_for_this_player": "为此玩家选择控制器插槽",
+    "ui.choose_the_controller_type_emulated_for_this_player": "选择为此玩家模拟的控制器类型",
     "ui.choose_your_xbox_bios_image": "选择您的 Xbox BIOS 图像",
     "ui.clear": "清空",
     "ui.clear_binding": "清晰的装订",

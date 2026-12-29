@@ -330,12 +330,23 @@ public sealed class PlayerPadItem : ObservableObject
         new("3", "Controller 4"),
     ];
 
+    private static readonly KeyedOption[] KindChoices =
+    [
+        new(XemuControllerKinds.Gamepad, "Xbox Controller"),
+        new(XemuControllerKinds.ControllerS, "Xbox Controller S"),
+        new(XemuControllerKinds.SteeringWheel, "Steering wheel"),
+        new(XemuControllerKinds.LightGun, "Light gun"),
+        new(XemuControllerKinds.SteelBattalion, "Steel Battalion controller"),
+    ];
+
     private KeyedOption _selected;
+    private KeyedOption _selectedKind;
 
     /// <summary>Creates an assignment row.</summary>
     /// <param name="player">Player number, 1 to 4.</param>
     /// <param name="slot">Host pad slot, or -1 for none.</param>
-    public PlayerPadItem(int player, int slot)
+    /// <param name="controllerKind">Emulated controller kind for this port.</param>
+    public PlayerPadItem(int player, int slot, string? controllerKind = null)
     {
         Label = "Player " + player.ToString(CultureInfo.InvariantCulture);
         _selected = Choices.FirstOrDefault(
@@ -343,6 +354,9 @@ public sealed class PlayerPadItem : ObservableObject
                           option.Key, NumberStyles.Integer, CultureInfo.InvariantCulture, out int value)
                       && value == slot)
             ?? Choices[0];
+        string kind = XemuControllerKinds.Normalize(controllerKind);
+        _selectedKind = KindChoices.FirstOrDefault(
+            option => string.Equals(option.Key, kind, StringComparison.Ordinal)) ?? KindChoices[0];
     }
 
     /// <summary>Gets the label shown in the list.</summary>
@@ -351,11 +365,21 @@ public sealed class PlayerPadItem : ObservableObject
     /// <summary>Gets the selectable slots.</summary>
     public IReadOnlyList<KeyedOption> Options { get; } = Choices;
 
+    /// <summary>Gets the selectable emulated controller types.</summary>
+    public IReadOnlyList<KeyedOption> KindOptions { get; } = KindChoices;
+
     /// <summary>Gets or sets the selected slot.</summary>
     public KeyedOption Selected
     {
         get => _selected;
         set => SetProperty(ref _selected, value);
+    }
+
+    /// <summary>Gets or sets the selected emulated controller type.</summary>
+    public KeyedOption SelectedKind
+    {
+        get => _selectedKind;
+        set => SetProperty(ref _selectedKind, value);
     }
 
     /// <summary>Projects the row back into the persisted slot (-1 for none).</summary>
@@ -364,6 +388,12 @@ public sealed class PlayerPadItem : ObservableObject
         return int.TryParse(_selected.Key, NumberStyles.Integer, CultureInfo.InvariantCulture, out int slot)
             ? slot
             : -1;
+    }
+
+    /// <summary>Projects the row back into the persisted controller kind.</summary>
+    public string ToControllerKind()
+    {
+        return XemuControllerKinds.Normalize(_selectedKind.Key);
     }
 }
 
@@ -2935,7 +2965,7 @@ public sealed partial class SettingsViewModel : PageViewModel
                 ?? item.SelectedSource;
         }
 
-        ResetPlayerPadRows(defaults.PlayerGamepads);
+        ResetPlayerPadRows(defaults.PlayerGamepads, defaults.ControllerKinds);
         LeftDeadZone = defaults.LeftDeadZonePercent;
         RightDeadZone = defaults.RightDeadZonePercent;
         TriggerThreshold = defaults.TriggerThresholdPercent;
@@ -2969,7 +2999,7 @@ public sealed partial class SettingsViewModel : PageViewModel
             GamepadBindings.Add(new GamepadBindingItem(action, source, GamepadSourceOptions));
         }
 
-        ResetPlayerPadRows(input.PlayerGamepads);
+        ResetPlayerPadRows(input.PlayerGamepads, input.ControllerKinds);
         LeftDeadZone = input.LeftDeadZonePercent;
         RightDeadZone = input.RightDeadZonePercent;
         TriggerThreshold = input.TriggerThresholdPercent;
@@ -2980,13 +3010,14 @@ public sealed partial class SettingsViewModel : PageViewModel
         OnPropertyChanged(nameof(IsCapturingKey));
     }
 
-    private void ResetPlayerPadRows(int[]? slots)
+    private void ResetPlayerPadRows(int[]? slots, string[]? controllerKinds = null)
     {
         PlayerPads.Clear();
+        string[] kinds = XemuControllerKinds.NormalizePorts(controllerKinds);
         for (int port = 0; port < 4; port++)
         {
             int slot = slots is not null && port < slots.Length ? slots[port] : port;
-            PlayerPads.Add(new PlayerPadItem(port + 1, slot));
+            PlayerPads.Add(new PlayerPadItem(port + 1, slot, kinds[port]));
         }
     }
 
@@ -3004,6 +3035,7 @@ public sealed partial class SettingsViewModel : PageViewModel
                 item => item.SelectedSource.Key,
                 StringComparer.OrdinalIgnoreCase),
             PlayerGamepads = [.. PlayerPads.Select(item => item.ToSlot())],
+            ControllerKinds = [.. PlayerPads.Select(item => item.ToControllerKind())],
             LeftDeadZonePercent = (int)Math.Round(LeftDeadZone),
             RightDeadZonePercent = (int)Math.Round(RightDeadZone),
             TriggerThresholdPercent = (int)Math.Round(TriggerThreshold),

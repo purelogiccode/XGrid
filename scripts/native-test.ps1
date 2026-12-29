@@ -37,6 +37,8 @@ $tests = @(
     'test-xgrid-mailbox'
     'test-xgrid-frame'
     'test-xgrid-host-input'
+    'test-xgrid-xid'
+    'test-xgrid-lightgun'
     'test-xgrid-lifecycle'
     'test-xgrid-settings'
     'test-xgrid-media'

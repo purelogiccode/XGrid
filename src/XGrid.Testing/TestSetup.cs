@@ -660,6 +660,7 @@ internal static class TestLaunchPlanner
                 ? XemuInputSink.CreateName()
                 : string.Empty,
             InputAutoBind = true,
+            ControllerKinds = XemuControllerKinds.Defaults(),
             PresentationFilter = XemuPresentationFilter.Normalize(scenario.PresentationFilter),
             FpsOverlay = false,
             DiagnosticOverlay = false,

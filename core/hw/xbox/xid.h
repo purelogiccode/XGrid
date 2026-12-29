@@ -32,6 +32,8 @@
 #include "system/system.h"
 #include "ui/console.h"
 #include "ui/xemu-input.h"
+#include "xgrid-core/input/xgrid-lightgun.h"
+#include "xgrid-core/input/xgrid-xid.h"
 
 // #define DEBUG_XID
 #ifdef DEBUG_XID
@@ -48,32 +50,27 @@
 #define XID_GET_CAPABILITIES 0x01
 
 #define XID_DEVICETYPE_GAMEPAD 0x01
+#define XID_DEVICETYPE_STEEL_BATTALION 0x80
 
 #define XID_DEVICESUBTYPE_GAMEPAD 0x01
 #define XID_DEVICESUBTYPE_GAMEPAD_S 0x02
+#define XID_DEVICESUBTYPE_WHEEL 0x10
+#define XID_DEVICESUBTYPE_LIGHTGUN 0x50
+#define XID_DEVICESUBTYPE_STEEL_BATTALION 0x01
 
 #define TYPE_USB_XID_GAMEPAD "usb-xbox-gamepad"
 #define TYPE_USB_XID_GAMEPAD_S "usb-xbox-gamepad-s"
+#define TYPE_USB_XID_WHEEL "usb-xbox-wheel"
+#define TYPE_USB_XID_LIGHTGUN "usb-xbox-lightgun"
+#define TYPE_USB_XID_STEEL_BATTALION "usb-xbox-steel-battalion"
 
-#define GAMEPAD_A 0
-#define GAMEPAD_B 1
-#define GAMEPAD_X 2
-#define GAMEPAD_Y 3
-#define GAMEPAD_BLACK 4
-#define GAMEPAD_WHITE 5
-#define GAMEPAD_LEFT_TRIGGER 6
-#define GAMEPAD_RIGHT_TRIGGER 7
-
-#define GAMEPAD_DPAD_UP 8
-#define GAMEPAD_DPAD_DOWN 9
-#define GAMEPAD_DPAD_LEFT 10
-#define GAMEPAD_DPAD_RIGHT 11
-#define GAMEPAD_START 12
-#define GAMEPAD_BACK 13
-#define GAMEPAD_LEFT_THUMB 14
-#define GAMEPAD_RIGHT_THUMB 15
-
-#define BUTTON_MASK(button) (1 << ((button) - GAMEPAD_DPAD_UP))
+typedef enum XIDControllerKind {
+    XID_KIND_GAMEPAD,
+    XID_KIND_GAMEPAD_S,
+    XID_KIND_WHEEL,
+    XID_KIND_LIGHTGUN,
+    XID_KIND_STEEL_BATTALION,
+} XIDControllerKind;
 
 enum {
     STR_MANUFACTURER = 1,
@@ -94,33 +91,23 @@ typedef struct XIDDesc {
     uint16_t wAlternateProductIds[4];
 } QEMU_PACKED XIDDesc;
 
-typedef struct XIDGamepadReport {
-    uint8_t bReportId;
-    uint8_t bLength;
-    uint16_t wButtons;
-    uint8_t bAnalogButtons[8];
-    int16_t sThumbLX;
-    int16_t sThumbLY;
-    int16_t sThumbRX;
-    int16_t sThumbRY;
-} QEMU_PACKED XIDGamepadReport;
-
-typedef struct XIDGamepadOutputReport {
-    uint8_t report_id; // FIXME: is this correct?
-    uint8_t length;
-    uint16_t left_actuator_strength;
-    uint16_t right_actuator_strength;
-} QEMU_PACKED XIDGamepadOutputReport;
-
 typedef struct USBXIDGamepadState {
     USBDevice dev;
     USBEndpoint *intr;
     const XIDDesc *xid_desc;
-    XIDGamepadReport in_state;
-    XIDGamepadReport in_state_capabilities;
-    XIDGamepadOutputReport out_state;
-    XIDGamepadOutputReport out_state_capabilities;
+    XIDControllerKind kind;
     uint8_t device_index;
+    uint8_t in_report_size;
+    uint8_t out_report_size;
+    uint8_t in_state[XGRID_XID_SBC_INPUT_REPORT_SIZE];
+    uint8_t out_state[XGRID_XID_SBC_OUTPUT_REPORT_SIZE];
+    uint8_t in_capabilities[XGRID_XID_SBC_INPUT_REPORT_SIZE];
+    uint8_t out_capabilities[XGRID_XID_SBC_OUTPUT_REPORT_SIZE];
+    XGridLightgunState lightgun;
+    bool sbc_pointer_active;
+    bool sbc_pointer_initialized;
+    float sbc_pointer_x;
+    float sbc_pointer_y;
 } USBXIDGamepadState;
 
 void update_input(USBXIDGamepadState *s);
@@ -129,9 +116,5 @@ void usb_xid_handle_reset(USBDevice *dev);
 void usb_xid_handle_control(USBDevice *dev, USBPacket *p, int request,
                             int value, int index, int length, uint8_t *data);
 void usb_xbox_gamepad_unrealize(USBDevice *dev);
-
-#if 0
-void usb_xid_handle_destroy(USBDevice *dev);
-#endif
 
 #endif

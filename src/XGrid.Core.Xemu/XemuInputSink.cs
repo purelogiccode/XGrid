@@ -19,7 +19,9 @@ namespace XGrid.Core.Xemu;
 /// by four 48-byte pad records. Each record has a 32-byte shell-to-core input
 /// part (button mask, four stick axes, two triggers and a sequence word) and a
 /// 16-byte core-to-shell rumble tail (left/right strength, sequence and two
-/// reserved words).
+/// reserved words). A Steel Battalion port packs its state into the same seven
+/// input words via <see cref="SbcPadState.WriteWords"/>, so recording and
+/// replay preserve it unchanged.
 /// </remarks>
 public sealed class XemuInputSink : IDisposable
 {
@@ -87,6 +89,29 @@ public sealed class XemuInputSink : IDisposable
     /// <param name="rt">Right trigger, 0..32767.</param>
     public void Write(int pad, uint buttons, int lx, int ly, int rx, int ry, int lt, int rt)
     {
+        Span<uint> words = stackalloc uint[7];
+        words[0] = buttons;
+        words[1] = (uint)lx;
+        words[2] = (uint)ly;
+        words[3] = (uint)rx;
+        words[4] = (uint)ry;
+        words[5] = (uint)lt;
+        words[6] = (uint)rt;
+        WriteWords(pad, words);
+    }
+
+    /// <summary>Publishes one port's Steel Battalion state.</summary>
+    /// <param name="pad">Xbox port index, 0 to <see cref="PadCount"/> - 1.</param>
+    /// <param name="state">Steel Battalion controller state.</param>
+    public void WriteSbc(int pad, SbcPadState state)
+    {
+        Span<uint> words = stackalloc uint[SbcPadState.WordCount];
+        state.WriteWords(words);
+        WriteWords(pad, words);
+    }
+
+    private void WriteWords(int pad, ReadOnlySpan<uint> words)
+    {
         ObjectDisposedException.ThrowIf(_disposed, this);
         ArgumentOutOfRangeException.ThrowIfNegative(pad);
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(pad, PadCount);
@@ -106,13 +131,11 @@ public sealed class XemuInputSink : IDisposable
         view.Write(0, Magic);
         view.Write(4, Version);
         view.Write(8, (uint)PadCount);
-        view.Write(offset, buttons);
-        view.Write(offset + 4, lx);
-        view.Write(offset + 8, ly);
-        view.Write(offset + 12, rx);
-        view.Write(offset + 16, ry);
-        view.Write(offset + 20, lt);
-        view.Write(offset + 24, rt);
+        for (int index = 0; index < words.Length && index < 7; index++)
+        {
+            view.Write(offset + ((uint)index * 4), words[index]);
+        }
+
         _sequence[pad]++;
         view.Write(offset + 28, _sequence[pad]);
         // The section is pagefile-backed and shared with the core, so the

@@ -246,6 +246,17 @@ public sealed class XemuCoreSession : IDisposable
         }
     }
 
+    /// <summary>Publishes one port's Steel Battalion controller state.</summary>
+    /// <param name="port">Xbox port index, 0 to 3.</param>
+    /// <param name="state">Steel Battalion controller state.</param>
+    public void SetSbcPad(int port, SbcPadState state)
+    {
+        lock (_inputGate)
+        {
+            _input?.WriteSbc(port, state);
+        }
+    }
+
     /// <summary>Brings the core's own game window to the foreground.</summary>
     /// <returns>True when a live core window was found and focused.</returns>
     public bool TryFocusCoreWindow()

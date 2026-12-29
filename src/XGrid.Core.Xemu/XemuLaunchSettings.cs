@@ -445,6 +445,13 @@ public sealed record XemuLaunchSettings
     /// </summary>
     public bool InputAutoBind { get; init; } = true;
 
+    /// <summary>
+    /// Gets the emulated controller kind for each Xbox port, in port order:
+    /// <c>gamepad</c>, <c>controller_s</c>, <c>steering_wheel</c>,
+    /// <c>light_gun</c> or <c>steel_battalion</c>.
+    /// </summary>
+    public string[] ControllerKinds { get; init; } = XemuControllerKinds.Defaults();
+
     /// <summary>Gets the number of memory-unit slots (four players, A and B).</summary>
     public const int MemoryCardSlotCount = 8;
 
@@ -607,6 +614,21 @@ public sealed record XemuLaunchSettings
     {
         var errors = new List<string>();
         RequireFile(errors, "core executable", CorePath);
+        if (ControllerKinds.Length != XemuControllerKinds.PortCount)
+        {
+            errors.Add($"Controller kinds must list {XemuControllerKinds.PortCount} ports.");
+        }
+        else
+        {
+            for (int port = 0; port < ControllerKinds.Length; port++)
+            {
+                if (!XemuControllerKinds.IsValid(ControllerKinds[port]))
+                {
+                    errors.Add($"Unknown controller type '{ControllerKinds[port]}' for port {port + 1}.");
+                }
+            }
+        }
+
         if (IsChihiro)
         {
             RequireFile(errors, "Chihiro BIOS", ChihiroBiosPath);

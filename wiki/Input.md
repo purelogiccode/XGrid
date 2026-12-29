@@ -51,6 +51,34 @@ Open **Settings → Input**. Click a key button, press the new key, and press
   window forwards F6, F7, F9, P and F10 and handles F8, F11, Space, Alt+Enter
   and Esc itself.
 
+## Controller types
+
+Each player row in **Settings > Input > Players** also chooses the emulated
+controller for that Xbox port: **Xbox Controller**, **Xbox Controller S**,
+**Steering wheel**, **Light gun** or **Steel Battalion controller**. The
+choice is part of the global input settings and a title's input profile.
+
+- **Steering wheel** uses the standard pad map with the wheel XID subtype.
+- **Light gun** aims with the pointer over the core game window: left click
+  fires and right click reloads off-screen. The assigned pad can fire with A or
+  right trigger and reload with left trigger; the right stick aims when the
+  pointer is outside the picture.
+- **Steel Battalion controller** emits the full 26-byte report. The pointer over
+  the picture aims after it moves, or the right stick aims while deflected. The
+  fixed keyboard layout uses `J`/`K`/`L` for main/sub/lock-on, `V` for sight
+  change, `A`/`D` rotation, arrows sight, `Left Shift`/`S`/`W` pedals, `R`/`F`
+  gear, `Enter` start, `H`/`I` hatch and ignition, `6`-`0` system switches,
+  `Q`/`E`/`G` weapon control, `1`-`5` comms and `Insert`/`Home` tuner. The
+  gamepad maps A/B/X/Y to main/sub/lock-on/sight change, sticks to aim and
+  rotation, triggers to pedals, shoulders to gears, Start to Start, Back to
+  hatch and right-stick click to ignition. Hatch, ignition and the five system
+  switches latch on a press.
+
+Keyboard controls need the shell window focused; gamepads keep publishing while
+the core game window has focus. See
+[Controllers and input](https://github.com/purelogiccode/XGrid/blob/master/docs/guides/input.md#controller-types)
+for the complete layout table and the light-gun reload behavior.
+
 ## Sticks and triggers
 
 - Left/right radial dead zones.
@@ -69,9 +97,9 @@ the core, so the panel reports that the preview is unavailable.
 ## Per-title input profiles
 
 A title can carry its own input profile from **Settings → Titles → gear → Input
-profile**. It covers keyboard and gamepad bindings, player-to-port assignment,
-stick dead zones, trigger threshold, Y inversion and stick swap. **Copy global
-input** starts from the global map. The stored profile applies at launch on
+profile**. It covers the emulated controller type per port, keyboard and gamepad
+bindings, player-to-port assignment, stick dead zones, trigger threshold, Y
+inversion and stick swap. **Copy global input** starts from the global map. The stored profile applies at launch on
 every normal Xbox launch (Windows, Linux and macOS); the active mapping returns
 to the global configuration when the console powers off. A Chihiro launch
 reads its controls in the core.

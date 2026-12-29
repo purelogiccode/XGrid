@@ -229,6 +229,12 @@ static const char *get_bound_driver(int port)
         return DRIVER_DUKE;
     if (strcmp(driver, DRIVER_S) == 0)
         return DRIVER_S;
+    if (strcmp(driver, DRIVER_WHEEL) == 0)
+        return DRIVER_WHEEL;
+    if (strcmp(driver, DRIVER_LIGHTGUN) == 0)
+        return DRIVER_LIGHTGUN;
+    if (strcmp(driver, DRIVER_STEEL_BATTALION) == 0)
+        return DRIVER_STEEL_BATTALION;
 
     return DRIVER_DUKE;
 }
@@ -833,6 +839,73 @@ bool xemu_input_get_display_viewport(float *x, float *y, float *w, float *h)
     *w = display_viewport_w;
     *h = display_viewport_h;
     return display_viewport_w > 0 && display_viewport_h > 0;
+}
+
+void xemu_input_get_pointer(bool *over_picture, float *x, float *y,
+                            bool *left, bool *right, bool *middle)
+{
+    SDL_Window *window;
+    float mouse_x = 0.0f, mouse_y = 0.0f;
+    Uint32 buttons = 0;
+    int width = 0, height = 0;
+    float vx, vy, vw, vh;
+
+    if (over_picture) {
+        *over_picture = false;
+    }
+    if (x) {
+        *x = 0.0f;
+    }
+    if (y) {
+        *y = 0.0f;
+    }
+    if (left) {
+        *left = false;
+    }
+    if (right) {
+        *right = false;
+    }
+    if (middle) {
+        *middle = false;
+    }
+
+    window = SDL_GetMouseFocus();
+    if (!window) {
+        return;
+    }
+
+    buttons = SDL_GetMouseState(&mouse_x, &mouse_y);
+    if (left) {
+        *left = (buttons & SDL_BUTTON_LMASK) != 0;
+    }
+    if (right) {
+        *right = (buttons & SDL_BUTTON_RMASK) != 0;
+    }
+    if (middle) {
+        *middle = (buttons & SDL_BUTTON_MMASK) != 0;
+    }
+
+    SDL_GetWindowSize(window, &width, &height);
+    if (width <= 0 || height <= 0 ||
+        !xemu_input_get_display_viewport(&vx, &vy, &vw, &vh)) {
+        return;
+    }
+
+    float nx = (mouse_x / (float)width - vx) / vw;
+    float ny = (mouse_y / (float)height - vy) / vh;
+    if (nx < 0.0f || nx > 1.0f || ny < 0.0f || ny > 1.0f) {
+        return;
+    }
+
+    if (over_picture) {
+        *over_picture = true;
+    }
+    if (x) {
+        *x = nx * 2.0f - 1.0f;
+    }
+    if (y) {
+        *y = ny * 2.0f - 1.0f;
+    }
 }
 
 /* A Chihiro binding in the 1000 range is 1000 plus SDL's button number:

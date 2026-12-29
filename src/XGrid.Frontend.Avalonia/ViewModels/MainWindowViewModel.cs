@@ -90,11 +90,18 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private InputSettings _activeInput;
     private readonly IHostPadReader?[] _gamepads = new IHostPadReader?[XemuInputSink.PadCount];
     private readonly HostPad[] _gamepadPads = CreateNeutralPads();
+    private readonly SteelBattalionInputState[] _sbcInputs =
+    [
+        new SteelBattalionInputState(),
+        new SteelBattalionInputState(),
+        new SteelBattalionInputState(),
+        new SteelBattalionInputState(),
+    ];
     private readonly bool[] _gamepadLogged = new bool[XemuInputSink.PadCount];
     private readonly bool[] _gamepadConnected = new bool[XemuInputSink.PadCount];
     private long _rumbleTestUntil;
     private int _rumbleTestPort = -1;
-    private IReadOnlyList<Key> _pressedKeys = [];
+    private HashSet<Key> _pressedKeys = [];
     private int _coreDisplayWidth = 640;
     private int _coreDisplayHeight = 480;
     private bool _shuttingDown;
@@ -2415,6 +2422,22 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     private void PublishPad(int port)
     {
+        string kind = port < _activeInput.ControllerKinds.Length
+            ? _activeInput.ControllerKinds[port]
+            : XemuControllerKinds.Gamepad;
+        if (string.Equals(kind, XemuControllerKinds.SteelBattalion, StringComparison.OrdinalIgnoreCase))
+        {
+            SbcPadState state = _sbcInputs[port].Update(
+                _gamepadPads[port],
+                port == 0 ? _pressedKeys : null);
+            if (IsRunning)
+            {
+                _core.SetSbcPad(port, state);
+            }
+
+            return;
+        }
+
         HostPad pad = port == 0
             ? InputMapping.MergeKeyboard(_gamepadPads[0], _activeInput, _pressedKeys)
             : _gamepadPads[port];
@@ -2429,6 +2452,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _activeInput = input.Clone();
         _activeInput.Normalize();
         _gamepadOptions = InputMapping.Create(_activeInput);
+        foreach (SteelBattalionInputState state in _sbcInputs)
+        {
+            state.Reset();
+        }
+
         ConfigureGamepads();
     }
 

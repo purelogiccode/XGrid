@@ -146,6 +146,7 @@
     "ui.choose_the_second_player_s_sdl_gamepad": "두 번째 플레이어의 SDL 게임패드를 선택하세요.",
     "ui.choose_the_window_size_used_when_the_core_starts": "코어가 시작될 때 사용되는 창 크기를 선택하세요",
     "ui.choose_the_xinput_slot_for_this_player": "이 플레이어의 컨트롤러 슬롯을 선택하세요",
+    "ui.choose_the_controller_type_emulated_for_this_player": "이 플레이어에 에뮬레이션할 컨트롤러 유형 선택",
     "ui.choose_your_xbox_bios_image": "Xbox BIOS 이미지를 선택하세요",
     "ui.clear": "지우기",
     "ui.clear_binding": "명확한 바인딩",

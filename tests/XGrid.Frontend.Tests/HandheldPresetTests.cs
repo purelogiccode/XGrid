@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using XGrid.Core.Xemu;
 using XGrid.Frontend.Avalonia.Models;
 using XGrid.Frontend.Avalonia.Services;
 using XGrid.Input;
@@ -57,6 +58,7 @@ public sealed class HandheldPresetTests : IDisposable
         Assert.Equal(GamepadDefault(nameof(PadAction.A)), settings.Input.Gamepad[nameof(PadAction.A)]);
         Assert.Equal(GamepadDefault(nameof(PadAction.White)), settings.Input.Gamepad[nameof(PadAction.White)]);
         Assert.Equal([0, 1, 2, 3], settings.Input.PlayerGamepads);
+        Assert.Equal(XemuControllerKinds.Defaults(), settings.Input.ControllerKinds);
         Assert.Equal(GamepadMappingOptions.DefaultLeftDeadZonePercent, settings.Input.LeftDeadZonePercent);
         Assert.Equal(GamepadMappingOptions.DefaultRightDeadZonePercent, settings.Input.RightDeadZonePercent);
         Assert.Equal(GamepadMappingOptions.DefaultTriggerThresholdPercent, settings.Input.TriggerThresholdPercent);

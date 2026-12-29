@@ -1,0 +1,1082 @@
+diff --git a/core/hw/xbox/xid-gamepad.c b/core/hw/xbox/xid-gamepad.c
+index 43d0d0ef..7cc77264 100644
+--- a/core/hw/xbox/xid-gamepad.c
++++ b/core/hw/xbox/xid-gamepad.c
+@@ -4,6 +4,7 @@
+  * Copyright (c) 2013 espes
+  * Copyright (c) 2017 Jannik Vogel
+  * Copyright (c) 2018-2021 Matt Borgerson
++ * Copyright (c) 2023 Fred Hallock
+  *
+  * This library is free software; you can redistribute it and/or
+  * modify it under the terms of the GNU Lesser General Public
+@@ -29,14 +30,18 @@
+ #endif
+ 
+ #define USB_VENDOR_MICROSOFT 0x045e
++#define USB_VENDOR_CAPCOM 0x0a7b
++#define USB_PRODUCT_STEEL_BATTALION 0xd000
+ 
+ #define GAMEPAD_IN_ENDPOINT_ID 0x02
+ #define GAMEPAD_OUT_ENDPOINT_ID 0x02
++#define SBC_OUT_ENDPOINT_ID 0x01
+ 
+-#define USB_XID(obj) \
+-    OBJECT_CHECK(USBXIDGamepadState, (obj), TYPE_USB_XID_GAMEPAD)
+-#define USB_XID_S(obj) \
+-    OBJECT_CHECK(USBXIDGamepadState, (obj), TYPE_USB_XID_GAMEPAD_S)
++static const USBDescStrings desc_strings_sbc = {
++    [STR_MANUFACTURER] = "XGrid",
++    [STR_PRODUCT]      = "Steel Battalion Controller",
++    [STR_SERIALNUMBER] = "1",
++};
+ 
+ static const USBDescIface desc_iface_xbox_gamepad = {
+     .bInterfaceNumber = 0,
+@@ -104,6 +109,59 @@ static const USBDesc desc_xbox_gamepad_s = {
+     .str  = desc_strings,
+ };
+ 
++static const USBDescIface desc_iface_xbox_sbc = {
++    .bInterfaceNumber = 0,
++    .bNumEndpoints = 2,
++    .bInterfaceClass = USB_CLASS_XID,
++    .bInterfaceSubClass = 0x42,
++    .bInterfaceProtocol = 0x00,
++    .eps =
++        (USBDescEndpoint[]){
++            {
++                .bEndpointAddress = USB_DIR_IN | GAMEPAD_IN_ENDPOINT_ID,
++                .bmAttributes = USB_ENDPOINT_XFER_INT,
++                .wMaxPacketSize = 0x20,
++                .bInterval = 4,
++            },
++            {
++                .bEndpointAddress = USB_DIR_OUT | SBC_OUT_ENDPOINT_ID,
++                .bmAttributes = USB_ENDPOINT_XFER_INT,
++                .wMaxPacketSize = 0x20,
++                .bInterval = 4,
++            },
++        },
++};
++
++static const USBDescDevice desc_device_xbox_sbc = {
++    .bcdUSB = 0x0110,
++    .bMaxPacketSize0 = 0x40,
++    .bNumConfigurations = 1,
++    .confs =
++        (USBDescConfig[]){
++            {
++                .bNumInterfaces = 1,
++                .bConfigurationValue = 1,
++                .bmAttributes = USB_CFG_ATT_ONE,
++                .bMaxPower = 50,
++                .nif = 1,
++                .ifs = &desc_iface_xbox_sbc,
++            },
++        },
++};
++
++static const USBDesc desc_xbox_sbc = {
++    .id = {
++        .idVendor          = USB_VENDOR_CAPCOM,
++        .idProduct         = USB_PRODUCT_STEEL_BATTALION,
++        .bcdDevice         = 0x0100,
++        .iManufacturer     = STR_MANUFACTURER,
++        .iProduct          = STR_PRODUCT,
++        .iSerialNumber     = STR_SERIALNUMBER,
++    },
++    .full = &desc_device_xbox_sbc,
++    .str  = desc_strings_sbc,
++};
++
+ static const XIDDesc desc_xid_xbox_gamepad = {
+     .bLength = 0x10,
+     .bDescriptorType = USB_DT_XID,
+@@ -126,9 +184,44 @@ static const XIDDesc desc_xid_xbox_gamepad_s = {
+     .wAlternateProductIds = { 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF },
+ };
+ 
++static const XIDDesc desc_xid_xbox_wheel = {
++    .bLength = 0x10,
++    .bDescriptorType = USB_DT_XID,
++    .bcdXid = 0x100,
++    .bType = XID_DEVICETYPE_GAMEPAD,
++    .bSubType = XID_DEVICESUBTYPE_WHEEL,
++    .bMaxInputReportSize = 20,
++    .bMaxOutputReportSize = 6,
++    .wAlternateProductIds = { 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF },
++};
++
++static const XIDDesc desc_xid_xbox_lightgun = {
++    .bLength = 0x10,
++    .bDescriptorType = USB_DT_XID,
++    .bcdXid = 0x100,
++    .bType = XID_DEVICETYPE_GAMEPAD,
++    .bSubType = XID_DEVICESUBTYPE_LIGHTGUN,
++    .bMaxInputReportSize = 20,
++    .bMaxOutputReportSize = 6,
++    .wAlternateProductIds = { 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF },
++};
++
++static const XIDDesc desc_xid_xbox_sbc = {
++    .bLength = 0x10,
++    .bDescriptorType = USB_DT_XID,
++    .bcdXid = 0x100,
++    .bType = XID_DEVICETYPE_STEEL_BATTALION,
++    .bSubType = XID_DEVICESUBTYPE_STEEL_BATTALION,
++    .bMaxInputReportSize = 26,
++    .bMaxOutputReportSize = 22,
++    .wAlternateProductIds = { 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF },
++};
++
+ static void usb_xid_gamepad_handle_data(USBDevice *dev, USBPacket *p)
+ {
+-    USBXIDGamepadState *s = DO_UPCAST(USBXIDGamepadState, dev, dev);
++    USBXIDGamepadState *s = (USBXIDGamepadState *)dev;
++    int out_ep = s->kind == XID_KIND_STEEL_BATTALION ? SBC_OUT_ENDPOINT_ID :
++                                                        GAMEPAD_OUT_ENDPOINT_ID;
+ 
+     DPRINTF("xid handle_gamepad_data 0x%x %d 0x%zx\n", p->pid, p->ep->nr,
+             p->iov.size);
+@@ -137,22 +230,21 @@ static void usb_xid_gamepad_handle_data(USBDevice *dev, USBPacket *p)
+     case USB_TOKEN_IN:
+         if (p->ep->nr == GAMEPAD_IN_ENDPOINT_ID) {
+             update_input(s);
+-            usb_packet_copy(p, &s->in_state, s->in_state.bLength);
++            usb_packet_copy(p, s->in_state, s->in_report_size);
+         } else {
+-            assert(!"Invalid GAMEPAD_IN_ENDPOINT_ID");
++            p->status = USB_RET_STALL;
+         }
+         break;
+     case USB_TOKEN_OUT:
+-        if (p->ep->nr == GAMEPAD_OUT_ENDPOINT_ID) {
+-            usb_packet_copy(p, &s->out_state, s->out_state.length);
++        if (p->ep->nr == out_ep) {
++            usb_packet_copy(p, s->out_state, s->out_report_size);
+             update_output(s);
+         } else {
+-            assert(!"Invalid GAMEPAD_OUT_ENDPOINT_ID");
++            p->status = USB_RET_STALL;
+         }
+         break;
+     default:
+         p->status = USB_RET_STALL;
+-        assert(!"Invalid USB pid");
+         break;
+     }
+ }
+@@ -164,56 +256,68 @@ static void usb_xid_gamepad_class_init(ObjectClass *klass, const void *data)
+     uc->handle_reset = usb_xid_handle_reset;
+     uc->handle_control = usb_xid_handle_control;
+     uc->handle_data = usb_xid_gamepad_handle_data;
+-    // uc->handle_destroy = usb_xid_handle_destroy;
+     uc->handle_attach = usb_desc_attach;
+ }
+ 
+-static void usb_xbox_gamepad_realize(USBDevice *dev, Error **errp)
++static void usb_xbox_xid_realize(USBDevice *dev, XIDControllerKind kind,
++                                 const XIDDesc *xid_desc)
+ {
+-    USBXIDGamepadState *s = USB_XID(dev);
++    USBXIDGamepadState *s = (USBXIDGamepadState *)dev;
++
+     usb_desc_create_serial(dev);
+     usb_desc_init(dev);
+-    s->intr = usb_ep_get(dev, USB_TOKEN_IN, 2);
+-
+-    s->in_state.bLength = sizeof(s->in_state);
+-    s->in_state.bReportId = 0;
+-
+-    s->out_state.length = sizeof(s->out_state);
+-    s->out_state.report_id = 0;
+-
+-    s->xid_desc = &desc_xid_xbox_gamepad;
+-
+-    memset(&s->in_state_capabilities, 0xFF, sizeof(s->in_state_capabilities));
+-    s->in_state_capabilities.bLength = sizeof(s->in_state_capabilities);
+-    s->in_state_capabilities.bReportId = 0;
++    s->intr = usb_ep_get(dev, USB_TOKEN_IN, GAMEPAD_IN_ENDPOINT_ID);
++    s->kind = kind;
++    s->xid_desc = xid_desc;
++    s->in_report_size = xid_desc->bMaxInputReportSize;
++    s->out_report_size = xid_desc->bMaxOutputReportSize;
++
++    memset(s->in_state, 0, sizeof(s->in_state));
++    s->in_state[0] = 0;
++    s->in_state[1] = s->in_report_size;
++
++    memset(s->out_state, 0, sizeof(s->out_state));
++    s->out_state[0] = 0;
++    s->out_state[1] = s->out_report_size;
++
++    memset(s->in_capabilities, 0xff, sizeof(s->in_capabilities));
++    s->in_capabilities[0] = 0;
++    s->in_capabilities[1] = s->in_report_size;
++
++    memset(s->out_capabilities, 0xff, sizeof(s->out_capabilities));
++    s->out_capabilities[0] = 0;
++    s->out_capabilities[1] = s->out_report_size;
++
++    memset(&s->lightgun, 0, sizeof(s->lightgun));
++    s->sbc_pointer_active = false;
++    s->sbc_pointer_initialized = false;
++    s->sbc_pointer_x = 0.0f;
++    s->sbc_pointer_y = 0.0f;
++}
+ 
+-    memset(&s->out_state_capabilities, 0xFF, sizeof(s->out_state_capabilities));
+-    s->out_state_capabilities.length = sizeof(s->out_state_capabilities);
+-    s->out_state_capabilities.report_id = 0;
++static void usb_xbox_gamepad_realize(USBDevice *dev, Error **errp)
++{
++    usb_xbox_xid_realize(dev, XID_KIND_GAMEPAD, &desc_xid_xbox_gamepad);
+ }
+ 
+ static void usb_xbox_gamepad_s_realize(USBDevice *dev, Error **errp)
+ {
+-    USBXIDGamepadState *s = USB_XID_S(dev);
+-    usb_desc_create_serial(dev);
+-    usb_desc_init(dev);
+-    s->intr = usb_ep_get(dev, USB_TOKEN_IN, 2);
+-
+-    s->in_state.bLength = sizeof(s->in_state);
+-    s->in_state.bReportId = 0;
+-
+-    s->out_state.length = sizeof(s->out_state);
+-    s->out_state.report_id = 0;
++    usb_xbox_xid_realize(dev, XID_KIND_GAMEPAD_S, &desc_xid_xbox_gamepad_s);
++}
+ 
+-    s->xid_desc = &desc_xid_xbox_gamepad_s;
++static void usb_xbox_wheel_realize(USBDevice *dev, Error **errp)
++{
++    usb_xbox_xid_realize(dev, XID_KIND_WHEEL, &desc_xid_xbox_wheel);
++}
+ 
+-    memset(&s->in_state_capabilities, 0xFF, sizeof(s->in_state_capabilities));
+-    s->in_state_capabilities.bLength = sizeof(s->in_state_capabilities);
+-    s->in_state_capabilities.bReportId = 0;
++static void usb_xbox_lightgun_realize(USBDevice *dev, Error **errp)
++{
++    usb_xbox_xid_realize(dev, XID_KIND_LIGHTGUN, &desc_xid_xbox_lightgun);
++}
+ 
+-    memset(&s->out_state_capabilities, 0xFF, sizeof(s->out_state_capabilities));
+-    s->out_state_capabilities.length = sizeof(s->out_state_capabilities);
+-    s->out_state_capabilities.report_id = 0;
++static void usb_xbox_sbc_realize(USBDevice *dev, Error **errp)
++{
++    usb_xbox_xid_realize(dev, XID_KIND_STEEL_BATTALION, &desc_xid_xbox_sbc);
+ }
+ 
+ static const Property xid_properties[] = {
+@@ -238,6 +342,33 @@ static const VMStateDescription vmstate_usb_xbox_s = {
+                                 VMSTATE_END_OF_LIST() },
+ };
+ 
++static const VMStateDescription vmstate_usb_xbox_wheel = {
++    .name = TYPE_USB_XID_WHEEL,
++    .version_id = 1,
++    .minimum_version_id = 1,
++    .fields = (VMStateField[]){ VMSTATE_USB_DEVICE(dev, USBXIDGamepadState),
++                                // FIXME
++                                VMSTATE_END_OF_LIST() },
++};
++
++static const VMStateDescription vmstate_usb_xbox_lightgun = {
++    .name = TYPE_USB_XID_LIGHTGUN,
++    .version_id = 1,
++    .minimum_version_id = 1,
++    .fields = (VMStateField[]){ VMSTATE_USB_DEVICE(dev, USBXIDGamepadState),
++                                // FIXME
++                                VMSTATE_END_OF_LIST() },
++};
++
++static const VMStateDescription vmstate_usb_xbox_sbc = {
++    .name = TYPE_USB_XID_STEEL_BATTALION,
++    .version_id = 1,
++    .minimum_version_id = 1,
++    .fields = (VMStateField[]){ VMSTATE_USB_DEVICE(dev, USBXIDGamepadState),
++                                // FIXME
++                                VMSTATE_END_OF_LIST() },
++};
++
+ static void usb_xbox_gamepad_class_init(ObjectClass *klass, const void *data)
+ {
+     DeviceClass *dc = DEVICE_CLASS(klass);
+@@ -270,6 +401,54 @@ static void usb_xbox_gamepad_s_class_init(ObjectClass *klass, const void *data)
+     dc->desc = "Microsoft Xbox Controller S";
+ }
+ 
++static void usb_xbox_wheel_class_init(ObjectClass *klass, const void *data)
++{
++    DeviceClass *dc = DEVICE_CLASS(klass);
++    USBDeviceClass *uc = USB_DEVICE_CLASS(klass);
++
++    uc->product_desc = "Xbox Steering Wheel";
++    uc->usb_desc = &desc_xbox_gamepad;
++    uc->realize = usb_xbox_wheel_realize;
++    uc->unrealize = usb_xbox_gamepad_unrealize;
++    usb_xid_gamepad_class_init(klass, data);
++    set_bit(DEVICE_CATEGORY_INPUT, dc->categories);
++    dc->vmsd = &vmstate_usb_xbox_wheel;
++    device_class_set_props(dc, xid_properties);
++    dc->desc = "Xbox Steering Wheel";
++}
++
++static void usb_xbox_lightgun_class_init(ObjectClass *klass, const void *data)
++{
++    DeviceClass *dc = DEVICE_CLASS(klass);
++    USBDeviceClass *uc = USB_DEVICE_CLASS(klass);
++
++    uc->product_desc = "Xbox Light Gun";
++    uc->usb_desc = &desc_xbox_gamepad;
++    uc->realize = usb_xbox_lightgun_realize;
++    uc->unrealize = usb_xbox_gamepad_unrealize;
++    usb_xid_gamepad_class_init(klass, data);
++    set_bit(DEVICE_CATEGORY_INPUT, dc->categories);
++    dc->vmsd = &vmstate_usb_xbox_lightgun;
++    device_class_set_props(dc, xid_properties);
++    dc->desc = "Xbox Light Gun";
++}
++
++static void usb_xbox_sbc_class_init(ObjectClass *klass, const void *data)
++{
++    DeviceClass *dc = DEVICE_CLASS(klass);
++    USBDeviceClass *uc = USB_DEVICE_CLASS(klass);
++
++    uc->product_desc = "Capcom Steel Battalion Controller";
++    uc->usb_desc = &desc_xbox_sbc;
++    uc->realize = usb_xbox_sbc_realize;
++    uc->unrealize = usb_xbox_gamepad_unrealize;
++    usb_xid_gamepad_class_init(klass, data);
++    set_bit(DEVICE_CATEGORY_INPUT, dc->categories);
++    dc->vmsd = &vmstate_usb_xbox_sbc;
++    device_class_set_props(dc, xid_properties);
++    dc->desc = "Capcom Steel Battalion Controller";
++}
++
+ static const TypeInfo usb_xbox_gamepad_info = {
+     .name = TYPE_USB_XID_GAMEPAD,
+     .parent = TYPE_USB_DEVICE,
+@@ -284,10 +463,34 @@ static const TypeInfo usb_xbox_gamepad_s_info = {
+     .class_init = usb_xbox_gamepad_s_class_init,
+ };
+ 
++static const TypeInfo usb_xbox_wheel_info = {
++    .name = TYPE_USB_XID_WHEEL,
++    .parent = TYPE_USB_DEVICE,
++    .instance_size = sizeof(USBXIDGamepadState),
++    .class_init = usb_xbox_wheel_class_init,
++};
++
++static const TypeInfo usb_xbox_lightgun_info = {
++    .name = TYPE_USB_XID_LIGHTGUN,
++    .parent = TYPE_USB_DEVICE,
++    .instance_size = sizeof(USBXIDGamepadState),
++    .class_init = usb_xbox_lightgun_class_init,
++};
++
++static const TypeInfo usb_xbox_sbc_info = {
++    .name = TYPE_USB_XID_STEEL_BATTALION,
++    .parent = TYPE_USB_DEVICE,
++    .instance_size = sizeof(USBXIDGamepadState),
++    .class_init = usb_xbox_sbc_class_init,
++};
++
+ static void usb_xid_register_types(void)
+ {
+     type_register_static(&usb_xbox_gamepad_info);
+     type_register_static(&usb_xbox_gamepad_s_info);
++    type_register_static(&usb_xbox_wheel_info);
++    type_register_static(&usb_xbox_lightgun_info);
++    type_register_static(&usb_xbox_sbc_info);
+ }
+ 
+-type_init(usb_xid_register_types)
+\ No newline at end of file
++type_init(usb_xid_register_types)
+diff --git a/core/hw/xbox/xid.c b/core/hw/xbox/xid.c
+index 396d8119..6f873ce5 100644
+--- a/core/hw/xbox/xid.c
++++ b/core/hw/xbox/xid.c
+@@ -21,6 +21,12 @@
+ 
+ #include "xid.h"
+ 
++#include "xgrid-core/input/xgrid-host-input.h"
++#include "xgrid-core/input/xgrid-input.h"
++#include "xgrid-core/input/xgrid-xid.h"
++
++#include <math.h>
++
+ /*
+  * http://xbox-linux.cvs.sourceforge.net/viewvc/xbox-linux/kernel-2.6/drivers/usb/input/xpad.c
+  * http://euc.jp/periphs/xbox-controller.en.html
+@@ -38,6 +44,204 @@ const USBDescStrings desc_strings = {
+     [STR_SERIALNUMBER] = "1",
+ };
+ 
++static uint16_t xid_read_le16(const uint8_t *p)
++{
++    return (uint16_t)(p[0] | ((uint16_t)p[1] << 8));
++}
++
++static float xid_clampf(float value, float low, float high)
++{
++    if (value < low) {
++        return low;
++    }
++    if (value > high) {
++        return high;
++    }
++    return value;
++}
++
++/** Maps a standard host pad (no shell sink) to a usable SBC state. */
++static void xid_sbc_state_from_host_pad(const XGridHostPad *pad,
++                                        XGridXidSbcState *sbc)
++{
++    int32_t rx = pad->rstick_x;
++    int32_t ry = pad->rstick_y;
++    int32_t lx = pad->lstick_x;
++
++    memset(sbc, 0, sizeof(*sbc));
++    if (pad->buttons & XGRID_XID_BUTTON_MASK(XGRID_XID_BUTTON_A)) {
++        sbc->buttons |= 1ull << 0;
++    }
++    if (pad->buttons & XGRID_XID_BUTTON_MASK(XGRID_XID_BUTTON_B)) {
++        sbc->buttons |= 1ull << 1;
++    }
++    if (pad->buttons & XGRID_XID_BUTTON_MASK(XGRID_XID_BUTTON_X)) {
++        sbc->buttons |= 1ull << 2;
++    }
++    if (pad->buttons & XGRID_XID_BUTTON_MASK(XGRID_XID_BUTTON_Y)) {
++        sbc->buttons |= 1ull << 33;
++    }
++    if (pad->buttons & XGRID_XID_BUTTON_MASK(XGRID_XID_BUTTON_START)) {
++        sbc->buttons |= 1ull << 6;
++    }
++    if (pad->buttons & XGRID_XID_BUTTON_MASK(XGRID_XID_BUTTON_BACK)) {
++        sbc->buttons |= 1ull << 4;
++    }
++    if (pad->buttons & XGRID_XID_BUTTON_MASK(XGRID_XID_BUTTON_LSTICK)) {
++        sbc->left_pedal = 0xffff;
++    }
++    if (pad->left_trigger > 0) {
++        int32_t value = pad->left_trigger;
++        if (value > 32767) {
++            value = 32767;
++        }
++        sbc->middle_pedal = (uint16_t)((value * 65535) / 32767);
++    }
++    if (pad->right_trigger > 0) {
++        int32_t value = pad->right_trigger;
++        if (value > 32767) {
++            value = 32767;
++        }
++        sbc->right_pedal = (uint16_t)((value * 65535) / 32767);
++    }
++    if (pad->buttons & XGRID_XID_BUTTON_MASK(XGRID_XID_BUTTON_DPAD_UP)) {
++        sbc->sight_y = -32767;
++    }
++    if (pad->buttons & XGRID_XID_BUTTON_MASK(XGRID_XID_BUTTON_DPAD_DOWN)) {
++        sbc->sight_y = 32767;
++    }
++    if (pad->buttons & XGRID_XID_BUTTON_MASK(XGRID_XID_BUTTON_DPAD_LEFT)) {
++        sbc->sight_x = -32767;
++    }
++    if (pad->buttons & XGRID_XID_BUTTON_MASK(XGRID_XID_BUTTON_DPAD_RIGHT)) {
++        sbc->sight_x = 32767;
++    }
++    if (lx < INT16_MIN) {
++        lx = INT16_MIN;
++    } else if (lx > INT16_MAX) {
++        lx = INT16_MAX;
++    }
++    sbc->rotation = (int16_t)lx;
++
++    if (rx < -32768) {
++        rx = -32768;
++    } else if (rx > 32767) {
++        rx = 32767;
++    }
++    if (ry < -32768) {
++        ry = -32768;
++    } else if (ry > 32767) {
++        ry = 32767;
++    }
++    sbc->aim_x = (uint8_t)lroundf(128.0f + (float)rx * 127.0f / 32767.0f);
++    sbc->aim_y = (uint8_t)lroundf(128.0f - (float)ry * 127.0f / 32767.0f);
++    sbc->gear = -1;
++}
++
++static void update_input_sbc(USBXIDGamepadState *s)
++{
++    ControllerState *state = xemu_input_get_bound(s->device_index);
++    XGridHostPad host;
++    XGridXidSbcState sbc;
++    bool over_picture = false;
++    float pointer_x = 0.0f, pointer_y = 0.0f;
++    bool left = false, right = false, middle = false;
++
++    assert(state);
++    memset(&host, 0, sizeof(host));
++    memset(&sbc, 0, sizeof(sbc));
++    sbc.gear = -1;
++
++    if (xgrid_host_input_read(state, s->device_index, &host)) {
++        if (xgrid_input_enabled()) {
++            const uint32_t words[XGRID_XID_SBC_WORDS] = {
++                host.buttons,
++                (uint32_t)host.lstick_x,
++                (uint32_t)host.lstick_y,
++                (uint32_t)host.rstick_x,
++                (uint32_t)host.rstick_y,
++                (uint32_t)host.left_trigger,
++                (uint32_t)host.right_trigger,
++            };
++
++            xgrid_xid_decode_sbc_words(words, &sbc);
++        } else {
++            xid_sbc_state_from_host_pad(&host, &sbc);
++        }
++    }
++
++    xemu_input_get_pointer(&over_picture, &pointer_x, &pointer_y,
++                           &left, &right, &middle);
++    if (over_picture) {
++        bool moved = !s->sbc_pointer_initialized ||
++                     fabsf(pointer_x - s->sbc_pointer_x) > 0.004f ||
++                     fabsf(pointer_y - s->sbc_pointer_y) > 0.004f;
++
++        if (moved || left || right || middle) {
++            s->sbc_pointer_active = true;
++        }
++        s->sbc_pointer_x = pointer_x;
++        s->sbc_pointer_y = pointer_y;
++        s->sbc_pointer_initialized = true;
++
++        if ((sbc.flags & XGRID_XID_SBC_FLAG_PAD_AIM) != 0) {
++            s->sbc_pointer_active = false;
++        } else if (s->sbc_pointer_active) {
++            float x = (pointer_x + 1.0f) * 127.5f;
++            float y = (pointer_y + 1.0f) * 127.5f;
++            sbc.aim_x = (uint8_t)lroundf(xid_clampf(x, 0.0f, 255.0f));
++            sbc.aim_y = (uint8_t)lroundf(xid_clampf(y, 0.0f, 255.0f));
++        }
++
++        if (left) {
++            sbc.buttons |= 1ull << 0;
++        }
++        if (middle) {
++            sbc.buttons |= 1ull << 1;
++        }
++        if (right) {
++            sbc.buttons |= 1ull << 2;
++        }
++    } else {
++        s->sbc_pointer_active = false;
++        s->sbc_pointer_initialized = false;
++    }
++
++    xgrid_xid_build_sbc_report(s->in_state, &sbc);
++}
++
++static void update_input_lightgun(USBXIDGamepadState *s,
++                                  ControllerState *state)
++{
++    bool over_picture = false;
++    float pointer_x = 0.0f, pointer_y = 0.0f;
++    bool left = false, right = false, middle = false;
++    XGridLightgunSample sample;
++    XGridLightgunOutput gun;
++    int64_t now = qemu_clock_get_ms(QEMU_CLOCK_REALTIME);
++
++    xemu_input_get_pointer(&over_picture, &pointer_x, &pointer_y,
++                           &left, &right, &middle);
++
++    memset(&sample, 0, sizeof(sample));
++    sample.pointer_over_picture = over_picture;
++    sample.pointer_x = pointer_x;
++    sample.pointer_y = pointer_y;
++    sample.pointer_trigger = left;
++    sample.pointer_reload = right;
++    sample.move_x = (float)state->axis[CONTROLLER_AXIS_RSTICK_X] / 32767.0f;
++    /* The stick axis is positive up; the aim coordinate is positive down. */
++    sample.move_y = -(float)state->axis[CONTROLLER_AXIS_RSTICK_Y] / 32767.0f;
++    sample.pad_trigger =
++        (state->buttons & XGRID_XID_BUTTON_MASK(XGRID_XID_BUTTON_A)) != 0 ||
++        state->axis[CONTROLLER_AXIS_RTRIG] > 8192;
++    sample.pad_reload = state->axis[CONTROLLER_AXIS_LTRIG] > 8192;
++
++    xgrid_lightgun_update(&s->lightgun, now, &sample, &gun);
++    xgrid_xid_build_lightgun_report(s->in_state, state->buttons, gun.trigger,
++                                    gun.lx, gun.ly, gun.on_screen, 0, 0);
++}
++
+ void update_output(USBXIDGamepadState *s)
+ {
+     if (xemu_input_get_test_mode()) {
+@@ -45,10 +249,16 @@ void update_output(USBXIDGamepadState *s)
+         return;
+     }
+ 
++    if (s->kind == XID_KIND_STEEL_BATTALION) {
++        /* The SBC output report drives its lights; there is no host motor. */
++        return;
++    }
++
+     ControllerState *state = xemu_input_get_bound(s->device_index);
+     assert(state);
+-    state->rumble_l = s->out_state.left_actuator_strength;
+-    state->rumble_r = s->out_state.right_actuator_strength;
++    state->rumble_l = xid_read_le16(s->out_state + 2);
++    state->rumble_r =
++        s->kind == XID_KIND_LIGHTGUN ? 0 : xid_read_le16(s->out_state + 4);
+     xemu_input_update_rumble(state);
+ }
+ 
+@@ -59,53 +269,38 @@ void update_input(USBXIDGamepadState *s)
+         return;
+     }
+ 
++    if (s->kind == XID_KIND_STEEL_BATTALION) {
++        update_input_sbc(s);
++        return;
++    }
++
+     ControllerState *state = xemu_input_get_bound(s->device_index);
+     assert(state);
+     xemu_input_update_controller(state);
+ 
+-    const int button_map_analog[6][2] = {
+-        { GAMEPAD_A,     CONTROLLER_BUTTON_A     },
+-        { GAMEPAD_B,     CONTROLLER_BUTTON_B     },
+-        { GAMEPAD_X,     CONTROLLER_BUTTON_X     },
+-        { GAMEPAD_Y,     CONTROLLER_BUTTON_Y     },
+-        { GAMEPAD_BLACK, CONTROLLER_BUTTON_BLACK },
+-        { GAMEPAD_WHITE, CONTROLLER_BUTTON_WHITE },
+-    };
+-
+-    const int button_map_binary[8][2] = {
+-        { GAMEPAD_BACK,        CONTROLLER_BUTTON_BACK       },
+-        { GAMEPAD_START,       CONTROLLER_BUTTON_START      },
+-        { GAMEPAD_LEFT_THUMB,  CONTROLLER_BUTTON_LSTICK     },
+-        { GAMEPAD_RIGHT_THUMB, CONTROLLER_BUTTON_RSTICK     },
+-        { GAMEPAD_DPAD_UP,     CONTROLLER_BUTTON_DPAD_UP    },
+-        { GAMEPAD_DPAD_DOWN,   CONTROLLER_BUTTON_DPAD_DOWN  },
+-        { GAMEPAD_DPAD_LEFT,   CONTROLLER_BUTTON_DPAD_LEFT  },
+-        { GAMEPAD_DPAD_RIGHT,  CONTROLLER_BUTTON_DPAD_RIGHT },
+-    };
+-
+-    for (int i = 0; i < 6; i++) {
+-        int pressed = state->buttons & button_map_analog[i][1];
+-        s->in_state.bAnalogButtons[button_map_analog[i][0]] = pressed ? 0xff : 0;
+-    }
+-
+-    s->in_state.wButtons = 0;
+-    for (int i = 0; i < 8; i++) {
+-        if (state->buttons & button_map_binary[i][1]) {
+-            s->in_state.wButtons |= BUTTON_MASK(button_map_binary[i][0]);
+-        }
++    if (s->kind == XID_KIND_LIGHTGUN) {
++        update_input_lightgun(s, state);
++        return;
+     }
+ 
+-    s->in_state.bAnalogButtons[GAMEPAD_LEFT_TRIGGER] = state->axis[CONTROLLER_AXIS_LTRIG] >> 7;
+-    s->in_state.bAnalogButtons[GAMEPAD_RIGHT_TRIGGER] = state->axis[CONTROLLER_AXIS_RTRIG] >> 7;
+-    s->in_state.sThumbLX = state->axis[CONTROLLER_AXIS_LSTICK_X];
+-    s->in_state.sThumbLY = state->axis[CONTROLLER_AXIS_LSTICK_Y];
+-    s->in_state.sThumbRX = state->axis[CONTROLLER_AXIS_RSTICK_X];
+-    s->in_state.sThumbRY = state->axis[CONTROLLER_AXIS_RSTICK_Y];
++    xgrid_xid_build_gamepad_report(
++        s->in_state, state->buttons,
++        state->axis[CONTROLLER_AXIS_LSTICK_X],
++        state->axis[CONTROLLER_AXIS_LSTICK_Y],
++        state->axis[CONTROLLER_AXIS_RSTICK_X],
++        state->axis[CONTROLLER_AXIS_RSTICK_Y],
++        state->axis[CONTROLLER_AXIS_LTRIG],
++        state->axis[CONTROLLER_AXIS_RTRIG]);
+ }
+ 
+ void usb_xid_handle_reset(USBDevice *dev)
+ {
++    USBXIDGamepadState *s = (USBXIDGamepadState *)dev;
++
+     DPRINTF("xid reset\n");
++    memset(&s->lightgun, 0, sizeof(s->lightgun));
++    s->sbc_pointer_active = false;
++    s->sbc_pointer_initialized = false;
+ }
+ 
+ void usb_xid_handle_control(USBDevice *dev, USBPacket *p,
+@@ -127,66 +322,56 @@ void usb_xid_handle_control(USBDevice *dev, USBPacket *p,
+         DPRINTF("xid GET_REPORT 0x%x\n", value);
+         update_input(s);
+         if (value == 0x0100) { /* input */
+-            if (length <= s->in_state.bLength) {
+-                memcpy(data, &s->in_state, s->in_state.bLength);
++            if (length <= s->in_report_size) {
++                memcpy(data, s->in_state, length);
+                 p->actual_length = length;
+             } else {
+                 p->status = USB_RET_STALL;
+             }
+         } else {
+             p->status = USB_RET_STALL;
+-            assert(!"USB XID failed to GET_REPORT");
+         }
+         break;
+     case ClassInterfaceOutRequest | HID_SET_REPORT:
+         DPRINTF("xid SET_REPORT 0x%x\n", value);
+         if (value == 0x0200) { /* output */
+-            /* Read length, then the entire packet */
+-            if (length == s->out_state.length) {
+-                memcpy(&s->out_state, data, sizeof(s->out_state));
+-
+-                /* FIXME: This should also be a STALL */
+-                assert(s->out_state.length == sizeof(s->out_state));
+-
++            if (length == s->out_report_size) {
++                memcpy(s->out_state, data, length);
+                 p->actual_length = length;
++                update_output(s);
+             } else {
+                 p->status = USB_RET_STALL;
+             }
+-            update_output(s);
++        } else if (value == 0x0201 && s->kind == XID_KIND_LIGHTGUN) {
++            /* Light-gun calibration: the host pointer aim is already exact. */
++            p->actual_length = length;
+         } else {
+             p->status = USB_RET_STALL;
+-            assert(!"USB XID failed to SET_REPORT");
+         }
+         break;
+     /* XID requests */
+     case VendorInterfaceRequest | USB_REQ_GET_DESCRIPTOR:
+         DPRINTF("xid GET_DESCRIPTOR 0x%x\n", value);
+         if (value == 0x4200) {
+-            assert(s->xid_desc->bLength <= length);
+-            memcpy(data, s->xid_desc, s->xid_desc->bLength);
+-            p->actual_length = s->xid_desc->bLength;
++            int n = MIN(length, s->xid_desc->bLength);
++            memcpy(data, s->xid_desc, n);
++            p->actual_length = n;
+         } else {
+             p->status = USB_RET_STALL;
+-            assert(!"USB XID failed to GET_DESCRIPTOR");
+         }
+         break;
+     case VendorInterfaceRequest | XID_GET_CAPABILITIES:
+         DPRINTF("xid XID_GET_CAPABILITIES 0x%x\n", value);
+         if (value == 0x0100) {
+-            if (length > s->in_state_capabilities.bLength) {
+-                length = s->in_state_capabilities.bLength;
+-            }
+-            memcpy(data, &s->in_state_capabilities, length);
+-            p->actual_length = length;
++            int n = MIN(length, s->in_report_size);
++            memcpy(data, s->in_capabilities, n);
++            p->actual_length = n;
+         } else if (value == 0x0200) {
+-            if (length > s->out_state_capabilities.length) {
+-                length = s->out_state_capabilities.length;
+-            }
+-            memcpy(data, &s->out_state_capabilities, length);
+-            p->actual_length = length;
++            int n = MIN(length, s->out_report_size);
++            memcpy(data, s->out_capabilities, n);
++            p->actual_length = n;
+         } else {
+             p->status = USB_RET_STALL;
+-            assert(!"USB XID failed to GET_CAPABILITIES");
+         }
+         break;
+     case ((USB_DIR_IN|USB_TYPE_CLASS|USB_RECIP_DEVICE)<<8)
+@@ -197,7 +382,6 @@ void usb_xid_handle_control(USBDevice *dev, USBPacket *p,
+         memset(data, 0x00, length);
+         //FIXME: Intended for the hub: usbd_get_hub_descriptor, UT_READ_CLASS?!
+         p->status = USB_RET_STALL;
+-        //assert(false);
+         break;
+     case ((USB_DIR_OUT|USB_TYPE_STANDARD|USB_RECIP_ENDPOINT)<<8)
+              | USB_REQ_CLEAR_FEATURE:
+@@ -210,19 +394,10 @@ void usb_xid_handle_control(USBDevice *dev, USBPacket *p,
+     default:
+         DPRINTF("xid USB stalled on request 0x%x value 0x%x\n", request, value);
+         p->status = USB_RET_STALL;
+-        assert(!"USB XID stalled on request");
+         break;
+     }
+ }
+ 
+-#if 0
+-static void usb_xid_handle_destroy(USBDevice *dev)
+-{
+-    USBXIDState *s = DO_UPCAST(USBXIDState, dev, dev);
+-    DPRINTF("xid handle_destroy\n");
+-}
+-#endif
+-
+ void usb_xbox_gamepad_unrealize(USBDevice *dev)
+ {
+ }
+diff --git a/core/hw/xbox/xid.h b/core/hw/xbox/xid.h
+index 5b846615..86e50023 100644
+--- a/core/hw/xbox/xid.h
++++ b/core/hw/xbox/xid.h
+@@ -32,6 +32,8 @@
+ #include "system/system.h"
+ #include "ui/console.h"
+ #include "ui/xemu-input.h"
++#include "xgrid-core/input/xgrid-lightgun.h"
++#include "xgrid-core/input/xgrid-xid.h"
+ 
+ // #define DEBUG_XID
+ #ifdef DEBUG_XID
+@@ -48,32 +50,27 @@
+ #define XID_GET_CAPABILITIES 0x01
+ 
+ #define XID_DEVICETYPE_GAMEPAD 0x01
++#define XID_DEVICETYPE_STEEL_BATTALION 0x80
+ 
+ #define XID_DEVICESUBTYPE_GAMEPAD 0x01
+ #define XID_DEVICESUBTYPE_GAMEPAD_S 0x02
++#define XID_DEVICESUBTYPE_WHEEL 0x10
++#define XID_DEVICESUBTYPE_LIGHTGUN 0x50
++#define XID_DEVICESUBTYPE_STEEL_BATTALION 0x01
+ 
+ #define TYPE_USB_XID_GAMEPAD "usb-xbox-gamepad"
+ #define TYPE_USB_XID_GAMEPAD_S "usb-xbox-gamepad-s"
+-
+-#define GAMEPAD_A 0
+-#define GAMEPAD_B 1
+-#define GAMEPAD_X 2
+-#define GAMEPAD_Y 3
+-#define GAMEPAD_BLACK 4
+-#define GAMEPAD_WHITE 5
+-#define GAMEPAD_LEFT_TRIGGER 6
+-#define GAMEPAD_RIGHT_TRIGGER 7
+-
+-#define GAMEPAD_DPAD_UP 8
+-#define GAMEPAD_DPAD_DOWN 9
+-#define GAMEPAD_DPAD_LEFT 10
+-#define GAMEPAD_DPAD_RIGHT 11
+-#define GAMEPAD_START 12
+-#define GAMEPAD_BACK 13
+-#define GAMEPAD_LEFT_THUMB 14
+-#define GAMEPAD_RIGHT_THUMB 15
+-
+-#define BUTTON_MASK(button) (1 << ((button) - GAMEPAD_DPAD_UP))
++#define TYPE_USB_XID_WHEEL "usb-xbox-wheel"
++#define TYPE_USB_XID_LIGHTGUN "usb-xbox-lightgun"
++#define TYPE_USB_XID_STEEL_BATTALION "usb-xbox-steel-battalion"
++
++typedef enum XIDControllerKind {
++    XID_KIND_GAMEPAD,
++    XID_KIND_GAMEPAD_S,
++    XID_KIND_WHEEL,
++    XID_KIND_LIGHTGUN,
++    XID_KIND_STEEL_BATTALION,
++} XIDControllerKind;
+ 
+ enum {
+     STR_MANUFACTURER = 1,
+@@ -94,33 +91,23 @@ typedef struct XIDDesc {
+     uint16_t wAlternateProductIds[4];
+ } QEMU_PACKED XIDDesc;
+ 
+-typedef struct XIDGamepadReport {
+-    uint8_t bReportId;
+-    uint8_t bLength;
+-    uint16_t wButtons;
+-    uint8_t bAnalogButtons[8];
+-    int16_t sThumbLX;
+-    int16_t sThumbLY;
+-    int16_t sThumbRX;
+-    int16_t sThumbRY;
+-} QEMU_PACKED XIDGamepadReport;
+-
+-typedef struct XIDGamepadOutputReport {
+-    uint8_t report_id; // FIXME: is this correct?
+-    uint8_t length;
+-    uint16_t left_actuator_strength;
+-    uint16_t right_actuator_strength;
+-} QEMU_PACKED XIDGamepadOutputReport;
+-
+ typedef struct USBXIDGamepadState {
+     USBDevice dev;
+     USBEndpoint *intr;
+     const XIDDesc *xid_desc;
+-    XIDGamepadReport in_state;
+-    XIDGamepadReport in_state_capabilities;
+-    XIDGamepadOutputReport out_state;
+-    XIDGamepadOutputReport out_state_capabilities;
++    XIDControllerKind kind;
+     uint8_t device_index;
++    uint8_t in_report_size;
++    uint8_t out_report_size;
++    uint8_t in_state[XGRID_XID_SBC_INPUT_REPORT_SIZE];
++    uint8_t out_state[XGRID_XID_SBC_OUTPUT_REPORT_SIZE];
++    uint8_t in_capabilities[XGRID_XID_SBC_INPUT_REPORT_SIZE];
++    uint8_t out_capabilities[XGRID_XID_SBC_OUTPUT_REPORT_SIZE];
++    XGridLightgunState lightgun;
++    bool sbc_pointer_active;
++    bool sbc_pointer_initialized;
++    float sbc_pointer_x;
++    float sbc_pointer_y;
+ } USBXIDGamepadState;
+ 
+ void update_input(USBXIDGamepadState *s);
+@@ -130,8 +117,4 @@ void usb_xid_handle_control(USBDevice *dev, USBPacket *p, int request,
+                             int value, int index, int length, uint8_t *data);
+ void usb_xbox_gamepad_unrealize(USBDevice *dev);
+ 
+-#if 0
+-void usb_xid_handle_destroy(USBDevice *dev);
+ #endif
+-
+-#endif
+\ No newline at end of file
+diff --git a/core/tests/unit/meson.build b/core/tests/unit/meson.build
+index bd2e1a40..c39d2f8f 100644
+--- a/core/tests/unit/meson.build
++++ b/core/tests/unit/meson.build
+@@ -91,6 +91,12 @@ tests = {
+   'test-xgrid-host-input': [
+     '../../xgrid-core/input/xgrid-host-input.c',
+   ],
++  'test-xgrid-xid': [
++    '../../xgrid-core/input/xgrid-xid.c',
++  ],
++  'test-xgrid-lightgun': [
++    '../../xgrid-core/input/xgrid-lightgun.c',
++  ],
+   'test-xgrid-lifecycle': [
+     '../../xgrid-core/lifecycle/xgrid-lifecycle.c',
+     '../../xgrid-core/events/xgrid-events.c',
+diff --git a/core/ui/xemu-input.c b/core/ui/xemu-input.c
+index 4eb00893..7deadb15 100644
+--- a/core/ui/xemu-input.c
++++ b/core/ui/xemu-input.c
+@@ -229,6 +229,12 @@ static const char *get_bound_driver(int port)
+         return DRIVER_DUKE;
+     if (strcmp(driver, DRIVER_S) == 0)
+         return DRIVER_S;
++    if (strcmp(driver, DRIVER_WHEEL) == 0)
++        return DRIVER_WHEEL;
++    if (strcmp(driver, DRIVER_LIGHTGUN) == 0)
++        return DRIVER_LIGHTGUN;
++    if (strcmp(driver, DRIVER_STEEL_BATTALION) == 0)
++        return DRIVER_STEEL_BATTALION;
+ 
+     return DRIVER_DUKE;
+ }
+@@ -835,6 +841,73 @@ bool xemu_input_get_display_viewport(float *x, float *y, float *w, float *h)
+     return display_viewport_w > 0 && display_viewport_h > 0;
+ }
+ 
++void xemu_input_get_pointer(bool *over_picture, float *x, float *y,
++                            bool *left, bool *right, bool *middle)
++{
++    SDL_Window *window;
++    float mouse_x = 0.0f, mouse_y = 0.0f;
++    Uint32 buttons = 0;
++    int width = 0, height = 0;
++    float vx, vy, vw, vh;
++
++    if (over_picture) {
++        *over_picture = false;
++    }
++    if (x) {
++        *x = 0.0f;
++    }
++    if (y) {
++        *y = 0.0f;
++    }
++    if (left) {
++        *left = false;
++    }
++    if (right) {
++        *right = false;
++    }
++    if (middle) {
++        *middle = false;
++    }
++
++    window = SDL_GetMouseFocus();
++    if (!window) {
++        return;
++    }
++
++    buttons = SDL_GetMouseState(&mouse_x, &mouse_y);
++    if (left) {
++        *left = (buttons & SDL_BUTTON_LMASK) != 0;
++    }
++    if (right) {
++        *right = (buttons & SDL_BUTTON_RMASK) != 0;
++    }
++    if (middle) {
++        *middle = (buttons & SDL_BUTTON_MMASK) != 0;
++    }
++
++    SDL_GetWindowSize(window, &width, &height);
++    if (width <= 0 || height <= 0 ||
++        !xemu_input_get_display_viewport(&vx, &vy, &vw, &vh)) {
++        return;
++    }
++
++    float nx = (mouse_x / (float)width - vx) / vw;
++    float ny = (mouse_y / (float)height - vy) / vh;
++    if (nx < 0.0f || nx > 1.0f || ny < 0.0f || ny > 1.0f) {
++        return;
++    }
++
++    if (over_picture) {
++        *over_picture = true;
++    }
++    if (x) {
++        *x = nx * 2.0f - 1.0f;
++    }
++    if (y) {
++        *y = ny * 2.0f - 1.0f;
++    }
++}
++
+ /* A Chihiro binding in the 1000 range is 1000 plus SDL's button number:
+  * 1001 = left, 1003 = right. SDL's button mask uses bit (button - 1). */
+ static bool chihiro_mouse_button(int binding, uint32_t buttons)
+diff --git a/core/ui/xemu-input.h b/core/ui/xemu-input.h
+index 3d5b37c0..4fcb3a65 100644
+--- a/core/ui/xemu-input.h
++++ b/core/ui/xemu-input.h
+@@ -34,6 +34,9 @@
+ 
+ #define DRIVER_DUKE "usb-xbox-gamepad"
+ #define DRIVER_S "usb-xbox-gamepad-s"
++#define DRIVER_WHEEL "usb-xbox-wheel"
++#define DRIVER_LIGHTGUN "usb-xbox-lightgun"
++#define DRIVER_STEEL_BATTALION "usb-xbox-steel-battalion"
+ 
+ #define DRIVER_DUKE_DISPLAY_NAME "Xbox Controller"
+ #define DRIVER_S_DISPLAY_NAME "Xbox Controller S"
+@@ -167,6 +170,14 @@ bool xemu_input_chihiro_gun_active(void);
+ void xemu_input_set_display_viewport(float x, float y, float w, float h);
+ bool xemu_input_get_display_viewport(float *x, float *y, float *w, float *h);
+ 
++/*
++ * Reads the host pointer over the core window's picture. `x`/`y` are -1..1
++ * with positive y down; the button flags report the pointer buttons while the
++ * core window has mouse focus.
++ */
++void xemu_input_get_pointer(bool *over_picture, float *x, float *y,
++                            bool *left, bool *right, bool *middle);
++
+ #ifdef __cplusplus
+ }
+ #endif

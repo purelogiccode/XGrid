@@ -1,4 +1,5 @@
 using System;
+using XGrid.Core.Xemu;
 using XGrid.Input;
 
 namespace XGrid.Frontend.Avalonia.Models;
@@ -44,6 +45,7 @@ public static class HandheldPreset
         ArgumentNullException.ThrowIfNull(input);
         input.Gamepad = InputDefaults.Gamepad();
         input.PlayerGamepads = [0, 1, 2, 3];
+        input.ControllerKinds = XemuControllerKinds.Defaults();
         input.LeftDeadZonePercent = GamepadMappingOptions.DefaultLeftDeadZonePercent;
         input.RightDeadZonePercent = GamepadMappingOptions.DefaultRightDeadZonePercent;
         input.TriggerThresholdPercent = GamepadMappingOptions.DefaultTriggerThresholdPercent;

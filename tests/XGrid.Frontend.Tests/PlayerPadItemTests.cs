@@ -1,3 +1,4 @@
+using XGrid.Core.Xemu;
 using XGrid.Frontend.Avalonia.ViewModels;
 using XGrid.Input;
 using Xunit;
@@ -19,6 +20,24 @@ public sealed class PlayerPadItemTests
             var item = new PlayerPadItem(player: 2, slot);
             Assert.Equal(slot, item.ToSlot());
         }
+    }
+
+    [Fact]
+    public void ControllerKindRoundTripsThroughTheRow()
+    {
+        var item = new PlayerPadItem(player: 1, slot: 0, XemuControllerKinds.SteelBattalion);
+
+        Assert.Equal(XemuControllerKinds.SteelBattalion, item.ToControllerKind());
+        Assert.Equal("Steel Battalion controller", item.SelectedKind.Label);
+    }
+
+    [Fact]
+    public void UnknownControllerKindFallsBackToTheGamepad()
+    {
+        var item = new PlayerPadItem(player: 3, slot: 1, "bogus");
+
+        Assert.Equal(XemuControllerKinds.Gamepad, item.ToControllerKind());
+        Assert.Equal("Xbox Controller", item.SelectedKind.Label);
     }
 
     [Fact]

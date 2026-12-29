@@ -609,12 +609,37 @@ public sealed class XemuTomlWriterTests
         string toml = XemuTomlWriter.Build(settings);
 
         // The core binds a controller only when the port's device id matches, so
-        // the binding is `port1`; `port1_driver` is the USB device type and keeps
-        // its Duke default. Writing the driver instead left port 1 unbound, and
-        // the shell's pad was never read.
+        // the binding is `port1`; portN_driver selects each port's USB XID device
+        // and defaults to the Duke gamepad.
         Assert.Contains("[input.bindings]", toml, StringComparison.Ordinal);
         Assert.Contains("port1 = 'keyboard'", toml, StringComparison.Ordinal);
-        Assert.DoesNotContain("port1_driver", toml, StringComparison.Ordinal);
+        Assert.Contains("port1_driver = 'usb-xbox-gamepad'", toml, StringComparison.Ordinal);
+        Assert.Contains("port2_driver = 'usb-xbox-gamepad'", toml, StringComparison.Ordinal);
+        Assert.Contains("port3_driver = 'usb-xbox-gamepad'", toml, StringComparison.Ordinal);
+        Assert.Contains("port4_driver = 'usb-xbox-gamepad'", toml, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Build_WritesEachPortsControllerType()
+    {
+        XemuLaunchSettings settings = CreateSettings() with
+        {
+            InputSinkName = "xgrid-input-test",
+            ControllerKinds =
+            [
+                XemuControllerKinds.LightGun,
+                XemuControllerKinds.SteelBattalion,
+                XemuControllerKinds.SteeringWheel,
+                XemuControllerKinds.ControllerS,
+            ],
+        };
+
+        string toml = XemuTomlWriter.Build(settings);
+
+        Assert.Contains("port1_driver = 'usb-xbox-lightgun'", toml, StringComparison.Ordinal);
+        Assert.Contains("port2_driver = 'usb-xbox-steel-battalion'", toml, StringComparison.Ordinal);
+        Assert.Contains("port3_driver = 'usb-xbox-wheel'", toml, StringComparison.Ordinal);
+        Assert.Contains("port4_driver = 'usb-xbox-gamepad-s'", toml, StringComparison.Ordinal);
     }
 
     [Fact]

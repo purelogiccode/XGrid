@@ -91,6 +91,12 @@ tests = {
   'test-xgrid-host-input': [
     '../../xgrid-core/input/xgrid-host-input.c',
   ],
+  'test-xgrid-xid': [
+    '../../xgrid-core/input/xgrid-xid.c',
+  ],
+  'test-xgrid-lightgun': [
+    '../../xgrid-core/input/xgrid-lightgun.c',
+  ],
   'test-xgrid-lifecycle': [
     '../../xgrid-core/lifecycle/xgrid-lifecycle.c',
     '../../xgrid-core/events/xgrid-events.c',

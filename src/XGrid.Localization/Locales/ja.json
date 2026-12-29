@@ -146,6 +146,7 @@
     "ui.choose_the_second_player_s_sdl_gamepad": "2 番目のプレイヤーの SDL ゲームパッドを選択します",
     "ui.choose_the_window_size_used_when_the_core_starts": "コアの起動時に使用されるウィンドウ サイズを選択します",
     "ui.choose_the_xinput_slot_for_this_player": "このプレイヤーのコントローラー スロットを選択してください",
+    "ui.choose_the_controller_type_emulated_for_this_player": "このプレイヤーでエミュレートするコントローラーの種類を選択",
     "ui.choose_your_xbox_bios_image": "Xbox BIOS 画像を選択してください",
     "ui.clear": "クリア",
     "ui.clear_binding": "クリアバインディング",

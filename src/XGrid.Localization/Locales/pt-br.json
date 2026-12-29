@@ -146,6 +146,7 @@
     "ui.choose_the_second_player_s_sdl_gamepad": "Escolha o gamepad SDL do segundo jogador",
     "ui.choose_the_window_size_used_when_the_core_starts": "Escolha o tamanho da janela usada quando o núcleo é iniciado",
     "ui.choose_the_xinput_slot_for_this_player": "Escolha o slot do controle para este jogador",
+    "ui.choose_the_controller_type_emulated_for_this_player": "Escolha o tipo de controle emulado para este jogador",
     "ui.choose_your_xbox_bios_image": "Escolha sua imagem Xbox BIOS",
     "ui.clear": "Limpar",
     "ui.clear_binding": "Ligação clara",
