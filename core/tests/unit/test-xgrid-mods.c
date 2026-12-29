@@ -585,6 +585,53 @@ static void test_root_jmp_filter(void)
     g_free(root);
 }
 
+static void test_mod_txt_refresh(void)
+{
+    char *root = g_dir_make_tmp("xgrid-refresh-XXXXXX", NULL);
+    char *mods = g_build_filename(root, "mods", NULL);
+    char *title_dir = g_build_filename(mods, "4D530004.1", NULL);
+    char *mod_a = g_build_filename(title_dir, "a120", NULL);
+    char *mod_b = g_build_filename(title_dir, "b180", NULL);
+    char *mod_c = g_build_filename(title_dir, "cbad", NULL);
+
+    g_assert_nonnull(root);
+    g_assert_cmpint(g_mkdir_with_parents(mod_a, 0755), ==, 0);
+    g_assert_cmpint(g_mkdir_with_parents(mod_b, 0755), ==, 0);
+    g_assert_cmpint(g_mkdir_with_parents(mod_c, 0755), ==, 0);
+
+    char *path = g_build_filename(mod_a, "mod.txt", NULL);
+    write_text(path, "name: A\nrefresh: 120\n");
+    g_free(path);
+    path = g_build_filename(mod_b, "mod.txt", NULL);
+    write_text(path, "refresh: 180\nrefresh: 100\n");
+    g_free(path);
+    path = g_build_filename(mod_c, "mod.txt", NULL);
+    write_text(path,
+               "refresh: 5\n"
+               "refresh: 999\n"
+               "refresh: 30x\n"
+               "\n"
+               "[default.xbe]\n"
+               "refresh: 240\n");
+    g_free(path);
+
+    XGridModsPlan *plan = NULL;
+    g_assert_true(xgrid_mods_plan_build(mods, TEST_TITLE_ID, TEST_XBE_VERSION,
+                                        1u, &plan));
+    /* The highest valid header wins; invalid values and section lines are
+     * ignored. */
+    g_assert_cmpuint(xgrid_mods_plan_refresh_hz(plan), ==, 180);
+    xgrid_mods_plan_free(plan);
+
+    g_free(mod_c);
+    g_free(mod_b);
+    g_free(mod_a);
+    g_free(title_dir);
+    g_free(mods);
+    remove_tree(root);
+    g_free(root);
+}
+
 static void test_plan_and_overlay(void)
 {
     char *root = g_dir_make_tmp("xgrid-mods-XXXXXX", NULL);
@@ -767,6 +814,7 @@ int main(int argc, char **argv)
     g_test_add_func("/xgrid/mods/jmp", test_jmp_patch);
     g_test_add_func("/xgrid/mods/jmp-append-overlay", test_jmp_append_overlay);
     g_test_add_func("/xgrid/mods/root-jmp-filter", test_root_jmp_filter);
+    g_test_add_func("/xgrid/mods/mod-txt-refresh", test_mod_txt_refresh);
     g_test_add_func("/xgrid/mods/plan-overlay", test_plan_and_overlay);
     return g_test_run();
 }

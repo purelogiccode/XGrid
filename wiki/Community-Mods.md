@@ -61,8 +61,10 @@ author: Example author
 lines use console virtual addresses: hex bytes write directly, and
 `old -> new` checks the existing bytes first (same length required). Addresses
 map through the XBE headers and sections; addresses outside loaded XBE data are
-skipped. `refresh:` is ignored and `[$u\default.xbe]` title-update sections are
-skipped with a log message.
+skipped. `refresh: <Hz>` in the header runs the console's vblank at that rate
+for a 60 Hz video mode (20 to 480 Hz; a 50 Hz mode scales by the same ratio)
+and the highest matching value wins. `[$u\default.xbe]` title-update sections
+are skipped with a log message.
 
 `files/` mirrors the disc root: `files/media/title.xpr` replaces
 `media\title.xpr`, and new paths are added with new folders. Names are

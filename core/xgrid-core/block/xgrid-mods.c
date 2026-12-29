@@ -39,6 +39,7 @@ typedef struct XGridModCandidate {
 struct XGridModsPlan {
     GPtrArray *files;
     GPtrArray *patches;
+    uint32_t refresh_hz;
 };
 
 typedef struct XGridJmpRecord {
@@ -1033,6 +1034,11 @@ const XGridModPatchOp *xgrid_mods_plan_patch(const XGridModsPlan *plan,
     return g_ptr_array_index(plan->patches, index);
 }
 
+uint32_t xgrid_mods_plan_refresh_hz(const XGridModsPlan *plan)
+{
+    return plan != NULL ? plan->refresh_hz : 0;
+}
+
 static void plan_add_file(XGridModsPlan *plan, XGridModFileKind kind,
                           const char *disc_path, const char *host_path)
 {
@@ -1187,13 +1193,44 @@ static bool mod_txt_parse_line(XGridModsPlan *plan, const char *disc_path,
     return true;
 }
 
+static void mod_txt_parse_refresh(XGridModsPlan *plan, const char *value,
+                                  const char *label)
+{
+    char *end = NULL;
+    errno = 0;
+    unsigned long hz = strtoul(value, &end, 10);
+
+    while (end != NULL && (*end == ' ' || *end == '\t')) {
+        end++;
+    }
+    if (end == value || errno != 0 || hz < XGRID_MODS_REFRESH_MIN_HZ ||
+        hz > XGRID_MODS_REFRESH_MAX_HZ || (end != NULL && *end != '\0')) {
+        fprintf(stderr,
+                "xgrid-mods: %s: invalid refresh '%s' (expected %u..%u Hz)\n",
+                label, value, XGRID_MODS_REFRESH_MIN_HZ,
+                XGRID_MODS_REFRESH_MAX_HZ);
+        return;
+    }
+
+    if (hz > plan->refresh_hz) {
+        plan->refresh_hz = (uint32_t)hz;
+    }
+}
+
+typedef enum XGridModTxtSection {
+    XGRID_MOD_TXT_HEADERS = 0,
+    XGRID_MOD_TXT_XBE,
+    XGRID_MOD_TXT_UPDATE,
+    XGRID_MOD_TXT_INVALID,
+} XGridModTxtSection;
+
 static void mod_txt_parse(XGridModsPlan *plan, const char *path,
                           const char *folder_label)
 {
     char *text = NULL;
     size_t length = 0;
+    XGridModTxtSection section_state = XGRID_MOD_TXT_HEADERS;
     char current_xbe[256] = "";
-    bool current_supported = false;
 
     if (!mods_read_text(path, &text, &length)) {
         return;
@@ -1222,36 +1259,40 @@ static void mod_txt_parse(XGridModsPlan *plan, const char *path,
                 trimmed[trimmed_len - 1] == ']') {
                 trimmed[trimmed_len - 1] = '\0';
                 char *section = mods_trim(trimmed + 1);
-                current_supported = false;
+                current_xbe[0] = '\0';
+                section_state = XGRID_MOD_TXT_INVALID;
                 if (section[0] == '$' &&
-                    (section[1] == 'u' || section[1] == 'U')) {
-                    current_xbe[0] = '\0';
+                    (section[1] == 'u' || section[1] == 'U') &&
+                    (section[2] == '\\' || section[2] == '/') &&
+                    xgrid_mods_normalize_disc_path(
+                        section + 3, current_xbe, sizeof(current_xbe))) {
+                    section_state = XGRID_MOD_TXT_UPDATE;
                     fprintf(stderr,
                             "xgrid-mods: %s: title-update section [%s] is not "
                             "applied\n",
                             folder_label, section);
                 } else if (xgrid_mods_normalize_disc_path(
                                section, current_xbe, sizeof(current_xbe))) {
-                    current_supported = true;
+                    section_state = XGRID_MOD_TXT_XBE;
                 } else {
                     current_xbe[0] = '\0';
                     fprintf(stderr,
                             "xgrid-mods: %s: invalid patch section [%s]\n",
                             folder_label, section);
                 }
-            } else if (current_supported) {
+            } else if (section_state == XGRID_MOD_TXT_XBE) {
                 if (!mod_txt_parse_line(plan, current_xbe, folder_label,
                                         trimmed)) {
                     fprintf(stderr,
                             "xgrid-mods: %s: [%s] \"%s\": not a patch line\n",
                             folder_label, current_xbe, trimmed);
                 }
-            } else if (current_xbe[0] == '\0') {
+            } else if (section_state == XGRID_MOD_TXT_HEADERS) {
                 char key[32];
                 const char *value = NULL;
                 if (mods_header_value(trimmed, key, sizeof(key), &value) &&
                     strcmp(key, "refresh") == 0 && value[0] != '\0') {
-                    /* Frame pacing hints are not applied by the core. */
+                    mod_txt_parse_refresh(plan, value, folder_label);
                 }
             }
         }

@@ -47,6 +47,10 @@ typedef struct XGridModPatchOp {
     size_t new_len;
 } XGridModPatchOp;
 
+/* Smallest and largest vblank rate a mod.txt refresh: header can request. */
+#define XGRID_MODS_REFRESH_MIN_HZ 20u
+#define XGRID_MODS_REFRESH_MAX_HZ 480u
+
 typedef struct XGridModsPlan XGridModsPlan;
 
 /* Builds the ordered overlay plan for one XBE identity. Missing roots or no
@@ -61,6 +65,9 @@ const XGridModFileOp *xgrid_mods_plan_file(const XGridModsPlan *plan,
 size_t xgrid_mods_plan_patch_count(const XGridModsPlan *plan);
 const XGridModPatchOp *xgrid_mods_plan_patch(const XGridModsPlan *plan,
                                              size_t index);
+
+/* Highest refresh: rate requested by a matching mod.txt, or 0 for none. */
+uint32_t xgrid_mods_plan_refresh_hz(const XGridModsPlan *plan);
 
 /* Normalizes a disc-relative path to slash-separated form. Rejects empty,
  * absolute, drive-qualified, parent-relative and overlong paths. */
