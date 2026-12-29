@@ -12,6 +12,8 @@ For a release tag:
 - the tracked core in `core/`;
 - XGrid's native additions in `core/xgrid-core/`;
 - upstream edits in `core/xemu-patches/`;
+- the xbased fallback core source in `core/xbased/` and any edits in
+  `core/xbased-patches/`;
 - the build, packaging and test scripts in `scripts/`;
 - the license and notice files.
 

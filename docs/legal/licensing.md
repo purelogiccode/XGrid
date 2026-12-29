@@ -22,11 +22,23 @@ notices:
 XGrid's additions in `core/xgrid-core/` are GPL-2.0-or-later. Edits to upstream
 files are recorded in `core/xemu-patches/`.
 
+## The fallback core
+
+`core/xbased/` is an unmodified source import of **xbased 1.4.10** (provenance
+in `core/xbased/XGRID-PROVENANCE.md`). It and the XGrid host around it are
+**GPL-3.0-or-later**; the third-party parts keep the notices under
+`core/xbased/licenses/`. The fallback core is built as its own executable
+(`XGridXbasedCore`) and is not linked with the xemu/QEMU core or the shell.
+XGrid's own code remains GPL-2.0-or-later, which can be used under
+GPL-3.0-or-later where the fallback core is distributed with it. Changes to
+files under `core/xbased/`, if any, are recorded in `core/xbased-patches/`.
+
 ## Third-party components
 
 | Component | License | Role |
 | --- | --- | --- |
 | xemu / QEMU | GPL-2.0 family, LGPL, MIT per file | Emulation core. |
+| xbased 1.4.10 | GPL-3.0-or-later; LGPL-2.1+/GPL-2.0+/BSD-3-Clause/MIT per file | Fallback emulation core under `core/xbased/`, built as a separate executable. |
 | libchdr | BSD-3-Clause | CHD decoding (`block/xgridchd.c`). |
 | libCCI | GPL-2.0-or-later | CCI header/index and LZ4 sector decoding (`block/xgridcci.c`). |
 | NVIDIA NVENC API header (`ffnvcodec` 13.0) | MIT | Runtime-loaded NVENC interface definitions for hardware H.264/AV1 recording (`record/xgrid-record-nvenc.c`); no NVIDIA runtime is redistributed. |
@@ -64,6 +76,12 @@ GPL-2.0-or-later, the combined distribution is made under GPL-3.0-or-later where
 those libraries are included; the GPL-2.0-only xemu/QEMU files are used under
 GPL-2.0, which that combination permits. Serilog and its sinks are Apache-2.0,
 which is compatible with the same GPL-3.0-or-later combination.
+
+When the bundle includes the xbased fallback core, that core is a separate
+`XGridXbasedCore` program under GPL-3.0-or-later. It is not linked with the
+GPL-2.0-only xemu/QEMU files; the package as a whole includes GPL-3.0-or-later
+components and ships their source and notices (`core/xbased/`, its `COPYING`
+and `licenses/`).
 
 ## Linux core package
 

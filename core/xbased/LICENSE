@@ -1,0 +1,77 @@
+xbased is free software: you can redistribute it and/or modify it under the
+terms of the GNU General Public License as published by the Free Software
+Foundation, either version 3 of the License, or (at your option) any later
+version. The full text is in COPYING.
+
+xbased is distributed in the hope that it will be useful, but WITHOUT ANY
+WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR
+A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+
+Anyone who distributes xbased, or a work based on it, in binary form must also
+make its complete corresponding source code available under the same license.
+
+Parts from other projects keep their own licenses, all compatible with the
+above:
+
+- The MCPX APU (native/dev/apu) is xemu's device, ported to the native core.
+  Each of its files keeps the license its header states:
+  - GNU Lesser General Public License, version 2 or later
+    (licenses/LGPL-2.1.txt): apu.c, apu_debug.h, apu_int.h, apu_regs.h,
+    debug.c, fpconv.h, dsp/dsp_dma.c, dsp/dsp_dma.h, dsp/dsp_dma_regs.h,
+    dsp/gp_ep.c, dsp/gp_ep.h, vp/vp.c, vp/vp.h, vp/hrtf.h.
+  - GNU General Public License, version 2 or later (licenses/GPL-2.0.txt):
+    the DSP56300 emulator, adapted from Hatari's DSP M56001 emulation
+    (ARAnyM developer team): dsp/debug.c, dsp/debug.h, dsp/dsp.c, dsp/dsp.h,
+    dsp/dsp_cpu.c, dsp/dsp_cpu.h, dsp/dsp_cpu_regs.h, dsp/dsp_dis.c.inc,
+    dsp/dsp_emu.c.inc, dsp/dsp_state.h.
+  - GNU General Public License (licenses/GPL-2.0.txt): vp/svf.h, adapted
+    from the SWH LADSPA plugins (Steve Harris), whose source names no
+    version (svf_1214.xml: copyright "GPL"; xemu's header says GPLv2).
+  - BSD 3-Clause (licenses/adpcm-xq.license.txt): vp/adpcm.h, the ADPCM-XQ
+    decoder (David Bryant).
+  The rest of native/dev/apu (apu_base.h, out.c, state.c, vp/mix_inline.h,
+  vp/resample.*) is under the license above.
+- native/kernel/xboxkrnl.exe.def comes from nxdk: CC0-1.0.
+- native/cpu/rcp_p3.h: its RCPSS table is Bochs' (cpu/sse_rcp.cc, Stanislav
+  Shwartsman), GNU Lesser General Public License, version 2 or later
+  (licenses/LGPL-2.1.txt).
+- The window presenter's shaders (hw/xbox/hle/vk/swapchain.c): its FXAA is
+  FXAA 3.11 Quality (Timothy Lottes) as PCSX2's fxaa.fx tunes it, GNU
+  General Public License, version 3 or later; its upscaler is AMD
+  FidelityFX Super Resolution 1 (EASU and RCAS), MIT
+  (licenses/amd-fsr1.license.txt).
+- The shader presets in shaders/ come from libretro's slang-shaders, each
+  file under the license its header states (GPL version 2 or later, MIT,
+  public domain): shaders/README.md lists them. librashader, which runs
+  them, ships beside the executable as its own library (librashader.dll,
+  librashader.so): Mozilla Public License 2.0
+  (licenses/librashader.license.txt), its source at
+  https://github.com/SnowflakePowered/librashader (v0.12.0); its C headers
+  (native/third_party/librashader) are MIT, as their header states.
+- The libraries the executables are built with: SDL3, Zydis and Zycore,
+  glslang, volk, SPIRV-Reflect, nv2a_vsh_cpu, libchdr with its LZMA SDK and
+  zstd decoders, xxHash, libslirp, zlib, and on Windows the LLVM C++ runtime
+  (libc++, compiler-rt) and winpthreads. Their licenses are in licenses/.
+- A disc in a PC drive is read through GDOX's drive code
+  (https://gdox.korze.org, https://github.com/korzewarrior/gdox), CC0 1.0
+  (licenses/gdox.license.txt), with xbased's own hashes in its place
+  (native/core/gdox_hash.c). On Linux it reads the drives through libusb
+  1.0.29 (https://libusb.info), built into the executable, GNU Lesser General
+  Public License version 2.1 or later (licenses/libusb.license.txt). The Xbox
+  package has none of it.
+- Network folders are read through libsmb2
+  (https://github.com/sahlberg/libsmb2) on Linux, macOS and Android, built
+  into the executable, GNU Lesser General Public License version 2.1 or
+  later (licenses/libsmb2.license.txt). Windows and the Xbox have their own.
+- The Android app loads GPU drivers of the user's own through libadrenotools
+  by Billy Laws (https://github.com/bylaws/libadrenotools), with its
+  linkernsbypass, BSD 2-Clause (licenses/libadrenotools.license.txt), as
+  native/third_party/adrenotools has it with xbased's fixes.
+- The Xbox Series X|S package (tools/release/package_xbox.ps1) also carries
+  three prebuilt libraries, each in its licenses folder: SDL3 as the
+  SDL3-uwp project builds it for UWP apps (zlib,
+  https://github.com/XboxEmulationHub/SDL3-uwp), Mesa's Dozen, the Vulkan
+  driver over Direct3D 12 the renderer runs on there (vulkan_dzn.dll, MIT,
+  https://mesa3d.org), and the DXIL signer of Microsoft's DirectX Shader
+  Compiler that Dozen loads (dxil.dll), under Microsoft's own terms for
+  redistributing it.

@@ -14,6 +14,14 @@ as part of XGrid. Files keep their original GPL-2.0, LGPL-2.0/2.1-or-later and
 MIT notices. XGrid's additions in `core/xgrid-core/` are GPL-2.0-or-later;
 original edit provenance is recorded in `core/xemu-patches/`.
 
+## Fallback core
+
+`core/xbased/` is an unmodified source import of xbased 1.4.10, licensed
+**GPL-3.0-or-later** (per-file third-party notices under `core/xbased/licenses/`).
+It builds as its own `XGridXbasedCore` executable and is not linked with the
+xemu/QEMU core. Provenance is in `core/xbased/XGRID-PROVENANCE.md`; XGrid edits
+to it, if any, are recorded in `core/xbased-patches/`.
+
 ## Third parties
 
 | Component | License |

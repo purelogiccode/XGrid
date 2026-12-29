@@ -1,0 +1,124 @@
+/*
+ * xbased native core — the HLE GPU layer (hw/xbox/hle) on the native core:
+ * its host services (host.h), guest-write tracking and the debug probes.
+ */
+#ifndef NATIVE_HLE_HLE_NATIVE_H
+#define NATIVE_HLE_HLE_NATIVE_H
+
+#include "native/kernel/kernel.h"
+#include "hw/xbox/hle/host.h"
+
+#include <signal.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/* Before the guest runs: the HLE layer's init and its title start
+ * (push-buffer mode). */
+void nc_hle_boot(NcKernel *k, NcVm *vm, NcCpu *cpu, const NcCpuContext *boot);
+/* The run's end (core.c nc_core_end). Phase 1, after the vCPU thread
+ * returned and before any device or the VM goes: the decoder stopped, the
+ * run's GPU work done (its landings and reports in guest memory), the
+ * memory protections given back; nothing of the run runs or writes guest
+ * RAM after it. Phase 2 (nc_hle_end, before nc_dev_end and nc_vm_end): the
+ * run's GPU objects let go of, the title's shader caches written, every
+ * table as a new process has it; the device, the presenter (still showing
+ * the run's last picture), the overlay and the back end's threads stay.
+ * Both do nothing without a run (nc_hle_end calls nc_hle_stop if needed). */
+void nc_hle_stop(void);
+void nc_hle_end(void);
+/* At the app's start, once, before the first nc_hle_boot (any thread, the
+ * presenter's after it): the Vulkan device, its queues and the presenter's
+ * readiness for the process, so nc_present_frame and the overlay work with
+ * no run. False when there is none (no Vulkan, the device lacks what the
+ * HLE GPU needs, or it was lost): why (n bytes) says so, for the app's
+ * fallback to its own renderer. */
+bool nc_hle_gpu_init(char *why, size_t n);
+/* The app's first screen up, no run: the shaders every title draws by while
+ * its own are built, made in the background (their first build takes a driver
+ * seconds; later starts have them from their cache). Any thread, more than
+ * once is fine. */
+void nc_hle_warm(void);
+/* The device lost in this process (it stays lost): why, else NULL. */
+const char *nc_hle_gpu_lost_why(void);
+
+/* Why the title can't run on this device (the HLE GPU did not start), or
+ * NULL. */
+const char *nc_hle_fatal(void);
+/* Whose that is: the Vulkan driver's (it lacks what the HLE GPU needs) or
+ * the title's (the HLE GPU does not support it). NC_FATAL_GPU_LOST: the
+ * driver lost the device while the game ran (hle_host_gpu_lost).
+ * NC_FATAL_BOOT: the title didn't start (its file or XBE can't be read, the
+ * console couldn't be set up), the text saying which. */
+enum { NC_FATAL_NONE, NC_FATAL_DRIVER, NC_FATAL_TITLE, NC_FATAL_STATE, NC_FATAL_GPU_LOST, NC_FATAL_BOOT };
+/* Why the game can't go on: the core's own reasons (a savestate that
+ * couldn't load: NC_FATAL_STATE). */
+void nc_hle_set_fatal(int kind, const char *why);
+int nc_hle_fatal_kind(void);
+/* Before boot: the HLE GPU's render scale (1-4x the title's resolution). */
+void nc_hle_set_render_scale(int scale);
+/* Anisotropic filtering forced on the game's textures: 0 (the game's own), 2-16. */
+void nc_hle_set_anisotropy(int level);
+/* Before boot: where Vulkan's entry point comes from instead of the system's
+ * loader (a GPU driver of the user's own: app/gpu_driver.c on Android); its
+ * vkGetInstanceProcAddr, or NULL to take the system's after all. Called once,
+ * when the device is made; name says which driver in the log. */
+void nc_hle_set_vk_loader(void *(*loader)(void), const char *name);
+/* Before boot: the app's "Asynchronous shader compilation" and "Build cached
+ * shaders before starting" settings (hw/xbox/hle/vk/pipeasync.h). */
+void nc_hle_set_pipeline_options(bool async, bool prebuild, bool hybrid);
+/* The process about to end (a quit, a relaunch): the shader caches written
+ * (not after the GPU was lost). */
+void nc_hle_save_caches(void);
+
+/* host_native.c (host.h on this core): the registers probes see, set up at
+ * boot; the JIT flush the HLE asked for, at the end of a system op, or
+ * dropped when nothing is translated yet. */
+extern HleCpu nc_hle_regs;
+void nc_hle_host_init(NcKernel *k, NcVm *vm, NcCpu *cpu);
+void nc_hle_host_end(void);
+void nc_hle_host_flush(void);
+void nc_hle_host_flush_discard(void);
+
+/* NcCpuConfig.hook_query: a probe at eip (core/probe.h). */
+bool nc_hle_hook_query(void *opaque, uint32_t eip);
+
+/* NC_SYSOP_HOOK: the probe at EIP logs; the title's code there runs. */
+void nc_hle_hook(NcKernel *k, NcFrame *f);
+
+/* At the end of a system op: work the HLE layer asked for (a JIT flush). */
+void nc_hle_after_sysop(NcKernel *k);
+
+/* Guest-write tracking (dirty.c), from any thread's SIGSEGV/SIGBUS: a write
+ * to a page protected for tracking. Returns false if it isn't one. */
+bool nc_hle_dirty_fault(const siginfo_t *info, void *ucontext);
+#ifdef NC_VM_GROUPS
+/* A guest store the host made into [pa, pa + len) on a tracked page (vm.c's
+ * large host pages): counted as the guest's own would be. */
+void nc_hle_guest_stored(uint32_t pa, uint32_t len);
+/* ... a page beside it, not stored to, counted written so that their host
+ * page opens (nc_vm_grp_stored): not one of hle_mem_inner's. */
+void nc_hle_beside_stored(uint32_t pa, uint32_t len);
+#endif
+/* A watched code page's first store (core.c): its translations go. */
+void nc_core_code_written(uint32_t pa);
+
+/* debug: NC_WATCHPA="pa:len[:seconds]" (hex, then decimal), stores to that
+ * guest RAM logged (xbased-native-watch), armed after the seconds: a guest
+ * store with its exact EIP and the stack's return addresses, from the fault
+ * (nc_hle_watch_store), a host one (a kernel call or the HLE writing guest
+ * memory) with its length. The range is write-protected again after each
+ * system op (nc_hle_watch_rearm), so while the watch is on the HLE takes
+ * those pages as clean; armed from boot it can upset a title's start (PGR
+ * died in a read completion), hence the delay. Device writes (APU DMA) are
+ * NC_DEVWATCH's (dirty.c). */
+bool nc_hle_watch_pa(uint32_t pa);
+void nc_hle_watch_store(uint32_t va, uint32_t pa, uint32_t eip, uint32_t len);
+void nc_hle_watch_rearm(void);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif
