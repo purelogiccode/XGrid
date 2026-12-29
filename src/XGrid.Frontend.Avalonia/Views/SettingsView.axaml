@@ -2865,6 +2865,28 @@
                 </StackPanel>
               </StackPanel>
             </Border>
+
+            <Border Classes="card">
+              <StackPanel Spacing="14">
+                <StackPanel Spacing="3">
+                  <TextBlock Text="{Binding CommunityModsTitle}" Classes="h3" />
+                  <TextBlock Text="{Binding CommunityModsHint}"
+                             Classes="hint" TextWrapping="Wrap" />
+                </StackPanel>
+                <Border Classes="divider" />
+
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <Button Classes="ghost"
+                          Command="{Binding Shell.OpenModsFolderCommand}"
+                          ToolTip.Tip="{Binding OpenModsFolderToolTip}">
+                    <StackPanel Orientation="Horizontal" Spacing="7">
+                      <PathIcon Data="{x:Static local:AppIcons.Folder}" Width="13" Height="13" />
+                      <TextBlock Text="{Binding ModsFolderLabel}" />
+                    </StackPanel>
+                  </Button>
+                </StackPanel>
+              </StackPanel>
+            </Border>
           </StackPanel>
         </ScrollViewer>
       </TabItem>

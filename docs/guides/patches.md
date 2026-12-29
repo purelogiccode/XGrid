@@ -228,13 +228,22 @@ be restarted to apply the patch again.
 
 ## Cheat files and patches
 
-The [Memory and cheats](memory-cheats.md) workbench stores watched addresses
-and freeze toggles under `cheats/<TITLEID>.json` using the same top-level
-`titleId`/`version`/`name`/`writes` JSON shape plus optional per-write `label`
-and `frozen` fields. The patch engine ignores those extra fields, so a cheat
-file copied into `patches/` is also a valid one-shot patch. **Export frozen as
-patch...** writes the same standard patch format for frozen entries, and
-**Import patch or cheat...** reads patch-format JSON into the watch list.
+The [Memory and cheats](memory-cheats.md) workbench stores watched addresses,
+freeze toggles and scripted cheats under `cheats/<TITLEID>.json` using the same
+top-level `titleId`/`version`/`name`/`writes` JSON shape plus optional
+per-write `label` and `frozen` fields and an optional `scripts` array. The
+patch engine ignores those extra fields, so a cheat file with `writes` copied
+into `patches/` is also a valid one-shot patch; an all-scripts cheat file has
+no patch writes and stays with the cheat VM. **Export frozen as patch...**
+writes the standard patch format for frozen entries, and **Import patch or
+cheat...** reads patch/cheat JSON into the watch and script lists.
+
+## Community mods
+
+Older `.ips`/`.JMP` patches and `mod.txt` + `files/` disc overlays are not
+per-title JSON patches: they live under `<data>/mods/` and are applied by the
+core while the disc opens. See [Community mods](community-mods.md) for the
+formats and folder layout.
 
 ## Checking a title
 

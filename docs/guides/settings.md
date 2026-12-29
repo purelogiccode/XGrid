@@ -333,6 +333,9 @@ Per-title patches:
   patches and recommended settings to the game information panel; enabling or
   disabling an entry there saves or restores that title's override and records
   the change in `xemu/xgrid-patch-catalog.json`.
+- **Community mods** reads user-supplied `.ips`/`.JMP` patches and `mod.txt` +
+  `files/` overlays from `<data>/mods/` in the core when a disc opens.
+  **Mods folder** opens the folder; see [Community mods](community-mods.md).
 
 ## Library
 

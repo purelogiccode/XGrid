@@ -896,6 +896,60 @@ static int xgrid_cmd_frame_hash(void *opaque, const XGridCommand *command,
     return XGRID_STATUS_OK;
 }
 
+static int xgrid_cmd_cheat_clear(void *opaque,
+                                 const XGridCommand *command,
+                                 XGridCommandResult *result)
+{
+    (void)opaque;
+    (void)command;
+    result->value = xgrid_internal_cheat_clear();
+    return XGRID_STATUS_OK;
+}
+
+static int xgrid_cmd_cheat_add(void *opaque,
+                               const XGridCommand *command,
+                               XGridCommandResult *result)
+{
+    (void)opaque;
+    if (command->text == NULL || command->text[0] == '\0') {
+        result->value = -2;
+    } else {
+        result->value = xgrid_internal_cheat_add(
+            command->args[0], command->args[1], command->text);
+    }
+    return XGRID_STATUS_OK;
+}
+
+static int xgrid_cmd_cheat_line(void *opaque,
+                                const XGridCommand *command,
+                                XGridCommandResult *result)
+{
+    char error[256] = "";
+
+    (void)opaque;
+    if (command->text == NULL) {
+        result->value = -2;
+        return XGRID_STATUS_OK;
+    }
+    (void)xgrid_internal_cheat_line(command->args[0], command->text, error,
+                                    sizeof(error));
+    result->text = g_strdup(error);
+    result->release = g_free;
+    result->release_opaque = (void *)result->text;
+    result->value = 0;
+    return XGRID_STATUS_OK;
+}
+
+static int xgrid_cmd_cheat_set(void *opaque,
+                               const XGridCommand *command,
+                               XGridCommandResult *result)
+{
+    (void)opaque;
+    result->value = xgrid_internal_cheat_set(command->args[0],
+                                             command->args[1]);
+    return XGRID_STATUS_OK;
+}
+
 static int xgrid_cmd_present_filter(void *opaque,
                                     const XGridCommand *command,
                                     XGridCommandResult *result)
@@ -1280,4 +1334,16 @@ void xgrid_commands_register(XGridCommandRegistry *registry)
                                           xgrid_cmd_present_overlay);
     (void)xgrid_command_registry_register(registry, XGRID_CMD_AUDIO, "AUDIO",
                                           1, 1, xgrid_cmd_audio);
+    (void)xgrid_command_registry_register_on_thread(
+        registry, XGRID_CMD_CHEAT_CLEAR, "CHEAT", 0, 0, XGRID_THREAD_MAIN,
+        xgrid_cmd_cheat_clear);
+    (void)xgrid_command_registry_register_on_thread(
+        registry, XGRID_CMD_CHEAT_ADD, "CHEAT", 2, 2, XGRID_THREAD_MAIN,
+        xgrid_cmd_cheat_add);
+    (void)xgrid_command_registry_register_on_thread(
+        registry, XGRID_CMD_CHEAT_LINE, "CHEAT", 1, 1, XGRID_THREAD_MAIN,
+        xgrid_cmd_cheat_line);
+    (void)xgrid_command_registry_register_on_thread(
+        registry, XGRID_CMD_CHEAT_SET, "CHEAT", 2, 2, XGRID_THREAD_MAIN,
+        xgrid_cmd_cheat_set);
 }

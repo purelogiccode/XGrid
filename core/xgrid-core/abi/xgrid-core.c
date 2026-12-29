@@ -42,6 +42,8 @@
 #include "../input/xgrid-input-record.h"
 #include "../record/xgrid-record.h"
 #include "../block/xgrid-folder-image.h"
+#include "../cheats/xgrid-cheat-runtime.h"
+#include "../cheats/xgrid-cheats.h"
 #include "../xmu/xgrid-xmu.h"
 #ifdef CONFIG_AUDIO_WASAPI
 #include "audio/wasapi.h"
@@ -230,6 +232,7 @@ void xgrid_internal_machine_started(void)
      * themselves come from XGRID_DISPLAY_SHM and XGRID_INPUT_SHM.
      */
     xgrid_display_set_frame_callback(xgrid_core_display_frame, NULL);
+    xgrid_cheats_reset();
     qatomic_set(&g_running, true);
 }
 
@@ -237,6 +240,7 @@ void xgrid_internal_machine_stopped(void)
 {
     qatomic_set(&g_running, false);
     xgrid_display_set_frame_callback(NULL, NULL);
+    xgrid_cheats_reset();
     xgrid_core_xmu_reset();
 }
 
@@ -545,6 +549,7 @@ static void xgrid_core_display_frame(void *opaque)
     } else if (qatomic_xchg(&g_step_armed, 0)) {
         aio_bh_schedule_oneshot(context, xgrid_core_stop_for_step, NULL);
     }
+    xgrid_cheat_runtime_tick();
 }
 
 static void xgrid_core_apply_pause(void *opaque)
@@ -1050,6 +1055,32 @@ int xgrid_internal_record_is_active(void)
 const char *xgrid_internal_record_error(void)
 {
     return xgrid_record_last_error();
+}
+
+int xgrid_internal_cheat_clear(void)
+{
+    xgrid_cheats_reset();
+    return 0;
+}
+
+int xgrid_internal_cheat_add(int enabled, int once, const char *name)
+{
+    return xgrid_cheat_add(name, enabled != 0, once != 0);
+}
+
+int xgrid_internal_cheat_line(int index, const char *line, char *error,
+                              size_t error_size)
+{
+    return xgrid_cheat_add_line(index, line, error, error_size) ? 0 : -2;
+}
+
+int xgrid_internal_cheat_set(int index, int enabled)
+{
+    if (index < 0 || index >= xgrid_cheat_count()) {
+        return -2;
+    }
+    xgrid_cheat_set_enabled(index, enabled != 0);
+    return 0;
 }
 
 static uint32_t xgrid_core_title_id(void)

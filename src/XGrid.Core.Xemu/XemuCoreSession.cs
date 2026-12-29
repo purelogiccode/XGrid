@@ -187,6 +187,9 @@ public sealed class XemuCoreSession : IDisposable
     /// <summary>Gets the core's frame-hash service, or null when unavailable.</summary>
     public ICoreFrameHash? FrameHash => _runtime?.FrameHash;
 
+    /// <summary>Gets the core's scripted cheat service, or null when unavailable.</summary>
+    public ICoreCheats? Cheats => _runtime?.Cheats;
+
     /// <summary>Reads the running machine's diagnostic counters.</summary>
     /// <param name="stats">Receives the snapshot when the call succeeds.</param>
     /// <returns>True when the running core filled the snapshot.</returns>

@@ -30,7 +30,8 @@ display/input plumbing, screenshots and packaging.
 | [Save states](Save-States) | Four per-title slots, previews, F6/F7, boot-with-state and automatic resume. |
 | [Memory cards and save data](Memory-Cards) | Create/attach XMU cards, browse and export saves. |
 | [Hard drive](Hard-Drive) | Offline raw/qcow2 HDD browsing, FATX import/export, folder install, custom soundtrack import, save/download import and re-signing, cache clearing and restore. |
-| [Memory and cheats](Memory-Cheats) | Hex viewer, exact/changed scans, watch list, freezes and per-title cheat files. |
+| [Community mods](Community-Mods) | User-supplied IPS/JMP patches and `mod.txt`/`files/` disc overlays. |
+| [Memory and cheats](Memory-Cheats) | Hex viewer, exact/changed scans, watch list, freezes, scripted cheats and per-title cheat files. |
 | [Media formats](Media-Formats) | ISO, CHD, CCI, ZAR and XBE behavior. |
 | [Sega Chihiro](Chihiro) | Firmware, netboot and GD-ROM launch, linked cabinets. |
 | [Chihiro controls](Chihiro-Controls) | Cabinet keys, guns, cards and force feedback. |
@@ -85,10 +86,14 @@ display/input plumbing, screenshots and packaging.
   reporting; an optional signed offline catalog can supply verified patches
   and recommended settings from the game information panel, with one-click
   undo.
+- **Community mods:** user-supplied `.ips`/`.JMP` patches and `mod.txt` +
+  `files/` disc overlays for ISO/XISO, CHD, CCI, ZArchive and extracted
+  folders, applied by the core without modifying the game image.
 - **Tooling:** RAM-only guest memory read/write and a polling change hash
-  through the control channel, a hex viewer, value scans, freeze toggles and
-  per-title cheat files, plus core-side input recording and replay. Guest
-  memory never reaches MMIO or device registers.
+  through the control channel, a hex viewer, value scans, freeze toggles,
+  scripted cheats in a core-side VM and per-title cheat files, plus core-side
+  input recording and replay. Guest memory never reaches MMIO or device
+  registers.
 - **Network play:** two- to four-console Xbox System Link through the lobby,
   with room slots, ready state, per-console local player counts, local DHCP/ARP
   bridging and per-pair direct-or-host-star-relay UDP transport; a two-cabinet

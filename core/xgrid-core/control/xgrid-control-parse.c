@@ -628,6 +628,76 @@ static bool control_parse_memory(char **parts, int count,
     return false;
 }
 
+static bool control_parse_cheat(char **parts, int count,
+                                XGridControlRequest *request)
+{
+    if (count == 2 && strcmp(parts[1], "CLEAR") == 0) {
+        return control_parse_simple(request, XGRID_CMD_CHEAT_CLEAR,
+                                    XGRID_CONTROL_RESULT_PLAIN);
+    }
+
+    if (count == 5 && strcmp(parts[1], "ADD") == 0) {
+        int32_t enabled;
+        int32_t once;
+        char *name;
+
+        if (!control_parse_i32(parts[2], 0, 1, &enabled) ||
+            !control_parse_i32(parts[3], 0, 1, &once)) {
+            return false;
+        }
+        name = control_decode_arg(parts[4]);
+        if (name == NULL || name[0] == '\0') {
+            g_free(name);
+            return false;
+        }
+        request->id = XGRID_CMD_CHEAT_ADD;
+        request->argc = 2;
+        request->args[0] = enabled;
+        request->args[1] = once;
+        request->text = name;
+        request->result = XGRID_CONTROL_RESULT_INT;
+        return true;
+    }
+
+    if (count == 4 && strcmp(parts[1], "LINE") == 0) {
+        uint32_t index;
+        char *line;
+
+        if (!control_parse_u32(parts[2], G_MAXINT, &index)) {
+            return false;
+        }
+        line = control_decode_arg(parts[3]);
+        if (line == NULL || line[0] == '\0') {
+            g_free(line);
+            return false;
+        }
+        request->id = XGRID_CMD_CHEAT_LINE;
+        request->argc = 1;
+        request->args[0] = (int32_t)index;
+        request->text = line;
+        request->result = XGRID_CONTROL_RESULT_STRING;
+        return true;
+    }
+
+    if (count == 4 && strcmp(parts[1], "SET") == 0) {
+        uint32_t index;
+        int32_t enabled;
+
+        if (!control_parse_u32(parts[2], G_MAXINT, &index) ||
+            !control_parse_i32(parts[3], 0, 1, &enabled)) {
+            return false;
+        }
+        request->id = XGRID_CMD_CHEAT_SET;
+        request->argc = 2;
+        request->args[0] = (int32_t)index;
+        request->args[1] = enabled;
+        request->result = XGRID_CONTROL_RESULT_PLAIN;
+        return true;
+    }
+
+    return false;
+}
+
 static bool control_parse_audio(char **parts, int count,
                                 XGridControlRequest *request)
 {
@@ -1021,6 +1091,9 @@ static bool control_parse_command(char **parts, int count,
     }
     if (strcmp(parts[0], "AUDIO") == 0) {
         return control_parse_audio(parts, count, request);
+    }
+    if (strcmp(parts[0], "CHEAT") == 0) {
+        return control_parse_cheat(parts, count, request);
     }
     if (strcmp(parts[0], "XMU") == 0) {
         return control_parse_xmu(parts, count, request);

@@ -28,6 +28,25 @@ internal sealed class MemoryCheatEntry
     public int Width => Bytes.Length;
 }
 
+/// <summary>One scripted cheat compiled and run by the core cheat VM.</summary>
+internal sealed class MemoryCheatScript
+{
+    /// <summary>Gets the display name.</summary>
+    public string Name { get; init; } = string.Empty;
+
+    /// <summary>Gets the optional note shown under the name.</summary>
+    public string Note { get; init; } = string.Empty;
+
+    /// <summary>Gets a value indicating whether the script is enabled on load.</summary>
+    public bool Enabled { get; init; } = true;
+
+    /// <summary>Gets a value indicating whether the script runs once per enable instead of every frame.</summary>
+    public bool Once { get; init; }
+
+    /// <summary>Gets the script lines in order.</summary>
+    public IReadOnlyList<string> Lines { get; init; } = [];
+}
+
 /// <summary>The parsed contents of one per-title cheat file or imported patch file.</summary>
 internal sealed class MemoryCheatDocument
 {
@@ -42,6 +61,9 @@ internal sealed class MemoryCheatDocument
 
     /// <summary>Gets the watched entries in file order.</summary>
     public IReadOnlyList<MemoryCheatEntry> Entries { get; init; } = [];
+
+    /// <summary>Gets the scripted cheats in file order.</summary>
+    public IReadOnlyList<MemoryCheatScript> Scripts { get; init; } = [];
 }
 
 /// <summary>
@@ -54,6 +76,18 @@ internal sealed class MemoryCheatDocument
 /// </summary>
 internal sealed class MemoryCheatStore
 {
+    /// <summary>Largest number of scripts in one cheat file.</summary>
+    internal const int MaxScripts = 256;
+
+    /// <summary>Largest number of script lines in one cheat file.</summary>
+    internal const int MaxScriptLines = 8192;
+
+    /// <summary>Largest UTF-8 byte length of one script line, matching the core parser.</summary>
+    internal const int MaxScriptLineBytes = 1023;
+
+    private const int MaxScriptNameLength = 128;
+    private const int MaxScriptNoteLength = 512;
+
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         PropertyNameCaseInsensitive = true,
@@ -181,13 +215,15 @@ internal sealed class MemoryCheatStore
                 return false;
             }
 
-            if (parsed.Writes is null || parsed.Writes.Count == 0)
+            List<CheatWriteDto?> writeDtos = parsed.Writes ?? [];
+            List<CheatScriptDto?> scriptDtos = parsed.Scripts ?? [];
+            if (writeDtos.Count == 0 && scriptDtos.Count == 0)
             {
-                problem = "writes must contain at least one entry.";
+                problem = "writes or scripts must contain at least one entry.";
                 return false;
             }
 
-            if (parsed.Writes.Count > MemoryAccess.MaxWatchEntries)
+            if (writeDtos.Count > MemoryAccess.MaxWatchEntries)
             {
                 problem = string.Create(
                     CultureInfo.InvariantCulture,
@@ -195,11 +231,11 @@ internal sealed class MemoryCheatStore
                 return false;
             }
 
-            var entries = new List<MemoryCheatEntry>(parsed.Writes.Count);
+            var entries = new List<MemoryCheatEntry>(writeDtos.Count);
             var seen = new HashSet<(uint Address, int Width)>();
-            for (int index = 0; index < parsed.Writes.Count; index++)
+            for (int index = 0; index < writeDtos.Count; index++)
             {
-                CheatWriteDto? write = parsed.Writes[index];
+                CheatWriteDto? write = writeDtos[index];
                 if (write is null
                     || !TitlePatchStore.TryParseAddress(write.Address, out uint address)
                     || !TitlePatchStore.TryParseBytes(write.Bytes, out byte[] bytes))
@@ -239,12 +275,94 @@ internal sealed class MemoryCheatStore
                 });
             }
 
+            if (scriptDtos.Count > MaxScripts)
+            {
+                problem = string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"The cheat file has more than {MaxScripts} scripts.");
+                return false;
+            }
+
+            var scripts = new List<MemoryCheatScript>(scriptDtos.Count);
+            int totalLines = 0;
+            for (int index = 0; index < scriptDtos.Count; index++)
+            {
+                CheatScriptDto? script = scriptDtos[index];
+                if (script is null)
+                {
+                    problem = $"script {index + 1} is empty.";
+                    return false;
+                }
+
+                string name = CleanText(script.Name);
+                if (name.Length == 0)
+                {
+                    name = string.Create(CultureInfo.InvariantCulture, $"Cheat {index + 1}");
+                }
+
+                if (name.Length > MaxScriptNameLength)
+                {
+                    problem = $"script {index + 1} name is longer than {MaxScriptNameLength} characters.";
+                    return false;
+                }
+
+                string note = CleanText(script.Note);
+                if (note.Length > MaxScriptNoteLength)
+                {
+                    problem = $"script {index + 1} note is longer than {MaxScriptNoteLength} characters.";
+                    return false;
+                }
+
+                if (script.Lines is null || script.Lines.Count == 0)
+                {
+                    problem = $"script {index + 1} needs at least one code line.";
+                    return false;
+                }
+
+                totalLines += script.Lines.Count;
+                if (totalLines > MaxScriptLines)
+                {
+                    problem = string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"The cheat file has more than {MaxScriptLines} script lines.");
+                    return false;
+                }
+
+                var lines = new List<string>(script.Lines.Count);
+                for (int lineIndex = 0; lineIndex < script.Lines.Count; lineIndex++)
+                {
+                    string? line = script.Lines[lineIndex];
+                    if (line is null
+                        || line.Contains('\n')
+                        || line.Contains('\r')
+                        || Encoding.UTF8.GetByteCount(line) > MaxScriptLineBytes)
+                    {
+                        problem = string.Create(
+                            CultureInfo.InvariantCulture,
+                            $"script {index + 1} line {lineIndex + 1} is invalid or longer than {MaxScriptLineBytes} bytes.");
+                        return false;
+                    }
+
+                    lines.Add(line);
+                }
+
+                scripts.Add(new MemoryCheatScript
+                {
+                    Name = name,
+                    Note = note,
+                    Enabled = script.Enabled ?? true,
+                    Once = script.Once ?? false,
+                    Lines = lines,
+                });
+            }
+
             document = new MemoryCheatDocument
             {
                 TitleId = titleId,
                 Version = version,
                 Name = CleanText(parsed.Name),
                 Entries = entries,
+                Scripts = scripts,
             };
             return true;
         }
@@ -276,6 +394,29 @@ internal sealed class MemoryCheatStore
         IReadOnlyList<MemoryCheatEntry> entries,
         out string problem)
     {
+        return SaveTitle(titleId, version, name, entries, null, out problem);
+    }
+
+    /// <summary>
+    /// Saves a per-title cheat file with optional scripted cheats. Removing the
+    /// last entry and script deletes the file so an empty placeholder never
+    /// looks like a valid patch.
+    /// </summary>
+    /// <param name="titleId">XBE certificate title id.</param>
+    /// <param name="version">Optional certificate version.</param>
+    /// <param name="name">Display title.</param>
+    /// <param name="entries">Watched entries to persist.</param>
+    /// <param name="scripts">Scripted cheats to persist, or null.</param>
+    /// <param name="problem">Receives the failure reason.</param>
+    /// <returns>True when the file was replaced or removed.</returns>
+    public bool SaveTitle(
+        uint titleId,
+        uint? version,
+        string name,
+        IReadOnlyList<MemoryCheatEntry> entries,
+        IReadOnlyList<MemoryCheatScript>? scripts,
+        out string problem)
+    {
         problem = string.Empty;
         if (titleId == 0)
         {
@@ -288,13 +429,19 @@ internal sealed class MemoryCheatStore
             return false;
         }
 
+        scripts ??= [];
+        if (!ValidateScripts(scripts, out problem))
+        {
+            return false;
+        }
+
         string path = PathForTitle(titleId);
-        if (entries.Count == 0)
+        if (entries.Count == 0 && scripts.Count == 0)
         {
             return DeleteIfExists(path, out problem);
         }
 
-        string json = BuildJson(titleId, version, name, entries, includeEntryMetadata: true);
+        string json = BuildJson(titleId, version, name, entries, scripts, includeEntryMetadata: true);
         return WriteAtomic(path, json, out problem);
     }
 
@@ -342,7 +489,7 @@ internal sealed class MemoryCheatStore
             return false;
         }
 
-        string json = BuildJson(titleId, version, name, entries, includeEntryMetadata: false);
+        string json = BuildJson(titleId, version, name, entries, [], includeEntryMetadata: false);
         return WriteAtomic(path, json, out problem);
     }
 
@@ -379,11 +526,69 @@ internal sealed class MemoryCheatStore
         return true;
     }
 
+    private static bool ValidateScripts(
+        IReadOnlyList<MemoryCheatScript> scripts,
+        out string problem)
+    {
+        ArgumentNullException.ThrowIfNull(scripts);
+        if (scripts.Count > MaxScripts)
+        {
+            problem = string.Create(
+                CultureInfo.InvariantCulture,
+                $"A cheat file can hold at most {MaxScripts} scripts.");
+            return false;
+        }
+
+        int totalLines = 0;
+        for (int index = 0; index < scripts.Count; index++)
+        {
+            MemoryCheatScript script = scripts[index];
+            if (string.IsNullOrWhiteSpace(script.Name)
+                || script.Name.Length > MaxScriptNameLength
+                || script.Note.Length > MaxScriptNoteLength)
+            {
+                problem = $"Script {index + 1} has an invalid name or note.";
+                return false;
+            }
+
+            if (script.Lines.Count == 0)
+            {
+                problem = $"Script {index + 1} needs at least one code line.";
+                return false;
+            }
+
+            totalLines += script.Lines.Count;
+            if (totalLines > MaxScriptLines)
+            {
+                problem = string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"A cheat file can hold at most {MaxScriptLines} script lines.");
+                return false;
+            }
+
+            for (int lineIndex = 0; lineIndex < script.Lines.Count; lineIndex++)
+            {
+                string line = script.Lines[lineIndex];
+                if (line.Contains('\n')
+                    || line.Contains('\r')
+                    || Encoding.UTF8.GetByteCount(line) > MaxScriptLineBytes)
+                {
+                    problem = $"Script {index + 1} line {lineIndex + 1} is invalid or too long.";
+                    return false;
+                }
+            }
+        }
+
+        problem = string.Empty;
+        return true;
+    }
+
     private static string BuildJson(
         uint titleId,
         uint? version,
         string name,
         IReadOnlyList<MemoryCheatEntry> entries,
+        IReadOnlyList<MemoryCheatScript> scripts,
         bool includeEntryMetadata)
     {
         using var stream = new MemoryStream();
@@ -428,6 +633,33 @@ internal sealed class MemoryCheatStore
             }
 
             writer.WriteEndArray();
+            if (includeEntryMetadata && scripts.Count > 0)
+            {
+                writer.WriteStartArray("scripts");
+                foreach (MemoryCheatScript script in scripts)
+                {
+                    writer.WriteStartObject();
+                    writer.WriteString("name", script.Name);
+                    if (script.Note.Length > 0)
+                    {
+                        writer.WriteString("note", script.Note);
+                    }
+
+                    writer.WriteBoolean("enabled", script.Enabled);
+                    writer.WriteBoolean("once", script.Once);
+                    writer.WriteStartArray("lines");
+                    foreach (string line in script.Lines)
+                    {
+                        writer.WriteStringValue(line);
+                    }
+
+                    writer.WriteEndArray();
+                    writer.WriteEndObject();
+                }
+
+                writer.WriteEndArray();
+            }
+
             writer.WriteEndObject();
         }
 
@@ -534,6 +766,8 @@ internal sealed class MemoryCheatStore
         public int? Order { get; set; }
 
         public List<CheatWriteDto?>? Writes { get; set; }
+
+        public List<CheatScriptDto?>? Scripts { get; set; }
     }
 
     [SuppressMessage("ReSharper", "UnusedAutoPropertyAccessor.Local", Justification = "DTO members populated by JSON deserialization.")]
@@ -546,5 +780,20 @@ internal sealed class MemoryCheatStore
         public string? Label { get; set; }
 
         public bool? Frozen { get; set; }
+    }
+
+    [SuppressMessage("ReSharper", "UnusedAutoPropertyAccessor.Local", Justification = "DTO members populated by JSON deserialization.")]
+    private sealed class CheatScriptDto
+    {
+        public string? Name { get; set; }
+
+        public string? Note { get; set; }
+
+        public bool? Enabled { get; set; }
+
+        public bool? Once { get; set; }
+
+        [SuppressMessage("ReSharper", "CollectionNeverUpdated.Local", Justification = "DTO collection populated by JSON deserialization.")]
+        public List<string?>? Lines { get; set; }
     }
 }

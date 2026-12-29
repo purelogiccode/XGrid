@@ -108,12 +108,19 @@ entries and local patches continue to work.
 
 ## Cheat files and patches
 
-The [Memory and cheats](Memory-Cheats) workbench stores per-title watch lists
-and freeze toggles under `cheats/<TITLEID>.json` in this same JSON shape plus
-optional `label` and `frozen` fields. The patch engine ignores the extra
-fields, so a cheat file copied to `patches/` is a valid one-shot patch; the
-workbench can also import patch files and export frozen entries as a standard
-patch file.
+The [Memory and cheats](Memory-Cheats) workbench stores per-title watch lists,
+freeze toggles and scripted cheats under `cheats/<TITLEID>.json` in this same
+JSON shape plus optional `label`/`frozen` fields and an optional `scripts`
+array. The patch engine ignores the extra fields, so a cheat file with
+`writes` copied to `patches/` is a valid one-shot patch; an all-scripts file
+stays with the cheat VM. The workbench can also import patch/cheat files and
+export frozen entries as a standard patch file.
+
+## Community mods
+
+Community `.ips`/`.JMP` patches and `mod.txt` + `files/` disc overlays live in
+`mods/` and are applied by the core when a disc opens. See
+[Community mods](Community-Mods).
 
 ## Matching
 

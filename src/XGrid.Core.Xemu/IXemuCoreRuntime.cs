@@ -76,6 +76,12 @@ public interface IXemuCoreRuntime : IDisposable
     ICoreFrameHash? FrameHash { get; }
 
     /// <summary>
+    /// Gets the core's scripted cheat service, or null when the running core
+    /// or core build cannot reach it.
+    /// </summary>
+    ICoreCheats? Cheats { get; }
+
+    /// <summary>
     /// Reads the running machine's diagnostic counters. Returns false when the
     /// running core or its build does not expose them.
     /// </summary>

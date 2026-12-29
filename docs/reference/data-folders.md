@@ -52,7 +52,11 @@ Override the log folder with `XGRID_LOG_DIRECTORY`. See
   chihiro-cache/                prepared Chihiro GD-ROM FATX images
   patches/                      user-supplied per-title JSON patches
     catalog/                    optional signed patch catalog (manifest + patches)
-  cheats/                       per-title watch lists and freeze toggles (<TITLEID>.json)
+  mods/                         user-supplied community mods
+    <TITLEID>.<version>/        IPS/JMP/mod.txt + files/ for one release
+    <TITLEID>/                  IPS/JMP/mod.txt + files/ for any release
+    *.JMP                       root JMP patches that name this title
+  cheats/                       per-title watch lists, freezes and scripted cheats (<TITLEID>.json)
   screenshots/                  F8 captures
   recordings/                   F9 videos and input recordings
   xemu/
@@ -88,7 +92,8 @@ Override the log folder with `XGRID_LOG_DIRECTORY`. See
 | `chihiro-cache/` | Yes | Rebuilt on the next direct Chihiro GD-ROM launch. |
 | `patches/` | Only if you do not need the patches | User-supplied JSON files; toggles live in `xemu/xgrid-patches.json`. See [Per-title patches](../guides/patches.md). |
 | `patches/catalog/` | Only if you do not need the signed catalog | Optional offline `catalog.json`, `catalog.json.sig` and verified patch files. Never downloaded automatically; tampered or unsigned entries are refused. |
-| `cheats/` | Only if you do not need saved watch lists or freezes | One JSON file per title id (`<TITLEID>.json`) in the patch format plus optional `label` and `frozen` fields. Active freezes re-apply when that title runs and after a save-state load. See [Memory and cheats](../guides/memory-cheats.md). |
+| `mods/` | Only if you do not need your community mods | User-supplied `.ips`/`.JMP` patches and `mod.txt` + `files/` overlays under `<TITLEID>.<version>/`, `<TITLEID>/` or root `.JMP` files. Never bundled or downloaded; the core applies them in memory without editing the game image. See [Community mods](../guides/community-mods.md). |
+| `cheats/` | Only if you do not need saved watch lists, freezes or scripted cheats | One JSON file per title id (`<TITLEID>.json`) in the patch format plus optional `label`/`frozen` fields and a `scripts` array. Active freezes re-apply when that title runs and after a save-state load; enabled scripts run in the core cheat VM each frame. See [Memory and cheats](../guides/memory-cheats.md). |
 | `screenshots/` | Only if you do not need the captures | PNG files only. |
 | `recordings/` | Only if you do not need the videos or input files | MP4 recordings; MJPEG AVI without x264. Input recordings use `.xgin`; TAS studio timeline markers and the bound snapshot name are stored beside them in `.xgin.tas.json`. |
 | `xemu/xemu.toml` | Yes | Regenerated on every launch. |
@@ -163,9 +168,9 @@ Back up:
 - `play-history.json` if you want to keep the History page;
 - the HDD image and its snapshot store for save states;
 - `covers/` if you curated local artwork;
-- `cheats/` if you want to keep saved watch lists and freeze toggles;
+- `cheats/` if you want to keep saved watch lists, freezes and scripted cheats;
 - `patches/` if you want to keep your per-title patch files;
-- `cheats/` if you want to keep saved watch lists and freeze toggles;
+- `mods/` if you want to keep your community mods;
 - `screenshots/` if you want the captures;
 - `recordings/` if you want the videos and input recordings.
 

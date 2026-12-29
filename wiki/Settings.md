@@ -259,6 +259,11 @@ recommended override and records undo state in `xemu/xgrid-patch-catalog.json`.
 See [Per-title patches](Patches). Guest memory is reached through the core
 control channel.
 
+Community mods: the **Mods folder** button opens `<data>/mods/`, which holds
+user-supplied `.ips`/`.JMP` patches and `mod.txt` + `files/` disc overlays
+applied by the core in memory when a title boots. There are no bundled mods or
+per-mod toggles yet. See [Community mods](Community-Mods).
+
 ## Library
 
 **Folders** are scanned by the Library. See [Game library](Game-Library).

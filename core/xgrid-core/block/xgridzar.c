@@ -14,9 +14,11 @@
 #include "qemu/module.h"
 #include "qemu/iov.h"
 #include "xgrid-zar-image.h"
+#include "xgrid-mod-image.h"
 
 typedef struct BDRVXgridZarState {
     XGridZarImage *image;
+    XGridModImage *mods;
 } BDRVXgridZarState;
 
 static int xgridzar_probe(const uint8_t *buf, int buf_size,
@@ -27,6 +29,14 @@ static int xgridzar_probe(const uint8_t *buf, int buf_size,
     (void)filename;
     /* The magic is at the end of the file, out of reach of a header probe. */
     return 0;
+}
+
+static bool xgridzar_game_read(void *opaque, uint64_t offset, void *buffer,
+                               size_t size)
+{
+    BDRVXgridZarState *s = opaque;
+
+    return xgrid_zar_image_read(s->image, offset, buffer, size) == 0;
 }
 
 static int xgridzar_open(BlockDriverState *bs, QDict *options, int flags,
@@ -49,7 +59,20 @@ static int xgridzar_open(BlockDriverState *bs, QDict *options, int flags,
         return -EINVAL;
     }
 
-    bs->total_sectors = xgrid_zar_image_size(s->image) / BDRV_SECTOR_SIZE;
+    uint64_t size = xgrid_zar_image_size(s->image);
+    Error *mod_err = NULL;
+    if (!xgrid_mod_image_open(xgridzar_game_read, s, size, NULL, &s->mods,
+                              &mod_err)) {
+        fprintf(stderr, "xgrid-mods: ZArchive overlay disabled: %s\n",
+                mod_err != NULL ? error_get_pretty(mod_err) :
+                                  "overlay failed");
+        error_free(mod_err);
+        s->mods = NULL;
+    }
+    if (s->mods != NULL) {
+        size = xgrid_mod_image_size(s->mods);
+    }
+    bs->total_sectors = size / BDRV_SECTOR_SIZE;
     bs->bl.request_alignment = 1;
     return 0;
 }
@@ -58,6 +81,8 @@ static void xgridzar_close(BlockDriverState *bs)
 {
     BDRVXgridZarState *s = bs->opaque;
 
+    xgrid_mod_image_close(s->mods);
+    s->mods = NULL;
     xgrid_zar_image_close(s->image);
     s->image = NULL;
 }
@@ -87,8 +112,11 @@ static int coroutine_fn GRAPH_RDLOCK xgridzar_co_preadv(BlockDriverState *bs,
         return -ENOMEM;
     }
 
-    ret =
-        xgrid_zar_image_read(s->image, (uint64_t)offset, buffer, (size_t)bytes);
+    ret = s->mods != NULL
+              ? xgrid_mod_image_read(s->mods, (uint64_t)offset, buffer,
+                                     (size_t)bytes)
+              : xgrid_zar_image_read(s->image, (uint64_t)offset, buffer,
+                                     (size_t)bytes);
     if (ret == 0) {
         qemu_iovec_from_buf(qiov, 0, buffer, bytes);
     }

@@ -21,11 +21,14 @@
 #include "cci/cci.h"
 #include "xgrid-decode-cache.h"
 #include "xgrid-iso.h"
+#include "xgrid-mod-image.h"
 
 typedef struct BDRVXgridCciState {
     cci_volume *volume;
     XGridDecodeCache *cache;
     uint64_t offset;
+    uint64_t game_size;
+    XGridModImage *mods;
 } BDRVXgridCciState;
 
 static int xgridcci_decode_sector(void *opaque, uint64_t block, uint8_t *out)
@@ -76,6 +79,17 @@ static bool xgridcci_probe_read(void *opaque, uint64_t offset, void *buffer,
     BDRVXgridCciState *s = opaque;
 
     return xgridcci_read_cached(s, offset, buffer, size) == 0;
+}
+
+static bool xgridcci_game_read(void *opaque, uint64_t offset, void *buffer,
+                               size_t size)
+{
+    BDRVXgridCciState *s = opaque;
+
+    if (offset > s->game_size || size > s->game_size - offset) {
+        return false;
+    }
+    return xgridcci_read_cached(s, s->offset + offset, buffer, size) == 0;
 }
 
 static int xgridcci_error(int error)
@@ -154,7 +168,20 @@ static int xgridcci_open(BlockDriverState *bs, QDict *options, int flags,
         s->offset = 0;
     }
 
-    bs->total_sectors = (size - s->offset) / BDRV_SECTOR_SIZE;
+    s->game_size = size - s->offset;
+
+    Error *mod_err = NULL;
+    if (!xgrid_mod_image_open(xgridcci_game_read, s, s->game_size, NULL,
+                              &s->mods, &mod_err)) {
+        fprintf(stderr, "xgrid-mods: CCI overlay disabled: %s\n",
+                mod_err != NULL ? error_get_pretty(mod_err) :
+                                  "overlay failed");
+        error_free(mod_err);
+        s->mods = NULL;
+    }
+    uint64_t volume_size = s->mods != NULL ? xgrid_mod_image_size(s->mods) :
+                                             s->game_size;
+    bs->total_sectors = volume_size / BDRV_SECTOR_SIZE;
     bs->bl.request_alignment = 1;
     bs->bl.has_variable_length = false;
 
@@ -165,6 +192,8 @@ static void xgridcci_close(BlockDriverState *bs)
 {
     BDRVXgridCciState *s = bs->opaque;
 
+    xgrid_mod_image_close(s->mods);
+    s->mods = NULL;
     xgrid_decode_cache_free(s->cache);
     s->cache = NULL;
 
@@ -184,6 +213,24 @@ xgridcci_co_preadv(BlockDriverState *bs, int64_t offset, int64_t bytes,
     if (offset < 0 || bytes < 0 ||
         offset > INT64_MAX - (int64_t)s->offset) {
         return -EINVAL;
+    }
+
+    if (s->mods != NULL) {
+        uint8_t buffer[4096];
+
+        (void)flags;
+        while (done < bytes) {
+            int64_t chunk = MIN(bytes - done, (int64_t)sizeof(buffer));
+            int ret = xgrid_mod_image_read(s->mods,
+                                           (uint64_t)offset + (uint64_t)done,
+                                           buffer, (size_t)chunk);
+            if (ret < 0) {
+                return ret;
+            }
+            qemu_iovec_from_buf(qiov, done, buffer, (size_t)chunk);
+            done += chunk;
+        }
+        return 0;
     }
 
     while (done < bytes) {

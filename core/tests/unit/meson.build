@@ -107,6 +107,17 @@ tests = {
   'test-xgrid-decode-cache': [
     '../../xgrid-core/block/xgrid-decode-cache.c',
   ],
+  'test-xgrid-cheats': [
+    '../../xgrid-core/cheats/xgrid-cheats.c',
+  ],
+  'test-xgrid-mods': [
+    '../../xgrid-core/block/xgrid-mods.c',
+    '../../xgrid-core/block/xgrid-mod-image.c',
+    '../../xgrid-core/block/xgrid-xdvdfs-image.c',
+    '../../xgrid-core/media/xgrid-media.c',
+    '../../xgrid-core/media/xgrid-media-fatx.c',
+    xgrid_core_dep,
+  ],
   'test-xgrid-dvd-auth': [
     '../../xgrid-core/media/xgrid-dvd-auth.c',
   ],

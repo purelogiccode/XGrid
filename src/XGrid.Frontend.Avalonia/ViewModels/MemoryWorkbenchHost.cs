@@ -21,6 +21,9 @@ internal interface IMemoryWorkbenchHost
     /// <summary>Gets the running core's guest-memory channel, or null.</summary>
     ICoreMemory? Memory { get; }
 
+    /// <summary>Gets the running core's scripted cheat service, or null.</summary>
+    ICoreCheats? Cheats { get; }
+
     /// <summary>Gets the running title id, or 0 when unknown.</summary>
     uint CurrentTitleId { get; }
 
@@ -81,6 +84,9 @@ internal sealed class MemoryWorkbenchHost(MainWindowViewModel shell) : IMemoryWo
 
     /// <inheritdoc />
     public ICoreMemory? Memory => shell.ActiveMemory;
+
+    /// <inheritdoc />
+    public ICoreCheats? Cheats => shell.ActiveCheats;
 
     /// <inheritdoc />
     public uint CurrentTitleId => shell.CurrentTitleId;

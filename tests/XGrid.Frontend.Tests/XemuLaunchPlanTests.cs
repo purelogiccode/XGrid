@@ -54,6 +54,7 @@ public sealed class XemuLaunchPlanTests : IDisposable
         Assert.Equal(Path.Combine(_root, "firmware", "XGridCore.exe"), launch.CorePath);
         Assert.Equal(Path.Combine(_root, "firmware", "Complex_4627.bin"), launch.FlashRomPath);
         Assert.Equal(Path.Combine(_root, "media", "game.iso"), launch.DvdPath);
+        Assert.Equal(Path.Combine(_root, "mods"), launch.ModsDirectory);
         Assert.Equal(128, launch.RamMb);
         Assert.Equal(640, launch.WindowWidth);
         Assert.Equal(480, launch.WindowHeight);

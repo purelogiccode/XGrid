@@ -275,6 +275,10 @@
                          Text="{Binding TitleCheats.StatusText, ElementName=GameInfoRoot}" />
               <TextBlock Classes="hint"
                          TextWrapping="Wrap"
+                         Text="{Binding TitleCheats.ScriptsSummary, ElementName=GameInfoRoot}"
+                         IsVisible="{Binding TitleCheats.HasScripts, ElementName=GameInfoRoot}" />
+              <TextBlock Classes="hint"
+                         TextWrapping="Wrap"
                          Foreground="{DynamicResource XgWarningBrush}"
                          Text="{Binding TitleCheats.Warning, ElementName=GameInfoRoot}"
                          IsVisible="{Binding TitleCheats.HasWarning, ElementName=GameInfoRoot}" />

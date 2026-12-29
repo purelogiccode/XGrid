@@ -4160,6 +4160,25 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         OpenFolder(directory, "patches");
     }
 
+    /// <summary>Public command: opens the folder that holds user-supplied community mods.</summary>
+    [RelayCommand]
+    private void OpenModsFolder()
+    {
+        string directory = Path.Combine(SettingsStore.ResolveDirectory(), "mods");
+        try
+        {
+            Directory.CreateDirectory(directory);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            AddLog(LogLevel.Error, "Could not create the mods folder: " + exception.Message, category: LogCategory.Patches);
+            ShowToast("Could not create the mods folder.");
+            return;
+        }
+
+        OpenFolder(directory, "community mods");
+    }
+
     /// <summary>Public command: opens the optional signed patch catalog folder.</summary>
     [RelayCommand]
     private void OpenPatchCatalogFolder()
@@ -5454,6 +5473,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     /// <summary>Gets the running core's guest-memory service, or null.</summary>
     internal ICoreMemory? ActiveMemory => IsRunning ? _core.Memory : null;
+
+    /// <summary>Gets the running core's scripted cheat service, or null.</summary>
+    internal ICoreCheats? ActiveCheats => IsRunning ? _core.Cheats : null;
 
     /// <summary>Gets a value indicating whether the workbench may use the session's memory channel.</summary>
     internal bool IsMemoryWorkbenchRunning => IsRunning && _core.IsRunning && !_stopRequested;
