@@ -516,7 +516,7 @@
     "ui.value_or_text",
     "ui.value_width_in_bytes_1_2_or_4_numeric_scans",
     "ui.verified_package",
-    "ui.vulkan_only_path_to_a_slangp_preset_or_a_bundled_name_such_as_crt_crt_lottes_slangp_crt_crt_guest_advanced_slangp_crt_crt_geom_slangp_or_subframe_bfi_crt_beam_simulator_slangp_needs_librashader_beside_the_core",
+    "ui.vulkan_only_path_to_a_slangp_preset_or_a_bundled_name_such_as_crt_crt_lottes_slangp_crt_crt_guest_advanced_slangp_crt_crt_geom_slangp_subframe_bfi_crt_beam_simulator_slangp_signal_ntsc_composite_slangp_signal_ntsc_svideo_slangp_signal_ntsc_rf_slangp_or_signal_pal_composite_slangp_needs_librashader_beside_the_core",
     "ui.watch",
     "ui.watch_list_and_freezes",
     "ui.where_the_core_draws_the_panel_over_its_own_picture",

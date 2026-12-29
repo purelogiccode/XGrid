@@ -47,7 +47,7 @@ files under `core/xbased/`, if any, are recorded in `core/xbased-patches/`.
 | RenderDoc in-application API header (1.6.0) | MIT | Opt-in RenderDoc frame-capture API declarations for the core renderer hook (`hw/xbox/nv2a/pgraph/debug_renderdoc.c`); no RenderDoc runtime is linked or redistributed. |
 | librashader C headers (0.12.0) | MIT | Runtime-loaded Vulkan shader-preset interface definitions under `core/xgrid-core/thirdparty/librashader/`; no librashader runtime is committed or linked. |
 | librashader runtime | MPL-2.0 | Dynamically loaded Vulkan shader-preset runtime (`.dll`/`.so`/`.dylib`); shipped in official Windows packages, optional elsewhere, and always a separate replaceable library. |
-| libretro slang-shaders presets | GPL-2.0-or-later, public domain and MIT per file | Bundled CRT presets under `core/xgrid-core/presets/`; notices and provenance in `core/xgrid-core/presets/README.md`. |
+| libretro slang-shaders presets | GPL-2.0-or-later, public domain and MIT per file | Bundled CRT and video-signal presets under `core/xgrid-core/presets/`; notices and provenance in `core/xgrid-core/presets/README.md`. |
 | AMD FidelityFX Super Resolution 1.0 | MIT | EASU/RCAS shader algorithms adapted for the GPU final blit. |
 | Bochs SSE reciprocal tables | LGPL-2.1-or-later | Pentium III `RCPSS/RCPPS/RSQRTSS/RSQRTPS` approximation tables in `core/xgrid-core/cpu/xgrid-p3-tables.h`; the XGrid model in `xgrid-p3-approx.h` is GPL-2.0-or-later. |
 | xemu-Playtest-v2 / XPSemu-Chihiro | GPL-2.0 overall; LGPL-2.0/2.1-or-later and BSD-3-Clause per file | Sega Chihiro machine under `hw/xbox/chihiro/`, the memory-backed block driver and their integration. |

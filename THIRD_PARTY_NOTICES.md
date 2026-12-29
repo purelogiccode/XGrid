@@ -60,7 +60,7 @@ their published specifications.
 | Asset | Source | Terms |
 |---|---|---|
 | `src/XGrid.Frontend.Avalonia/Assets/audio/shutter.wav` | `CSharp_SimpleLauncher/SimpleLauncher/audio/shutter.mp3`, provided by the project owner | Project-owned asset; trimmed and transcoded to a mono 48 kHz PCM WAV for the screenshot notification. |
-| `core/xgrid-core/presets/` | [libretro/slang-shaders](https://github.com/libretro/slang-shaders) commit `16d0b66f03744185bdeb674e068f7702047942e6` | Per-file notices retained: GPL-2.0-or-later (`crt-guest-advanced`, `crt-geom`), public domain (`crt-lottes`), MIT (`crt-beam-simulator`); LUT data accompanies the guest preset. `crt/shaders/guest/advanced/stock.slang` is an original XGrid GPL-2.0-or-later passthrough. NTSC/PAL presets whose signal passes lack a license notice are not bundled. See `core/xgrid-core/presets/README.md`. |
+| `core/xgrid-core/presets/` | [libretro/slang-shaders](https://github.com/libretro/slang-shaders) commit `16d0b66f03744185bdeb674e068f7702047942e6` | Per-file notices retained: GPL-2.0-or-later (`crt-guest-advanced`, `crt-geom`, and DariusG's `signal/shaders/ntsc-simple.slang`), public domain (`crt-lottes`), MIT (`crt-beam-simulator`); LUT data accompanies the guest preset. `crt/shaders/guest/advanced/stock.slang` is an original XGrid GPL-2.0-or-later passthrough. The four `signal/*.slangp` presets set `u_cable`/`u_pal`/`u_mode` on `ntsc-simple`; the decoupled-guest NTSC/PAL presets whose signal passes lack a license notice are not bundled. See `core/xgrid-core/presets/README.md`. |
 
 ## The emulation core (decision A, 2026-11-23)
 

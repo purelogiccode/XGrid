@@ -140,7 +140,7 @@ presentation-only, like the preset chain itself.
 
 Relative names are resolved in the current directory, beside the core (including
 its `presets/` folder) and in `shaders/` under the core settings base path.
-Absolute paths are used directly. Four presets are bundled under
+Absolute paths are used directly. Eight presets are bundled under
 `core/xgrid-core/presets/` and copied beside the core:
 
 | Bundled preset | Look |
@@ -149,6 +149,20 @@ Absolute paths are used directly. Four presets are bundled under
 | `crt/crt-guest-advanced.slangp` | Adjustable guest CRT with mask, bloom and LUT controls. |
 | `crt/crt-geom.slangp` | Curved CRT geometry with scanlines and aperture mask. |
 | `subframe-bfi/crt-beam-simulator.slangp` | Blur Busters beam simulator. A display refresh that is 2 to 8 times the console's 50 or 60 Hz refresh (for example 120 or 240 Hz for 60 Hz games) gets one subframe per refresh; other displays receive one subframe and fall back to passthrough. |
+| `signal/ntsc-composite.slangp` | NTSC composite video signal: luma/chroma bandwidth limiting, dot crawl and cross-colour. |
+| `signal/ntsc-svideo.slangp` | NTSC S-Video: separated luma and chroma with less cross-colour. |
+| `signal/ntsc-rf.slangp` | NTSC RF/antenna signal: composite plus RF carrier drift and jitter. |
+| `signal/pal-composite.slangp` | PAL composite video signal with line phase alternation. |
+
+The four `signal/` presets use DariusG's GPL-2.0-or-later `ntsc-simple` shader
+as one viewport pass. They select the shader's cable model (RF, composite or
+S-Video) and PAL mode; the shader parameters `l_bw` (luma bandwidth), `c_bw`
+(chroma bandwidth) and `u_gain` (chroma gain) remain available in **Shader
+preset parameters**, for example `l_bw=3.0;u_gain=1.2`. NTSC presets use
+`u_mode=0` (about 213 cycles per 640-pixel line); PAL composite uses `u_mode=1`
+so the shader alternates line phase between neighbouring lines. The signal
+presets are single-pass over the core's console-resolution presentation target
+and run at full window resolution.
 
 **Shader preset parameters** is a semicolon-separated `name=value` list matching
 the active preset's declared parameters (for example

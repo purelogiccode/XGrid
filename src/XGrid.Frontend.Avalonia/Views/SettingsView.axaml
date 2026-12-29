@@ -1107,7 +1107,7 @@
                 <Grid ColumnDefinitions="*,Auto">
                   <StackPanel Spacing="2" VerticalAlignment="Center">
                     <TextBlock Text="Shader preset" Classes="label" />
-                    <TextBlock Text="Vulkan only. Path to a .slangp preset, or a bundled name such as crt/crt-lottes.slangp, crt/crt-guest-advanced.slangp, crt/crt-geom.slangp or subframe-bfi/crt-beam-simulator.slangp. Needs librashader beside the core."
+                    <TextBlock Text="Vulkan only. Path to a .slangp preset, or a bundled name such as crt/crt-lottes.slangp, crt/crt-guest-advanced.slangp, crt/crt-geom.slangp, subframe-bfi/crt-beam-simulator.slangp, signal/ntsc-composite.slangp, signal/ntsc-svideo.slangp, signal/ntsc-rf.slangp or signal/pal-composite.slangp. Needs librashader beside the core."
                                Classes="hint" TextWrapping="Wrap" />
                   </StackPanel>
                   <TextBox Grid.Column="1" Width="260"
