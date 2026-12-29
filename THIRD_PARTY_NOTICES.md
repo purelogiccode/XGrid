@@ -26,7 +26,7 @@ dependency or its license changes.
 | Cxbx-Reloaded | master | https://github.com/Cxbx-Reloaded/Cxbx-Reloaded | GPL-2.0 (some files LGPL-2) | Facts and, where useful, ported source. |
 | rpcs3 | 0.0.44 | https://github.com/RPCS3/rpcs3 | GPL-2.0 (mostly per-file GPL-2.0-only) | Host integration facts: the display-sleep prevention platform calls (`display_sleep_control.cpp`) and Linux GameMode request (`gamemode_control.cpp`) informed the shell services; no rpcs3 code is copied. |
 | xqemu | master | https://github.com/xqemu/xqemu | GPL-2.0 (mixed per-file) | Facts and, where useful, ported source. |
-| xbased | 1.2.3, 1.4.7 | https://github.com/crazyriddler/xbased | **GPL-3.0** | Facts and UI/architecture cross-check. 1.4.7 `mods/README.md`, `native/app/mod_jmp.c`, `native/app/win_mods.c` and `native/core/cheats.c` informed the community mod (IPS/JMP/mod.txt/files) and scripted-cheat format behavior. No code is ported; GPL-3.0 source remains reference-only until a build-scoped audit permits porting. |
+| xbased | 1.2.3, 1.4.7 | https://github.com/crazyriddler/xbased | **GPL-3.0** | Facts and UI/architecture cross-check. 1.4.7 `mods/README.md`, `native/app/mod_jmp.c`, `native/app/win_mods.c`, `native/core/mods.c`, `native/core/xcheat.h` and `native/core/cheats.c` informed the community mod (IPS/JMP/mod.txt/files, `APPEND:`, `refresh:` and `[$u\...]` title-update behavior) and scripted-cheat format behavior. No code is ported; GPL-3.0 source remains reference-only until a build-scoped audit permits porting. |
 | Bochs | `cpu/sse_rcp.cc` | https://github.com/bochs-emu/Bochs | LGPL-2.1-or-later (table values; Copyright (c) 2003-2018 Stanislav Shwartsman) | Pentium III `RCPSS/RCPPS/RSQRTSS/RSQRTPS` lookup tables in `core/xgrid-core/cpu/xgrid-p3-tables.h`, used by `core/xgrid-core/cpu/xgrid-p3-approx.h` and the TCG i386 SSE helpers (`core/xemu-patches/0233-tcg-i386-p3-recip-rsqrt.patch`). |
 | envytools | master | https://github.com/envytools/envytools | MIT | Facts, register/method tables, GPU docs. |
 | AMD FidelityFX Super Resolution 1.0 | v1.20210629 | https://github.com/GPUOpen-Effects/FidelityFX-FSR | MIT | EASU/RCAS shader algorithms adapted for the core's GPU final blit; the implementation is recorded in `core/xemu-patches/0027-ui-more-gpu-filters.patch`. |
@@ -37,13 +37,16 @@ dependency or its license changes.
 
 ### Community mods and scripted cheats
 
-`core/xgrid-core/block/xgrid-mods.c`, `xgrid-mod-image.c` and
+`core/xgrid-core/block/xgrid-mods.c`, `xgrid-mod-image.c`, `xgrid-mods-runtime.c`,
+`xgrid-hdd-patches.c`, `xgrid-hdd-mods.c`, `xgrid-title-update.c` and
 `core/xgrid-core/cheats/xgrid-cheats.c` are independent GPL-2.0-or-later
-implementations of the documented IPS, Jay's Magic Patcher `.JMP`,
-`mod.txt`/`files/` overlay and `cheats.txt` script-line formats. The xbased
-1.4.7 snapshot in `References2/` (GPL-3.0) was used as a reference for format
-facts and architecture only; no xbased source was copied. All tests use
-synthetic disc images, patches and memory fixtures.
+implementations of the documented IPS, Jay's Magic Patcher `.JMP` (including
+`APPEND:`), `mod.txt`/`files/` overlay (including `refresh:` and `[$u\...]`
+title-update sections) and `cheats.txt` script-line formats. The xbased 1.4.7
+snapshot in `References2/` (GPL-3.0) was used as a reference for format facts
+and architecture only (`mods/README.md`, `mod_jmp.c`, `mods.c`, `win_mods.c`);
+no xbased source was copied. All tests use synthetic disc images, patches and
+memory fixtures.
 
 ### Save and content import
 

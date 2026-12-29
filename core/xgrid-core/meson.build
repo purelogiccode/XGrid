@@ -63,7 +63,15 @@ block_ss.add(files('block/xgrid-iso.c'))
 block_ss.add(files('block/xgrid-xdvdfs-image.c'))
 block_ss.add(files('block/xgrid-mods.c'))
 block_ss.add(files('block/xgrid-mod-image.c'))
-block_ss.add(files('block/xgrid-mods-runtime.c'))
+block_ss.add(files('block/xgrid-hdd-patches.c'))
+block_ss.add(files('block/xgrid-hdd-mods.c'))
+
+# Active mod runtime state: disc refresh hint and title-update patches. These
+# use the media readers and video timing, so they live in system_ss.
+system_ss.add(files(
+  'block/xgrid-mods-runtime.c',
+  'block/xgrid-title-update.c',
+))
 block_ss.add(files('block/xgrid-zar-image.c'))
 block_ss.add(files('block/xgrid-folder-image.c'))
 block_ss.add(files('block/xgridcci.c'))

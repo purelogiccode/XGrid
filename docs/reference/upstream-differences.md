@@ -307,13 +307,17 @@ upstream files; new XGrid-native files are ordinary commits in this repository.
 | `block/xgrid-xdvdfs-image.c`, `.h` | Shared synthesized XDVDFS volume builder for file-tree ZArchives and extracted game folders. |
 | `block/xgrid-folder-image.c`, `.h` | Extracted game folder reader backing `xgridfolder` and the media reader. |
 | `block/xgridfolder.c` | Folder block driver exposing a directory with `default.xbe` as a synthesized XDVDFS disc. |
-| `block/xgrid-mods.c`, `.h`, `block/xgrid-mod-image.c`, `.h` | Community mod overlay: `.ips` and Jay's Magic Patcher `.JMP` patches plus `mod.txt`/`files/` replacements, rebuilding the XDVDFS directory tree in memory for every disc driver. |
+| `block/xgrid-mods.c`, `.h`, `block/xgrid-mod-image.c`, `.h` | Community mod overlay: `.ips` and Jay's Magic Patcher `.JMP` patches (including `APPEND:`) plus `mod.txt`/`files/` replacements, rebuilding the XDVDFS directory tree in memory for every disc driver. `mod.txt` also parses the `refresh:` vblank hint and `[$u\...]` title-update sections. |
+| `block/xgrid-mods-runtime.c`, `.h` | Per-disc mod runtime state: probes the inserted disc, builds the mods plan and publishes the `refresh:` hint and resolved title-update read patches at boot, disc load and eject. |
+| `block/xgrid-hdd-patches.c`, `.h` | Process-global hard-disk read patch store: overlaying, trimming on guest writes and replacing the title-update byte ranges. |
+| `block/xgrid-hdd-mods.c`, `.h` | `xgridhddmods` block filter wrapping the hard disk: overlays title-update read patches, forwards writes (trimming replaced bytes), and builds the JSON `-drive` file option with a raw or qcow2 child. |
+| `block/xgrid-title-update.c`, `.h` | Resolves `[$u\...]` mod lines against the title-update XBE in the hard disk's E: FATX partition and maps changed bytes to hard-disk offsets. |
 | `cheats/xgrid-cheats.c`, `.h`, `cheats/xgrid-cheat-runtime.c`, `.h` | Per-title scripted cheat parsing, condition and pointer-expression evaluation, and core-side memory writes. |
 | `media/` | Direct media readers, XDVDFS/XBE/FATX identity parsing, the one-thread media worker and the probe cache. |
 | `media/xgrid-dvd-auth.c`, `media/xgrid-dvd-auth-core.c`, `media/xgrid-dvd-auth.h` | Xbox DVD authentication: MODE SENSE(10)/MODE SELECT(10) page `0x3e` challenge state, the encrypted synthetic Sphinx challenge table, the signed READ DVD STRUCTURE security sector, and the guest kernel public-key replacement. |
 | `audio/xgrid-xblc.c`, `.h` | Xbox Live Communicator helpers: 1 ms frame sample counts for 8-24 kHz, vendor sample-rate lookup and gain clamping. |
 | `display/xgrid-display.c`, `.h` | Core-side presentation filter, colour/geometry and shader preset path/parameter selection (batched from lock-free settings snapshots), frame pacing and the headless shared-memory frame sink (`XGDS`). |
-| `display/xgrid-video-timing.c`, `.h` | Guest VGA vertical-total and vblank refresh interval helpers (50 Hz for 625-line PAL50 modes, 60 Hz otherwise). |
+| `display/xgrid-video-timing.c`, `.h` | Guest VGA vertical-total and vblank refresh interval helpers (50 Hz for 625-line PAL50 modes, 60 Hz otherwise) and the active mod `refresh:` hint scaling. |
 | `display/xgrid-pvideo.c`, `.h` | PVIDEO overlay register decoding and reset for both overlay buffers (geometry, scale, format and shared color key). |
 | `display/xgrid-subframe.c`, `.h` | CRT beam simulator subframe scheduler: beam-preset detection, display-refresh fit and new-frame/subframe/rescan/hold decisions; covered by `test-xgrid-subframe`. |
 | `display/xgrid-frame-capture.h`, `display/xgrid-frame-sink.c`, `.h` | Renderer-neutral frame surface, asynchronous capture lease and sink dispatch. |
@@ -388,7 +392,8 @@ and Vulkan) instead of maintaining a Windows-only third one; patch
 | `tests/unit/test-xgrid-lightgun.c` | Unit test for light-gun pointer/controller aiming and the off-screen reload pulse. |
 | `tests/unit/test-xgrid-mixeng.c` | Unit test for the six-channel mixing-engine conversion, unused-channel clearing and per-channel volume. |
 | `tests/unit/test-xgrid-subframe.c` | Unit test for CRT beam simulator subframe scheduling and display-refresh fitting. |
-| `tests/unit/test-xgrid-mods.c` | Unit test for community mod overlay parsing, patch validation and in-memory disc file overlay. |
+| `tests/unit/test-xgrid-mods.c` | Unit test for community mod overlay parsing (IPS, JMP with `APPEND:`, `mod.txt` with `refresh:` and `[$u\...]`), patch validation, in-memory disc overlay, the hard-disk patch store and title-update resolution. |
+| `tests/unit/test-xgrid-hdd-mods.c` | Unit test for the `xgridhddmods` block filter over a raw image: JSON drive option, node registration, read overlay, raw reads, partial reads and write trimming. |
 | `tests/unit/test-xgrid-cheats.c` | Unit test for scripted cheat syntax, condition evaluation and core-side cheat execution. |
 | `XEMU_VERSION`, `XEMU_COMMIT` | Lineage base release and commit markers. |
 | `XEMU_REVIEWED_COMMIT` | Latest upstream commit reviewed for a selective port. |

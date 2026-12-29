@@ -12,8 +12,10 @@
 
 #include <glib/gstdio.h>
 
+#include "../../xgrid-core/block/xgrid-hdd-patches.h"
 #include "../../xgrid-core/block/xgrid-mod-image.h"
 #include "../../xgrid-core/block/xgrid-mods.h"
+#include "../../xgrid-core/block/xgrid-title-update.h"
 #include "../../xgrid-core/block/xgrid-xdvdfs-image.h"
 #include "../../xgrid-core/media/xgrid-media.h"
 
@@ -35,6 +37,12 @@ typedef struct TestEntries {
     XGridMediaEntry items[32];
     size_t count;
 } TestEntries;
+
+static void put_u16le(uint8_t *p, uint16_t value)
+{
+    p[0] = (uint8_t)value;
+    p[1] = (uint8_t)(value >> 8);
+}
 
 static void put_u32le(uint8_t *p, uint32_t value)
 {
@@ -689,7 +697,17 @@ static void test_plan_and_overlay(void)
                                         1u, &plan));
     g_assert_nonnull(plan);
     g_assert_cmpuint(xgrid_mods_plan_file_count(plan), ==, 6u);
-    g_assert_cmpuint(xgrid_mods_plan_patch_count(plan), ==, 4u);
+    g_assert_cmpuint(xgrid_mods_plan_patch_count(plan), ==, 5u);
+
+    bool saw_update = false;
+    for (size_t i = 0; i < xgrid_mods_plan_patch_count(plan); i++) {
+        const XGridModPatchOp *op = xgrid_mods_plan_patch(plan, i);
+        if (op->kind == XGRID_MOD_PATCH_UPDATE_LINE &&
+            g_strcmp0(op->disc_path, "default.xbe") == 0) {
+            saw_update = true;
+        }
+    }
+    g_assert_true(saw_update);
 
     bool saw_new = false;
     bool saw_keep = false;
@@ -762,6 +780,8 @@ static void test_plan_and_overlay(void)
     g_assert_true(mod_stream_read(
         image, (uint64_t)root_entries.items[default_index].start * 2048,
         xbe_out, TEST_XBE_SIZE));
+    /* The [$u\default.xbe] line did not touch the disc executable. */
+    g_assert_cmpmem(xbe_out, 4, "XBEH", 4);
     g_assert_cmphex(xbe_out[0x430], ==, 0x55);
     g_assert_cmphex(xbe_out[0x431], ==, 0x66);
     g_assert_cmphex(xbe_out[0x410], ==, 0xCC);
@@ -805,6 +825,245 @@ static void test_plan_and_overlay(void)
     g_free(root);
 }
 
+typedef struct PatchProbe {
+    uint64_t offset;
+    uint8_t bytes[16];
+    uint32_t length;
+} PatchProbe;
+
+static void patch_probe_visit(void *opaque, uint64_t offset,
+                              const uint8_t *bytes, uint32_t length)
+{
+    PatchProbe *probe = opaque;
+
+    g_assert_cmpuint(probe->length + length, <=, sizeof(probe->bytes));
+    if (probe->length == 0) {
+        probe->offset = offset;
+    }
+    memcpy(probe->bytes + probe->length, bytes, length);
+    probe->length += length;
+}
+
+static void test_hdd_patches_store(void)
+{
+    XGridHddPatch *patches = g_new0(XGridHddPatch, 1);
+    patches[0].offset = 100;
+    patches[0].length = 4;
+    patches[0].bytes = g_malloc(4);
+    patches[0].bytes[0] = 1;
+    patches[0].bytes[1] = 2;
+    patches[0].bytes[2] = 3;
+    patches[0].bytes[3] = 4;
+    xgrid_hdd_patches_replace(patches, 1);
+    g_assert_cmpuint(xgrid_hdd_patches_count(), ==, 1);
+
+    PatchProbe probe = { 0 };
+    xgrid_hdd_patches_visit(102, 8, patch_probe_visit, &probe);
+    g_assert_cmpuint(probe.length, ==, 2);
+    g_assert_cmpuint(probe.offset, ==, 102);
+    g_assert_cmphex(probe.bytes[0], ==, 3);
+    g_assert_cmphex(probe.bytes[1], ==, 4);
+
+    probe = (PatchProbe){ 0 };
+    xgrid_hdd_patches_visit(0, 100, patch_probe_visit, &probe);
+    g_assert_cmpuint(probe.length, ==, 0);
+
+    /* A guest write replaces the middle byte and splits the range. */
+    xgrid_hdd_patches_trim(102, 1);
+    probe = (PatchProbe){ 0 };
+    xgrid_hdd_patches_visit(0, 200, patch_probe_visit, &probe);
+    g_assert_cmpuint(probe.length, ==, 3);
+    g_assert_cmpuint(probe.offset, ==, 100);
+    g_assert_cmphex(probe.bytes[0], ==, 1);
+    g_assert_cmphex(probe.bytes[1], ==, 2);
+    g_assert_cmphex(probe.bytes[2], ==, 4);
+
+    probe = (PatchProbe){ 0 };
+    xgrid_hdd_patches_visit(101, 1, patch_probe_visit, &probe);
+    g_assert_cmpuint(probe.length, ==, 1);
+    g_assert_cmphex(probe.bytes[0], ==, 2);
+    probe = (PatchProbe){ 0 };
+    xgrid_hdd_patches_visit(103, 1, patch_probe_visit, &probe);
+    g_assert_cmpuint(probe.length, ==, 1);
+    g_assert_cmpuint(probe.offset, ==, 103);
+    g_assert_cmphex(probe.bytes[0], ==, 4);
+    probe = (PatchProbe){ 0 };
+    xgrid_hdd_patches_visit(102, 1, patch_probe_visit, &probe);
+    g_assert_cmpuint(probe.length, ==, 0);
+
+    /* A write across the whole range drops it. */
+    xgrid_hdd_patches_trim(99, 10);
+    g_assert_cmpuint(xgrid_hdd_patches_count(), ==, 0);
+    probe = (PatchProbe){ 0 };
+    xgrid_hdd_patches_visit(0, 200, patch_probe_visit, &probe);
+    g_assert_cmpuint(probe.length, ==, 0);
+}
+
+#define TEST_FATX_SECTORS 128u
+#define TEST_FATX_VOLUME_SIZE (TEST_FATX_SECTORS * XGRID_MEDIA_FATX_SECTOR)
+#define TEST_FATX_CLUSTER_SECTORS 4u
+#define TEST_FATX_CLUSTER_BYTES \
+    (TEST_FATX_CLUSTER_SECTORS * XGRID_MEDIA_FATX_SECTOR)
+#define TEST_FATX_DATA_START 16u
+
+static void put_fatx_entry(uint8_t *entry, const char *name, uint8_t attributes,
+                           uint32_t start, uint32_t size)
+{
+    size_t length = strlen(name);
+
+    entry[0] = (uint8_t)length;
+    entry[1] = attributes;
+    memcpy(entry + 2, name, length);
+    put_u32le(entry + 44, start);
+    put_u32le(entry + 48, size);
+}
+
+static uint8_t *build_title_update_volume(const uint8_t *xbe, size_t xbe_size,
+                                          size_t *out_size)
+{
+    uint8_t *volume = g_malloc0(TEST_FATX_VOLUME_SIZE);
+    uint8_t *superblock = volume;
+    uint8_t *fat = volume + 8 * XGRID_MEDIA_FATX_SECTOR;
+    uint8_t *root = volume + TEST_FATX_DATA_START * XGRID_MEDIA_FATX_SECTOR;
+    uint8_t *tdata = root + TEST_FATX_CLUSTER_BYTES;
+    uint8_t *title = tdata + TEST_FATX_CLUSTER_BYTES;
+    uint8_t *update = title + TEST_FATX_CLUSTER_BYTES;
+    uint64_t files[3] = {
+        (uint64_t)(TEST_FATX_DATA_START + 4 * TEST_FATX_CLUSTER_SECTORS) *
+            XGRID_MEDIA_FATX_SECTOR,
+        (uint64_t)(TEST_FATX_DATA_START + 7 * TEST_FATX_CLUSTER_SECTORS) *
+            XGRID_MEDIA_FATX_SECTOR,
+        (uint64_t)(TEST_FATX_DATA_START + 5 * TEST_FATX_CLUSTER_SECTORS) *
+            XGRID_MEDIA_FATX_SECTOR,
+    };
+    size_t chunks[3] = { 0 };
+
+    g_assert_cmpuint(xbe_size, <=, 3 * TEST_FATX_CLUSTER_BYTES);
+
+    put_u32le(superblock, XGRID_MEDIA_FATX_MAGIC);
+    put_u32le(superblock + 8, TEST_FATX_CLUSTER_SECTORS);
+    put_u16le(fat + 0 * 2, 0xFFF8u);
+    for (uint32_t cluster = 1; cluster <= 4; cluster++) {
+        put_u16le(fat + cluster * 2, 0xFFFFu);
+    }
+    /* The update XBE is split over non-contiguous clusters 5, 8 and 6. */
+    put_u16le(fat + 5 * 2, 8u);
+    put_u16le(fat + 8 * 2, 6u);
+    put_u16le(fat + 6 * 2, 0xFFFFu);
+
+    put_fatx_entry(root, "tdata", 0x10, 2, 0);
+    root[64] = 0xFF;
+    put_fatx_entry(tdata, "4D530004", 0x10, 3, 0);
+    tdata[64] = 0xFF;
+    put_fatx_entry(title, "$u", 0x10, 4, 0);
+    title[64] = 0xFF;
+    put_fatx_entry(update, "default.xbe", 0x20, 5, (uint32_t)xbe_size);
+    update[64] = 0xFF;
+
+    chunks[0] = MIN(xbe_size, (size_t)TEST_FATX_CLUSTER_BYTES);
+    memcpy(volume + files[0], xbe, chunks[0]);
+    if (xbe_size > TEST_FATX_CLUSTER_BYTES) {
+        chunks[1] = MIN(xbe_size - TEST_FATX_CLUSTER_BYTES,
+                        (size_t)TEST_FATX_CLUSTER_BYTES);
+        memcpy(volume + files[1], xbe + TEST_FATX_CLUSTER_BYTES, chunks[1]);
+        if (xbe_size > 2 * TEST_FATX_CLUSTER_BYTES) {
+            chunks[2] = xbe_size - 2 * TEST_FATX_CLUSTER_BYTES;
+            memcpy(volume + files[2],
+                   xbe + 2 * TEST_FATX_CLUSTER_BYTES, chunks[2]);
+        }
+    }
+
+    *out_size = TEST_FATX_VOLUME_SIZE;
+    return volume;
+}
+
+static void test_title_update_resolve(void)
+{
+    char *root = g_dir_make_tmp("xgrid-update-XXXXXX", NULL);
+    char *mods = g_build_filename(root, "mods", NULL);
+    char *title_dir = g_build_filename(mods, "4D530004.1", NULL);
+    char *mod_dir = g_build_filename(title_dir, "up", NULL);
+    char *mod_txt = g_build_filename(mod_dir, "mod.txt", NULL);
+    const uint64_t volume_offset = 0x1234000u;
+
+    g_assert_nonnull(root);
+    g_assert_cmpint(g_mkdir_with_parents(mod_dir, 0755), ==, 0);
+
+    uint8_t xbe[TEST_XBE_SIZE];
+    build_xbe(xbe, sizeof(xbe), TEST_TITLE_ID, TEST_XBE_VERSION, 1u, 0);
+
+    char text[512];
+    snprintf(text, sizeof(text),
+             "name: Update patch\n"
+             "[$u\\default.xbe]\n"
+             "0x00010420: %02X %02X -> 03 04\n"
+             "0x00010810: %02X %02X -> AA BB\n"
+             "0x00010800: 00 00 -> FF FF\n",
+             xbe[0x420], xbe[0x421], xbe[0x810], xbe[0x811]);
+    write_text(mod_txt, text);
+
+    XGridModsPlan *plan = NULL;
+    g_assert_true(xgrid_mods_plan_build(mods, TEST_TITLE_ID, TEST_XBE_VERSION,
+                                        1u, &plan));
+    g_assert_cmpuint(xgrid_mods_plan_patch_count(plan), ==, 3u);
+    const XGridModPatchOp *op = xgrid_mods_plan_patch(plan, 0);
+    g_assert_nonnull(op);
+    g_assert_cmpuint(op->kind, ==, XGRID_MOD_PATCH_UPDATE_LINE);
+    g_assert_cmpstr(op->disc_path, ==, "default.xbe");
+
+    size_t volume_size = 0;
+    uint8_t *volume = build_title_update_volume(xbe, sizeof(xbe),
+                                                &volume_size);
+    TestStream stream = {
+        .data = volume,
+        .size = volume_size,
+    };
+
+    XGridHddPatch *patches = NULL;
+    size_t count = 0;
+    g_assert_true(xgrid_title_update_resolve(
+        TEST_TITLE_ID, plan, test_stream_read, &stream, volume_offset,
+        volume_size, &patches, &count));
+    g_assert_cmpuint(count, ==, 2u);
+    g_assert_nonnull(patches);
+    /* 0x420 is in the first file cluster (cluster 5). */
+    uint64_t cluster5 =
+        (uint64_t)(TEST_FATX_DATA_START + 4 * TEST_FATX_CLUSTER_SECTORS) *
+        XGRID_MEDIA_FATX_SECTOR;
+    uint64_t cluster8 =
+        (uint64_t)(TEST_FATX_DATA_START + 7 * TEST_FATX_CLUSTER_SECTORS) *
+        XGRID_MEDIA_FATX_SECTOR;
+    g_assert_cmpuint(patches[0].offset, ==, volume_offset + cluster5 + 0x420);
+    g_assert_cmpuint(patches[0].length, ==, 2u);
+    g_assert_cmphex(patches[0].bytes[0], ==, 0x03);
+    g_assert_cmphex(patches[0].bytes[1], ==, 0x04);
+    /* 0x810 is in the second, non-contiguous file cluster (cluster 8). */
+    g_assert_cmpuint(patches[1].offset, ==,
+                     volume_offset + cluster8 + 0x10);
+    g_assert_cmpuint(patches[1].length, ==, 2u);
+    g_assert_cmphex(patches[1].bytes[0], ==, 0xAA);
+    g_assert_cmphex(patches[1].bytes[1], ==, 0xBB);
+    xgrid_hdd_patches_free(patches, count);
+
+    /* Another title has no update installed: nothing is returned. */
+    patches = NULL;
+    count = 1;
+    g_assert_true(xgrid_title_update_resolve(
+        0x4D530099u, plan, test_stream_read, &stream, volume_offset,
+        volume_size, &patches, &count));
+    g_assert_cmpuint(count, ==, 0u);
+    g_assert_null(patches);
+
+    xgrid_mods_plan_free(plan);
+    g_free(volume);
+    g_free(mod_txt);
+    g_free(mod_dir);
+    g_free(title_dir);
+    g_free(mods);
+    remove_tree(root);
+    g_free(root);
+}
+
 int main(int argc, char **argv)
 {
     g_test_init(&argc, &argv, NULL);
@@ -815,6 +1074,10 @@ int main(int argc, char **argv)
     g_test_add_func("/xgrid/mods/jmp-append-overlay", test_jmp_append_overlay);
     g_test_add_func("/xgrid/mods/root-jmp-filter", test_root_jmp_filter);
     g_test_add_func("/xgrid/mods/mod-txt-refresh", test_mod_txt_refresh);
+    g_test_add_func("/xgrid/mods/hdd-patches-store",
+                    test_hdd_patches_store);
+    g_test_add_func("/xgrid/mods/title-update-resolve",
+                    test_title_update_resolve);
     g_test_add_func("/xgrid/mods/plan-overlay", test_plan_and_overlay);
     return g_test_run();
 }

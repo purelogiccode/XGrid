@@ -63,8 +63,15 @@ lines use console virtual addresses: hex bytes write directly, and
 map through the XBE headers and sections; addresses outside loaded XBE data are
 skipped. `refresh: <Hz>` in the header runs the console's vblank at that rate
 for a 60 Hz video mode (20 to 480 Hz; a 50 Hz mode scales by the same ratio)
-and the highest matching value wins. `[$u\default.xbe]` title-update sections
-are skipped with a log message.
+and the highest matching value wins.
+
+`[$u\default.xbe]` patches the game's Xbox Live title update on the hard disk
+(`E:\TDATA\<title id>\$u\<file>`) with the update XBE's own virtual addresses;
+the disc executable is unchanged. Without an installed title update the section
+does nothing and the log says so. Applying the section does not write to the
+hard-disk image: patched bytes are served to guest reads, and a guest write to
+those bytes replaces the patch for that range. This applies only to the Xbox
+hard disk.
 
 `files/` mirrors the disc root: `files/media/title.xpr` replaces
 `media\title.xpr`, and new paths are added with new folders. Names are

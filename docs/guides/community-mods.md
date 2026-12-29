@@ -114,9 +114,14 @@ author: Example author
   several matching mods set it, the highest value wins; values outside the
   range are ignored with a log message. The hint is applied when the disc is
   inserted and cleared on eject.
-- `[$u\default.xbe]` title-update sections are recognized but not applied yet
-  (the disc's `default.xbe` is what the overlay patches); the core log notes
-  that they were skipped.
+- `[$u\default.xbe]` patches the game's Xbox Live title update on the hard
+  disk (`E:\TDATA\<title id>\$u\<file>`), using the title-update XBE's own
+  virtual addresses and section table; the disc executable is unchanged. The
+  title update must already be installed on the configured hard disk; without
+  one the section does nothing and the core log says so. Applying the section
+  does not write to the hard-disk image: the patched bytes are served to guest
+  reads, and a guest write to one of those byte ranges replaces the patch for
+  that range. This applies only to the Xbox hard disk, not the Chihiro.
 
 `files/` mirrors the disc root: `files/media/title.xpr` replaces
 `media\title.xpr`, and a path the disc does not have is added (including new

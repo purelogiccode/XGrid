@@ -1104,7 +1104,8 @@ static uint8_t *mods_parse_hex_bytes(const char *text, size_t *length,
 }
 
 static bool mod_txt_parse_line(XGridModsPlan *plan, const char *disc_path,
-                               const char *label, const char *line)
+                               const char *label, XGridModPatchKind kind,
+                               const char *line)
 {
     while (*line == ' ' || *line == '\t') {
         line++;
@@ -1181,7 +1182,7 @@ static bool mod_txt_parse_line(XGridModsPlan *plan, const char *disc_path,
     }
 
     XGridModPatchOp *op = g_new0(XGridModPatchOp, 1);
-    op->kind = XGRID_MOD_PATCH_LINE;
+    op->kind = kind;
     op->disc_path = g_strdup(disc_path);
     op->label = g_strdup(label);
     op->va = (uint32_t)va;
@@ -1267,10 +1268,6 @@ static void mod_txt_parse(XGridModsPlan *plan, const char *path,
                     xgrid_mods_normalize_disc_path(
                         section + 3, current_xbe, sizeof(current_xbe))) {
                     section_state = XGRID_MOD_TXT_UPDATE;
-                    fprintf(stderr,
-                            "xgrid-mods: %s: title-update section [%s] is not "
-                            "applied\n",
-                            folder_label, section);
                 } else if (xgrid_mods_normalize_disc_path(
                                section, current_xbe, sizeof(current_xbe))) {
                     section_state = XGRID_MOD_TXT_XBE;
@@ -1280,8 +1277,13 @@ static void mod_txt_parse(XGridModsPlan *plan, const char *path,
                             "xgrid-mods: %s: invalid patch section [%s]\n",
                             folder_label, section);
                 }
-            } else if (section_state == XGRID_MOD_TXT_XBE) {
-                if (!mod_txt_parse_line(plan, current_xbe, folder_label,
+            } else if (section_state == XGRID_MOD_TXT_XBE ||
+                       section_state == XGRID_MOD_TXT_UPDATE) {
+                XGridModPatchKind kind =
+                    section_state == XGRID_MOD_TXT_UPDATE ?
+                        XGRID_MOD_PATCH_UPDATE_LINE :
+                        XGRID_MOD_PATCH_LINE;
+                if (!mod_txt_parse_line(plan, current_xbe, folder_label, kind,
                                         trimmed)) {
                     fprintf(stderr,
                             "xgrid-mods: %s: [%s] \"%s\": not a patch line\n",
@@ -1634,13 +1636,17 @@ bool xgrid_mods_plan_build(const char *mods_root, uint32_t title_id,
     return true;
 }
 
-bool xgrid_mods_apply_line(const XGridModPatchOp *op, uint8_t *xbe,
-                           size_t xbe_len, char *why, size_t why_size)
+bool xgrid_mods_apply_line_offset(const XGridModPatchOp *op, uint8_t *xbe,
+                                  size_t xbe_len, uint32_t *offset_out,
+                                  char *why, size_t why_size)
 {
     uint32_t offset = 0;
     uint32_t available;
 
-    if (op == NULL || op->kind != XGRID_MOD_PATCH_LINE || xbe == NULL) {
+    if (op == NULL ||
+        (op->kind != XGRID_MOD_PATCH_LINE &&
+         op->kind != XGRID_MOD_PATCH_UPDATE_LINE) ||
+        xbe == NULL) {
         snprintf(why, why_size, "invalid line patch");
         return false;
     }
@@ -1665,5 +1671,14 @@ bool xgrid_mods_apply_line(const XGridModPatchOp *op, uint8_t *xbe,
     }
 
     memcpy(xbe + offset, op->new_bytes, op->new_len);
+    if (offset_out != NULL) {
+        *offset_out = offset;
+    }
     return true;
+}
+
+bool xgrid_mods_apply_line(const XGridModPatchOp *op, uint8_t *xbe,
+                           size_t xbe_len, char *why, size_t why_size)
+{
+    return xgrid_mods_apply_line_offset(op, xbe, xbe_len, NULL, why, why_size);
 }

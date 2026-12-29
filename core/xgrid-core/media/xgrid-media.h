@@ -246,6 +246,32 @@ bool xgrid_media_browse_fatx(XGridMediaReadFn read, void *opaque, uint64_t size,
                              XGridMediaListing *listing, char *error,
                              size_t error_size);
 
+/** One contiguous cluster run of a FATX file in its volume stream. */
+typedef struct XGridMediaExtent {
+    uint64_t offset;
+    uint64_t length;
+} XGridMediaExtent;
+
+/** Largest FATX file xgrid_media_fatx_read_file will read. */
+#define XGRID_MEDIA_FATX_MAX_READ (64u * 1024u * 1024u)
+
+/**
+ * Finds a file by path segments in a FATX volume and reads it.
+ *
+ * @p segments are matched case-insensitively one directory at a time from the
+ * volume root. On success @p out_data holds the exact file bytes, @p out_length
+ * their length and @p out_extents the file's cluster runs in file order, in
+ * bytes relative to the start of the volume stream. The caller frees the data
+ * and extent array. Files larger than XGRID_MEDIA_FATX_MAX_READ are refused.
+ */
+bool xgrid_media_fatx_read_file(XGridMediaReadFn read, void *opaque,
+                                uint64_t size, const char *const *segments,
+                                uint32_t segment_count, uint8_t **out_data,
+                                size_t *out_length,
+                                XGridMediaExtent **out_extents,
+                                size_t *out_extent_count, char *error,
+                                size_t error_size);
+
 /**
  * Browses a disc image or a FATX memory-unit image by path.
  *

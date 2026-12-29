@@ -31,6 +31,9 @@ typedef enum XGridModPatchKind {
     XGRID_MOD_PATCH_IPS = 0,
     XGRID_MOD_PATCH_JMP = 1,
     XGRID_MOD_PATCH_LINE = 2,
+    /* A mod.txt line in a [$u\...] section: @disc_path is the path under
+     * E:\TDATA\<title id>\$u\ (for example default.xbe). */
+    XGRID_MOD_PATCH_UPDATE_LINE = 3,
 } XGridModPatchKind;
 
 typedef struct XGridModPatchOp {
@@ -94,6 +97,11 @@ bool xgrid_mods_apply_jmp(const char *path, const uint8_t *xbe, size_t xbe_len,
                           size_t why_size);
 bool xgrid_mods_apply_line(const XGridModPatchOp *op, uint8_t *xbe,
                            size_t xbe_len, char *why, size_t why_size);
+/* Same, and reports the executable file offset written through @offset_out
+ * when it is not NULL. */
+bool xgrid_mods_apply_line_offset(const XGridModPatchOp *op, uint8_t *xbe,
+                                  size_t xbe_len, uint32_t *offset_out,
+                                  char *why, size_t why_size);
 
 /* Returns the title id named by a JMP header's version= line, or 0. */
 uint32_t xgrid_mods_jmp_title(const char *path);

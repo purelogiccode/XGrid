@@ -812,6 +812,11 @@ static bool mod_apply_patch_op(XGridModImage *image, const XGridModPatchOp *op,
                                uint32_t title_id, uint32_t game_region,
                                bool *changed)
 {
+    if (op->kind == XGRID_MOD_PATCH_UPDATE_LINE) {
+        /* [$u\...] sections patch the hard-disk title update instead. */
+        return true;
+    }
+
     XGridModEntry *entry = mod_find_entry(image, op->disc_path);
     if (entry == NULL || entry->is_dir) {
         fprintf(stderr, "xgrid-mods: %s: '%s' is not a file on the disc\n",
@@ -1027,8 +1032,15 @@ bool xgrid_mod_image_open(XGridModBaseReadFn base_read, void *base_opaque,
         return false;
     }
 
-    if (xgrid_mods_plan_file_count(plan) == 0 &&
-        xgrid_mods_plan_patch_count(plan) == 0) {
+    bool have_disc_patch = false;
+    for (size_t i = 0; i < xgrid_mods_plan_patch_count(plan); i++) {
+        const XGridModPatchOp *op = xgrid_mods_plan_patch(plan, i);
+        if (op != NULL && op->kind != XGRID_MOD_PATCH_UPDATE_LINE) {
+            have_disc_patch = true;
+            break;
+        }
+    }
+    if (xgrid_mods_plan_file_count(plan) == 0 && !have_disc_patch) {
         xgrid_mods_plan_free(plan);
         mod_image_free(image);
         return true;

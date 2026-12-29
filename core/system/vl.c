@@ -150,6 +150,7 @@
 #include "hw/xbox/eeprom_generation.h"
 #include "hw/xbox/chihiro/chihiro.h"
 #include "xgrid-core/block/xgrid-folder-image.h"
+#include "xgrid-core/block/xgrid-hdd-mods.h"
 
 #define MAX_VIRTIO_CONSOLES 1
 
@@ -3406,13 +3407,15 @@ void qemu_init(int argc, char **argv)
             g_free(msg);
         } else {
             fake_argv[fake_argc++] = strdup("-drive");
-            char *escaped_hdd_path = strdup_double_commas(hdd_path);
-            fake_argv[fake_argc++] = g_strdup_printf("index=0,media=disk,file=%s%s%s%s",
-                escaped_hdd_path,
-                strlen(escaped_hdd_path) > 0 ? ",locked=on" : "",
-                hdd_format != NULL ? ",format=" : "",
-                hdd_format != NULL ? hdd_format : "");
-            free(escaped_hdd_path);
+            /* Wrap the HDD in the title-update patch filter; the JSON file
+             * option carries its own child format. */
+            char *hdd_option =
+                xgrid_hdd_mods_drive_option(hdd_path, hdd_format);
+            char *escaped_hdd_option = strdup_double_commas(hdd_option);
+            fake_argv[fake_argc++] = g_strdup_printf(
+                "index=0,media=disk,file=%s,locked=on", escaped_hdd_option);
+            free(escaped_hdd_option);
+            g_free(hdd_option);
         }
     }
 
