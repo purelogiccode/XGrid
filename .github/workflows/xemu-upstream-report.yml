@@ -20,7 +20,7 @@ jobs:
   report:
     name: Upstream and subproject report
     if: github.repository == 'purelogiccode/XGrid'
-    runs-on: [self-hosted, Linux, X64, repofleet-ci]
+    runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7

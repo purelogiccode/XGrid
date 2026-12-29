@@ -1,9 +1,9 @@
 name: CI
 
-# Runs the x64 Linux matrix on the organization LAN runner, Windows on a
-# GitHub-hosted runner, Linux ARM64 on the hosted ARM64 runner, and the GPU
-# parity/benchmark jobs on the self-hosted GPU hosts. Public-repository Windows
-# and ARM64 minutes are free; the self-hosted runners are not always online.
+# Runs the x64 Linux matrix on GitHub-hosted runners (self-hosted GPU hosts
+# stay for the GPU parity/benchmark jobs), Windows on a GitHub-hosted runner,
+# and Linux ARM64 on the hosted ARM64 runner. Public-repository minutes are
+# free, so an offline LAN runner cannot hold up the push gate.
 on:
   push:
     branches: [master]
@@ -42,7 +42,7 @@ jobs:
       matrix:
         include:
           - os: ubuntu-latest
-            runner: [self-hosted, Linux, X64, repofleet-ci]
+            runner: ubuntu-latest
           - os: windows-latest
             runner: windows-latest
     steps:
@@ -200,17 +200,18 @@ jobs:
 
   # ---------------------------------------------------------------------------
   # Native core: compile the product emulator from the vendored xemu tree.
-  # Linux builds on the LAN runner; the Windows jobs use the same MSYS2
-  # toolchain as the release and run on manual and nightly dispatch.
+  # Linux x64 builds on a hosted Ubuntu 22.04 runner with the same dependency
+  # action as the release cores; the Windows jobs use the same MSYS2 toolchain
+  # as the release and run on manual and nightly dispatch.
   # ---------------------------------------------------------------------------
   native-core:
     name: Native core (Linux)
-    runs-on: [self-hosted, Linux, X64, repofleet-ci]
+    runs-on: ubuntu-22.04
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
 
-      - uses: ./.github/actions/setup-meson
+      - uses: ./.github/actions/linux-core-deps
 
       - name: Check the native dependency manifest
         run: python3 .github/scripts/xemu_upstream_report.py --check
@@ -328,7 +329,7 @@ jobs:
   # ---------------------------------------------------------------------------
   native-format:
     name: Native format (Linux)
-    runs-on: [self-hosted, Linux, X64, repofleet-ci]
+    runs-on: ubuntu-22.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
@@ -348,12 +349,12 @@ jobs:
   native-tidy:
     name: Native clang-tidy (Linux)
     if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
-    runs-on: [self-hosted, Linux, X64, repofleet-ci]
+    runs-on: ubuntu-22.04
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
 
-      - uses: ./.github/actions/setup-meson
+      - uses: ./.github/actions/linux-core-deps
 
       - name: Ensure the Vulkan and Wayland build dependencies
         run: |
@@ -393,12 +394,12 @@ jobs:
   # ---------------------------------------------------------------------------
   native-sanitize:
     name: Native sanitize (Linux ASan+UBSan)
-    runs-on: [self-hosted, Linux, X64, repofleet-ci]
+    runs-on: ubuntu-22.04
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7
 
-      - uses: ./.github/actions/setup-meson
+      - uses: ./.github/actions/linux-core-deps
 
       - name: Ensure the Vulkan and Wayland build dependencies
         run: |
@@ -442,12 +443,12 @@ jobs:
   native-tsan:
     name: Native TSan (Linux, scoped)
     if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
-    runs-on: [self-hosted, Linux, X64, repofleet-ci]
+    runs-on: ubuntu-22.04
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
 
-      - uses: ./.github/actions/setup-meson
+      - uses: ./.github/actions/linux-core-deps
 
       - name: Ensure the Vulkan and Wayland build dependencies
         run: |
@@ -483,12 +484,12 @@ jobs:
   native-coverage:
     name: Native coverage (Linux)
     if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
-    runs-on: [self-hosted, Linux, X64, repofleet-ci]
+    runs-on: ubuntu-22.04
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7
 
-      - uses: ./.github/actions/setup-meson
+      - uses: ./.github/actions/linux-core-deps
 
       - name: Ensure the Vulkan and Wayland build dependencies
         run: |
@@ -530,12 +531,12 @@ jobs:
   native-lto:
     name: Native LTO (Linux)
     if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
-    runs-on: [self-hosted, Linux, X64, repofleet-ci]
+    runs-on: ubuntu-22.04
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7
 
-      - uses: ./.github/actions/setup-meson
+      - uses: ./.github/actions/linux-core-deps
 
       - name: Ensure the Vulkan and Wayland build dependencies
         run: |
@@ -961,7 +962,7 @@ jobs:
   # ---------------------------------------------------------------------------
   determinism:
     name: Deterministic build
-    runs-on: [self-hosted, Linux, X64, repofleet-ci]
+    runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
@@ -1006,7 +1007,7 @@ jobs:
   # ---------------------------------------------------------------------------
   format:
     name: Format verification
-    runs-on: [self-hosted, Linux, X64, repofleet-ci]
+    runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
@@ -1033,7 +1034,7 @@ jobs:
   # ---------------------------------------------------------------------------
   inspectcode:
     name: InspectCode (warnings)
-    runs-on: [self-hosted, Linux, X64, repofleet-ci]
+    runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
       contents: read
@@ -1086,7 +1087,7 @@ jobs:
   # ---------------------------------------------------------------------------
   security-audit:
     name: Package audit
-    runs-on: [self-hosted, Linux, X64, repofleet-ci]
+    runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
