@@ -38,10 +38,11 @@ public readonly record struct DiscIdentity(
 /// </summary>
 /// <remarks>
 /// A plain XDVDFS ISO is read through <see cref="XdvdfsFileSystem"/> (its root
-/// <c>default.xbe</c>), a loose <c>.xbe</c> is read directly, and a CHD is read
+/// <c>default.xbe</c>), a loose <c>.xbe</c> is read directly, a CHD is read
 /// through <see cref="XdvdfsSectorReader"/>, which walks the same volume layout
 /// over the compressed image's sector stream (<see cref="XdvdfsFileSystem"/>
-/// itself only opens ISO/CSO paths).
+/// itself only opens ISO/CSO paths), and an extracted game folder or its
+/// <c>default.xbe</c> is read directly.
 /// </remarks>
 public static class DiscTitleId
 {
@@ -54,7 +55,7 @@ public static class DiscTitleId
     /// <summary>
     /// Tries to read the title id (and certificate title name) of an image.
     /// </summary>
-    /// <param name="imagePath">ISO/XISO, CHD or loose XBE path.</param>
+    /// <param name="imagePath">ISO/XISO, CHD, loose XBE or extracted game folder path.</param>
     /// <param name="titleId">XBE certificate title id on success.</param>
     /// <param name="titleName">Certificate title name on success (may be empty).</param>
     /// <returns>True when a title id was read; false for any unsupported or unreadable image.</returns>
@@ -70,7 +71,7 @@ public static class DiscTitleId
     /// Tries to read the title id, certificate title name and game-region mask
     /// of an image.
     /// </summary>
-    /// <param name="imagePath">ISO/XISO, CHD or loose XBE path.</param>
+    /// <param name="imagePath">ISO/XISO, CHD, loose XBE or extracted game folder path.</param>
     /// <param name="titleId">XBE certificate title id on success.</param>
     /// <param name="titleName">Certificate title name on success (may be empty).</param>
     /// <param name="gameRegion">XBE certificate game-region mask on success.</param>
@@ -92,7 +93,7 @@ public static class DiscTitleId
     /// Tries to read the title id, certificate title name, game-region mask and
     /// certificate version of an image.
     /// </summary>
-    /// <param name="imagePath">ISO/XISO, CHD or loose XBE path.</param>
+    /// <param name="imagePath">ISO/XISO, CHD, loose XBE or extracted game folder path.</param>
     /// <param name="titleId">XBE certificate title id on success.</param>
     /// <param name="titleName">Certificate title name on success (may be empty).</param>
     /// <param name="gameRegion">XBE certificate game-region mask on success.</param>
@@ -117,7 +118,7 @@ public static class DiscTitleId
     /// Tries to read the complete identity of an image, including the XBE
     /// header timestamp and image size that key its shader cache.
     /// </summary>
-    /// <param name="imagePath">ISO/XISO, CHD or loose XBE path.</param>
+    /// <param name="imagePath">ISO/XISO, CHD, loose XBE or extracted game folder path.</param>
     /// <param name="identity">Identity fields when the image could be read.</param>
     /// <returns>True when the image's root executable was read, even without a title id.</returns>
     public static bool TryReadIdentity(string? imagePath, out DiscIdentity identity)
@@ -126,6 +127,11 @@ public static class DiscTitleId
         if (string.IsNullOrWhiteSpace(imagePath))
         {
             return false;
+        }
+
+        if (XboxGameFolder.TryResolve(imagePath, out _, out string folderExecutable))
+        {
+            imagePath = folderExecutable;
         }
 
         string extension = Path.GetExtension(imagePath);

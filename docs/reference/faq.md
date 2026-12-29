@@ -96,8 +96,10 @@ cannot start.
 - CHD — real-time decode, including full Redump CHDs.
 - CCI — single or split, real-time LZ4 decode.
 - ZAR — real-time decode for entry-form and file-tree archives.
+- Extracted game folder — a folder holding `default.xbe` and its files boots as
+  a synthesized XDVDFS disc, read from the host files on demand.
 - Chihiro `.bin` - netboot images; `.cue`, `.chd` and `.zip` through **File → Open Chihiro GD-ROM...**.
-- XBE — inspection only.
+- XBE — inspection only unless it is a game folder's `default.xbe`.
 
 See [Media formats](../guides/media.md).
 
@@ -116,6 +118,14 @@ custom-soundtrack support then list them like dashboard-ripped soundtracks.
 Each subfolder becomes a soundtrack. ffmpeg converts MP3/WAV/FLAC/M4A/AAC/OGG/
 Opus to the dashboard's WMA format, while existing WMA files can be copied
 without it. See [Hard drive](../guides/hdd-manager.md).
+
+## Can I run an extracted game folder?
+
+Yes. Add the folder that holds `default.xbe` and the game files to the Library,
+or open its `default.xbe`. The core synthesizes the XDVDFS volume in memory and
+reads each file from the host folder on demand, so prepatched and homebrew
+builds boot without repacking an ISO. The same XDVDFS name rules apply. Use a
+game folder or wrap a loose executable that is not `default.xbe` in an image.
 
 ## Can XGrid play Sega Chihiro games?
 
@@ -198,8 +208,8 @@ inherit stale state. Configure through the shell.
 
 ## Can I use a loose XBE?
 
-It is listed for inspection but cannot boot on its own. Wrap it in an ISO, CHD,
-CCI or ZAR.
+It is listed for inspection but cannot boot on its own. If it is a game folder's
+`default.xbe`, use that folder; otherwise wrap it in an ISO, CHD, CCI or ZAR.
 
 ## Does XGrid support netplay or multiple controllers?
 

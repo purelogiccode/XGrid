@@ -99,6 +99,57 @@ public sealed class GameLibraryServiceTests : IDisposable
     }
 
     [Fact]
+    public void Scan_ListsAnExtractedGameFolderOnceInsteadOfItsDefaultXbe()
+    {
+        string folder = Path.Combine(_root, "Halo Folder");
+        Directory.CreateDirectory(folder);
+        File.WriteAllBytes(Path.Combine(folder, "default.xbe"), [1, 2, 3]);
+        File.WriteAllBytes(Path.Combine(folder, "level.bin"), [4, 5]);
+        string loose = Path.Combine(folder, "tool.xbe");
+        File.WriteAllBytes(loose, [6]);
+
+        List<GameEntry> entries = GameLibraryService.Scan([_root], resolveTitleIds: false);
+
+        GameEntry entry = Assert.Single(entries, candidate => candidate.Format == GameFormat.Folder);
+        Assert.Equal(folder, entry.Path);
+        Assert.Equal("Halo Folder", entry.Title);
+        Assert.True(entry.IsLaunchable);
+        Assert.Equal(folder, entry.Folder);
+        Assert.Equal(6, entry.SizeBytesValue);
+
+        GameEntry looseEntry = Assert.Single(entries, candidate => candidate.Format == GameFormat.Xbe);
+        Assert.Equal(loose, looseEntry.Path);
+        Assert.DoesNotContain(
+            entries,
+            candidate => candidate.Path.EndsWith("default.xbe", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public void Scan_DeduplicatesAGameFolderReachedThroughOverlappingFolders()
+    {
+        string folder = Path.Combine(_root, "Overlapping Game");
+        Directory.CreateDirectory(folder);
+        File.WriteAllBytes(Path.Combine(folder, "default.xbe"), [1]);
+
+        List<GameEntry> entries = GameLibraryService.Scan([_root, folder], resolveTitleIds: false);
+
+        Assert.Single(entries, candidate => candidate.Format == GameFormat.Folder);
+    }
+
+    [Fact]
+    public void IsGameCandidate_RecognizesOnlyGameFoldersWithDefaultXbe()
+    {
+        string gameFolder = Path.Combine(_root, "Folder Game");
+        string plainFolder = Path.Combine(_root, "Plain Folder");
+        Directory.CreateDirectory(gameFolder);
+        Directory.CreateDirectory(plainFolder);
+        File.WriteAllBytes(Path.Combine(gameFolder, "default.xbe"), [1]);
+
+        Assert.True(GameLibraryService.IsGameCandidate(gameFolder));
+        Assert.False(GameLibraryService.IsGameCandidate(plainFolder));
+    }
+
+    [Fact]
     public void Scan_ListsASplitCciSetOnceUnderItsBaseName()
     {
         File.WriteAllBytes(Path.Combine(_root, "halo.1.cci"), [0]);

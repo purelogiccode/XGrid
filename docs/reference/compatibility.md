@@ -89,7 +89,7 @@ layout, conversion commands, cabinet settings and troubleshooting.
 | **Control-channel features** | Pause/step, speed, save states, disc changes, screenshots, recording, input recording and guest memory work through the separate process's local control channel. |
 | **Presentation settings** | Presentation filters, overlays, colour/geometry, crop, FXAA, downsampling, host anisotropy, shader preset/parameters and pacing apply live when the running core supports the command; the initial values also come from the generated configuration. |
 | **QEMU state is single-use per core process** | Every product session starts a fresh core process. The shell never hosts a second machine. |
-| **ZArchive file-tree names** | The synthesizer uses XDVDFS rules: Latin-1, up to 42 characters, no separators. Entry-form archives have no such limit. |
+| **Synthesized XDVDFS names** | File-tree ZArchives and extracted game folders use XDVDFS rules: Latin-1, up to 42 characters, no separators; folder files are limited to 4 GiB and symlinks are skipped. Entry-form ZArchives have no such name limit. |
 | **Custom soundtracks** | **Hard drive > Import music...** writes `ST.DB` and WMA songs to `E:\TDATA\FFFE0000\MUSIC` (up to 100 soundtracks, 500 songs each, names truncated to 31 UTF-16 characters). Non-WMA inputs need ffmpeg on `PATH`, beside XGrid or at `XGRID_FFMPEG`; readable WMA files can be copied without it. Console-created `MUSIC` is preserved as `MUSIC.console`. |
 | **Network play scope** | Two to four XGrid consoles can share one Ethernet segment through the lobby for Xbox System Link, or carry a two-cabinet Chihiro link through the lobby's TCP relay. System Link is not Xbox Live and does not provide deterministic lockstep; for Xbox Live use the **Xbox Live (Insignia)** profile on a normal launch (mutually exclusive with System Link). Three- or four-cabinet Chihiro links remain LAN/direct only. |
 | **Chihiro GD-ROM launch is cached** | The ported machine boots FATX images, not a GD-ROM drive. **File → Open Chihiro GD-ROM...** decrypts a cue/bin set, CHD, ZIP or XBOXOG ISO into `<data>/chihiro-cache/` on first launch and reuses it afterwards. A Redump/CHD source needs its MAME key ZIP; standalone conversion is still available in Settings or the CLI. |
@@ -128,7 +128,8 @@ layout, conversion commands, cabinet settings and troubleshooting.
 
 ## Media notes
 
-- A loose `.xbe` is not bootable. Wrap it in an ISO, CHD, CCI or ZAR.
+- A loose `.xbe` outside a game folder is not bootable. Use its folder when it
+  is `default.xbe`, or wrap it in an ISO, CHD, CCI or ZAR.
 - CHD, CCI and ZAR are read on demand; no extraction step is required.
 - A qcow2 HDD holds save states inside the image. A raw or read-only HDD gets a
   dedicated `xbox_snapshots.qcow2` store; Chihiro launches create

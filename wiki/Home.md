@@ -61,7 +61,8 @@ display/input plumbing, screenshots and packaging.
   driven by a local control channel for playback, save states, disc changes,
   memory units and guest memory.
 - **Media:** ISO/XISO (optimized or full Redump), compressed CHD, CCI, ZArchive
-  (entry form or file tree), raw/qcow2 HDD.
+  (entry form or file tree), extracted game folders with `default.xbe`,
+  raw/qcow2 HDD.
 - **Display:** core-owned picture, 13 presentation filters, optional Vulkan
   librashader shader presets, FXAA, downsampling, host anisotropy, colour
   adjustments, integer scaling, signed overscan and per-edge crop, core-drawn

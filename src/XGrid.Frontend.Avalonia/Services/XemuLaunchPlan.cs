@@ -576,7 +576,9 @@ public static class XemuLaunchPlan
             return "dashboard";
         }
 
-        string name = Path.GetFileNameWithoutExtension(discPath);
+        string name = Directory.Exists(discPath)
+            ? Path.GetFileName(Path.TrimEndingDirectorySeparator(discPath))
+            : Path.GetFileNameWithoutExtension(discPath);
         var builder = new StringBuilder(name.Length);
         foreach (char character in name)
         {

@@ -188,6 +188,43 @@ public sealed class DiscTitleIdTests
         }
     }
 
+    [Fact]
+    public void ReadsTheCertificateOfAnExtractedGameFolder()
+    {
+        string root = Path.Combine(
+            Path.GetTempPath(),
+            "xgrid-folder-title-" + Guid.NewGuid().ToString("N"));
+        string folder = Path.Combine(root, "My Game");
+        Directory.CreateDirectory(folder);
+        string xbe = Path.Combine(folder, "default.xbe");
+        File.WriteAllBytes(
+            xbe,
+            BuildXbe(
+                TestTitleId,
+                "FOLDER GAME",
+                gameRegion: 0x00000004u,
+                version: 3u,
+                timestamp: 0x11223344u,
+                imageSize: 0x00200000u));
+        try
+        {
+            Assert.True(DiscTitleId.TryRead(folder, out uint titleId, out string titleName));
+            Assert.Equal(TestTitleId, titleId);
+            Assert.Equal("FOLDER GAME", titleName);
+            Assert.True(DiscTitleId.TryReadIdentity(folder, out DiscIdentity identity));
+            Assert.Equal(0x00000004u, identity.GameRegion);
+            Assert.Equal(3u, identity.Version);
+            Assert.Equal(0x11223344u, identity.ImageTimestamp);
+            Assert.Equal(0x00200000u, identity.ImageSize);
+            Assert.True(DiscTitleId.TryRead(xbe, out uint xbeTitleId, out _));
+            Assert.Equal(TestTitleId, xbeTitleId);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
     /// <summary>Builds the minimal XBE header + certificate the parser needs (shape copied from the XbeImage tests).</summary>
     private static byte[] BuildXbe(
         uint titleId,

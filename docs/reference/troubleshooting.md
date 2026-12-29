@@ -135,7 +135,8 @@ checking that it does not contain guest memory you want to keep private.
 | `.cci` refused | A later part of a split set was opened. | Open the first part (`game.1.cci`). |
 | Full Redump ISO shows the video partition | The game partition was not detected. | Check that the image is complete and not truncated. |
 | CHD will not boot | Corrupt or unsupported CHD. | Verify with another tool; try the ISO. |
-| `.xbe` will not launch | A loose XBE is not a disc. | Wrap it in ISO/CHD/CCI/ZAR. |
+| `.xbe` will not launch | A loose XBE is not a disc. | If it is `default.xbe`, use its game folder; otherwise wrap it in ISO/CHD/CCI/ZAR. |
+| Folder game refused | Missing root `default.xbe`, an unrepresentable/overlong name, a duplicate case-insensitive name, or a file over 4 GiB. | Check Activity for the `xgridfolder` error and fix the folder. |
 | Game not in Library | Unsupported extension, missing folder, or cap reached. | Check the extension, folder and 4,096-entry cap. |
 | Disc not inserted | No default disc and no selected game. | Select a game or set **Default disc image**. |
 

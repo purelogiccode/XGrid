@@ -50,7 +50,8 @@ SDK).
 ## Which media formats work?
 
 ISO/XISO (optimized or Redump), CHD, CCI (single or split), ZArchive (entry or
-file tree), Chihiro `.bin`, and raw/qcow2 HDD. Loose XBE is inspection only.
+file tree), extracted game folders with `default.xbe`, Chihiro `.bin`, and
+raw/qcow2 HDD. A loose XBE outside a game folder is inspection only.
 
 ## Do file-tree ZAR archives work?
 
@@ -65,6 +66,14 @@ soundtrack. ffmpeg converts MP3/WAV/FLAC and other formats to the dashboard's
 WMA format, while existing WMA files can be copied without it. Games with
 built-in custom-soundtrack support then list the soundtracks. See
 [Hard drive](Hard-Drive).
+
+## Can I run an extracted game folder?
+
+Yes. Add the folder holding `default.xbe` and the game files to the Library, or
+open its `default.xbe` with **File > Open Disc...**. The core synthesizes the
+XDVDFS disc in memory and reads the files in place, so prepatched and homebrew
+builds boot without repacking an ISO. The same Latin-1, 42-character name rules
+apply, and symlinks are skipped.
 
 ## Can I play Chihiro games?
 

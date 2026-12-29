@@ -528,6 +528,19 @@ reader. The browse cases add XDVDFS root and subdirectory listings, index
 selection, truncation, a synthetic FATX memory-unit image, FAT-chain and
 superblock rejection, and both filesystems opened by path.
 
+The extracted game folder reader and block driver have their own native test:
+
+```powershell
+ninja -C core/build tests/unit/test-xgrid-folder.exe
+core/build/tests/unit/test-xgrid-folder.exe
+```
+
+It covers the synthesized descriptor and directory tables, media probe and
+browse of a folder and its `default.xbe`, host-file content reads with sector
+padding, the `xgridfolder` block driver, loose executable rejection, overlong
+names and duplicate case-insensitive names. File-tree ZArchive synthesis shares
+the same builder.
+
 The media worker has its own native test:
 
 ```powershell

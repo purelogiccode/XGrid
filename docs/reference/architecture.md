@@ -45,7 +45,10 @@ XGrid's additions live in `core/xgrid-core/`:
 | `block/xgridchd.c` | Real-time CHD block driver (vendored libchdr) with partition-offset detection. |
 | `block/xgridzar.c` | Real-time ZArchive block driver (zstd); entry form and synthesized file tree. |
 | `block/xgrid-zar-image.c` | ZArchive decoder shared by the block driver and the media worker. |
-| `media/` | Direct ISO/XISO/XBE/CHD/CCI/ZArchive readers, XDVDFS/FATX identity parsing, the one-thread media worker and Xbox DVD authentication (MODE SENSE/SELECT page `0x3e` challenge responses, Sphinx table and signed security sector). |
+| `block/xgrid-xdvdfs-image.c`, `.h` | Shared synthesized XDVDFS volume builder: descriptor, balanced directory tables, sector layout and extent reads. |
+| `block/xgrid-folder-image.c`, `.h` | Extracted game folder reader: scans a folder with `default.xbe` into the shared synthesizer and reads host files on demand. |
+| `block/xgridfolder.c` | Folder block driver (`xgridfolder`) presenting the synthesized XDVDFS volume to the guest DVD drive. |
+| `media/` | Direct ISO/XISO/XBE/CHD/CCI/ZArchive/folder readers, XDVDFS/FATX identity parsing, the one-thread media worker and Xbox DVD authentication (MODE SENSE/SELECT page `0x3e` challenge responses, Sphinx table and signed security sector). |
 | `display/xgrid-display.c` | Presentation filter selection, batched lock-free settings reads, SIMD pixel-row conversion and the headless frame sink. |
 | `display/xgrid-video-timing.c`, `.h` | Guest VGA vertical-total and vblank interval helpers (50 Hz PAL50, 60 Hz otherwise). |
 | `display/xgrid-pvideo.c`, `.h` | PVIDEO overlay register decoding and reset for both overlay buffers. |
@@ -391,9 +394,10 @@ DISC_LOAD <path>   DISC_EJECT   DISC_STATUS   DISC_ERROR
 The request runs as a bottom half on the core's main loop, where the block layer
 expects it. The medium format follows the file extension (`.iso`/`.xiso` through
 `xgridiso`, `.cci` through `xgridcci`, `.chd` through `xgridchd`, `.zar` through
-`xgridzar`), and the tray is cycled so the guest notices. The shell polls the
-status, then updates the current title. This goes through the separate-process
-control channel.
+`xgridzar`); a folder with `default.xbe` (or its `default.xbe`) selects
+`xgridfolder` and opens the executable as the block provider. The tray is cycled
+so the guest notices. The shell polls the status, then updates the current
+title. This goes through the separate-process control channel.
 
 ## Media probe and browse
 
@@ -401,9 +405,10 @@ The core can identify and browse media without starting it. `MEDIA PROBE <path>`
 opens a private reader for the file, reads the XDVDFS root table and the root
 `default.xbe`, and returns one JSON object with the container format,
 game-partition offset, title id, title name, region, certificate version and
-disc number. ISO/XISO stay raw so the retail XGD lead-in is visible; CHD, CCI
-and ZArchive readers map the game partition to LBA 0. A loose `.xbe` is read
-directly. The work runs on one media worker thread and never opens the guest's
+disc number. ISO/XISO stay raw so the retail XGD lead-in is visible; CHD, CCI,
+ZArchive and extracted folder readers map the game partition to LBA 0 (the
+folder format is `folder`). A loose `.xbe` is read directly. The work runs on
+one media worker thread and never opens the guest's
 block graph, so a cold multi-gigabyte image does not stall the machine. The
 probe never changes the inserted disc or the machine. A request emits
 `MEDIA_PROGRESS` state events at 0, 50 and 100 and fails with `MEDIA_TIMEOUT`

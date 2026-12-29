@@ -305,6 +305,7 @@
               <ComboBoxItem Content="BIN" />
               <ComboBoxItem Content="M3U" />
               <ComboBoxItem Content="XBE" />
+              <ComboBoxItem Content="Folder" />
             </ComboBox>
 
             <TextBlock Text="Region"

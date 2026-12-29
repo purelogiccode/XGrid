@@ -4,8 +4,9 @@
  * SPDX-License-Identifier: GPL-2.0-or-later
  *
  * See xgrid-media-image.h. CHD and CCI reuse the same libraries as their block
- * drivers; the game-partition mapping is applied here so a probe reports the
- * same stream as the driver-backed reader.
+ * drivers, and folder games reuse the shared XDVDFS synthesizer; the
+ * game-partition mapping is applied here so a probe reports the same stream as
+ * the driver-backed reader.
  */
 
 #include "qemu/osdep.h"
@@ -13,6 +14,7 @@
 #include "libchdr/chd.h"
 #include "cci/cci.h"
 
+#include "../block/xgrid-folder-image.h"
 #include "../block/xgrid-iso.h"
 #include "../block/xgrid-zar-image.h"
 #include "xgrid-media-path.h"
@@ -29,6 +31,7 @@ typedef struct XGridMediaImage {
     uint32_t cached_hunk;
     cci_volume *cci;
     XGridZarImage *zar;
+    XGridFolderImage *folder;
 } XGridMediaImage;
 
 #define XGRID_MEDIA_CHD_MAX_HUNK (16u * 1024u * 1024u)
@@ -91,6 +94,10 @@ static bool xgrid_media_image_read(void *opaque, uint64_t offset, void *buffer,
     case XGRID_MEDIA_FORMAT_ZAR:
         return size <= SIZE_MAX &&
                xgrid_zar_image_read(image->zar, offset, buffer, size) == 0;
+    case XGRID_MEDIA_FORMAT_FOLDER:
+        return size <= SIZE_MAX &&
+               xgrid_folder_image_read(image->folder, offset, buffer, size) ==
+                   0;
     case XGRID_MEDIA_FORMAT_ISO:
     case XGRID_MEDIA_FORMAT_XISO:
     case XGRID_MEDIA_FORMAT_RAW:
@@ -132,6 +139,7 @@ static void xgrid_media_image_close(XGridMediaImage *image)
         cci_volume_free(image->cci);
     }
     xgrid_zar_image_close(image->zar);
+    xgrid_folder_image_close(image->folder);
     g_free(image);
 }
 
@@ -164,6 +172,23 @@ static XGridMediaImage *xgrid_media_image_open(const char *path, char *error,
         }
 
         image->size = xgrid_zar_image_size(image->zar);
+        return image;
+    }
+
+    case XGRID_MEDIA_FORMAT_FOLDER: {
+        Error *err = NULL;
+
+        image->folder = xgrid_folder_image_open(path, &err);
+        if (image->folder == NULL) {
+            snprintf(error, error_size, "%s",
+                     err != NULL ? error_get_pretty(err) :
+                                   "cannot open the game folder");
+            error_free(err);
+            xgrid_media_image_close(image);
+            return NULL;
+        }
+
+        image->size = xgrid_folder_image_size(image->folder);
         return image;
     }
 
@@ -262,6 +287,7 @@ bool xgrid_media_image_supported(const char *path)
     case XGRID_MEDIA_FORMAT_CHD:
     case XGRID_MEDIA_FORMAT_CCI:
     case XGRID_MEDIA_FORMAT_ZAR:
+    case XGRID_MEDIA_FORMAT_FOLDER:
         return true;
     default:
         return false;

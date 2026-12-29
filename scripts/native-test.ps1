@@ -40,6 +40,7 @@ $tests = @(
     'test-xgrid-lifecycle'
     'test-xgrid-settings'
     'test-xgrid-media'
+    'test-xgrid-folder'
     'test-xgrid-media-cache'
     'test-xgrid-decode-cache'
     'test-xgrid-dvd-auth'

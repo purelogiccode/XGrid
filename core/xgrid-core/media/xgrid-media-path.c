@@ -6,12 +6,13 @@
  * The probe and browser open a private reader for the container, so they can
  * run on the media worker without the guest block graph or the core main loop.
  * ISO/XISO images stay raw so the parser can report the retail XGD lead-in;
- * CHD, CCI and ZArchive readers map the game partition to LBA 0.
+ * CHD, CCI, ZArchive and folder readers map the game partition to LBA 0.
  */
 
 #include "qemu/osdep.h"
 #include "qapi/error.h"
 
+#include "../block/xgrid-folder-image.h"
 #include "xgrid-media-path.h"
 #include "xgrid-media-image.h"
 
@@ -33,6 +34,12 @@ static bool xgrid_media_extension_is(const char *path, const char *extension)
 
 uint32_t xgrid_media_format_from_path(const char *path)
 {
+    if (path != NULL && xgrid_folder_resolve_default_xbe(path, NULL, 0)) {
+        return XGRID_MEDIA_FORMAT_FOLDER;
+    }
+    if (path == NULL) {
+        return XGRID_MEDIA_FORMAT_RAW;
+    }
     if (xgrid_media_extension_is(path, ".xbe")) {
         return XGRID_MEDIA_FORMAT_XBE;
     }

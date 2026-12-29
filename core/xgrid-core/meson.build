@@ -60,11 +60,14 @@ xgrid_core_dep = declare_dependency(
 block_ss.add(xgrid_core_dep)
 block_ss.add(files('block/xgrid-decode-cache.c'))
 block_ss.add(files('block/xgrid-iso.c'))
+block_ss.add(files('block/xgrid-xdvdfs-image.c'))
 block_ss.add(files('block/xgrid-zar-image.c'))
+block_ss.add(files('block/xgrid-folder-image.c'))
 block_ss.add(files('block/xgridcci.c'))
 block_ss.add(files('block/xgridchd.c'))
 block_ss.add(files('block/xgridiso.c'))
 block_ss.add(files('block/xgridzar.c'))
+block_ss.add(files('block/xgridfolder.c'))
 
 # Runtime settings resolver: launch > command > environment > TOML > default.
 system_ss.add(files('settings/xgrid-settings.c'))

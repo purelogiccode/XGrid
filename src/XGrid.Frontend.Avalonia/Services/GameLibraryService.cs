@@ -6,6 +6,7 @@ using System.IO;
 using System.Threading;
 using Serilog;
 using XGrid.Frontend.Avalonia.Models;
+using XGrid.XboxFs;
 
 namespace XGrid.Frontend.Avalonia.Services;
 
@@ -154,7 +155,35 @@ public static class GameLibraryService
                         break;
                     }
 
-                    if (!IsGameCandidate(file) || !seen.Add(Path.GetFullPath(file)))
+                    if (!IsGameCandidate(file))
+                    {
+                        if (progress is not null
+                            && (filesScanned & 63) == 0
+                            && Stopwatch.GetTimestamp() - lastPublishTicks
+                                >= Stopwatch.Frequency / 5)
+                        {
+                            Publish(completed: false);
+                        }
+
+                        continue;
+                    }
+
+                    // A folder game is one entry for the folder holding
+                    // default.xbe; the scanner encounters that file inside it.
+                    string candidatePath = file;
+                    if (string.Equals(
+                            Path.GetFileName(file),
+                            XboxGameFolder.DefaultExecutableName,
+                            StringComparison.OrdinalIgnoreCase))
+                    {
+                        string? parent = Path.GetDirectoryName(file);
+                        if (parent is not null)
+                        {
+                            candidatePath = Path.GetFullPath(parent);
+                        }
+                    }
+
+                    if (!seen.Add(Path.GetFullPath(candidatePath)))
                     {
                         if (progress is not null
                             && (filesScanned & 63) == 0
@@ -172,7 +201,7 @@ public static class GameLibraryService
                             ? chihiroCovers
                             : covers;
                     GameEntry? entry = GameEntry.FromFile(
-                        file,
+                        candidatePath,
                         fileCovers,
                         resolveTitleIds,
                         coverOptions);
@@ -220,9 +249,18 @@ public static class GameLibraryService
         return finished;
     }
 
-    /// <summary>Returns true when a path has a supported library extension.</summary>
+    /// <summary>
+    /// Returns true when a path is a supported library entry: a known image
+    /// extension, a loose executable, or an extracted game folder with
+    /// default.xbe.
+    /// </summary>
     public static bool IsGameCandidate(string path)
     {
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return false;
+        }
+
         string extension = Path.GetExtension(path);
         if (extension.Equals(".cci", StringComparison.OrdinalIgnoreCase))
         {
@@ -231,14 +269,19 @@ public static class GameLibraryService
             return IsPrimaryCciPart(path);
         }
 
-        return extension.Equals(".iso", StringComparison.OrdinalIgnoreCase)
-               || extension.Equals(".xiso", StringComparison.OrdinalIgnoreCase)
-               || extension.Equals(".chd", StringComparison.OrdinalIgnoreCase)
-               || extension.Equals(".zar", StringComparison.OrdinalIgnoreCase)
-               || extension.Equals(".bin", StringComparison.OrdinalIgnoreCase)
-               || extension.Equals(".xbe", StringComparison.OrdinalIgnoreCase)
-               || extension.Equals(".m3u", StringComparison.OrdinalIgnoreCase)
-               || extension.Equals(".m3u8", StringComparison.OrdinalIgnoreCase);
+        if (extension.Equals(".iso", StringComparison.OrdinalIgnoreCase)
+            || extension.Equals(".xiso", StringComparison.OrdinalIgnoreCase)
+            || extension.Equals(".chd", StringComparison.OrdinalIgnoreCase)
+            || extension.Equals(".zar", StringComparison.OrdinalIgnoreCase)
+            || extension.Equals(".bin", StringComparison.OrdinalIgnoreCase)
+            || extension.Equals(".xbe", StringComparison.OrdinalIgnoreCase)
+            || extension.Equals(".m3u", StringComparison.OrdinalIgnoreCase)
+            || extension.Equals(".m3u8", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        return XboxGameFolder.TryResolve(path, out _, out _);
     }
 
     private static bool IsPrimaryCciPart(string path)

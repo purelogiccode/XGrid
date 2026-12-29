@@ -8,6 +8,7 @@ using XGrid.Core.Xemu;
 using XGrid.Frontend.Avalonia.Models;
 using XGrid.Frontend.Avalonia.Services;
 using XGrid.Localization;
+using XGrid.XboxFs;
 
 namespace XGrid.Frontend.Avalonia;
 
@@ -228,7 +229,7 @@ public sealed record LaunchArguments
           -f, -fullscreen, --fullscreen
                                       Start a launched game fullscreen; otherwise
                                       open the shell fullscreen.
-          --disc <path>               Insert this ISO/XISO, CHD or ZAR and power on.
+          --disc <path>               Insert this ISO/XISO, CHD, CCI, ZAR or game folder and power on.
           --core <path>               Use this emulator binary for this run.
           --data-dir <path>           Use this shell data folder for this run.
           --locale <code>             UI locale for this run, such as en, de, ja or pt-br.
@@ -275,7 +276,7 @@ public sealed record LaunchArguments
 
         Other:
           --                          Pass the remaining arguments through.
-          A positional .iso/.xiso/.chd/.cci/.zar/.bin path is --disc plus --autostart.
+          A positional .iso/.xiso/.chd/.cci/.zar/.bin or game-folder path is --disc plus --autostart.
 
         This build:
           -h, --help                  Show this help.
@@ -777,7 +778,7 @@ public sealed record LaunchArguments
                 candidate += " " + next;
                 scan++;
                 if (GameLibraryService.IsGameCandidate(candidate)
-                    && (pathLike || File.Exists(candidate)))
+                    && (pathLike || File.Exists(candidate) || Directory.Exists(candidate)))
                 {
                     index = scan;
                     return candidate;
@@ -1248,20 +1249,23 @@ public sealed record LaunchArguments
 
             if (!GameLibraryService.IsGameCandidate(path))
             {
-                Errors.Add($"'{path}' is not a supported image. Use .iso, .xiso, .chd, .cci, .zar or a Chihiro .bin.");
+                Errors.Add($"'{path}' is not a supported image. Use .iso, .xiso, .chd, .cci, .zar, a Chihiro .bin or a folder with default.xbe.");
                 return;
             }
 
-            if (Path.GetExtension(path).Equals(".xbe", StringComparison.OrdinalIgnoreCase))
+            if (Path.GetExtension(path).Equals(".xbe", StringComparison.OrdinalIgnoreCase)
+                && !XboxGameFolder.TryResolve(path, out _, out _))
             {
-                Errors.Add("A loose .xbe is not bootable; wrap it in an ISO, CHD, CCI or ZAR image.");
+                Errors.Add("A loose .xbe is not bootable; use a game folder with default.xbe or wrap it in an ISO, CHD, CCI or ZAR image.");
                 return;
             }
 
             string? resolved = ResolvePath(path, "--disc");
             if (resolved is not null)
             {
-                _discPath = resolved;
+                _discPath = XboxGameFolder.TryResolve(resolved, out string folder, out _)
+                    ? folder
+                    : resolved;
             }
         }
 

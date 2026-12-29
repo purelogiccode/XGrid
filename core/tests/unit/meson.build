@@ -168,6 +168,14 @@ if have_block
       xgrid_core_dep,
       testblock,
     ],
+    'test-xgrid-folder': [
+      '../../xgrid-core/media/xgrid-media.c',
+      '../../xgrid-core/media/xgrid-media-path.c',
+      '../../xgrid-core/media/xgrid-media-fatx.c',
+      '../../xgrid-core/media/xgrid-media-image.c',
+      xgrid_core_dep,
+      testblock,
+    ],
     'test-xgrid-media-worker': [
       '../../xgrid-core/media/xgrid-media.c',
       '../../xgrid-core/media/xgrid-media-path.c',

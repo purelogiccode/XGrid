@@ -34,7 +34,7 @@ comparison, not a claim that every changed line is listed.
 | Existing upstream source/build files changed | 150 |
 | Patch files in the current record | 244 |
 | New Sega Chihiro files | 34 |
-| Files under `core/xgrid-core/` (including vendored libraries and presets) | 248 |
+| Files under `core/xgrid-core/` (including vendored libraries and presets) | 253 |
 
 `ui/xemu-input.c` alone accounts for 2,720 added lines because it carries the
 Chihiro JVS, gun, card and force-feedback input paths as well as the shell pad
@@ -47,7 +47,7 @@ hooks.
 | **Process model** | Standalone `XGridCore.exe` / `xemu` | Standalone `XGridCore.exe` / `xemu`; the shell launches one process per session |
 | **Shell integration** | None | Separate game-window focus, four-pad input sink with rumble return, core-side filter/overlay, screenshots, H.264 MP4 recording with PCM audio (MJPEG AVI fallback), playback, snapshots and disc requests; a loopback control channel gives the separate process the same playback/snapshot/disc/memory-unit operations |
 | **Tooling** | None | RAM-only guest memory read/write/hash for trainers, achievements, save editors and TAS tools; core-side `.xgin` input recording and replay over a save state |
-| **Media** | ISO/XISO and raw block images | ISO/XISO, CHD, CCI and ZArchive drivers with XGD offset detection |
+| **Media** | ISO/XISO and raw block images | ISO/XISO, CHD, CCI, ZArchive and extracted game folder drivers with XGD offset detection |
 | **Renderers** | OpenGL, Vulkan, NULL | OpenGL, Vulkan, NULL; Vulkan keeps disk-backed SPIR-V and pipeline caches |
 | **Picture controls** | DAC palette and gamma only | Final-blit brightness, contrast, saturation and gamma, FXAA, downsampling, integer scaling, signed overscan, per-edge cropping, host anisotropic filtering and optional Vulkan librashader shader presets selected by the shell |
 | **Input** | SDL keyboard/gamepad | SDL **plus** the shell's four-port shared section; Chihiro JVS and light guns |
@@ -273,6 +273,7 @@ read the current location from the map at the end of this page.
 | `0247-ui-overlay-cadence-seqlock.patch` | Publish the rolling presented-frame cadence through a seqlock so `STATS` reads a coherent set of percentile fields | `ui/xemu-overlay.cc` |
 | `0248-util-poll-nt-delay.patch` | Use `ntdll` `NtDelayExecution` for the Windows short poll wait instead of a leaked per-thread waitable-timer handle | `util/qemu-timer.c` |
 | `0249-core-eeprom-profile-fields.patch` | Add masked video aspect/HDTV/PAL-60, audio mode/AC-3/DTS and DVD-region fields to the EEPROM profile, update checksums only for the fields changed, preserve untouched user bits and identity, and register the EEPROM unit test | `config_spec.yml`, `hw/xbox/eeprom_generation.c`, `hw/xbox/eeprom_generation.h`, `system/vl.c`, `tests/unit/meson.build` |
+| `0250-folder-games.patch` | Route an extracted game folder or its `default.xbe` to the `xgridfolder` block driver with the executable as the file child, and register the folder unit test | `system/vl.c`, `tests/unit/meson.build` |
 
 Later patch records are kept in the same directory; this table is selective and
 the patch files are the authoritative provenance record.
@@ -296,6 +297,9 @@ upstream files; new XGrid-native files are ordinary commits in this repository.
 | `block/xgridcci.c` | CCI block driver with LZ4 sectors through libCCI, split-part discovery and offset mapping. |
 | `block/xgridzar.c` | ZArchive block driver; entry-form ISO or synthesized file-tree XDVDFS volume. |
 | `block/xgrid-zar-image.c` | ZArchive decoder shared by the block driver and the media worker. |
+| `block/xgrid-xdvdfs-image.c`, `.h` | Shared synthesized XDVDFS volume builder for file-tree ZArchives and extracted game folders. |
+| `block/xgrid-folder-image.c`, `.h` | Extracted game folder reader backing `xgridfolder` and the media reader. |
+| `block/xgridfolder.c` | Folder block driver exposing a directory with `default.xbe` as a synthesized XDVDFS disc. |
 | `media/` | Direct media readers, XDVDFS/XBE/FATX identity parsing, the one-thread media worker and the probe cache. |
 | `media/xgrid-dvd-auth.c`, `media/xgrid-dvd-auth-core.c`, `media/xgrid-dvd-auth.h` | Xbox DVD authentication: MODE SENSE(10)/MODE SELECT(10) page `0x3e` challenge state, the encrypted synthetic Sphinx challenge table, the signed READ DVD STRUCTURE security sector, and the guest kernel public-key replacement. |
 | `display/xgrid-display.c`, `.h` | Core-side presentation filter, colour/geometry and shader preset path/parameter selection (batched from lock-free settings snapshots), frame pacing and the headless shared-memory frame sink (`XGDS`). |
@@ -501,8 +505,8 @@ is outside the default compatibility matrix.
 
 ### Media
 
-Upstream reads ISO/XISO and raw block media. XGrid adds four drivers and a shared
-detector:
+Upstream reads ISO/XISO and raw block media. XGrid adds five drivers and a
+shared detector:
 
 | Format | Driver | Decode |
 | --- | --- | --- |
@@ -510,9 +514,11 @@ detector:
 | CHD | `xgridchd` | libchdr hunks on demand |
 | CCI | `xgridcci` | libCCI + host LZ4 sectors; split parts discovered |
 | ZArchive | `xgridzar` | zstd blocks; entry-form ISO or synthesized XDVDFS tree |
+| Game folder | `xgridfolder` | Synthesized XDVDFS tables; host files read on demand |
 
-`system/vl.c` chooses the driver from the extension, and the same drivers are
-used for the initial disc and for a live disc change. CHD/CCI/ZAR are read-only.
+`system/vl.c` chooses the driver from the extension or resolves a folder's
+`default.xbe` to `xgridfolder`; the same drivers are used for the initial disc
+and for a live disc change. All five drivers are read-only.
 
 ### Save states and snapshots
 

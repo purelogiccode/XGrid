@@ -57,15 +57,16 @@ public static class HeadlessRunner
 
         string? disc = options.DiscPath
                        ?? (string.IsNullOrWhiteSpace(stored.DvdPath) ? null : stored.DvdPath);
-        if (disc is not null && !File.Exists(disc))
+        if (disc is not null && !File.Exists(disc) && !Directory.Exists(disc))
         {
             return Fail("The disc image does not exist: " + disc);
         }
 
         if (disc is not null
-            && Path.GetExtension(disc).Equals(".xbe", StringComparison.OrdinalIgnoreCase))
+            && Path.GetExtension(disc).Equals(".xbe", StringComparison.OrdinalIgnoreCase)
+            && !XboxGameFolder.TryResolve(disc, out _, out _))
         {
-            return Fail("A loose .xbe is not bootable; wrap it in an ISO or CHD image.");
+            return Fail("A loose .xbe is not bootable; use a game folder with default.xbe or wrap it in an ISO or CHD image.");
         }
 
         EmulatorSettings settings = BuildEffectiveSettings(

@@ -41,6 +41,7 @@
 #include "../input/xgrid-input.h"
 #include "../input/xgrid-input-record.h"
 #include "../record/xgrid-record.h"
+#include "../block/xgrid-folder-image.h"
 #include "../xmu/xgrid-xmu.h"
 #ifdef CONFIG_AUDIO_WASAPI
 #include "audio/wasapi.h"
@@ -780,13 +781,23 @@ static const char *xgrid_core_disc_format(const char *path)
 static void xgrid_core_disc_change(const char *path, Error **errp)
 {
     Error *err = NULL;
+    char folder_xbe[4096];
+    const char *medium = path;
+    const char *format;
+
+    if (xgrid_folder_resolve_default_xbe(path, folder_xbe,
+                                         sizeof(folder_xbe))) {
+        medium = folder_xbe;
+        format = "xgridfolder";
+    } else {
+        format = xgrid_core_disc_format(path);
+    }
 
     /* The tray cycle makes Xbox software notice the new medium. */
     xbox_smc_eject_button();
     xemu_settings_set_string(&g_config.sys.files.dvd_path, "");
 
-    qmp_blockdev_change_medium("ide0-cd1", NULL, path,
-                               xgrid_core_disc_format(path), false, false,
+    qmp_blockdev_change_medium("ide0-cd1", NULL, medium, format, false, false,
                                false, 0, &err);
     if (err != NULL) {
         error_propagate(errp, err);

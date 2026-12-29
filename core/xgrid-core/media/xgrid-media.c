@@ -188,6 +188,8 @@ const char *xgrid_media_format_name(uint32_t format)
         return "zar";
     case XGRID_MEDIA_FORMAT_RAW:
         return "raw";
+    case XGRID_MEDIA_FORMAT_FOLDER:
+        return "folder";
     case XGRID_MEDIA_FORMAT_UNKNOWN:
     default:
         return "unknown";

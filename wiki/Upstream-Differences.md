@@ -14,7 +14,7 @@ Full page: [XGrid core vs upstream xemu](https://github.com/purelogiccode/XGrid/
 | --- | --- | --- |
 | Process | Standalone `xemu` | Standalone `XGridCore.exe` / `xemu`, one process per session |
 | Shell integration | None | Separate game-window focus, 4-pad input sink, filter/overlay, screenshots, recording/replay, playback, snapshots, disc and memory-unit requests; token-authenticated control channel |
-| Media | ISO/XISO | ISO/XISO, CHD, CCI, ZArchive with XGD offset detection |
+| Media | ISO/XISO | ISO/XISO, CHD, CCI, ZArchive and extracted game folders with XGD offset detection |
 | Renderers | OpenGL, Vulkan, NULL | OpenGL, Vulkan, NULL; Vulkan keeps disk-backed SPIR-V and pipeline caches |
 | Picture controls | DAC palette and gamma only | Final-blit brightness, contrast, saturation, gamma, FXAA, downsampling, integer scaling, signed overscan, per-edge cropping, host anisotropic filtering and optional Vulkan librashader shader presets |
 | Input | SDL | Plus shell pads and their XID rumble return path, `.xgin` input recording/replay, Chihiro JVS, guns and cards |
@@ -32,8 +32,9 @@ Full page: [XGrid core vs upstream xemu](https://github.com/purelogiccode/XGrid/
 - `core/xgrid-core/abi/` - core operations behind the command handlers: playback,
   save states, discs, memory units, host audio, guest memory and statistics;
   there is no exported C entry point.
-- `core/xgrid-core/block/` - `xgridiso`, `xgridchd`, `xgridcci`, `xgridzar`, the
-  shared ZArchive decoder and shared XDVDFS/XGD detection.
+- `core/xgrid-core/block/` - `xgridiso`, `xgridchd`, `xgridcci`, `xgridzar`,
+  `xgridfolder`, the shared ZArchive and folder readers, the shared XDVDFS
+  synthesizer and shared XDVDFS/XGD detection.
 - `core/xgrid-core/media/` - direct media readers, XDVDFS/XBE/FATX identity
   parsing, the one-thread media worker, the probe cache and Xbox DVD
   authentication.
@@ -176,6 +177,7 @@ The patch record is `core/xemu-patches/0007`-`0249`:
 | 0247 | Publish presented-frame cadence through a seqlock for coherent `STATS` reads |
 | 0248 | Use `NtDelayExecution` for the Windows poll wait instead of a per-thread timer handle |
 | 0249 | Masked EEPROM video/audio flags and DVD-region profile fields |
+| 0250 | Route extracted game folders to the `xgridfolder` block driver and register the folder test |
 
 150 existing source/build files are changed; `ui/xemu-input.c` carries
 the largest share because of Chihiro JVS, gun, card and force-feedback input.

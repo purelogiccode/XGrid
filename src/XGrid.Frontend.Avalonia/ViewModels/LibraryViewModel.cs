@@ -1457,6 +1457,7 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
                 5 => GameFormat.Bin,
                 6 => GameFormat.M3u,
                 7 => GameFormat.Xbe,
+                8 => GameFormat.Folder,
                 _ => null,
             },
             Region = RegionFilterIndex switch
@@ -1957,7 +1958,7 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
 
         if (!item.IsLaunchable)
         {
-            Shell.ShowToast("A loose XBE cannot be started directly; wrap it in a disc image first.");
+            Shell.ShowToast("A loose XBE cannot be started directly; use a game folder with default.xbe or wrap it in a disc image first.");
             return;
         }
 
@@ -2358,7 +2359,7 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
 
         if (!item.IsLaunchable)
         {
-            Shell.ShowToast("A loose XBE cannot be started directly; wrap it in a disc image first.");
+            Shell.ShowToast("A loose XBE cannot be started directly; use a game folder with default.xbe or wrap it in a disc image first.");
             return;
         }
 
@@ -2443,6 +2444,7 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
             5 => "BIN",
             6 => "M3U",
             7 => "XBE",
+            8 => "FOLDER",
             _ => string.Empty,
         };
         view.Region = RegionFilterIndex switch
@@ -2608,6 +2610,7 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
             "BIN" => 5,
             "M3U" => 6,
             "XBE" => 7,
+            "FOLDER" => 8,
             _ => 0,
         };
     }

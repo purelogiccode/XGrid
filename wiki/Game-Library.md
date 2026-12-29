@@ -1,7 +1,7 @@
 # Game library
 
-The Library scans configured folders and launches disc images. It never copies or
-modifies your files.
+The Library scans configured folders and launches disc images and extracted game
+folders. It never copies or modifies your files.
 
 ## Add folders
 
@@ -22,9 +22,10 @@ while its progress line updates.
 | `.chd` | Yes | Real-time decode. |
 | `.cci` | Yes | Single or split set; list shows the first part once. |
 | `.zar` | Yes | Entry form or file-tree form. |
+| Folder with `default.xbe` | Yes | Extracted game folder, listed once as **Folder**; synthesized XDVDFS disc. |
 | `.m3u`, `.m3u8` | Yes | Multi-disc playlist; referenced discs are hidden under the entry. |
 | `.bin` | Chihiro | Sega Chihiro netboot image. |
-| `.xbe` | No | Inspection only; wrap it in an image. |
+| `.xbe` | No | Inspection only, unless it is a game folder's `default.xbe`; wrap other XBE files in an image. |
 
 A `.m3u` or `.m3u8` playlist is one **M3U** entry. Relative or absolute disc
 paths, comments and blank lines are accepted; discs referenced by a playlist are

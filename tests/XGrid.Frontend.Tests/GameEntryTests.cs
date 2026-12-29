@@ -306,6 +306,69 @@ public sealed class GameEntryTests : IDisposable
         Assert.Equal(0x00200000u, entry.XbeImageSize);
     }
 
+    [Fact]
+    public void FromFolder_MapsAnExtractedGameFolderToALaunchableEntry()
+    {
+        string folder = Path.Combine(_root, "Extracted Game");
+        Directory.CreateDirectory(folder);
+        string xbe = Path.Combine(folder, "default.xbe");
+        File.WriteAllBytes(
+            xbe,
+            BuildXbe("Folder Game", 0x4D530010u, 0x00000004u, 0x11223344u, 0x00200000u));
+        File.WriteAllBytes(Path.Combine(folder, "data.bin"), new byte[123]);
+
+        GameEntry? entry = GameEntry.FromFile(folder);
+
+        Assert.NotNull(entry);
+        Assert.Equal(GameFormat.Folder, entry.Format);
+        Assert.Equal(folder, entry.Path);
+        Assert.Equal(folder, entry.LaunchPath);
+        Assert.True(entry.IsLaunchable);
+        Assert.True(entry.HasDistinctTitleId);
+        Assert.Equal("Folder Game", entry.Title);
+        Assert.Equal(0x4D530010u, entry.TitleId);
+        Assert.Equal(0x00000004u, entry.GameRegion);
+        Assert.Equal(0x11223344u, entry.XbeTimestamp);
+        Assert.Equal(0x00200000u, entry.XbeImageSize);
+        Assert.Equal("Folder", entry.FormatText);
+        Assert.Equal(folder, entry.Folder);
+        Assert.Equal(0x1000 + 123, entry.SizeBytesValue);
+
+        GameEntry? fromExecutable = GameEntry.FromFile(xbe);
+        Assert.NotNull(fromExecutable);
+        Assert.Equal(GameFormat.Folder, fromExecutable.Format);
+        Assert.Equal(folder, fromExecutable.Path);
+        Assert.True(fromExecutable.IsLaunchable);
+    }
+
+    [Fact]
+    public void FromFolder_CanSkipTheIdentityUntilLaunch()
+    {
+        string folder = Path.Combine(_root, "Lazy Folder Game");
+        Directory.CreateDirectory(folder);
+        File.WriteAllBytes(
+            Path.Combine(folder, "default.xbe"),
+            BuildXbe("Lazy Folder", 0x4D530011u));
+
+        GameEntry? entry = GameEntry.FromFile(folder, resolveTitleId: false);
+
+        Assert.NotNull(entry);
+        Assert.Equal(GameFormat.Folder, entry.Format);
+        Assert.Equal("Lazy Folder Game", entry.Title);
+        Assert.Equal(0u, entry.TitleId);
+        Assert.Equal(0x4D530011u, entry.ResolveTitleId());
+    }
+
+    [Fact]
+    public void FromFile_ReturnsNullForAFolderWithoutDefaultXbe()
+    {
+        string folder = Path.Combine(_root, "not-a-game-folder");
+        Directory.CreateDirectory(folder);
+        File.WriteAllBytes(Path.Combine(folder, "other.xbe"), BuildXbe("Other", 0x4D530012u));
+
+        Assert.Null(GameEntry.FromFile(folder));
+    }
+
     private string WriteXbe(
         string name,
         string title,

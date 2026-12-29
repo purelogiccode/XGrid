@@ -39,9 +39,10 @@ anything on disk.
 | `.chd` | Yes | Yes | Compressed disc image, decoded on demand. |
 | `.cci` | Yes | Yes | Single part or split set; listed once under the base name. |
 | `.zar` | Yes | Yes | Entry-form archive or synthesized file tree. |
+| Game folder with `default.xbe` | Yes | Yes | Extracted game listed once as **Folder**; synthesized as an XDVDFS disc and read from the folder on demand. |
 | `.m3u` / `.m3u8` | Yes | Yes | Multi-disc playlist; the discs it references are shown under the playlist entry. |
 | `.bin` | Yes | Chihiro | Sega Chihiro netboot image; see [Sega Chihiro](chihiro.md). GD-ROM sources launch from **File → Open Chihiro GD-ROM...**. |
-| `.xbe` | Yes | No | Shown for inspection; wrap it in an image to boot. |
+| `.xbe` | Yes | No | Shown for inspection, unless it is a game folder's `default.xbe`; wrap other executables in an image to boot. |
 
 A split CCI set (`game.1.cci`, `game.2.cci`, …) is listed once under `game`.
 Open the first part and the core discovers the rest. A later part on its own is
@@ -221,8 +222,9 @@ in `settings.json`.
 - For a **disc image**, the display title comes from the file name. Region,
   language and revision groups such as `(USA)`, `(Europe)` and `(En,Fr,De)` are
   removed from the card title.
-- For a **loose XBE**, XGrid reads the certificate title name when the title is
-  resolved.
+- For an **extracted game folder** or a **loose XBE**, XGrid reads the
+  certificate title name when the title is resolved. A folder with `default.xbe`
+  becomes one **Folder** entry instead of a loose executable.
 - The **title ID** is resolved on launch, not during the folder scan, so adding a
   large CHD collection does not decompress every image. The launch uses the
   resolved ID for per-title overrides, favorites and play time.

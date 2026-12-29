@@ -31,6 +31,9 @@ public enum GameFormat
 
     /// <summary>A multi-disc playlist (.m3u or .m3u8).</summary>
     M3u,
+
+    /// <summary>An extracted Xbox game folder with default.xbe.</summary>
+    Folder,
 }
 
 /// <summary>A game or executable discovered by the library scanner.</summary>
@@ -96,7 +99,7 @@ public sealed class GameEntry
     public bool IsLaunchable => Format == GameFormat.M3u
         ? DiscCount > 0
         : Format is GameFormat.Iso or GameFormat.Chd or GameFormat.Cci
-            or GameFormat.Zar or GameFormat.Bin;
+            or GameFormat.Zar or GameFormat.Folder or GameFormat.Bin;
 
     /// <summary>Gets a value indicating whether this entry is a Chihiro netboot image.</summary>
     public bool IsChihiro => Format == GameFormat.Bin;
@@ -108,6 +111,7 @@ public sealed class GameEntry
         GameFormat.Chd => "CHD",
         GameFormat.Cci => "CCI",
         GameFormat.Zar => "ZAR",
+        GameFormat.Folder => "Folder",
         GameFormat.Bin => "BIN",
         GameFormat.M3u => "M3U",
         _ => "XBE",
@@ -173,8 +177,10 @@ public sealed class GameEntry
 
     private const uint PlaceholderTitleId = 0xFFFF0002u;
 
-    /// <summary>Gets the containing folder.</summary>
-    public string Folder => System.IO.Path.GetDirectoryName(Path) ?? string.Empty;
+    /// <summary>Gets the game's folder: the folder itself for an extracted game, otherwise its parent.</summary>
+    public string Folder => Format == GameFormat.Folder
+        ? Path
+        : System.IO.Path.GetDirectoryName(Path) ?? string.Empty;
 
     /// <summary>Creates an entry for a discovered file, parsing direct XBE titles.</summary>
     /// <param name="path">Discovered image or executable.</param>
@@ -202,6 +208,18 @@ public sealed class GameEntry
         if (string.IsNullOrWhiteSpace(path))
         {
             return null;
+        }
+
+        if (XboxGameFolder.TryResolve(path, out string folderPath, out string executablePath))
+        {
+            return FromFolder(
+                folderPath,
+                executablePath,
+                covers,
+                resolveTitleId,
+                coverOptions,
+                titleOverride,
+                identity);
         }
 
         try
@@ -376,6 +394,127 @@ public sealed class GameEntry
         };
     }
 
+    private static GameEntry? FromFolder(
+        string folderPath,
+        string executablePath,
+        LocalCoverIndex? covers,
+        bool resolveTitleId,
+        CoverMatchOptions? coverOptions,
+        string? titleOverride,
+        GameIdentity? identity)
+    {
+        try
+        {
+            var directory = new DirectoryInfo(folderPath);
+            if (!directory.Exists)
+            {
+                return null;
+            }
+
+            string baseName = BaseName(folderPath, GameFormat.Folder);
+            string title = string.IsNullOrWhiteSpace(titleOverride)
+                ? Prettify(baseName)
+                : titleOverride.Trim();
+            if (identity is null && resolveTitleId)
+            {
+                title = ReadXbeTitle(executablePath) ?? title;
+            }
+
+            uint resolvedTitleId = 0;
+            uint resolvedGameRegion = 0;
+            uint resolvedVersion = 0;
+            uint resolvedTimestamp = 0;
+            uint resolvedImageSize = 0;
+            bool identityRead = false;
+            if (identity is { } supplied)
+            {
+                resolvedTitleId = supplied.TitleId;
+                resolvedGameRegion = supplied.GameRegion;
+                resolvedVersion = supplied.Version;
+                resolvedTimestamp = supplied.ImageTimestamp;
+                resolvedImageSize = supplied.ImageSize;
+                identityRead = true;
+            }
+            else if (resolveTitleId
+                && DiscTitleId.TryReadIdentity(executablePath, out DiscIdentity parsed))
+            {
+                resolvedTitleId = parsed.TitleId;
+                resolvedGameRegion = parsed.GameRegion;
+                resolvedVersion = parsed.Version;
+                resolvedTimestamp = parsed.ImageTimestamp;
+                resolvedImageSize = parsed.ImageSize;
+                identityRead = true;
+            }
+
+            LocalCoverIndex coverIndex = covers ?? LocalCoverIndex.Empty;
+            CoverMatch? cover = coverIndex.Find(
+                title,
+                baseName,
+                resolvedTitleId,
+                coverOptions);
+            return new GameEntry(
+                folderPath,
+                title,
+                GameFormat.Folder,
+                MeasureFolder(folderPath),
+                cover?.Path)
+            {
+                TitleId = resolvedTitleId,
+                GameRegion = resolvedGameRegion,
+                XbeVersion = resolvedVersion,
+                XbeTimestamp = resolvedTimestamp,
+                XbeImageSize = resolvedImageSize,
+                _cacheIdentityResolved = identityRead,
+            };
+        }
+        catch (Exception exception) when (exception is IOException
+                                              or UnauthorizedAccessException
+                                              or ArgumentException
+                                              or NotSupportedException)
+        {
+            Log.Debug(exception, "Could not inspect game folder {Path}", folderPath);
+            return null;
+        }
+    }
+
+    private static long MeasureFolder(string folderPath)
+    {
+        long total = 0;
+        try
+        {
+            var options = new EnumerationOptions
+            {
+                RecurseSubdirectories = true,
+                IgnoreInaccessible = true,
+                AttributesToSkip = FileAttributes.System | FileAttributes.ReparsePoint,
+            };
+            foreach (string file in Directory.EnumerateFiles(folderPath, "*", options))
+            {
+                try
+                {
+                    long length = new FileInfo(file).Length;
+                    total = total > long.MaxValue - length ? long.MaxValue : total + length;
+                }
+                catch (Exception exception) when (exception is IOException
+                                                      or UnauthorizedAccessException
+                                                      or ArgumentException
+                                                      or NotSupportedException)
+                {
+                    Log.Debug(exception, "Could not measure folder file {Path}", file);
+                }
+            }
+        }
+        catch (Exception exception) when (exception is IOException
+                                              or UnauthorizedAccessException
+                                              or ArgumentException
+                                              or NotSupportedException)
+        {
+            Log.Debug(exception, "Could not measure the game folder {Folder}", folderPath);
+        }
+
+        return total;
+    }
+
     private static GameEntry? CreatePlaylistEntry(
         string path,
         LocalCoverIndex? covers,
@@ -543,8 +682,13 @@ public sealed class GameEntry
     /// Returns the display base name, dropping the numeric part suffix of a
     /// split CCI set (<c>game.1.cci</c> becomes <c>game</c>).
     /// </summary>
-    private static string BaseName(string path, GameFormat format)
+    internal static string BaseName(string path, GameFormat format)
     {
+        if (format == GameFormat.Folder)
+        {
+            return System.IO.Path.GetFileName(System.IO.Path.TrimEndingDirectorySeparator(path));
+        }
+
         string name = System.IO.Path.GetFileNameWithoutExtension(path);
         if (format != GameFormat.Cci)
         {
