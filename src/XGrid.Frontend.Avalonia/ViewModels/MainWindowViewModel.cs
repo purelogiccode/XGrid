@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Linq;
@@ -91,6 +92,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private string[] _sessionControllerKinds;
     private readonly IHostPadReader?[] _gamepads = new IHostPadReader?[XemuInputSink.PadCount];
     private readonly HostPad[] _gamepadPads = CreateNeutralPads();
+    private readonly MouseStickMapper _mouseStick = new();
+    private MouseButtonMask _mouseButtons;
+    private long _lastMouseTimestamp;
     private readonly SteelBattalionInputState[] _sbcInputs =
     [
         new SteelBattalionInputState(),
@@ -2301,6 +2305,24 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         }
 
         bool publish = IsRunning && _core.HasInputSink;
+        XemuInputSink.MouseReport mouse = default;
+        double mouseElapsed = 0;
+        if (publish)
+        {
+            mouse = _core.ReadMouseInput();
+            long now = Stopwatch.GetTimestamp();
+            mouseElapsed = _lastMouseTimestamp == 0
+                ? 1.0 / 60.0
+                : Stopwatch.GetElapsedTime(_lastMouseTimestamp, now).TotalSeconds;
+            _lastMouseTimestamp = now;
+        }
+        else
+        {
+            _lastMouseTimestamp = 0;
+            _mouseStick.Reset();
+            _mouseButtons = MouseButtonMask.None;
+        }
+
         for (int port = 0; port < _gamepads.Length; port++)
         {
             HostPad pad = HostPad.Neutral;
@@ -2331,6 +2353,26 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             if (port == 0 && primaryFilter is not null)
             {
                 pad = primaryFilter(pad);
+            }
+
+            if (port == 0 && publish)
+            {
+                _mouseButtons = (MouseButtonMask)mouse.Buttons & MouseButtonMask.All;
+                if (_mouseStick.TryUpdate(
+                        mouse.DeltaX,
+                        mouse.DeltaY,
+                        mouseElapsed,
+                        _gamepadOptions,
+                        out short mouseX,
+                        out short mouseY))
+                {
+                    pad = InputMapping.MergeMouseStick(pad, _gamepadOptions.MouseStick, mouseX, mouseY);
+                }
+
+                if (_mouseButtons != MouseButtonMask.None)
+                {
+                    pad = InputMapping.MergeMouseButtons(pad, _activeInput, _mouseButtons);
+                }
             }
 
             _gamepadPads[port] = pad;
@@ -2489,6 +2531,13 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             _activeInput.ControllerKinds,
             StringComparer.Ordinal);
         _gamepadOptions = InputMapping.Create(_activeInput);
+        _mouseStick.Reset();
+        _mouseButtons = MouseButtonMask.None;
+        if (IsRunning)
+        {
+            _core.SetMouseCaptureRequested(InputMapping.WantsMouseCapture(_activeInput));
+        }
+
         if (!IsRunning || kindsChanged)
         {
             foreach (SteelBattalionInputState state in _sbcInputs)

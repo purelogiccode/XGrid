@@ -503,12 +503,24 @@ public sealed class TitleTuningTests
         editor.LeftDeadZone = 44;
         editor.TriggerThreshold = 33;
         editor.InvertRightY = true;
+        editor.SwapFaceButtons = true;
+        editor.LeftStickSquare = true;
+        editor.SelectedMouseStick = editor.MouseStickOptions.Single(option =>
+            string.Equals(option.Key, "right", StringComparison.Ordinal));
+        editor.MouseSensitivity = 175;
+        editor.GamepadBindings[0].SelectedMouseSource = editor.MouseButtonOptions.Single(option =>
+            string.Equals(option.Key, "Left", StringComparison.Ordinal));
         editor.ApplyTo(title);
 
         Assert.NotNull(title.Input);
         Assert.Equal(44, title.Input.LeftDeadZonePercent);
         Assert.Equal(33, title.Input.TriggerThresholdPercent);
         Assert.True(title.Input.InvertRightY);
+        Assert.True(title.Input.SwapFaceButtons);
+        Assert.True(title.Input.LeftStickSquare);
+        Assert.Equal("right", title.Input.MouseStick);
+        Assert.Equal(175, title.Input.MouseSensitivityPercent);
+        Assert.Equal("Left", title.Input.MouseButtons[nameof(PadAction.A)]);
 
         editor.UseProfile = false;
         editor.ApplyTo(title);

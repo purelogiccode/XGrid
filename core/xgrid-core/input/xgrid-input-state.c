@@ -29,11 +29,12 @@
 #endif
 
 #define XGRID_INPUT_MAGIC 0x49444758u /* 'XGDI' little endian */
-#define XGRID_INPUT_SIZE \
-    (XGRID_INPUT_HEADER + XGRID_INPUT_STRIDE * XGRID_INPUT_PADS)
 
 _Static_assert(XGRID_INPUT_STRIDE == 48, "XGDI pad record layout");
-_Static_assert(XGRID_INPUT_SIZE == 208, "XGDI section layout");
+_Static_assert(XGRID_INPUT_MOUSE_OFFSET == 208, "XGDI mouse record offset");
+_Static_assert(XGRID_INPUT_MOUSE_FLAGS_OFFSET == 224,
+               "XGDI mouse capture flag offset");
+_Static_assert(XGRID_INPUT_SIZE == 240, "XGDI section layout");
 
 struct XGridInput {
     char configured_name[256];
@@ -46,6 +47,12 @@ struct XGridInput {
     bool announced;
     bool layout_warned;
     uint32_t rumble_sequence[XGRID_INPUT_PADS];
+    int32_t mouse_dx;
+    int32_t mouse_dy;
+    uint32_t mouse_buttons;
+    uint32_t mouse_sequence;
+    float mouse_fx;
+    float mouse_fy;
 };
 
 XGridInput *xgrid_input_create(void)
@@ -311,4 +318,100 @@ bool xgrid_input_state_write_rumble(int pad, uint16_t left, uint16_t right)
     sequence = ++input->rumble_sequence[pad];
     __atomic_store_n((uint32_t *)(output + 4), sequence, __ATOMIC_RELEASE);
     return true;
+}
+
+bool xgrid_input_state_mouse_wanted(void)
+{
+    XGridInput *input = input_current();
+    uint32_t flags;
+
+    if (input == NULL || !ensure_open(input) || !header_valid(input)) {
+        return false;
+    }
+
+    flags = __atomic_load_n(
+        (uint32_t *)(input->view + XGRID_INPUT_MOUSE_FLAGS_OFFSET),
+        __ATOMIC_ACQUIRE);
+    return (flags & XGRID_INPUT_MOUSE_CAPTURE) != 0;
+}
+
+static void mouse_write(XGridInput *input)
+{
+    uint8_t *record = input->view + XGRID_INPUT_MOUSE_OFFSET;
+    uint32_t sequence;
+
+    /* Odd while the record is being written, even when stable. */
+    sequence = ++input->mouse_sequence;
+    __atomic_store_n((uint32_t *)(record + 12), sequence, __ATOMIC_RELEASE);
+    memcpy(record, &input->mouse_dx, sizeof(input->mouse_dx));
+    memcpy(record + 4, &input->mouse_dy, sizeof(input->mouse_dy));
+    memcpy(record + 8, &input->mouse_buttons, sizeof(input->mouse_buttons));
+    sequence = ++input->mouse_sequence;
+    __atomic_store_n((uint32_t *)(record + 12), sequence, __ATOMIC_RELEASE);
+}
+
+void xgrid_input_state_mouse_move(float dx, float dy)
+{
+    XGridInput *input = input_current();
+    int32_t whole_x;
+    int32_t whole_y;
+
+    if (input == NULL || !ensure_open(input) || !header_valid(input)) {
+        return;
+    }
+
+    if (dx != dx || dy != dy) {
+        return;
+    }
+    dx = dx > 10000.0f ? 10000.0f : dx < -10000.0f ? -10000.0f : dx;
+    dy = dy > 10000.0f ? 10000.0f : dy < -10000.0f ? -10000.0f : dy;
+    input->mouse_fx += dx;
+    input->mouse_fy += dy;
+    whole_x = (int32_t)input->mouse_fx;
+    whole_y = (int32_t)input->mouse_fy;
+    if (whole_x == 0 && whole_y == 0) {
+        return;
+    }
+
+    input->mouse_fx -= (float)whole_x;
+    input->mouse_fy -= (float)whole_y;
+    input->mouse_dx += whole_x;
+    input->mouse_dy += whole_y;
+    mouse_write(input);
+}
+
+void xgrid_input_state_mouse_buttons(uint32_t buttons)
+{
+    XGridInput *input = input_current();
+
+    if (input == NULL || !ensure_open(input) || !header_valid(input)) {
+        return;
+    }
+
+    buttons &= 0x1fu;
+    if (input->mouse_buttons == buttons) {
+        return;
+    }
+
+    input->mouse_buttons = buttons;
+    mouse_write(input);
+}
+
+void xgrid_input_state_mouse_clear(void)
+{
+    XGridInput *input = input_current();
+
+    if (input == NULL) {
+        return;
+    }
+
+    input->mouse_fx = 0.0f;
+    input->mouse_fy = 0.0f;
+    if (!ensure_open(input) || !header_valid(input) ||
+        input->mouse_buttons == 0) {
+        return;
+    }
+
+    input->mouse_buttons = 0;
+    mouse_write(input);
 }

@@ -1,8 +1,9 @@
 # Controllers and input
 
 XGrid exposes up to four Xbox controllers, one per port. The keyboard always
-drives **player 1**; a host controller can drive any player. The shell remaps
-and forwards pads through SDL3 on Windows, Linux and macOS, so player
+drives **player 1**; a host controller can drive any player. A mouse can also
+push player 1's left or right stick and drive bound pad actions. The shell
+remaps and forwards pads through SDL3 on Windows, Linux and macOS, so player
 assignment, dead zones and rumble behave the same on every host. SDL3 reads
 Xbox/XInput controllers as well as DirectInput/HID PlayStation controllers such
 as DualShock 4 and DualSense; if the bundled SDL3 runtime cannot be loaded on
@@ -47,7 +48,8 @@ Open **Settings → Input**.
 3. Press **Esc** to cancel capture.
 
 A keyboard action can hold several comma-separated keys. **Space** is owned by
-the shell, so it is removed from captured and stored bindings. **Reset input
+the shell, so it is removed from captured and stored bindings. Each action row
+also chooses its gamepad source and an optional mouse button. **Reset input
 defaults** restores the shipped map; save the settings to apply it.
 
 ## Controllers
@@ -75,7 +77,11 @@ defaults** restores the shipped map; save the settings to apply it.
 - The physical source for each action is selected in **Settings → Input** and
   applies to every player.
 - Triggers use a configurable threshold; sticks use radial dead zones so
-  diagonals survive.
+  diagonals survive. Sticks can use a round or square gate, and face buttons
+  can use the Xbox or Nintendo layout.
+- Mouse input is captured by the core game window and mapped by the shell to
+  player 1's stick and bound actions; see
+  [Mouse stick and buttons](#mouse-stick-and-buttons).
 
 The shell owns host input whenever it publishes the four pad records. Assigned
 gamepads keep publishing while the separate game window has focus; keyboard
@@ -146,13 +152,46 @@ button press. The gear starts in neutral and `R`/RB steps up (`N` to `1`-`5`);
 | **Invert left stick Y** | Flips vertical motion on the left stick. |
 | **Invert right stick Y** | Flips vertical motion on the right stick. |
 | **Swap left and right sticks** | Exchanges the two stick reports. |
+| **Nintendo face layout** | Swaps A/B and X/Y before the bindings so a Nintendo-layout controller's printed A and B, X and Y match the game prompts. |
+| **Square left stick gate** | Stretches the left stick's circle onto a square: a full diagonal reports full on both axes, which some aiming games expect. |
+| **Square right stick gate** | Same square gate for the right stick. |
+| **Mouse stick** | Off, Left stick or Right stick: relative mouse motion pushes that stick for player 1. |
+| **Mouse sensitivity** | 10 to 400%: 100% reaches full deflection at about 2000 pixels per second. |
 
-### Input test
+### Mouse stick and buttons
+
+The **Gamepad and mouse buttons** rows choose an optional mouse button for any
+action: None, Left, Middle, Right, Back (X1) or Forward (X2). Mouse input drives
+player 1 only, merges with the keyboard and gamepad report, and can combine
+with them.
+
+When **Mouse stick** is Left or Right, or any action has a mouse button bound,
+click the core game window once to capture the mouse. The capture click itself
+is not sent to the game. While captured, the pointer is held relative and
+hidden, its motion pushes the chosen stick and its buttons drive the bound
+actions. Press **Esc** or move focus away from the console window to release
+it; the first Esc only releases the mouse, so the next Esc runs the usual pause
+or stop sequence. The mouse stick uses the target stick's square-gate and
+Y-inversion options, clamps at full deflection, and returns to the centre about
+30 ms after the mouse stops. The sensitivity is saved with the global input
+settings and any per-title input profile. A Chihiro launch keeps its own
+cabinet mouse and pointer handling, and a Light gun or Steel Battalion port
+keeps the pointer for aiming instead of capturing it for the mouse stick.
+
+### Input test and calibration
 
 **Settings → Input → Input test** shows the live state the shell publishes:
-buttons, left and right stick axes, trigger travel, rumble strengths, the active
-host slot and the backend. Choose **Player 1–4** to inspect another port, and
-use **Test rumble** to pulse both motors on the selected pad.
+buttons, left and right stick positions, trigger travel, rumble strengths, the
+active host slot and the backend. Choose **Player 1-4** to inspect another port,
+and use **Test rumble** to pulse both motors on the selected pad.
+
+The **Calibration** panel draws each stick against its current gate shape (round
+or square) and dead-zone ring, with a live position dot and axis readout so a
+controller's centre, travel and diagonals can be checked. Two trigger bars show
+the reported travel with a yellow marker at the current release threshold; the
+bar reports zero below the threshold and follows the trigger above it. When a
+square gate is selected the outer gate outline switches from a circle to a
+square, and changing the dead-zone or gate controls updates the drawing live.
 
 The panel reads the same assigned readers the running session uses. It also
 works while the console is idle, so a controller can be checked before a game
@@ -165,10 +204,11 @@ device.
 A title can carry its own input profile without changing the global
 configuration. Open **Settings → Titles**, choose the gear button beside the
 override, and switch on **Input profile**. The profile covers the emulated
-controller type per port, keyboard and gamepad bindings, player-to-port
-assignment, both stick dead zones, trigger threshold, Y inversion and stick
-swap. **Copy global input** starts from the current global map; **Reset input
-defaults** starts from the shipped map.
+controller type per port, keyboard, gamepad and mouse button bindings,
+player-to-port assignment, both stick dead zones and gate shapes, trigger
+threshold, Y inversion, stick swap, Nintendo face layout and the mouse stick and
+sensitivity. **Copy global input** starts from the current global map;
+**Reset input defaults** starts from the shipped map.
 
 The profile is stored on the title override and applies when that title starts.
 The active mapping returns to the global configuration when the console powers
@@ -315,7 +355,11 @@ including the Gundam cockpit and player 2 in gun games. See
 | --- | --- |
 | **Controller not detected** | Connect it and watch the Activity log; on Windows check Game Controllers for Xbox pads and Game Controllers or DirectInput/HID device properties for PlayStation pads, and on Linux/macOS check that SDL3 sees it. |
 | **Wrong button** | Remap the action or reset defaults. |
-| **Stick drifts** | Raise the dead zone. |
+| **Stick drifts** | Raise the dead zone and check the calibration panel. |
+| **Mouse stick or mouse buttons do nothing** | Set **Mouse stick** or bind a mouse button, then click the console window to capture the mouse. The first Esc releases it. |
+| **Mouse stick keeps moving after the mouse stops** | Wait about 30 ms for the smoothed speed to decay, or press Esc to release the mouse. |
+| **Nintendo A/B or X/Y are swapped** | Turn **Nintendo face layout** on for a Nintendo-layout controller and off for an Xbox-layout controller. |
+| **Diagonal stick pushes feel too fast or too weak** | Switch the stick's **Square gate** or round gate; round reports about 0.7 on each axis at full diagonal, square reports full on both. |
 | **No input in game** | Confirm the console is running and check the Activity log for a pad backend error. Assigned gamepads keep publishing while the session runs; keyboard mappings need the shell window focused. |
 | **Light gun does not aim** | Move the pointer over the console picture in the core game window; outside the picture the gun reports off-screen. |
 | **Steel Battalion controller has no input** | Check the port's controller type is **Steel Battalion controller**; the keyboard layout needs the shell window focused and uses the keys in the layout table. |

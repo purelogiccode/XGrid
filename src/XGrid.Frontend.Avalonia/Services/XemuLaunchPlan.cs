@@ -284,6 +284,9 @@ public static class XemuLaunchPlan
             InputSinkName = chihiro
                 ? string.Empty
                 : hostInput ? XemuInputSink.CreateName() : string.Empty,
+            MouseCaptureRequested = !chihiro
+                && hostInput
+                && InputMapping.WantsMouseCapture(settings.Input),
             // A Chihiro cabinet reads its controls through the JVS/drive
             // board. Letting the core auto-bind an Xbox pad puts it on the same
             // USB bus as the cabinet devices and can make the core abort.

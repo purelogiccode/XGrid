@@ -2,6 +2,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:XGrid.Frontend.Avalonia.ViewModels"
              xmlns:models="using:XGrid.Frontend.Avalonia.Models"
+             xmlns:views="using:XGrid.Frontend.Avalonia.Views"
              xmlns:local="using:XGrid.Frontend.Avalonia"
              x:Class="XGrid.Frontend.Avalonia.Views.SettingsView"
              x:DataType="vm:SettingsViewModel">
@@ -2044,7 +2045,7 @@
               <StackPanel Spacing="16">
                 <StackPanel Spacing="3">
                   <TextBlock Text="Input" Classes="h3" />
-                  <TextBlock Text="Keyboard and gamepad bindings for players 1 to 4. Click a key button, then press the new key; Esc cancels."
+                  <TextBlock Text="Keyboard, gamepad and mouse bindings for players 1 to 4. Click a key button, then press the new key; Esc cancels."
                              Classes="hint" TextWrapping="Wrap" />
                 </StackPanel>
                 <Border Classes="divider" />
@@ -2077,17 +2078,33 @@
 
                 <Border Classes="divider" />
 
-                <TextBlock Text="Gamepad" Classes="label" />
+                <TextBlock Text="Gamepad and mouse buttons" Classes="label" />
+                <Grid ColumnDefinitions="170,*,230" ColumnSpacing="10">
+                  <TextBlock Text="Action" Classes="caption" />
+                  <TextBlock Grid.Column="1" Text="Gamepad" Classes="caption" />
+                  <TextBlock Grid.Column="2" Text="Mouse button" Classes="caption" />
+                </Grid>
                 <ItemsControl ItemsSource="{Binding GamepadBindings}">
                   <ItemsControl.ItemTemplate>
                     <DataTemplate DataType="vm:GamepadBindingItem">
-                      <Grid ColumnDefinitions="170,*" ColumnSpacing="10" Margin="0,0,0,6">
+                      <Grid ColumnDefinitions="170,*,230" ColumnSpacing="10" Margin="0,0,0,6">
                         <TextBlock Text="{Binding ActionName}" Classes="caption" VerticalAlignment="Center" />
                         <ComboBox Grid.Column="1"
                                   HorizontalAlignment="Stretch"
                                   ItemsSource="{Binding Sources}"
                                   SelectedItem="{Binding SelectedSource, Mode=TwoWay}"
                                   ToolTip.Tip="Choose the gamepad input for this action">
+                          <ComboBox.ItemTemplate>
+                            <DataTemplate DataType="vm:KeyedOption">
+                              <TextBlock Text="{Binding Label}" />
+                            </DataTemplate>
+                          </ComboBox.ItemTemplate>
+                        </ComboBox>
+                        <ComboBox Grid.Column="2"
+                                  HorizontalAlignment="Stretch"
+                                  ItemsSource="{Binding MouseSources}"
+                                  SelectedItem="{Binding SelectedMouseSource, Mode=TwoWay}"
+                                  ToolTip.Tip="Choose the mouse button for this action">
                           <ComboBox.ItemTemplate>
                             <DataTemplate DataType="vm:KeyedOption">
                               <TextBlock Text="{Binding Label}" />
@@ -2220,6 +2237,75 @@
                                 OnContent="" OffContent="" VerticalAlignment="Center"
                                 ToolTip.Tip="Swap the left and right stick axes" />
                 </Grid>
+                <Grid ColumnDefinitions="*,Auto">
+                  <StackPanel Spacing="2">
+                    <TextBlock Text="Nintendo face layout" Classes="label" />
+                    <TextBlock Text="Swap A/B and X/Y to match a Nintendo-layout controller." Classes="hint" TextWrapping="Wrap" />
+                  </StackPanel>
+                  <ToggleSwitch Grid.Column="1" IsChecked="{Binding SwapFaceButtons, Mode=TwoWay}"
+                                OnContent="" OffContent="" VerticalAlignment="Center"
+                                ToolTip.Tip="Swap A/B and X/Y for a Nintendo-layout controller" />
+                </Grid>
+                <Grid ColumnDefinitions="*,Auto">
+                  <StackPanel Spacing="2">
+                    <TextBlock Text="Square left stick gate" Classes="label" />
+                    <TextBlock Text="Stretch the left stick's circle onto a square; a full diagonal reaches full on both axes." Classes="hint" TextWrapping="Wrap" />
+                  </StackPanel>
+                  <ToggleSwitch Grid.Column="1" IsChecked="{Binding LeftStickSquare, Mode=TwoWay}"
+                                OnContent="" OffContent="" VerticalAlignment="Center"
+                                ToolTip.Tip="Use a square gate for the left stick" />
+                </Grid>
+                <Grid ColumnDefinitions="*,Auto">
+                  <StackPanel Spacing="2">
+                    <TextBlock Text="Square right stick gate" Classes="label" />
+                    <TextBlock Text="Stretch the right stick's circle onto a square; a full diagonal reaches full on both axes." Classes="hint" TextWrapping="Wrap" />
+                  </StackPanel>
+                  <ToggleSwitch Grid.Column="1" IsChecked="{Binding RightStickSquare, Mode=TwoWay}"
+                                OnContent="" OffContent="" VerticalAlignment="Center"
+                                ToolTip.Tip="Use a square gate for the right stick" />
+                </Grid>
+
+                <Border Classes="divider" />
+
+                <StackPanel Spacing="10">
+                  <TextBlock Text="Mouse" Classes="label" />
+                  <TextBlock Text="Click the console picture to capture the mouse for the stick or button bindings. Press Esc or leave the picture to release it."
+                             Classes="hint" TextWrapping="Wrap" />
+                  <Grid ColumnDefinitions="*,Auto">
+                    <StackPanel Spacing="2" VerticalAlignment="Center">
+                      <TextBlock Text="Mouse stick" Classes="label" />
+                      <TextBlock Text="Relative mouse motion pushes the chosen stick; the stick returns to the centre when the mouse stops."
+                                 Classes="hint" TextWrapping="Wrap" />
+                    </StackPanel>
+                    <ComboBox Grid.Column="1" Width="220"
+                              ItemsSource="{Binding MouseStickOptions}"
+                              SelectedItem="{Binding SelectedMouseStick, Mode=TwoWay}"
+                              VerticalAlignment="Center"
+                              ToolTip.Tip="Choose the stick the mouse moves">
+                      <ComboBox.ItemTemplate>
+                        <DataTemplate DataType="vm:KeyedOption">
+                          <TextBlock Text="{Binding Label}" />
+                        </DataTemplate>
+                      </ComboBox.ItemTemplate>
+                    </ComboBox>
+                  </Grid>
+                  <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
+                    <StackPanel Spacing="2" VerticalAlignment="Center">
+                      <TextBlock Text="Mouse sensitivity" Classes="label" />
+                      <TextBlock Text="10 to 400%; 100% reaches full deflection at about 2000 pixels per second."
+                                 Classes="hint" TextWrapping="Wrap" />
+                    </StackPanel>
+                    <Slider Grid.Column="1" Width="220" Minimum="10" Maximum="400"
+                            TickFrequency="10" IsSnapToTickEnabled="True"
+                            Value="{Binding MouseSensitivity, Mode=TwoWay}"
+                            ToolTip.Tip="Set the mouse-to-stick sensitivity" />
+                    <TextBlock Grid.Column="2" Width="48" Classes="mono" FontSize="11"
+                               VerticalAlignment="Center" TextAlignment="Right"
+                               Text="{Binding MouseSensitivity, StringFormat={}{0:0}%}" />
+                  </Grid>
+                </StackPanel>
+
+                <Border Classes="divider" />
 
                 <Button Classes="ghost" Command="{Binding ResetInputDefaultsCommand}"
                         HorizontalAlignment="Left" Content="Reset input defaults"
@@ -2272,29 +2358,53 @@
                     </DataTemplate>
                   </ItemsControl.ItemTemplate>
                 </ItemsControl>
-                <Grid ColumnDefinitions="110,*,Auto" ColumnSpacing="10">
-                  <TextBlock Text="Left stick" Classes="label" VerticalAlignment="Center" />
-                  <ProgressBar Grid.Column="1" Minimum="-1" Maximum="1"
-                               Value="{Binding InputTest.Snapshot.LeftStickX}" Height="10" />
-                  <TextBlock Grid.Column="2" Width="132" Classes="mono" FontSize="11"
-                             Text="{Binding InputTest.Snapshot.LeftStickText}" />
-                </Grid>
-                <Grid ColumnDefinitions="110,*,Auto" ColumnSpacing="10">
-                  <TextBlock Text="Right stick" Classes="label" VerticalAlignment="Center" />
-                  <ProgressBar Grid.Column="1" Minimum="-1" Maximum="1"
-                               Value="{Binding InputTest.Snapshot.RightStickX}" Height="10" />
-                  <TextBlock Grid.Column="2" Width="132" Classes="mono" FontSize="11"
-                             Text="{Binding InputTest.Snapshot.RightStickText}" />
-                </Grid>
-                <Grid ColumnDefinitions="110,*,40" ColumnSpacing="10">
-                  <TextBlock Text="Triggers" Classes="label" VerticalAlignment="Center" />
-                  <StackPanel Grid.Column="1" Spacing="4">
-                    <ProgressBar Minimum="0" Maximum="100" Value="{Binding InputTest.LeftTriggerPercent}" Height="8" />
-                    <ProgressBar Minimum="0" Maximum="100" Value="{Binding InputTest.RightTriggerPercent}" Height="8" />
-                  </StackPanel>
-                  <TextBlock Grid.Column="2" Classes="mono" FontSize="10.5"
-                             Text="{Binding InputTest.LeftTriggerPercent, StringFormat={}{0:0}%}" />
-                </Grid>
+                <StackPanel Spacing="8">
+                  <TextBlock Text="Calibration" Classes="label" />
+                  <TextBlock Text="Trigger bars show the reported travel; the yellow marker is the release threshold."
+                             Classes="hint" TextWrapping="Wrap" />
+                  <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
+                    <StackPanel Spacing="4">
+                      <TextBlock Text="Left stick" Classes="label" />
+                      <Border Classes="card tight" Padding="4" HorizontalAlignment="Center">
+                        <views:StickCalibrationControl Width="190" Height="160"
+                                                       X="{Binding InputTest.Snapshot.LeftStickX}"
+                                                       Y="{Binding InputTest.Snapshot.LeftStickY}"
+                                                       DeadZonePercent="{Binding LeftDeadZone}"
+                                                       SquareGate="{Binding LeftStickSquare}" />
+                      </Border>
+                      <TextBlock Text="{Binding InputTest.Snapshot.LeftStickText}"
+                                 Classes="mono" FontSize="11" HorizontalAlignment="Center" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Spacing="4">
+                      <TextBlock Text="Right stick" Classes="label" />
+                      <Border Classes="card tight" Padding="4" HorizontalAlignment="Center">
+                        <views:StickCalibrationControl Width="190" Height="160"
+                                                       X="{Binding InputTest.Snapshot.RightStickX}"
+                                                       Y="{Binding InputTest.Snapshot.RightStickY}"
+                                                       DeadZonePercent="{Binding RightDeadZone}"
+                                                       SquareGate="{Binding RightStickSquare}" />
+                      </Border>
+                      <TextBlock Text="{Binding InputTest.Snapshot.RightStickText}"
+                                 Classes="mono" FontSize="11" HorizontalAlignment="Center" />
+                    </StackPanel>
+                  </Grid>
+                  <Grid ColumnDefinitions="110,*,44" ColumnSpacing="10">
+                    <TextBlock Text="Left trigger" Classes="caption" VerticalAlignment="Center" />
+                    <views:TriggerCalibrationControl Grid.Column="1" Height="18"
+                                                     Value="{Binding InputTest.LeftTriggerPercent}"
+                                                     ThresholdPercent="{Binding TriggerThreshold}" />
+                    <TextBlock Grid.Column="2" Classes="mono" FontSize="10.5" VerticalAlignment="Center"
+                               Text="{Binding InputTest.LeftTriggerPercent, StringFormat={}{0:0}%}" />
+                  </Grid>
+                  <Grid ColumnDefinitions="110,*,44" ColumnSpacing="10">
+                    <TextBlock Text="Right trigger" Classes="caption" VerticalAlignment="Center" />
+                    <views:TriggerCalibrationControl Grid.Column="1" Height="18"
+                                                     Value="{Binding InputTest.RightTriggerPercent}"
+                                                     ThresholdPercent="{Binding TriggerThreshold}" />
+                    <TextBlock Grid.Column="2" Classes="mono" FontSize="10.5" VerticalAlignment="Center"
+                               Text="{Binding InputTest.RightTriggerPercent, StringFormat={}{0:0}%}" />
+                  </Grid>
+                </StackPanel>
                 <Grid ColumnDefinitions="110,*,Auto" ColumnSpacing="10">
                   <TextBlock Text="Rumble" Classes="label" VerticalAlignment="Center" />
                   <StackPanel Grid.Column="1" Spacing="4">

@@ -92,6 +92,63 @@ public sealed class PadMappingOptionsTests
     }
 
     [Fact]
+    public void SwapFaceButtons_SwapsAbAndXyBeforeBindings()
+    {
+        var options = new GamepadMappingOptions { SwapFaceButtons = true };
+
+        HostPad a = XInputPadMapping.Map(XInputPadMapping.ButtonA, 0, 0, 0, 0, 0, 0, options);
+        HostPad b = XInputPadMapping.Map(XInputPadMapping.ButtonB, 0, 0, 0, 0, 0, 0, options);
+        HostPad x = XInputPadMapping.Map(XInputPadMapping.ButtonX, 0, 0, 0, 0, 0, 0, options);
+        HostPad y = XInputPadMapping.Map(XInputPadMapping.ButtonY, 0, 0, 0, 0, 0, 0, options);
+
+        Assert.Equal(0, a.Analog[0]);
+        Assert.Equal(0xFF, a.Analog[1]);
+        Assert.Equal(0xFF, b.Analog[0]);
+        Assert.Equal(0, b.Analog[1]);
+        Assert.Equal(0, x.Analog[2]);
+        Assert.Equal(0xFF, x.Analog[3]);
+        Assert.Equal(0xFF, y.Analog[2]);
+        Assert.Equal(0, y.Analog[3]);
+    }
+
+    [Fact]
+    public void SquareGate_StretchesADiagonalToFullOnBothAxes()
+    {
+        var round = new GamepadMappingOptions { LeftDeadZonePercent = 0, RightDeadZonePercent = 0 };
+        var square = new GamepadMappingOptions
+        {
+            LeftDeadZonePercent = 0,
+            RightDeadZonePercent = 0,
+            LeftStickSquare = true,
+        };
+
+        HostPad roundPad = XInputPadMapping.Map(0, 0, 0, 23170, 23170, 0, 0, round);
+        HostPad squarePad = XInputPadMapping.Map(0, 0, 0, 23170, 23170, 0, 0, square);
+        HostPad halfSquare = XInputPadMapping.Map(0, 0, 0, 16384, 16384, 0, 0, square);
+        HostPad axis = XInputPadMapping.Map(0, 0, 0, 20000, 0, 0, 0, square);
+
+        Assert.Equal(23170, roundPad.Sticks[0]);
+        Assert.Equal(23170, roundPad.Sticks[1]);
+        Assert.Equal(32767, squarePad.Sticks[0]);
+        Assert.Equal(32767, squarePad.Sticks[1]);
+        Assert.InRange(halfSquare.Sticks[0], 23160, 23180);
+        Assert.InRange(halfSquare.Sticks[1], 23160, 23180);
+        Assert.Equal(20000, axis.Sticks[0]);
+        Assert.Equal(0, axis.Sticks[1]);
+    }
+
+    [Fact]
+    public void SquareGate_StillAppliesTheRadialDeadZone()
+    {
+        var options = new GamepadMappingOptions { LeftStickSquare = true };
+
+        HostPad inside = XInputPadMapping.Map(0, 0, 0, 5000, 5000, 0, 0, options);
+
+        Assert.Equal(0, inside.Sticks[0]);
+        Assert.Equal(0, inside.Sticks[1]);
+    }
+
+    [Fact]
     public void ZeroDeadZone_PassesSmallAxes()
     {
         var options = new GamepadMappingOptions { LeftDeadZonePercent = 0, RightDeadZonePercent = 0 };

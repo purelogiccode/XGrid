@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using XGrid.Core.Xemu;
 using XGrid.Frontend.Avalonia.Services;
 using XGrid.Input;
+using MouseButtonInfo = XGrid.Input.MouseButtons;
 
 namespace XGrid.Frontend.Avalonia.Models;
 
@@ -56,6 +57,30 @@ public sealed class InputSettings
     /// <summary>Gets or sets a value indicating whether the sticks are swapped.</summary>
     public bool SwapSticks { get; set; }
 
+    /// <summary>
+    /// Gets or sets a value indicating whether A/B and X/Y are swapped for a
+    /// Nintendo-layout controller.
+    /// </summary>
+    public bool SwapFaceButtons { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether the left stick uses a square gate.</summary>
+    public bool LeftStickSquare { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether the right stick uses a square gate.</summary>
+    public bool RightStickSquare { get; set; }
+
+    /// <summary>Gets or sets the stick the mouse moves: <c>off</c>, <c>left</c> or <c>right</c>.</summary>
+    public string MouseStick { get; set; } = MouseStickTargets.Key(MouseStickTarget.Off);
+
+    /// <summary>Gets or sets the mouse-to-stick sensitivity (10 to 400%).</summary>
+    public int MouseSensitivityPercent { get; set; } = GamepadMappingOptions.DefaultMouseSensitivityPercent;
+
+    /// <summary>
+    /// Gets or sets the mouse button bound to each action (action name to
+    /// mouse button name, or an empty string for unbound).
+    /// </summary>
+    public Dictionary<string, string> MouseButtons { get; set; } = InputDefaults.MouseButtons();
+
     /// <summary>Creates an independent copy of these settings.</summary>
     public InputSettings Clone()
     {
@@ -71,6 +96,12 @@ public sealed class InputSettings
             InvertLeftY = InvertLeftY,
             InvertRightY = InvertRightY,
             SwapSticks = SwapSticks,
+            SwapFaceButtons = SwapFaceButtons,
+            LeftStickSquare = LeftStickSquare,
+            RightStickSquare = RightStickSquare,
+            MouseStick = MouseStick,
+            MouseSensitivityPercent = MouseSensitivityPercent,
+            MouseButtons = new Dictionary<string, string>(MouseButtons, StringComparer.OrdinalIgnoreCase),
         };
     }
 
@@ -102,6 +133,26 @@ public sealed class InputSettings
         }
 
         Gamepad = gamepad;
+        MouseButtons = NullSafe.Value(MouseButtons, InputDefaults.MouseButtons());
+        var mouseButtons = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (PadAction action in PadActions.All)
+        {
+            string name = action.ToString();
+            string fallback = string.Empty;
+            string value = MouseButtons.TryGetValue(name, out string? stored) ? stored : fallback;
+            mouseButtons[name] = MouseButtonInfo.TryParse(value, out MouseButton button)
+                ? button.ToString()
+                : fallback;
+        }
+
+        MouseButtons = mouseButtons;
+        MouseStick = MouseStickTargets.TryParse(MouseStick, out MouseStickTarget mouseStick)
+            ? MouseStickTargets.Key(mouseStick)
+            : MouseStickTargets.Key(MouseStickTarget.Off);
+        MouseSensitivityPercent = Math.Clamp(
+            MouseSensitivityPercent,
+            GamepadMappingOptions.MouseSensitivityMinPercent,
+            GamepadMappingOptions.MouseSensitivityMaxPercent);
         PlayerGamepads = NormalizePlayerGamepads(PlayerGamepads);
         ControllerKinds = XemuControllerKinds.NormalizePorts(ControllerKinds);
         LeftDeadZonePercent = Math.Clamp(LeftDeadZonePercent, 0, 100);
@@ -145,6 +196,18 @@ public static class InputDefaults
         foreach (PadAction action in PadActions.All)
         {
             map[action.ToString()] = DefaultGamepad(action);
+        }
+
+        return map;
+    }
+
+    /// <summary>Returns a fresh default mouse-button map with every action unbound.</summary>
+    public static Dictionary<string, string> MouseButtons()
+    {
+        var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (PadAction action in PadActions.All)
+        {
+            map[action.ToString()] = string.Empty;
         }
 
         return map;

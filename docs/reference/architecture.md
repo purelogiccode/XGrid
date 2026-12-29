@@ -206,12 +206,12 @@ shell.
 
 ## Input sink
 
-The shell publishes a 208-byte shared section (a Windows named section, or a
+The shell publishes a 240-byte shared section (a Windows named section, or a
 shared-memory file on Linux and macOS) with one 48-byte record per Xbox pad:
 
 ```text
 uint32 magic   'XGDI'
-uint32 version 3
+uint32 version 4
 uint32 pads    4
 uint32 speed   current core fast-forward multiplier (written by the core)
 per pad:
@@ -224,17 +224,30 @@ per pad:
   uint32 rumble_sequence core update counter
   uint32 reserved
   uint32 reserved
+mouse record at offset 208 (written by the core):
+  int32  dx_total, dy_total  accumulated relative mouse motion
+  uint32 buttons             left, middle, right, X1, X2 bits
+  uint32 sequence            seqlock word
+uint32 mouse_capture         offset 224: 1 requests click-to-capture (shell)
 ```
 
-Player 1 merges the keyboard with its assigned gamepad; players 2-4 carry their
-gamepad only. The shell publishes neutral records immediately at start, so the
-core never reads uninitialized state. The core writes the speed multiplier in
-the header so the shell can mirror a pace changed by the core's own `Space`
-handling, not only one requested by the shell. The core also writes each XID
-output report's left and right actuator strengths into the pad's output tail;
-the shell applies them to the matching host pad (SDL or XInput) and stops
-vibration when the machine pauses, the binding changes or the window loses
-focus.
+Player 1 merges the keyboard, mouse stick/buttons and its assigned gamepad;
+players 2-4 carry their gamepad only. The shell publishes neutral records
+immediately at start, so the core never reads uninitialized state. The core
+writes the speed multiplier in the header so the shell can mirror a pace
+changed by the core's own `Space` handling, not only one requested by the
+shell. The core also writes each XID output report's left and right actuator
+strengths into the pad's output tail; the shell applies them to the matching
+host pad (SDL or XInput) and stops vibration when the machine pauses, the
+binding changes or the window loses focus.
+
+When the shell's mouse stick or mouse buttons are active it sets the capture
+request flag. A click in the core game window then takes relative mouse mode;
+the core forwards game-window motion and the five button states through the
+mouse record until Esc, focus loss or the request clearing releases it. The
+shell maps motion to the chosen stick (smoothing the speed over about 30 ms)
+and buttons to their actions for player 1. The core owns the window and its
+input events; the shell owns the pad report it publishes back.
 
 The core reads the section only when the input sink is configured. It binds a
 controller to every port the keyboard did not take, so all four records reach the

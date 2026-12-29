@@ -6,6 +6,7 @@ using XGrid.Frontend.Avalonia.Models;
 using XGrid.Frontend.Avalonia.Services;
 using XGrid.Input;
 using Xunit;
+using XGridMouseButton = XGrid.Input.MouseButton;
 
 namespace XGrid.Frontend.Tests;
 
@@ -62,8 +63,57 @@ public sealed class InputSettingsTests
         var settings = new InputSettings();
         InputSettings copy = settings.Clone();
         copy.Keyboard[nameof(PadAction.A)] = "Q";
+        copy.MouseStick = "right";
+        copy.MouseButtons[nameof(PadAction.A)] = nameof(XGridMouseButton.Left);
 
         Assert.Equal("A", settings.Keyboard[nameof(PadAction.A)]);
+        Assert.Equal("off", settings.MouseStick);
+        Assert.Equal(string.Empty, settings.MouseButtons[nameof(PadAction.A)]);
+    }
+
+    [Fact]
+    public void NewInputDefaults_UseXboxLayoutRoundGatesAndNoMouseMapping()
+    {
+        var settings = new InputSettings();
+
+        Assert.False(settings.SwapFaceButtons);
+        Assert.False(settings.LeftStickSquare);
+        Assert.False(settings.RightStickSquare);
+        Assert.Equal("off", settings.MouseStick);
+        Assert.Equal(100, settings.MouseSensitivityPercent);
+        Assert.Equal(PadActions.All.Count, settings.MouseButtons.Count);
+        Assert.All(settings.MouseButtons.Values, value => Assert.Equal(string.Empty, value));
+    }
+
+    [Fact]
+    public void Normalize_RepairsTheNewInputOptions()
+    {
+        var settings = new InputSettings
+        {
+            MouseStick = "LEFT",
+            MouseSensitivityPercent = 999,
+            MouseButtons = new System.Collections.Generic.Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["A"] = "bogus",
+                ["B"] = "x1",
+                ["NotAnAction"] = "Left",
+            },
+        };
+
+        settings.Normalize();
+
+        Assert.Equal("left", settings.MouseStick);
+        Assert.Equal(400, settings.MouseSensitivityPercent);
+        Assert.Equal(string.Empty, settings.MouseButtons["A"]);
+        Assert.Equal("X1", settings.MouseButtons["B"]);
+        Assert.False(settings.MouseButtons.ContainsKey("NotAnAction"));
+
+        settings.MouseStick = "sideways";
+        settings.MouseSensitivityPercent = 1;
+        settings.Normalize();
+
+        Assert.Equal("off", settings.MouseStick);
+        Assert.Equal(10, settings.MouseSensitivityPercent);
     }
 
     [Fact]
@@ -305,6 +355,11 @@ public sealed class InputSettingsTests
         settings.Input.Keyboard[nameof(PadAction.A)] = "Q";
         settings.Input.LeftDeadZonePercent = 10;
         settings.Input.ControllerKinds[2] = XemuControllerKinds.LightGun;
+        settings.Input.MouseStick = "left";
+        settings.Input.MouseSensitivityPercent = 150;
+        settings.Input.SwapFaceButtons = true;
+        settings.Input.LeftStickSquare = true;
+        settings.Input.MouseButtons[nameof(PadAction.A)] = nameof(XGridMouseButton.Right);
         settings.Graphics.Renderer = GraphicsSettings.RendererVulkan;
         settings.Graphics.SurfaceScale = 4;
         settings.Graphics.Filtering = GraphicsSettings.FilterNearest;
@@ -319,6 +374,11 @@ public sealed class InputSettingsTests
         Assert.Equal("Q", loaded.Input.Keyboard[nameof(PadAction.A)]);
         Assert.Equal(10, loaded.Input.LeftDeadZonePercent);
         Assert.Equal(XemuControllerKinds.LightGun, loaded.Input.ControllerKinds[2]);
+        Assert.Equal("left", loaded.Input.MouseStick);
+        Assert.Equal(150, loaded.Input.MouseSensitivityPercent);
+        Assert.True(loaded.Input.SwapFaceButtons);
+        Assert.True(loaded.Input.LeftStickSquare);
+        Assert.Equal("Right", loaded.Input.MouseButtons[nameof(PadAction.A)]);
         Assert.Equal(GraphicsSettings.RendererVulkan, loaded.Graphics.Renderer);
         Assert.Equal(4, loaded.Graphics.SurfaceScale);
         Assert.Equal(GraphicsSettings.FilterNearest, loaded.Graphics.Filtering);

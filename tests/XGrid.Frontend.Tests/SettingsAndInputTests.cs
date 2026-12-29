@@ -1,10 +1,12 @@
 using System;
 using System.Collections.Generic;
 using Avalonia.Input;
+using XGrid.Core.Xemu;
 using XGrid.Frontend.Avalonia.Models;
 using XGrid.Frontend.Avalonia.Services;
 using XGrid.Input;
 using Xunit;
+using XGridMouseButton = XGrid.Input.MouseButton;
 
 namespace XGrid.Frontend.Tests;
 
@@ -109,6 +111,11 @@ public sealed class InputMappingTests
             InvertLeftY = true,
             InvertRightY = true,
             SwapSticks = true,
+            SwapFaceButtons = true,
+            LeftStickSquare = true,
+            RightStickSquare = true,
+            MouseStick = "right",
+            MouseSensitivityPercent = 250,
         };
 
         GamepadMappingOptions options = InputMapping.Create(settings);
@@ -121,6 +128,61 @@ public sealed class InputMappingTests
         Assert.True(options.InvertLeftY);
         Assert.True(options.InvertRightY);
         Assert.True(options.SwapSticks);
+        Assert.True(options.SwapFaceButtons);
+        Assert.True(options.LeftStickSquare);
+        Assert.True(options.RightStickSquare);
+        Assert.Equal(MouseStickTarget.Right, options.MouseStick);
+        Assert.Equal(250, options.MouseSensitivityPercent);
+    }
+
+    [Fact]
+    public void WantsMouseCapture_TracksStickAndButtonBindings()
+    {
+        var settings = new InputSettings();
+        Assert.False(InputMapping.WantsMouseCapture(settings));
+
+        settings.MouseStick = "left";
+        Assert.True(InputMapping.WantsMouseCapture(settings));
+
+        settings.MouseStick = "off";
+        settings.MouseButtons[nameof(PadAction.A)] = nameof(XGridMouseButton.Left);
+        Assert.True(InputMapping.WantsMouseCapture(settings));
+
+        settings.MouseButtons[nameof(PadAction.A)] = string.Empty;
+        Assert.False(InputMapping.WantsMouseCapture(settings));
+
+        settings.MouseStick = "right";
+        settings.ControllerKinds[1] = XemuControllerKinds.LightGun;
+        Assert.False(InputMapping.WantsMouseCapture(settings));
+
+        settings.ControllerKinds[1] = XemuControllerKinds.Gamepad;
+        settings.ControllerKinds[2] = XemuControllerKinds.SteelBattalion;
+        Assert.False(InputMapping.WantsMouseCapture(settings));
+        Assert.Throws<ArgumentNullException>(() => InputMapping.WantsMouseCapture(null!));
+    }
+
+    [Fact]
+    public void MergeMouse_AppliesButtonsAndReplacesOneStick()
+    {
+        var settings = new InputSettings();
+        settings.MouseButtons[nameof(PadAction.A)] = nameof(XGridMouseButton.Left);
+        settings.MouseButtons[nameof(PadAction.LeftTrigger)] = nameof(XGridMouseButton.Right);
+        var neutral = new HostPad(0, new byte[8], new short[4]);
+
+        HostPad withButtons = InputMapping.MergeMouseButtons(
+            neutral,
+            settings,
+            MouseButtonMask.Left | MouseButtonMask.Right);
+        HostPad withStick = InputMapping.MergeMouseStick(withButtons, MouseStickTarget.Right, 1234, -4321);
+
+        Assert.Equal(255, withButtons.Analog[PadActions.AnalogIndex(PadAction.A)]);
+        Assert.Equal(0, withButtons.Analog[PadActions.AnalogIndex(PadAction.B)]);
+        Assert.Equal(255, withButtons.Analog[PadActions.AnalogIndex(PadAction.LeftTrigger)]);
+        Assert.Equal(1234, withStick.Sticks[2]);
+        Assert.Equal(-4321, withStick.Sticks[3]);
+        Assert.Equal(0, withStick.Sticks[0]);
+        Assert.Equal(0, withButtons.Sticks[2]);
+        Assert.Equal(255, withStick.Analog[PadActions.AnalogIndex(PadAction.A)]);
     }
 
     [Fact]

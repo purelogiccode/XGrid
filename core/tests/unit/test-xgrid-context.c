@@ -260,8 +260,7 @@ static void test_host_audio_belongs_to_context(void)
     xgrid_context_destroy(context);
 }
 
-#define TEST_INPUT_SIZE \
-    (XGRID_INPUT_HEADER + XGRID_INPUT_STRIDE * XGRID_INPUT_PADS)
+#define TEST_INPUT_SIZE XGRID_INPUT_SIZE
 
 typedef struct TestInputSection {
     void *view;
@@ -829,6 +828,61 @@ static void test_input_seqlock_stress(void)
     g_free(name);
 }
 
+static void test_input_mouse(void)
+{
+    char error[256];
+    XGridContext *context = xgrid_context_create(error, sizeof(error));
+    char *name = test_input_name();
+    TestInputSection section;
+    uint8_t *record;
+    uint32_t flags = XGRID_INPUT_MOUSE_CAPTURE;
+    uint32_t sequence;
+    int32_t dx;
+    int32_t dy;
+    uint32_t buttons;
+
+    g_assert_nonnull(context);
+    g_assert_true(test_input_section_create(&section, name));
+    test_input_section_init(&section);
+    xgrid_input_state_set_sink(name);
+    g_assert_true(xgrid_input_state_enabled());
+    g_assert_false(xgrid_input_state_mouse_wanted());
+
+    memcpy((uint8_t *)section.view + XGRID_INPUT_MOUSE_FLAGS_OFFSET, &flags,
+           sizeof(flags));
+    g_assert_true(xgrid_input_state_mouse_wanted());
+    flags = 0;
+    memcpy((uint8_t *)section.view + XGRID_INPUT_MOUSE_FLAGS_OFFSET, &flags,
+           sizeof(flags));
+    g_assert_false(xgrid_input_state_mouse_wanted());
+
+    record = (uint8_t *)section.view + XGRID_INPUT_MOUSE_OFFSET;
+    xgrid_input_state_mouse_move(1.5f, -0.25f);
+    xgrid_input_state_mouse_move(0.75f, -1.0f);
+    sequence = __atomic_load_n((uint32_t *)(record + 12), __ATOMIC_ACQUIRE);
+    memcpy(&dx, record, sizeof(dx));
+    memcpy(&dy, record + 4, sizeof(dy));
+    memcpy(&buttons, record + 8, sizeof(buttons));
+    g_assert_cmpuint(sequence & 1u, ==, 0);
+    g_assert_cmpint(dx, ==, 2);
+    g_assert_cmpint(dy, ==, -1);
+    g_assert_cmpuint(buttons, ==, 0);
+
+    xgrid_input_state_mouse_buttons(0xffffffffu);
+    memcpy(&buttons, record + 8, sizeof(buttons));
+    g_assert_cmpuint(buttons, ==, 0x1fu);
+
+    xgrid_input_state_mouse_clear();
+    memcpy(&buttons, record + 8, sizeof(buttons));
+    memcpy(&dx, record, sizeof(dx));
+    g_assert_cmpuint(buttons, ==, 0);
+    g_assert_cmpint(dx, ==, 2);
+
+    xgrid_context_destroy(context);
+    test_input_section_destroy(&section, name);
+    g_free(name);
+}
+
 int main(int argc, char **argv)
 {
     g_test_init(&argc, &argv, NULL);
@@ -841,6 +895,7 @@ int main(int argc, char **argv)
     g_test_add_func("/xgrid/context/input", test_input_belongs_to_context);
     g_test_add_func("/xgrid/context/input-stress",
                     test_input_seqlock_stress);
+    g_test_add_func("/xgrid/context/input-mouse", test_input_mouse);
     g_test_add_func("/xgrid/context/display-stress",
                     test_display_counter_stress);
     g_test_add_func("/xgrid/context/display-counters",

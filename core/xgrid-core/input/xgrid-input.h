@@ -10,9 +10,9 @@
  * only path that works in both presentation modes. The core writes rumble
  * output back into the same records.
  *
- * Layout (little endian, 208 bytes):
+ * Layout (little endian, 240 bytes):
  *   uint32 magic   'XGDI'
- *   uint32 version 3
+ *   uint32 version 4
  *   uint32 pads    XGRID_INPUT_PADS
  *   uint32 speed   core speed multiplier (1..8; written by the core)
  *   per pad, 48 bytes:
@@ -27,6 +27,16 @@
  *     uint32 rumble_sequence  increments once per core rumble update
  *     uint32 reserved
  *     uint32 reserved
+ *   core-to-shell mouse record at offset 208, 16 bytes:
+ *     int32  dx_total         accumulated relative horizontal pixels
+ *     int32  dy_total         accumulated relative vertical pixels, down +
+ *     uint32 buttons          bit0 left, bit1 middle, bit2 right, bit3 X1,
+ *                             bit4 X2
+ *     uint32 sequence         odd while updating, even when stable; written by
+ *                             the core
+ *   uint32 mouse_capture      offset 224: 1 asks the core window to capture the
+ *                             mouse on click (written by the shell)
+ *   zero padding to 240 bytes
  */
 
 #ifndef XGRID_INPUT_H
@@ -44,7 +54,7 @@ extern "C" {
 #define XGRID_INPUT_PADS 4
 
 /** Layout version; a shell and core of different versions do not mix. */
-#define XGRID_INPUT_VERSION 3u
+#define XGRID_INPUT_VERSION 4u
 
 /** Size of the section header before the first pad record. */
 #define XGRID_INPUT_HEADER 16u
@@ -57,6 +67,21 @@ extern "C" {
 
 /** Size of one complete pad record. */
 #define XGRID_INPUT_STRIDE (XGRID_INPUT_INPUT + XGRID_INPUT_OUTPUT)
+
+/** Offset of the core-to-shell mouse record after the four pad records. */
+#define XGRID_INPUT_MOUSE_OFFSET (XGRID_INPUT_HEADER + XGRID_INPUT_STRIDE * XGRID_INPUT_PADS)
+
+/** Size of the mouse record (X delta, Y delta, buttons and sequence). */
+#define XGRID_INPUT_MOUSE_SIZE 16u
+
+/** Offset of the shell-to-core mouse capture request flag. */
+#define XGRID_INPUT_MOUSE_FLAGS_OFFSET (XGRID_INPUT_MOUSE_OFFSET + XGRID_INPUT_MOUSE_SIZE)
+
+/** Flag in the mouse request word: capture the mouse on a game-window click. */
+#define XGRID_INPUT_MOUSE_CAPTURE 1u
+
+/** Total section size in bytes. */
+#define XGRID_INPUT_SIZE 240u
 
 /** Returns true when a shared-section input source was requested. */
 bool xgrid_input_enabled(void);
@@ -109,6 +134,24 @@ void xgrid_input_set_speed(int multiplier);
  * @return True when the shell's section accepted the update.
  */
 bool xgrid_input_write_rumble(int pad, uint16_t left, uint16_t right);
+
+/**
+ * Returns true when the shell asks the core game window to capture the mouse
+ * on click for the mouse stick or mouse button bindings.
+ */
+bool xgrid_input_mouse_capture_requested(void);
+
+/**
+ * Adds relative mouse motion to the core's shared record. Fractions of a pixel
+ * are carried to the next call; the shell reads accumulated deltas.
+ */
+void xgrid_input_mouse_move(float dx, float dy);
+
+/** Publishes the held mouse button mask (bit 0 left through bit 4 X2). */
+void xgrid_input_mouse_buttons(uint32_t buttons);
+
+/** Clears held mouse buttons and pending fractional motion. */
+void xgrid_input_mouse_clear(void);
 
 #ifdef __cplusplus
 }

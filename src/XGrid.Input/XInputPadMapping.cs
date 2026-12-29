@@ -105,6 +105,11 @@ public static class XInputPadMapping
         GamepadMappingOptions? options)
     {
         options ??= GamepadMappingOptions.Default;
+        if (options.SwapFaceButtons)
+        {
+            xinputButtons = SwapFaceFlags(xinputButtons);
+        }
+
         byte triggerThreshold = (byte)Math.Clamp(
             (options.TriggerThresholdPercent * 255) / 100,
             0,
@@ -140,15 +145,38 @@ public static class XInputPadMapping
 
         int leftDeadZone = DeadZoneRadius(options.LeftDeadZonePercent);
         int rightDeadZone = DeadZoneRadius(options.RightDeadZonePercent);
-        short[] sticks =
-        [
-            ApplyDeadZone(lx, ly, leftDeadZone),
-            ApplyDeadZone(ly, lx, leftDeadZone),
-            ApplyDeadZone(rx, ry, rightDeadZone),
-            ApplyDeadZone(ry, rx, rightDeadZone),
-        ];
+        var sticks = new short[HostPad.StickCount];
+        ApplyStickAxes(lx, ly, leftDeadZone, options.LeftStickSquare, out sticks[0], out sticks[1]);
+        ApplyStickAxes(rx, ry, rightDeadZone, options.RightStickSquare, out sticks[2], out sticks[3]);
 
         return PadStateBuilder.Build(values, sticks);
+    }
+
+    private static ushort SwapFaceFlags(ushort buttons)
+    {
+        ushort face = (ushort)(buttons & (ButtonA | ButtonB | ButtonX | ButtonY));
+        buttons = (ushort)(buttons & ~(ButtonA | ButtonB | ButtonX | ButtonY));
+        if ((face & ButtonA) != 0)
+        {
+            buttons |= ButtonB;
+        }
+
+        if ((face & ButtonB) != 0)
+        {
+            buttons |= ButtonA;
+        }
+
+        if ((face & ButtonX) != 0)
+        {
+            buttons |= ButtonY;
+        }
+
+        if ((face & ButtonY) != 0)
+        {
+            buttons |= ButtonX;
+        }
+
+        return buttons;
     }
 
     private static byte ReadSource(
@@ -199,16 +227,62 @@ public static class XInputPadMapping
     }
 
     /// <summary>
-    /// Zeroes one axis when the stick is inside its radial dead zone.
+    /// Applies one stick's radial dead zone and gate shape.
     /// </summary>
     /// <remarks>
-    /// The test is radial, matching the pad's behaviour: a stick held at 70% of
-    /// the dead zone radius on both axes is inside it even though each axis
-    /// alone is below the threshold.
+    /// The dead-zone test is radial, matching the pad's behaviour: a stick held
+    /// at 70% of the dead zone radius on both axes is inside it even though
+    /// each axis alone is below the threshold. Round keeps the circle the
+    /// stick reports; square stretches a diagonal full push onto both axes.
     /// </remarks>
-    private static short ApplyDeadZone(short axis, short otherAxis, int deadZone)
+    private static void ApplyStickAxes(
+        short axis,
+        short otherAxis,
+        int deadZone,
+        bool square,
+        out short outputAxis,
+        out short outputOther)
     {
         long magnitudeSquared = ((long)axis * axis) + ((long)otherAxis * otherAxis);
-        return magnitudeSquared < (long)deadZone * deadZone ? (short)0 : axis;
+        if (magnitudeSquared < (long)deadZone * deadZone)
+        {
+            outputAxis = 0;
+            outputOther = 0;
+            return;
+        }
+
+        if (!square)
+        {
+            outputAxis = axis;
+            outputOther = otherAxis;
+            return;
+        }
+
+        double nx = axis / 32767.0;
+        double ny = otherAxis / 32767.0;
+        double radius = Math.Sqrt((nx * nx) + (ny * ny));
+        if (radius <= 0)
+        {
+            outputAxis = 0;
+            outputOther = 0;
+            return;
+        }
+
+        double length = Math.Min(radius, 1.0);
+        double boundary = Math.Max(Math.Abs(nx), Math.Abs(ny));
+        if (boundary <= 0)
+        {
+            outputAxis = 0;
+            outputOther = 0;
+            return;
+        }
+
+        outputAxis = ToAxis(nx / boundary * length);
+        outputOther = ToAxis(ny / boundary * length);
+    }
+
+    private static short ToAxis(double normalized)
+    {
+        return (short)Math.Round(Math.Clamp(normalized, -1.0, 1.0) * 32767.0, MidpointRounding.AwayFromZero);
     }
 }

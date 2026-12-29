@@ -33,7 +33,7 @@ is a patch rebase, not a re-port.
 | `settings/xgrid-settings.c` | Runtime settings resolver: launch argument > command > environment > TOML > default, with a lock-free seqcount snapshot refreshed on changes, the effective JSON and `config` events. |
 | `cpu/xgrid-p3-approx.h`, `cpu/xgrid-p3-tables.h` | Pentium III SSE `RCPSS/RCPPS/RSQRTSS/RSQRTPS` table approximation used by the QEMU TCG i386 helpers (`target/i386/ops_sse.h`, patch `0233`). The Bochs-derived lookup tables carry their LGPL-2.1-or-later notice in `xgrid-p3-tables.h`; `test-xgrid-p3-approx` pins known results, special values and every table index. |
 | `gl/xgrid-shader-cache.c`, `.h` | Bounded, validated serializer/parser for OpenGL shader cache records, shared with the background preload and cache writer; covered by `test-xgrid-shader-cache`. |
-| `input/xgrid-input.c` | Host input source: each Xbox port reads its pad record from the shell's section and feeds the input recorder/replayer. |
+| `input/xgrid-input.c` | Host input source: each Xbox port reads its pad record from the shell's section, publishes core-window mouse motion and buttons back through the same section when capture is requested, and feeds the input recorder/replayer. |
 | `input/xgrid-input-record.c` | `.xgin` input recorder and frame-aligned replayer for the four-pad stream. |
 | `audio/xgrid-xblc.c`, `.h` | Xbox Live Communicator packet and gain helpers (1 ms frame sample counts, sample-rate index lookup, gain clamping), covered by `test-xgrid-xblc`. |
 | `xmu/xgrid-xmu.c` | Memory-unit attach/detach on controller expansion slots and the thread-safe attachment table read by the shell. |
