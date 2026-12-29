@@ -49,7 +49,6 @@ public sealed class XboxSaveImporterTests : IDisposable
         string source = Path.Combine(_directory, "saves");
         Directory.CreateDirectory(Path.Combine(source, "UDATA", "4d530053", "000000000001"));
         Directory.CreateDirectory(Path.Combine(source, "TDATA", "4d530053"));
-        File.Copy(sourceEeprom, Path.Combine(source, "eeprom.bin"));
         XboxHmacKey sourceTitleKey = DeriveTitleKey(SignatureKey);
         XboxHmacKey sourceHd = XboxHmacKey.FromKey(sourceHdKey);
         byte[] save = SignedSave(sourceTitleKey, sourceHd);
@@ -69,6 +68,10 @@ public sealed class XboxSaveImporterTests : IDisposable
             new XboxSaveImportOptions
             {
                 DestinationEepromPath = destinationEeprom,
+                SourceEepromPath = sourceEeprom,
+                SourceBiosPath = Path.Combine(_directory, "unused-source-bios.bin"),
+                SourceMcpxRomPath = Path.Combine(_directory, "unused-source-mcpx.bin"),
+                Limits = new XboxHddLimits(16 * 1024 * 1024, 128 * 1024 * 1024, 1024),
                 TitleKeys = catalog,
             });
 
@@ -76,6 +79,7 @@ public sealed class XboxSaveImporterTests : IDisposable
         Assert.Equal(1, result.TitlesImported);
         Assert.Equal(1, result.SignaturesResigned);
         Assert.Equal(1, result.ContentMetaResigned);
+        Assert.Equal(0, result.ReencryptedFiles);
         Assert.Equal(0, result.UnsignedFiles);
         Assert.Equal(0, result.MissingTitleKeys);
         Assert.True(XboxHddWriter.HasBackup(destination.Path));
@@ -183,6 +187,7 @@ public sealed class XboxSaveImporterTests : IDisposable
             new XboxContentImportOptions
             {
                 DestinationEepromPath = destinationEeprom,
+                Limits = new XboxHddLimits(16 * 1024 * 1024, 128 * 1024 * 1024, 1024),
             });
 
         Assert.Equal(2, result.FilesImported);

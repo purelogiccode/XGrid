@@ -135,7 +135,7 @@ internal sealed class XboxFatxDirectoryNode : XboxImportNode
             string childPath = XboxFatxDirectoryNode.CombinePath(_path, entry.Name);
             children.Add(entry.IsDirectory
                 ? new XboxFatxDirectoryNode(_volume, childPath, entry.Name)
-                : new XboxFatxFileNode(_volume, entry, childPath));
+                : new XboxFatxFileNode(_volume, entry));
         }
 
         children.Sort(static (left, right) =>
@@ -157,15 +157,12 @@ internal sealed class XboxFatxFileNode : XboxImportNode
     private readonly FatxFileSystem _volume;
     private readonly FatxFileSystem.Entry _entry;
 
-    public XboxFatxFileNode(FatxFileSystem volume, FatxFileSystem.Entry entry, string path)
+    public XboxFatxFileNode(FatxFileSystem volume, FatxFileSystem.Entry entry)
         : base(entry.Name, isDirectory: false, size: entry.Size)
     {
         _volume = volume;
         _entry = entry;
-        Path = path;
     }
-
-    public string Path { get; }
 
     public override Stream OpenRead()
     {

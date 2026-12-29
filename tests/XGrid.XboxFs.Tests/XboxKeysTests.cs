@@ -107,6 +107,7 @@ public sealed class XboxKeysTests
 
             XemuConfiguration config = XemuConfiguration.Read(configPath);
 
+            Assert.Equal(configPath, config.ConfigPath);
             Assert.Equal(Path.Combine(directory, "disks", "xbox.qcow2"), config.HddPath);
             Assert.Equal(Path.Combine(directory, "disks", "my eeprom.bin"), config.EepromPath);
             Assert.Equal(Path.Combine(directory, "fw", "mcpx.bin"), config.BootRomPath);
