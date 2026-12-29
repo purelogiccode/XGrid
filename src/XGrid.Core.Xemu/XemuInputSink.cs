@@ -21,7 +21,10 @@ namespace XGrid.Core.Xemu;
 /// 16-byte core-to-shell rumble tail (left/right strength, sequence and two
 /// reserved words). A Steel Battalion port packs its state into the same seven
 /// input words via <see cref="SbcPadState.WriteWords"/>, so recording and
-/// replay preserve it unchanged.
+/// replay preserve it unchanged. After the pads is a 16-byte core-to-shell
+/// mouse record (cumulative relative X/Y, button mask and a sequence word),
+/// followed by the shell-to-core mouse capture request flag. The total section
+/// is 240 bytes.
 /// </remarks>
 public sealed class XemuInputSink : IDisposable
 {
@@ -29,18 +32,23 @@ public sealed class XemuInputSink : IDisposable
     public const int PadCount = 4;
 
     private const uint Magic = 0x49444758; // 'XGDI'
-    private const uint Version = 3;
+    private const uint Version = 4;
     private const uint HeaderSize = 16;
     private const uint InputSize = 32;
     private const uint OutputSize = 16;
     private const uint PadStride = InputSize + OutputSize;
-    private const int Size = (int)(HeaderSize + (PadStride * PadCount));
+    private const uint MouseOffset = HeaderSize + (PadStride * PadCount);
+    private const uint MouseSize = 16;
+    private const uint MouseCaptureOffset = MouseOffset + MouseSize;
+    private const uint Size = MouseCaptureOffset + 16;
 
     private readonly string _name;
     private readonly uint[] _sequence = new uint[PadCount];
     private MemoryMappedFile? _mapping;
     private MemoryMappedViewAccessor? _view;
     private bool _disposed;
+    private int _lastMouseX;
+    private int _lastMouseY;
 
     /// <summary>
     /// Gets a value indicating whether the host shared-section input path is
@@ -149,6 +157,61 @@ public sealed class XemuInputSink : IDisposable
         {
             Write(pad, 0, 0, 0, 0, 0, 0, 0);
         }
+    }
+
+    /// <summary>
+    /// Tells the core whether a click in its game window should capture the
+    /// mouse for the shell's mouse stick or mouse button bindings.
+    /// </summary>
+    /// <param name="requested">True to allow click-to-capture and relative motion.</param>
+    public void SetMouseCaptureRequested(bool requested)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (!EnsureOpen())
+        {
+            return;
+        }
+
+        _view!.Write(MouseCaptureOffset, requested ? 1u : 0u);
+    }
+
+    /// <summary>Reads the core's relative mouse motion and button state.</summary>
+    /// <returns>
+    /// Motion accumulated since the previous read, the held button mask, or a
+    /// zero report while the core has not published mouse state.
+    /// </returns>
+    public MouseReport ReadMouse()
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (!EnsureOpen() || _view!.ReadUInt32(0) != Magic || _view.ReadUInt32(4) != Version)
+        {
+            return default;
+        }
+
+        for (int attempt = 0; attempt < 4; attempt++)
+        {
+            uint before = _view.ReadUInt32(MouseOffset + 12);
+            if ((before & 1u) != 0)
+            {
+                continue;
+            }
+
+            int totalX = _view.ReadInt32(MouseOffset);
+            int totalY = _view.ReadInt32(MouseOffset + 4);
+            uint buttons = _view.ReadUInt32(MouseOffset + 8);
+            Thread.MemoryBarrier();
+            uint after = _view.ReadUInt32(MouseOffset + 12);
+            if (before == after)
+            {
+                int deltaX = unchecked(totalX - _lastMouseX);
+                int deltaY = unchecked(totalY - _lastMouseY);
+                _lastMouseX = totalX;
+                _lastMouseY = totalY;
+                return new MouseReport(deltaX, deltaY, buttons);
+            }
+        }
+
+        return default;
     }
 
     /// <summary>Reads the core's current speed multiplier (1 is real time).</summary>
@@ -272,4 +335,11 @@ public sealed class XemuInputSink : IDisposable
     /// <param name="Sequence">Core update counter; changes when the values may have changed.</param>
     [StructLayout(LayoutKind.Sequential)]
     public readonly record struct RumbleReport(ushort Left, ushort Right, uint Sequence);
+
+    /// <summary>Relative mouse motion and buttons from the core.</summary>
+    /// <param name="DeltaX">Horizontal pixels moved since the previous read.</param>
+    /// <param name="DeltaY">Vertical pixels moved, screen down positive.</param>
+    /// <param name="Buttons">Held button mask (bit 0 left, 1 middle, 2 right, 3 X1, 4 X2).</param>
+    [StructLayout(LayoutKind.Sequential)]
+    public readonly record struct MouseReport(int DeltaX, int DeltaY, uint Buttons);
 }

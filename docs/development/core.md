@@ -50,7 +50,7 @@ core/
 | `gl/xgrid-host-gl.h` | Host GL entry-point contract used by the macOS debug loader; `ui/xemu-gl-context.c` implements it and owns the SDL offscreen context behind `gloffscreen.h`. |
 | `gl/xgrid-shader-cache.c`, `.h` | Bounded serializer/parser for the OpenGL shader cache file format. Rejects corrupt, oversized or mismatched records before allocation; covered by `test-xgrid-shader-cache`. |
 | `input/xgrid-host-input.c` | One pad record and source interface: the XGD shared sink is built in, SDL registers as a fallback, and controller/rumble dispatch no longer branches in the sink. |
-| `input/xgrid-input.c` | Input sink; reads one 48-byte pad record per Xbox port, writes the rumble tail for the shell, and feeds the input recorder/replayer. |
+| `input/xgrid-input.c` | Input sink; reads one 48-byte pad record per Xbox port, writes the rumble tail and mouse motion/button record for the shell, reads its mouse capture-request flag, and feeds the input recorder/replayer. |
 | `input/xgrid-input-record.c`, `.h` | Core-side `.xgin` input recorder and frame-aligned replayer. |
 | `control/xgrid-control.c`, `.h` | Token-authenticated loopback control channel for the separate-process host. |
 | `control/xgrid-http.c`, `.h` | Optional HTTP listener beside the line channel: `POST /command`, `GET /events` and `GET /health`, sharing the same token and command decoder. |

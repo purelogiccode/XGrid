@@ -5,7 +5,9 @@ using System.IO;
 using XGrid.Core.Xemu;
 using XGrid.Frontend.Avalonia.Models;
 using XGrid.Frontend.Avalonia.Services;
+using XGrid.Input;
 using Xunit;
+using XGridMouseButton = XGrid.Input.MouseButton;
 
 namespace XGrid.Frontend.Tests;
 
@@ -915,6 +917,36 @@ public sealed class XemuLaunchPlanTests : IDisposable
         // the host supports it; a Chihiro launch keeps the core's own input.
         bool shellHost = XemuInputSink.IsSupported;
         Assert.Equal(shellHost, !string.IsNullOrEmpty(launch.InputSinkName));
+    }
+
+    [Fact]
+    public void Create_RequestsMouseCaptureOnlyForShellXboxLaunchesWithMouseInput()
+    {
+        EmulatorSettings settings = Settings();
+        XemuLaunchSettings plain = XemuLaunchPlan.Create(
+            settings, null, 640, 480, Path.Combine(_root, "work"));
+        Assert.False(plain.MouseCaptureRequested);
+
+        settings.Input.MouseStick = "right";
+        XemuLaunchSettings stick = XemuLaunchPlan.Create(
+            settings, null, 640, 480, Path.Combine(_root, "work"));
+        Assert.True(stick.MouseCaptureRequested);
+
+        settings.Input.MouseStick = MouseStickTargets.Key(MouseStickTarget.Off);
+        settings.Input.MouseButtons[nameof(PadAction.A)] = nameof(XGridMouseButton.Left);
+        XemuLaunchSettings button = XemuLaunchPlan.Create(
+            settings, null, 640, 480, Path.Combine(_root, "work"));
+        Assert.True(button.MouseCaptureRequested);
+
+        // A Chihiro launch has no shell input sink, so it never asks the core
+        // window to capture the mouse for shell-side mapping.
+        XemuLaunchSettings chihiro = XemuLaunchPlan.Create(
+            Settings(),
+            Path.Combine(_root, "media", "game.bin"),
+            640,
+            480,
+            Path.Combine(_root, "work"));
+        Assert.False(chihiro.MouseCaptureRequested);
     }
 
     [Fact]

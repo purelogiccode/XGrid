@@ -192,7 +192,7 @@ The shell writes indented JSON. The main fields are:
 | `Recording` | Recording frame rate, video quality and encoder preference (`auto`, `hardware`, `software`, `nvenc`, `amf`, `qsv`, `videotoolbox` or `av1`). |
 | `Audio` | Backend key, output device, WASAPI latency, DSP, JIT, HRTF, 5.1 surround, volume and worker count. |
 | `Communicator` | Xbox Live Communicator: expansion slot (`-1` detached, `0..7` player-major), microphone/earpiece enable switches and 0-200% gain percentages. |
-| `Input` | Keyboard and gamepad maps, player-to-controller-slot assignments, per-port emulated controller types (`ControllerKinds`: `gamepad`, `controller_s`, `steering_wheel`, `light_gun` or `steel_battalion`), dead zones, trigger threshold, inversion, stick swap. |
+| `Input` | Keyboard, gamepad and mouse button maps, player-to-controller-slot assignments, per-port emulated controller types (`ControllerKinds`: `gamepad`, `controller_s`, `steering_wheel`, `light_gun` or `steel_battalion`), dead zones, trigger threshold, inversion, stick swap, Nintendo face layout (`SwapFaceButtons`), square stick gates (`LeftStickSquare`/`RightStickSquare`), mouse stick (`MouseStick`: `off`, `left` or `right`) and `MouseSensitivityPercent` (10-400). |
 | `MemoryCards` | Eight memory-unit image paths, player-major: player 1 slots A and B first. Empty entries leave the slot unused. |
 | `Accent` | Accent palette key. |
 | `Language` | UI locale code, or `system` for the host locale. |

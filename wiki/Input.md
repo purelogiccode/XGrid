@@ -1,7 +1,8 @@
 # Input
 
 XGrid exposes up to four Xbox controllers. The keyboard always drives player 1;
-a host controller can drive any player. The shell remaps and forwards all four
+a host controller can drive any player, and the mouse can push player 1's left or
+right stick and drive bound actions. The shell remaps and forwards all four
 ports through SDL3 on Windows, Linux and macOS, which reads Xbox/XInput pads as
 well as DirectInput/HID PlayStation controllers such as DualShock 4 and
 DualSense; on Windows it falls back to native XInput if SDL3 cannot be loaded.
@@ -25,7 +26,8 @@ stored as a pad binding.
 ## Remapping
 
 Open **Settings → Input**. Click a key button, press the new key, and press
-**Esc** to cancel capture. A keyboard action can hold comma-separated keys.
+**Esc** to cancel capture. A keyboard action can hold comma-separated keys. Each
+action row also picks its gamepad source and an optional mouse button.
 **Reset input defaults** restores the shipped map.
 
 ## Controllers
@@ -50,6 +52,10 @@ Open **Settings → Input**. Click a key button, press the new key, and press
   keyboard mappings and shell-only shortcuts need the shell window. The game
   window forwards F6, F7, F9, P and F10 and handles F8, F11, Space, Alt+Enter
   and Esc itself.
+- Mouse stick and mouse buttons drive player 1. Click the core game window to
+  capture the mouse when the mouse stick or a mouse button binding is active;
+  Esc or leaving the window releases it. The core forwards relative motion and
+  five buttons through the shared input section and the shell maps them.
 
 ## Controller types
 
@@ -79,27 +85,46 @@ the core game window has focus. See
 [Controllers and input](https://github.com/purelogiccode/XGrid/blob/master/docs/guides/input.md#controller-types)
 for the complete layout table and the light-gun reload behavior.
 
-## Sticks and triggers
+## Sticks, triggers and mouse
 
 - Left/right radial dead zones.
 - Trigger threshold.
 - Invert left/right Y.
 - Swap left and right sticks.
+- Nintendo face layout (swap A/B and X/Y).
+- Square left and right stick gates: a full diagonal reports full on both axes.
+- Mouse stick (Off, Left stick or Right stick) and sensitivity (10-400%);
+  100% reaches full deflection at about 2000 pixels per second.
+- Bindable mouse buttons: each action can choose None, Left, Middle, Right,
+  Back (X1) or Forward (X2).
 
-## Input test
+Click the console picture to capture the mouse when the mouse stick or a mouse
+button binding is active. The capturing click is not sent to the game; while
+captured, relative motion pushes the chosen stick (using its gate and Y
+inversion options) and buttons drive the bound actions for player 1. The first
+Esc releases the mouse; focus loss also releases it. The mouse stick returns to
+centre about 30 ms after motion stops. A Chihiro launch keeps its own cabinet
+mouse handling, and a Light gun or Steel Battalion port keeps the pointer for
+aiming.
 
-**Settings → Input → Input test** shows buttons, stick axes, trigger travel,
-rumble, backend and active slot for one player. Choose the player and use **Test
-rumble** to pulse both motors. The panel works while idle and uses the same
-readers as a running session. A Chihiro launch reads its cabinet controls in
-the core, so the panel reports that the preview is unavailable.
+## Input test and calibration
+
+**Settings → Input → Input test** shows buttons, stick positions, trigger
+travel, rumble, backend and active slot for one player. The **Calibration**
+panel draws each stick's round or square gate, dead-zone ring and live position
+dot, and draws both trigger bars with a yellow marker at the current release
+threshold. Choose the player and use **Test rumble** to pulse both motors. The
+panel works while idle and uses the same readers as a running session. A Chihiro
+launch reads its cabinet controls in the core, so the panel reports that the
+preview is unavailable.
 
 ## Per-title input profiles
 
 A title can carry its own input profile from **Settings → Titles → gear → Input
-profile**. It covers the emulated controller type per port, keyboard and gamepad
-bindings, player-to-port assignment, stick dead zones, trigger threshold, Y
-inversion and stick swap. **Copy global input** starts from the global map. The stored profile applies at launch on
+profile**. It covers the emulated controller type per port, keyboard, gamepad
+and mouse button bindings, player-to-port assignment, stick dead zones and gate
+shapes, trigger threshold, Y inversion, stick swap, Nintendo face layout and the
+mouse stick and sensitivity. **Copy global input** starts from the global map. The stored profile applies at launch on
 every normal Xbox launch (Windows, Linux and macOS); the active mapping returns
 to the global configuration when the console powers off. A Chihiro launch
 reads its controls in the core.
@@ -181,7 +206,10 @@ headset. See [Memory cards](Memory-Cards) and [Audio](Audio).
   Controllers (Xbox pads) or DirectInput/HID game controller properties
   (PlayStation pads), or the host SDL3 device list.
 - Wrong button: remap or reset defaults.
-- Drift: raise the dead zone.
+- Drift: raise the dead zone and check the calibration panel.
+- Mouse stick or buttons do nothing: set Mouse stick or bind a mouse button,
+  then click the console window to capture the mouse; the first Esc releases it.
+- Wrong Nintendo A/B or X/Y: toggle Nintendo face layout.
 - No rumble: confirm the game sends an XID output report, the machine is
   running, and the host driver supports rumble for that pad.
 - No input: check the Activity log. Assigned gamepads keep publishing while the

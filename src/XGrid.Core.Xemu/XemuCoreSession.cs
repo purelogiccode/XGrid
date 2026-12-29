@@ -126,6 +126,29 @@ public sealed class XemuCoreSession : IDisposable
         }
     }
 
+    /// <summary>Reads the core's relative mouse motion and buttons.</summary>
+    /// <returns>The accumulated motion since the previous read and held buttons.</returns>
+    public XemuInputSink.MouseReport ReadMouseInput()
+    {
+        lock (_inputGate)
+        {
+            return _input?.ReadMouse() ?? default;
+        }
+    }
+
+    /// <summary>
+    /// Enables or disables click-to-capture of the mouse in the core game
+    /// window for the mouse stick and mouse button bindings.
+    /// </summary>
+    /// <param name="requested">True when the active input wants the mouse.</param>
+    public void SetMouseCaptureRequested(bool requested)
+    {
+        lock (_inputGate)
+        {
+            _input?.SetMouseCaptureRequested(requested);
+        }
+    }
+
     /// <summary>
     /// Gets a value indicating whether the shell publishes pads to this launch.
     /// A Chihiro launch reads its cabinet controls through the core's SDL
@@ -366,6 +389,7 @@ public sealed class XemuCoreSession : IDisposable
                 _input = new XemuInputSink(launch.InputSinkName);
                 // Publish neutral states immediately so the core never reads garbage.
                 _input.WriteNeutral();
+                _input.SetMouseCaptureRequested(launch.MouseCaptureRequested);
             }
 
             publishesPads = _input is not null;

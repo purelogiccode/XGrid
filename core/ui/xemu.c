@@ -732,6 +732,85 @@ static void process_key(struct xemu_console *scon, SDL_KeyboardEvent *ev)
 
 static bool xgrid_speed_key_down;
 
+/* Mouse-to-stick capture state for the shared input sink. A click in the
+ * game window takes the mouse when the shell asks for it; Esc or losing
+ * focus lets it go. */
+static bool xgrid_mouse_held;
+static SDL_Window *xgrid_mouse_window;
+static uint32_t xgrid_mouse_buttons;
+
+static uint32_t xgrid_mouse_button_bit(Uint8 button)
+{
+    return button >= 1 && button <= 5 ? 1u << (button - 1) : 0u;
+}
+
+static bool xgrid_mouse_button_event(SDL_Event *ev, bool down)
+{
+    struct xemu_console *scon = get_scon_from_window(ev->button.windowID);
+
+    if (scon == NULL || scon->real_window == NULL) {
+        return false;
+    }
+
+    if (xgrid_mouse_held) {
+        if (xgrid_mouse_window != scon->real_window) {
+            return false;
+        }
+
+        uint32_t bit = xgrid_mouse_button_bit(ev->button.button);
+        if (bit != 0) {
+            if (down) {
+                xgrid_mouse_buttons |= bit;
+            } else {
+                xgrid_mouse_buttons &= ~bit;
+            }
+            xgrid_input_mouse_buttons(xgrid_mouse_buttons);
+        }
+        return true;
+    }
+
+    if (down && xgrid_input_mouse_capture_requested()) {
+        xgrid_mouse_held = true;
+        xgrid_mouse_window = scon->real_window;
+        xgrid_mouse_buttons = 0;
+        SDL_SetWindowRelativeMouseMode(xgrid_mouse_window, true);
+        xgrid_input_mouse_clear();
+        return true;
+    }
+
+    return false;
+}
+
+static bool xgrid_mouse_motion_event(SDL_Event *ev)
+{
+    if (!xgrid_mouse_held) {
+        return false;
+    }
+
+    SDL_Window *window = SDL_GetWindowFromID(ev->motion.windowID);
+    if (window != xgrid_mouse_window) {
+        return false;
+    }
+
+    xgrid_input_mouse_move(ev->motion.xrel, ev->motion.yrel);
+    return true;
+}
+
+static void xgrid_mouse_capture_release(void)
+{
+    if (!xgrid_mouse_held) {
+        return;
+    }
+
+    xgrid_mouse_held = false;
+    xgrid_mouse_buttons = 0;
+    if (xgrid_mouse_window != NULL) {
+        SDL_SetWindowRelativeMouseMode(xgrid_mouse_window, false);
+    }
+    xgrid_mouse_window = NULL;
+    xgrid_input_mouse_clear();
+}
+
 static void handle_keydown(SDL_Event *ev)
 {
     int win;
@@ -832,6 +911,13 @@ static void handle_keydown(SDL_Event *ev)
     }
 
     if (ev->key.scancode == SDL_SCANCODE_ESCAPE) {
+        if (xgrid_mouse_held) {
+            /* The first Esc releases a captured mouse, like the in-game menu. */
+            if (!ev->key.repeat) {
+                xgrid_mouse_capture_release();
+            }
+            return;
+        }
         if (!ev->key.repeat) {
             if (gui_fullscreen) {
                 xemu_request_fullscreen(XEMU_FULLSCREEN_LEAVE);
@@ -1065,6 +1151,9 @@ static void handle_windowevent(SDL_Event *ev)
     case SDL_EVENT_WINDOW_FOCUS_LOST:
         if (gui_grab && !gui_fullscreen) {
             grab_end(scon);
+        }
+        if (xgrid_mouse_held && xgrid_mouse_window == scon->real_window) {
+            xgrid_mouse_capture_release();
         }
         xgrid_event_emit_code(XGRID_EVENT_STATE, XGRID_EVENT_INFO,
                               XGRID_EVENT_CODE_HOST_FOCUS, "ui", 0,
@@ -2186,11 +2275,15 @@ static void poll_events(struct xemu_console *scon)
             }
             break;
         case SDL_EVENT_MOUSE_MOTION:
-            handle_mousemotion(ev);
+            if (!xgrid_mouse_motion_event(ev)) {
+                handle_mousemotion(ev);
+            }
             break;
         case SDL_EVENT_MOUSE_BUTTON_DOWN:
         case SDL_EVENT_MOUSE_BUTTON_UP:
-            handle_mousebutton(ev);
+            if (!xgrid_mouse_button_event(ev, ev->type == SDL_EVENT_MOUSE_BUTTON_DOWN)) {
+                handle_mousebutton(ev);
+            }
             break;
         case SDL_EVENT_MOUSE_WHEEL:
             handle_mousewheel(ev);
@@ -2206,6 +2299,10 @@ static void poll_events(struct xemu_console *scon)
         }
 
         xemu_main_loop_unlock();
+    }
+
+    if (xgrid_mouse_held && !xgrid_input_mouse_capture_requested()) {
+        xgrid_mouse_capture_release();
     }
 
     xemu_main_loop_lock();

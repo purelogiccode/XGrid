@@ -363,7 +363,7 @@ public sealed class XemuCoreHostingTests : IDisposable
         sink.WriteNeutral();
 
         using MemoryMappedFile mapping = OpenSink(name);
-        using MemoryMappedViewAccessor view = mapping.CreateViewAccessor(0, 208);
+        using MemoryMappedViewAccessor view = mapping.CreateViewAccessor(0, 240);
         const uint pad = 2;
         const uint output = 16 + (pad * 48) + 32;
         view.Write(output, (ushort)0x1234);
@@ -389,6 +389,49 @@ public sealed class XemuCoreHostingTests : IDisposable
         // the tail as rumble data.
         view.Write(4, 2u);
         Assert.Equal(default, sink.ReadRumble((int)pad));
+    }
+
+    [Fact]
+    public void InputSection_CarriesMouseStateAndCaptureRequest()
+    {
+        string name = XemuInputSink.CreateName();
+        using var sink = new XemuInputSink(name);
+        sink.WriteNeutral();
+        sink.SetMouseCaptureRequested(true);
+
+        using MemoryMappedFile mapping = OpenSink(name);
+        using MemoryMappedViewAccessor view = mapping.CreateViewAccessor(0, 240);
+        Assert.Equal(1u, view.ReadUInt32(224));
+
+        const uint mouseOffset = 208;
+        view.Write(mouseOffset, 10);
+        view.Write(mouseOffset + 4, -4);
+        view.Write(mouseOffset + 8, 3u);
+        view.Write(mouseOffset + 12, 2u);
+        XemuInputSink.MouseReport first = sink.ReadMouse();
+        Assert.Equal(10, first.DeltaX);
+        Assert.Equal(-4, first.DeltaY);
+        Assert.Equal(3u, first.Buttons);
+
+        view.Write(mouseOffset, 16);
+        view.Write(mouseOffset + 12, 4u);
+        XemuInputSink.MouseReport second = sink.ReadMouse();
+        Assert.Equal(6, second.DeltaX);
+        Assert.Equal(0, second.DeltaY);
+        Assert.Equal(3u, second.Buttons);
+
+        // An odd sequence means the core is mid-write; report no motion until
+        // the record is stable and do not consume the accumulated delta.
+        view.Write(mouseOffset + 12, 5u);
+        Assert.Equal(default, sink.ReadMouse());
+        view.Write(mouseOffset + 12, 6u);
+        XemuInputSink.MouseReport retried = sink.ReadMouse();
+        Assert.Equal(0, retried.DeltaX);
+        Assert.Equal(0, retried.DeltaY);
+        Assert.Equal(3u, retried.Buttons);
+
+        sink.SetMouseCaptureRequested(false);
+        Assert.Equal(0u, view.ReadUInt32(224));
     }
 
     [Fact]
@@ -428,7 +471,7 @@ public sealed class XemuCoreHostingTests : IDisposable
                 name,
                 FileMode.Open,
                 mapName: null,
-                capacity: 208,
+                capacity: 240,
                 MemoryMappedFileAccess.ReadWrite);
     }
 

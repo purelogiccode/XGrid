@@ -492,6 +492,12 @@ public sealed record XemuLaunchSettings
     public string InputSinkName { get; init; } = string.Empty;
 
     /// <summary>
+    /// Gets a value indicating whether the shell wants mouse motion and buttons
+    /// from the core game window for its mouse stick or mouse button bindings.
+    /// </summary>
+    public bool MouseCaptureRequested { get; init; }
+
+    /// <summary>
     /// Gets a value indicating whether the core may auto-bind SDL gamepads to
     /// the Xbox USB controller ports. Chihiro cabinets disable this because
     /// their own USB devices occupy the same bus.

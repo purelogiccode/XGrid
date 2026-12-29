@@ -48,6 +48,18 @@ void xgrid_input_state_set_speed(int multiplier);
 /** Publishes one pad's rumble output into the section. */
 bool xgrid_input_state_write_rumble(int pad, uint16_t left, uint16_t right);
 
+/** Returns true when the shell's mouse capture request flag is set. */
+bool xgrid_input_state_mouse_wanted(void);
+
+/** Adds relative mouse motion and publishes the updated deltas. */
+void xgrid_input_state_mouse_move(float dx, float dy);
+
+/** Publishes the held mouse button mask. */
+void xgrid_input_state_mouse_buttons(uint32_t buttons);
+
+/** Clears held mouse buttons and pending fractional motion. */
+void xgrid_input_state_mouse_clear(void);
+
 #ifdef __cplusplus
 }
 #endif

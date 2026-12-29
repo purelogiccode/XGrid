@@ -19,7 +19,7 @@ described in the guides.
 | Recorded upstream commit | `aa54c34cae1c09410d74c69a44210a9867fe2d16` (`core/XEMU_COMMIT`) |
 | Reviewed upstream commit | `9896f073e739a46102d8f4b97c7eaa3bac54c1aa` (`core/XEMU_REVIEWED_COMMIT`) |
 | XGrid-native code | `core/xgrid-core/` |
-| Upstream edit record | `core/xemu-patches/` (retained patches through `0256`) |
+| Upstream edit record | `core/xemu-patches/` (retained patches through `0257`) |
 | Ported arcade machine | `core/hw/xbox/chihiro/` |
 | Third-party notices | `THIRD_PARTY_NOTICES.md`, `docs/legal/licensing.md` |
 
@@ -281,6 +281,7 @@ read the current location from the map at the end of this page.
 | `0254-core-51-surround.patch` | Add the `[audio] surround` option, route the VP's six speaker mixbins and the GP's six speaker outputs (with a stereo fold) to a six-channel monitor ring, carry six-channel audio through the QEMU mixer and WASAPI/DirectSound/WAV backends, and fall back to stereo when an endpoint rejects six channels | `audio/audio.c`, `audio/audio_template.h`, `audio/mixeng.c`, `audio/mixeng.h`, `audio/mixeng_template.h`, `audio/rate_template.h`, `audio/dsound_template.h`, `audio/audio_win_int.c`, `audio/audio_win_int.h`, `audio/wasapiaudio.c`, `audio/wavaudio.c`, `config_spec.yml`, `hw/xbox/mcpx/apu/apu.c`, `hw/xbox/mcpx/apu/apu_int.h`, `hw/xbox/mcpx/apu/apu_regs.h`, `hw/xbox/mcpx/apu/monitor.c`, `hw/xbox/mcpx/apu/vp/vp.c`, `hw/xbox/mcpx/apu/vp/vp.h`, `hw/xbox/mcpx/apu/dsp/gp_ep.c` |
 | `0255-console-window-title.patch` | Title the separate core window `Console` so the shell can locate and keep it above the frontend | `ui/xemu.c` |
 | `0256-core-review-fixes.patch` | Publish the pointer viewport only from the on-screen GL/Vulkan present paths so screenshots and recordings do not overwrite it; report the true length of XBLC capture IN packets and bound the unread capture queue with a timer; scale both halves of a mono mix sample by the mono volume; centre and add ignition/gears to the SBC fallback mapping and distinguish shared-sink data from fallback host pads | `audio/mixeng.c`, `hw/xbox/xblc.c`, `hw/xbox/xid.c`, `hw/xbox/xid.h`, `hw/xbox/xid-gamepad.c`, `ui/xemu-present.cc`, `ui/xemu-vk-present.cc` |
+| `0257-input-mouse-capture.patch` | Add click-to-capture relative mouse mode for the core game window when the shell's mouse stick or mouse button bindings ask for it: forward relative motion and five button states through the shared input section's mouse record, consume the capturing click, release on Esc, focus loss or when the shell clears the request | `ui/xemu.c` |
 
 Later patch records are kept in the same directory; this table is selective and
 the patch files are the authoritative provenance record.
@@ -318,7 +319,7 @@ upstream files; new XGrid-native files are ordinary commits in this repository.
 | `display/xgrid-subframe.c`, `.h` | CRT beam simulator subframe scheduler: beam-preset detection, display-refresh fit and new-frame/subframe/rescan/hold decisions; covered by `test-xgrid-subframe`. |
 | `display/xgrid-frame-capture.h`, `display/xgrid-frame-sink.c`, `.h` | Renderer-neutral frame surface, asynchronous capture lease and sink dispatch. |
 | `diagnostics/xgrid-stats-overlay.c`, `.h` | Rolling presented-frame cadence window, nearest-rank percentile snapshot and 5DO-style stats overlay text format. |
-| `input/xgrid-input.c`, `.h` | Four-port shell input source (`XGDI`), one 48-byte record per Xbox pad (32-byte input + 16-byte rumble tail), plus the recorder/replayer hook. |
+| `input/xgrid-input.c`, `.h` | Four-port shell input source (`XGDI`), one 48-byte record per Xbox pad (32-byte input + 16-byte rumble tail), a core-to-shell mouse record with relative motion, five buttons and a shell capture-request flag, plus the recorder/replayer hook. |
 | `input/xgrid-input-record.c`, `.h` | `.xgin` input recorder and frame-aligned replayer for the four-pad stream. |
 | `input/xgrid-xid.c`, `.h` | XID report builders for the gamepad, steering wheel, light gun and 26-byte Steel Battalion report, plus the seven-word SBC input-record packing. |
 | `input/xgrid-lightgun.c`, `.h` | Light-gun pointer/controller aim, off-screen reload pulse and on-screen flag state. |
@@ -414,15 +415,19 @@ session stops the process.
 
 ### Input
 
-Upstream reads controllers through SDL. XGrid adds a 208-byte shared section
+Upstream reads controllers through SDL. XGrid adds a 240-byte shared section
 (`XGDI`) with four 48-byte pad records (32-byte input plus a 16-byte rumble
-tail). The shell publishes keyboard and host-pad state (SDL3 on every host,
+tail), a 16-byte core-to-shell mouse record (accumulated relative motion, five
+button bits and a sequence word) and a shell mouse-capture request word. The
+shell publishes keyboard, mouse and host-pad state (SDL3 on every host,
 including DirectInput/HID PlayStation pads, with native XInput fallback on
-Windows) for players 1-4; the core binds a synthetic controller
-to each port the keyboard did not take. The section is a Windows named mapping
-or a POSIX shared-memory file. A Chihiro launch leaves the sink empty and reads
-cabinet controls through the core's SDL path. Bindings are not written into the
-core configuration.
+Windows) for players 1-4; the core binds a synthetic controller to each port
+the keyboard did not take. The section is a Windows named mapping or a POSIX
+shared-memory file. When the shell requests mouse capture, a click in the core
+game window enters relative mouse mode and the core forwards motion and button
+events until Esc, focus loss or the request clears. A Chihiro launch leaves the
+sink empty and reads cabinet controls through the core's SDL path. Bindings are
+not written into the core configuration.
 
 The same input path feeds an optional `.xgin` recorder. It stores changed pad
 samples with guest frame numbers and virtual-time offsets for display; version 2

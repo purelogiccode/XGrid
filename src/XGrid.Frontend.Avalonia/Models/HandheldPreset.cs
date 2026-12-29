@@ -52,6 +52,12 @@ public static class HandheldPreset
         input.InvertLeftY = false;
         input.InvertRightY = false;
         input.SwapSticks = false;
+        input.SwapFaceButtons = false;
+        input.LeftStickSquare = false;
+        input.RightStickSquare = false;
+        input.MouseStick = MouseStickTargets.Key(MouseStickTarget.Off);
+        input.MouseSensitivityPercent = GamepadMappingOptions.DefaultMouseSensitivityPercent;
+        input.MouseButtons = InputDefaults.MouseButtons();
         input.Normalize();
     }
 }

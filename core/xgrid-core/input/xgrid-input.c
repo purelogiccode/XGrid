@@ -168,3 +168,23 @@ bool xgrid_input_write_rumble(int pad, uint16_t left, uint16_t right)
 {
     return xgrid_input_state_write_rumble(pad, left, right);
 }
+
+bool xgrid_input_mouse_capture_requested(void)
+{
+    return xgrid_input_state_mouse_wanted();
+}
+
+void xgrid_input_mouse_move(float dx, float dy)
+{
+    xgrid_input_state_mouse_move(dx, dy);
+}
+
+void xgrid_input_mouse_buttons(uint32_t buttons)
+{
+    xgrid_input_state_mouse_buttons(buttons);
+}
+
+void xgrid_input_mouse_clear(void)
+{
+    xgrid_input_state_mouse_clear();
+}

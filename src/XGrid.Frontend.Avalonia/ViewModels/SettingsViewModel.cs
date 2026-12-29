@@ -710,22 +710,34 @@ public sealed class ChihiroGamepadBindingItem : ObservableObject
     }
 }
 
-/// <summary>One gamepad binding row: an action and its physical source.</summary>
+/// <summary>One gamepad binding row: an action and its physical gamepad and mouse sources.</summary>
 public sealed class GamepadBindingItem : ObservableObject
 {
     private KeyedOption _selectedSource;
+    private KeyedOption _selectedMouseSource;
 
     /// <summary>Creates a gamepad binding row.</summary>
     /// <param name="action">Pad action.</param>
-    /// <param name="source">Bound source.</param>
-    /// <param name="sources">Selectable sources.</param>
-    public GamepadBindingItem(PadAction action, GamepadSource source, IReadOnlyList<KeyedOption> sources)
+    /// <param name="source">Bound gamepad source.</param>
+    /// <param name="sources">Selectable gamepad sources.</param>
+    /// <param name="mouseSources">Selectable mouse button sources.</param>
+    /// <param name="mouseButton">Bound mouse button name, or empty for none.</param>
+    public GamepadBindingItem(
+        PadAction action,
+        GamepadSource source,
+        IReadOnlyList<KeyedOption> sources,
+        IReadOnlyList<KeyedOption> mouseSources,
+        string mouseButton)
     {
         Action = action;
         ActionName = PadActions.DisplayName(action);
         Sources = sources;
+        MouseSources = mouseSources;
         _selectedSource = sources.FirstOrDefault(option => string.Equals(option.Key, source.ToString(), StringComparison.Ordinal))
             ?? sources[0];
+        _selectedMouseSource = mouseSources.FirstOrDefault(option =>
+                                   string.Equals(option.Key, mouseButton, StringComparison.OrdinalIgnoreCase))
+                               ?? mouseSources[0];
     }
 
     /// <summary>Gets the pad action.</summary>
@@ -734,14 +746,24 @@ public sealed class GamepadBindingItem : ObservableObject
     /// <summary>Gets the display label for the action.</summary>
     public string ActionName { get; }
 
-    /// <summary>Gets the selectable sources.</summary>
+    /// <summary>Gets the selectable gamepad sources.</summary>
     public IReadOnlyList<KeyedOption> Sources { get; }
 
-    /// <summary>Gets or sets the selected source.</summary>
+    /// <summary>Gets the selectable mouse button sources.</summary>
+    public IReadOnlyList<KeyedOption> MouseSources { get; }
+
+    /// <summary>Gets or sets the selected gamepad source.</summary>
     public KeyedOption SelectedSource
     {
         get => _selectedSource;
         set => SetProperty(ref _selectedSource, value);
+    }
+
+    /// <summary>Gets or sets the selected mouse button source.</summary>
+    public KeyedOption SelectedMouseSource
+    {
+        get => _selectedMouseSource;
+        set => SetProperty(ref _selectedMouseSource, value);
     }
 }
 
@@ -1160,6 +1182,21 @@ public sealed partial class SettingsViewModel : PageViewModel
     private bool _swapSticks;
 
     [ObservableProperty]
+    private bool _swapFaceButtons;
+
+    [ObservableProperty]
+    private bool _leftStickSquare;
+
+    [ObservableProperty]
+    private bool _rightStickSquare;
+
+    [ObservableProperty]
+    private KeyedOption? _selectedMouseStick;
+
+    [ObservableProperty]
+    private double _mouseSensitivity = GamepadMappingOptions.DefaultMouseSensitivityPercent;
+
+    [ObservableProperty]
     private KeyedOption? _selectedRenderer;
 
     private IReadOnlyList<KeyedOption> _rendererOptions = [];
@@ -1478,6 +1515,7 @@ public sealed partial class SettingsViewModel : PageViewModel
         }
 
         InputTest = new InputTestViewModel(shell.ReadInputPreview, shell.TryPulseRumble);
+        SelectedMouseStick = InputChoices.MouseStickOptions[0];
         LoadFrom(shell.Config);
         TitleOverrides.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasTitleOverrides));
         _gdbStatusTimer.Tick += (_, _) =>
@@ -1507,6 +1545,12 @@ public sealed partial class SettingsViewModel : PageViewModel
 
     /// <summary>Gets the selectable gamepad sources.</summary>
     public IReadOnlyList<KeyedOption> GamepadSourceOptions { get; }
+
+    /// <summary>Gets the selectable mouse stick targets.</summary>
+    public IReadOnlyList<KeyedOption> MouseStickOptions { get; } = InputChoices.MouseStickOptions;
+
+    /// <summary>Gets the selectable mouse button bindings for one action.</summary>
+    public IReadOnlyList<KeyedOption> MouseButtonOptions { get; } = InputChoices.MouseButtonOptions;
 
     /// <summary>Gets the selectable core renderers.</summary>
     public IReadOnlyList<KeyedOption> RendererOptions
@@ -3060,6 +3104,11 @@ public sealed partial class SettingsViewModel : PageViewModel
                 ?? item.SelectedSource;
         }
 
+        foreach (GamepadBindingItem item in GamepadBindings)
+        {
+            item.SelectedMouseSource = MouseButtonOptions[0];
+        }
+
         ResetPlayerPadRows(defaults.PlayerGamepads, defaults.ControllerKinds);
         LeftDeadZone = defaults.LeftDeadZonePercent;
         RightDeadZone = defaults.RightDeadZonePercent;
@@ -3067,6 +3116,11 @@ public sealed partial class SettingsViewModel : PageViewModel
         InvertLeftY = defaults.InvertLeftY;
         InvertRightY = defaults.InvertRightY;
         SwapSticks = defaults.SwapSticks;
+        SwapFaceButtons = defaults.SwapFaceButtons;
+        LeftStickSquare = defaults.LeftStickSquare;
+        RightStickSquare = defaults.RightStickSquare;
+        SelectedMouseStick = InputChoices.SelectMouseStick(defaults.MouseStick);
+        MouseSensitivity = defaults.MouseSensitivityPercent;
         Shell.ShowToast("Handheld preset applied - save to keep it.");
     }
 
@@ -3091,7 +3145,15 @@ public sealed partial class SettingsViewModel : PageViewModel
                 ? stored
                 : InputDefaults.DefaultGamepad(action);
             _ = GamepadSources.TryParse(sourceName, out GamepadSource source);
-            GamepadBindings.Add(new GamepadBindingItem(action, source, GamepadSourceOptions));
+            string mouseButton = input.MouseButtons.TryGetValue(action.ToString(), out string? storedMouse)
+                ? storedMouse
+                : string.Empty;
+            GamepadBindings.Add(new GamepadBindingItem(
+                action,
+                source,
+                GamepadSourceOptions,
+                MouseButtonOptions,
+                mouseButton));
         }
 
         ResetPlayerPadRows(input.PlayerGamepads, input.ControllerKinds);
@@ -3101,6 +3163,11 @@ public sealed partial class SettingsViewModel : PageViewModel
         InvertLeftY = input.InvertLeftY;
         InvertRightY = input.InvertRightY;
         SwapSticks = input.SwapSticks;
+        SwapFaceButtons = input.SwapFaceButtons;
+        LeftStickSquare = input.LeftStickSquare;
+        RightStickSquare = input.RightStickSquare;
+        SelectedMouseStick = InputChoices.SelectMouseStick(input.MouseStick);
+        MouseSensitivity = input.MouseSensitivityPercent;
         OnPropertyChanged(nameof(CapturingBinding));
         OnPropertyChanged(nameof(IsCapturingKey));
     }
@@ -3129,6 +3196,10 @@ public sealed partial class SettingsViewModel : PageViewModel
                 item => item.Action.ToString(),
                 item => item.SelectedSource.Key,
                 StringComparer.OrdinalIgnoreCase),
+            MouseButtons = GamepadBindings.ToDictionary(
+                item => item.Action.ToString(),
+                item => item.SelectedMouseSource.Key,
+                StringComparer.OrdinalIgnoreCase),
             PlayerGamepads = [.. PlayerPads.Select(item => item.ToSlot())],
             ControllerKinds = [.. PlayerPads.Select(item => item.ToControllerKind())],
             LeftDeadZonePercent = (int)Math.Round(LeftDeadZone),
@@ -3137,6 +3208,11 @@ public sealed partial class SettingsViewModel : PageViewModel
             InvertLeftY = InvertLeftY,
             InvertRightY = InvertRightY,
             SwapSticks = SwapSticks,
+            SwapFaceButtons = SwapFaceButtons,
+            LeftStickSquare = LeftStickSquare,
+            RightStickSquare = RightStickSquare,
+            MouseStick = SelectedMouseStick?.Key ?? MouseStickTargets.Key(MouseStickTarget.Off),
+            MouseSensitivityPercent = (int)Math.Round(MouseSensitivity),
         };
         input.Normalize();
         return input;

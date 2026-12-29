@@ -27,6 +27,11 @@ public sealed class TitleInputEditorViewModel : ObservableObject
     private bool _invertLeftY;
     private bool _invertRightY;
     private bool _swapSticks;
+    private bool _swapFaceButtons;
+    private bool _leftStickSquare;
+    private bool _rightStickSquare;
+    private KeyedOption _selectedMouseStick;
+    private double _mouseSensitivity = GamepadMappingOptions.DefaultMouseSensitivityPercent;
 
     /// <summary>Creates the editor.</summary>
     /// <param name="title">Title override being edited.</param>
@@ -42,6 +47,7 @@ public sealed class TitleInputEditorViewModel : ObservableObject
         [
             .. GamepadSources.All.Select(source => new KeyedOption(source.ToString(), GamepadSources.DisplayName(source))),
         ];
+        _selectedMouseStick = InputChoices.MouseStickOptions[0];
         LoadInput(_profile);
         CopyGlobalCommand = new RelayCommand(CopyGlobal);
         ResetDefaultsCommand = new RelayCommand(ResetDefaults);
@@ -49,6 +55,12 @@ public sealed class TitleInputEditorViewModel : ObservableObject
 
     /// <summary>Gets the selectable gamepad sources.</summary>
     public IReadOnlyList<KeyedOption> GamepadSourceOptions { get; }
+
+    /// <summary>Gets the selectable mouse stick targets.</summary>
+    public IReadOnlyList<KeyedOption> MouseStickOptions { get; } = InputChoices.MouseStickOptions;
+
+    /// <summary>Gets the selectable mouse button bindings for one action.</summary>
+    public IReadOnlyList<KeyedOption> MouseButtonOptions { get; } = InputChoices.MouseButtonOptions;
 
     /// <summary>Gets the keyboard binding rows.</summary>
     public ObservableCollection<KeyboardBindingItem> KeyboardBindings { get; } = [];
@@ -134,6 +146,45 @@ public sealed class TitleInputEditorViewModel : ObservableObject
         set => SetProperty(ref _swapSticks, value);
     }
 
+    /// <summary>Gets or sets a value indicating whether the face buttons use a Nintendo layout.</summary>
+    public bool SwapFaceButtons
+    {
+        get => _swapFaceButtons;
+        set => SetProperty(ref _swapFaceButtons, value);
+    }
+
+    /// <summary>Gets or sets a value indicating whether the left stick uses a square gate.</summary>
+    public bool LeftStickSquare
+    {
+        get => _leftStickSquare;
+        set => SetProperty(ref _leftStickSquare, value);
+    }
+
+    /// <summary>Gets or sets a value indicating whether the right stick uses a square gate.</summary>
+    public bool RightStickSquare
+    {
+        get => _rightStickSquare;
+        set => SetProperty(ref _rightStickSquare, value);
+    }
+
+    /// <summary>Gets or sets the stick the mouse moves.</summary>
+    public KeyedOption SelectedMouseStick
+    {
+        get => _selectedMouseStick;
+        set
+        {
+            ArgumentNullException.ThrowIfNull(value);
+            SetProperty(ref _selectedMouseStick, value);
+        }
+    }
+
+    /// <summary>Gets or sets the mouse-to-stick sensitivity (10 to 400%).</summary>
+    public double MouseSensitivity
+    {
+        get => _mouseSensitivity;
+        set => SetProperty(ref _mouseSensitivity, value);
+    }
+
     /// <summary>Gets the binding row waiting for a key, if any.</summary>
     public KeyboardBindingItem? CapturingBinding => KeyboardBindings.FirstOrDefault(item => item.IsCapturing);
 
@@ -186,6 +237,10 @@ public sealed class TitleInputEditorViewModel : ObservableObject
                 item => item.Action.ToString(),
                 item => item.SelectedSource.Key,
                 StringComparer.OrdinalIgnoreCase),
+            MouseButtons = GamepadBindings.ToDictionary(
+                item => item.Action.ToString(),
+                item => item.SelectedMouseSource.Key,
+                StringComparer.OrdinalIgnoreCase),
             PlayerGamepads = [.. PlayerPads.Select(item => item.ToSlot())],
             ControllerKinds = [.. PlayerPads.Select(item => item.ToControllerKind())],
             LeftDeadZonePercent = (int)Math.Round(LeftDeadZone),
@@ -194,6 +249,11 @@ public sealed class TitleInputEditorViewModel : ObservableObject
             InvertLeftY = InvertLeftY,
             InvertRightY = InvertRightY,
             SwapSticks = SwapSticks,
+            SwapFaceButtons = SwapFaceButtons,
+            LeftStickSquare = LeftStickSquare,
+            RightStickSquare = RightStickSquare,
+            MouseStick = SelectedMouseStick.Key,
+            MouseSensitivityPercent = (int)Math.Round(MouseSensitivity),
         };
         input.Normalize();
         return input;
@@ -231,7 +291,15 @@ public sealed class TitleInputEditorViewModel : ObservableObject
                 ? stored
                 : InputDefaults.DefaultGamepad(action);
             _ = GamepadSources.TryParse(sourceName, out GamepadSource source);
-            GamepadBindings.Add(new GamepadBindingItem(action, source, GamepadSourceOptions));
+            string mouseButton = input.MouseButtons.TryGetValue(action.ToString(), out string? storedMouse)
+                ? storedMouse
+                : string.Empty;
+            GamepadBindings.Add(new GamepadBindingItem(
+                action,
+                source,
+                GamepadSourceOptions,
+                MouseButtonOptions,
+                mouseButton));
         }
 
         PlayerPads.Clear();
@@ -249,6 +317,11 @@ public sealed class TitleInputEditorViewModel : ObservableObject
         InvertLeftY = input.InvertLeftY;
         InvertRightY = input.InvertRightY;
         SwapSticks = input.SwapSticks;
+        SwapFaceButtons = input.SwapFaceButtons;
+        LeftStickSquare = input.LeftStickSquare;
+        RightStickSquare = input.RightStickSquare;
+        SelectedMouseStick = InputChoices.SelectMouseStick(input.MouseStick);
+        MouseSensitivity = input.MouseSensitivityPercent;
         OnPropertyChanged(nameof(CapturingBinding));
         OnPropertyChanged(nameof(IsCapturingKey));
     }
