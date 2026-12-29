@@ -30,8 +30,12 @@ stream, and **Replay Input...** applies it after you load a save state. See
 
 Use **Settings → System → Console profile**. Auto region reads the game's XBE
 certificate; otherwise pick North America, Japan or Europe, plus a language and
-video standard. The core writes those fields into the configured `eeprom.bin`
-and keeps the serial, MAC, HDD key and online key. The AV pack remains under
+video standard. The profile also covers video flags (aspect, 480p, 720p, 1080i
+and PAL-60), audio flags (stereo, mono, surround, AC-3 and DTS) and the DVD
+region, with **Auto (keep EEPROM)** preserving values you do not choose.
+Individual titles can override the console video flags under **Per-title
+settings**. The core writes those fields into the configured `eeprom.bin` and
+keeps the serial, MAC, HDD key and online key. The AV pack remains under
 Graphics.
 
 ## Does it need .NET?

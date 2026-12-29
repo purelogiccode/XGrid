@@ -36,11 +36,19 @@ file is named, and XGrid opens Settings instead of starting the core.
 | **Region** | **Auto** reads the game's XBE certificate and prefers North America, then Europe, then Japan; with no readable disc certificate the EEPROM's existing region is kept. North America, Japan and Europe force a region. |
 | **Language** | **Auto** follows the XGrid UI language. The explicit choices map to the nine EEPROM language IDs. |
 | **Video standard** | **Auto** follows the region: NTSC-M for North America, NTSC-J for Japan and PAL-I for Europe. NTSC-M, NTSC-J, PAL-I and PAL-M are explicit choices. |
+| **Video aspect** | **Auto (keep EEPROM)** preserves the game-facing aspect bits. **Normal (4:3)**, **Widescreen (16:9)** and **Letterbox** override them. |
+| **480p / 720p / 1080i / PAL-60** | Game-facing EEPROM video flags. **Auto (keep EEPROM)** leaves each flag as it is; **On** sets it and **Off** clears it. PAL-60 is the 60 Hz output flag for a PAL console. |
+| **Audio output** | **Auto (keep EEPROM)** preserves the audio mode; **Stereo**, **Mono** and **Dolby Surround** override it. |
+| **Dolby Digital (AC-3) / DTS** | **Auto (keep EEPROM)** preserves each audio-capability flag; **On** and **Off** set or clear it. |
+| **DVD region** | **Auto (keep EEPROM)** preserves the DVD playback kit zone; **Free** or regions 1-8 override it. |
 
 The core applies this profile to the EEPROM file selected in System, updating
-region, language and video standard in place. It preserves the file's serial
-number, MAC address, HDD key and online key. A EEPROM encrypted with an unknown
-key version is left unchanged and the core logs that the profile was skipped.
+region, language, video standard, video flags, audio flags and DVD region in
+place. It preserves the file's serial number, MAC address, HDD key and online
+key. A EEPROM encrypted with an unknown key version is left unchanged and the
+core logs that the profile was skipped. The **Auto (keep EEPROM)** choices for
+the new fields touch only the selected bits, so changing one video flag keeps
+the others in the file.
 
 The **AV pack** remains under **Graphics**; it is the SMC's reported cable, not
 an EEPROM field. See [Configuration](../reference/configuration.md#eeprom-profile).
@@ -275,7 +283,9 @@ Per-title overrides:
   and frame skip, fullscreen, startup size, surface scale, texture filtering,
   anisotropic filtering, FXAA, downsampling, shader preset and parameters,
   aspect ratio, fit, overscan, per-edge crop, integer scale, colour adjustments,
-  gamma, HDR, AV pack and the presentation filter.
+  gamma, HDR, AV pack, the console video flags (aspect, 480p, 720p, 1080i and
+  PAL-60) and the presentation filter. A per-title video flag overrides the
+  global console profile for that launch and leaves the other flags inherited.
 - The renderer list follows the selected core's build. A saved renderer the
   selected core does not offer falls back to inherit instead of being applied.
 - **Effective** explains the configuration the core receives for the title.

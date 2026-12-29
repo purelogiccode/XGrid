@@ -104,6 +104,9 @@ tests = {
   'test-xgrid-dvd-auth': [
     '../../xgrid-core/media/xgrid-dvd-auth.c',
   ],
+  'test-xgrid-eeprom': [
+    '../../hw/xbox/eeprom_generation.c',
+  ],
   'test-xgrid-video-timing': [
     '../../xgrid-core/display/xgrid-video-timing.c',
   ],

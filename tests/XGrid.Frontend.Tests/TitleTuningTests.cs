@@ -656,4 +656,175 @@ public sealed class TitleTuningTests
         tuning.ResetAllCommand.Execute(null);
         Assert.Null(tuning.Build().Graphics);
     }
+
+    [Fact]
+    public void VideoFlagsRoundTripAndApplyOnlyToTheEffectiveProfile()
+    {
+        string directory = Path.Combine(
+            Path.GetTempPath(),
+            "xgrid-tuning-tests",
+            Guid.NewGuid().ToString("N"));
+        try
+        {
+            var store = new SettingsStore(directory);
+            var settings = new EmulatorSettings();
+            settings.Eeprom.VideoAspect = EepromSettings.VideoAspectNormal;
+            settings.Eeprom.Video480p = EepromSettings.FlagOff;
+            settings.Eeprom.AudioMode = EepromSettings.AudioModeStereo;
+            string image = Path.Combine(directory, "tuned.iso");
+            settings.TitleOverrides[image] = new TitleOverride
+            {
+                VideoFlags = new TitleVideoFlagsOverride
+                {
+                    Aspect = EepromSettings.VideoAspectWidescreen,
+                    Hdtv480p = true,
+                    Hdtv720p = false,
+                    Hdtv1080i = true,
+                    Pal60 = false,
+                },
+            };
+
+            store.Save(settings);
+            EmulatorSettings loaded = store.Load();
+            TitleOverride stored = loaded.TitleOverrides[image];
+            Assert.NotNull(stored.VideoFlags);
+            Assert.Equal(EepromSettings.VideoAspectWidescreen, stored.VideoFlags.Aspect);
+            Assert.True(stored.VideoFlags.Hdtv480p);
+            Assert.False(stored.VideoFlags.Hdtv720p);
+            Assert.True(stored.VideoFlags.Hdtv1080i);
+            Assert.False(stored.VideoFlags.Pal60);
+
+            EmulatorSettings effective = loaded.WithTitleOverride(image);
+            Assert.Equal(EepromSettings.VideoAspectWidescreen, effective.Eeprom.VideoAspect);
+            Assert.Equal(EepromSettings.FlagOn, effective.Eeprom.Video480p);
+            Assert.Equal(EepromSettings.FlagOff, effective.Eeprom.Video720p);
+            Assert.Equal(EepromSettings.FlagOn, effective.Eeprom.Video1080i);
+            Assert.Equal(EepromSettings.FlagOff, effective.Eeprom.VideoPal60);
+            Assert.Equal(EepromSettings.AudioModeStereo, effective.Eeprom.AudioMode);
+
+            Assert.Equal(EepromSettings.VideoAspectNormal, loaded.Eeprom.VideoAspect);
+            Assert.Equal(EepromSettings.FlagOff, loaded.Eeprom.Video480p);
+        }
+        finally
+        {
+            if (Directory.Exists(directory))
+            {
+                Directory.Delete(directory, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
+    public void VideoFlagsNormalizeDescriptionAndEmptyState()
+    {
+        var title = new TitleOverride
+        {
+            VideoFlags = new TitleVideoFlagsOverride
+            {
+                Aspect = "WIDESCREEN",
+                Hdtv480p = true,
+                Hdtv720p = false,
+                Hdtv1080i = true,
+                Pal60 = false,
+            },
+        };
+        var global = new EmulatorSettings();
+        global.Eeprom.VideoAspect = EepromSettings.VideoAspectNormal;
+        global.Eeprom.AudioMode = EepromSettings.AudioModeSurround;
+
+        title.Normalize();
+
+        Assert.Equal(EepromSettings.VideoAspectWidescreen, title.VideoFlags!.Aspect);
+        Assert.Contains("console video flags", title.Describe(), StringComparison.Ordinal);
+        string changes = TitleOverrideDescription.DescribeChanges(title, global);
+        Assert.Contains("Video aspect: Widescreen (global Normal)", changes, StringComparison.Ordinal);
+        Assert.Contains("480p: On (global Auto (EEPROM))", changes, StringComparison.Ordinal);
+        Assert.Contains("720p: Off (global Auto (EEPROM))", changes, StringComparison.Ordinal);
+        Assert.Contains("1080i: On (global Auto (EEPROM))", changes, StringComparison.Ordinal);
+        Assert.Contains("PAL-60: Off (global Auto (EEPROM))", changes, StringComparison.Ordinal);
+        string effective = TitleOverrideDescription.DescribeEffective(title, global);
+        Assert.Contains("Video aspect: Widescreen (title)", effective, StringComparison.Ordinal);
+        Assert.Contains("480p: On (title)", effective, StringComparison.Ordinal);
+        string delta = TitleOverrideDescription.DescribeDelta(title);
+        Assert.Contains("Video aspect: Widescreen", delta, StringComparison.Ordinal);
+        Assert.Contains("480p: On", delta, StringComparison.Ordinal);
+        Assert.Contains("1080i: On", delta, StringComparison.Ordinal);
+
+        var invalid = new TitleOverride
+        {
+            VideoFlags = new TitleVideoFlagsOverride { Aspect = "panorama" },
+        };
+        invalid.Normalize();
+        Assert.Null(invalid.VideoFlags);
+        Assert.True(invalid.IsEmpty);
+
+        var target = new EepromSettings();
+        new TitleVideoFlagsOverride
+        {
+            Aspect = EepromSettings.VideoAspectLetterbox,
+            Hdtv480p = true,
+            Hdtv720p = false,
+            Pal60 = true,
+        }.ApplyTo(target);
+        Assert.Equal(EepromSettings.VideoAspectLetterbox, target.VideoAspect);
+        Assert.Equal(EepromSettings.FlagOn, target.Video480p);
+        Assert.Equal(EepromSettings.FlagOff, target.Video720p);
+        Assert.Equal(EepromSettings.FlagAuto, target.Video1080i);
+        Assert.Equal(EepromSettings.FlagOn, target.VideoPal60);
+    }
+
+    [Fact]
+    public void VideoFlagsEditorInheritsOverridesAndResets()
+    {
+        var title = new TitleOverride();
+        var global = new EmulatorSettings();
+        global.Eeprom.VideoAspect = EepromSettings.VideoAspectNormal;
+        var editor = new TitleGraphicsEditor(title, global, ["OPENGL", "VULKAN"]);
+
+        TitleFieldRow aspect = Assert.IsType<TitleFieldRow>(editor.Find("video-aspect"));
+        Assert.Equal(string.Empty, aspect.SelectedOption.Key);
+        Assert.Contains("Inherit (Normal)", aspect.SelectedOption.Label, StringComparison.Ordinal);
+        Assert.False(aspect.IsOverridden);
+
+        aspect.SelectedOption = aspect.Options.Single(
+            option => string.Equals(option.Key, EepromSettings.VideoAspectWidescreen, StringComparison.Ordinal));
+        Assert.Equal(EepromSettings.VideoAspectWidescreen, title.VideoFlags!.Aspect);
+        Assert.True(aspect.IsOverridden);
+
+        TitleFieldRow hdtv480p = Assert.IsType<TitleFieldRow>(editor.Find("video-480p"));
+        Assert.Equal(string.Empty, hdtv480p.SelectedOption.Key);
+        hdtv480p.SelectedOption = hdtv480p.Options.Single(
+            option => string.Equals(option.Label, "On", StringComparison.Ordinal));
+        Assert.True(title.VideoFlags!.Hdtv480p);
+
+        TitleFieldRow pal60 = Assert.IsType<TitleFieldRow>(editor.Find("video-pal60"));
+        pal60.SelectedOption = pal60.Options.Single(
+            option => string.Equals(option.Label, "Off", StringComparison.Ordinal));
+        Assert.False(title.VideoFlags.Pal60);
+
+        TitleFieldRow hdtv1080i = Assert.IsType<TitleFieldRow>(editor.Find("video-1080i"));
+        hdtv1080i.SelectedOption = hdtv1080i.Options.Single(
+            option => string.Equals(option.Label, "On", StringComparison.Ordinal));
+        Assert.True(title.VideoFlags.Hdtv1080i);
+
+        TitleFieldRow hdtv720p = Assert.IsType<TitleFieldRow>(editor.Find("video-720p"));
+        hdtv720p.SelectedOption = hdtv720p.Options.Single(
+            option => string.Equals(option.Label, "Off", StringComparison.Ordinal));
+        Assert.False(title.VideoFlags.Hdtv720p);
+
+        aspect.Reset();
+        hdtv480p.Reset();
+        pal60.Reset();
+        hdtv1080i.Reset();
+        hdtv720p.Reset();
+        Assert.Null(title.VideoFlags);
+        Assert.True(title.IsEmpty);
+
+        TitleFieldRow resetAll = Assert.IsType<TitleFieldRow>(editor.Find("video-480p"));
+        resetAll.SelectedOption = resetAll.Options.Single(
+            option => string.Equals(option.Label, "On", StringComparison.Ordinal));
+        Assert.NotNull(title.VideoFlags);
+        editor.ResetAll();
+        Assert.Null(title.VideoFlags);
+    }
 }

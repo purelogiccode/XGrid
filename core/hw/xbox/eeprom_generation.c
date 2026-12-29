@@ -127,14 +127,48 @@ static uint32_t xbox_eeprom_default_video_standard(uint32_t region)
     }
 }
 
-static uint32_t xbox_eeprom_language_value(const XboxEEPROM *e)
+static bool xbox_eeprom_dvd_region_valid(uint32_t region)
 {
-    return (uint32_t)ldl_le_p(e->user_section + 0x2C);
+    return region <= XBOX_EEPROM_DVD_REGION_INTERNATIONAL;
 }
 
-static void xbox_eeprom_set_language(XboxEEPROM *e, uint32_t language)
+#define EEPROM_USER_LANGUAGE_OFFSET 0x2C
+#define EEPROM_USER_VIDEO_FLAGS_OFFSET 0x30
+#define EEPROM_USER_AUDIO_FLAGS_OFFSET 0x34
+#define EEPROM_USER_DVD_REGION_OFFSET 0x58
+
+static uint32_t xbox_eeprom_user_value(const XboxEEPROM *e, size_t offset)
 {
-    stl_le_p(e->user_section + 0x2C, language);
+    return (uint32_t)ldl_le_p(e->user_section + offset);
+}
+
+static void xbox_eeprom_set_user_value(XboxEEPROM *e, size_t offset,
+                                       uint32_t value)
+{
+    stl_le_p(e->user_section + offset, value);
+}
+
+static uint32_t xbox_eeprom_audio_mask(uint32_t value, uint32_t mask)
+{
+    mask &= XBOX_EEPROM_AUDIO_FLAGS_MASK;
+    /* Mode 3 is not a defined audio output mode; ignore it. */
+    if ((value & XBOX_EEPROM_AUDIO_MODE_MASK) ==
+        XBOX_EEPROM_AUDIO_MODE_MASK) {
+        mask &= ~XBOX_EEPROM_AUDIO_MODE_MASK;
+    }
+    return mask;
+}
+
+static bool xbox_eeprom_merge_masked(uint32_t *field, uint32_t value,
+                                     uint32_t mask)
+{
+    uint32_t merged = (*field & ~mask) | (value & mask);
+
+    if (merged == *field) {
+        return false;
+    }
+    *field = merged;
+    return true;
 }
 
 static void xbox_eeprom_encrypt_security(XboxEEPROM *e, XboxEEPROMVersion ver)
@@ -228,6 +262,9 @@ bool xbox_eeprom_generate_profile(const char *file, XboxEEPROMVersion ver,
     uint32_t video_standard = profile != NULL && profile->video_standard != 0 ?
                                   profile->video_standard :
                                   xbox_eeprom_default_video_standard(region);
+    uint32_t video_flags = 0;
+    uint32_t audio_flags = XBOX_EEPROM_AUDIO_MODE_STEREO;
+    uint32_t dvd_region = XBOX_EEPROM_DVD_REGION_FREE;
 
     if (!xbox_eeprom_region_valid(region)) {
         region = XBOX_EEPROM_REGION_NORTH_AMERICA;
@@ -237,6 +274,18 @@ bool xbox_eeprom_generate_profile(const char *file, XboxEEPROMVersion ver,
     }
     if (!xbox_eeprom_video_standard_valid(video_standard)) {
         video_standard = xbox_eeprom_default_video_standard(region);
+    }
+    if (profile != NULL) {
+        uint32_t mask = profile->video_flags_mask &
+                        XBOX_EEPROM_VIDEO_FLAGS_MASK;
+        xbox_eeprom_merge_masked(&video_flags, profile->video_flags, mask);
+        mask = xbox_eeprom_audio_mask(profile->audio_flags,
+                                      profile->audio_flags_mask);
+        xbox_eeprom_merge_masked(&audio_flags, profile->audio_flags, mask);
+        if (profile->dvd_region_set &&
+            xbox_eeprom_dvd_region_valid(profile->dvd_region)) {
+            dvd_region = profile->dvd_region;
+        }
     }
 
     memset(&e, 0, sizeof(e));
@@ -263,7 +312,12 @@ bool xbox_eeprom_generate_profile(const char *file, XboxEEPROMVersion ver,
            "\x00\x00"
            "\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\xC4\xFF\xFF\xFF",
            44);
-    xbox_eeprom_set_language(&e, language);
+    xbox_eeprom_set_user_value(&e, EEPROM_USER_LANGUAGE_OFFSET, language);
+    xbox_eeprom_set_user_value(&e, EEPROM_USER_VIDEO_FLAGS_OFFSET,
+                               video_flags);
+    xbox_eeprom_set_user_value(&e, EEPROM_USER_AUDIO_FLAGS_OFFSET,
+                               audio_flags);
+    xbox_eeprom_set_user_value(&e, EEPROM_USER_DVD_REGION_OFFSET, dvd_region);
 
     // update checksums
     e.checksum = cpu_to_le32(xbox_eeprom_crc(e.serial, 0x2C));
@@ -288,7 +342,7 @@ bool xbox_eeprom_apply_profile(const char *file,
     XboxEEPROMVersion ver;
     bool region_changed = false;
     bool video_changed = false;
-    bool language_changed = false;
+    bool user_changed = false;
 
     if (profile == NULL) {
         return true;
@@ -316,20 +370,62 @@ bool xbox_eeprom_apply_profile(const char *file,
     }
 
     if (profile->language != 0 &&
-        xbox_eeprom_language_valid(profile->language) &&
-        xbox_eeprom_language_value(&e) != profile->language) {
-        xbox_eeprom_set_language(&e, profile->language);
-        language_changed = true;
+        xbox_eeprom_language_valid(profile->language)) {
+        uint32_t language = xbox_eeprom_user_value(
+            &e, EEPROM_USER_LANGUAGE_OFFSET);
+        if (xbox_eeprom_merge_masked(&language, profile->language,
+                                     UINT32_MAX)) {
+            xbox_eeprom_set_user_value(&e, EEPROM_USER_LANGUAGE_OFFSET,
+                                       language);
+            user_changed = true;
+        }
     }
 
-    if (!region_changed && !video_changed && !language_changed) {
+    if (profile->video_flags_mask != 0) {
+        uint32_t flags = xbox_eeprom_user_value(
+            &e, EEPROM_USER_VIDEO_FLAGS_OFFSET);
+        uint32_t mask = profile->video_flags_mask &
+                        XBOX_EEPROM_VIDEO_FLAGS_MASK;
+        if (xbox_eeprom_merge_masked(&flags, profile->video_flags, mask)) {
+            xbox_eeprom_set_user_value(&e, EEPROM_USER_VIDEO_FLAGS_OFFSET,
+                                       flags);
+            user_changed = true;
+        }
+    }
+
+    if (profile->audio_flags_mask != 0) {
+        uint32_t flags = xbox_eeprom_user_value(
+            &e, EEPROM_USER_AUDIO_FLAGS_OFFSET);
+        uint32_t mask = xbox_eeprom_audio_mask(profile->audio_flags,
+                                               profile->audio_flags_mask);
+        if (mask != 0 &&
+            xbox_eeprom_merge_masked(&flags, profile->audio_flags, mask)) {
+            xbox_eeprom_set_user_value(&e, EEPROM_USER_AUDIO_FLAGS_OFFSET,
+                                       flags);
+            user_changed = true;
+        }
+    }
+
+    if (profile->dvd_region_set &&
+        xbox_eeprom_dvd_region_valid(profile->dvd_region)) {
+        uint32_t region = xbox_eeprom_user_value(
+            &e, EEPROM_USER_DVD_REGION_OFFSET);
+        if (xbox_eeprom_merge_masked(&region, profile->dvd_region,
+                                     UINT32_MAX)) {
+            xbox_eeprom_set_user_value(&e, EEPROM_USER_DVD_REGION_OFFSET,
+                                       region);
+            user_changed = true;
+        }
+    }
+
+    if (!region_changed && !video_changed && !user_changed) {
         return true;
     }
 
     if (video_changed) {
         e.checksum = cpu_to_le32(xbox_eeprom_crc(e.serial, 0x2C));
     }
-    if (language_changed) {
+    if (user_changed) {
         e.user_checksum = cpu_to_le32(xbox_eeprom_crc(e.user_section, 0x5C));
     }
 

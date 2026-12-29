@@ -77,6 +77,42 @@ typedef enum {
 #define XBOX_EEPROM_VIDEO_STANDARD_PAL_I 0x00800300u
 #define XBOX_EEPROM_VIDEO_STANDARD_PAL_M 0x00400400u
 
+/* Xbox EEPROM user video flags (offset 0x94, user section). */
+#define XBOX_EEPROM_VIDEO_FLAG_WIDESCREEN 0x00010000u
+#define XBOX_EEPROM_VIDEO_FLAG_720P 0x00020000u
+#define XBOX_EEPROM_VIDEO_FLAG_1080I 0x00040000u
+#define XBOX_EEPROM_VIDEO_FLAG_480P 0x00080000u
+#define XBOX_EEPROM_VIDEO_FLAG_LETTERBOX 0x00100000u
+#define XBOX_EEPROM_VIDEO_FLAG_PAL60 0x00400000u
+#define XBOX_EEPROM_VIDEO_ASPECT_MASK \
+    (XBOX_EEPROM_VIDEO_FLAG_WIDESCREEN | XBOX_EEPROM_VIDEO_FLAG_LETTERBOX)
+#define XBOX_EEPROM_VIDEO_FLAGS_MASK \
+    (XBOX_EEPROM_VIDEO_ASPECT_MASK | XBOX_EEPROM_VIDEO_FLAG_480P | \
+     XBOX_EEPROM_VIDEO_FLAG_720P | XBOX_EEPROM_VIDEO_FLAG_1080I | \
+     XBOX_EEPROM_VIDEO_FLAG_PAL60)
+
+/* Xbox EEPROM user audio flags (offset 0x98, user section). */
+#define XBOX_EEPROM_AUDIO_MODE_STEREO 0u
+#define XBOX_EEPROM_AUDIO_MODE_MONO 1u
+#define XBOX_EEPROM_AUDIO_MODE_SURROUND 2u
+#define XBOX_EEPROM_AUDIO_MODE_MASK 0x00000003u
+#define XBOX_EEPROM_AUDIO_FLAG_AC3 0x00010000u
+#define XBOX_EEPROM_AUDIO_FLAG_DTS 0x00020000u
+#define XBOX_EEPROM_AUDIO_FLAGS_MASK \
+    (XBOX_EEPROM_AUDIO_MODE_MASK | XBOX_EEPROM_AUDIO_FLAG_AC3 | \
+     XBOX_EEPROM_AUDIO_FLAG_DTS)
+
+/* Xbox EEPROM DVD playback region (offset 0xBC, user section). */
+#define XBOX_EEPROM_DVD_REGION_FREE 0u
+#define XBOX_EEPROM_DVD_REGION_1 1u
+#define XBOX_EEPROM_DVD_REGION_2 2u
+#define XBOX_EEPROM_DVD_REGION_3 3u
+#define XBOX_EEPROM_DVD_REGION_4 4u
+#define XBOX_EEPROM_DVD_REGION_5 5u
+#define XBOX_EEPROM_DVD_REGION_6 6u
+#define XBOX_EEPROM_DVD_REGION_7 7u
+#define XBOX_EEPROM_DVD_REGION_INTERNATIONAL 8u
+
 typedef struct XboxEEPROMProfile {
     /*
      * Zero means keep the current value (when applying) or use the default
@@ -86,12 +122,25 @@ typedef struct XboxEEPROMProfile {
     uint32_t region;
     uint32_t language;
     uint32_t video_standard;
+
+    /*
+     * Bitfields replace only the bits selected by the matching mask; bits
+     * outside the mask keep the existing value (when applying) or the default
+     * (when generating). This lets a profile override one video or audio flag
+     * while preserving the others.
+     */
+    uint32_t video_flags;
+    uint32_t video_flags_mask;
+    uint32_t audio_flags;
+    uint32_t audio_flags_mask;
+
+    uint32_t dvd_region;
+    bool dvd_region_set;
 } XboxEEPROMProfile;
 
 bool xbox_eeprom_generate(const char *file, XboxEEPROMVersion ver);
 
-/* Generates a new EEPROM with the profile's region, language and video
- * standard. */
+/* Generates a new EEPROM with the profile's console settings. */
 bool xbox_eeprom_generate_profile(const char *file, XboxEEPROMVersion ver,
                                   const XboxEEPROMProfile *profile);
 

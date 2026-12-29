@@ -173,6 +173,15 @@ public static class XemuTomlWriter
         text.Append("region = '").Append(settings.EepromRegion).Append("'\n");
         text.Append("language = '").Append(settings.EepromLanguage).Append("'\n");
         text.Append("video_standard = '").Append(settings.EepromVideoStandard).Append("'\n");
+        text.Append("video_aspect = '").Append(settings.EepromVideoAspect).Append("'\n");
+        text.Append("video_480p = '").Append(settings.EepromVideo480p).Append("'\n");
+        text.Append("video_720p = '").Append(settings.EepromVideo720p).Append("'\n");
+        text.Append("video_1080i = '").Append(settings.EepromVideo1080i).Append("'\n");
+        text.Append("video_pal60 = '").Append(settings.EepromVideoPal60).Append("'\n");
+        text.Append("audio_mode = '").Append(settings.EepromAudioMode).Append("'\n");
+        text.Append("audio_ac3 = '").Append(settings.EepromAudioAc3).Append("'\n");
+        text.Append("audio_dts = '").Append(settings.EepromAudioDts).Append("'\n");
+        text.Append("dvd_region = '").Append(settings.EepromDvdRegion).Append("'\n");
         text.Append('\n');
 
         text.Append("[sys.files]\n");

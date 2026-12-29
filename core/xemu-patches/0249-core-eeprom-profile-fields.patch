@@ -1,0 +1,438 @@
+diff --git a/core/config_spec.yml b/core/config_spec.yml
+index 183b8093..36ad8238 100644
+--- a/core/config_spec.yml
++++ b/core/config_spec.yml
+@@ -445,6 +445,44 @@ sys:
+       type: enum
+       values: [auto, ntsc_m, ntsc_j, pal_i, pal_m]
+       default: auto
++    # Console-facing user settings. auto keeps the EEPROM value (or the
++    # generated default); on/off set or clear one flag bit.
++    video_aspect:
++      type: enum
++      values: [auto, normal, widescreen, letterbox]
++      default: auto
++    video_480p:
++      type: enum
++      values: [auto, 'on', 'off']
++      default: auto
++    video_720p:
++      type: enum
++      values: [auto, 'on', 'off']
++      default: auto
++    video_1080i:
++      type: enum
++      values: [auto, 'on', 'off']
++      default: auto
++    video_pal60:
++      type: enum
++      values: [auto, 'on', 'off']
++      default: auto
++    audio_mode:
++      type: enum
++      values: [auto, stereo, mono, surround]
++      default: auto
++    audio_ac3:
++      type: enum
++      values: [auto, 'on', 'off']
++      default: auto
++    audio_dts:
++      type: enum
++      values: [auto, 'on', 'off']
++      default: auto
++    dvd_region:
++      type: enum
++      values: [auto, free, region_1, region_2, region_3, region_4, region_5, region_6, region_7, region_8]
++      default: auto
+   files:
+     bootrom_path: string
+     flashrom_path: string
+diff --git a/core/hw/xbox/eeprom_generation.c b/core/hw/xbox/eeprom_generation.c
+index f8d22d95..8c9e68e9 100644
+--- a/core/hw/xbox/eeprom_generation.c
++++ b/core/hw/xbox/eeprom_generation.c
+@@ -127,14 +127,48 @@ static uint32_t xbox_eeprom_default_video_standard(uint32_t region)
+     }
+ }
+ 
+-static uint32_t xbox_eeprom_language_value(const XboxEEPROM *e)
++static bool xbox_eeprom_dvd_region_valid(uint32_t region)
+ {
+-    return (uint32_t)ldl_le_p(e->user_section + 0x2C);
++    return region <= XBOX_EEPROM_DVD_REGION_INTERNATIONAL;
+ }
+ 
+-static void xbox_eeprom_set_language(XboxEEPROM *e, uint32_t language)
++#define EEPROM_USER_LANGUAGE_OFFSET 0x2C
++#define EEPROM_USER_VIDEO_FLAGS_OFFSET 0x30
++#define EEPROM_USER_AUDIO_FLAGS_OFFSET 0x34
++#define EEPROM_USER_DVD_REGION_OFFSET 0x58
++
++static uint32_t xbox_eeprom_user_value(const XboxEEPROM *e, size_t offset)
++{
++    return (uint32_t)ldl_le_p(e->user_section + offset);
++}
++
++static void xbox_eeprom_set_user_value(XboxEEPROM *e, size_t offset,
++                                       uint32_t value)
++{
++    stl_le_p(e->user_section + offset, value);
++}
++
++static uint32_t xbox_eeprom_audio_mask(uint32_t value, uint32_t mask)
+ {
+-    stl_le_p(e->user_section + 0x2C, language);
++    mask &= XBOX_EEPROM_AUDIO_FLAGS_MASK;
++    /* Mode 3 is not a defined audio output mode; ignore it. */
++    if ((value & XBOX_EEPROM_AUDIO_MODE_MASK) ==
++        XBOX_EEPROM_AUDIO_MODE_MASK) {
++        mask &= ~XBOX_EEPROM_AUDIO_MODE_MASK;
++    }
++    return mask;
++}
++
++static bool xbox_eeprom_merge_masked(uint32_t *field, uint32_t value,
++                                     uint32_t mask)
++{
++    uint32_t merged = (*field & ~mask) | (value & mask);
++
++    if (merged == *field) {
++        return false;
++    }
++    *field = merged;
++    return true;
+ }
+ 
+ static void xbox_eeprom_encrypt_security(XboxEEPROM *e, XboxEEPROMVersion ver)
+@@ -228,6 +262,9 @@ bool xbox_eeprom_generate_profile(const char *file, XboxEEPROMVersion ver,
+     uint32_t video_standard = profile != NULL && profile->video_standard != 0 ?
+                                   profile->video_standard :
+                                   xbox_eeprom_default_video_standard(region);
++    uint32_t video_flags = 0;
++    uint32_t audio_flags = XBOX_EEPROM_AUDIO_MODE_STEREO;
++    uint32_t dvd_region = XBOX_EEPROM_DVD_REGION_FREE;
+ 
+     if (!xbox_eeprom_region_valid(region)) {
+         region = XBOX_EEPROM_REGION_NORTH_AMERICA;
+@@ -238,6 +275,18 @@ bool xbox_eeprom_generate_profile(const char *file, XboxEEPROMVersion ver,
+     if (!xbox_eeprom_video_standard_valid(video_standard)) {
+         video_standard = xbox_eeprom_default_video_standard(region);
+     }
++    if (profile != NULL) {
++        uint32_t mask = profile->video_flags_mask &
++                        XBOX_EEPROM_VIDEO_FLAGS_MASK;
++        xbox_eeprom_merge_masked(&video_flags, profile->video_flags, mask);
++        mask = xbox_eeprom_audio_mask(profile->audio_flags,
++                                      profile->audio_flags_mask);
++        xbox_eeprom_merge_masked(&audio_flags, profile->audio_flags, mask);
++        if (profile->dvd_region_set &&
++            xbox_eeprom_dvd_region_valid(profile->dvd_region)) {
++            dvd_region = profile->dvd_region;
++        }
++    }
+ 
+     memset(&e, 0, sizeof(e));
+ 
+@@ -263,7 +312,12 @@ bool xbox_eeprom_generate_profile(const char *file, XboxEEPROMVersion ver,
+            "\x00\x00"
+            "\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\xC4\xFF\xFF\xFF",
+            44);
+-    xbox_eeprom_set_language(&e, language);
++    xbox_eeprom_set_user_value(&e, EEPROM_USER_LANGUAGE_OFFSET, language);
++    xbox_eeprom_set_user_value(&e, EEPROM_USER_VIDEO_FLAGS_OFFSET,
++                               video_flags);
++    xbox_eeprom_set_user_value(&e, EEPROM_USER_AUDIO_FLAGS_OFFSET,
++                               audio_flags);
++    xbox_eeprom_set_user_value(&e, EEPROM_USER_DVD_REGION_OFFSET, dvd_region);
+ 
+     // update checksums
+     e.checksum = cpu_to_le32(xbox_eeprom_crc(e.serial, 0x2C));
+@@ -288,7 +342,7 @@ bool xbox_eeprom_apply_profile(const char *file,
+     XboxEEPROMVersion ver;
+     bool region_changed = false;
+     bool video_changed = false;
+-    bool language_changed = false;
++    bool user_changed = false;
+ 
+     if (profile == NULL) {
+         return true;
+@@ -316,20 +370,62 @@ bool xbox_eeprom_apply_profile(const char *file,
+     }
+ 
+     if (profile->language != 0 &&
+-        xbox_eeprom_language_valid(profile->language) &&
+-        xbox_eeprom_language_value(&e) != profile->language) {
+-        xbox_eeprom_set_language(&e, profile->language);
+-        language_changed = true;
++        xbox_eeprom_language_valid(profile->language)) {
++        uint32_t language = xbox_eeprom_user_value(
++            &e, EEPROM_USER_LANGUAGE_OFFSET);
++        if (xbox_eeprom_merge_masked(&language, profile->language,
++                                     UINT32_MAX)) {
++            xbox_eeprom_set_user_value(&e, EEPROM_USER_LANGUAGE_OFFSET,
++                                       language);
++            user_changed = true;
++        }
++    }
++
++    if (profile->video_flags_mask != 0) {
++        uint32_t flags = xbox_eeprom_user_value(
++            &e, EEPROM_USER_VIDEO_FLAGS_OFFSET);
++        uint32_t mask = profile->video_flags_mask &
++                        XBOX_EEPROM_VIDEO_FLAGS_MASK;
++        if (xbox_eeprom_merge_masked(&flags, profile->video_flags, mask)) {
++            xbox_eeprom_set_user_value(&e, EEPROM_USER_VIDEO_FLAGS_OFFSET,
++                                       flags);
++            user_changed = true;
++        }
++    }
++
++    if (profile->audio_flags_mask != 0) {
++        uint32_t flags = xbox_eeprom_user_value(
++            &e, EEPROM_USER_AUDIO_FLAGS_OFFSET);
++        uint32_t mask = xbox_eeprom_audio_mask(profile->audio_flags,
++                                               profile->audio_flags_mask);
++        if (mask != 0 &&
++            xbox_eeprom_merge_masked(&flags, profile->audio_flags, mask)) {
++            xbox_eeprom_set_user_value(&e, EEPROM_USER_AUDIO_FLAGS_OFFSET,
++                                       flags);
++            user_changed = true;
++        }
++    }
++
++    if (profile->dvd_region_set &&
++        xbox_eeprom_dvd_region_valid(profile->dvd_region)) {
++        uint32_t region = xbox_eeprom_user_value(
++            &e, EEPROM_USER_DVD_REGION_OFFSET);
++        if (xbox_eeprom_merge_masked(&region, profile->dvd_region,
++                                     UINT32_MAX)) {
++            xbox_eeprom_set_user_value(&e, EEPROM_USER_DVD_REGION_OFFSET,
++                                       region);
++            user_changed = true;
++        }
+     }
+ 
+-    if (!region_changed && !video_changed && !language_changed) {
++    if (!region_changed && !video_changed && !user_changed) {
+         return true;
+     }
+ 
+     if (video_changed) {
+         e.checksum = cpu_to_le32(xbox_eeprom_crc(e.serial, 0x2C));
+     }
+-    if (language_changed) {
++    if (user_changed) {
+         e.user_checksum = cpu_to_le32(xbox_eeprom_crc(e.user_section, 0x5C));
+     }
+ 
+diff --git a/core/hw/xbox/eeprom_generation.h b/core/hw/xbox/eeprom_generation.h
+index 94089e83..1717dca6 100644
+--- a/core/hw/xbox/eeprom_generation.h
++++ b/core/hw/xbox/eeprom_generation.h
+@@ -77,6 +77,42 @@ typedef enum {
+ #define XBOX_EEPROM_VIDEO_STANDARD_PAL_I 0x00800300u
+ #define XBOX_EEPROM_VIDEO_STANDARD_PAL_M 0x00400400u
+ 
++/* Xbox EEPROM user video flags (offset 0x94, user section). */
++#define XBOX_EEPROM_VIDEO_FLAG_WIDESCREEN 0x00010000u
++#define XBOX_EEPROM_VIDEO_FLAG_720P 0x00020000u
++#define XBOX_EEPROM_VIDEO_FLAG_1080I 0x00040000u
++#define XBOX_EEPROM_VIDEO_FLAG_480P 0x00080000u
++#define XBOX_EEPROM_VIDEO_FLAG_LETTERBOX 0x00100000u
++#define XBOX_EEPROM_VIDEO_FLAG_PAL60 0x00400000u
++#define XBOX_EEPROM_VIDEO_ASPECT_MASK \
++    (XBOX_EEPROM_VIDEO_FLAG_WIDESCREEN | XBOX_EEPROM_VIDEO_FLAG_LETTERBOX)
++#define XBOX_EEPROM_VIDEO_FLAGS_MASK \
++    (XBOX_EEPROM_VIDEO_ASPECT_MASK | XBOX_EEPROM_VIDEO_FLAG_480P | \
++     XBOX_EEPROM_VIDEO_FLAG_720P | XBOX_EEPROM_VIDEO_FLAG_1080I | \
++     XBOX_EEPROM_VIDEO_FLAG_PAL60)
++
++/* Xbox EEPROM user audio flags (offset 0x98, user section). */
++#define XBOX_EEPROM_AUDIO_MODE_STEREO 0u
++#define XBOX_EEPROM_AUDIO_MODE_MONO 1u
++#define XBOX_EEPROM_AUDIO_MODE_SURROUND 2u
++#define XBOX_EEPROM_AUDIO_MODE_MASK 0x00000003u
++#define XBOX_EEPROM_AUDIO_FLAG_AC3 0x00010000u
++#define XBOX_EEPROM_AUDIO_FLAG_DTS 0x00020000u
++#define XBOX_EEPROM_AUDIO_FLAGS_MASK \
++    (XBOX_EEPROM_AUDIO_MODE_MASK | XBOX_EEPROM_AUDIO_FLAG_AC3 | \
++     XBOX_EEPROM_AUDIO_FLAG_DTS)
++
++/* Xbox EEPROM DVD playback region (offset 0xBC, user section). */
++#define XBOX_EEPROM_DVD_REGION_FREE 0u
++#define XBOX_EEPROM_DVD_REGION_1 1u
++#define XBOX_EEPROM_DVD_REGION_2 2u
++#define XBOX_EEPROM_DVD_REGION_3 3u
++#define XBOX_EEPROM_DVD_REGION_4 4u
++#define XBOX_EEPROM_DVD_REGION_5 5u
++#define XBOX_EEPROM_DVD_REGION_6 6u
++#define XBOX_EEPROM_DVD_REGION_7 7u
++#define XBOX_EEPROM_DVD_REGION_INTERNATIONAL 8u
++
+ typedef struct XboxEEPROMProfile {
+     /*
+      * Zero means keep the current value (when applying) or use the default
+@@ -86,12 +122,25 @@ typedef struct XboxEEPROMProfile {
+     uint32_t region;
+     uint32_t language;
+     uint32_t video_standard;
++
++    /*
++     * Bitfields replace only the bits selected by the matching mask; bits
++     * outside the mask keep the existing value (when applying) or the default
++     * (when generating). This lets a profile override one video or audio flag
++     * while preserving the others.
++     */
++    uint32_t video_flags;
++    uint32_t video_flags_mask;
++    uint32_t audio_flags;
++    uint32_t audio_flags_mask;
++
++    uint32_t dvd_region;
++    bool dvd_region_set;
+ } XboxEEPROMProfile;
+ 
+ bool xbox_eeprom_generate(const char *file, XboxEEPROMVersion ver);
+ 
+-/* Generates a new EEPROM with the profile's region, language and video
+- * standard. */
++/* Generates a new EEPROM with the profile's console settings. */
+ bool xbox_eeprom_generate_profile(const char *file, XboxEEPROMVersion ver,
+                                   const XboxEEPROMProfile *profile);
+ 
+diff --git a/core/system/vl.c b/core/system/vl.c
+index 02291484..cc8b219c 100644
+--- a/core/system/vl.c
++++ b/core/system/vl.c
+@@ -2989,6 +2989,117 @@ static XboxEEPROMProfile get_eeprom_profile(void)
+         }
+     }
+ 
++    switch (g_config.sys.eeprom.video_aspect) {
++    case CONFIG_SYS_EEPROM_VIDEO_ASPECT_NORMAL:
++        profile.video_flags_mask |= XBOX_EEPROM_VIDEO_ASPECT_MASK;
++        break;
++    case CONFIG_SYS_EEPROM_VIDEO_ASPECT_WIDESCREEN:
++        profile.video_flags_mask |= XBOX_EEPROM_VIDEO_ASPECT_MASK;
++        profile.video_flags |= XBOX_EEPROM_VIDEO_FLAG_WIDESCREEN;
++        break;
++    case CONFIG_SYS_EEPROM_VIDEO_ASPECT_LETTERBOX:
++        profile.video_flags_mask |= XBOX_EEPROM_VIDEO_ASPECT_MASK;
++        profile.video_flags |= XBOX_EEPROM_VIDEO_FLAG_LETTERBOX;
++        break;
++    default:
++        break;
++    }
++
++#define EEPROM_FLAG_FROM_CONFIG(setting, prefix, bit)                         \
++    do {                                                                      \
++        if ((setting) == CONFIG_SYS_EEPROM_##prefix##_ON) {                   \
++            profile.video_flags_mask |= (bit);                                \
++            profile.video_flags |= (bit);                                     \
++        } else if ((setting) == CONFIG_SYS_EEPROM_##prefix##_OFF) {           \
++            profile.video_flags_mask |= (bit);                                \
++        }                                                                     \
++    } while (0)
++
++    EEPROM_FLAG_FROM_CONFIG(g_config.sys.eeprom.video_480p, VIDEO_480P,
++                            XBOX_EEPROM_VIDEO_FLAG_480P);
++    EEPROM_FLAG_FROM_CONFIG(g_config.sys.eeprom.video_720p, VIDEO_720P,
++                            XBOX_EEPROM_VIDEO_FLAG_720P);
++    EEPROM_FLAG_FROM_CONFIG(g_config.sys.eeprom.video_1080i, VIDEO_1080I,
++                            XBOX_EEPROM_VIDEO_FLAG_1080I);
++    EEPROM_FLAG_FROM_CONFIG(g_config.sys.eeprom.video_pal60, VIDEO_PAL60,
++                            XBOX_EEPROM_VIDEO_FLAG_PAL60);
++
++#undef EEPROM_FLAG_FROM_CONFIG
++
++#define EEPROM_AUDIO_FLAG_FROM_CONFIG(setting, prefix, bit)                   \
++    do {                                                                      \
++        if ((setting) == CONFIG_SYS_EEPROM_##prefix##_ON) {                   \
++            profile.audio_flags_mask |= (bit);                                \
++            profile.audio_flags |= (bit);                                     \
++        } else if ((setting) == CONFIG_SYS_EEPROM_##prefix##_OFF) {           \
++            profile.audio_flags_mask |= (bit);                                \
++        }                                                                     \
++    } while (0)
++
++    switch (g_config.sys.eeprom.audio_mode) {
++    case CONFIG_SYS_EEPROM_AUDIO_MODE_STEREO:
++        profile.audio_flags_mask |= XBOX_EEPROM_AUDIO_MODE_MASK;
++        break;
++    case CONFIG_SYS_EEPROM_AUDIO_MODE_MONO:
++        profile.audio_flags_mask |= XBOX_EEPROM_AUDIO_MODE_MASK;
++        profile.audio_flags |= XBOX_EEPROM_AUDIO_MODE_MONO;
++        break;
++    case CONFIG_SYS_EEPROM_AUDIO_MODE_SURROUND:
++        profile.audio_flags_mask |= XBOX_EEPROM_AUDIO_MODE_MASK;
++        profile.audio_flags |= XBOX_EEPROM_AUDIO_MODE_SURROUND;
++        break;
++    default:
++        break;
++    }
++
++    EEPROM_AUDIO_FLAG_FROM_CONFIG(g_config.sys.eeprom.audio_ac3, AUDIO_AC3,
++                                  XBOX_EEPROM_AUDIO_FLAG_AC3);
++    EEPROM_AUDIO_FLAG_FROM_CONFIG(g_config.sys.eeprom.audio_dts, AUDIO_DTS,
++                                  XBOX_EEPROM_AUDIO_FLAG_DTS);
++
++#undef EEPROM_AUDIO_FLAG_FROM_CONFIG
++
++    switch (g_config.sys.eeprom.dvd_region) {
++    case CONFIG_SYS_EEPROM_DVD_REGION_FREE:
++        profile.dvd_region = XBOX_EEPROM_DVD_REGION_FREE;
++        profile.dvd_region_set = true;
++        break;
++    case CONFIG_SYS_EEPROM_DVD_REGION_REGION_1:
++        profile.dvd_region = XBOX_EEPROM_DVD_REGION_1;
++        profile.dvd_region_set = true;
++        break;
++    case CONFIG_SYS_EEPROM_DVD_REGION_REGION_2:
++        profile.dvd_region = XBOX_EEPROM_DVD_REGION_2;
++        profile.dvd_region_set = true;
++        break;
++    case CONFIG_SYS_EEPROM_DVD_REGION_REGION_3:
++        profile.dvd_region = XBOX_EEPROM_DVD_REGION_3;
++        profile.dvd_region_set = true;
++        break;
++    case CONFIG_SYS_EEPROM_DVD_REGION_REGION_4:
++        profile.dvd_region = XBOX_EEPROM_DVD_REGION_4;
++        profile.dvd_region_set = true;
++        break;
++    case CONFIG_SYS_EEPROM_DVD_REGION_REGION_5:
++        profile.dvd_region = XBOX_EEPROM_DVD_REGION_5;
++        profile.dvd_region_set = true;
++        break;
++    case CONFIG_SYS_EEPROM_DVD_REGION_REGION_6:
++        profile.dvd_region = XBOX_EEPROM_DVD_REGION_6;
++        profile.dvd_region_set = true;
++        break;
++    case CONFIG_SYS_EEPROM_DVD_REGION_REGION_7:
++        profile.dvd_region = XBOX_EEPROM_DVD_REGION_7;
++        profile.dvd_region_set = true;
++        break;
++    case CONFIG_SYS_EEPROM_DVD_REGION_REGION_8:
++        profile.dvd_region = XBOX_EEPROM_DVD_REGION_INTERNATIONAL;
++        profile.dvd_region_set = true;
++        break;
++    default:
++        break;
++    }
++
+     return profile;
+ }
+ 
+diff --git a/core/tests/unit/meson.build b/core/tests/unit/meson.build
+index 3545fad7..d1096c2f 100644
+--- a/core/tests/unit/meson.build
++++ b/core/tests/unit/meson.build
+@@ -104,6 +104,9 @@ tests = {
+   'test-xgrid-dvd-auth': [
+     '../../xgrid-core/media/xgrid-dvd-auth.c',
+   ],
++  'test-xgrid-eeprom': [
++    '../../hw/xbox/eeprom_generation.c',
++  ],
+   'test-xgrid-video-timing': [
+     '../../xgrid-core/display/xgrid-video-timing.c',
+   ],

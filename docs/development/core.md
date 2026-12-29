@@ -726,16 +726,21 @@ capped at 16 KiB and 8 KiB, and both transports call
 line channel; the HTTP listener is for external tools and diagnostics.
 
 `system/vl.c` builds an `XboxEEPROMProfile` from `sys.eeprom.region`,
-`sys.eeprom.language` and `sys.eeprom.video_standard`. A new EEPROM is generated
-with those fields; an existing file is patched in place by
+`sys.eeprom.language`, `sys.eeprom.video_standard` and the console profile
+fields (`video_aspect`, `video_480p`, `video_720p`, `video_1080i`,
+`video_pal60`, `audio_mode`, `audio_ac3`, `audio_dts` and `dvd_region`). A new
+EEPROM is generated with those fields; an existing file is patched in place by
 `xbox_eeprom_apply_profile()` in `hw/xbox/eeprom_generation.c`. That function
 detects the key version already used by the file, decrypts the security block,
 updates the profile fields, recomputes the covered checksums and re-encrypts the
 block. The serial, MAC, HDD key and online key are preserved.
 
-Zero-valued profile fields mean "keep the existing value". The shell resolves
-`auto` before launch: region from the game's XBE certificate, language from the
-UI locale and video standard from the region. The AV pack remains the existing
+Zero-valued profile fields mean "keep the existing value". Video and audio flags
+use bit masks so `auto` leaves individual bits alone while `on`/`off` set or
+clear only the selected flags; changing any user-section field recomputes the
+user checksum. The shell resolves `auto` for region, language and video standard
+before launch: region from the game's XBE certificate, language from the UI
+locale and video standard from the region. The AV pack remains the existing
 `sys.avpack` SMC setting.
 
 Pause and frame step are queued like the save-state requests and applied on the

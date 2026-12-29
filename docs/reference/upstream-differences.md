@@ -19,7 +19,7 @@ described in the guides.
 | Recorded upstream commit | `aa54c34cae1c09410d74c69a44210a9867fe2d16` (`core/XEMU_COMMIT`) |
 | Reviewed upstream commit | `9896f073e739a46102d8f4b97c7eaa3bac54c1aa` (`core/XEMU_REVIEWED_COMMIT`) |
 | XGrid-native code | `core/xgrid-core/` |
-| Upstream edit record | `core/xemu-patches/` (retained patches through `0248`) |
+| Upstream edit record | `core/xemu-patches/` (retained patches through `0249`) |
 | Ported arcade machine | `core/hw/xbox/chihiro/` |
 | Third-party notices | `THIRD_PARTY_NOTICES.md`, `docs/legal/licensing.md` |
 
@@ -32,7 +32,7 @@ comparison, not a claim that every changed line is listed.
 | Measure | Count |
 | --- | --- |
 | Existing upstream source/build files changed | 150 |
-| Patch files in the current record | 243 |
+| Patch files in the current record | 244 |
 | New Sega Chihiro files | 34 |
 | Files under `core/xgrid-core/` (including vendored libraries and presets) | 248 |
 
@@ -55,7 +55,7 @@ hooks.
 | **Save states** | Core snapshot UI | Core snapshots exposed as four slots and a session state over the control channel |
 | **Memory cards** | No host-facing memory-unit API | XMU attach/detach/list through the control channel, restored from `[input.peripherals.*]`; the shell creates, browses, imports, exports, organizes and deletes 8 MB FATX card entries |
 | **Machines** | Xbox | Xbox **plus** Sega Chihiro media board, DIMM, JVS, cards and netboard |
-| **EEPROM profile** | Fixed North America / NTSC-M generation | Region, language and video-standard profile applied to an existing EEPROM, preserving its keys and identity; the shell resolves the region from the disc's XBE certificate |
+| **EEPROM profile** | Fixed North America / NTSC-M generation | Region, language, video standard, video/audio flags and DVD region applied to an existing EEPROM, preserving its keys and identity; the shell resolves the region from the disc's XBE certificate and supports per-title video flags |
 | **Audio** | QEMU audio backends | Backends **plus** DirectSound device GUIDs and the `-audio-drivers` probe |
 | **Build** | Upstream Meson options | `xgrid_vulkan`, the `xgrid-core` subdir and Windows ARM64 build fixes |
 
@@ -272,6 +272,7 @@ read the current location from the map at the end of this page.
 | `0246-ui-presentation-flip-overscan.patch` | Keep downstream Vulkan presentation passes from flipping intermediate targets again and make the preset downsample footprint follow positive overscan cropping | `ui/xemu-vk-present.cc` |
 | `0247-ui-overlay-cadence-seqlock.patch` | Publish the rolling presented-frame cadence through a seqlock so `STATS` reads a coherent set of percentile fields | `ui/xemu-overlay.cc` |
 | `0248-util-poll-nt-delay.patch` | Use `ntdll` `NtDelayExecution` for the Windows short poll wait instead of a leaked per-thread waitable-timer handle | `util/qemu-timer.c` |
+| `0249-core-eeprom-profile-fields.patch` | Add masked video aspect/HDTV/PAL-60, audio mode/AC-3/DTS and DVD-region fields to the EEPROM profile, update checksums only for the fields changed, preserve untouched user bits and identity, and register the EEPROM unit test | `config_spec.yml`, `hw/xbox/eeprom_generation.c`, `hw/xbox/eeprom_generation.h`, `system/vl.c`, `tests/unit/meson.build` |
 
 Later patch records are kept in the same directory; this table is selective and
 the patch files are the authoritative provenance record.

@@ -15,6 +15,15 @@ public sealed class EepromSettingsTests
         Assert.Equal(EepromSettings.RegionAuto, settings.Region);
         Assert.Equal(EepromSettings.LanguageAuto, settings.Language);
         Assert.Equal(EepromSettings.VideoAuto, settings.VideoStandard);
+        Assert.Equal(EepromSettings.VideoAspectAuto, settings.VideoAspect);
+        Assert.Equal(EepromSettings.FlagAuto, settings.Video480p);
+        Assert.Equal(EepromSettings.FlagAuto, settings.Video720p);
+        Assert.Equal(EepromSettings.FlagAuto, settings.Video1080i);
+        Assert.Equal(EepromSettings.FlagAuto, settings.VideoPal60);
+        Assert.Equal(EepromSettings.AudioModeAuto, settings.AudioMode);
+        Assert.Equal(EepromSettings.FlagAuto, settings.AudioAc3);
+        Assert.Equal(EepromSettings.FlagAuto, settings.AudioDts);
+        Assert.Equal(EepromSettings.DvdRegionAuto, settings.DvdRegion);
     }
 
     [Fact]
@@ -25,6 +34,15 @@ public sealed class EepromSettingsTests
             Region = "mars",
             Language = "klingon",
             VideoStandard = "secam",
+            VideoAspect = "panorama",
+            Video480p = "maybe",
+            Video720p = "yes",
+            Video1080i = "no",
+            VideoPal60 = "sometimes",
+            AudioMode = "quad",
+            AudioAc3 = "enabled",
+            AudioDts = "disabled",
+            DvdRegion = "region_9",
         };
 
         settings.Normalize();
@@ -32,6 +50,44 @@ public sealed class EepromSettingsTests
         Assert.Equal(EepromSettings.RegionAuto, settings.Region);
         Assert.Equal(EepromSettings.LanguageAuto, settings.Language);
         Assert.Equal(EepromSettings.VideoAuto, settings.VideoStandard);
+        Assert.Equal(EepromSettings.VideoAspectAuto, settings.VideoAspect);
+        Assert.Equal(EepromSettings.FlagAuto, settings.Video480p);
+        Assert.Equal(EepromSettings.FlagAuto, settings.Video720p);
+        Assert.Equal(EepromSettings.FlagAuto, settings.Video1080i);
+        Assert.Equal(EepromSettings.FlagAuto, settings.VideoPal60);
+        Assert.Equal(EepromSettings.AudioModeAuto, settings.AudioMode);
+        Assert.Equal(EepromSettings.FlagAuto, settings.AudioAc3);
+        Assert.Equal(EepromSettings.FlagAuto, settings.AudioDts);
+        Assert.Equal(EepromSettings.DvdRegionAuto, settings.DvdRegion);
+    }
+
+    [Fact]
+    public void Normalize_KeepsTheNewConsoleChoices()
+    {
+        var settings = new EepromSettings
+        {
+            VideoAspect = "WIDESCREEN",
+            Video480p = "ON",
+            Video720p = "off",
+            Video1080i = "on",
+            VideoPal60 = "OFF",
+            AudioMode = "SURROUND",
+            AudioAc3 = "on",
+            AudioDts = "off",
+            DvdRegion = "REGION_2",
+        };
+
+        settings.Normalize();
+
+        Assert.Equal(EepromSettings.VideoAspectWidescreen, settings.VideoAspect);
+        Assert.Equal(EepromSettings.FlagOn, settings.Video480p);
+        Assert.Equal(EepromSettings.FlagOff, settings.Video720p);
+        Assert.Equal(EepromSettings.FlagOn, settings.Video1080i);
+        Assert.Equal(EepromSettings.FlagOff, settings.VideoPal60);
+        Assert.Equal(EepromSettings.AudioModeSurround, settings.AudioMode);
+        Assert.Equal(EepromSettings.FlagOn, settings.AudioAc3);
+        Assert.Equal(EepromSettings.FlagOff, settings.AudioDts);
+        Assert.Equal(EepromSettings.DvdRegion2, settings.DvdRegion);
     }
 
     [Fact]
@@ -42,13 +98,46 @@ public sealed class EepromSettingsTests
             Region = EepromSettings.RegionJapan,
             Language = EepromSettings.LanguageJapanese,
             VideoStandard = EepromSettings.VideoNtscJ,
+            VideoAspect = EepromSettings.VideoAspectWidescreen,
+            Video480p = EepromSettings.FlagOn,
+            Video720p = EepromSettings.FlagOff,
+            Video1080i = EepromSettings.FlagOn,
+            VideoPal60 = EepromSettings.FlagOff,
+            AudioMode = EepromSettings.AudioModeSurround,
+            AudioAc3 = EepromSettings.FlagOn,
+            AudioDts = EepromSettings.FlagOff,
+            DvdRegion = EepromSettings.DvdRegion2,
         };
 
         EepromSettings clone = settings.Clone();
         clone.Region = EepromSettings.RegionEurope;
+        clone.VideoAspect = EepromSettings.VideoAspectNormal;
+        clone.Video480p = EepromSettings.FlagOff;
+        clone.AudioMode = EepromSettings.AudioModeMono;
+        clone.DvdRegion = EepromSettings.DvdRegion5;
 
         Assert.Equal(EepromSettings.RegionJapan, settings.Region);
         Assert.Equal(EepromSettings.RegionEurope, clone.Region);
+        Assert.Equal(EepromSettings.VideoAspectWidescreen, settings.VideoAspect);
+        Assert.Equal(EepromSettings.VideoAspectNormal, clone.VideoAspect);
+        Assert.Equal(EepromSettings.FlagOn, settings.Video480p);
+        Assert.Equal(EepromSettings.FlagOff, clone.Video480p);
+        Assert.Equal(EepromSettings.AudioModeSurround, settings.AudioMode);
+        Assert.Equal(EepromSettings.AudioModeMono, clone.AudioMode);
+        Assert.Equal(EepromSettings.DvdRegion2, settings.DvdRegion);
+        Assert.Equal(EepromSettings.DvdRegion5, clone.DvdRegion);
+    }
+
+    [Fact]
+    public void LabelHelpersFormatEveryNewChoice()
+    {
+        Assert.Equal("Auto (EEPROM)", EepromSettings.VideoAspectLabel("auto"));
+        Assert.Equal("Widescreen", EepromSettings.VideoAspectLabel("widescreen"));
+        Assert.Equal("On", EepromSettings.FlagLabel("on"));
+        Assert.Equal("Off", EepromSettings.FlagLabel("off"));
+        Assert.Equal("Dolby Surround", EepromSettings.AudioModeLabel("surround"));
+        Assert.Equal("2 (Europe / Japan)", EepromSettings.DvdRegionLabel("region_2"));
+        Assert.Equal("Auto (EEPROM)", EepromSettings.DvdRegionLabel("unknown"));
     }
 
     [Theory]

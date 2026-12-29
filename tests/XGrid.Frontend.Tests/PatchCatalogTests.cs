@@ -365,6 +365,49 @@ public sealed class PatchCatalogTests : IDisposable
     }
 
     [Fact]
+    public void Enable_MergesRecommendedVideoFlagsAndPreservesExplicitValues()
+    {
+        WriteSignedCatalog(recommendedSettingsJson: """
+            {
+              "videoFlags": {
+                "aspect": "widescreen",
+                "hdtv480p": true
+              }
+            }
+            """);
+        var manager = new PatchCatalogManager(_directory, PublicKeyPem);
+        PatchCatalogEntry entry = Assert.Single(manager.LoadCatalog(out _).Entries);
+        string titleKey = EmulatorSettings.TitleIdKey(entry.TitleId);
+        var settings = new EmulatorSettings();
+        settings.TitleOverrides[titleKey] = new TitleOverride
+        {
+            VideoFlags = new TitleVideoFlagsOverride
+            {
+                Hdtv480p = false,
+                Hdtv720p = true,
+            },
+        };
+
+        bool enabled = manager.TryEnable(
+            entry,
+            settings,
+            updated =>
+            {
+                settings = updated;
+                return true;
+            },
+            out _,
+            out string problem);
+
+        Assert.True(enabled, problem);
+        TitleVideoFlagsOverride videoFlags = Assert.IsType<TitleVideoFlagsOverride>(
+            settings.TitleOverrides[titleKey].VideoFlags);
+        Assert.Equal(EepromSettings.VideoAspectWidescreen, videoFlags.Aspect);
+        Assert.False(videoFlags.Hdtv480p);
+        Assert.True(videoFlags.Hdtv720p);
+    }
+
+    [Fact]
     public void Enable_RemovesTheOverrideWhenThePreviousTitleInheritedEverything()
     {
         WriteSignedCatalog();

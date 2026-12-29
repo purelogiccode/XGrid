@@ -54,7 +54,7 @@ change next.
 | **Patches** | User-supplied per-title JSON patch files matched by XBE title ID and optional certificate version, with per-file toggles, apply order and conflict explanations; optional signed offline catalog for verified patches and recommended settings on the game information panel |
 | **Cheats** | Guest-RAM hex viewer with address jump and live refresh, 1/2/4-byte exact and changed scans over chunked reads and polling hashes, a watch list, confirmation-gated freeze toggles backed by per-title cheat files, and patch-format import/export; the game information panel discovers saved cheats |
 | **Tooling** | RAM-only guest memory read/write and a polling hash for trainers, achievement watchers and save editors through the control channel, core-side input recording and replay, and the TAS studio timeline with deterministic replay verification |
-| **Console profile** | EEPROM region, language and video standard applied without hand-editing; auto region from the disc certificate |
+| **Console profile** | EEPROM region, language, video standard, video/audio flags and DVD region applied without hand-editing; per-title video flags; auto region from the disc certificate |
 | **Network play** | Two- to four-console Xbox System Link over the user's lobby (host/join codes, room slots, ready state, per-console local player counts, direct NAT punch-through, host-star UDP relay and local DHCP/ARP bridging), a two-cabinet Chihiro link over the lobby TCP relay, and the optional **Xbox Live (Insignia)** network profile with a core NAT DNS override and connectivity test |
 | **Library** | Recursive folder scan, cached startup, Xbox/Chihiro platform filter, search, filters, sorts, favorites, play time, collections, notes and flags, custom titles and covers, game info, render-test badges, keyboard and controller navigation, couch big-picture layout with a short action menu, local and online cover art |
 | **Diagnostics** | Serilog rolling logs, searchable Activity page, bug reports, usage statistics, signed update manifest with verified download plus staged **Install now** / **Install on restart** actions |
@@ -116,11 +116,12 @@ Read [Input recording and replay](guides/input-recording.md).
 
 ### A console profile without EEPROM surgery
 
-The Settings page writes the region, language and video standard into the
-configured EEPROM image while preserving its serial, MAC and keys. With **Auto**
-region, XGrid reads the game's XBE certificate and picks North America, Japan or
-Europe before launch; with no readable disc certificate the EEPROM's existing
-region is kept. The AV pack
+The Settings page writes the region, language, video standard, video flags,
+audio flags and DVD region into the configured EEPROM image while preserving its
+serial, MAC and keys. With **Auto** region, XGrid reads the game's XBE
+certificate and picks North America, Japan or Europe before launch; with no
+readable disc certificate the EEPROM's existing region is kept. Video aspect,
+480p, 720p, 1080i and PAL-60 can also be overridden per title. The AV pack
 remains the existing SMBus setting.
 
 Read [Settings](guides/settings.md) and

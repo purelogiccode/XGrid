@@ -124,6 +124,15 @@ public static class XemuLaunchPlan
             EepromRegion = eepromRegion,
             EepromLanguage = eepromLanguage,
             EepromVideoStandard = eepromVideoStandard,
+            EepromVideoAspect = settings.Eeprom.VideoAspect,
+            EepromVideo480p = settings.Eeprom.Video480p,
+            EepromVideo720p = settings.Eeprom.Video720p,
+            EepromVideo1080i = settings.Eeprom.Video1080i,
+            EepromVideoPal60 = settings.Eeprom.VideoPal60,
+            EepromAudioMode = settings.Eeprom.AudioMode,
+            EepromAudioAc3 = settings.Eeprom.AudioAc3,
+            EepromAudioDts = settings.Eeprom.AudioDts,
+            EepromDvdRegion = settings.Eeprom.DvdRegion,
             HddPath = chihiro
                 ? string.Empty
                 : Resolve(settings.HddPath, firmwareDirectory, "xbox_hdd.qcow2"),
