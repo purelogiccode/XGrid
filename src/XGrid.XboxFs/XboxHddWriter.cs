@@ -60,7 +60,7 @@ public sealed record XboxHddLimits
 /// sidecar. A failed or interrupted edit leaves the original image untouched.
 /// The image must not be mounted by a running core while an edit runs.
 /// </summary>
-public static class XboxHddWriter
+public static partial class XboxHddWriter
 {
     private const int MaxImportFolderDepth = 28;
 

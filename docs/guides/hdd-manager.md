@@ -51,6 +51,9 @@ C:, E:, F: and G: hold system files, saves, extra data and large-disk storage.
 - **Install folder...** copies a host folder's files and subfolders into the
   current FATX folder. Enable **Overwrite existing files** to replace files
   with matching names; otherwise a conflict refuses the install.
+- **Import music...** builds Xbox custom soundtracks in
+  `E:\TDATA\FFFE0000\MUSIC` from a host music folder. See
+  [Custom soundtracks](#custom-soundtracks).
 - **New folder** creates a folder in the current location.
 - **Export...** copies the selected file from the partition to the host.
 - **Rename...** changes an entry's name.
@@ -71,6 +74,40 @@ most 4 GB minus one byte (the FATX 32-bit size limit), one **Install folder**
 may total at most 4 GiB and 10,000 files, and a folder deeper than 28 levels is
 refused. Symbolic links and junctions in a source folder are refused. A full
 partition fails with an error and leaves the image unchanged.
+
+## Custom soundtracks
+
+**Import music...** creates the soundtrack files the Xbox dashboard and games'
+built-in custom-soundtrack pickers read on `E:`:
+
+- `E:\TDATA\FFFE0000\MUSIC\ST.DB` — the soundtrack database.
+- `E:\TDATA\FFFE0000\MUSIC\<xxxx>\<xxxxxxxx>.WMA` — one WMA file per song,
+  named by soundtrack and song ID.
+- `E:\TDATA\FFFE0000\MUSIC\XGRID.TXT` — XGrid's import manifest.
+
+Choose a host folder. Each subfolder becomes one soundtrack containing its
+direct audio files; supported audio files directly in the chosen folder form
+one soundtrack named after that folder. Inputs can be WMA, MP3, WAV, FLAC, M4A,
+AAC, OGG or Opus. A soundtrack holds up to 500 songs and the database up to 100
+soundtracks. Xbox database names are truncated to 31 characters; long host names
+and source paths stay in `XGRID.TXT`.
+
+XGrid looks for `ffmpeg` beside the application, in its `tools` subfolder, on
+`PATH`, or at the path in `XGRID_FFMPEG`. With ffmpeg it encodes each song as
+44.1 kHz stereo WMA v2 at 128 kbit/s, the dashboard format. Without ffmpeg only
+`.wma` files can be imported: readable ASF/WMA files are copied unchanged. A
+song that cannot be converted is skipped and shown in the result toast and
+Activity log; if no songs can be imported the image is left unchanged.
+
+Re-importing replaces the previous XGrid-managed `MUSIC` folder and reuses
+unchanged WMA files recorded in `XGRID.TXT`, so only new or changed songs are
+converted again. A `MUSIC` folder without `XGRID.TXT` (for example soundtracks
+copied from a real console hard disk) is preserved by renaming it to
+`MUSIC.console`; if both `MUSIC` and `MUSIC.console` already exist the import
+stops and asks you to move one aside. The rename happens inside the same
+temporary-copy transaction, validation and `.bak` backup as every other
+hard-disk edit. Power off the console first, and make sure the selected audio
+files are ones you are entitled to use.
 
 ## Safety, backups and restore
 
@@ -123,7 +160,10 @@ before editing, then power it on again to boot the edited image.
 | **A file named ... already exists** | Enable **Overwrite existing files** or choose a different name/folder. |
 | **The folder is ... read-only** | Clear the FATX read-only attribute on the folder (or restore an older backup) before writing inside it. |
 | **The FATX volume does not have enough free space** | The partition is full. Delete files or clear a cache partition first. |
-| Import is disabled | Power off the console, select a formatted partition and make sure the image is not read-only. |
+| **Import is disabled** | Power off the console, select a formatted partition and make sure the image is not read-only. |
+| **Import music... is disabled** | `E:` is missing or not formatted, the image is read-only, or the console is running. |
+| **Songs were skipped** | Install ffmpeg on `PATH` (or beside XGrid) for MP3/WAV/FLAC/M4A/AAC/OGG/Opus; without it only readable WMA files can be copied. |
+| **Import music... stopped with MUSIC.console** | Move the existing `MUSIC` or `MUSIC.console` folder aside before importing. |
 | **Restore backup** is not shown | No `.bak` exists yet; it is created by the first successful edit. |
 
 See [Configuration](../reference/configuration.md) for `HddPath` and the CLI

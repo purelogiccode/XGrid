@@ -152,8 +152,9 @@ Read [Memory cards and save data](guides/memory-cards.md).
 
 The **Hard drive** page browses and edits the console's raw or qcow2 Xbox
 hard-disk image while the console is off. It exposes the C, E, F, G, X, Y and Z
-FATX partitions with free-space display, import/export, folder install, new
-folder, rename, delete, cache clearing and restore from backup. Every edit uses
+FATX partitions with free-space display, import/export, folder install, custom
+soundtrack import (ST.DB and WMA songs on E:), new folder, rename, delete, cache
+clearing and restore from backup. Every edit uses
 a verified temporary copy, keeps the previous image as `.bak` and refuses to
 run while the console is mounted. Title updates, DLC, dashboards and homebrew
 are user-supplied files; XGrid ships no game or dashboard content.

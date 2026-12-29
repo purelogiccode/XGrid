@@ -201,6 +201,17 @@ public sealed partial class HddManagerViewModel : PageViewModel
         && !_imageReadOnly
         && SelectedPartition is { IsFormatted: true, IsDamaged: false };
 
+    /// <summary>Gets a value indicating whether custom soundtracks can be imported into E:.</summary>
+    public bool CanImportSoundtracks =>
+        !IsBusy
+        && HasImage
+        && !Shell.IsRunning
+        && !_imageReadOnly
+        && Partitions.Any(partition =>
+            string.Equals(partition.Partition.Letter, "E", StringComparison.OrdinalIgnoreCase)
+            && partition.IsFormatted
+            && !partition.IsDamaged);
+
     /// <summary>Gets a value indicating whether the selected game-cache partition can be cleared.</summary>
     public bool CanClearCache =>
         !IsBusy
@@ -350,6 +361,31 @@ public sealed partial class HddManagerViewModel : PageViewModel
             {
                 XboxHddWriter.ImportFolder(imagePath, letter, directory, folder, overwrite);
                 return "Installed " + name + ".";
+            },
+            reload: true);
+    }
+
+    [RelayCommand(CanExecute = nameof(CanImportSoundtracks))]
+    private async Task ImportSoundtracksAsync()
+    {
+        if (!EnsureImageAvailable(out string imagePath))
+        {
+            return;
+        }
+
+        string? folder = await Shell.Dialogs.PickFolderAsync(
+            "Choose a music folder for custom soundtracks");
+        if (folder is null)
+        {
+            return;
+        }
+
+        _ = await RunImageActionAsync(
+            () =>
+            {
+                XboxSoundtrackImportResult result =
+                    XboxHddWriter.ImportSoundtracks(imagePath, folder);
+                return DescribeSoundtrackImport(result);
             },
             reload: true);
     }
@@ -878,6 +914,31 @@ public sealed partial class HddManagerViewModel : PageViewModel
         }
     }
 
+    internal static string DescribeSoundtrackImport(XboxSoundtrackImportResult result)
+    {
+        string message =
+            $"Imported {result.Songs} song(s) in {result.Soundtracks} soundtrack(s) "
+            + $"({result.Converted} converted, {result.Copied} copied, {result.Reused} reused).";
+        if (result.Skipped.Count > 0)
+        {
+            string reason = result.Skipped[0].Reason;
+            message += $" {result.Skipped.Count} file(s) skipped";
+            if (reason.Length > 0)
+            {
+                message += ": " + reason;
+            }
+
+            message += ".";
+        }
+
+        if (result.PreservedConsoleMusic)
+        {
+            message += " The existing MUSIC folder was kept as MUSIC.console.";
+        }
+
+        return message;
+    }
+
     private void CloseEditors()
     {
         IsRenameOpen = false;
@@ -893,11 +954,13 @@ public sealed partial class HddManagerViewModel : PageViewModel
     {
         OnPropertyChanged(nameof(CanChooseImage));
         OnPropertyChanged(nameof(CanEditPartition));
+        OnPropertyChanged(nameof(CanImportSoundtracks));
         OnPropertyChanged(nameof(CanClearCache));
         OnPropertyChanged(nameof(CanRestoreBackup));
         OpenImageCommand.NotifyCanExecuteChanged();
         ImportFileCommand.NotifyCanExecuteChanged();
         ImportFolderCommand.NotifyCanExecuteChanged();
+        ImportSoundtracksCommand.NotifyCanExecuteChanged();
         NewFolderCommand.NotifyCanExecuteChanged();
         ClearCacheCommand.NotifyCanExecuteChanged();
         RestoreBackupCommand.NotifyCanExecuteChanged();

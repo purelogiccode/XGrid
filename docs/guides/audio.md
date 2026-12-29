@@ -89,6 +89,14 @@ monitor's host stream.
 The device name cannot contain a comma; QEMU uses commas to separate audio
 options.
 
+## In-game custom soundtracks
+
+Games with built-in custom-soundtrack support read the console's `MUSIC`
+folder (`E:\TDATA\FFFE0000\MUSIC\ST.DB` and its WMA song files). Use **Hard
+drive > Import music...** to build those files from a host music folder,
+optionally converting MP3/WAV/FLAC and other formats with ffmpeg. See
+[Hard drive](hdd-manager.md) for the supported inputs and limits.
+
 ## Null sink and headless runs
 
 **Null (no output)** is QEMU's null sink. It decodes and mixes the guest audio

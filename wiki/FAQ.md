@@ -53,6 +53,15 @@ file tree), Chihiro `.bin`, and raw/qcow2 HDD. Loose XBE is inspection only.
 Yes. The core synthesizes an XDVDFS volume in memory. Names must be Latin-1, up
 to 42 characters, without separators.
 
+## Can games use custom soundtracks?
+
+Yes. **Hard drive > Import music...** builds the console's `MUSIC\ST.DB` and
+WMA song files on `E:` from a host music folder; each subfolder becomes a
+soundtrack. ffmpeg converts MP3/WAV/FLAC and other formats to the dashboard's
+WMA format, while existing WMA files can be copied without it. Games with
+built-in custom-soundtrack support then list the soundtracks. See
+[Hard drive](Hard-Drive).
+
 ## Can I play Chihiro games?
 
 Yes, with netboot `.bin` images or direct GD-ROM sources and the Chihiro

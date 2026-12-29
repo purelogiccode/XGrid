@@ -54,6 +54,26 @@ public sealed class HddPresentationTests
     }
 
     [Fact]
+    public void SoundtrackImportResult_MentionsCountsSkippedFilesAndPreservedConsoleMusic()
+    {
+        var result = new XboxSoundtrackImportResult(
+            Soundtracks: 2,
+            Songs: 3,
+            Converted: 1,
+            Copied: 1,
+            Reused: 1,
+            PreservedConsoleMusic: true,
+            Skipped: [new XboxSoundtrackSkip("Album", "Bad.mp3", "ffmpeg was not found.")]);
+
+        string message = HddManagerViewModel.DescribeSoundtrackImport(result);
+
+        Assert.Contains("3 song(s) in 2 soundtrack(s)", message, System.StringComparison.Ordinal);
+        Assert.Contains("1 converted, 1 copied, 1 reused", message, System.StringComparison.Ordinal);
+        Assert.Contains("1 file(s) skipped: ffmpeg was not found.", message, System.StringComparison.Ordinal);
+        Assert.Contains("kept as MUSIC.console", message, System.StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void EntryItem_ReadOnlyDisablesRenameAndDelete()
     {
         Task NoOp(MemoryCardEntryItem _) => Task.CompletedTask;

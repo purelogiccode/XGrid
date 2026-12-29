@@ -1347,6 +1347,8 @@
     "ui.format_this_game_cache_partition_x_y_or_z_and_delete_all_cached_data": "Formatea esta partición de caché de juegos (X, Y o Z) y elimina todos los datos en caché",
     "ui.hard_drive": "Disco duro",
     "ui.install_folder": "Instalar carpeta...",
+    "ui.import_music": "Importar música...",
+    "ui.convert_a_host_music_folder_into_custom_soundtracks_on_the_hard_drive_power_off_the_console_first": "Convierte una carpeta de música del equipo en bandas sonoras personalizadas en el disco duro (apaga la consola primero)",
     "ui.open_image": "Abrir imagen...",
     "ui.overwrite_existing_files": "Sobrescribir archivos existentes",
     "ui.partition_contents": "Contenido de la partición",

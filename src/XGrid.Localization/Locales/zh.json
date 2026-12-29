@@ -1347,6 +1347,8 @@
     "ui.format_this_game_cache_partition_x_y_or_z_and_delete_all_cached_data": "格式化此游戏缓存分区（X、Y 或 Z）并删除所有缓存数据",
     "ui.hard_drive": "硬盘",
     "ui.install_folder": "安装文件夹...",
+    "ui.import_music": "导入音乐...",
+    "ui.convert_a_host_music_folder_into_custom_soundtracks_on_the_hard_drive_power_off_the_console_first": "将主机音乐文件夹转换为硬盘上的自定义原声带(请先关闭主机电源)",
     "ui.open_image": "打开映像...",
     "ui.overwrite_existing_files": "覆盖现有文件",
     "ui.partition_contents": "分区内容",

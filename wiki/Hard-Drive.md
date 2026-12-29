@@ -33,6 +33,8 @@ its free space and used fraction. Select a partition to browse its files.
   **Overwrite existing files** to replace a same-named file.
 - **Install folder...** copies a host folder's contents into the current FATX
   folder, merging folders and optionally overwriting existing files.
+- **Import music...** builds custom soundtracks on `E:` from a host music
+  folder: `TDATA\FFFE0000\MUSIC\ST.DB` and one WMA file per song. See below.
 - **New folder** creates a folder in the current location.
 - **Export...** copies the selected file to the host.
 - **Rename...** changes an entry's name.
@@ -46,6 +48,22 @@ be renamed or deleted, and a read-only folder refuses writes inside it and its
 subfolders. Imports are guarded to 4 GB minus one byte per file, 4 GiB and
 10,000 files per **Install folder**, and 28 nested folder levels; symbolic
 links and junctions in a source folder are refused.
+
+## Custom soundtracks
+
+**Import music...** builds the soundtrack database and song files games read
+for built-in custom soundtracks. Each subfolder of the chosen host folder is one
+soundtrack with its direct audio files; supported files in the folder root form
+one soundtrack named after that folder. Inputs are WMA, MP3, WAV, FLAC, M4A, AAC,
+OGG and Opus, with up to 500 songs per soundtrack and 100 soundtracks.
+
+With ffmpeg on `PATH` (or next to XGrid) every song is encoded as 44.1 kHz
+stereo 128 kbit/s WMA v2. Without ffmpeg, readable `.wma` files are copied
+unchanged and other formats are skipped; an import that yields no songs leaves
+the image untouched. Re-importing reuses unchanged songs and replaces only the
+XGrid-managed `MUSIC` folder (marked by `XGRID.TXT`). A console-created `MUSIC`
+folder is kept as `MUSIC.console`. The same verified temporary-copy transaction
+and `.bak` backup apply.
 
 ## Safety and restore
 

@@ -384,6 +384,7 @@ fall back.
 | Variable | Effect |
 | --- | --- |
 | `XGRID_FRONTEND_DATA_DIR` | Override the shell data folder (equivalent to `--data-dir`). |
+| `XGRID_FFMPEG` | Explicit `ffmpeg` executable used by **Hard drive > Import music...** for custom-soundtrack WMA conversion; otherwise `ffmpeg` is looked up beside XGrid and on `PATH`. |
 | `XGRID_CORE` | Override the core executable path. `XGRID_XEMU_CORE` is accepted as a legacy alias. |
 | `XGRID_DISPLAY_SHM` | Display sink name (set by the shell for the core process; named file mapping on Windows, POSIX shared memory on Unix). |
 | `XGRID_INPUT_SHM` | Input sink name or shared-memory file path (set by the shell for the core process). |

@@ -105,6 +105,15 @@ from the compressed archive. Nothing is extracted. If a file name cannot be
 represented in XDVDFS (Latin-1, up to 42 characters, no separators), the archive
 is refused with the offending name.
 
+## Can games use custom soundtracks?
+
+Yes. Use **Hard drive > Import music...** to turn a host music folder into the
+console's `E:\TDATA\FFFE0000\MUSIC\ST.DB` and WMA songs; games with built-in
+custom-soundtrack support then list them like dashboard-ripped soundtracks.
+Each subfolder becomes a soundtrack. ffmpeg converts MP3/WAV/FLAC/M4A/AAC/OGG/
+Opus to the dashboard's WMA format, while existing WMA files can be copied
+without it. See [Hard drive](../guides/hdd-manager.md).
+
 ## Can XGrid play Sega Chihiro games?
 
 Yes, with **netboot `.bin` images** or **direct GD-ROM sources** and the Chihiro

@@ -81,6 +81,9 @@
             <Button Content="Refresh"
                     Command="{Binding RefreshCommand}"
                     ToolTip.Tip="Re-read the hard-disk image and its partitions" />
+            <Button Content="Import music..."
+                    Command="{Binding ImportSoundtracksCommand}"
+                    ToolTip.Tip="Convert a host music folder into custom soundtracks on the hard drive (power off the console first)" />
             <Button Content="Restore backup"
                     Command="{Binding RestoreBackupCommand}"
                     IsVisible="{Binding HasBackup}"

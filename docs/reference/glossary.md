@@ -25,6 +25,7 @@
 | **Separate process** | Hosting mode where the core runs as `XGridCore.exe` beside the shell and reaches playback, save states, disc changes and memory-unit operations through the local control channel. |
 | **Shell** | The XGrid Avalonia desktop application. |
 | **Snapshot** | The core's stored machine state; exposed as slots 1-4 and the rotating `xgrid-session`/`xgrid-session-backup` session pair. |
+| **ST.DB** | The Xbox soundtrack database under `E:\TDATA\FFFE0000\MUSIC`; pairs soundtrack and song metadata with WMA files. |
 | **Surface scale** | Multiplier for the core's internal rendering resolution. |
 | **System Link** | The Xbox LAN multiplayer mode; XGrid network play tunnels it between two to four instances. |
 | **Title ID** | The XBE certificate identifier used to key per-title overrides, favorites and play time. |
