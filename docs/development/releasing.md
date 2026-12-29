@@ -408,8 +408,10 @@ pwsh -File scripts/update-signing-key.ps1 -PrivateKeyPath data\update-signing-ke
 ```
 
 `scripts/update-manifest.ps1` reads `dist/package-manifest.json`, selects one
-package per RID (installer, AppImage, DMG or portable archive), writes
-`dist/update-manifest.json` and signs both the manifest and each package row:
+package per RID (installer when it has a valid Authenticode signature, otherwise
+the Windows portable archive; AppImage, DMG or portable archive on the other
+platforms), writes `dist/update-manifest.json` and signs both the manifest and
+each package row:
 
 ```powershell
 pwsh -File scripts/update-manifest.ps1 -Dist dist -Tag v0.8.0 `
@@ -421,17 +423,20 @@ xgrid update verify --manifest dist/update-manifest.json `
 
 The release workflow runs the manifest step after the package gate passes and
 re-runs `package-verify.ps1`, so the manifest, signatures and packages are
-uploaded together. If `XGRID_UPDATE_SIGNING_KEY` is absent, the workflow emits a
-warning and publishes no manifest; clients then use the read-only GitHub release
-fallback and cannot apply an automatic update from a signed manifest.
+uploaded together. `XGRID_UPDATE_SIGNING_KEY` is required: the workflow fails if
+the secret is absent rather than publishing a release that clients cannot
+auto-update. `scripts/update-manifest.ps1` and `scripts/package-verify.ps1`
+verify the new manifest against any public key embedded in
+`UpdateSigningKeys.PublicKeyPems`, which catches a missing rotation.
 
-Key rotation: generate a new key, embed the new public key in a release, ship
-that build, and only then start signing manifests with the new private key.
-Keep the old public key in the verifier until the last release signed with the
-old key is outside the supported `minimumVersion` window. The update state
-records a rejected manifest hash; a rotated key therefore requires a new
-manifest (not a retry of the rejected bytes). Recovery from a lost key needs a
-release signed by a still-trusted key or a manual install.
+Key rotation: generate a new key, set `UpdateSigningKeys.PublicKeyPem` to its
+public half, keep the old public key in `UpdateSigningKeys.LegacyPublicKeyPem`,
+ship that build, and only then start signing manifests with the new private
+key. Keep the old public key until the last release signed with the old key is
+outside the supported `minimumVersion` window. The update state records a
+rejected manifest hash; a rotated key therefore requires a new manifest (not a
+retry of the rejected bytes). Recovery from a lost key needs a release signed
+by a still-trusted key or a manual install.
 
 ### Update gate
 

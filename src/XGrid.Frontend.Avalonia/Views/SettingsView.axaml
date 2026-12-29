@@ -3394,7 +3394,7 @@
                           ToolTip.Tip="Download the package in the background after a check finds a newer release" />
                 <CheckBox IsChecked="{Binding Updates.InstallAutomatically, Mode=TwoWay}"
                           Content="Install a staged update automatically"
-                          ToolTip.Tip="Queue a verified staged update to install when XGrid exits; portable archives still ask before replacing the folder" />
+                          ToolTip.Tip="Install the verified update when XGrid exits" />
               </StackPanel>
             </Border>
 

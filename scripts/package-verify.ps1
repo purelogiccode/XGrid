@@ -209,28 +209,53 @@ try {
             else {
                 ''
             }
-            $publicMatch = [regex]::Match(
+            $publicMatches = [regex]::Matches(
                 $updateSource,
                 '(?s)-----BEGIN PUBLIC KEY-----.*?-----END PUBLIC KEY-----')
-            $publicKey = $null
-            if (-not $publicMatch.Success) {
+            $publicKeys = [System.Collections.Generic.List[System.Security.Cryptography.ECDsa]]::new()
+            if ($publicMatches.Count -eq 0) {
                 Fail "the embedded release public key is missing from $updateSourcePath"
             }
             else {
+                foreach ($publicMatch in $publicMatches) {
+                    $candidate = $null
+                    try {
+                        $candidate = [System.Security.Cryptography.ECDsa]::Create()
+                        $candidate.ImportFromPem($publicMatch.Value)
+                        $publicKeys.Add($candidate)
+                    }
+                    catch {
+                        if ($null -ne $candidate) { $candidate.Dispose() }
+                        Fail "the embedded release public key could not be loaded: $($_.Exception.Message)"
+                    }
+                }
+            }
+
+            $publicKey = $null
+            if ($publicKeys.Count -gt 0 -and -not [string]::IsNullOrWhiteSpace($signatureText)) {
                 try {
-                    $publicKey = [System.Security.Cryptography.ECDsa]::Create()
-                    $publicKey.ImportFromPem($publicMatch.Value)
+                    $manifestSignature = [Convert]::FromBase64String($signatureText.Trim())
+                    foreach ($candidate in $publicKeys) {
+                        if ($candidate.VerifyData(
+                                $updateManifestBytes,
+                                $manifestSignature,
+                                [System.Security.Cryptography.HashAlgorithmName]::SHA256)) {
+                            $publicKey = $candidate
+                            break
+                        }
+                    }
                 }
                 catch {
-                    Fail "the embedded release public key could not be loaded: $($_.Exception.Message)"
-                    $publicKey.Dispose()
-                    $publicKey = $null
+                    Fail "update-manifest.json signature is not valid base64: $($_.Exception.Message)"
+                }
+                if ($null -eq $publicKey) {
+                    Fail 'update-manifest.json signature does not match an embedded release key'
                 }
             }
 
             try {
                 if ($publicKey -and -not [string]::IsNullOrWhiteSpace($signatureText)) {
-                    _ = Test-UpdateSignature $publicKey $updateManifestBytes $signatureText 'update-manifest.json'
+                    $null = Test-UpdateSignature $publicKey $updateManifestBytes $signatureText 'update-manifest.json'
                     if ($failures.Count -eq 0) {
                         Write-Host '  update-manifest.json signature verified'
                     }
@@ -265,7 +290,7 @@ try {
                     }
                     $sizeText = ([long]$asset.size).ToString([System.Globalization.CultureInfo]::InvariantCulture)
                     $payload = "xgrid-update-asset-v1`n$rid`n$url`n$sizeText`n$shaLower`n$kind"
-                    _ = Test-UpdateSignature $publicKey (
+                    $null = Test-UpdateSignature $publicKey (
                         [System.Text.Encoding]::UTF8.GetBytes($payload)
                     ) ([string]$asset.signature) "update-manifest.json $rid package"
 
@@ -286,8 +311,8 @@ try {
                 }
             }
             finally {
-                if ($publicKey) {
-                    $publicKey.Dispose()
+                foreach ($candidate in $publicKeys) {
+                    $candidate.Dispose()
                 }
             }
         }

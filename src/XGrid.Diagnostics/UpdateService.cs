@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Net;
@@ -55,6 +56,12 @@ public sealed record UpdateCheckResult
     /// <summary>Gets the verified manifest when one was fetched.</summary>
     public UpdateManifest? Manifest { get; init; }
 
+    /// <summary>
+    /// Gets the GitHub release result when the fallback ran because the
+    /// channel has no signed manifest yet.
+    /// </summary>
+    public GitHubUpdateInfo? GitHubRelease { get; init; }
+
     /// <summary>Gets the persisted state after the check.</summary>
     public UpdateState State { get; init; } = new();
 
@@ -62,7 +69,8 @@ public sealed record UpdateCheckResult
     public string Message { get; init; } = string.Empty;
 
     /// <summary>Gets a value indicating whether a newer release is available.</summary>
-    public bool UpdateAvailable => Status == UpdateCheckStatus.Available;
+    public bool UpdateAvailable => Status == UpdateCheckStatus.Available
+                                   && (Manifest is not null || GitHubRelease is not null);
 }
 
 /// <summary>
@@ -89,7 +97,7 @@ public sealed class UpdateService
     private readonly TimeProvider _timeProvider;
     private readonly HttpClient _client;
     private readonly HttpClient? _downloadClient;
-    private readonly string _publicKeyPem;
+    private readonly IReadOnlyList<string> _publicKeyPems;
     private readonly string _publicKeyFingerprint;
     private readonly Func<bool> _isOnline;
     private readonly Func<bool> _isMetered;
@@ -132,11 +140,11 @@ public sealed class UpdateService
         _timeProvider = timeProvider;
         _client = client;
         _downloadClient = downloadClient;
-        _publicKeyPem = string.IsNullOrWhiteSpace(publicKeyPem)
-            ? UpdateSigningKeys.PublicKeyPem
-            : publicKeyPem;
+        _publicKeyPems = string.IsNullOrWhiteSpace(publicKeyPem)
+            ? UpdateSigningKeys.PublicKeyPems
+            : [publicKeyPem];
         _publicKeyFingerprint = Convert.ToHexStringLower(
-            SHA256.HashData(Encoding.UTF8.GetBytes(_publicKeyPem)));
+            SHA256.HashData(Encoding.UTF8.GetBytes(string.Join("\n", _publicKeyPems))));
         _isOnline = isOnline ?? UpdateNetworkStatus.IsOnline;
         _isMetered = isMetered ?? UpdateNetworkStatus.IsMetered;
         State = store.Load();
@@ -243,11 +251,12 @@ public sealed class UpdateService
                 .ConfigureAwait(false);
             if (!found || body is null)
             {
-                return Record(
-                    UpdateCheckStatus.NoManifest,
-                    "No signed update manifest is published for this channel.",
-                    null,
-                    now);
+                return await CheckGitHubFallbackAsync(
+                        channel,
+                        now,
+                        client,
+                        cancellationToken)
+                    .ConfigureAwait(false);
             }
 
             manifestBytes = body;
@@ -307,7 +316,7 @@ public sealed class UpdateService
         if (!UpdateManifestCodec.TryRead(
                 manifestBytes,
                 signatureText,
-                _publicKeyPem,
+                _publicKeyPems,
                 out UpdateManifest? manifest,
                 out string error))
         {
@@ -378,6 +387,43 @@ public sealed class UpdateService
             UpdateCheckStatus.Available,
             "XGrid " + manifest.Version + " is available.",
             manifest,
+            now);
+    }
+
+    private async Task<UpdateCheckResult> CheckGitHubFallbackAsync(
+        UpdateChannel channel,
+        DateTimeOffset now,
+        HttpClient client,
+        CancellationToken cancellationToken)
+    {
+        const string noManifest = "No signed update manifest is published for this channel.";
+        if (channel != UpdateChannel.Stable)
+        {
+            return Record(UpdateCheckStatus.NoManifest, noManifest, null, now);
+        }
+
+        GitHubUpdateInfo? update = await GitHubUpdateChecker
+            .CheckAsync(_options, client, cancellationToken)
+            .ConfigureAwait(false);
+        if (update is not { UpdateAvailable: true })
+        {
+            return Record(UpdateCheckStatus.NoManifest, noManifest, null, now);
+        }
+
+        string latestVersion = update.LatestVersion.TrimStart('v', 'V');
+        if (string.Equals(State.SkippedVersion, latestVersion, StringComparison.OrdinalIgnoreCase))
+        {
+            return RecordGitHub(
+                update,
+                UpdateCheckStatus.Skipped,
+                "XGrid " + latestVersion + " is available but skipped.",
+                now);
+        }
+
+        return RecordGitHub(
+            update,
+            UpdateCheckStatus.Available,
+            "XGrid " + latestVersion + " is available.",
             now);
     }
 
@@ -463,6 +509,73 @@ public sealed class UpdateService
         return result;
     }
 
+    /// <summary>
+    /// Downloads and verifies a package from the GitHub release fallback used
+    /// when a channel has no signed manifest yet.
+    /// </summary>
+    /// <param name="update">The GitHub release returned by the fallback check.</param>
+    /// <param name="rid">The runtime identifier to download for.</param>
+    /// <param name="progress">Optional byte progress.</param>
+    /// <param name="cancellationToken">A cancellation token.</param>
+    /// <returns>The download result; a verified path is also recorded as staged.</returns>
+    public async Task<UpdateDownloadResult> DownloadGitHubReleaseAsync(
+        GitHubUpdateInfo update,
+        string rid,
+        IProgress<UpdateDownloadProgress>? progress = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(update);
+        ArgumentException.ThrowIfNullOrWhiteSpace(rid);
+        string targetDirectory = GitHubUpdateDownloader.DefaultDownloadDirectory(update);
+        UpdateDownloadResult result = _downloadClient is null
+            ? await GitHubUpdateDownloader.DownloadAsync(
+                    update,
+                    rid,
+                    targetDirectory,
+                    _options,
+                    progress,
+                    cancellationToken)
+                .ConfigureAwait(false)
+            : await GitHubUpdateDownloader.DownloadAsync(
+                    update,
+                    rid,
+                    targetDirectory,
+                    _options,
+                    _downloadClient,
+                    progress,
+                    cancellationToken)
+                .ConfigureAwait(false);
+        if (!result.Succeeded)
+        {
+            State = State with
+            {
+                LastResult = UpdateCheckResults.Failed,
+                LastError = result.Error,
+            };
+            _ = _store.Save(State);
+            return result;
+        }
+
+        string version = update.LatestVersion.TrimStart('v', 'V');
+        UpdatePackageKind kind = GitHubUpdateDownloader.GetPackageKind(
+            Path.GetFileName(result.FilePath));
+        State = State with
+        {
+            LastResult = UpdateCheckResults.Available,
+            LastError = null,
+            AvailableVersion = version,
+            ReleaseNotesUrl = update.ReleaseUrl,
+            StagedVersion = version,
+            StagedPath = result.FilePath,
+            StagedKind = UpdatePackageKinds.ToKey(kind),
+            StagedSha256 = result.Sha256,
+            StagedSize = result.Bytes,
+            InstallOnExit = false,
+        };
+        _ = _store.Save(State);
+        return result;
+    }
+
     /// <summary>Clears the staged package after it was installed or rejected.</summary>
     public void ClearStagedPackage()
     {
@@ -499,6 +612,31 @@ public sealed class UpdateService
         };
         _ = _store.Save(State);
         return Result(status, message, manifest);
+    }
+
+    private UpdateCheckResult RecordGitHub(
+        GitHubUpdateInfo update,
+        UpdateCheckStatus status,
+        string message,
+        DateTimeOffset now)
+    {
+        string version = update.LatestVersion.TrimStart('v', 'V');
+        State = State with
+        {
+            LastCheckUtc = now,
+            LastResult = ToKey(status),
+            LastError = null,
+            AvailableVersion = version,
+            ReleaseNotesUrl = update.ReleaseUrl,
+        };
+        _ = _store.Save(State);
+        return new UpdateCheckResult
+        {
+            Status = status,
+            GitHubRelease = update,
+            State = State,
+            Message = message,
+        };
     }
 
     private UpdateCheckResult Result(

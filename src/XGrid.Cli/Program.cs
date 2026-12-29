@@ -6,6 +6,7 @@ using System.IO;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Threading;
+using System.Threading.Tasks;
 using Serilog;
 using XGrid.Audio;
 using XGrid.Bus.Net;
@@ -3394,9 +3395,17 @@ internal static class Program
                 {
                     UpdateCheckResult result = service.CheckAsync(manual: true).GetAwaiter().GetResult();
                     PrintUpdateResult(result, json);
-                    if (downloadAfterCheck && result.UpdateAvailable && result.Manifest is not null)
+                    if (downloadAfterCheck && result.UpdateAvailable)
                     {
-                        return DownloadUpdate(service, result.Manifest, rid, json);
+                        if (result.Manifest is not null)
+                        {
+                            return DownloadUpdate(service, result.Manifest, rid, json);
+                        }
+
+                        if (result.GitHubRelease is not null)
+                        {
+                            return DownloadGitHubUpdate(service, result.GitHubRelease, rid, json);
+                        }
                     }
 
                     return result.Status is UpdateCheckStatus.Available
@@ -3453,11 +3462,19 @@ internal static class Program
                     {
                         UpdateCheckResult check = service.CheckAsync(manual: true).GetAwaiter().GetResult();
                         PrintUpdateResult(check, json);
-                        manifest = check.Manifest;
-                        if (manifest is null || !check.UpdateAvailable)
+                        if (!check.UpdateAvailable)
                         {
                             return 1;
                         }
+
+                        if (check.Manifest is null)
+                        {
+                            return check.GitHubRelease is not null
+                                ? DownloadGitHubUpdate(service, check.GitHubRelease, rid, json)
+                                : 1;
+                        }
+
+                        manifest = check.Manifest;
                     }
 
                     return DownloadUpdate(service, manifest, rid, json);
@@ -3775,6 +3792,32 @@ internal static class Program
 
     private static int DownloadUpdate(UpdateService service, UpdateManifest manifest, string? rid, bool json)
     {
+        return DownloadWithProgress(
+            targetRid => service.DownloadAsync(manifest, targetRid, DownloadProgress()),
+            manifest.Version,
+            rid,
+            json);
+    }
+
+    private static int DownloadGitHubUpdate(
+        UpdateService service,
+        GitHubUpdateInfo update,
+        string? rid,
+        bool json)
+    {
+        return DownloadWithProgress(
+            targetRid => service.DownloadGitHubReleaseAsync(update, targetRid, DownloadProgress()),
+            update.LatestVersion.TrimStart('v', 'V'),
+            rid,
+            json);
+    }
+
+    private static int DownloadWithProgress(
+        Func<string, Task<UpdateDownloadResult>> download,
+        string version,
+        string? rid,
+        bool json)
+    {
         string? targetRid = rid ?? GitHubUpdateDownloader.SelectTargetRid();
         if (targetRid is null)
         {
@@ -3782,18 +3825,7 @@ internal static class Program
             return 1;
         }
 
-        int lastPercent = -1;
-        var progress = new DownloadConsoleProgress(percent =>
-        {
-            if (percent >= lastPercent + 10 || percent == 100)
-            {
-                lastPercent = percent;
-                Console.WriteLine($"DOWNLOAD {percent}%");
-            }
-        });
-        UpdateDownloadResult result = service.DownloadAsync(manifest, targetRid, progress)
-            .GetAwaiter()
-            .GetResult();
+        UpdateDownloadResult result = download(targetRid).GetAwaiter().GetResult();
         if (!result.Succeeded)
         {
             Console.Error.WriteLine($"UPDATE DOWNLOAD FAILED: {result.Error}");
@@ -3807,7 +3839,7 @@ internal static class Program
                 path = result.FilePath,
                 bytes = result.Bytes,
                 sha256 = result.Sha256,
-                version = manifest.Version,
+                version,
             }, DiscJsonOptions));
         }
         else
@@ -3817,6 +3849,19 @@ internal static class Program
         }
 
         return 0;
+    }
+
+    private static DownloadConsoleProgress DownloadProgress()
+    {
+        int lastPercent = -1;
+        return new DownloadConsoleProgress(percent =>
+        {
+            if (percent >= lastPercent + 10 || percent == 100)
+            {
+                lastPercent = percent;
+                Console.WriteLine($"DOWNLOAD {percent}%");
+            }
+        });
     }
 
     private static UpdateManifest? ReadUpdateManifest(string path, string signaturePath, out string error)
@@ -3838,17 +3883,19 @@ internal static class Program
 
     private static void PrintUpdateResult(UpdateCheckResult result, bool json)
     {
+        string? version = result.Manifest?.Version
+                          ?? result.GitHubRelease?.LatestVersion.TrimStart('v', 'V');
         if (json)
         {
             Console.WriteLine(JsonSerializer.Serialize(new
             {
                 status = result.Status.ToString(),
                 currentVersion = Version,
-                availableVersion = result.Manifest?.Version,
+                availableVersion = version,
                 channel = result.State.Channel,
                 lastCheckUtc = result.State.LastCheckUtc,
                 message = result.Message,
-                canDownload = result.UpdateAvailable && result.Manifest is not null,
+                canDownload = result.UpdateAvailable && version is not null,
             }, DiscJsonOptions));
             return;
         }
@@ -3862,6 +3909,11 @@ internal static class Program
             {
                 Console.WriteLine($"  notes={result.Manifest.ReleaseNotesUrl}");
             }
+        }
+        else if (result.GitHubRelease is not null)
+        {
+            Console.WriteLine($"  version={version} channel={result.State.Channel} source=github");
+            Console.WriteLine($"  notes={result.GitHubRelease.ReleaseUrl}");
         }
     }
 

@@ -192,15 +192,31 @@ public sealed record UpdateManifest
 public static class UpdateSigningKeys
 {
     /// <summary>
-    /// The public half of the offline release key. Only this key can authorize
-    /// an update; the private key is never part of the source tree.
+    /// The public half of the current offline release key. Only a trusted
+    /// release key can authorize an update; private keys are never part of the
+    /// source tree.
     /// </summary>
     public const string PublicKeyPem = """
+        -----BEGIN PUBLIC KEY-----
+        MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEV78afYS2sf1tiWfYsh5ByBZoVAqZ
+        srlPVbYYw+6otdFcEe4fQFrAaSp87YAfKfQAB5C3BC33pyzMihgqLOW8rA==
+        -----END PUBLIC KEY-----
+        """;
+
+    /// <summary>
+    /// The public half of the previous offline release key, kept so manifests
+    /// and patch catalogs signed before a key rotation still verify.
+    /// </summary>
+    public const string LegacyPublicKeyPem = """
         -----BEGIN PUBLIC KEY-----
         MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEIxnFrj6NyC4udi9QXQkDJv3hkqjp
         J8zhEUWn7pQ9G76bE0qwu8lCsyXz9756BkOzzoQAQZWX9ZqcyqygGDtBfQ==
         -----END PUBLIC KEY-----
         """;
+
+    /// <summary>Gets every embedded release key, current key first.</summary>
+    public static IReadOnlyList<string> PublicKeyPems { get; } =
+        [PublicKeyPem, LegacyPublicKeyPem];
 }
 
 /// <summary>Reads and verifies the signed update manifest.</summary>
@@ -226,7 +242,7 @@ public static class UpdateManifestCodec
         out UpdateManifest? manifest,
         out string error)
     {
-        return TryRead(json, signatureBase64, UpdateSigningKeys.PublicKeyPem, out manifest, out error);
+        return TryRead(json, signatureBase64, UpdateSigningKeys.PublicKeyPems, out manifest, out error);
     }
 
     internal static bool TryRead(
@@ -236,6 +252,18 @@ public static class UpdateManifestCodec
         out UpdateManifest? manifest,
         out string error)
     {
+        ArgumentException.ThrowIfNullOrWhiteSpace(publicKeyPem);
+        return TryRead(json, signatureBase64, [publicKeyPem], out manifest, out error);
+    }
+
+    internal static bool TryRead(
+        ReadOnlyMemory<byte> json,
+        string signatureBase64,
+        IReadOnlyList<string> publicKeyPems,
+        out UpdateManifest? manifest,
+        out string error)
+    {
+        ArgumentNullException.ThrowIfNull(publicKeyPems);
         manifest = null;
         error = string.Empty;
         if (json.IsEmpty || json.Length > MaxManifestBytes)
@@ -250,7 +278,18 @@ public static class UpdateManifestCodec
             return false;
         }
 
-        if (!TryVerify(json.Span, signature, publicKeyPem))
+        string? verifierPem = null;
+        foreach (string publicKeyPem in publicKeyPems)
+        {
+            if (!string.IsNullOrWhiteSpace(publicKeyPem)
+                && TryVerify(json.Span, signature, publicKeyPem))
+            {
+                verifierPem = publicKeyPem;
+                break;
+            }
+        }
+
+        if (verifierPem is null)
         {
             error = "The update manifest signature does not match the release key.";
             return false;
@@ -268,7 +307,7 @@ public static class UpdateManifestCodec
                 }
 
                 byte[] payload = Encoding.UTF8.GetBytes(CreateAssetSignaturePayload(asset));
-                if (!TryVerify(payload, assetSignature, publicKeyPem))
+                if (!TryVerify(payload, assetSignature, verifierPem))
                 {
                     error = $"The {asset.Rid} package signature does not match the manifest.";
                     return false;

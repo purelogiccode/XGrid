@@ -19,9 +19,11 @@ connections skip the automatic check. Disable it with
 `XGRID_DISABLE_UPDATE_CHECK=1`, or use **Settings  Updates** to change the
 channel (`stable` or `beta`), run **Check now**, or turn the startup check off.
 
-No signed manifest is published for older releases, so XGrid falls back to the
-read-only GitHub release check. Set `XGRID_GITHUB_TOKEN` only to raise the
-GitHub API rate limit.
+When a stable release has no signed manifest, XGrid falls back to the GitHub
+release check for both the automatic check and **Check now**, and can download,
+verify, stage and install that release. A missing manifest or failed check is
+retried on the next launch. Set `XGRID_GITHUB_TOKEN` only to raise the GitHub
+API rate limit.
 
 ## Download and install
 
@@ -39,18 +41,24 @@ update prompt can start installation:
 - **Open verified package** still opens the installer or folder manually.
 
 An update is never applied while a game, recording or save-state write is in
-flight. The shell and core update together from the same signed bundle. The
-update state (`update-state.json`), last check, staged package, pending startup
-handshake and rollback record live beside the verified downloads and are shared
-with `XGrid.Cli`.
+flight. Enabling **Install updates automatically** in Settings  Updates queues
+the verified staged package (including a portable archive) for the next normal
+exit without showing the prompt. The shell and core update together from the
+same bundle. The update state (`update-state.json`), last check, staged package,
+pending startup handshake and rollback record live beside the verified
+downloads and are shared with `XGrid.Cli`.
 
 ## Platform rules
 
-- **Windows:** the per-user installer must be Authenticode signed. Unsigned
-  installers are refused and can still be opened manually from the release page.
+- **Windows:** a per-user installer must be Authenticode signed. When the
+  installer is unsigned, the signed manifest selects the portable archive and
+  XGrid extracts it into the install folder after verifying the signed size and
+  SHA-256; an unsigned installer is still refused and can be opened manually
+  from the release page.
 - **Linux:** the verified AppImage replaces the AppImage file atomically and
   keeps the previous file for rollback. Portable `tar.gz` folders update only
-  with explicit consent and only when writable.
+  with explicit consent (or the **Install updates automatically** preference)
+  and only when writable.
 - **macOS:** the verified DMG is mounted read-only and its `.app` must be
   Developer ID signed and notarized (accepted by Gatekeeper). Ad-hoc builds are
   refused and can still be opened manually.

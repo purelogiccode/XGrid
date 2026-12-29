@@ -214,9 +214,11 @@ jobs:
         run: pwsh -File scripts/package-smoke.ps1 -Dist dist -Rid win-x64
 
       - name: Sign the update manifest
-        if: env.XGRID_UPDATE_SIGNING_KEY != ''
         shell: pwsh
         run: |
+          if ([string]::IsNullOrWhiteSpace($env:XGRID_UPDATE_SIGNING_KEY)) {
+            throw 'XGRID_UPDATE_SIGNING_KEY is not configured; releases must publish a signed update manifest.'
+          }
           $version = "${{ inputs.tag }}".TrimStart('v')
           pwsh -File scripts/update-manifest.ps1 `
             -Dist dist `
@@ -229,12 +231,6 @@ jobs:
       - name: Verify the release tree
         shell: pwsh
         run: pwsh -File scripts/package-verify.ps1 -Dist dist
-
-      - name: Warn when the signed update manifest is skipped
-        if: env.XGRID_UPDATE_SIGNING_KEY == ''
-        shell: pwsh
-        run: |
-          Write-Host "::warning title=Signed update manifest omitted::XGRID_UPDATE_SIGNING_KEY is not configured; the release will fall back to the GitHub release check and cannot auto-update from a signed manifest."
 
       - name: Upload release tree
         uses: actions/upload-artifact@v7
@@ -369,19 +365,13 @@ jobs:
           path: dist
 
       - name: Check the signed update manifest
-        id: manifest
         shell: pwsh
         run: |
-          if (Test-Path 'dist/update-manifest.json') {
-            "present=true" >> $env:GITHUB_OUTPUT
-          }
-          else {
-            "present=false" >> $env:GITHUB_OUTPUT
-            Write-Host '::warning title=Update gate skipped::No signed update manifest was published; configure XGRID_UPDATE_SIGNING_KEY to run the N-1 to N update gate.'
+          if (-not (Test-Path 'dist/update-manifest.json')) {
+            throw 'No signed update manifest was published; the release cannot ship without update metadata.'
           }
 
       - name: Install previous release and apply the new one
-        if: steps.manifest.outputs.present == 'true'
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}

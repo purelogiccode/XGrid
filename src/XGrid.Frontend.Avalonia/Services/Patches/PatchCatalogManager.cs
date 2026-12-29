@@ -14,13 +14,13 @@ namespace XGrid.Frontend.Avalonia.Services.Patches;
 internal sealed class PatchCatalogManager
 {
     private readonly string _catalogDirectory;
-    private readonly string _publicKeyPem;
+    private readonly IReadOnlyList<string> _publicKeyPems;
     private readonly PatchCatalogStateStore _stateStore;
 
     /// <summary>Creates a catalog manager for a shell data folder.</summary>
     /// <param name="dataDirectory">Shell data folder.</param>
     public PatchCatalogManager(string dataDirectory)
-        : this(dataDirectory, UpdateSigningKeys.PublicKeyPem)
+        : this(dataDirectory, UpdateSigningKeys.PublicKeyPems)
     {
     }
 
@@ -28,11 +28,21 @@ internal sealed class PatchCatalogManager
     /// <param name="dataDirectory">Shell data folder.</param>
     /// <param name="publicKeyPem">PEM-encoded ECDSA P-256 public key.</param>
     internal PatchCatalogManager(string dataDirectory, string publicKeyPem)
+        : this(dataDirectory, [publicKeyPem])
+    {
+    }
+
+    private PatchCatalogManager(string dataDirectory, IReadOnlyList<string> publicKeyPems)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(dataDirectory);
-        ArgumentException.ThrowIfNullOrWhiteSpace(publicKeyPem);
+        ArgumentNullException.ThrowIfNull(publicKeyPems);
+        if (publicKeyPems.Count == 0)
+        {
+            throw new ArgumentException("At least one verification key is required.", nameof(publicKeyPems));
+        }
+
         _catalogDirectory = PatchCatalogStore.Directory(dataDirectory);
-        _publicKeyPem = publicKeyPem;
+        _publicKeyPems = publicKeyPems;
         _stateStore = new PatchCatalogStateStore(dataDirectory);
     }
 
@@ -46,7 +56,7 @@ internal sealed class PatchCatalogManager
     /// <param name="errors">Receives catalog rejection or entry errors.</param>
     public PatchCatalog LoadCatalog(out IReadOnlyList<string> errors)
     {
-        PatchCatalogLoadResult result = PatchCatalogStore.Load(_catalogDirectory, _publicKeyPem);
+        PatchCatalogLoadResult result = PatchCatalogStore.Load(_catalogDirectory, _publicKeyPems);
         errors = result.Errors;
         return result.Catalog;
     }

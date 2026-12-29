@@ -16,8 +16,10 @@ channel at most once per day:
   offer **Install now** or **Install on restart**.
 - **No network or a metered connection:** an automatic check is skipped and
   retried later. **Check now** in Settings  Updates always asks.
-- **No signed manifest yet:** XGrid falls back to the read-only GitHub release
-  check, so older releases still notify you.
+- **No signed manifest yet:** XGrid falls back to the GitHub release check for
+  stable builds, and **Check now** uses the same fallback. The verified package
+  can be downloaded, staged and installed from that release. A missing manifest
+  or failed check is retried on the next launch instead of waiting a full day.
 
 The last check, result, staged package, pending startup handshake and rollback
 record are stored in `%LOCALAPPDATA%\XGrid\updates\update-state.json` (the
@@ -27,7 +29,7 @@ state file for isolated tests and release gates.
 
 ## Signed manifest and trust model
 
-Each release can publish `update-manifest.json` and its detached
+Every release publishes `update-manifest.json` and its detached
 `update-manifest.json.sig` beside the packages. The manifest lists the channel,
 version, release-notes page, minimum version and one package per runtime
 identifier:
@@ -55,8 +57,8 @@ identifier:
 Trust is layered:
 
 1. **Manifest signature.** `update-manifest.json.sig` is an ECDSA P-256
-   signature over the exact manifest bytes. Only the public key embedded in
-   `src/XGrid.Diagnostics/UpdateManifest.cs` is trusted; the private key is
+   signature over the exact manifest bytes. Only the public keys embedded in
+   `src/XGrid.Diagnostics/UpdateManifest.cs` are trusted; the private key is
    offline and never committed.
 2. **Package record signature.** Each package row is signed separately over its
    RID, HTTPS URL, size, SHA-256 and package kind. A tampered row fails even
@@ -66,11 +68,14 @@ Trust is layered:
    refused. A staged package is checked again for size, SHA-256 and a newer
    version immediately before it is applied, so a changed or downgraded file is
    never installed.
-4. **Platform identity.** Windows automatic install accepts only an Authenticode
-   signed installer. macOS automatic install accepts only a Developer ID signed,
-   notarized application accepted by Gatekeeper. An unsigned Windows installer
-   or ad-hoc macOS build is refused with a clear reason; use the manual installer
-   or disk image from the release page instead.
+4. **Platform identity.** Windows automatic install runs an Authenticode-signed
+   installer when the release has one. When the installer is unsigned, the
+   manifest selects the signed portable archive instead and XGrid applies it
+   itself after verifying the manifest, size and SHA-256; a manifest that points
+   at an unsigned installer is refused. macOS automatic install accepts only a
+   Developer ID signed, notarized application accepted by Gatekeeper. An ad-hoc
+   macOS build is refused with a clear reason; use the manual disk image from
+   the release page instead.
 5. **Rejected manifests are cached.** A manifest whose signature failed is
    recorded by its SHA-256 and public-key fingerprint and is not retried until
    either the manifest bytes or the embedded key change.
@@ -82,15 +87,19 @@ Trust is layered:
 The private key is stored offline and as the `XGRID_UPDATE_SIGNING_KEY` release
 secret (base64 of the PKCS#8 PEM). `scripts/update-signing-key.ps1` generates or
 inspects the key; `scripts/update-manifest.ps1` signs a packaged tree. The
-release workflow runs the manifest step after every package gate passes. If the
-secret is not configured, the release omits the manifest and clients use the
-GitHub fallback until a signed release is published.
+release workflow runs the manifest step after every package gate passes and
+fails if the signing secret is missing, so a published release always carries
+a signed manifest. `scripts/update-manifest.ps1` selects the signed Windows
+portable archive when the installer is unsigned, so automatic Windows updates
+still work without an Authenticode certificate.
 
 ### Key rotation and recovery
 
 Rotate the update key by generating a new ECDSA P-256 key, embedding the new
-public key in a release and shipping that build before signing any manifest with
-the new private key. Keep the old public key in the verifier until every
+public key in `UpdateSigningKeys.PublicKeyPem`, keeping the old public key in
+`UpdateSigningKeys.LegacyPublicKeyPem`, and shipping that build before signing
+any manifest with the new private key. The verifier and the patch catalog try
+every key in `UpdateSigningKeys.PublicKeyPems`. Keep the old key until every
 supported version has the new key. Because rejected manifests are cached by
 key fingerprint, a rotated build retries a previously rejected manifest once
 with the new key. Signing the old manifest bytes again with a new key is not
@@ -115,8 +124,8 @@ running platform:
 
 By default the check and download run in the background, but installation asks
 for consent. Enable **Install updates automatically** in Settings  Updates to
-queue a verified staged update for the next normal exit; portable archive
-builds still ask before replacing their folder. The shell updates the frontend
+queue a verified staged update for the next normal exit without a prompt,
+including verified portable archive packages. The shell updates the frontend
 and core only together from the same signed package.
 
 ## Applying a staged update
@@ -139,7 +148,7 @@ Each platform has its own apply path:
 
 | Platform | Staged apply |
 | --- | --- |
-| Windows (`win-x64`, `win-arm64`) | Verified Authenticode-signed per-user installer runs `/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS /FORCECLOSEAPPLICATIONS /DIR=<install>` after the shell exits. The previous install folder is copied to the rollback folder first. |
+| Windows (`win-x64`, `win-arm64`) | A verified Authenticode-signed per-user installer runs `/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS /FORCECLOSEAPPLICATIONS /DIR=<install>` after the shell exits. When the release has no signing certificate, the signed manifest names the portable archive and XGrid extracts that bundle into the install folder instead. The previous install folder is copied to the rollback folder first. |
 | Linux AppImage (`linux-x64`, `linux-arm64`) | The verified AppImage replaces the running AppImage file atomically on the same filesystem; the previous AppImage is kept for rollback. Portable `tar.gz` builds replace the folder only with explicit consent and only when it is writable. |
 | macOS (`osx-arm64`) | The verified DMG is mounted read-only, its `XGrid.app` must pass `codesign --verify --deep --strict`, have a Developer ID team identifier and pass `spctl --assess`, then the `.app` bundle is replaced atomically. `~/Library` data stays outside the bundle. Ad-hoc or unnotarized builds are refused. |
 | Development / read-only | A git checkout or read-only application folder is never replaced; XGrid directs you to the release page. |

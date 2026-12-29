@@ -128,8 +128,8 @@ pwsh -File scripts/package-verify.ps1
 - [ ] `package-manifest.json` records the tagged commit and `dirty: false`.
 - [ ] If signing secrets are configured, `signed` is true and `signtool verify
       /pa` passes for every Windows first-party binary and installer.
-- [ ] `update-manifest.json` and `update-manifest.json.sig` are published beside
-      the archives when `XGRID_UPDATE_SIGNING_KEY` is configured; the version
+- [ ] `XGRID_UPDATE_SIGNING_KEY` is configured; `update-manifest.json` and
+      `update-manifest.json.sig` are published beside the archives, the version
       and every package RID match the tree, and `xgrid update verify` passes.
 - [ ] The update gate installs the previous release, applies the new one and
       verifies the installed version, settings and a save-state file:

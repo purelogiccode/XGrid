@@ -260,6 +260,15 @@ public sealed record UpdateState
             return true;
         }
 
+        // A missing manifest or a transient failure did not complete the
+        // signed check. Retry on the next launch instead of staying quiet for
+        // a whole day, so a newly published manifest is picked up promptly.
+        if (string.Equals(LastResult, UpdateCheckResults.NoManifest, StringComparison.Ordinal)
+            || string.Equals(LastResult, UpdateCheckResults.Failed, StringComparison.Ordinal))
+        {
+            return true;
+        }
+
         int hours = Math.Clamp(CheckIntervalHours, MinCheckIntervalHours, MaxCheckIntervalHours);
         return now - LastCheckUtc.Value >= TimeSpan.FromHours(hours);
     }

@@ -77,7 +77,7 @@ public sealed partial class UpdatePromptViewModel : ObservableObject
             CreateReleaseInfo(result, options.Version),
             options,
             runtimeIdentifier,
-            RequireManifest(result),
+            result.Manifest,
             null,
             service,
             installNow,
@@ -88,6 +88,11 @@ public sealed partial class UpdatePromptViewModel : ObservableObject
     private static GitHubUpdateInfo CreateReleaseInfo(UpdateCheckResult result, string currentVersion)
     {
         ArgumentNullException.ThrowIfNull(result);
+        if (result.GitHubRelease is not null)
+        {
+            return result.GitHubRelease with { CurrentVersion = currentVersion };
+        }
+
         UpdateManifest manifest = RequireManifest(result);
         var assets = new System.Collections.Generic.List<GitHubReleaseAsset>();
         foreach (UpdateManifestAsset asset in manifest.Assets)
@@ -149,18 +154,18 @@ public sealed partial class UpdatePromptViewModel : ObservableObject
                 ? null
                 : manifest.FindAsset(_runtimeIdentifier));
         _updateService = service;
-        _installNow = manifest is not null ? installNow : null;
-        _queueInstall = manifest is not null ? queueInstall : null;
+        _installNow = service is not null ? installNow : null;
+        _queueInstall = service is not null ? queueInstall : null;
         _asset = _manifestAsset is null
             ? _runtimeIdentifier is null
                 ? null
                 : GitHubUpdateDownloader.SelectAsset(update, _runtimeIdentifier)
             : CreateAsset(_manifestAsset);
-        if (manifest is not null
-            && service is not null
+        string latestVersion = manifest?.Version ?? update.LatestVersion.TrimStart('v', 'V');
+        if (service is not null
             && string.Equals(
                 service.State.StagedVersion,
-                manifest.Version,
+                latestVersion,
                 StringComparison.OrdinalIgnoreCase)
             && service.State.StagedPath is { Length: > 0 } staged
             && File.Exists(staged))
@@ -189,7 +194,7 @@ public sealed partial class UpdatePromptViewModel : ObservableObject
         if (DownloadedPath is not null)
         {
             Status = InstallOnExit
-                ? "XGrid " + manifest?.Version + " will install automatically when XGrid exits."
+                ? "XGrid " + latestVersion + " will install automatically when XGrid exits."
                 : "The verified package is already downloaded and ready to install.";
         }
     }
@@ -220,8 +225,7 @@ public sealed partial class UpdatePromptViewModel : ObservableObject
     public bool CanDownload => _asset is not null && !IsBusy && DownloadedPath is null;
 
     /// <summary>Gets a value indicating whether the skip action is available.</summary>
-    public bool CanSkip => _manifest is not null
-                           && _updateService is not null
+    public bool CanSkip => _updateService is not null
                            && !IsBusy
                            && DownloadedPath is null;
 
@@ -322,16 +326,31 @@ public sealed partial class UpdatePromptViewModel : ObservableObject
                         $"Downloading {_asset.Name}... {value.BytesReceived / 1048576.0:0.0} MB");
             });
 
-            UpdateDownloadResult result = _manifest is not null
-                                          && _manifestAsset is not null
-                                          && _updateService is not null
-                ? await _updateService.DownloadAsync(
+            UpdateDownloadResult result;
+            if (_manifest is not null && _manifestAsset is not null && _updateService is not null)
+            {
+                result = await _updateService
+                    .DownloadAsync(
                         _manifest,
                         _runtimeIdentifier,
                         progress,
                         cancellation.Token)
-                    .ConfigureAwait(true)
-                : await GitHubUpdateDownloader.DownloadAsync(
+                    .ConfigureAwait(true);
+            }
+            else if (_manifest is null && _updateService is not null)
+            {
+                result = await _updateService
+                    .DownloadGitHubReleaseAsync(
+                        _update,
+                        _runtimeIdentifier,
+                        progress,
+                        cancellation.Token)
+                    .ConfigureAwait(true);
+            }
+            else
+            {
+                result = await GitHubUpdateDownloader
+                    .DownloadAsync(
                         _update,
                         _runtimeIdentifier,
                         GitHubUpdateDownloader.DefaultDownloadDirectory(_update),
@@ -339,6 +358,7 @@ public sealed partial class UpdatePromptViewModel : ObservableObject
                         progress,
                         cancellation.Token)
                     .ConfigureAwait(true);
+            }
             _downloadCompleted = true;
 
             if (!result.Succeeded)
@@ -469,13 +489,14 @@ public sealed partial class UpdatePromptViewModel : ObservableObject
     [RelayCommand]
     private void SkipVersion()
     {
-        if (_manifest is null || _updateService is null)
+        if (_updateService is null)
         {
             return;
         }
 
-        _updateService.SkipVersion(_manifest.Version);
-        Status = "XGrid " + _manifest.Version + " will be skipped until a newer release is published.";
+        string version = _manifest?.Version ?? _update.LatestVersion.TrimStart('v', 'V');
+        _updateService.SkipVersion(version);
+        Status = "XGrid " + version + " will be skipped until a newer release is published.";
         OnPropertyChanged(nameof(CanSkip));
     }
 

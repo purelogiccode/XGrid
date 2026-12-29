@@ -92,13 +92,35 @@ foreach ($archive in $archives) {
     $byRid[$rid] += $archive
 }
 
+function Test-SignedInstaller([string]$filePath) {
+    if (-not (Test-Path $filePath)) { return $false }
+    try {
+        $signature = Get-AuthenticodeSignature -LiteralPath $filePath -ErrorAction Stop
+        return $signature.Status -eq 'Valid'
+    }
+    catch {
+        return $false
+    }
+}
+
 function Select-Package([string]$rid) {
     $entries = @($byRid[$rid])
     if ($entries.Count -eq 0) { return $null }
-    $preferred = if ($rid -like 'win-*') {
-        @('installer', 'bundle')
+    if ($rid -like 'win-*') {
+        # Automatic apply only runs an Authenticode-signed installer. When the
+        # release has no signing certificate, publish the signed portable
+        # archive for this RID so the updater can still apply it itself.
+        $installer = $entries | Where-Object { [string]$_.app -eq 'installer' } | Select-Object -First 1
+        $bundle = $entries | Where-Object { [string]$_.app -eq 'bundle' } | Select-Object -First 1
+        if ($installer) {
+            $installerPath = Join-Path $distPath ([string]$installer.file)
+            if (Test-SignedInstaller $installerPath) { return $installer }
+        }
+        if ($bundle) { return $bundle }
+        if ($installer) { return $installer }
     }
-    elseif ($rid -like 'linux-*') {
+
+    $preferred = if ($rid -like 'linux-*') {
         @('appimage', 'bundle')
     }
     elseif ($rid -like 'osx-*') {
@@ -207,39 +229,60 @@ if ($key) {    $signature = [Convert]::ToBase64String(
     [System.IO.File]::WriteAllText($signaturePath, $signature, [System.Text.UTF8Encoding]::new($false))
     $key.Dispose()
 
-    # Verify against the public key that is actually embedded in the client.
+    # Verify against the public keys that are actually embedded in the client.
     # This catches a rotated key before a release is published.
     $sourcePath = Join-Path $repo 'src/XGrid.Diagnostics/UpdateManifest.cs'
     $source = Get-Content $sourcePath -Raw
-    $publicMatch = [regex]::Match(
+    $publicMatches = [regex]::Matches(
         $source,
         '(?s)-----BEGIN PUBLIC KEY-----.*?-----END PUBLIC KEY-----')
-    if (-not $publicMatch.Success) { throw "no embedded public key in $sourcePath" }
-    $publicKey = [System.Security.Cryptography.ECDsa]::Create()
+    if ($publicMatches.Count -eq 0) { throw "no embedded public key in $sourcePath" }
+    $publicKeys = [System.Collections.Generic.List[System.Security.Cryptography.ECDsa]]::new()
     try {
-        $publicKey.ImportFromPem($publicMatch.Value)
+        foreach ($publicMatch in $publicMatches) {
+            $candidate = [System.Security.Cryptography.ECDsa]::Create()
+            try {
+                $candidate.ImportFromPem($publicMatch.Value)
+            }
+            catch {
+                $candidate.Dispose()
+                throw "the embedded public key could not be loaded: $($_.Exception.Message)"
+            }
+            $publicKeys.Add($candidate)
+        }
+
+        $manifestBytes = [System.IO.File]::ReadAllBytes($manifestPath)
+        $manifestSignature = [Convert]::FromBase64String((Get-Content $signaturePath -Raw).Trim())
+        $verifier = $null
+        foreach ($candidate in $publicKeys) {
+            if ($candidate.VerifyData(
+                    $manifestBytes,
+                    $manifestSignature,
+                    [System.Security.Cryptography.HashAlgorithmName]::SHA256)) {
+                $verifier = $candidate
+                break
+            }
+        }
+        if ($null -eq $verifier) {
+            throw 'the embedded public keys do not verify the manifest signature'
+        }
+
         foreach ($asset in $assets) {
             $assetSize = ([long]$asset.size).ToString([System.Globalization.CultureInfo]::InvariantCulture)
             $payload = "xgrid-update-asset-v1`n$($asset.rid)`n$($asset.url)`n$assetSize`n$($asset.sha256)`n$($asset.installerKind)"
             $assetSignature = [Convert]::FromBase64String([string]$asset.signature)
-            if (-not $publicKey.VerifyData(
+            if (-not $verifier.VerifyData(
                     [System.Text.Encoding]::UTF8.GetBytes($payload),
                     $assetSignature,
                     [System.Security.Cryptography.HashAlgorithmName]::SHA256)) {
                 throw "the embedded public key does not verify the $($asset.rid) package signature"
             }
         }
-
-        $manifestSignature = [Convert]::FromBase64String((Get-Content $signaturePath -Raw))
-        if (-not $publicKey.VerifyData(
-                [System.IO.File]::ReadAllBytes($manifestPath),
-                $manifestSignature,
-                [System.Security.Cryptography.HashAlgorithmName]::SHA256)) {
-            throw 'the embedded public key does not verify the manifest signature'
-        }
     }
     finally {
-        $publicKey.Dispose()
+        foreach ($publicKey in $publicKeys) {
+            $publicKey.Dispose()
+        }
     }
 
     Write-Host ("UPDATE MANIFEST SIGNED {0} ({1} packages)" -f $manifestPath, $assets.Count)

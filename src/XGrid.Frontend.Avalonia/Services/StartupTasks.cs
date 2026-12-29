@@ -32,16 +32,8 @@ public static class StartupTasks
 
             UpdateService service = viewModel.Updates.Service;
             UpdateCheckResult result = await service.CheckAsync(manual: false).ConfigureAwait(true);
-            if (result.Status == UpdateCheckStatus.NoManifest)
-            {
-                // Older releases predate the signed manifest. Keep the GitHub
-                // release check as the read-only fallback until one is published.
-                await ShowGitHubReleasePromptAsync(owner, options, viewModel).ConfigureAwait(true);
-                viewModel.Updates.Refresh();
-                return;
-            }
-
-            if (!result.UpdateAvailable || result.Manifest is null)
+            if (!result.UpdateAvailable
+                || (result.Manifest is null && result.GitHubRelease is null))
             {
                 if (result.Status is UpdateCheckStatus.Untrusted or UpdateCheckStatus.Failed)
                 {
@@ -56,14 +48,16 @@ public static class StartupTasks
                 return;
             }
 
+            string latestVersion = result.Manifest?.Version
+                                   ?? result.GitHubRelease!.LatestVersion.TrimStart('v', 'V');
             Log.Information(
                 "A newer release is available: {LatestVersion} (running {CurrentVersion})",
-                result.Manifest.Version,
+                latestVersion,
                 options.Version);
 
             bool alreadyStaged = string.Equals(
                                       result.State.StagedVersion,
-                                      result.Manifest.Version,
+                                      latestVersion,
                                       StringComparison.OrdinalIgnoreCase)
                                   && result.State.StagedPath is { Length: > 0 } staged
                                   && System.IO.File.Exists(staged);
@@ -72,14 +66,18 @@ public static class StartupTasks
                 string? rid = GitHubUpdateDownloader.SelectTargetRid();
                 if (rid is not null)
                 {
-                    UpdateDownloadResult download = await service
-                        .DownloadAsync(result.Manifest, rid)
-                        .ConfigureAwait(true);
+                    UpdateDownloadResult download = result.Manifest is not null
+                        ? await service
+                            .DownloadAsync(result.Manifest, rid)
+                            .ConfigureAwait(true)
+                        : await service
+                            .DownloadGitHubReleaseAsync(result.GitHubRelease!, rid)
+                            .ConfigureAwait(true);
                     if (download.Succeeded)
                     {
                         Log.Information(
                             "Downloaded update {Version} to {Path}",
-                            result.Manifest.Version,
+                            latestVersion,
                             download.FilePath);
                     }
                     else
@@ -91,8 +89,16 @@ public static class StartupTasks
                 }
             }
 
-            viewModel.Updates.QueueAutomaticInstallOnExit();
+            bool automaticInstallQueued = viewModel.Updates.QueueAutomaticInstallOnExit();
             viewModel.Updates.Refresh();
+            if (automaticInstallQueued)
+            {
+                Log.Information(
+                    "Update {Version} is staged and queued to install when XGrid exits",
+                    latestVersion);
+                return;
+            }
+
             var apply = new UpdateApplyService(options);
             UpdateApplyResult InstallNow()
             {
@@ -169,7 +175,8 @@ public static class StartupTasks
 
             var dialogs = new FileDialogService { Window = owner };
             await dialogs.OpenUriAsync(
-                    result.Manifest.ReleaseNotesUrl
+                    result.Manifest?.ReleaseNotesUrl
+                    ?? result.GitHubRelease?.ReleaseUrl
                     ?? new Uri(options.RepositoryUrl + "/releases", UriKind.Absolute))
                 .ConfigureAwait(true);
         }
@@ -179,42 +186,5 @@ public static class StartupTasks
             // interrupt a launch or produce a second bug report for themselves.
             Log.Debug(exception, "The startup network tasks did not complete");
         }
-    }
-
-    private static async Task ShowGitHubReleasePromptAsync(
-        Window owner,
-        DiagnosticsOptions options,
-        MainWindowViewModel viewModel)
-    {
-        Log.Debug("No signed manifest is published; falling back to the GitHub release check");
-        GitHubUpdateInfo? update = await GitHubUpdateChecker.CheckAsync(options).ConfigureAwait(true);
-        if (update is not { UpdateAvailable: true })
-        {
-            return;
-        }
-
-        if (string.Equals(
-                update.LatestVersion.TrimStart('v', 'V'),
-                viewModel.Updates.Service.State.SkippedVersion,
-                StringComparison.OrdinalIgnoreCase))
-        {
-            Log.Debug("The GitHub release {Version} is skipped", update.LatestVersion);
-            return;
-        }
-
-        Log.Information(
-            "A newer GitHub release is available: {LatestVersion} (running {CurrentVersion})",
-            update.LatestVersion,
-            update.CurrentVersion);
-
-        var prompt = new UpdatePromptWindow(new UpdatePromptViewModel(update, options));
-        bool openRepository = await prompt.ShowDialog<bool>(owner).ConfigureAwait(true);
-        if (!openRepository)
-        {
-            return;
-        }
-
-        var dialogs = new FileDialogService { Window = owner };
-        await dialogs.OpenUriAsync(update.ReleaseUrl).ConfigureAwait(true);
     }
 }

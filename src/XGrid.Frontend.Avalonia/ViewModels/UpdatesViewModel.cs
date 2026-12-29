@@ -22,6 +22,7 @@ public sealed partial class UpdatesViewModel : ObservableObject
     private readonly MainWindowViewModel _shell;
     private readonly UpdateService _service;
     private UpdateManifest? _manifest;
+    private GitHubUpdateInfo? _githubUpdate;
     private Uri? _releaseNotesUrl;
     private bool _loading;
 
@@ -152,10 +153,13 @@ public sealed partial class UpdatesViewModel : ObservableObject
         {
             UpdateCheckResult result = await _service.CheckAsync(manual: true).ConfigureAwait(true);
             _manifest = result.Manifest;
+            _githubUpdate = result.GitHubRelease;
             LoadFromState(result.State, result.Message);
             if (result.UpdateAvailable)
             {
-                _shell.ShowToast("XGrid " + result.Manifest!.Version + " is available.");
+                string version = result.Manifest?.Version
+                                 ?? result.GitHubRelease!.LatestVersion.TrimStart('v', 'V');
+                _shell.ShowToast("XGrid " + version + " is available.");
             }
 
             _shell.AddLog(LogLevel.Info, "Update check: " + result.Message, reportBug: false);
@@ -182,10 +186,10 @@ public sealed partial class UpdatesViewModel : ObservableObject
             return;
         }
 
-        if (_manifest is null)
+        if (_manifest is null && _githubUpdate is null)
         {
             await CheckNowAsync().ConfigureAwait(true);
-            if (_manifest is null)
+            if (_manifest is null && _githubUpdate is null)
             {
                 return;
             }
@@ -215,9 +219,11 @@ public sealed partial class UpdatesViewModel : ObservableObject
                         CultureInfo.InvariantCulture,
                         $"Downloading... {value.BytesReceived / 1048576.0:0.0} MB");
             });
-            UpdateDownloadResult result = await _service
-                .DownloadAsync(_manifest, rid, progress)
-                .ConfigureAwait(true);
+            string version = _manifest?.Version
+                             ?? _githubUpdate!.LatestVersion.TrimStart('v', 'V');
+            UpdateDownloadResult result = _manifest is not null
+                ? await _service.DownloadAsync(_manifest, rid, progress).ConfigureAwait(true)
+                : await _service.DownloadGitHubReleaseAsync(_githubUpdate!, rid, progress).ConfigureAwait(true);
             if (!result.Succeeded)
             {
                 LastError = result.Error;
@@ -228,10 +234,10 @@ public sealed partial class UpdatesViewModel : ObservableObject
             Progress = 1;
             StatusText = "The package was verified and is ready to open.";
             LoadFromState(_service.State, StatusText);
-            _shell.ShowToast("Update " + _manifest.Version + " was verified.");
+            _shell.ShowToast("Update " + version + " was verified.");
             _shell.AddLog(
                 LogLevel.Info,
-                $"Downloaded update {_manifest.Version} to {result.FilePath}",
+                $"Downloaded update {version} to {result.FilePath}",
                 reportBug: false);
         }
         catch (Exception exception)
@@ -425,7 +431,8 @@ public sealed partial class UpdatesViewModel : ObservableObject
     }
 
     /// <summary>Queues the staged package when the automatic-install preference is enabled.</summary>
-    public void QueueAutomaticInstallOnExit()
+    /// <returns><see langword="true"/> when the update is queued for the next exit.</returns>
+    public bool QueueAutomaticInstallOnExit()
     {
         UpdateState state = _service.ReloadState();
         if (!state.InstallAutomatically
@@ -434,22 +441,23 @@ public sealed partial class UpdatesViewModel : ObservableObject
             || string.IsNullOrWhiteSpace(state.StagedPath)
             || !File.Exists(state.StagedPath))
         {
-            return;
+            return false;
         }
 
         try
         {
             var apply = new UpdateApplyService(AppDiagnostics.Options);
-            UpdateApplyResult result = apply.QueueInstallOnExit(portableConsent: false);
+            UpdateApplyResult result = apply.QueueInstallOnExit(portableConsent: true);
             if (result.Succeeded)
             {
                 LoadFromState(_service.ReloadState(), result.Message);
                 _shell.AddLog(LogLevel.Info, result.Message, reportBug: false);
+                _shell.ShowToast(
+                    "XGrid " + (result.Version ?? state.StagedVersion) + " will install when XGrid exits.");
+                return true;
             }
-            else
-            {
-                Log.Debug("The automatic staged install was not queued: {Message}", result.Message);
-            }
+
+            Log.Debug("The automatic staged install was not queued: {Message}", result.Message);
         }
         catch (Exception exception) when (exception is IOException
                                               or UnauthorizedAccessException
@@ -458,6 +466,8 @@ public sealed partial class UpdatesViewModel : ObservableObject
         {
             Log.Warning(exception, "The automatic staged install could not be queued");
         }
+
+        return false;
     }
 
     /// <summary>Starts the detached helper for a queued install when XGrid exits.</summary>
@@ -502,6 +512,7 @@ public sealed partial class UpdatesViewModel : ObservableObject
 
         _service.UpdatePreferences(state => state with { Channel = UpdateChannels.ToKey(channel) });
         _manifest = null;
+        _githubUpdate = null;
         LoadFromState(_service.State, "Channel set to " + UpdateChannels.ToKey(channel) + ".");
     }
 
@@ -518,6 +529,10 @@ public sealed partial class UpdatesViewModel : ObservableObject
     partial void OnInstallAutomaticallyChanged(bool value)
     {
         SavePreference(state => state with { InstallAutomatically = value });
+        if (!_loading && value)
+        {
+            _ = QueueAutomaticInstallOnExit();
+        }
     }
 
     partial void OnIsBusyChanged(bool value)

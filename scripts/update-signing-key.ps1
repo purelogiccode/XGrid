@@ -94,5 +94,6 @@ finally {
 if ($generated) {
     Write-Host ''
     Write-Host 'The current public key constant must already match this key. If it does not,'
-    Write-Host 'replace UpdateSigningKeys.PublicKeyPem and ship that build before signing.'
+    Write-Host 'replace UpdateSigningKeys.PublicKeyPem, keep the old key in LegacyPublicKeyPem,'
+    Write-Host 'and ship that build before signing manifests with the new key.'
 }

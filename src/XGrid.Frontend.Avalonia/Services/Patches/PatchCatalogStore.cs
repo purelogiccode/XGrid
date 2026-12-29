@@ -48,20 +48,34 @@ internal static class PatchCatalogStore
         return Path.Combine(TitlePatchStore.Directory(dataDirectory), "catalog");
     }
 
-    /// <summary>Loads and verifies the catalog using the embedded release key.</summary>
+    /// <summary>Loads and verifies the catalog using the embedded release keys.</summary>
     /// <param name="directory">Catalog folder; a missing manifest is an offline, empty catalog.</param>
     public static PatchCatalogLoadResult Load(string directory)
     {
-        return Load(directory, UpdateSigningKeys.PublicKeyPem);
+        return Load(directory, UpdateSigningKeys.PublicKeyPems);
     }
 
-    /// <summary>Loads and verifies the catalog with an explicit public key.</summary>
+    /// <summary>Loads and verifies the catalog with one explicit public key.</summary>
     /// <param name="directory">Catalog folder.</param>
     /// <param name="publicKeyPem">PEM-encoded ECDSA P-256 public key.</param>
     internal static PatchCatalogLoadResult Load(string directory, string publicKeyPem)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(directory);
         ArgumentException.ThrowIfNullOrWhiteSpace(publicKeyPem);
+        return Load(directory, [publicKeyPem]);
+    }
+
+    /// <summary>Loads and verifies the catalog with a set of trusted public keys.</summary>
+    /// <param name="directory">Catalog folder.</param>
+    /// <param name="publicKeyPems">PEM-encoded ECDSA P-256 public keys.</param>
+    internal static PatchCatalogLoadResult Load(string directory, IReadOnlyList<string> publicKeyPems)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(directory);
+        ArgumentNullException.ThrowIfNull(publicKeyPems);
+        if (publicKeyPems.Count == 0)
+        {
+            throw new ArgumentException("At least one verification key is required.", nameof(publicKeyPems));
+        }
+
         string manifestPath = Path.Combine(directory, ManifestFileName);
         var errors = new List<string>();
         if (!File.Exists(manifestPath))
@@ -86,13 +100,13 @@ internal static class PatchCatalogStore
             }
 
             string signature = File.ReadAllText(signaturePath);
-            if (!TryVerifySignature(rawManifest, signature, publicKeyPem))
+            if (!TryVerifySignature(rawManifest, signature, publicKeyPems))
             {
                 errors.Add("The patch catalog manifest signature does not match the release key.");
                 return new PatchCatalogLoadResult { Errors = errors };
             }
 
-            PatchCatalog? catalog = ParseManifest(rawManifest, directory, publicKeyPem, errors);
+            PatchCatalog? catalog = ParseManifest(rawManifest, directory, publicKeyPems, errors);
             return new PatchCatalogLoadResult { Catalog = catalog ?? PatchCatalog.Empty, Errors = errors };
         }
         catch (Exception exception) when (exception is IOException
@@ -108,7 +122,7 @@ internal static class PatchCatalogStore
     private static PatchCatalog? ParseManifest(
         byte[] rawManifest,
         string directory,
-        string publicKeyPem,
+        IReadOnlyList<string> publicKeyPems,
         List<string> errors)
     {
         string json = Encoding.UTF8.GetString(rawManifest);
@@ -190,7 +204,7 @@ internal static class PatchCatalogStore
                     document,
                     directory,
                     manifestHash,
-                    publicKeyPem,
+                    publicKeyPems,
                     out PatchCatalogEntry? entry,
                     out IReadOnlyList<string> entryErrors))
             {
@@ -220,7 +234,7 @@ internal static class PatchCatalogStore
         EntryDocument document,
         string directory,
         string manifestHash,
-        string publicKeyPem,
+        IReadOnlyList<string> publicKeyPems,
         out PatchCatalogEntry? entry,
         out IReadOnlyList<string> errors)
     {
@@ -324,7 +338,7 @@ internal static class PatchCatalogStore
                         titleId,
                         version,
                         id,
-                        publicKeyPem,
+                        publicKeyPems,
                         out PatchCatalogPatch? patch,
                         out string patchError))
                 {
@@ -379,7 +393,7 @@ internal static class PatchCatalogStore
         uint entryTitleId,
         uint? entryVersion,
         string entryId,
-        string publicKeyPem,
+        IReadOnlyList<string> publicKeyPems,
         out PatchCatalogPatch? patch,
         out string error)
     {
@@ -434,7 +448,7 @@ internal static class PatchCatalogStore
                 return false;
             }
 
-            if (!TryVerifySignature(bytes, signature, publicKeyPem))
+            if (!TryVerifySignature(bytes, signature, publicKeyPems))
             {
                 error = $"the detached signature for '{relative}' does not match the release key.";
                 return false;
@@ -562,7 +576,10 @@ internal static class PatchCatalogStore
         return false;
     }
 
-    private static bool TryVerifySignature(byte[] data, string signatureText, string publicKeyPem)
+    private static bool TryVerifySignature(
+        byte[] data,
+        string signatureText,
+        IReadOnlyList<string> publicKeyPems)
     {
         byte[] signature;
         try
@@ -583,18 +600,31 @@ internal static class PatchCatalogStore
             return false;
         }
 
-        try
+        foreach (string publicKeyPem in publicKeyPems)
         {
-            using ECDsa key = ECDsa.Create();
-            key.ImportFromPem(publicKeyPem);
-            return key.VerifyData(data, signature, HashAlgorithmName.SHA256);
+            if (string.IsNullOrWhiteSpace(publicKeyPem))
+            {
+                continue;
+            }
+
+            try
+            {
+                using ECDsa key = ECDsa.Create();
+                key.ImportFromPem(publicKeyPem);
+                if (key.VerifyData(data, signature, HashAlgorithmName.SHA256))
+                {
+                    return true;
+                }
+            }
+            catch (Exception exception) when (exception is CryptographicException
+                                                  or ArgumentException
+                                                  or FormatException)
+            {
+                // Try the next trusted release key.
+            }
         }
-        catch (Exception exception) when (exception is CryptographicException
-                                              or ArgumentException
-                                              or FormatException)
-        {
-            return false;
-        }
+
+        return false;
     }
 
     private static bool IsSafeEntryId(string id)

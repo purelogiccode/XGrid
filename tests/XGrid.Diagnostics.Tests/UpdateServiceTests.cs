@@ -184,6 +184,131 @@ public sealed class UpdateServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task Check_WhenTheManifestIsMissing_ReportsTheNewerGitHubReleaseAsync()
+    {
+        var handler = new UpdateHandler().Map(
+            "https://api.github.com/repos/purelogiccode/XGrid/releases/latest",
+            Encoding.UTF8.GetBytes(
+                """
+                {
+                  "tag_name": "v3.0.0",
+                  "name": "XGrid 3.0.0",
+                  "html_url": "https://github.com/purelogiccode/XGrid/releases/tag/v3.0.0",
+                  "draft": false,
+                  "prerelease": false,
+                  "assets": [
+                    {
+                      "name": "XGrid-win-x64.zip",
+                      "browser_download_url": "https://github.com/purelogiccode/XGrid/releases/download/v3.0.0/XGrid-win-x64.zip",
+                      "url": "https://api.github.com/repos/purelogiccode/XGrid/releases/assets/1",
+                      "size": 4
+                    }
+                  ]
+                }
+                """));
+        UpdateService service = CreateService(handler);
+
+        UpdateCheckResult result = await service.CheckAsync(manual: true);
+
+        Assert.Equal(UpdateCheckStatus.Available, result.Status);
+        Assert.True(result.UpdateAvailable);
+        Assert.Null(result.Manifest);
+        Assert.NotNull(result.GitHubRelease);
+        Assert.Equal("v3.0.0", result.GitHubRelease.LatestVersion);
+        Assert.Equal("3.0.0", _store.Load().AvailableVersion);
+        Assert.Equal(UpdateCheckResults.Available, _store.Load().LastResult);
+    }
+
+    [Fact]
+    public async Task Check_WhenTheManifestIsMissingAndTheGitHubReleaseIsSkipped_ReportsSkippedAsync()
+    {
+        _ = _store.Save(new UpdateState { SkippedVersion = "3.0.0" });
+        var handler = new UpdateHandler().Map(
+            "https://api.github.com/repos/purelogiccode/XGrid/releases/latest",
+            Encoding.UTF8.GetBytes(
+                """{"tag_name":"v3.0.0","draft":false,"prerelease":false}"""));
+        UpdateService service = CreateService(handler);
+
+        UpdateCheckResult result = await service.CheckAsync(manual: true);
+
+        Assert.Equal(UpdateCheckStatus.Skipped, result.Status);
+        Assert.NotNull(result.GitHubRelease);
+        Assert.Equal(UpdateCheckResults.Skipped, _store.Load().LastResult);
+    }
+
+    [Fact]
+    public async Task Check_WhenTheBetaManifestIsMissing_DoesNotUseTheStableGitHubFallbackAsync()
+    {
+        _ = _store.Save(new UpdateState { Channel = UpdateChannels.Beta });
+        var handler = new UpdateHandler();
+        UpdateService service = CreateService(handler);
+
+        UpdateCheckResult result = await service.CheckAsync(manual: true);
+
+        Assert.Equal(UpdateCheckStatus.NoManifest, result.Status);
+        Assert.Null(result.GitHubRelease);
+        Assert.DoesNotContain(
+            handler.Requests,
+            request => request.Contains("api.github.com", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public async Task DownloadGitHubRelease_RecordsTheVerifiedPackageAsStagedAsync()
+    {
+        const string version = "98.76.54";
+        byte[] content = Encoding.UTF8.GetBytes("fallback-update-payload");
+        string hash = Convert.ToHexStringLower(SHA256.HashData(content));
+        var asset = new GitHubReleaseAsset
+        {
+            Name = "XGrid-win-x64.zip",
+            DownloadUrl = new Uri("https://example.test/XGrid-win-x64.zip", UriKind.Absolute),
+            Size = content.Length,
+        };
+        var checksums = new GitHubReleaseAsset
+        {
+            Name = "SHA256SUMS-win-x64.txt",
+            DownloadUrl = new Uri("https://example.test/SHA256SUMS-win-x64.txt", UriKind.Absolute),
+        };
+        var update = new GitHubUpdateInfo
+        {
+            CurrentVersion = "1.0.0",
+            LatestVersion = "v" + version,
+            ReleaseUrl = new Uri("https://example.test/release", UriKind.Absolute),
+            Assets = [asset, checksums],
+        };
+        var handler = new UpdateHandler()
+            .Map(asset.DownloadUrl.ToString(), content)
+            .Map(
+                checksums.DownloadUrl.ToString(),
+                Encoding.UTF8.GetBytes($"{hash}  XGrid-win-x64.zip\n"));
+        UpdateService service = CreateService(
+            new UpdateHandler(),
+            downloadClient: new HttpClient(handler));
+        string downloadDirectory = GitHubUpdateDownloader.DefaultDownloadDirectory(version);
+        try
+        {
+            UpdateDownloadResult result = await service.DownloadGitHubReleaseAsync(update, "win-x64");
+
+            Assert.True(result.Succeeded, result.Error);
+            UpdateState state = _store.Load();
+            Assert.Equal(version, state.StagedVersion);
+            Assert.Equal(result.FilePath, state.StagedPath);
+            Assert.Equal(hash, state.StagedSha256);
+            Assert.Equal(content.Length, state.StagedSize);
+            Assert.Equal(UpdatePackageKinds.Archive, state.StagedKind);
+            Assert.Equal(version, state.AvailableVersion);
+            Assert.Equal(update.ReleaseUrl, state.ReleaseNotesUrl);
+        }
+        finally
+        {
+            if (Directory.Exists(downloadDirectory))
+            {
+                Directory.Delete(downloadDirectory, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
     public async Task DownloadVerified_WritesTheExactVerifiedBytesAsync()
     {
         byte[] content = Encoding.UTF8.GetBytes("xgrid-update-payload");

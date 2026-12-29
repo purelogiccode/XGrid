@@ -33,6 +33,38 @@ public sealed class UpdateManifestTests : IDisposable
     }
 
     [Fact]
+    public void Manifest_VerifiesWithAnyTrustedKeyDuringRotation()
+    {
+        using ECDsa other = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        (byte[] json, string signature) = CreateManifest();
+
+        bool valid = UpdateManifestCodec.TryRead(
+            json,
+            signature,
+            [other.ExportSubjectPublicKeyInfoPem(), _key.ExportSubjectPublicKeyInfoPem()],
+            out UpdateManifest? manifest,
+            out string error);
+
+        Assert.True(valid, error);
+        Assert.Equal("9.9.9", manifest!.Version);
+    }
+
+    [Fact]
+    public void Manifest_RejectsASignatureFromAnUnknownKey()
+    {
+        using ECDsa other = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        (byte[] json, string signature) = CreateManifest();
+
+        Assert.False(UpdateManifestCodec.TryRead(
+            json,
+            signature,
+            other.ExportSubjectPublicKeyInfoPem(),
+            out _,
+            out string error));
+        Assert.Contains("signature", error, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public void Manifest_RejectsTamperedManifestBytes()
     {
         (byte[] json, string signature) = CreateManifest();

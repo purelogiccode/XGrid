@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Security.Cryptography;
 using Avalonia.Media;
 using XGrid.Diagnostics;
 using XGrid.Frontend.Avalonia.Models;
@@ -236,6 +237,76 @@ public sealed class PresentationModelTests : IDisposable
         Assert.True(model.InstallOnExit);
         Assert.False(model.CanQueueInstall);
         Assert.Equal("XGrid 1.4.0 will install when XGrid exits.", model.Status);
+    }
+
+    [Fact]
+    public void UpdatePrompt_FromGitHubFallbackOffersInstallForStagedPackage()
+    {
+        Directory.CreateDirectory(_directory);
+        string package = Path.Combine(_directory, "XGrid-win-x64.zip");
+        byte[] payload = [0x50, 0x4b, 0x03, 0x04];
+        File.WriteAllBytes(package, payload);
+        string hash = Convert.ToHexStringLower(SHA256.HashData(payload));
+        var store = new UpdateStateStore(Path.Combine(_directory, "updates", "update-state.json"));
+        Assert.True(store.Save(new UpdateState
+        {
+            StagedVersion = "1.4.0",
+            StagedPath = package,
+            StagedKind = UpdatePackageKinds.Archive,
+            StagedSha256 = hash,
+            StagedSize = payload.Length,
+        }));
+        var options = new DiagnosticsOptions { Version = "1.2.3" };
+        var service = new UpdateService(options, store);
+        var update = new GitHubUpdateInfo
+        {
+            CurrentVersion = options.Version,
+            LatestVersion = "v1.4.0",
+            ReleaseUrl = new Uri("https://example.test/releases/v1.4.0", UriKind.Absolute),
+            Assets = [Asset("XGrid-win-x64.zip", payload.Length)],
+        };
+        var result = new UpdateCheckResult
+        {
+            Status = UpdateCheckStatus.Available,
+            GitHubRelease = update,
+            State = store.Load(),
+            Message = "XGrid 1.4.0 is available.",
+        };
+        int installCalls = 0;
+        int queueCalls = 0;
+        var model = new UpdatePromptViewModel(
+            result,
+            options,
+            service,
+            "win-x64",
+            () =>
+            {
+                installCalls++;
+                return new UpdateApplyResult
+                {
+                    Status = UpdateApplyStatus.Applied,
+                    Message = "XGrid 1.4.0 was installed.",
+                };
+            },
+            () =>
+            {
+                queueCalls++;
+                return new UpdateApplyResult
+                {
+                    Status = UpdateApplyStatus.Scheduled,
+                    Message = "XGrid 1.4.0 will install when XGrid exits.",
+                };
+            });
+
+        Assert.True(model.HasDownload);
+        Assert.True(model.CanInstallNow);
+        Assert.True(model.CanQueueInstall);
+        model.InstallNowCommand.Execute(null);
+        Assert.Equal(1, installCalls);
+        Assert.True(model.InstallStarted);
+        model.QueueInstallCommand.Execute(null);
+        Assert.Equal(1, queueCalls);
+        Assert.True(model.InstallOnExit);
     }
 
     [Fact]

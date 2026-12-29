@@ -44,8 +44,17 @@ Automatic updates trust two independent layers:
   HTTPS URL, size, SHA-256 and package kind;
 - the platform identity of the package: Authenticode for Windows installers
   and Developer ID signing plus notarization (Gatekeeper) for macOS bundles.
-  Linux AppImages are verified by signed size, SHA-256 and ELF validation before
-  the atomic replacement.
+  When a Windows installer is unsigned, the signed manifest names the portable
+  archive, which XGrid extracts itself after signed size and SHA-256
+  verification. Linux AppImages are verified by signed size, SHA-256 and ELF
+  validation before the atomic replacement.
+
+When a release has no signed manifest, the older stable-channel fallback reads
+the GitHub release and verifies the package against its published checksum file
+before staging; the signed manifest remains the preferred path.
+
+Clients accept a manifest signed by any key embedded in
+`src/XGrid.Diagnostics/UpdateManifest.cs` (current and legacy rotation keys).
 
 Clients reject a manifest with a bad or missing signature, a package whose
 size or SHA-256 differs, a wrong channel, a manifest below its
@@ -54,9 +63,11 @@ version. A rejected manifest is cached by its SHA-256 and public-key
 fingerprint so the same bytes are not fetched again.
 
 The private key is never stored in the repository; releases read it from the
-`XGRID_UPDATE_SIGNING_KEY` secret or an offline PEM file. Rotate by generating a
-new key, embedding its public key in a shipped release, and only then signing
-manifests with the new key. Keep the old public key in the verifier until old
+`XGRID_UPDATE_SIGNING_KEY` secret or an offline PEM file, and the release
+workflow fails if the secret is absent. Rotate by generating a new key,
+embedding its public key in `UpdateSigningKeys.PublicKeyPem`, keeping the old
+key in `UpdateSigningKeys.LegacyPublicKeyPem`, shipping that release, and only
+then signing manifests with the new key. Keep the old public key until old
 supported releases are outside the update window. If the key is lost, recover
 with a release signed by a still-trusted key or a manual install; an invalid
 signature never bypasses verification. The full client behavior, trust model

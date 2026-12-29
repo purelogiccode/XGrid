@@ -92,6 +92,9 @@ public sealed class UpdateStateTests : IDisposable
         Assert.False(state.IsCheckDue(now));
         Assert.True((state with { LastCheckUtc = now.AddHours(-24) }).IsCheckDue(now));
         Assert.True((state with { LastCheckUtc = null }).IsCheckDue(now));
+        Assert.True((state with { LastResult = UpdateCheckResults.NoManifest }).IsCheckDue(now));
+        Assert.True((state with { LastResult = UpdateCheckResults.Failed }).IsCheckDue(now));
+        Assert.False((state with { LastResult = UpdateCheckResults.UpToDate }).IsCheckDue(now));
         Assert.False((state with { CheckOnStartup = false }).IsCheckDue(now));
     }
 
