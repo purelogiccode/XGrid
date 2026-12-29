@@ -25,7 +25,8 @@ extern "C" {
 #define XGRID_XID_SBC_OUTPUT_REPORT_SIZE 22u
 #define XGRID_XID_SBC_WORDS 7u
 
-/* The XGDI button bit mask, shared by the shell input record and XID reports. */
+/* The XGDI button bit mask, shared by the shell input record and XID reports.
+ */
 enum {
     XGRID_XID_BUTTON_A = 0,
     XGRID_XID_BUTTON_B = 1,
@@ -82,9 +83,10 @@ typedef struct XGridXidSbcState {
  * subtype). `buttons` is the XGDI mask; sticks are signed 16-bit, triggers
  * 0..32767.
  */
-void xgrid_xid_build_gamepad_report(
-    uint8_t out[XGRID_XID_INPUT_REPORT_SIZE], uint32_t buttons, int32_t lx,
-    int32_t ly, int32_t rx, int32_t ry, int32_t lt, int32_t rt);
+void xgrid_xid_build_gamepad_report(uint8_t out[XGRID_XID_INPUT_REPORT_SIZE],
+                                    uint32_t buttons, int32_t lx, int32_t ly,
+                                    int32_t rx, int32_t ry, int32_t lt,
+                                    int32_t rt);
 
 /*
  * Builds a 20-byte light-gun report (XID subtype 0x50). The trigger is the A
@@ -92,18 +94,18 @@ void xgrid_xid_build_gamepad_report(
  * stick carries the absolute aim position and the on-screen bit is set while
  * the gun points at the picture. `rx` and `ry` are the gun's thumbstick.
  */
-void xgrid_xid_build_lightgun_report(
-    uint8_t out[XGRID_XID_INPUT_REPORT_SIZE], uint32_t buttons, bool trigger,
-    int16_t aim_x, int16_t aim_y, bool on_screen, int16_t rx, int16_t ry);
+void xgrid_xid_build_lightgun_report(uint8_t out[XGRID_XID_INPUT_REPORT_SIZE],
+                                     uint32_t buttons, bool trigger,
+                                     int16_t aim_x, int16_t aim_y,
+                                     bool on_screen, int16_t rx, int16_t ry);
 
 /*
  * Builds the 26-byte Steel Battalion report. The aiming bytes and the high
  * bytes of the 16-bit rotation, sight and pedal fields carry the analog state,
  * mirroring the controller's XID report layout.
  */
-void xgrid_xid_build_sbc_report(
-    uint8_t out[XGRID_XID_SBC_INPUT_REPORT_SIZE],
-    const XGridXidSbcState *state);
+void xgrid_xid_build_sbc_report(uint8_t out[XGRID_XID_SBC_INPUT_REPORT_SIZE],
+                                const XGridXidSbcState *state);
 
 /*
  * The shell packs the Steel Battalion state into the standard seven XGDI
@@ -116,10 +118,10 @@ void xgrid_xid_build_sbc_report(
  *   word 5: right_pedal (bits 0..15)
  *   word 6: reserved (zero)
  */
-void xgrid_xid_encode_sbc_words(
-    const XGridXidSbcState *state, uint32_t words[XGRID_XID_SBC_WORDS]);
-void xgrid_xid_decode_sbc_words(
-    const uint32_t words[XGRID_XID_SBC_WORDS], XGridXidSbcState *state);
+void xgrid_xid_encode_sbc_words(const XGridXidSbcState *state,
+                                uint32_t words[XGRID_XID_SBC_WORDS]);
+void xgrid_xid_decode_sbc_words(const uint32_t words[XGRID_XID_SBC_WORDS],
+                                XGridXidSbcState *state);
 
 #ifdef __cplusplus
 }

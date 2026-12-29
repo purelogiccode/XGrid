@@ -32,8 +32,8 @@ static int xgridfolder_probe(const uint8_t *buf, int buf_size,
     return 0;
 }
 
-static bool xgridfolder_game_read(void *opaque, uint64_t offset,
-                                  void *buffer, size_t size)
+static bool xgridfolder_game_read(void *opaque, uint64_t offset, void *buffer,
+                                  size_t size)
 {
     BDRVXgridFolderState *s = opaque;
 
@@ -62,11 +62,10 @@ static int xgridfolder_open(BlockDriverState *bs, QDict *options, int flags,
 
     uint64_t size = xgrid_folder_image_size(s->image);
     Error *mod_err = NULL;
-    if (!xgrid_mod_image_open(xgridfolder_game_read, s, size, NULL,
-                              &s->mods, &mod_err)) {
+    if (!xgrid_mod_image_open(xgridfolder_game_read, s, size, NULL, &s->mods,
+                              &mod_err)) {
         fprintf(stderr, "xgrid-mods: folder overlay disabled: %s\n",
-                mod_err != NULL ? error_get_pretty(mod_err) :
-                                  "overlay failed");
+                mod_err != NULL ? error_get_pretty(mod_err) : "overlay failed");
         error_free(mod_err);
         s->mods = NULL;
     }
@@ -105,13 +104,13 @@ xgridfolder_co_preadv(BlockDriverState *bs, int64_t offset, int64_t bytes,
     while (done < bytes) {
         int64_t chunk = MIN(bytes - done, (int64_t)sizeof(buffer));
         bool has_mods = s->mods != NULL;
-        int ret = has_mods
-                      ? xgrid_mod_image_read(
-                            s->mods, (uint64_t)offset + (uint64_t)done,
-                            buffer, (size_t)chunk)
-                      : xgrid_folder_image_read(
-                            s->image, (uint64_t)offset + (uint64_t)done,
-                            buffer, (size_t)chunk);
+        int ret =
+            has_mods ?
+                xgrid_mod_image_read(s->mods, (uint64_t)offset + (uint64_t)done,
+                                     buffer, (size_t)chunk) :
+                xgrid_folder_image_read(s->image,
+                                        (uint64_t)offset + (uint64_t)done,
+                                        buffer, (size_t)chunk);
         if (ret < 0) {
             return ret;
         }

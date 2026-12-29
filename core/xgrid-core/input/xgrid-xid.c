@@ -49,9 +49,10 @@ static uint8_t analog_button(uint32_t buttons, int bit)
     return (buttons & XGRID_XID_BUTTON_MASK(bit)) != 0 ? 0xff : 0;
 }
 
-void xgrid_xid_build_gamepad_report(
-    uint8_t out[XGRID_XID_INPUT_REPORT_SIZE], uint32_t buttons, int32_t lx,
-    int32_t ly, int32_t rx, int32_t ry, int32_t lt, int32_t rt)
+void xgrid_xid_build_gamepad_report(uint8_t out[XGRID_XID_INPUT_REPORT_SIZE],
+                                    uint32_t buttons, int32_t lx, int32_t ly,
+                                    int32_t rx, int32_t ry, int32_t lt,
+                                    int32_t rt)
 {
     uint16_t digital = 0;
 
@@ -99,9 +100,10 @@ void xgrid_xid_build_gamepad_report(
     put_le16(out + 18, (uint16_t)clamp_i16(ry));
 }
 
-void xgrid_xid_build_lightgun_report(
-    uint8_t out[XGRID_XID_INPUT_REPORT_SIZE], uint32_t buttons, bool trigger,
-    int16_t aim_x, int16_t aim_y, bool on_screen, int16_t rx, int16_t ry)
+void xgrid_xid_build_lightgun_report(uint8_t out[XGRID_XID_INPUT_REPORT_SIZE],
+                                     uint32_t buttons, bool trigger,
+                                     int16_t aim_x, int16_t aim_y,
+                                     bool on_screen, int16_t rx, int16_t ry)
 {
     uint16_t digital = 0;
 
@@ -147,9 +149,8 @@ void xgrid_xid_build_lightgun_report(
     put_le16(out + 18, (uint16_t)ry);
 }
 
-void xgrid_xid_build_sbc_report(
-    uint8_t out[XGRID_XID_SBC_INPUT_REPORT_SIZE],
-    const XGridXidSbcState *state)
+void xgrid_xid_build_sbc_report(uint8_t out[XGRID_XID_SBC_INPUT_REPORT_SIZE],
+                                const XGridXidSbcState *state)
 {
     uint64_t buttons = state->buttons;
 
@@ -178,33 +179,31 @@ void xgrid_xid_build_sbc_report(
     out[25] = (uint8_t)state->gear;
 }
 
-void xgrid_xid_encode_sbc_words(
-    const XGridXidSbcState *state, uint32_t words[XGRID_XID_SBC_WORDS])
+void xgrid_xid_encode_sbc_words(const XGridXidSbcState *state,
+                                uint32_t words[XGRID_XID_SBC_WORDS])
 {
     uint64_t buttons = state->buttons;
 
     words[0] = (uint32_t)buttons;
     words[1] = ((uint32_t)(buttons >> 32) & 0xffu) |
-               ((uint32_t)state->aim_x << 8) |
-               ((uint32_t)state->aim_y << 16) |
+               ((uint32_t)state->aim_x << 8) | ((uint32_t)state->aim_y << 16) |
                ((uint32_t)(state->tuner & 0x0fu) << 24);
-    words[2] = (uint16_t)state->rotation |
-               ((uint32_t)(uint16_t)state->sight_x << 16);
+    words[2] =
+        (uint16_t)state->rotation | ((uint32_t)(uint16_t)state->sight_x << 16);
     words[3] = (uint16_t)state->sight_y |
                ((uint32_t)(uint8_t)state->gear << 16) |
                ((uint32_t)state->flags << 24);
-    words[4] = (uint32_t)state->left_pedal |
-               ((uint32_t)state->middle_pedal << 16);
+    words[4] =
+        (uint32_t)state->left_pedal | ((uint32_t)state->middle_pedal << 16);
     words[5] = (uint32_t)state->right_pedal;
     words[6] = 0;
 }
 
-void xgrid_xid_decode_sbc_words(
-    const uint32_t words[XGRID_XID_SBC_WORDS], XGridXidSbcState *state)
+void xgrid_xid_decode_sbc_words(const uint32_t words[XGRID_XID_SBC_WORDS],
+                                XGridXidSbcState *state)
 {
     memset(state, 0, sizeof(*state));
-    state->buttons = (uint64_t)words[0] |
-                     ((uint64_t)(words[1] & 0xffu) << 32);
+    state->buttons = (uint64_t)words[0] | ((uint64_t)(words[1] & 0xffu) << 32);
     state->aim_x = (uint8_t)(words[1] >> 8);
     state->aim_y = (uint8_t)(words[1] >> 16);
     state->tuner = (uint8_t)((words[1] >> 24) & 0x0fu);

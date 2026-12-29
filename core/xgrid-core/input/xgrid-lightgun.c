@@ -29,9 +29,9 @@ static float clamp_unit(float value)
     return value;
 }
 
-void xgrid_lightgun_update(
-    XGridLightgunState *state, int64_t now_ms,
-    const XGridLightgunSample *sample, XGridLightgunOutput *out)
+void xgrid_lightgun_update(XGridLightgunState *state, int64_t now_ms,
+                           const XGridLightgunSample *sample,
+                           XGridLightgunOutput *out)
 {
     float x = state->x;
     float y = state->y;
@@ -55,12 +55,10 @@ void xgrid_lightgun_update(
                     dt_ms = XGRID_LIGHTGUN_MAX_STEP_MS;
                 }
             }
-            x = clamp_unit(
-                x + sample->move_x * XGRID_LIGHTGUN_MOVE_SPEED *
-                        ((float)dt_ms / 1000.0f));
-            y = clamp_unit(
-                y + sample->move_y * XGRID_LIGHTGUN_MOVE_SPEED *
-                        ((float)dt_ms / 1000.0f));
+            x = clamp_unit(x + sample->move_x * XGRID_LIGHTGUN_MOVE_SPEED *
+                                   ((float)dt_ms / 1000.0f));
+            y = clamp_unit(y + sample->move_y * XGRID_LIGHTGUN_MOVE_SPEED *
+                                   ((float)dt_ms / 1000.0f));
             aim_on = true;
         }
     }
@@ -77,9 +75,9 @@ void xgrid_lightgun_update(
     state->reload_was_down = reload;
 
     bool off = reload || now_ms < state->off_until_ms;
-    bool fire = sample->pointer_trigger || sample->pad_trigger ||
-                (off && now_ms - state->off_from_ms >=
-                           XGRID_LIGHTGUN_RELOAD_FIRE_MS);
+    bool fire =
+        sample->pointer_trigger || sample->pad_trigger ||
+        (off && now_ms - state->off_from_ms >= XGRID_LIGHTGUN_RELOAD_FIRE_MS);
     bool on = aim_on && !off;
     int16_t lx = 0;
     int16_t ly = 0;

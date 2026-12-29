@@ -34,18 +34,26 @@ tests=(
     test-xgrid-mailbox
     test-xgrid-frame
     test-xgrid-host-input
+    test-xgrid-xid
+    test-xgrid-lightgun
     test-xgrid-lifecycle
     test-xgrid-settings
     test-xgrid-media
+    test-xgrid-folder
     test-xgrid-media-cache
     test-xgrid-decode-cache
     test-xgrid-dvd-auth
+    test-xgrid-eeprom
     test-xgrid-video-timing
     test-xgrid-pvideo
     test-xgrid-p3-approx
     test-xgrid-pgraph
     test-xgrid-vk-overrides
     test-xgrid-xblc
+    test-xgrid-mixeng
+    test-xgrid-subframe
+    test-xgrid-cheats
+    test-xgrid-mods
     test-xgrid-shader-cache
     test-xgrid-media-worker
     test-xgrid-fuzz

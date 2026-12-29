@@ -49,9 +49,9 @@ typedef struct XGridLightgunOutput {
 } XGridLightgunOutput;
 
 /* Advances one light gun's aim and reload state. */
-void xgrid_lightgun_update(
-    XGridLightgunState *state, int64_t now_ms,
-    const XGridLightgunSample *sample, XGridLightgunOutput *out);
+void xgrid_lightgun_update(XGridLightgunState *state, int64_t now_ms,
+                           const XGridLightgunSample *sample,
+                           XGridLightgunOutput *out);
 
 #ifdef __cplusplus
 }
