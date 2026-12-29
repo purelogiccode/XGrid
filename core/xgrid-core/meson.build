@@ -87,6 +87,9 @@ system_ss.add(files('display/xgrid-video-timing.c'))
 # PVIDEO overlay register decoding shared by the GL and Vulkan display paths.
 system_ss.add(files('display/xgrid-pvideo.c'))
 
+# CRT beam simulator subframe scheduling for the Vulkan presenter.
+system_ss.add(files('display/xgrid-subframe.c'))
+
 # Host audio streams for the APU monitor and USB audio capture. The QEMU mixer
 # and its device backends stay the emulated audio path.
 system_ss.add(files(

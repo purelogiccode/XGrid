@@ -72,8 +72,17 @@ replaces the built-in filter, FXAA, downsampling and FSR while active. Relative
 names resolve in the current directory, beside the core (including its
 `presets/` folder) and in `shaders/` under the core settings base path. Bundled
 presets are `crt/crt-lottes.slangp`, `crt/crt-guest-advanced.slangp`,
-`crt/crt-geom.slangp` and `subframe-bfi/crt-beam-simulator.slangp` (the beam
-simulator currently receives one subframe and falls back to passthrough).
+`crt/crt-geom.slangp` and `subframe-bfi/crt-beam-simulator.slangp`.
+
+The CRT beam simulator receives librashader subframes when the display refresh
+is a whole multiple (2 to 8 times, within 1%) of the console's 50 or 60 Hz
+refresh at normal speed: the core presents one subframe per display refresh
+with `total_subframes`/`current_subframe`, keeps the frame's preset input for
+rescans and restarts a still frame's scan at the next console vblank. While
+the beam runs, presentation follows the display refresh even if a lower
+frame-rate limit is set. Other displays, fast-forward and non-Vulkan renderers
+feed one subframe and the shader falls back to passthrough. Subframes remain
+presentation-only.
 
 **Shader preset parameters** is a semicolon-separated `name=value` list for the
 active preset's declared parameters, for example `shadowMask=1.5;maskstr=0.5`.

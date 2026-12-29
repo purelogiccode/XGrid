@@ -50,10 +50,28 @@ bool xemu_vk_present_supports_family(void *physical_device, uint32_t family);
 
 /**
  * Presents one Vulkan frame into a window of @p width by @p height pixels.
- * Returns false when the frame is not a Vulkan surface or presentation failed.
+ * @p total_subframes and @p current_subframe describe the frame's place in a
+ * subframe schedule (1 of 1 for ordinary frames). Returns false when the frame
+ * is not a Vulkan surface or presentation failed.
  */
 bool xemu_vk_present_frame(const struct XGridFrameSurface *frame, int width,
-                           int height, bool flip);
+                           int height, bool flip, int total_subframes,
+                           int current_subframe);
+
+/**
+ * Returns true when the active Vulkan shader preset is the CRT beam
+ * simulator and can receive subframes.
+ */
+bool xemu_vk_present_beam_active(void);
+
+/**
+ * Presents a subframe (including a rescan of subframe 1) of the cached
+ * shader-preset input. Used for display refreshes that fall between guest
+ * frames; the renderer's display image is not sampled again. Returns false
+ * when the cached input is not available or the present failed.
+ */
+bool xemu_vk_present_preset_subframe(int total_subframes,
+                                     int current_subframe);
 
 /**
  * Consumes the presenter-to-renderer handoff semaphore, if one is pending.

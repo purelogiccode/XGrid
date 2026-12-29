@@ -51,6 +51,7 @@
 #include "../xgrid-core/display/xgrid-display.h"
 #include "../xgrid-core/display/xgrid-speed.h"
 #include "../xgrid-core/display/xgrid-frame-sink.h"
+#include "../xgrid-core/display/xgrid-subframe.h"
 #include "../xgrid-core/record/xgrid-record.h"
 #include "../xgrid-core/command/xgrid-command.h"
 #include "../xgrid-core/context/xgrid-context.h"
@@ -1446,6 +1447,11 @@ static void report_stats(void)
 static int64_t present_next_ns;
 static int64_t present_interval_ns;
 
+/* Subframe state shared with the frame sink while one guest frame is drawn. */
+static XGridSubframeState g_present_subframe;
+static int g_present_subframe_total = 1;
+static int g_present_subframe_current = 1;
+
 static int64_t present_target_interval_ns(int limit)
 {
     int speed = qatomic_read(&xemu_speed_multiplier);
@@ -1568,7 +1574,9 @@ static bool xemu_frame_sink_present(void *opaque,
     }
 
     if (frame->kind == XGRID_FRAME_KIND_VULKAN_IMAGE) {
-        return xemu_vk_present_frame(frame, width, height, flip);
+        return xemu_vk_present_frame(frame, width, height, flip,
+                                     g_present_subframe_total,
+                                     g_present_subframe_current);
     }
 
     if (frame->kind != XGRID_FRAME_KIND_GL_TEXTURE) {
@@ -2971,6 +2979,7 @@ static bool xemu_lifecycle_run(void *opaque, char *error, size_t size)
     struct xemu_console *scon = state->scon;
     uint64_t settings_revision = xgrid_settings_revision();
     int64_t next_no_flip_probe_ns = 0;
+    bool present_recover_pending = false;
 
     (void)error;
     (void)size;
@@ -2995,13 +3004,32 @@ static bool xemu_lifecycle_run(void *opaque, char *error, size_t size)
         /*
          * Pace presentation from the core, never from the frontend. The
          * guest keeps running at its own pace; the limit only decides how
-         * often the latest guest picture is sampled and presented.
+         * often the latest guest picture is sampled and presented. The CRT
+         * beam simulator needs every display refresh while it scans a frame.
          */
         int frame_limit = xgrid_present_resolve_frame_limit(
             xgrid_present_frame_limit(), xemu_get_window_refresh_hz());
-        present_reconfigure(frame_limit > 0
-                                ? present_target_interval_ns(frame_limit)
-                                : 0);
+        int64_t configured_interval =
+            frame_limit > 0 ? present_target_interval_ns(frame_limit) : 0;
+        uint64_t guest_interval_ns = nv2a_get_refresh_interval_ns();
+        int beam_subframes = 0;
+        if (!counters_only && xemu_vk_present_beam_active()) {
+            beam_subframes = xgrid_present_subframe_count(
+                xemu_get_window_refresh_hz(), guest_interval_ns,
+                xemu_get_speed_multiplier());
+        }
+        xgrid_subframe_configure(&g_present_subframe, beam_subframes,
+                                 guest_interval_ns);
+        if (xgrid_subframe_active(&g_present_subframe) &&
+            !g_present_subframe.has_frame) {
+            present_recover_pending = true;
+        }
+        int64_t desired_interval =
+            xgrid_subframe_active(&g_present_subframe)
+                ? (int64_t)xgrid_present_refresh_interval_ns(
+                      xemu_get_window_refresh_hz())
+                : configured_interval;
+        present_reconfigure(desired_interval);
         int64_t now = qemu_clock_get_ns(QEMU_CLOCK_REALTIME);
         int64_t delay = present_delay_ns(now);
         if (delay > 0) {
@@ -3037,21 +3065,24 @@ static bool xemu_lifecycle_run(void *opaque, char *error, size_t size)
         bool flip_update = flip_generation != scon->guest_flip_seen;
         bool vga_update = vga_generation != scon->vga_handled_generation;
         bool other_update = state_generation != scon->state_update_seen;
-        bool forced = settings_changed;
         uint64_t frame_hash_generation;
-
-        if (qatomic_read(&screenshot_pending) ||
-            xgrid_display_frame_hash_pending(&frame_hash_generation) ||
-            xgrid_record_wants_frame() || xemu_overlay_refresh_due()) {
-            forced = true;
-        }
+        bool screenshot_request =
+            qatomic_read(&screenshot_pending) != 0;
+        bool frame_hash_request =
+            xgrid_display_frame_hash_pending(&frame_hash_generation);
+        bool record_request = xgrid_record_wants_frame();
+        bool overlay_due = xemu_overlay_refresh_due();
+        bool probe_due =
+            flip_generation == 0 && now >= next_no_flip_probe_ns;
+        bool forced = settings_changed || screenshot_request ||
+                      frame_hash_request || record_request || overlay_due ||
+                      probe_due || present_recover_pending;
 
         /*
          * Some still scenes draw 3D content without ever submitting a flip;
          * keep an initial/low-rate probe for them until the title flips once.
          */
-        if (flip_generation == 0 && now >= next_no_flip_probe_ns) {
-            forced = true;
+        if (probe_due) {
             next_no_flip_probe_ns = now + 250000000LL;
         }
 
@@ -3083,6 +3114,66 @@ static bool xemu_lifecycle_run(void *opaque, char *error, size_t size)
         bool has_content = flip_update || other_update || vga_update || forced;
         bool request_render = forced || other_update ||
                               (flip_update && has_3d_surface);
+        bool subframe_new_frame =
+            flip_update || other_update || vga_update || settings_changed ||
+            screenshot_request || frame_hash_request || record_request ||
+            probe_due || present_recover_pending;
+
+        if (xgrid_subframe_active(&g_present_subframe)) {
+            uint32_t late_us = 0;
+            if (!present_due(now, &late_us)) {
+                continue;
+            }
+            int subframe = 1;
+            int total_subframes = g_present_subframe.total_subframes;
+            XGridSubframeAction action = xgrid_subframe_next(
+                &g_present_subframe, subframe_new_frame, now, &subframe,
+                &total_subframes);
+            if (action == XGRID_SUBFRAME_HOLD) {
+                present_skip(now);
+                continue;
+            }
+            if (action == XGRID_SUBFRAME_NEW_FRAME) {
+                if (!xemu_poll_present_sync(scon)) {
+                    xemu_wait_display_update(update_generation, 1);
+                    continue;
+                }
+                g_present_subframe_total = total_subframes;
+                g_present_subframe_current = 1;
+                bool presented = gl_render_frame(scon, request_render);
+                g_present_subframe_total = 1;
+                g_present_subframe_current = 1;
+                if (presented) {
+                    if (late_us > 0) {
+                        xgrid_present_note_late(late_us);
+                    }
+                    xgrid_subframe_advance(&g_present_subframe, action, now);
+                    present_recover_pending = false;
+                    if (settings_changed) {
+                        settings_revision = current_settings;
+                    }
+                    present_advance(now);
+                } else {
+                    present_skip(now);
+                }
+                continue;
+            }
+            bool presented =
+                xemu_poll_present_sync(scon) &&
+                xemu_vk_present_preset_subframe(total_subframes, subframe);
+            if (presented) {
+                if (late_us > 0) {
+                    xgrid_present_note_late(late_us);
+                }
+                xgrid_subframe_advance(&g_present_subframe, action, now);
+                present_advance(now);
+            } else {
+                xgrid_subframe_reset(&g_present_subframe);
+                present_recover_pending = true;
+                present_skip(now);
+            }
+            continue;
+        }
 
         if (present_interval_ns > 0) {
             uint32_t late_us = 0;
@@ -3098,8 +3189,11 @@ static bool xemu_lifecycle_run(void *opaque, char *error, size_t size)
                 continue;
             }
             bool presented = gl_render_frame(scon, request_render);
-            if (presented && late_us > 0) {
-                xgrid_present_note_late(late_us);
+            if (presented) {
+                present_recover_pending = false;
+                if (late_us > 0) {
+                    xgrid_present_note_late(late_us);
+                }
             }
             if (settings_changed) {
                 settings_revision = current_settings;
@@ -3118,6 +3212,9 @@ static bool xemu_lifecycle_run(void *opaque, char *error, size_t size)
             continue;
         }
         bool presented = gl_render_frame(scon, request_render);
+        if (presented) {
+            present_recover_pending = false;
+        }
         if (settings_changed) {
             settings_revision = current_settings;
         }

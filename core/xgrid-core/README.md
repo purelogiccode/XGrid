@@ -26,6 +26,7 @@ is a patch rebase, not a re-port.
 | `media/xgrid-dvd-auth.c`, `media/xgrid-dvd-auth-core.c`, `media/xgrid-dvd-auth.h` | Xbox DVD authentication: MODE SENSE(10)/MODE SELECT(10) page `0x3e` challenge state, the synthetic Sphinx challenge table and signed READ DVD STRUCTURE security sector, and the guest kernel public-key replacement. |
 | `display/xgrid-video-timing.c`, `.h` | Guest VGA vertical-total and vblank refresh interval helpers (50 Hz for 625-line PAL50 modes, 60 Hz otherwise). |
 | `display/xgrid-pvideo.c`, `.h` | PVIDEO overlay register decoding and reset for both overlay buffers (geometry, scale, format and the shared color key) shared by the GL and Vulkan display paths. |
+| `display/xgrid-subframe.c`, `.h` | CRT beam simulator subframe scheduler: detects the bundled beam preset, derives 2-8 refreshes per console frame from the display refresh and guest vblank interval, and chooses new-frame, next-subframe, rescan and hold actions; covered by `test-xgrid-subframe`. |
 | `display/xgrid-display.c` | Presentation filter/overlay selection, preset path/parameter settings, SIMD pixel-row conversion and the headless display sink. The core always owns the picture; the shell never presents frames. |
 | `presets/` | Bundled libretro slang shader presets (`crt/crt-guest-advanced.slangp`, `crt/crt-lottes.slangp`, `crt/crt-geom.slangp` and `subframe-bfi/crt-beam-simulator.slangp`) with their upstream notices and provenance in `presets/README.md`. |
 | `diagnostics/xgrid-stats-overlay.c`, `.h` | Rolling presented-frame cadence window, nearest-rank percentile snapshot and 5DO-style stats overlay text format. |
@@ -86,7 +87,13 @@ semicolon-separated `name=value` tuning pairs; an empty value restores the
 preset defaults on the command layer and `CONFIG RESET present.preset-params`
 clears that layer back to the environment, TOML or default. Screenshots and
 recordings read the core display image, so they do not include the preset
-chain.
+chain. For the bundled CRT beam simulator, the present loop schedules
+librashader subframes when the display refresh is a whole multiple (2 to 8
+times, within 1%) of the guest 50/60 Hz vblank interval at normal speed: it
+feeds `total_subframes`/`current_subframe` one refresh at a time, keeps the
+preset input for cached rescans and follows the display refresh while the
+beam runs. Other displays feed one subframe and the shader falls back to
+passthrough.
 
 The frame-rate, diagnostics, input-display and 5DO-style stats overlays are core
 features drawn by `ui/xemu-overlay.cc`; the stats overlay toggle is

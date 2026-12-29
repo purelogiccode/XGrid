@@ -32,12 +32,26 @@ bool xemu_vk_present_supports_family(void *physical_device, uint32_t family)
 }
 
 bool xemu_vk_present_frame(const XGridFrameSurface *frame, int width, int height,
-                           bool flip)
+                           bool flip, int total_subframes, int current_subframe)
 {
     (void)frame;
     (void)width;
     (void)height;
     (void)flip;
+    (void)total_subframes;
+    (void)current_subframe;
+    return false;
+}
+
+bool xemu_vk_present_beam_active(void)
+{
+    return false;
+}
+
+bool xemu_vk_present_preset_subframe(int total_subframes, int current_subframe)
+{
+    (void)total_subframes;
+    (void)current_subframe;
     return false;
 }
 

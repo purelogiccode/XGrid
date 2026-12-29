@@ -21,6 +21,10 @@ The NTSC composite/S-Video/RF and PAL presets are not bundled: their signal
 pass files have no license notice of their own, so their provenance is not
 verified for redistribution.
 
-The CRT beam simulator writes one frame over several display refreshes. XGrid
-does not schedule subframe presentation yet, so it currently receives one
-subframe and the shader falls back to passthrough.
+The CRT beam simulator writes one frame over several display refreshes. On
+the Vulkan presentation path XGrid schedules subframes when the display
+refresh is a whole multiple (2 to 8 times, within 1%) of the console's 50 or
+60 Hz refresh at normal speed. It passes `total_subframes` and
+`current_subframe` to librashader, keeps the frame's preset input for
+rescans, and restarts a still frame's scan at the next console vblank. Other
+displays receive one subframe and the shader falls back to passthrough.
