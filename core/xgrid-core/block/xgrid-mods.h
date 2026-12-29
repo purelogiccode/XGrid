@@ -77,9 +77,13 @@ bool xgrid_mods_xbe_identity(const uint8_t *xbe, size_t length,
  * documents). */
 bool xgrid_mods_apply_ips(const uint8_t *ips, size_t ips_len, uint8_t *xbe,
                           size_t xbe_len, char *why, size_t why_size);
-bool xgrid_mods_apply_jmp(const char *path, uint8_t *xbe, size_t xbe_len,
+/* Applies a JMP patch. @xbe may grow through APPEND records; on success
+ * *out_xbe (a new buffer owned by the caller) and *out_len hold the patched
+ * executable. On failure *out_xbe is NULL and the input is unchanged. */
+bool xgrid_mods_apply_jmp(const char *path, const uint8_t *xbe, size_t xbe_len,
                           const uint8_t *original_xbe, size_t original_len,
-                          uint32_t title_id, uint32_t game_region, char *why,
+                          uint32_t title_id, uint32_t game_region,
+                          uint8_t **out_xbe, size_t *out_len, char *why,
                           size_t why_size);
 bool xgrid_mods_apply_line(const XGridModPatchOp *op, uint8_t *xbe,
                            size_t xbe_len, char *why, size_t why_size);

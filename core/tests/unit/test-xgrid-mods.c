@@ -335,6 +335,25 @@ static uint32_t test_crc32(const uint8_t *data, size_t size)
     return crc ^ 0xFFFFFFFFu;
 }
 
+static bool apply_jmp_in_place(const char *path, uint8_t *xbe, size_t xbe_len,
+                               const uint8_t *original, size_t original_len,
+                               uint32_t title_id, uint32_t game_region,
+                               char *why, size_t why_size)
+{
+    uint8_t *out = NULL;
+    size_t out_len = 0;
+    bool ok = xgrid_mods_apply_jmp(path, xbe, xbe_len, original, original_len,
+                                   title_id, game_region, &out, &out_len, why,
+                                   why_size);
+
+    if (ok) {
+        g_assert_cmpuint(out_len, ==, xbe_len);
+        memcpy(xbe, out, xbe_len);
+    }
+    g_free(out);
+    return ok;
+}
+
 static void test_jmp_patch(void)
 {
     char *root = g_dir_make_tmp("xgrid-jmp-XXXXXX", NULL);
@@ -364,7 +383,7 @@ static void test_jmp_patch(void)
     write_text(path, text);
 
     g_assert_cmphex(xgrid_mods_jmp_title(path), ==, TEST_TITLE_ID);
-    g_assert_true(xgrid_mods_apply_jmp(path, xbe, sizeof(xbe), original,
+    g_assert_true(apply_jmp_in_place(path, xbe, sizeof(xbe), original,
                                        sizeof(original), TEST_TITLE_ID, 1u, why,
                                        sizeof(why)));
     g_assert_cmphex(xbe[0x410], ==, 0xCC);
@@ -374,22 +393,67 @@ static void test_jmp_patch(void)
     g_assert_cmphex(xbe[0x430], ==, original[0x430]);
 
     memcpy(xbe, original, sizeof(xbe));
-    g_assert_false(xgrid_mods_apply_jmp(path, xbe, sizeof(xbe), original,
+    g_assert_false(apply_jmp_in_place(path, xbe, sizeof(xbe), original,
                                         sizeof(original), 0x4D530005u, 1u, why,
                                         sizeof(why)));
     g_assert_cmpmem(xbe, sizeof(xbe), original, sizeof(original));
 
     write_text(path, "version=4D530004\n# [-]\nAPPEND: 00 01\n");
     memcpy(xbe, original, sizeof(xbe));
-    g_assert_false(xgrid_mods_apply_jmp(path, xbe, sizeof(xbe), original,
+    g_assert_false(apply_jmp_in_place(path, xbe, sizeof(xbe), original,
                                         sizeof(original), TEST_TITLE_ID, 1u,
                                         why, sizeof(why)));
 
+    uint8_t *appended = NULL;
+    size_t appended_len = 0;
     write_text(path, "version=4D530004\nAPPEND: 00 01\n");
-    memcpy(xbe, original, sizeof(xbe));
-    g_assert_false(xgrid_mods_apply_jmp(path, xbe, sizeof(xbe), original,
-                                        sizeof(original), TEST_TITLE_ID, 1u,
-                                        why, sizeof(why)));
+    g_assert_true(xgrid_mods_apply_jmp(path, xbe, sizeof(xbe), original,
+                                       sizeof(original), TEST_TITLE_ID, 1u,
+                                       &appended, &appended_len, why,
+                                       sizeof(why)));
+    g_assert_cmpuint(appended_len, ==, sizeof(xbe) + 2);
+    g_assert_cmpmem(appended, sizeof(xbe), original, sizeof(xbe));
+    g_assert_cmphex(appended[sizeof(xbe)], ==, 0x00);
+    g_assert_cmphex(appended[sizeof(xbe) + 1], ==, 0x01);
+    g_free(appended);
+    appended = NULL;
+
+    /*
+     * APPEND grows the executable at its current end; later records see the
+     * appended bytes, including find records and offset records.
+     */
+    write_text(path,
+               "version=4D530004\n"
+               "APPEND: 11 22 33 44\n"
+               "00001200: AA BB\n"
+               "33 44\n"
+               "55 66\n");
+    g_assert_true(xgrid_mods_apply_jmp(path, xbe, sizeof(xbe), original,
+                                       sizeof(original), TEST_TITLE_ID, 1u,
+                                       &appended, &appended_len, why,
+                                       sizeof(why)));
+    g_assert_cmpuint(appended_len, ==, sizeof(xbe) + 4);
+    g_assert_cmpmem(appended, sizeof(xbe), original, sizeof(xbe));
+    g_assert_cmphex(appended[0x1200], ==, 0xAA);
+    g_assert_cmphex(appended[0x1201], ==, 0xBB);
+    g_assert_cmphex(appended[0x1202], ==, 0x55);
+    g_assert_cmphex(appended[0x1203], ==, 0x66);
+    g_free(appended);
+
+    /* A second APPEND adds after the first one, keeping both. */
+    write_text(path,
+               "version=4D530004\n"
+               "APPEND: 01\n"
+               "APPEND: 02 03\n");
+    g_assert_true(xgrid_mods_apply_jmp(path, xbe, sizeof(xbe), original,
+                                       sizeof(original), TEST_TITLE_ID, 1u,
+                                       &appended, &appended_len, why,
+                                       sizeof(why)));
+    g_assert_cmpuint(appended_len, ==, sizeof(xbe) + 3);
+    g_assert_cmphex(appended[sizeof(xbe)], ==, 0x01);
+    g_assert_cmphex(appended[sizeof(xbe) + 1], ==, 0x02);
+    g_assert_cmphex(appended[sizeof(xbe) + 2], ==, 0x03);
+    g_free(appended);
 
     /*
      * A later patch writes the current executable, so it can override or
@@ -398,7 +462,7 @@ static void test_jmp_patch(void)
      */
     memcpy(xbe, original, sizeof(xbe));
     write_text(path, "version=4D530004\n00000420: 98 76\n");
-    g_assert_true(xgrid_mods_apply_jmp(path, xbe, sizeof(xbe), original,
+    g_assert_true(apply_jmp_in_place(path, xbe, sizeof(xbe), original,
                                        sizeof(original), TEST_TITLE_ID, 1u, why,
                                        sizeof(why)));
     g_assert_cmphex(xbe[0x420], ==, 0x98);
@@ -408,7 +472,7 @@ static void test_jmp_patch(void)
                "98 76\n"
                "11 22\n"
                "00000420: 03 04\n");
-    g_assert_true(xgrid_mods_apply_jmp(path, xbe, sizeof(xbe), original,
+    g_assert_true(apply_jmp_in_place(path, xbe, sizeof(xbe), original,
                                        sizeof(original), TEST_TITLE_ID, 1u, why,
                                        sizeof(why)));
     g_assert_cmphex(xbe[0x420], ==, 0x03);
@@ -416,13 +480,75 @@ static void test_jmp_patch(void)
     snprintf(text, sizeof(text), "version=4D530004\n00000420: %02X %02X\n",
              original[0x420], original[0x421]);
     write_text(path, text);
-    g_assert_true(xgrid_mods_apply_jmp(path, xbe, sizeof(xbe), original,
+    g_assert_true(apply_jmp_in_place(path, xbe, sizeof(xbe), original,
                                        sizeof(original), TEST_TITLE_ID, 1u, why,
                                        sizeof(why)));
     g_assert_cmphex(xbe[0x420], ==, original[0x420]);
     g_assert_cmphex(xbe[0x421], ==, original[0x421]);
 
     g_free(path);
+    remove_tree(root);
+    g_free(root);
+}
+
+static void test_jmp_append_overlay(void)
+{
+    char *root = g_dir_make_tmp("xgrid-jmp-append-XXXXXX", NULL);
+    char *mods = g_build_filename(root, "mods", NULL);
+    char *title_dir = g_build_filename(mods, "4D530004.1", NULL);
+    char *jmp_path = g_build_filename(title_dir, "append.jmp", NULL);
+
+    g_assert_nonnull(root);
+    g_assert_cmpint(g_mkdir_with_parents(title_dir, 0755), ==, 0);
+
+    uint8_t xbe[TEST_XBE_SIZE];
+    build_xbe(xbe, sizeof(xbe), TEST_TITLE_ID, TEST_XBE_VERSION, 1u, 0);
+
+    char text[256];
+    snprintf(text, sizeof(text),
+             "version=4D530004 {%08X}\n"
+             "APPEND: AA BB CC DD\n",
+             test_crc32(xbe, sizeof(xbe)));
+    write_text(jmp_path, text);
+
+    const uint8_t base_keep[] = "OLD";
+    size_t base_size = 0;
+    uint8_t *volume = build_base_volume(xbe, sizeof(xbe), base_keep,
+                                        sizeof(base_keep), &base_size);
+    TestStream stream = {
+        .data = volume,
+        .size = base_size,
+    };
+    XGridModImage *image = NULL;
+    Error *err = NULL;
+    g_assert_true(xgrid_mod_image_open(test_stream_read, &stream, base_size,
+                                       mods, &image, &err));
+    g_assert_null(err);
+    g_assert_nonnull(image);
+
+    TestEntries root_entries;
+    g_assert_true(browse_overlay(image, NULL, 0, &root_entries));
+    int default_index = find_entry(&root_entries, "default.xbe");
+    g_assert_true(default_index >= 0);
+    g_assert_cmpuint(root_entries.items[default_index].size, ==,
+                     TEST_XBE_SIZE + 4);
+
+    uint8_t *out = g_malloc(TEST_XBE_SIZE + 4);
+    g_assert_true(mod_stream_read(
+        image, (uint64_t)root_entries.items[default_index].start * 2048, out,
+        TEST_XBE_SIZE + 4));
+    g_assert_cmpmem(out, TEST_XBE_SIZE, xbe, TEST_XBE_SIZE);
+    g_assert_cmphex(out[TEST_XBE_SIZE], ==, 0xAA);
+    g_assert_cmphex(out[TEST_XBE_SIZE + 1], ==, 0xBB);
+    g_assert_cmphex(out[TEST_XBE_SIZE + 2], ==, 0xCC);
+    g_assert_cmphex(out[TEST_XBE_SIZE + 3], ==, 0xDD);
+    g_free(out);
+
+    xgrid_mod_image_close(image);
+    g_free(volume);
+    g_free(jmp_path);
+    g_free(title_dir);
+    g_free(mods);
     remove_tree(root);
     g_free(root);
 }
@@ -639,6 +765,7 @@ int main(int argc, char **argv)
                     test_xbe_identity_and_line_patch);
     g_test_add_func("/xgrid/mods/ips", test_ips_patch);
     g_test_add_func("/xgrid/mods/jmp", test_jmp_patch);
+    g_test_add_func("/xgrid/mods/jmp-append-overlay", test_jmp_append_overlay);
     g_test_add_func("/xgrid/mods/root-jmp-filter", test_root_jmp_filter);
     g_test_add_func("/xgrid/mods/plan-overlay", test_plan_and_overlay);
     return g_test_run();

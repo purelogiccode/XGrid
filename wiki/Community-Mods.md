@@ -37,11 +37,13 @@ bytes. There is no per-mod toggle yet; remove a mod to stop applying it.
 - A `.JMP` in a title folder applies to that title; a root `.JMP` applies only
   when its `version=` names the running title id. `version=` title id and
   `{CRC32}` checks are enforced. Records are find/replace byte pairs or
-  `<offset>: <hex>` writes, applied in order. `APPEND:` is unsupported and
-  rejects the patch; `#` comments containing `[-]` skip following records.
-  Offset records without a CRC list are rejected for a release of another
-  region (`region=` or a trailing `(NTSC)`/`(PAL)` name). A failed record skips
-  the whole patch and leaves the executable unchanged.
+  `<offset>: <hex>` writes, applied in order. `APPEND: <hex>` adds the bytes
+  at the end of the executable (up to the 64 MiB executable limit); later
+  records can find or overwrite the appended bytes. `#` comments containing
+  `[-]` skip following records. Offset or `APPEND` records without a CRC list
+  are rejected for a release of another region (`region=` or a trailing
+  `(NTSC)`/`(PAL)` name). A failed record skips the whole patch and leaves the
+  executable unchanged.
 
 ## `mod.txt` and `files/`
 

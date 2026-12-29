@@ -832,12 +832,28 @@ static bool mod_apply_patch_op(XGridModImage *image, const XGridModPatchOp *op,
         ok = xgrid_mods_apply_ips(op->ips, op->ips_len, memory->data,
                                   entry->size, why, sizeof(why));
         break;
-    case XGRID_MOD_PATCH_JMP:
+    case XGRID_MOD_PATCH_JMP: {
         kind = "JMP";
+        uint8_t *patched = NULL;
+        size_t patched_len = 0;
         ok = xgrid_mods_apply_jmp(op->jmp_path, memory->data, entry->size,
                                   entry->pristine, entry->pristine_size,
-                                  title_id, game_region, why, sizeof(why));
+                                  title_id, game_region, &patched,
+                                  &patched_len, why, sizeof(why));
+        if (ok) {
+            if (patched_len > UINT32_MAX) {
+                ok = false;
+                snprintf(why, sizeof(why), "patched executable is too large");
+                g_free(patched);
+            } else {
+                g_free(memory->data);
+                memory->data = patched;
+                memory->length = patched_len;
+                entry->size = (uint32_t)patched_len;
+            }
+        }
         break;
+    }
     case XGRID_MOD_PATCH_LINE:
         kind = "line";
         ok = xgrid_mods_apply_line(op, memory->data, entry->size, why,

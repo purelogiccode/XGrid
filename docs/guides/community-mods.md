@@ -63,7 +63,12 @@ applies to that title; a `.JMP` directly in `mods/` applies only when its
   the same length, searched in order) or `<offset>: <hex bytes>` (written at a
   file offset). Records apply in file order; find records search the bytes as
   changed by the previous records in the same file.
-- `APPEND:` records are not supported and reject that patch.
+- `APPEND: <hex bytes>` adds those bytes at the end of the executable file.
+  Later records in the same patch can find or overwrite the appended bytes by
+  offset, and a later `APPEND:` continues after the first. The grown
+  executable is limited to 64 MiB; the file header is not rewritten
+  automatically, so a patch that maps the new bytes has to change the header
+  with its own records.
 - A `#` comment containing `[-]` skips following records until the next `#`
   comment, matching the patcher's disabled-toggle convention.
 - Offset records are rejected for a release of another region when the patch
