@@ -45,6 +45,24 @@ public sealed class EmulatorSettings
     /// <summary>Gets or sets the guest RAM size in megabytes (64 retail, 128 debug kit, 256 experimental).</summary>
     public int RamMb { get; set; } = 64;
 
+    /// <summary>Gets or sets a value indicating whether the Xbox boot animation is skipped.</summary>
+    public bool SkipBootAnimation { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether the core uses hardware-accelerated FPU emulation.</summary>
+    public bool HardFpu { get; set; } = true;
+
+    /// <summary>Gets or sets a value indicating whether the core writes compiled shaders to disk.</summary>
+    public bool CacheShaders { get; set; } = true;
+
+    /// <summary>Gets or sets how many decoded disc blocks the core prefetches after a sequential read.</summary>
+    public int MediaReadahead { get; set; } = DefaultMediaReadahead;
+
+    /// <summary>Default number of decoded disc blocks prefetched by the core.</summary>
+    public const int DefaultMediaReadahead = 2;
+
+    /// <summary>Largest disc read-ahead block count the core accepts.</summary>
+    public const int MaxMediaReadahead = 4;
+
     /// <summary>
     /// Gets or sets the presentation filter. The core applies it in its final
     /// blit; the shell never processes picture pixels.
@@ -451,6 +469,10 @@ public sealed class EmulatorSettings
             HddPath = HddPath,
             DvdPath = DvdPath,
             RamMb = RamMb,
+            SkipBootAnimation = SkipBootAnimation,
+            HardFpu = HardFpu,
+            CacheShaders = CacheShaders,
+            MediaReadahead = MediaReadahead,
             Accent = Accent,
             Language = Language,
             XemuCorePath = XemuCorePath,
@@ -558,6 +580,7 @@ public sealed class EmulatorSettings
     {
         SchemaVersion = CurrentSchemaVersion;
         RamMb = RamMb is 128 or 256 ? RamMb : 64;
+        MediaReadahead = Math.Clamp(MediaReadahead, 0, MaxMediaReadahead);
         AutoSaveStateIntervalMinutes = Math.Clamp(
             AutoSaveStateIntervalMinutes,
             0,

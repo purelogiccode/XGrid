@@ -28,6 +28,7 @@ file is named, and XGrid opens Settings instead of starting the core.
 | --- | --- |
 | **Hard-disk image** | Xbox HDD image, raw or qcow2. Boots the dashboard when no disc is inserted and stores save states. |
 | **Default disc image** | Inserted when the console powers on without a selected game. ISO/XISO, CHD, CCI or ZAR. |
+| **Disc read-ahead** | Background prefetch for CHD, CCI and ZArchive images, in decoded blocks. 0 disables it; 1-4 chooses how many blocks to prefetch (default 2). |
 
 ### Console profile
 
@@ -97,6 +98,9 @@ saving.
 | --- | --- |
 | **Emulator binary** | Optional explicit path to the core executable. Empty uses the packaged core under `core/xgrid/`, then the in-tree build. |
 | **Guest memory** | 64 MB (retail), 128 MB (debug kit) or 256 MB (experimental). A Chihiro launch is forced to 128 MB. |
+| **Skip startup animation** | Skips the full Xbox boot animation sequence. |
+| **Hard FPU emulation** | Uses hardware-accelerated floating-point emulation. On by default; applies on the next power-on. |
+| **Cache shaders to disk** | Caches compiled shaders so later launches stutter less. On by default. |
 
 > Presentation filters, overlays, colour, geometry, crop, FXAA, downsampling,
 > host anisotropy, shader preset/parameters and pacing apply live through the
@@ -110,6 +114,7 @@ saving.
 | Setting | Options | Meaning |
 | --- | --- | --- |
 | **Renderer** | Auto, OpenGL, Vulkan (when compiled), Null | The core renderer. Auto uses Vulkan when the selected core reports it and otherwise OpenGL. Unsupported backends are not offered; a saved choice the build cannot start falls back to OpenGL. |
+| **Preferred Vulkan GPU** | Exact GPU name, or empty | Vulkan only. Picks the matching physical device from the core log; empty selects the first compatible GPU. |
 | **Internal resolution scale** | 1, 2, 3, 4, 5, 6, 8 | Renders the guest at a multiple of its native resolution. Higher values cost GPU time and memory. |
 | **Texture filtering** | Linear, Nearest | Applied by the core to guest textures. |
 | **Anisotropic filtering** | Off (guest request), 2x, 4x, 8x, 16x | Host override for mipmapped linear guest textures, capped by the GPU. |
@@ -117,6 +122,7 @@ saving.
 | **Downsampling** | Off, 1x, 2x, 4x | Averages the internal frame down to the chosen multiple of the console resolution before scaling. Needs a higher internal scale. |
 | **Shader preset** | Text | Vulkan only. Absolute or relative `.slangp` preset path, or a bundled name such as `crt/crt-lottes.slangp`. Empty uses the built-in presentation filter. Needs the optional librashader runtime. |
 | **Shader preset parameters** | Text | Semicolon-separated `name=value` pairs for the selected preset's declared parameters, such as `shadowMask=1.5;maskstr=0.5`. Empty restores the preset defaults. |
+| **Shader runtime** | Path, or empty | Optional librashader library path for Vulkan shader presets. Empty looks beside the core and then on the platform library path. |
 | **Window startup size** | Various; `640x480` is the default. Used when the core opens its game window. |
 | **Vertical sync** | on/off | Waits for display refresh. Off is the low-latency default. |
 | **Presentation mode** | auto/vsync/mailbox/immediate/vrr | Vulkan only. Auto follows Vertical sync; VRR is driver-paced. |
@@ -146,7 +152,7 @@ saving.
 | Setting | Options | Meaning |
 | --- | --- | --- |
 | **Presentation filter** | Nearest, Bilinear, Scanlines, CRT mask, Sharp bilinear, CRT curved, Bicubic, Lanczos, Scale2x, CRT slot mask, CRT shadow mask, CAS, FSR 1.0 | Applied by the core's GPU final blit shader. |
-| **Video recording** | Frame rate 1-120; video quality 1-100 | The core encodes its composed picture to H.264 MP4 (MJPEG AVI without x264). See [Video recording](recording.md). |
+| **Video recording** | Frame rate 1-120; video quality 1-100; encoder preference Auto, Hardware, Software (x264), NVENC, AMF, QSV, VideoToolbox or AV1 | The core encodes its composed picture to H.264 MP4 (MJPEG AVI without x264). Hardware falls back to software when unavailable. See [Video recording](recording.md). |
 
 The presentation filter is independent of the core's texture filtering and is
 implemented in the core. See [Display and filters](display.md).
@@ -156,7 +162,8 @@ implemented in the core. See [Display and filters](display.md).
 | Setting | Meaning |
 | --- | --- |
 | **Host audio backend** | The list is read from the core and includes **Auto (recommended)**, platform backends such as **DirectSound**, **Core Audio**, **PulseAudio**, **ALSA**, **JACK**, **PipeWire**, **OSS**, **sndio** and **SDL**, plus **Null (no output)** and **WAV capture**. |
-| **Output device** | DirectSound shows host playback devices with **Refresh**. PulseAudio, PipeWire, ALSA, OSS, sndio and JACK accept an optional device or server name. Other backends use the system default. |
+| **Output device** | DirectSound and WASAPI show host playback devices with **Refresh**. PulseAudio, PipeWire, ALSA, OSS, sndio and JACK accept an optional device or server name. Other backends use the system default. |
+| **Shared-mode latency** | WASAPI only: 10 ms and 20 ms use the Windows low-latency engine when the endpoint supports it; 50 ms keeps the stable default buffer. |
 | **Guest DSP** | Runs the APU's GP/EP microcode. Required for game audio. |
 | **DSP JIT** | Native code generation for the DSP. Off keeps the interpreter. |
 | **HRTF** | Head-related filtering for 3D voices. |
@@ -203,11 +210,13 @@ Choose the per-launch network profile and Insignia resolvers:
 
 | Setting | Meaning |
 | --- | --- |
-| **Network profile** | **Default (core NAT, no DNS override)** or **Xbox Live (Insignia)**. Insignia writes the core NAT with a guest DNS override. |
+| **Network profile** | **Default (core NAT, no DNS override)**, **Xbox Live (Insignia)** or **LAN adapter (pcap)**. Insignia writes the core NAT with a guest DNS override. The LAN profile bridges the console NIC through a host adapter without the core NAT. |
+| **Network interface** | LAN adapter profile only: the pcap adapter device name, such as `\Device\NPF_{...}` on Windows. Needs Npcap on Windows or libpcap on Unix. |
 | **Primary DNS resolver** | Insignia resolver handed to the guest by the core NAT DHCP (default `46.101.64.175`). |
 | **Secondary DNS resolver** | Public fallback for manual dashboard setup (default `8.8.8.8`). |
 | **Open Insignia account page** | Opens <https://insignia.live/connect/xbox> in the browser. |
 | **Test Insignia connection** | Reports guest DHCP profile, a real DNS query for `as.xboxlive.com` through the configured resolver, and TCP reachability to the resolved address on ports 80, 443 or 3074. |
+| **NAT port forwarding** | Semicolon-separated `host:guest:protocol` rules, such as `3074:3074:udp; 80:80:tcp`, forwarded by the core NAT. Used by the Default and Insignia profiles. |
 
 System Link and Insignia are mutually exclusive per launch: a System Link room
 uses the local LAN bridge and ignores the Insignia profile, and the dialog and

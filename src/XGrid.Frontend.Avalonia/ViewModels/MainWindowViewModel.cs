@@ -3243,7 +3243,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 directory,
                 DateTimeOffset.Now,
                 recorder.FileExtension);
-            if (!recorder.TryStart(path, Config.Recording.Fps, Config.Recording.Quality, out string problem))
+            if (!recorder.TryStart(
+                    path,
+                    Config.Recording.Fps,
+                    Config.Recording.Quality,
+                    Config.Recording.Encoder,
+                    out string problem))
             {
                 AddLog(LogLevel.Warning, "Could not start recording: " + problem, category: LogCategory.Media);
                 ShowToast("Could not start recording: " + problem);
@@ -3252,9 +3257,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
             _recordingPath = path;
             IsRecording = true;
+            string activeEncoder = recorder.ActiveEncoder;
             AddLog(
                 LogLevel.Info,
-                $"Recording the core picture to {path} ({Config.Recording.Fps} fps, quality {Config.Recording.Quality}).");
+                $"Recording the core picture to {path} ({Config.Recording.Fps} fps, quality {Config.Recording.Quality}, encoder {activeEncoder}).");
             ShowToast("Recording started.");
         }
         catch (Exception exception) when (exception is IOException

@@ -172,10 +172,11 @@ bypass the core's rendering cost. See
   a snapshot write.
 - A compressed image (CHD, CCI, ZAR) costs CPU during reads. The drivers keep a
   bounded decoded-block cache (up to 16 MiB, at most 256 blocks) and prefetch
-  sequential blocks on a worker thread (two by default; set
-  `XGRID_MEDIA_READAHEAD=0` to disable, or `1`-`4` to tune). Random seeks
-  cancel the queued prefetch and decode the requested block, so seeking stays
-  exact. Keep an ISO copy for performance comparisons.
+  sequential blocks on a worker thread (two by default). Choose
+  **Settings → System → Disc read-ahead** from 0 (off) to 4 blocks, or set
+  `XGRID_MEDIA_READAHEAD` for a directly launched core. Random seeks cancel the
+  queued prefetch and decode the requested block, so seeking stays exact. Keep
+  an ISO copy for performance comparisons.
 - Save states write to the HDD image when it is writable, or to
   `xbox_snapshots.qcow2` otherwise. Keep free space available. A write briefly
   stops the guest while the core flushes the snapshot; the status bar and Save

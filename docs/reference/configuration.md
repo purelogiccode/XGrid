@@ -167,6 +167,10 @@ The shell writes indented JSON. The main fields are:
 | `Chihiro` | Chihiro switch, firmware directory, GD-ROM key paths, cabinet, pointer, card, JVS and link settings. |
 | `Developer` | QEMU gdbstub switch, port, start-paused and remote-access opt-in, plus the XBE and symbol paths for the gdb script builder. |
 | `RamMb` | 64, 128 or 256 experimental (a Chihiro launch is forced to 128). |
+| `SkipBootAnimation` | Skip the full Xbox boot animation. |
+| `HardFpu` | Use hardware-accelerated FPU emulation (default `true`). |
+| `CacheShaders` | Cache compiled shaders to disk (default `true`). |
+| `MediaReadahead` | Decoded disc blocks prefetched for CHD, CCI and ZArchive: 0-4, default 2. |
 | `ShowFpsOverlay` | Draw the core-side frame-rate overlay. Applies live. |
 | `ShowDiagnosticOverlay` | Draw the core-side diagnostics overlay. Applies live. |
 | `ShowStatsOverlay` | Draw the core-side 5DO-style stats overlay. Applies live. |
@@ -184,9 +188,9 @@ The shell writes indented JSON. The main fields are:
 | `AutoSaveStateIntervalMinutes` | Write the automatic session snapshot every N minutes while the console runs; 0 disables the timer. Values are clamped to 0-120. |
 | `ApplyPatches` | Apply enabled, conflict-free user-supplied and verified signed-catalog patches after a game starts. Per-file toggles live in `xemu/xgrid-patches.json`; the Patches page's Apply now still works when this is off. |
 | `Filter` | `nearest`, `bilinear`, `scanline`, `crt`, `sharp-bilinear`, `crt-curved`, `bicubic`, `lanczos`, `scale2x`, `crt-slot`, `crt-shadow`, `cas` or `fsr`. |
-| `Graphics` | Renderer, scale, filtering, anisotropic filtering, FXAA, downsampling, shader preset and parameters, overscan, per-edge crop, window, aspect, fit, AV pack. |
-| `Recording` | recording frame rate and video quality. |
-| `Audio` | Backend key, output device, DSP, JIT, HRTF, volume and worker count. |
+| `Graphics` | Renderer, preferred Vulkan GPU, scale, filtering, anisotropic filtering, FXAA, downsampling, shader preset, parameters and librashader runtime path, overscan, per-edge crop, window, aspect, fit, AV pack. |
+| `Recording` | Recording frame rate, video quality and encoder preference (`auto`, `hardware`, `software`, `nvenc`, `amf`, `qsv`, `videotoolbox` or `av1`). |
+| `Audio` | Backend key, output device, WASAPI latency, DSP, JIT, HRTF, volume and worker count. |
 | `Communicator` | Xbox Live Communicator: expansion slot (`-1` detached, `0..7` player-major), microphone/earpiece enable switches and 0-200% gain percentages. |
 | `Input` | Keyboard and gamepad maps, player-to-controller-slot assignments, dead zones, trigger threshold, inversion, stick swap. |
 | `MemoryCards` | Eight memory-unit image paths, player-major: player 1 slots A and B first. Empty entries leave the slot unused. |
@@ -204,7 +208,7 @@ The shell writes indented JSON. The main fields are:
 | `LibraryTitleIds` | Cached XBE title IDs keyed by image path, populated on launch. |
 | `Covers` | Local cover folder, online toggle, automatic download, catalog URL, fuzzy matching, annotation stripping and fuzzy threshold. |
 | `Netplay` | Lobby URL, display name and transport (`auto`, `direct` or `relay`) for Xbox System Link rooms and the Chihiro cabinet-link room. |
-| `Network` | Per-launch network profile (`default` or `insignia`) and the Insignia primary/secondary IPv4 resolvers. Invalid addresses fall back to the defaults. |
+| `Network` | Per-launch network profile (`default`, `insignia` or `lan`), the Insignia primary/secondary IPv4 resolvers, the pcap adapter name and the semicolon-separated NAT port-forward rules (`host:guest:protocol`). Invalid addresses fall back to the defaults and malformed rules are dropped. |
 | `RecentGames` | Recently launched titles (path, title and UTC time), newest first, up to 10. |
 | `TitleOverrides` | Per-title overrides keyed by `title:XXXXXXXX` or image path. Each row is a nullable delta: RAM, presentation filter, an expanded `Graphics` object, an optional `VideoFlags` object (video aspect plus 480p, 720p, 1080i and PAL-60 flags) and an optional `Input` profile. The original `Renderer` and `Filtering` members are read from older files and migrated into `Graphics`. |
 | `DonationEmail` | Optional email used to recognize a donation; stored locally and sent only to the donation check. |
@@ -241,10 +245,12 @@ complete file, so two launches cannot inherit each other's state.
 | `[general.updates]` | `check = false` |
 | `[display]` | `renderer`, `filtering` |
 | `[display.quality]` | `surface_scale`, `fxaa`, `downsample`, `aniso`, `shader_preset`, `shader_preset_params` (the preset keys are omitted when empty) |
+| `[display.vulkan]` | `preferred_physical_device` when a preferred Vulkan GPU is configured |
 | `[display.color]` | `brightness`, `contrast`, `saturation`, `gamma` |
 | `[display.geometry]` | `integer_scale`, `overscan`, `cropl`, `cropr`, `cropt`, `cropb` |
 | `[display.window]` | `startup_size`, `last_width`, `last_height`, `vsync`, `fullscreen_on_startup`, `fullscreen_exclusive` |
 | `[display.ui]` | `show_menubar`, `show_notifications`, `fit`, `aspect_ratio` |
+| `[perf]` | `hard_fpu`, `cache_shaders` |
 | `[input.bindings]` | `port1 = 'keyboard'` when the shell supplies the pad |
 | `[input.peripherals.portN]` | `peripheral_type_0/1` and `peripheral_param_0/1` for each of the four controller ports; type `1` is a memory unit and type `2` is an Xbox Live Communicator headset. |
 | `[audio]` | `use_dsp`, `use_dsp_jit`, `hrtf`, `volume_limit` |
@@ -260,9 +266,11 @@ complete file, so two launches cannot inherit each other's state.
 | `[chihiro.gamepad]` | Chihiro only: player pad selection, dead zone, trigger threshold and cabinet button map |
 | `[chihiro.settings]` | Chihiro only: free play, region, DIMM, board type, force feedback, pointers |
 | `[chihiro.link]` | Chihiro only: linked-cabinet settings. An online room overrides the host/port/cabinet values for that launch only. |
-| `[net]` | Network play or Insignia: `enable = true` with `backend = 'udp'` (System Link) or `backend = 'nat'` (Insignia) |
+| `[net]` | Network play, Insignia, LAN adapter or NAT port forwards: `enable = true` with `backend = 'udp'` (System Link), `backend = 'pcap'` (LAN adapter) or `backend = 'nat'` (Insignia and NAT port forwards) |
 | `[net.udp]` | Network play only: loopback `bind_addr` for the core and `remote_addr` for the bridge |
-| `[net.nat]` | Insignia only: `dns = '46.101.64.175'` guest-visible resolver; the core forwards DNS to it directly instead of the host resolver |
+| `[net.pcap]` | LAN adapter profile: `netif = '\\Device\\NPF_{...}'` host adapter name |
+| `[net.nat]` | NAT profiles: optional `dns = '46.101.64.175'` guest-visible resolver for Insignia; the core forwards DNS to it directly instead of the host resolver |
+| `[[net.nat.forward_ports]]` | NAT profiles: one table per rule with `host`, `guest` and `protocol = 'tcp'` or `'udp'` |
 
 `shader_cache_dir` selects the per-title cache folder. The folder is
 `title-XXXXXXXX-<timestamp>-<size>` when the XBE certificate is readable,
@@ -415,7 +423,8 @@ fall back.
 | `XGRID_OVERLAY_INTERVAL` | Minimum overlay update interval in milliseconds, 100-2000. |
 | `XGRID_OVERLAY_MARGIN` | Overlay margin from the picture edge in pixels, 0-96. |
 | `XGRID_FPS_LIMIT` | Presented frame-rate limit in frames per second: `-1` or `auto` follows the active display refresh (falling back to 60 fps when it is unknown) and re-resolves on display or fullscreen changes; `0` or unset is unlimited; `1..1000` is a fixed cap. |
-| `XGRID_MEDIA_READAHEAD` | Background sequential decoded-block prefetch for CHD, CCI and ZArchive: `0` disables it, `1`-`4` sets the block count (default `2`). Random seeks cancel the queued prefetch and still decode the requested block. |
+| `XGRID_MEDIA_READAHEAD` | Background sequential decoded-block prefetch for CHD, CCI and ZArchive: `0` disables it, `1`-`4` sets the block count (default `2`). The shell sets this from **Settings → System → Disc read-ahead**. Random seeks cancel the queued prefetch and still decode the requested block. |
+| `XGRID_LIBRASHADER` | Explicit librashader runtime library path. The shell sets this from **Settings → Graphics → Shader runtime** when configured; otherwise the core searches beside itself and the platform library path. |
 | `XGRID_FRAME_SKIP` | `1` drops missed presentation deadlines when a frame-rate limit is set; the shell sets it on by default. |
 | `XGRID_PRESENT_MODE` | Vulkan swapchain mode: `auto`, `vsync`, `mailbox`, `immediate` or `vrr`. |
 | `XGRID_PRESENT_HDR` | `1` requests HDR10 output; older alias for `present.hdr-mode=1`. |
@@ -498,10 +507,10 @@ control channel can pass an optional encoder preference to
 `RECORD START` (`auto`, `hardware`, `software`/`x264`, `nvenc`, `amf`, `qsv`,
 `videotoolbox`, `av1`) and query the active backend with `RECORD ENCODER`.
 
-`Recording` in `settings.json` holds the frame rate (1-120) and video quality
-(1-100). MP4 uses 64-bit chunk offsets; the AVI fallback stops at the AVI 1.0
-4 GiB limit. Recording includes the core's mixed 48 kHz stereo audio. See
-[Video recording](../guides/recording.md).
+`Recording` in `settings.json` holds the frame rate (1-120), video quality
+(1-100) and encoder preference (`auto` by default). MP4 uses 64-bit chunk
+offsets; the AVI fallback stops at the AVI 1.0 4 GiB limit. Recording includes
+the core's mixed 48 kHz stereo audio. See [Video recording](../guides/recording.md).
 
 ## EEPROM profile
 

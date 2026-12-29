@@ -33,8 +33,9 @@ part. Read-only.
 
 CHD, CCI and ZArchive share a bounded decoded-block cache (up to 256 recent
 blocks, 16 MiB budget) with a background sequential read-ahead worker (default
-two blocks; `XGRID_MEDIA_READAHEAD=0` disables it). Random seeks cancel the
-queued prefetch and always decode the requested block.
+two blocks). Choose **Settings → System → Disc read-ahead** from 0 (off) to 4
+blocks, or set `XGRID_MEDIA_READAHEAD` for a directly launched core. Random
+seeks cancel the queued prefetch and always decode the requested block.
 
 ### Chihiro `.bin` and GD-ROM sources
 

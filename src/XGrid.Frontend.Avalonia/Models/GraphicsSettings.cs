@@ -52,6 +52,12 @@ public sealed class GraphicsSettings
     /// <summary>Gets or sets the Vulkan presentation mode.</summary>
     public string PresentMode { get; set; } = PresentModeAuto;
 
+    /// <summary>
+    /// Gets or sets the exact Vulkan physical device name to prefer, or an
+    /// empty string to use the first compatible device.
+    /// </summary>
+    public string PreferredVulkanDevice { get; set; } = string.Empty;
+
     /// <summary>HDR format key for 10-bit BT.2020 PQ output.</summary>
     public const string HdrFormatHdr10 = "hdr10";
 
@@ -182,6 +188,12 @@ public sealed class GraphicsSettings
     public string ShaderPreset { get; set; } = string.Empty;
 
     /// <summary>
+    /// Gets or sets an explicit librashader runtime library path, or an empty
+    /// string to search beside the core and on the platform library path.
+    /// </summary>
+    public string ShaderRuntimePath { get; set; } = string.Empty;
+
+    /// <summary>
     /// Gets or sets the Vulkan shader preset tuning text: semicolon-separated
     /// "name=value" pairs matching the preset's declared parameters.
     /// </summary>
@@ -239,6 +251,7 @@ public sealed class GraphicsSettings
         {
             Renderer = Renderer,
             PresentMode = PresentMode,
+            PreferredVulkanDevice = PreferredVulkanDevice,
             Hdr = Hdr,
             HdrFormat = HdrFormat,
             HdrPaperWhiteNits = HdrPaperWhiteNits,
@@ -260,6 +273,7 @@ public sealed class GraphicsSettings
             Downsample = Downsample,
             ShaderPreset = ShaderPreset,
             ShaderPresetParams = ShaderPresetParams,
+            ShaderRuntimePath = ShaderRuntimePath,
             Filtering = Filtering,
             StartupSize = StartupSize,
             VSync = VSync,
@@ -316,6 +330,8 @@ public sealed class GraphicsSettings
         ShaderPresetParams = LimitUtf8(
             NullSafe.Text(ShaderPresetParams).Trim(),
             ShaderPresetParamsMaxBytes);
+        PreferredVulkanDevice = SanitizeSingleLine(PreferredVulkanDevice);
+        ShaderRuntimePath = SanitizeSingleLine(ShaderRuntimePath);
         Filtering = string.Equals(Filtering, FilterNearest, StringComparison.OrdinalIgnoreCase)
             ? FilterNearest
             : FilterLinear;
@@ -378,6 +394,12 @@ public sealed class GraphicsSettings
         "rfu",
         "none",
     ];
+
+    private static string SanitizeSingleLine(string? value)
+    {
+        string text = NullSafe.Text(value).Trim();
+        return text.AsSpan().IndexOfAny(['\0', '\r', '\n']) >= 0 ? string.Empty : text;
+    }
 
     private static string LimitUtf8(string value, int maxBytes)
     {

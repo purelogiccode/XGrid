@@ -1262,6 +1262,73 @@ public sealed class XemuLaunchPlanTests : IDisposable
     }
 
     [Fact]
+    public void Create_CopiesEmulatorCapabilitiesAndNatOptions()
+    {
+        EmulatorSettings settings = Settings();
+        settings.SkipBootAnimation = true;
+        settings.HardFpu = false;
+        settings.CacheShaders = false;
+        settings.MediaReadahead = 0;
+        settings.Graphics.PreferredVulkanDevice = "AMD Radeon RX 7900 XTX";
+        settings.Graphics.ShaderRuntimePath = @"C:\shaders\librashader.dll";
+        settings.Recording.Encoder = "hardware";
+        settings.Network.NatForwardPorts = "3074:3074:udp; 80:8080:tcp; bad";
+        settings.Normalize();
+
+        XemuLaunchSettings launch = XemuLaunchPlan.Create(
+            settings, null, 640, 480, Path.Combine(_root, "work"));
+
+        Assert.True(launch.SkipBootAnimation);
+        Assert.False(launch.HardFpu);
+        Assert.False(launch.CacheShaders);
+        Assert.Equal(0, launch.MediaReadahead);
+        Assert.Equal("AMD Radeon RX 7900 XTX", launch.PreferredVulkanDevice);
+        Assert.Equal(@"C:\shaders\librashader.dll", launch.ShaderRuntimePath);
+        Assert.Equal("hardware", settings.Recording.Encoder);
+        Assert.Equal(
+            [new XemuPortForward(3074, 3074, "udp"), new XemuPortForward(80, 8080, "tcp")],
+            launch.NatForwardPorts);
+        Assert.Empty(launch.Validate());
+    }
+
+    [Fact]
+    public void Create_MapsTheLanProfileAndYieldsToSystemLinkAndChihiro()
+    {
+        EmulatorSettings settings = Settings();
+        settings.Network.Profile = NetworkSettings.ProfileLan;
+        settings.Network.PcapInterface = @"\Device\NPF_{1234}";
+        settings.Network.NatForwardPorts = "3074:3074:udp";
+        settings.Normalize();
+
+        XemuLaunchSettings lan = XemuLaunchPlan.Create(
+            settings, null, 640, 480, Path.Combine(_root, "work"));
+        Assert.Equal(XemuLaunchSettings.NetworkProfileLan, lan.NetworkProfile);
+        Assert.Equal(@"\Device\NPF_{1234}", lan.PcapInterface);
+        Assert.Empty(lan.NatForwardPorts);
+        Assert.Empty(lan.Validate());
+
+        XemuLaunchSettings netplay = XemuLaunchPlan.Create(
+            settings,
+            null,
+            640,
+            480,
+            Path.Combine(_root, "work"),
+            new XemuNetplayTunnel(9368, 9369));
+        Assert.Equal(XemuLaunchSettings.NetworkProfileSystemLink, netplay.NetworkProfile);
+        Assert.Empty(netplay.PcapInterface);
+
+        XemuLaunchSettings chihiro = XemuLaunchPlan.Create(
+            settings,
+            Path.Combine(_root, "media", "game.bin"),
+            640,
+            480,
+            Path.Combine(_root, "work"));
+        Assert.Equal(XemuLaunchSettings.NetworkProfileDefault, chihiro.NetworkProfile);
+        Assert.Empty(chihiro.PcapInterface);
+        Assert.Empty(chihiro.NatForwardPorts);
+    }
+
+    [Fact]
     public void ResolvePaths_UseConfiguredFilesAndFirmwareFallbacks()
     {
         EmulatorSettings settings = Settings();

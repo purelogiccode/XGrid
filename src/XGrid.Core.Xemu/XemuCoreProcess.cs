@@ -88,6 +88,26 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
     }
 
     /// <summary>
+    /// Applies the optional runtime environment overrides that have no TOML
+    /// key: the media read-ahead depth and an explicit librashader library.
+    /// </summary>
+    /// <param name="startInfo">Process start information to update.</param>
+    /// <param name="settings">Launch settings.</param>
+    internal static void ApplyOptionalEnvironment(
+        ProcessStartInfo startInfo,
+        XemuLaunchSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(startInfo);
+        ArgumentNullException.ThrowIfNull(settings);
+        startInfo.Environment["XGRID_MEDIA_READAHEAD"] =
+            settings.MediaReadahead.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        if (!string.IsNullOrWhiteSpace(settings.ShaderRuntimePath))
+        {
+            startInfo.Environment["XGRID_LIBRASHADER"] = settings.ShaderRuntimePath;
+        }
+    }
+
+    /// <summary>
     /// Returns the core arguments that are not part of the configuration file.
     /// </summary>
     /// <param name="settings">Launch settings.</param>
@@ -724,6 +744,7 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
         startInfo.Environment["XGRID_FPS_LIMIT"] =
             _settings.FrameRateLimit.ToString(System.Globalization.CultureInfo.InvariantCulture);
         startInfo.Environment["XGRID_FRAME_SKIP"] = _settings.FrameSkip ? "1" : "0";
+        ApplyOptionalEnvironment(startInfo, _settings);
 
         try
         {

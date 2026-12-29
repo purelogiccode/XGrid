@@ -196,6 +196,21 @@
                     </Button>
                   </Grid>
                 </StackPanel>
+
+                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
+                  <StackPanel Spacing="2" VerticalAlignment="Center">
+                    <TextBlock Text="Disc read-ahead" Classes="label" />
+                    <TextBlock Text="Background prefetch for CHD, CCI and ZArchive images, in decoded blocks. Zero disables it."
+                               Classes="hint" TextWrapping="Wrap" />
+                  </StackPanel>
+                  <Slider Grid.Column="1" Width="220" Minimum="0" Maximum="4"
+                          TickFrequency="1" IsSnapToTickEnabled="True"
+                          Value="{Binding MediaReadahead, Mode=TwoWay}"
+                          ToolTip.Tip="Choose how many decoded disc blocks to prefetch" />
+                  <TextBlock Grid.Column="2" Width="64" Classes="mono" FontSize="11"
+                             VerticalAlignment="Center" TextAlignment="Right"
+                             Text="{Binding MediaReadahead, StringFormat={}{0} blocks}" />
+                </Grid>
               </StackPanel>
             </Border>
 
@@ -918,6 +933,36 @@
                             VerticalAlignment="Center"
                             ToolTip.Tip="Guest memory size for the console" />
                 </Grid>
+
+                <Grid ColumnDefinitions="*,Auto">
+                  <StackPanel Spacing="2">
+                    <TextBlock Text="Skip startup animation" Classes="label" />
+                    <TextBlock Text="Skips the full Xbox boot animation sequence." Classes="hint" />
+                  </StackPanel>
+                  <ToggleSwitch Grid.Column="1" IsChecked="{Binding SkipBootAnimation, Mode=TwoWay}"
+                                OnContent="" OffContent="" VerticalAlignment="Center"
+                                ToolTip.Tip="Skip the full Xbox boot animation" />
+                </Grid>
+
+                <Grid ColumnDefinitions="*,Auto">
+                  <StackPanel Spacing="2">
+                    <TextBlock Text="Hard FPU emulation" Classes="label" />
+                    <TextBlock Text="Uses hardware-accelerated floating-point emulation. Applies on the next power-on." Classes="hint" />
+                  </StackPanel>
+                  <ToggleSwitch Grid.Column="1" IsChecked="{Binding HardFpu, Mode=TwoWay}"
+                                OnContent="" OffContent="" VerticalAlignment="Center"
+                                ToolTip.Tip="Use hardware-accelerated floating-point emulation" />
+                </Grid>
+
+                <Grid ColumnDefinitions="*,Auto">
+                  <StackPanel Spacing="2">
+                    <TextBlock Text="Cache shaders to disk" Classes="label" />
+                    <TextBlock Text="Caches compiled shaders so later launches stutter less." Classes="hint" />
+                  </StackPanel>
+                  <ToggleSwitch Grid.Column="1" IsChecked="{Binding CacheShaders, Mode=TwoWay}"
+                                OnContent="" OffContent="" VerticalAlignment="Center"
+                                ToolTip.Tip="Cache compiled shaders to disk" />
+                </Grid>
               </StackPanel>
             </Border>
           </StackPanel>
@@ -965,6 +1010,19 @@
                       </DataTemplate>
                     </ComboBox.ItemTemplate>
                   </ComboBox>
+                </Grid>
+
+                <Grid ColumnDefinitions="*,Auto">
+                  <StackPanel Spacing="2" VerticalAlignment="Center">
+                    <TextBlock Text="Preferred Vulkan GPU" Classes="label" />
+                    <TextBlock Text="Vulkan only. Exact GPU name from the core log; empty picks the first compatible GPU."
+                               Classes="hint" TextWrapping="Wrap" />
+                  </StackPanel>
+                  <TextBox Grid.Column="1" Width="260"
+                           Text="{Binding PreferredVulkanDevice, Mode=TwoWay}"
+                           PlaceholderText="Automatic"
+                           VerticalAlignment="Center"
+                           ToolTip.Tip="Choose the Vulkan physical device by exact name" />
                 </Grid>
 
                 <Grid ColumnDefinitions="*,Auto">
@@ -1070,6 +1128,23 @@
                            PlaceholderText="shadowMask=1.5;maskstr=0.5"
                            VerticalAlignment="Center"
                            ToolTip.Tip="Override parameters declared by the selected shader preset" />
+                </Grid>
+
+                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                  <StackPanel Spacing="2" VerticalAlignment="Center">
+                    <TextBlock Text="Shader runtime" Classes="label" />
+                    <TextBlock Text="Optional librashader library for Vulkan shader presets. Empty looks beside the core."
+                               Classes="hint" TextWrapping="Wrap" />
+                  </StackPanel>
+                  <TextBox Grid.Column="1" Width="260"
+                           Text="{Binding ShaderRuntimePath, Mode=TwoWay}"
+                           PlaceholderText="Automatic"
+                           VerticalAlignment="Center"
+                           ToolTip.Tip="Path to the librashader runtime library" />
+                  <Button Grid.Column="2" Classes="ghost" Content="Browse."
+                          Command="{Binding BrowseShaderRuntimeCommand}"
+                          VerticalAlignment="Center"
+                          ToolTip.Tip="Choose the librashader runtime library" />
                 </Grid>
 
                 <Grid ColumnDefinitions="*,Auto">
@@ -1680,6 +1755,25 @@
                   <TextBlock Grid.Column="2" Width="52" Classes="mono" FontSize="11"
                              VerticalAlignment="Center" TextAlignment="Right"
                              Text="{Binding RecordingQuality, StringFormat={}{0}%}" />
+                </Grid>
+
+                <Grid ColumnDefinitions="*,Auto">
+                  <StackPanel Spacing="2" VerticalAlignment="Center">
+                    <TextBlock Text="Hardware encoder" Classes="label" />
+                    <TextBlock Text="Encoder preference for new recordings. Hardware falls back to software when unavailable."
+                               Classes="hint" TextWrapping="Wrap" />
+                  </StackPanel>
+                  <ComboBox Grid.Column="1" Width="220"
+                            ItemsSource="{Binding RecordingEncoderOptions}"
+                            SelectedItem="{Binding SelectedRecordingEncoder, Mode=TwoWay}"
+                            VerticalAlignment="Center"
+                            ToolTip.Tip="Choose the recording encoder preference">
+                    <ComboBox.ItemTemplate>
+                      <DataTemplate DataType="vm:KeyedOption">
+                        <TextBlock Text="{Binding Label}" />
+                      </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                  </ComboBox>
                 </Grid>
 
                 <StackPanel Orientation="Horizontal" Spacing="8">
@@ -2457,7 +2551,7 @@
                             HorizontalAlignment="Left"
                             ItemsSource="{Binding NetworkProfileOptions}"
                             SelectedItem="{Binding SelectedNetworkProfile, Mode=TwoWay}"
-                            ToolTip.Tip="Choose the ordinary core NAT profile or Xbox Live (Insignia)">
+                            ToolTip.Tip="Choose the core NAT, Xbox Live (Insignia) or LAN adapter profile">
                     <ComboBox.ItemTemplate>
                       <DataTemplate DataType="vm:KeyedOption">
                         <TextBlock Text="{Binding Label}" />
@@ -2465,6 +2559,18 @@
                     </ComboBox.ItemTemplate>
                   </ComboBox>
                 </Grid>
+
+                <StackPanel Spacing="6" IsVisible="{Binding IsLanProfileSelected}">
+                  <StackPanel Spacing="2">
+                    <TextBlock Text="Network interface" Classes="label" />
+                    <TextBlock Text="pcap adapter device name, such as \Device\NPF_{...} on Windows. Needs Npcap on Windows or libpcap on Unix."
+                               Classes="hint" TextWrapping="Wrap" />
+                  </StackPanel>
+                  <TextBox Classes="path"
+                           Text="{Binding PcapInterface, Mode=TwoWay}"
+                           PlaceholderText="{x:Static vm:SettingsViewModel.PcapInterfacePlaceholder}"
+                           ToolTip.Tip="Adapter device name for the LAN pcap backend" />
+                </StackPanel>
 
                 <TextBlock Text="{Binding InsigniaStatusText}" Classes="body" TextWrapping="Wrap" />
 
@@ -2501,6 +2607,21 @@
                           Content="Test Insignia connection"
                           ToolTip.Tip="Check the guest DHCP profile, DNS lookup and TCP reachability" />
                 </StackPanel>
+              </StackPanel>
+            </Border>
+
+            <Border Classes="card">
+              <StackPanel Spacing="16">
+                <StackPanel Spacing="3">
+                  <TextBlock Text="NAT port forwarding" Classes="h3" />
+                  <TextBlock Text="Forward host TCP or UDP ports to the emulated console through the core NAT. Enter semicolon-separated host:guest:protocol rules, for example 3074:3074:udp; 80:80:tcp. Used by the Default and Insignia profiles."
+                             Classes="hint" TextWrapping="Wrap" />
+                </StackPanel>
+                <Border Classes="divider" />
+                <TextBox Classes="path"
+                         Text="{Binding NatForwardPorts, Mode=TwoWay}"
+                         PlaceholderText="{x:Static vm:SettingsViewModel.NatForwardPortsPlaceholder}"
+                         ToolTip.Tip="Enter semicolon-separated host:guest:protocol NAT port-forward rules" />
               </StackPanel>
             </Border>
 

@@ -781,6 +781,18 @@ public sealed partial class SettingsViewModel : PageViewModel
     private int _ramMb = 64;
 
     [ObservableProperty]
+    private bool _skipBootAnimation;
+
+    [ObservableProperty]
+    private bool _hardFpu = true;
+
+    [ObservableProperty]
+    private bool _cacheShaders = true;
+
+    [ObservableProperty]
+    private int _mediaReadahead = EmulatorSettings.DefaultMediaReadahead;
+
+    [ObservableProperty]
     private bool _gdbEnabled;
 
     [ObservableProperty]
@@ -1059,6 +1071,12 @@ public sealed partial class SettingsViewModel : PageViewModel
     private string _insigniaSecondaryDns = NetworkSettings.DefaultInsigniaSecondaryDns;
 
     [ObservableProperty]
+    private string _pcapInterface = string.Empty;
+
+    [ObservableProperty]
+    private string _natForwardPorts = string.Empty;
+
+    [ObservableProperty]
     private string _insigniaStatusText = string.Empty;
 
     [ObservableProperty]
@@ -1150,6 +1168,12 @@ public sealed partial class SettingsViewModel : PageViewModel
 
     [ObservableProperty]
     private string _shaderPresetParams = string.Empty;
+
+    [ObservableProperty]
+    private string _shaderRuntimePath = string.Empty;
+
+    [ObservableProperty]
+    private string _preferredVulkanDevice = string.Empty;
 
     [ObservableProperty]
     private KeyedOption? _selectedAnisotropy;
@@ -1263,6 +1287,22 @@ public sealed partial class SettingsViewModel : PageViewModel
 
     [ObservableProperty]
     private int _recordingQuality = RecordingSettings.DefaultQuality;
+
+    [ObservableProperty]
+    private KeyedOption? _selectedRecordingEncoder;
+
+    /// <summary>Gets the selectable core recording encoders.</summary>
+    public IReadOnlyList<KeyedOption> RecordingEncoderOptions { get; } =
+    [
+        new KeyedOption(RecordingEncoders.Auto, "Automatic (hardware first)"),
+        new KeyedOption(RecordingEncoders.Hardware, "Hardware (auto-detect)"),
+        new KeyedOption(RecordingEncoders.Software, "Software (x264)"),
+        new KeyedOption(RecordingEncoders.Nvenc, "NVENC"),
+        new KeyedOption(RecordingEncoders.Amf, "AMF"),
+        new KeyedOption(RecordingEncoders.Qsv, "Quick Sync (QSV)"),
+        new KeyedOption(RecordingEncoders.VideoToolbox, "VideoToolbox"),
+        new KeyedOption(RecordingEncoders.Av1, "AV1 (hardware)"),
+    ];
 
     [ObservableProperty]
     private KeyedOption? _selectedEepromRegion;
@@ -1869,6 +1909,7 @@ public sealed partial class SettingsViewModel : PageViewModel
     [
         new KeyedOption(NetworkSettings.ProfileDefault, "Default (core NAT, no DNS override)"),
         new KeyedOption(NetworkSettings.ProfileInsignia, "Xbox Live (Insignia)"),
+        new KeyedOption(NetworkSettings.ProfileLan, "LAN adapter (pcap)"),
     ];
 
     /// <summary>Gets a value indicating whether the Insignia profile is selected in the draft.</summary>
@@ -1876,6 +1917,18 @@ public sealed partial class SettingsViewModel : PageViewModel
         SelectedNetworkProfile?.Key,
         NetworkSettings.ProfileInsignia,
         StringComparison.Ordinal);
+
+    /// <summary>Gets a value indicating whether the LAN adapter profile needs an adapter name.</summary>
+    public bool IsLanProfileSelected => string.Equals(
+        SelectedNetworkProfile?.Key,
+        NetworkSettings.ProfileLan,
+        StringComparison.Ordinal);
+
+    /// <summary>Gets a technical example for the pcap adapter name box.</summary>
+    public static string PcapInterfacePlaceholder => @"\Device\NPF_{...}";
+
+    /// <summary>Gets a technical example for the NAT port-forward rules box.</summary>
+    public static string NatForwardPortsPlaceholder => "3074:3074:udp; 80:80:tcp";
 
     /// <summary>Gets a value indicating whether the Insignia test button is enabled.</summary>
     public bool IsNotTestingInsignia => !IsTestingInsignia;
@@ -2137,6 +2190,10 @@ public sealed partial class SettingsViewModel : PageViewModel
             option => string.Equals(option.Key, settings.Chihiro.BoardType, StringComparison.Ordinal))
             ?? ChihiroBoardTypeOptions[0];
         RamMb = settings.RamMb;
+        SkipBootAnimation = settings.SkipBootAnimation;
+        HardFpu = settings.HardFpu;
+        CacheShaders = settings.CacheShaders;
+        MediaReadahead = settings.MediaReadahead;
         GdbEnabled = settings.Developer.GdbEnabled;
         GdbPort = settings.Developer.GdbPort;
         GdbStartPaused = settings.Developer.GdbStartPaused;
@@ -2166,6 +2223,8 @@ public sealed partial class SettingsViewModel : PageViewModel
         GraphicsFxaa = settings.Graphics.Fxaa;
         ShaderPreset = settings.Graphics.ShaderPreset;
         ShaderPresetParams = settings.Graphics.ShaderPresetParams;
+        ShaderRuntimePath = settings.Graphics.ShaderRuntimePath;
+        PreferredVulkanDevice = settings.Graphics.PreferredVulkanDevice;
         SelectedAnisotropy = AnisotropyOptions.FirstOrDefault(
             option => string.Equals(
                 option.Key,
@@ -2240,6 +2299,12 @@ public sealed partial class SettingsViewModel : PageViewModel
             ?? AvPackOptions[0];
         RecordingFps = settings.Recording.Fps;
         RecordingQuality = settings.Recording.Quality;
+        SelectedRecordingEncoder = RecordingEncoderOptions.FirstOrDefault(
+            option => string.Equals(
+                option.Key,
+                RecordingEncoders.Normalize(settings.Recording.Encoder),
+                StringComparison.Ordinal))
+            ?? RecordingEncoderOptions[0];
         SelectedEepromRegion = EepromRegionOptions.FirstOrDefault(
             option => string.Equals(option.Key, settings.Eeprom.Region, StringComparison.Ordinal))
             ?? EepromRegionOptions[0];
@@ -2311,6 +2376,8 @@ public sealed partial class SettingsViewModel : PageViewModel
             ?? NetworkProfileOptions[0];
         InsigniaPrimaryDns = settings.Network.InsigniaPrimaryDns;
         InsigniaSecondaryDns = settings.Network.InsigniaSecondaryDns;
+        PcapInterface = settings.Network.PcapInterface;
+        NatForwardPorts = settings.Network.NatForwardPorts;
         RefreshInsigniaStatus();
         SelectedTheme = ThemeOptions.FirstOrDefault(
             option => string.Equals(option.Key, settings.Theme, StringComparison.OrdinalIgnoreCase))
@@ -2449,6 +2516,10 @@ public sealed partial class SettingsViewModel : PageViewModel
                 PointerP2 = SelectedChihiroPointerP2?.Key ?? string.Empty,
             },
             RamMb = RamMb,
+            SkipBootAnimation = SkipBootAnimation,
+            HardFpu = HardFpu,
+            CacheShaders = CacheShaders,
+            MediaReadahead = MediaReadahead,
             Developer = new DeveloperSettings
             {
                 GdbEnabled = GdbEnabled,
@@ -2464,6 +2535,7 @@ public sealed partial class SettingsViewModel : PageViewModel
             {
                 Fps = RecordingFps,
                 Quality = RecordingQuality,
+                Encoder = SelectedRecordingEncoder?.Key ?? RecordingSettings.DefaultEncoder,
             },
             Eeprom = new EepromSettings
             {
@@ -2501,6 +2573,8 @@ public sealed partial class SettingsViewModel : PageViewModel
                 Profile = SelectedNetworkProfile?.Key ?? NetworkSettings.ProfileDefault,
                 InsigniaPrimaryDns = InsigniaPrimaryDns.Trim(),
                 InsigniaSecondaryDns = InsigniaSecondaryDns.Trim(),
+                PcapInterface = PcapInterface.Trim(),
+                NatForwardPorts = NatForwardPorts.Trim(),
             },
             Theme = SelectedTheme?.Key ?? EmulatorSettings.ThemeDark,
             UiScalePercent = ParseUiScale(SelectedUiScale),
@@ -2759,6 +2833,8 @@ public sealed partial class SettingsViewModel : PageViewModel
             Fxaa = GraphicsFxaa,
             ShaderPreset = ShaderPreset,
             ShaderPresetParams = ShaderPresetParams,
+            ShaderRuntimePath = ShaderRuntimePath,
+            PreferredVulkanDevice = PreferredVulkanDevice,
             Anisotropy = int.TryParse(
                 SelectedAnisotropy?.Key,
                 NumberStyles.Integer,
@@ -2894,6 +2970,8 @@ public sealed partial class SettingsViewModel : PageViewModel
             ?? SelectedFrameRateLimit;
         FrameSkip = true;
         HighPriorityCore = true;
+        HardFpu = true;
+        CacheShaders = true;
         Shell.ShowFpsOverlay = false;
         Shell.ShowDiagnosticOverlay = false;
         Shell.ShowStatsOverlay = false;
@@ -3653,6 +3731,19 @@ public sealed partial class SettingsViewModel : PageViewModel
         }
     }
 
+    /// <summary>Public command: browses for an explicit librashader runtime library.</summary>
+    [RelayCommand]
+    private async Task BrowseShaderRuntimeAsync()
+    {
+        string? path = await Shell.Dialogs.PickFileAsync(
+            "Choose the librashader runtime",
+            FileDialogService.RuntimeLibraryTypes);
+        if (path is not null)
+        {
+            ShaderRuntimePath = path;
+        }
+    }
+
     /// <summary>
     /// Public command: converts an Xbox-format Chihiro ISO into the FATX
     /// netboot image the Chihiro machine boots. The game files in these
@@ -4172,6 +4263,7 @@ public sealed partial class SettingsViewModel : PageViewModel
     {
         _ = value;
         OnPropertyChanged(nameof(IsInsigniaSelected));
+        OnPropertyChanged(nameof(IsLanProfileSelected));
         RefreshInsigniaStatus();
     }
 
@@ -4271,8 +4363,9 @@ public sealed partial class SettingsViewModel : PageViewModel
             : "Enter valid IPv4 addresses for both resolvers (for example 46.101.64.175 and 8.8.8.8).";
         if (!IsInsigniaSelected)
         {
-            InsigniaStatusText =
-                "Insignia profile is off. Ordinary launches use the core NAT default DNS; System Link rooms use the LAN bridge.";
+            InsigniaStatusText = IsLanProfileSelected
+                ? "Insignia profile is off. The LAN adapter profile bridges the console through the selected host adapter; System Link rooms use the shell LAN bridge."
+                : "Insignia profile is off. Ordinary launches use the core NAT default DNS; System Link rooms use the LAN bridge.";
             return;
         }
 

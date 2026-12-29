@@ -122,6 +122,19 @@ The **Lobby and transport** section of the Network Play dialog controls:
 The values are saved in `settings.json` when a network game starts. The Chihiro
 cabinet link uses two slots and hides the System Link console options.
 
+## Direct LAN adapter and NAT forwarding
+
+For Xbox System Link or Xbox Live on a real LAN, select **Settings > Network >
+Network profile > LAN adapter (pcap)** and enter the host adapter's pcap device
+name (for example `\Device\NPF_{...}` on Windows). The core then bridges the
+guest NIC through that adapter instead of the core NAT; Windows needs Npcap and
+Unix needs libpcap. A System Link room overrides the profile for that launch.
+
+Port forwarding under the same tab adds `host:guest:protocol` rules to the core
+NAT, for example `3074:3074:udp; 80:80:tcp`. It applies to the **Default** and
+**Xbox Live (Insignia)** profiles; the LAN adapter profile does not use the core
+NAT.
+
 ## Stopping
 
 Stopping the game closes the local bridge and ends the room. The host also asks

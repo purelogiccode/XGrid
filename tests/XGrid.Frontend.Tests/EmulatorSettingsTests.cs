@@ -43,6 +43,68 @@ public sealed class EmulatorSettingsTests
         Assert.Equal(1, settings.OverlayDetail);
         Assert.Equal(250, settings.OverlayUpdateMilliseconds);
         Assert.Equal(12, settings.OverlayMargin);
+        Assert.False(settings.SkipBootAnimation);
+        Assert.True(settings.HardFpu);
+        Assert.True(settings.CacheShaders);
+        Assert.Equal(EmulatorSettings.DefaultMediaReadahead, settings.MediaReadahead);
+        Assert.Empty(settings.Graphics.PreferredVulkanDevice);
+        Assert.Empty(settings.Graphics.ShaderRuntimePath);
+        Assert.Equal(NetworkSettings.ProfileDefault, settings.Network.Profile);
+        Assert.Empty(settings.Network.PcapInterface);
+        Assert.Empty(settings.Network.NatForwardPorts);
+    }
+
+    [Fact]
+    public void NormalizeClampsDiscReadAheadAndCopiesItInClone()
+    {
+        var settings = new EmulatorSettings
+        {
+            SkipBootAnimation = true,
+            HardFpu = false,
+            CacheShaders = false,
+            MediaReadahead = 99,
+            Graphics = new GraphicsSettings
+            {
+                PreferredVulkanDevice = "  AMD Radeon  ",
+                ShaderRuntimePath = "  C:\\shaders\\librashader.dll  ",
+            },
+            Network = new NetworkSettings
+            {
+                Profile = NetworkSettings.ProfileLan,
+                PcapInterface = @"\Device\NPF_{1234}",
+                NatForwardPorts = "3074:3074:udp; 80:8080:tcp; bad; 53:53:sctp; 3074:3074:udp",
+            },
+        };
+
+        settings.Normalize();
+        EmulatorSettings copy = settings.Clone();
+
+        Assert.Equal(EmulatorSettings.MaxMediaReadahead, settings.MediaReadahead);
+        Assert.True(copy.SkipBootAnimation);
+        Assert.False(copy.HardFpu);
+        Assert.False(copy.CacheShaders);
+        Assert.Equal("AMD Radeon", copy.Graphics.PreferredVulkanDevice);
+        Assert.Equal(@"C:\shaders\librashader.dll", copy.Graphics.ShaderRuntimePath);
+        Assert.Equal(NetworkSettings.ProfileLan, copy.Network.Profile);
+        Assert.Equal(@"\Device\NPF_{1234}", copy.Network.PcapInterface);
+        Assert.Equal("3074:3074:udp; 80:8080:tcp", copy.Network.NatForwardPorts);
+    }
+
+    [Fact]
+    public void NetworkNormalizeRepairsUnknownProfileAndUnsafeText()
+    {
+        var network = new NetworkSettings
+        {
+            Profile = "bogus",
+            PcapInterface = "eth0\nother",
+            NatForwardPorts = "70000:80:tcp; 80:80:UDP",
+        };
+
+        network.Normalize();
+
+        Assert.Equal(NetworkSettings.ProfileDefault, network.Profile);
+        Assert.Empty(network.PcapInterface);
+        Assert.Equal("80:80:udp", network.NatForwardPorts);
     }
 
     [Fact]

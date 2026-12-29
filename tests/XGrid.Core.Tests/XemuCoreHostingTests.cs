@@ -122,6 +122,35 @@ public sealed class XemuCoreHostingTests : IDisposable
     }
 
     [Fact]
+    public void ApplyOptionalEnvironment_MapsReadAheadAndShaderRuntime()
+    {
+        var startInfo = new System.Diagnostics.ProcessStartInfo();
+        XemuCoreProcess.ApplyOptionalEnvironment(
+            startInfo,
+            new XemuLaunchSettings
+            {
+                MediaReadahead = 4,
+                ShaderRuntimePath = @"C:\shaders\librashader.dll",
+            });
+
+        Assert.Equal("4", startInfo.Environment["XGRID_MEDIA_READAHEAD"]);
+        Assert.Equal(@"C:\shaders\librashader.dll", startInfo.Environment["XGRID_LIBRASHADER"]);
+    }
+
+    [Fact]
+    public void ApplyOptionalEnvironment_LeavesTheShaderRuntimeUnsetWhenEmpty()
+    {
+        var startInfo = new System.Diagnostics.ProcessStartInfo();
+        startInfo.Environment.Remove("XGRID_LIBRASHADER");
+        XemuCoreProcess.ApplyOptionalEnvironment(
+            startInfo,
+            new XemuLaunchSettings { MediaReadahead = 0 });
+
+        Assert.Equal("0", startInfo.Environment["XGRID_MEDIA_READAHEAD"]);
+        Assert.False(startInfo.Environment.ContainsKey("XGRID_LIBRASHADER"));
+    }
+
+    [Fact]
     public void BuildExtraArguments_OpensTheGdbStubOnLoopback()
     {
         Assert.Equal(

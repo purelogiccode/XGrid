@@ -226,9 +226,12 @@ public sealed record XemuLaunchSettings
     /// <summary>The Xbox Live through Insignia network profile.</summary>
     public const string NetworkProfileInsignia = "insignia";
 
+    /// <summary>The LAN adapter profile backed by the core pcap network backend.</summary>
+    public const string NetworkProfileLan = "lan";
+
     /// <summary>
     /// Gets the network profile selected for this launch: <c>default</c>,
-    /// <c>systemLink</c> or <c>insignia</c>.
+    /// <c>systemLink</c>, <c>insignia</c> or <c>lan</c>.
     /// </summary>
     public string NetworkProfile { get; init; } = NetworkProfileDefault;
 
@@ -237,6 +240,20 @@ public sealed record XemuLaunchSettings
     /// profile is active, or an empty string for the core default.
     /// </summary>
     public string NetworkDns { get; init; } = string.Empty;
+
+    /// <summary>
+    /// Gets the libpcap/Npcap adapter name used when the LAN adapter profile is
+    /// active, or an empty string.
+    /// </summary>
+    public string PcapInterface { get; init; } = string.Empty;
+
+    /// <summary>
+    /// Gets the host port forwards applied by the core's user-mode NAT. The
+    /// list is empty when no forwarding rules are configured or when a System
+    /// Link or pcap profile replaces the NAT.
+    /// </summary>
+    public IReadOnlyList<XemuPortForward> NatForwardPorts { get; init; } =
+        Array.Empty<XemuPortForward>();
 
     /// <summary>
     /// Gets the guest RAM size in megabytes (64 retail, 128 debug kit, 256
@@ -286,6 +303,12 @@ public sealed record XemuLaunchSettings
     /// <c>mailbox</c>, <c>immediate</c> or <c>vrr</c>.
     /// </summary>
     public string PresentMode { get; init; } = "auto";
+
+    /// <summary>
+    /// Gets the exact Vulkan physical device name to prefer, or an empty
+    /// string to use the first compatible device.
+    /// </summary>
+    public string PreferredVulkanDevice { get; init; } = string.Empty;
 
     /// <summary>Gets a value indicating whether Vulkan HDR output is requested.</summary>
     public bool Hdr { get; init; }
@@ -350,6 +373,12 @@ public sealed record XemuLaunchSettings
     /// <summary>Gets the Vulkan shader preset parameter list, or empty.</summary>
     public string ShaderPresetParams { get; init; } = string.Empty;
 
+    /// <summary>
+    /// Gets an explicit librashader runtime library path, or an empty string to
+    /// search beside the core and on the platform library path.
+    /// </summary>
+    public string ShaderRuntimePath { get; init; } = string.Empty;
+
     /// <summary>Gets the core texture filtering: <c>linear</c> or <c>nearest</c>.</summary>
     public string Filtering { get; init; } = "linear";
 
@@ -405,6 +434,18 @@ public sealed record XemuLaunchSettings
 
     /// <summary>Gets a value indicating whether the boot animation is skipped.</summary>
     public bool SkipBootAnimation { get; init; }
+
+    /// <summary>Gets a value indicating whether the core uses hardware FPU emulation.</summary>
+    public bool HardFpu { get; init; } = true;
+
+    /// <summary>Gets a value indicating whether the core caches compiled shaders to disk.</summary>
+    public bool CacheShaders { get; init; } = true;
+
+    /// <summary>
+    /// Gets the number of decoded disc blocks prefetched for CHD, CCI and
+    /// ZArchive images; zero disables read-ahead.
+    /// </summary>
+    public int MediaReadahead { get; init; } = 2;
 
     /// <summary>
     /// Gets the AV pack the core reports: <c>hdtv</c>, <c>scart</c>, <c>vga</c>,
@@ -751,6 +792,11 @@ public sealed record XemuLaunchSettings
             errors.Add($"Guest RAM must be 64, 128 or 256 MB, not {RamMb}.");
         }
 
+        if (MediaReadahead is < 0 or > 4)
+        {
+            errors.Add($"Disc read-ahead must be 0 to 4 blocks, not {MediaReadahead}.");
+        }
+
         if (WindowWidth < 64 || WindowHeight < 64)
         {
             errors.Add($"The window must be at least 64x64 pixels (got {WindowWidth}x{WindowHeight}).");
@@ -761,7 +807,7 @@ public sealed record XemuLaunchSettings
             errors.Add($"The gdbstub port must be 1 to 65535, not {GdbPort}.");
         }
 
-        if (NetworkProfile is not (NetworkProfileDefault or NetworkProfileSystemLink or NetworkProfileInsignia))
+        if (NetworkProfile is not (NetworkProfileDefault or NetworkProfileSystemLink or NetworkProfileInsignia or NetworkProfileLan))
         {
             errors.Add($"Unknown network profile '{NetworkProfile}'.");
         }
@@ -783,6 +829,38 @@ public sealed record XemuLaunchSettings
             if (NetplayEnabled)
             {
                 errors.Add("System Link and Insignia are mutually exclusive for one launch.");
+            }
+        }
+
+        if (string.Equals(NetworkProfile, NetworkProfileLan, StringComparison.Ordinal))
+        {
+            if (IsChihiro)
+            {
+                errors.Add("The LAN adapter network profile is only available for Xbox titles.");
+            }
+
+            if (NetplayEnabled)
+            {
+                errors.Add("System Link and LAN adapter are mutually exclusive for one launch.");
+            }
+
+            if (string.IsNullOrWhiteSpace(PcapInterface))
+            {
+                errors.Add("The LAN adapter network profile needs an adapter name.");
+            }
+        }
+
+        foreach (XemuPortForward forward in NatForwardPorts)
+        {
+            if (forward.HostPort is < 1 or > 65535 || forward.GuestPort is < 1 or > 65535)
+            {
+                errors.Add(
+                    $"NAT port forwards need host and guest ports from 1 to 65535 (got {forward.HostPort} -> {forward.GuestPort}).");
+            }
+
+            if (forward.Protocol is not ("tcp" or "udp"))
+            {
+                errors.Add($"Unknown NAT port-forward protocol '{forward.Protocol}'.");
             }
         }
 
@@ -904,6 +982,16 @@ public sealed record XemuLaunchSettings
         if (ShaderPresetParams.Contains('\0'))
         {
             errors.Add("The shader preset parameters cannot contain NUL.");
+        }
+
+        if (PreferredVulkanDevice.AsSpan().IndexOfAny(['\0', '\r', '\n']) >= 0)
+        {
+            errors.Add("The preferred Vulkan device cannot contain NUL or line breaks.");
+        }
+
+        if (ShaderRuntimePath.AsSpan().IndexOfAny(['\0', '\r', '\n']) >= 0)
+        {
+            errors.Add("The shader runtime path cannot contain NUL or line breaks.");
         }
 
         if (!string.Equals(Filtering, "linear", StringComparison.Ordinal)

@@ -278,6 +278,114 @@ public sealed class XemuTomlWriterTests
     }
 
     [Fact]
+    public void Build_WritesEmulatorPerformanceAndBootOptions()
+    {
+        XemuLaunchSettings settings = CreateSettings() with
+        {
+            SkipBootAnimation = true,
+            HardFpu = false,
+            CacheShaders = false,
+        };
+
+        string toml = XemuTomlWriter.Build(settings);
+
+        Assert.Contains("skip_boot_anim = true", toml, StringComparison.Ordinal);
+        Assert.Contains("[perf]", toml, StringComparison.Ordinal);
+        Assert.Contains("hard_fpu = false", toml, StringComparison.Ordinal);
+        Assert.Contains("cache_shaders = false", toml, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Build_WritesThePreferredVulkanDeviceOnlyWhenSet()
+    {
+        string empty = XemuTomlWriter.Build(CreateSettings());
+        Assert.DoesNotContain("[display.vulkan]", empty, StringComparison.Ordinal);
+
+        XemuLaunchSettings settings = CreateSettings() with
+        {
+            PreferredVulkanDevice = "AMD Radeon RX 7900 XTX",
+        };
+
+        string toml = XemuTomlWriter.Build(settings);
+
+        Assert.Contains("[display.vulkan]", toml, StringComparison.Ordinal);
+        Assert.Contains(
+            "preferred_physical_device = 'AMD Radeon RX 7900 XTX'",
+            toml,
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Build_WritesTheLanPcapBackend()
+    {
+        XemuLaunchSettings settings = CreateSettings() with
+        {
+            NetworkProfile = XemuLaunchSettings.NetworkProfileLan,
+            PcapInterface = @"\Device\NPF_{1234}",
+        };
+
+        string toml = XemuTomlWriter.Build(settings);
+
+        Assert.Contains("[net]", toml, StringComparison.Ordinal);
+        Assert.Contains("enable = true", toml, StringComparison.Ordinal);
+        Assert.Contains("backend = 'pcap'", toml, StringComparison.Ordinal);
+        Assert.Contains("[net.pcap]", toml, StringComparison.Ordinal);
+        Assert.Contains(@"netif = '\Device\NPF_{1234}'", toml, StringComparison.Ordinal);
+        Assert.DoesNotContain("backend = 'nat'", toml, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Build_WritesNatPortForwardsWithTheDefaultProfile()
+    {
+        XemuLaunchSettings settings = CreateSettings() with
+        {
+            NatForwardPorts =
+            [
+                new XemuPortForward(3074, 3074, "udp"),
+                new XemuPortForward(80, 8080, "tcp"),
+            ],
+        };
+
+        string toml = XemuTomlWriter.Build(settings);
+
+        Assert.Contains("[net]", toml, StringComparison.Ordinal);
+        Assert.Contains("backend = 'nat'", toml, StringComparison.Ordinal);
+        Assert.Contains("[[net.nat.forward_ports]]", toml, StringComparison.Ordinal);
+        Assert.Contains("host = 3074", toml, StringComparison.Ordinal);
+        Assert.Contains("guest = 3074", toml, StringComparison.Ordinal);
+        Assert.Contains("protocol = 'udp'", toml, StringComparison.Ordinal);
+        Assert.Contains("host = 80", toml, StringComparison.Ordinal);
+        Assert.Contains("guest = 8080", toml, StringComparison.Ordinal);
+        Assert.Contains("protocol = 'tcp'", toml, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Validate_RejectsBadReadAheadAndLanSettings()
+    {
+        XemuLaunchSettings badReadAhead = CreateSettings() with { MediaReadahead = 5 };
+        Assert.Contains(
+            badReadAhead.Validate(),
+            error => error.Contains("read-ahead", StringComparison.OrdinalIgnoreCase));
+
+        XemuLaunchSettings missingAdapter = CreateSettings() with
+        {
+            NetworkProfile = XemuLaunchSettings.NetworkProfileLan,
+            PcapInterface = string.Empty,
+        };
+        Assert.Contains(
+            missingAdapter.Validate(),
+            error => error.Contains("adapter", StringComparison.OrdinalIgnoreCase));
+
+        XemuLaunchSettings invalidPort = CreateSettings() with
+        {
+            NatForwardPorts = [new XemuPortForward(70000, 3074, "tcp")],
+        };
+        Assert.Contains(
+            invalidPort.Validate(),
+            error => error.Contains("1 to 65535", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void Build_WritesTheChihiroGamepadMap()
     {
         XemuLaunchSettings settings = CreateSettings(128) with
