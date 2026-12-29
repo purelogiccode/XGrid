@@ -48,7 +48,8 @@ unfrozen. Polling writes are used because the channel cost is bounded by the
 64-entry watch limit; no core-side freeze list is needed.
 
 Per-title cheat files live in `<data>/cheats/<TITLEID>.json` and reuse the
-patch JSON shape plus optional `label` and `frozen` fields:
+patch JSON shape plus optional `label` and `frozen` fields and an optional
+`scripts` array:
 
 ```json
 {
@@ -57,20 +58,60 @@ patch JSON shape plus optional `label` and `frozen` fields:
   "name": "Example title",
   "writes": [
     { "address": "0x00100000", "bytes": "64 00 00 00", "label": "Health", "frozen": true }
+  ],
+  "scripts": [
+    {
+      "name": "Infinite health",
+      "note": "Keeps health at 100.",
+      "enabled": true,
+      "once": false,
+      "lines": ["if16 0x00ABCDE0 != 0", "  w16 [0x00456700]+0x1C 0x00C8", "end"]
+    }
   ]
 }
 ```
 
-Each entry is 1, 2 or 4 bytes; a file holds at most 64 entries and is written
-atomically. Removing the last watch deletes the file. The patch engine ignores
-the extra fields, so a cheat file copied into `patches/` is also a valid
-one-shot patch. The game information panel lists saved cheat entries for a
-title with **Open workbench**, **Refresh cheats** and **Open cheats folder**.
+Each watch entry is 1, 2 or 4 bytes; a file holds at most 64 watch entries and
+256 scripts (8,192 script lines total) and is written atomically. Removing the
+last watch and script deletes the file. The patch engine ignores the extra
+fields, so a cheat file with `writes` copied into `patches/` is also a valid
+one-shot patch; an all-scripts file is for the cheat VM. The game information
+panel lists saved cheat entries and script summaries for a title with **Open
+workbench**, **Refresh cheats** and **Open cheats folder**.
+
+## Scripted cheats
+
+The **Scripted cheats** card shows each script in the title's cheat file with
+its note, once/per-frame mode, line preview and any compile problem. Enabling a
+script asks for confirmation; disabling is immediate. Toggles persist to the
+cheat file. Enabled scripts upload to the core when the title starts, after
+all lines compile; the core runs them once per published guest frame in a VM
+using console virtual addresses, and clears them when the title stops or the
+session ends.
+
+Lines use the community `cheats.txt` syntax:
+
+- `w8 A V`, `w16 A V`, `w32 A V`, `wf A F` write an integer or float value.
+- `if8 A C V`, `if16`, `if32`, `iff` with `==`, `!=`, `<`, `>`, `<=`, `>=` or
+  `&` (integer bits set) guard lines up to `else`/`end` (up to 8 nested).
+- Addresses are console virtual addresses; `[A]+N` / `[A]-N` follow 32-bit
+  pointers up to four levels. Unmapped pointers/addresses skip the line and
+  make an `if` false.
+- Writes are little-endian and only happen when the value differs. `once`
+  runs once per enable (retrying after a miss); otherwise the script runs
+  every frame. `#` starts a comment and blank lines are allowed.
+
+Scripts address console virtual memory rather than the watch list's
+RAM-only range check; a wrong address or value can crash or corrupt the game.
+Only enable scripts you trust. Compile and toggle errors are logged under the
+**Memory** category.
 
 **Import patch or cheat...** reads a patch- or cheat-format JSON file for the
-current title into the watch list. Standard patch entries import unfrozen;
-active freezes prompt before any write. **Export frozen as patch...** writes
-frozen entries as a standard patch file for `patches/` or the patch manager.
+current title into the watch and script lists. Standard patch entries import
+unfrozen; active freezes prompt before any write; enabled scripts have their
+own confirmation and cancel to import disabled. **Export frozen as patch...**
+writes frozen entries as a standard patch file for `patches/` or the patch
+manager and never includes scripts.
 
 ## Save states and power off
 
@@ -78,12 +119,13 @@ Save-state loads replace guest RAM. Polling pauses while a save-state
 operation is busy; after a successful load (quick slots, named/booted states,
 automatic resume or TAS snapshot loads), active freezes stay on and are
 immediately re-written. Activity logs the reapply count. Stopping or powering
-off stops polling and keeps the saved `frozen` flags for the next launch of
-that title. Closing XGrid cancels scans and stops polling before the core is
-disposed.
+off stops polling and clears the core's scripted cheats; the saved `frozen`
+flags and enabled scripts remain for the next launch of that title. Closing
+XGrid cancels scans and stops polling before the core is disposed.
 
-Writes always ask for confirmation first and can crash or corrupt a running
-title. XGrid ships no cheats or game data. See [Per-title patches](Patches),
+Writes and enabling scripts ask for confirmation first and can crash or
+corrupt a running title. XGrid ships no cheats or game data. See
+[Per-title patches](Patches), [Community mods](Community-Mods),
 [Save states](Save-States) and [Data folders](Data-Folders).
 
 ## Achievements and local saves

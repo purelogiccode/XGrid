@@ -61,6 +61,8 @@ block_ss.add(xgrid_core_dep)
 block_ss.add(files('block/xgrid-decode-cache.c'))
 block_ss.add(files('block/xgrid-iso.c'))
 block_ss.add(files('block/xgrid-xdvdfs-image.c'))
+block_ss.add(files('block/xgrid-mods.c'))
+block_ss.add(files('block/xgrid-mod-image.c'))
 block_ss.add(files('block/xgrid-zar-image.c'))
 block_ss.add(files('block/xgrid-folder-image.c'))
 block_ss.add(files('block/xgridcci.c'))
@@ -115,6 +117,12 @@ system_ss.add(files(
 
 # Guest physical RAM access for trainers, achievements and save editors.
 system_ss.add(files('memory/xgrid-memory.c'))
+
+# Scripted community cheat VM and its per-frame core runtime.
+system_ss.add(files(
+  'cheats/xgrid-cheats.c',
+  'cheats/xgrid-cheat-runtime.c',
+))
 
 # Media probe and browser: one XDVDFS/XBE identity parser over the disc block
 # drivers plus the FATX memory-unit reader.

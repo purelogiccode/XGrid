@@ -65,6 +65,7 @@ public static class XemuLaunchPlan
         string? firmwareDirectory = XemuPaths.FindFirmwareDirectory(core);
 
         string dvd = discPath ?? settings.DvdPath;
+        string shellDataDirectory = ResolveShellDataDirectory(workingDirectory);
         bool chihiro = settings.Chihiro.Enabled || IsChihiroImage(dvd);
         string chihiroDirectory = settings.Chihiro.ResolveDirectory(settings.BiosPath);
         if (string.IsNullOrWhiteSpace(chihiroDirectory) && firmwareDirectory is not null)
@@ -146,6 +147,7 @@ public static class XemuLaunchPlan
                 ? string.Empty
                 : Path.Combine(workingDirectory, "xbox_snapshots.qcow2"),
             DvdPath = dvd,
+            ModsDirectory = Path.Combine(shellDataDirectory, "mods"),
             ChihiroBiosPath = chihiro
                 ? ResolveChihiro(chihiroDirectory, ChihiroSettings.BiosFileName, firmwareDirectory)
                 : string.Empty,
@@ -287,6 +289,13 @@ public static class XemuLaunchPlan
                 "shader-cache",
                 CacheNamespace(gameTitleId, dvd, gameXbeTimestamp, gameXbeImageSize)),
         };
+    }
+
+    private static string ResolveShellDataDirectory(string workingDirectory)
+    {
+        string full = Path.GetFullPath(workingDirectory);
+        string trimmed = full.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        return Path.GetDirectoryName(trimmed) ?? trimmed;
     }
 
     /// <summary>

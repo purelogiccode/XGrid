@@ -192,6 +192,17 @@ typedef enum XGridCommandId {
     XGRID_CMD_PRESENT_PRESET = 117,
     /** text: "name=value;..." preset parameters; NULL clears the command layer. */
     XGRID_CMD_PRESENT_PRESET_PARAMS = 118,
+    /** Clears the scripted cheat list. */
+    XGRID_CMD_CHEAT_CLEAR = 120,
+    /** args: enabled, once; text: cheat name; returns the new index. */
+    XGRID_CMD_CHEAT_ADD = 121,
+    /**
+     * args[0]: cheat index; text: one code line; returns base64 error text
+     * (empty when the line compiled).
+     */
+    XGRID_CMD_CHEAT_LINE = 122,
+    /** args: cheat index, enabled; toggles a compiled cheat. */
+    XGRID_CMD_CHEAT_SET = 123,
     /** Upper bound; not a command. */
     XGRID_CMD__COUNT
 } XGridCommandId;

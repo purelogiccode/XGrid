@@ -25,7 +25,7 @@ dependency or its license changes.
 | XPSemu-Chihiro | alpha 2 | https://github.com/ZiZc3/XPSemu (unofficial fork) | GPL-2.0 overall; per-file LGPL-2+, BSD-3-Clause (MAME DES routines) | Cross-check and later Chihiro fixes; the ported files carry the notices of their original authors, including Réda Chérif-Touil and the MAME `naomigd.cpp` DES routines. |
 | Cxbx-Reloaded | master | https://github.com/Cxbx-Reloaded/Cxbx-Reloaded | GPL-2.0 (some files LGPL-2) | Facts and, where useful, ported source. |
 | xqemu | master | https://github.com/xqemu/xqemu | GPL-2.0 (mixed per-file) | Facts and, where useful, ported source. |
-| xbased | 1.2.3 | https://github.com/crazyriddler/xbased | **GPL-3.0** | Facts and UI/architecture cross-check. Code may be ported only when the combined build is GPL-3.0-compatible; the build-scoped audit is pending, so no code is ported yet. |
+| xbased | 1.2.3, 1.4.7 | https://github.com/crazyriddler/xbased | **GPL-3.0** | Facts and UI/architecture cross-check. 1.4.7 `mods/README.md`, `native/app/mod_jmp.c`, `native/app/win_mods.c` and `native/core/cheats.c` informed the community mod (IPS/JMP/mod.txt/files) and scripted-cheat format behavior. No code is ported; GPL-3.0 source remains reference-only until a build-scoped audit permits porting. |
 | Bochs | `cpu/sse_rcp.cc` | https://github.com/bochs-emu/Bochs | LGPL-2.1-or-later (table values; Copyright (c) 2003-2018 Stanislav Shwartsman) | Pentium III `RCPSS/RCPPS/RSQRTSS/RSQRTPS` lookup tables in `core/xgrid-core/cpu/xgrid-p3-tables.h`, used by `core/xgrid-core/cpu/xgrid-p3-approx.h` and the TCG i386 SSE helpers (`core/xemu-patches/0233-tcg-i386-p3-recip-rsqrt.patch`). |
 | envytools | master | https://github.com/envytools/envytools | MIT | Facts, register/method tables, GPU docs. |
 | AMD FidelityFX Super Resolution 1.0 | v1.20210629 | https://github.com/GPUOpen-Effects/FidelityFX-FSR | MIT | EASU/RCAS shader algorithms adapted for the core's GPU final blit; the implementation is recorded in `core/xemu-patches/0027-ui-more-gpu-filters.patch`. |
@@ -33,6 +33,16 @@ dependency or its license changes.
 | XboxDevWiki | offline dump 2026-10-12 | https://xboxdevwiki.net | No license declared | Facts only. |
 | Copetti, "Xbox Architecture" | local snapshot | https://www.copetti.org/writings/consoles/xbox/ | CC BY 4.0 (attribution required) | Documentation orientation only. |
 | 5DO | local snapshot (`D:\repos\CSharp_5DO`) | local sibling project | FreeDO modified GNU LGPL-2.1 | The UI locale set and exact shared UI translations used to seed the XGrid locale catalogs. No 5DO emulator code, firmware, BIOS or game data is included. |
+
+### Community mods and scripted cheats
+
+`core/xgrid-core/block/xgrid-mods.c`, `xgrid-mod-image.c` and
+`core/xgrid-core/cheats/xgrid-cheats.c` are independent GPL-2.0-or-later
+implementations of the documented IPS, Jay's Magic Patcher `.JMP`,
+`mod.txt`/`files/` overlay and `cheats.txt` script-line formats. The xbased
+1.4.7 snapshot in `References2/` (GPL-3.0) was used as a reference for format
+facts and architecture only; no xbased source was copied. All tests use
+synthetic disc images, patches and memory fixtures.
 
 ### Save and content import
 

@@ -9,6 +9,7 @@
   * [Insignia mode](Insignia)
   * [Settings](Settings)
   * [Per-title patches](Patches)
+  * [Community mods](Community-Mods)
   * [Memory and cheats](Memory-Cheats)
   * [Display and filters](Display-and-Filters)
   * [Performance and pacing](Performance)

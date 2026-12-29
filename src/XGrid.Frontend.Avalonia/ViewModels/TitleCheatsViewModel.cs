@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -54,6 +55,7 @@ public sealed class TitleCheatsViewModel : ObservableObject
     private readonly string _titleName;
     private readonly MemoryCheatStore _store;
     private string _statusText = string.Empty;
+    private string _scriptsSummary = string.Empty;
     private string _warning = string.Empty;
 
     /// <summary>Creates the title-page cheat section.</summary>
@@ -76,8 +78,8 @@ public sealed class TitleCheatsViewModel : ObservableObject
     /// <summary>Gets the saved cheat entries.</summary>
     public ObservableCollection<TitleCheatEntryItem> Entries { get; } = [];
 
-    /// <summary>Gets a value indicating whether no saved cheat entries exist.</summary>
-    public bool IsEmpty => Entries.Count == 0;
+    /// <summary>Gets a value indicating whether no saved cheat entries or scripts exist.</summary>
+    public bool IsEmpty => Entries.Count == 0 && ScriptsSummary.Length == 0;
 
     /// <summary>Gets the section status line.</summary>
     public string StatusText
@@ -89,6 +91,21 @@ public sealed class TitleCheatsViewModel : ObservableObject
             OnPropertyChanged();
         }
     }
+
+    /// <summary>Gets a summary of scripted cheats in the title's cheat file.</summary>
+    public string ScriptsSummary
+    {
+        get => _scriptsSummary;
+        private set
+        {
+            _scriptsSummary = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(HasScripts));
+        }
+    }
+
+    /// <summary>Gets a value indicating whether the cheat file contains scripted cheats.</summary>
+    public bool HasScripts => ScriptsSummary.Length > 0;
 
     /// <summary>Gets a readable cheat-file warning, or an empty string.</summary>
     public string Warning
@@ -119,6 +136,7 @@ public sealed class TitleCheatsViewModel : ObservableObject
     {
         Entries.Clear();
         Warning = string.Empty;
+        ScriptsSummary = string.Empty;
         if (_game.TitleId == 0)
         {
             StatusText = "This title has no resolved title id yet; its cheat file cannot be discovered.";
@@ -144,13 +162,64 @@ public sealed class TitleCheatsViewModel : ObservableObject
             }
         }
 
-        StatusText = Entries.Count == 0
-            ? string.Create(
+        if (document.Scripts.Count > 0)
+        {
+            var names = new List<string>();
+            int enabled = 0;
+            for (int index = 0; index < document.Scripts.Count; index++)
+            {
+                MemoryCheatScript script = document.Scripts[index];
+                if (script.Enabled)
+                {
+                    enabled++;
+                }
+
+                if (index < 4)
+                {
+                    names.Add(script.Name);
+                }
+            }
+
+            string listed = string.Join(", ", names);
+            if (document.Scripts.Count > names.Count)
+            {
+                listed += ", ...";
+            }
+
+            ScriptsSummary = document.Scripts.Count == 1
+                ? string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"1 scripted cheat ({listed}) is available to the core when this title runs; {enabled} enabled.")
+                : string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"{document.Scripts.Count} scripted cheats ({listed}) are available to the core when this title runs; {enabled} enabled.");
+        }
+
+        if (Entries.Count == 0 && document.Scripts.Count == 0)
+        {
+            StatusText = string.Create(
                 CultureInfo.InvariantCulture,
-                $"No per-title cheats saved for {_titleName} (0x{_game.TitleId:X8}).")
-            : string.Create(
+                $"No per-title cheats saved for {_titleName} (0x{_game.TitleId:X8}).");
+        }
+        else if (Entries.Count == 0)
+        {
+            StatusText = string.Create(
+                CultureInfo.InvariantCulture,
+                $"{document.Scripts.Count} scripted cheat(s) saved for 0x{_game.TitleId:X8}.");
+        }
+        else if (document.Scripts.Count == 0)
+        {
+            StatusText = string.Create(
                 CultureInfo.InvariantCulture,
                 $"{Entries.Count} saved cheat entr{(Entries.Count == 1 ? "y" : "ies")} for 0x{_game.TitleId:X8}; {frozen} saved as active freeze(s) re-apply when this title runs.");
+        }
+        else
+        {
+            StatusText = string.Create(
+                CultureInfo.InvariantCulture,
+                $"{Entries.Count} saved cheat entr{(Entries.Count == 1 ? "y" : "ies")} ({frozen} frozen) and {document.Scripts.Count} scripted cheat(s) for 0x{_game.TitleId:X8}; enabled cheats apply when this title runs.");
+        }
+
         OnPropertyChanged(nameof(IsEmpty));
     }
 }

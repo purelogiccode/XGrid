@@ -62,6 +62,7 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
         Recorder = new RemoteRecorder(_control);
         InputRecording = new RemoteInputRecording(_control);
         FrameHash = new RemoteFrameHash(_control);
+        Cheats = new RemoteCheats(_control);
         Memory = new RemoteMemory(_control);
     }
 
@@ -541,6 +542,9 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
     public ICoreFrameHash? FrameHash { get; }
 
     /// <inheritdoc />
+    public ICoreCheats? Cheats { get; }
+
+    /// <inheritdoc />
     public bool TryGetCoreStatistics(out CoreStatistics stats)
     {
         if (TryGetExtendedCoreStatistics(out ExtendedCoreStatistics extended))
@@ -690,6 +694,11 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
         if (!string.IsNullOrWhiteSpace(_settings.InputSinkName))
         {
             startInfo.Environment["XGRID_INPUT_SHM"] = _settings.InputSinkName;
+        }
+
+        if (!string.IsNullOrWhiteSpace(_settings.ModsDirectory))
+        {
+            startInfo.Environment["XGRID_MODS_DIR"] = _settings.ModsDirectory;
         }
 
         startInfo.Environment["XGRID_CONTROL_FILE"] = _controlPath;

@@ -735,6 +735,18 @@ public sealed class LibraryFolderItem
 /// <summary>Settings page: firmware, storage, session, xemu core options, appearance, and library.</summary>
 public sealed partial class SettingsViewModel : PageViewModel
 {
+    /// <summary>Gets the community mods card title.</summary>
+    public string CommunityModsTitle { get; } = "Community mods";
+
+    /// <summary>Gets the community mods help text.</summary>
+    public string CommunityModsHint { get; } = "The core reads optional user-supplied .ips and .JMP patches for default.xbe plus mod.txt and files/ overlays from the mods folder when a title starts. Put each mod under mods/<TITLEID>.<version>/ or mods/<TITLEID>/; XGrid never bundles or downloads mods. Untouched files stay mapped to the original disc, and patches apply before the title boots.";
+
+    /// <summary>Gets the mods folder button label.</summary>
+    public string ModsFolderLabel { get; } = "Mods folder";
+
+    /// <summary>Gets the mods folder button tooltip.</summary>
+    public string OpenModsFolderToolTip { get; } = "Show the folder that holds user-supplied community mods";
+
     [ObservableProperty]
     private string _biosPath = string.Empty;
 

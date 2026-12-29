@@ -276,6 +276,120 @@ public sealed class MemoryWatchItem : ObservableObject
     }
 }
 
+/// <summary>One scripted cheat row in the memory workbench.</summary>
+public sealed class MemoryCheatScriptItem : ObservableObject
+{
+    private readonly MemoryWorkbenchViewModel _owner;
+    private bool _enabled;
+    private string _problemText = string.Empty;
+    private MemoryCheatScript _script;
+
+    /// <summary>Creates a script row.</summary>
+    /// <param name="owner">Workbench that owns the row.</param>
+    /// <param name="script">Parsed script definition.</param>
+    internal MemoryCheatScriptItem(MemoryWorkbenchViewModel owner, MemoryCheatScript script)
+    {
+        _owner = owner;
+        _script = script;
+        _enabled = script.Enabled;
+        Name = script.Name;
+        Note = script.Note;
+        LinesText = string.Join("  ", script.Lines);
+    }
+
+    /// <summary>Gets the display name.</summary>
+    public string Name { get; }
+
+    /// <summary>Gets the optional note.</summary>
+    public string Note { get; }
+
+    /// <summary>Gets a value indicating whether a note is present.</summary>
+    public bool HasNote => Note.Length > 0;
+
+    /// <summary>Gets the once/per-frame mode text.</summary>
+    public string ModeText => _script.Once ? "Once per enable" : "Run every frame";
+
+    /// <summary>Gets the script line preview.</summary>
+    public string LinesText { get; }
+
+    /// <summary>Gets the line count text.</summary>
+    public string LineCountText => _script.Lines.Count == 1
+        ? "1 line"
+        : _script.Lines.Count.ToString(CultureInfo.InvariantCulture) + " lines";
+
+    /// <summary>Gets the latest compile or runtime problem, or an empty string.</summary>
+    public string ProblemText => _problemText;
+
+    /// <summary>Gets a value indicating whether a problem is shown.</summary>
+    public bool HasProblem => _problemText.Length > 0;
+
+    /// <summary>Gets the enable-toggle tooltip.</summary>
+    public string EnabledTooltip { get; } = "Enable or disable this scripted cheat in the core";
+
+    /// <summary>
+    /// Gets or sets whether the scripted cheat is enabled. Enabling asks for
+    /// confirmation because scripted cheats write guest memory every frame.
+    /// </summary>
+    public bool Enabled
+    {
+        get => _enabled;
+        set
+        {
+            if (Approving || value == _enabled)
+            {
+                return;
+            }
+
+            _ = _owner.SetScriptEnabledAsync(this, value);
+        }
+    }
+
+    internal bool Approving { get; set; }
+
+    internal int CoreIndex { get; set; } = -1;
+
+    internal bool RuntimeActive { get; set; }
+
+    internal MemoryCheatScript Script => _script;
+
+    internal void SetEnabledState(bool enabled)
+    {
+        _enabled = enabled;
+        OnPropertyChanged(nameof(Enabled));
+    }
+
+    internal void SetScript(MemoryCheatScript script)
+    {
+        _script = script;
+        OnPropertyChanged(nameof(ModeText));
+        OnPropertyChanged(nameof(LineCountText));
+    }
+
+    internal void SetProblem(string problem)
+    {
+        if (string.Equals(_problemText, problem, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        _problemText = problem;
+        OnPropertyChanged(nameof(ProblemText));
+        OnPropertyChanged(nameof(HasProblem));
+    }
+
+    internal MemoryCheatScript Snapshot(bool enabled)
+    {
+        return new MemoryCheatScript
+        {
+            Name = Name,
+            Note = Note,
+            Enabled = enabled,
+            Once = _script.Once,
+            Lines = _script.Lines,
+        };
+    }
+}
+
 /// <summary>
 /// Memory and cheat workbench page: hex viewer with address jump and live
 /// refresh, exact/changed value scans, watch list, freeze toggles and
@@ -401,6 +515,38 @@ public sealed partial class MemoryWorkbenchViewModel : PageViewModel
 
     /// <summary>Gets the watched values.</summary>
     public ObservableCollection<MemoryWatchItem> Watches { get; } = [];
+
+    /// <summary>Gets the scripted cheats loaded for the title.</summary>
+    public ObservableCollection<MemoryCheatScriptItem> Scripts { get; } = [];
+
+    /// <summary>Gets the scripted cheats card title.</summary>
+    public string ScriptsTitle { get; } = "Scripted cheats";
+
+    /// <summary>Gets the scripted cheats syntax help text.</summary>
+    public string ScriptsHelpText { get; } = "Scripted cheats follow the cheats.txt syntax: w8/w16/w32/wf writes, if8/if16/if32/iff comparisons with else/end, [A]+/-N pointer chains, and once or per-frame execution. Enabling asks for confirmation; a wrong address or value can crash or corrupt the game.";
+
+    /// <summary>Gets the empty-state text for scripted cheats.</summary>
+    public string ScriptsEmptyText { get; } = "No scripted cheats in this title's cheat file.";
+
+    /// <summary>Gets a value indicating whether any scripted cheats are loaded.</summary>
+    public bool HasScripts => Scripts.Count > 0;
+
+    /// <summary>Gets the scripted cheat summary text.</summary>
+    public string ScriptSummary
+    {
+        get
+        {
+            if (Scripts.Count == 0)
+            {
+                return "No scripted cheats loaded.";
+            }
+
+            int active = Scripts.Count(static item => item.RuntimeActive);
+            return string.Create(
+                CultureInfo.InvariantCulture,
+                $"{Scripts.Count} scripted cheat(s), {active} active in the core. Scripts support w8/w16/w32/wf, if/else/end, pointer chains and once/per-frame semantics.");
+        }
+    }
 
     /// <summary>Gets a value indicating whether a scan returned candidates.</summary>
     public bool HasCandidates => Candidates.Count > 0;
@@ -569,6 +715,14 @@ public sealed partial class MemoryWorkbenchViewModel : PageViewModel
             ? $"Powered off. Last view was 0x{_viewAddress:X8}; power on to refresh."
             : "Power on the console to read guest memory.";
         WriteStatus = "Power on the console before writing guest RAM.";
+        ClearCoreScripts();
+        foreach (MemoryCheatScriptItem script in Scripts)
+        {
+            script.RuntimeActive = false;
+            script.CoreIndex = -1;
+        }
+
+        UpdateScriptSummary();
         CheatStatus = Watches.Count == 0
             ? "No watched values."
             : WatchSummary + " Freeze polling stopped because the console is off.";
@@ -775,6 +929,9 @@ public sealed partial class MemoryWorkbenchViewModel : PageViewModel
         _titleName = name.Trim();
         UpdateTitleText();
         Watches.Clear();
+        Scripts.Clear();
+        ClearCoreScripts();
+        UpdateScriptSummary();
         if (titleId == 0)
         {
             CheatStatus = "No per-title cheat file loaded.";
@@ -799,17 +956,45 @@ public sealed partial class MemoryWorkbenchViewModel : PageViewModel
                 Watches.Add(new MemoryWatchItem(this, runtime));
             }
 
+            foreach (MemoryCheatScript script in document.Scripts)
+            {
+                Scripts.Add(new MemoryCheatScriptItem(this, script));
+            }
+
             int frozen = document.Entries.Count(static entry => entry.Frozen);
-            CheatStatus = document.Entries.Count == 0
-                ? string.Create(
+            if (document.Entries.Count == 0 && document.Scripts.Count == 0)
+            {
+                CheatStatus = string.Create(
                     CultureInfo.InvariantCulture,
-                    $"No per-title cheats saved for 0x{titleId:X8} yet.")
-                : string.Create(
+                    $"No per-title cheats saved for 0x{titleId:X8} yet.");
+            }
+            else if (document.Entries.Count == 0)
+            {
+                CheatStatus = string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"Loaded {document.Scripts.Count} scripted cheat(s) for 0x{titleId:X8}.");
+            }
+            else if (document.Scripts.Count == 0)
+            {
+                CheatStatus = string.Create(
                     CultureInfo.InvariantCulture,
                     $"Loaded {document.Entries.Count} watch entr{(document.Entries.Count == 1 ? "y" : "ies")} for 0x{titleId:X8}; {frozen} frozen.");
-            if (log && document.Entries.Count > 0)
+            }
+            else
+            {
+                CheatStatus = string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"Loaded {document.Entries.Count} watch entr{(document.Entries.Count == 1 ? "y" : "ies")} and {document.Scripts.Count} script(s) for 0x{titleId:X8}; {frozen} frozen.");
+            }
+
+            if (log && (document.Entries.Count > 0 || document.Scripts.Count > 0))
             {
                 _host.LogInfo("Cheat file: " + CheatStatus);
+            }
+
+            if (Scripts.Count > 0)
+            {
+                ApplyScriptsToCore(log);
             }
         }
         else
@@ -822,6 +1007,7 @@ public sealed partial class MemoryWorkbenchViewModel : PageViewModel
             }
         }
 
+        UpdateScriptSummary();
         OnPropertyChanged(nameof(HasWatches));
         OnPropertyChanged(nameof(WatchSummary));
     }
@@ -860,11 +1046,15 @@ public sealed partial class MemoryWorkbenchViewModel : PageViewModel
             };
         }
 
+        MemoryCheatScript[] scripts = Scripts
+            .Select(static item => item.Snapshot(item.Enabled))
+            .ToArray();
         bool saved = _store.SaveTitle(
             _titleId,
             _titleVersion == 0 ? null : _titleVersion,
             _titleName,
             entries,
+            scripts,
             out problem);
         if (!saved)
         {
@@ -873,14 +1063,202 @@ public sealed partial class MemoryWorkbenchViewModel : PageViewModel
         }
 
         Warning = string.Empty;
-        CheatStatus = entries.Length == 0
-            ? string.Create(
+        if (entries.Length == 0 && scripts.Length == 0)
+        {
+            CheatStatus = string.Create(
                 CultureInfo.InvariantCulture,
-                $"Removed the per-title cheat file for 0x{_titleId:X8}.")
-            : string.Create(
+                $"Removed the per-title cheat file for 0x{_titleId:X8}.");
+        }
+        else if (entries.Length == 0)
+        {
+            CheatStatus = string.Create(
+                CultureInfo.InvariantCulture,
+                $"Saved {scripts.Length} scripted cheat(s) to cheats/{_titleId:X8}.json.");
+        }
+        else if (scripts.Length == 0)
+        {
+            CheatStatus = string.Create(
                 CultureInfo.InvariantCulture,
                 $"Saved {entries.Length} cheat entr{(entries.Length == 1 ? "y" : "ies")} to cheats/{_titleId:X8}.json.");
+        }
+        else
+        {
+            CheatStatus = string.Create(
+                CultureInfo.InvariantCulture,
+                $"Saved {entries.Length} cheat entr{(entries.Length == 1 ? "y" : "ies")} and {scripts.Length} script(s) to cheats/{_titleId:X8}.json.");
+        }
+
         return true;
+    }
+
+    private void UpdateScriptSummary()
+    {
+        OnPropertyChanged(nameof(HasScripts));
+        OnPropertyChanged(nameof(ScriptSummary));
+    }
+
+    private void ClearCoreScripts()
+    {
+        ICoreCheats? cheats = _host.Cheats;
+        if (cheats is not null && _host.IsRunning)
+        {
+            _ = cheats.TryClear(out _);
+        }
+    }
+
+    private void ApplyScriptsToCore(bool log)
+    {
+        foreach (MemoryCheatScriptItem item in Scripts)
+        {
+            item.CoreIndex = -1;
+            item.RuntimeActive = false;
+            item.SetProblem(string.Empty);
+        }
+
+        ICoreCheats? cheats = _host.Cheats;
+        if (!_host.IsRunning || cheats is null)
+        {
+            if (log && Scripts.Count > 0)
+            {
+                _host.LogWarning("Scripted cheats need a core with the scripted cheat service.");
+            }
+
+            UpdateScriptSummary();
+            return;
+        }
+
+        if (!cheats.TryClear(out string clearProblem))
+        {
+            Warning = "Scripted cheats: " + clearProblem;
+            _host.LogWarning("Scripted cheats: " + clearProblem);
+            UpdateScriptSummary();
+            return;
+        }
+
+        foreach (MemoryCheatScriptItem item in Scripts)
+        {
+            int index = cheats.Add(item.Name, item.Script.Once, enabled: false, out string problem);
+            if (index < 0)
+            {
+                item.SetProblem(problem);
+                _host.LogWarning($"Scripted cheat '{item.Name}': {problem}");
+                continue;
+            }
+
+            item.CoreIndex = index;
+            bool compiled = true;
+            int lineNumber = 0;
+            foreach (string line in item.Script.Lines)
+            {
+                lineNumber++;
+                if (!cheats.TryAddLine(index, line, out string lineProblem))
+                {
+                    compiled = false;
+                    string message = string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"line {lineNumber}: {lineProblem}");
+                    item.SetProblem(message);
+                    _host.LogWarning($"Scripted cheat '{item.Name}' {message}");
+                }
+            }
+
+            if (!compiled)
+            {
+                continue;
+            }
+
+            if (item.Enabled)
+            {
+                if (cheats.TrySetEnabled(index, true, out problem))
+                {
+                    item.RuntimeActive = true;
+                }
+                else
+                {
+                    item.SetProblem(problem);
+                    _host.LogWarning($"Scripted cheat '{item.Name}': {problem}");
+                }
+            }
+        }
+
+        UpdateScriptSummary();
+    }
+
+    internal async Task SetScriptEnabledAsync(MemoryCheatScriptItem item, bool enabled)
+    {
+        if (_shutDown || item.Approving || !Scripts.Contains(item))
+        {
+            return;
+        }
+
+        item.Approving = true;
+        try
+        {
+            if (enabled)
+            {
+                if (item.CoreIndex < 0 || item.HasProblem)
+                {
+                    item.SetEnabledState(false);
+                    _host.LogWarning(
+                        $"Scripted cheat '{item.Name}' cannot be enabled until its compile problem is fixed.");
+                    _host.ShowToast("Fix the script problem before enabling it.");
+                    return;
+                }
+
+                if (!await _host.ConfirmWriteAsync(
+                        "Enable scripted cheat?",
+                        $"'{item.Name}' will patch guest memory while it runs. A wrong address or value can crash or corrupt the game.",
+                        "Enable cheat").ConfigureAwait(true))
+                {
+                    item.SetEnabledState(false);
+                    return;
+                }
+
+                if (_shutDown || !Scripts.Contains(item))
+                {
+                    return;
+                }
+            }
+
+            ICoreCheats? cheats = _host.Cheats;
+            if (item.CoreIndex < 0 || cheats is null || !_host.IsRunning)
+            {
+                item.SetEnabledState(!enabled);
+                _host.LogWarning("The running core does not accept scripted cheat toggles.");
+                _host.ShowToast("The core did not accept the cheat toggle.");
+                return;
+            }
+
+            if (!cheats.TrySetEnabled(item.CoreIndex, enabled, out string problem))
+            {
+                item.SetEnabledState(!enabled);
+                item.SetProblem(problem);
+                _host.LogWarning($"Scripted cheat '{item.Name}': {problem}");
+                _host.ShowToast("The core refused the scripted cheat toggle.");
+                return;
+            }
+
+            item.RuntimeActive = enabled;
+            item.SetProblem(string.Empty);
+            item.SetEnabledState(enabled);
+            item.SetScript(item.Snapshot(enabled));
+
+            if (!PersistWatches(out string persistProblem))
+            {
+                item.SetEnabledState(!enabled);
+                item.RuntimeActive = !enabled;
+                item.SetScript(item.Snapshot(!enabled));
+                _ = cheats.TrySetEnabled(item.CoreIndex, !enabled, out _);
+                _host.LogWarning("Cheat file: " + persistProblem);
+                _host.ShowToast("Could not save the cheat toggle.");
+            }
+
+            UpdateScriptSummary();
+        }
+        finally
+        {
+            item.Approving = false;
+        }
     }
 
     private void UpdateWatchSummary()
@@ -2005,7 +2383,7 @@ public sealed partial class MemoryWorkbenchViewModel : PageViewModel
 
         if (_titleId == 0)
         {
-            if (Watches.Count > 0)
+            if (Watches.Count > 0 || Scripts.Count > 0)
             {
                 Warning = "Import: load the target title before importing another file's cheats.";
                 _host.ShowToast("Load the target title before importing.");
@@ -2039,6 +2417,32 @@ public sealed partial class MemoryWorkbenchViewModel : PageViewModel
             return false;
         }
 
+        var scriptAdditions = new List<MemoryCheatScript>();
+        foreach (MemoryCheatScript script in document.Scripts)
+        {
+            bool duplicate = Scripts.Any(
+                item => string.Equals(item.Name, script.Name, StringComparison.OrdinalIgnoreCase) &&
+                        item.Script.Lines.SequenceEqual(script.Lines, StringComparer.Ordinal));
+            if (!duplicate)
+            {
+                scriptAdditions.Add(script);
+            }
+        }
+
+        int totalScripts = Scripts.Count + scriptAdditions.Count;
+        int totalScriptLines = Scripts.Sum(static item => item.Script.Lines.Count) +
+                               scriptAdditions.Sum(static script => script.Lines.Count);
+        if (totalScripts > MemoryCheatStore.MaxScripts
+            || totalScriptLines > MemoryCheatStore.MaxScriptLines)
+        {
+            problem = string.Create(
+                CultureInfo.InvariantCulture,
+                $"Importing would exceed the {MemoryCheatStore.MaxScripts}-script or {MemoryCheatStore.MaxScriptLines}-line limit.");
+            Warning = "Import: " + problem;
+            _host.ShowToast(problem);
+            return false;
+        }
+
         int activeFreezes = additions.Count(static entry => entry.Frozen);
         bool keepFrozen = false;
         if (activeFreezes > 0)
@@ -2049,6 +2453,23 @@ public sealed partial class MemoryWorkbenchViewModel : PageViewModel
                         CultureInfo.InvariantCulture,
                         $"The file contains {activeFreezes} active freeze(s) that will write guest RAM after import. Choose Freeze value to import them frozen, or Cancel to import them unfrozen."),
                     "Import and freeze")
+                .ConfigureAwait(true);
+            if (_shutDown)
+            {
+                return false;
+            }
+        }
+
+        int activeScripts = scriptAdditions.Count(static script => script.Enabled);
+        bool enableScripts = true;
+        if (activeScripts > 0)
+        {
+            enableScripts = await _host.ConfirmWriteAsync(
+                    "Import enabled scripted cheats?",
+                    string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"The file contains {activeScripts} enabled scripted cheat(s) that will run in the core and write guest memory. Choose Enable cheats to import them enabled, or Cancel to import them disabled."),
+                    "Enable cheats")
                 .ConfigureAwait(true);
             if (_shutDown)
             {
@@ -2071,16 +2492,38 @@ public sealed partial class MemoryWorkbenchViewModel : PageViewModel
             Watches.Add(new MemoryWatchItem(this, runtime));
         }
 
+        var addedScripts = new List<MemoryCheatScriptItem>(scriptAdditions.Count);
+        foreach (MemoryCheatScript script in scriptAdditions)
+        {
+            var normalized = new MemoryCheatScript
+            {
+                Name = script.Name,
+                Note = script.Note,
+                Enabled = script.Enabled && enableScripts,
+                Once = script.Once,
+                Lines = script.Lines,
+            };
+            var item = new MemoryCheatScriptItem(this, normalized);
+            Scripts.Add(item);
+            addedScripts.Add(item);
+        }
+
         if (!PersistWatches(out problem))
         {
-            foreach (MemoryCheatEntry _ in additions)
+            for (int index = 0; index < additions.Count; index++)
             {
                 Watches.RemoveAt(Watches.Count - 1);
+            }
+
+            for (int index = 0; index < addedScripts.Count; index++)
+            {
+                Scripts.RemoveAt(Scripts.Count - 1);
             }
 
             _host.LogWarning("Cheat file: " + problem);
             _host.ShowToast("Could not save the imported cheats.");
             UpdateWatchSummary();
+            UpdateScriptSummary();
             return false;
         }
 
@@ -2090,14 +2533,20 @@ public sealed partial class MemoryWorkbenchViewModel : PageViewModel
         }
 
         UpdateWatchSummary();
+        UpdateScriptSummary();
         _host.LogInfo(
             string.Create(
                 CultureInfo.InvariantCulture,
-                $"Imported {additions.Count} watch entr{(additions.Count == 1 ? "y" : "ies")} from {Path.GetFileName(path)}."));
+                $"Imported {additions.Count} watch entr{(additions.Count == 1 ? "y" : "ies")} and {addedScripts.Count} scripted cheat(s) from {Path.GetFileName(path)}."));
         _host.ShowToast(
             string.Create(
                 CultureInfo.InvariantCulture,
-                $"Imported {additions.Count} cheat entr{(additions.Count == 1 ? "y" : "ies")}."));
+                $"Imported {additions.Count} cheat entr{(additions.Count == 1 ? "y" : "ies")} and {addedScripts.Count} script(s)."));
+        if (addedScripts.Count > 0)
+        {
+            ApplyScriptsToCore(log: true);
+        }
+
         if (keepFrozen && additions.Any(static entry => entry.Frozen))
         {
             await RunWatchPollAsync(writeFreezes: true, readWatches: false).ConfigureAwait(true);

@@ -136,6 +136,14 @@ static const TestCase valid_cases[] = {
       XGRID_CONTROL_RESULT_PLAIN, false },
     { "WINDOW FULLSCREEN 2", XGRID_CMD_WINDOW_FULLSCREEN, 1, { 2 }, NULL,
       XGRID_CONTROL_RESULT_PLAIN, false },
+    { "CHEAT CLEAR", XGRID_CMD_CHEAT_CLEAR, 0, { 0 }, NULL,
+      XGRID_CONTROL_RESULT_PLAIN, false },
+    { "CHEAT ADD 0 1 QW1tbw==", XGRID_CMD_CHEAT_ADD, 2, { 0, 1 }, "Ammo",
+      XGRID_CONTROL_RESULT_INT, false },
+    { "CHEAT LINE 3 dzMyIDB4MTAwMCAx", XGRID_CMD_CHEAT_LINE, 1, { 3 },
+      "w32 0x1000 1", XGRID_CONTROL_RESULT_STRING, false },
+    { "CHEAT SET 2 1", XGRID_CMD_CHEAT_SET, 2, { 2, 1 }, NULL,
+      XGRID_CONTROL_RESULT_PLAIN, false },
 };
 
 static const char *invalid_cases[] = {
@@ -203,6 +211,19 @@ static const char *invalid_cases[] = {
     "DIAGNOSTICS 1",
     "STATS_SUBSCRIBE 60001",
     "EVENTS -1",
+    "CHEAT",
+    "CHEAT CLEAR 1",
+    "CHEAT ADD 0 1",
+    "CHEAT ADD 2 1 QW1tbw==",
+    "CHEAT ADD 0 2 QW1tbw==",
+    "CHEAT ADD 0 1 !!!",
+    "CHEAT LINE 1",
+    "CHEAT LINE -1 QW1tbw==",
+    "CHEAT LINE 1 !!!",
+    "CHEAT SET 1 2",
+    "CHEAT SET -1 1",
+    "CHEAT SET 1",
+    "CHEAT UNKNOWN",
 };
 
 static void test_valid_lines(void)

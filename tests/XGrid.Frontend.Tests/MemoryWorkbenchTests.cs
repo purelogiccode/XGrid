@@ -864,6 +864,228 @@ public sealed class MemoryWorkbenchTests : IDisposable
     }
 
     [Fact]
+    public void CheatStore_RoundTripsScriptedCheatsAndScriptOnlyFiles()
+    {
+        PrepareDirectory();
+        var store = new MemoryCheatStore(_directory);
+        MemoryCheatScript[] scripts =
+        [
+            new MemoryCheatScript
+            {
+                Name = "Infinite ammo",
+                Note = "Locks the ammo counter.",
+                Enabled = true,
+                Once = false,
+                Lines = ["if32 0x1000 0", "w32 0x2000 999", "end"],
+            },
+            new MemoryCheatScript
+            {
+                Name = "One shot setup",
+                Enabled = false,
+                Once = true,
+                Lines = ["w8 0x3000 1"],
+            },
+        ];
+
+        Assert.True(
+            store.SaveTitle(TitleId, XbeVersion, TitleName, [], scripts, out string problem),
+            problem);
+        string path = store.PathForTitle(TitleId);
+        string json = File.ReadAllText(path);
+        Assert.Contains("\"scripts\"", json, StringComparison.Ordinal);
+        Assert.Contains("\"once\": true", json, StringComparison.Ordinal);
+
+        Assert.True(store.TryLoadTitle(TitleId, out MemoryCheatDocument document, out problem), problem);
+        Assert.Empty(document.Entries);
+        Assert.Equal(2, document.Scripts.Count);
+        Assert.Equal("Infinite ammo", document.Scripts[0].Name);
+        Assert.Equal("Locks the ammo counter.", document.Scripts[0].Note);
+        Assert.True(document.Scripts[0].Enabled);
+        Assert.False(document.Scripts[0].Once);
+        Assert.Equal(3, document.Scripts[0].Lines.Count);
+        Assert.Equal("if32 0x1000 0", document.Scripts[0].Lines[0]);
+        Assert.Equal("w32 0x2000 999", document.Scripts[0].Lines[1]);
+        Assert.Equal("end", document.Scripts[0].Lines[2]);
+        Assert.Equal("One shot setup", document.Scripts[1].Name);
+        Assert.False(document.Scripts[1].Enabled);
+        Assert.True(document.Scripts[1].Once);
+        Assert.Equal(string.Empty, document.Scripts[1].Note);
+
+        Assert.True(
+            store.SaveTitle(TitleId, XbeVersion, TitleName, [], [], out problem),
+            problem);
+        Assert.False(File.Exists(path));
+    }
+
+    [Fact]
+    public async Task Workbench_UploadsAndTogglesScriptedCheatsThroughCore()
+    {
+        PrepareDirectory();
+        var store = new MemoryCheatStore(_directory);
+        Assert.True(
+            store.SaveTitle(
+                TitleId,
+                XbeVersion,
+                TitleName,
+                [new MemoryCheatEntry { Address = 0x200u, Bytes = [1], Label = "Flag" }],
+                [
+                    new MemoryCheatScript
+                    {
+                        Name = "Always on",
+                        Enabled = true,
+                        Lines = ["w8 0x200 1", "w8 0x201 2"],
+                    },
+                    new MemoryCheatScript
+                    {
+                        Name = "Manual once",
+                        Enabled = false,
+                        Once = true,
+                        Lines = ["w32 0x300 5"],
+                    },
+                    new MemoryCheatScript
+                    {
+                        Name = "Broken",
+                        Enabled = false,
+                        Lines = ["broken"],
+                    },
+                ],
+                out string problem),
+            problem);
+
+        using TestContext context = CreateSession(ramSize: 64 * 1024, start: false);
+        FakeCheats core = context.Host.CoreCheats;
+        core.LineErrors["broken"] = "unknown command";
+        context.Vm.OnSessionStarted();
+
+        Assert.Equal(3, core.Entries.Count);
+        Assert.Equal("Always on", core.Entries[0].Name);
+        Assert.False(core.Entries[0].Once);
+        Assert.Equal(2, core.Entries[0].Lines.Count);
+        Assert.Equal("w8 0x200 1", core.Entries[0].Lines[0]);
+        Assert.Equal("w8 0x201 2", core.Entries[0].Lines[1]);
+        Assert.True(core.Entries[0].Enabled);
+        Assert.Equal("Manual once", core.Entries[1].Name);
+        Assert.True(core.Entries[1].Once);
+        Assert.False(core.Entries[1].Enabled);
+        Assert.Equal("Broken", core.Entries[2].Name);
+        Assert.False(core.Entries[2].Enabled);
+
+        int addZero = core.Operations.FindIndex(
+            static op => string.Equals(op, "add:0:Always on:0:0", StringComparison.Ordinal));
+        int addOne = core.Operations.FindIndex(
+            static op => string.Equals(op, "add:1:Manual once:1:0", StringComparison.Ordinal));
+        int addTwo = core.Operations.FindIndex(
+            static op => string.Equals(op, "add:2:Broken:0:0", StringComparison.Ordinal));
+        int secondLine = core.Operations.FindIndex(
+            static op => string.Equals(op, "line:0:w8 0x201 2", StringComparison.Ordinal));
+        int enableZero = core.Operations.FindIndex(
+            static op => string.Equals(op, "set:0:1", StringComparison.Ordinal));
+        Assert.True(addZero >= 0);
+        Assert.True(addOne > addZero);
+        Assert.True(addTwo > addOne);
+        Assert.True(secondLine > addZero && enableZero > secondLine);
+
+        Assert.Equal(3, context.Vm.Scripts.Count);
+        Assert.True(context.Vm.Scripts[0].RuntimeActive);
+        Assert.False(context.Vm.Scripts[1].RuntimeActive);
+        Assert.Contains("1 active", context.Vm.ScriptSummary, StringComparison.Ordinal);
+        Assert.Contains("unknown command", context.Vm.Scripts[2].ProblemText, StringComparison.Ordinal);
+        Assert.Contains("line 1", context.Vm.Scripts[2].ProblemText, StringComparison.Ordinal);
+
+        int initialSetCalls = core.SetCalls;
+        Assert.Equal(1, initialSetCalls);
+        context.Host.ConfirmResult = false;
+        context.Vm.Scripts[1].Enabled = true;
+        Assert.False(context.Vm.Scripts[1].Enabled);
+        Assert.False(core.Entries[1].Enabled);
+        Assert.Equal(initialSetCalls, core.SetCalls);
+
+        context.Host.ConfirmResult = true;
+        context.Vm.Scripts[1].Enabled = true;
+        Assert.True(context.Vm.Scripts[1].Enabled);
+        Assert.True(context.Vm.Scripts[1].RuntimeActive);
+        Assert.True(core.Entries[1].Enabled);
+        Assert.Equal(initialSetCalls + 1, core.SetCalls);
+        Assert.Contains("Enable scripted cheat?", context.Host.Confirmations[^1].Headline, StringComparison.Ordinal);
+        Assert.True(store.TryLoadTitle(TitleId, out MemoryCheatDocument saved, out _));
+        Assert.True(saved.Scripts[1].Enabled);
+
+        int confirmations = context.Host.Confirmations.Count;
+        context.Vm.Scripts[2].Enabled = true;
+        Assert.False(context.Vm.Scripts[2].Enabled);
+        Assert.Equal(confirmations, context.Host.Confirmations.Count);
+        Assert.False(core.Entries[2].Enabled);
+
+        context.Vm.Scripts[0].Enabled = false;
+        Assert.False(context.Vm.Scripts[0].Enabled);
+        Assert.False(context.Vm.Scripts[0].RuntimeActive);
+        Assert.False(core.Entries[0].Enabled);
+        Assert.True(store.TryLoadTitle(TitleId, out saved, out _));
+        Assert.False(saved.Scripts[0].Enabled);
+
+        context.Vm.OnSessionEnded();
+        Assert.Empty(core.Entries);
+        Assert.False(context.Vm.Scripts[0].RuntimeActive);
+        Assert.False(context.Vm.Scripts[1].RuntimeActive);
+        Assert.Contains("0 active", context.Vm.ScriptSummary, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Workbench_ImportsScriptedCheatsWithConfirmation()
+    {
+        PrepareDirectory();
+        using TestContext context = CreateSession(ramSize: 64 * 1024);
+        string importPath = Path.Combine(_directory, "scripts.json");
+        File.WriteAllText(
+            importPath,
+            $$"""
+            {
+              "titleId": "{{TitleId:X8}}",
+              "scripts": [
+                {
+                  "name": "Imported enemy",
+                  "note": "Enabled in the file",
+                  "enabled": true,
+                  "once": false,
+                  "lines": ["w8 0x200 1"]
+                },
+                {
+                  "name": "Imported manual",
+                  "enabled": false,
+                  "once": true,
+                  "lines": ["w8 0x201 2"]
+                }
+              ]
+            }
+            """,
+            new UTF8Encoding(false));
+        context.Host.ImportPath = importPath;
+        context.Host.ConfirmResult = false;
+
+        Assert.True(await context.Vm.RunImportAsync());
+        Assert.Equal(2, context.Vm.Scripts.Count);
+        Assert.False(context.Vm.Scripts[0].Enabled);
+        Assert.False(context.Vm.Scripts[0].RuntimeActive);
+        Assert.False(context.Vm.Scripts[1].Enabled);
+        Assert.Contains(
+            "Import enabled scripted cheats?",
+            context.Host.Confirmations[^1].Headline,
+            StringComparison.Ordinal);
+        Assert.Equal(2, context.Host.CoreCheats.Entries.Count);
+        Assert.False(context.Host.CoreCheats.Entries[0].Enabled);
+        Assert.False(context.Host.CoreCheats.Entries[1].Enabled);
+        Assert.True(context.Store.TryLoadTitle(TitleId, out MemoryCheatDocument saved, out _));
+        Assert.Equal(2, saved.Scripts.Count);
+        Assert.False(saved.Scripts[0].Enabled);
+        Assert.True(saved.Scripts[1].Once);
+
+        int confirmations = context.Host.Confirmations.Count;
+        Assert.True(await context.Vm.RunImportAsync());
+        Assert.Equal(2, context.Vm.Scripts.Count);
+        Assert.Equal(confirmations, context.Host.Confirmations.Count);
+    }
+
+    [Fact]
     public void CheatStore_RejectsMalformedFilesAndTooManyEntries()
     {
         PrepareDirectory();
@@ -875,6 +1097,8 @@ public sealed class MemoryWorkbenchTests : IDisposable
             """{ "titleId": "4D530002", "writes": [{ "address": "0x100", "bytes": "01 02 03" }] }""",
             """{ "titleId": "4D530002", "writes": [{ "address": "0x100", "bytes": "1" }] }""",
             """{ "titleId": "4D530002", "writes": [{ "address": "0x100", "bytes": "01" }, { "address": "0x100", "bytes": "02" }] }""",
+            """{ "titleId": "4D530002", "scripts": [{ "name": "Empty" }] }""",
+            """{ "titleId": "4D530002", "scripts": [{ "name": "Bad line", "lines": ["a\nb"] }] }""",
         ];
         foreach (string json in invalidDocuments)
         {
@@ -1034,6 +1258,7 @@ public sealed class MemoryWorkbenchTests : IDisposable
         {
             DataDirectory = directory;
             Memory = memory;
+            Cheats = CoreCheats;
         }
 
         public bool IsRunning { get; set; } = true;
@@ -1041,6 +1266,10 @@ public sealed class MemoryWorkbenchTests : IDisposable
         public bool IsSaveStateBusy { get; set; }
 
         public ICoreMemory? Memory { get; set; }
+
+        public ICoreCheats? Cheats { get; set; }
+
+        public FakeCheats CoreCheats { get; } = new();
 
         public uint CurrentTitleId { get; set; } = TitleId;
 
@@ -1106,6 +1335,91 @@ public sealed class MemoryWorkbenchTests : IDisposable
         {
             _ = suggestedName;
             return Task.FromResult(ExportPath);
+        }
+    }
+
+    private sealed class FakeCheats : ICoreCheats
+    {
+        public sealed class Entry
+        {
+            public string Name { get; init; } = string.Empty;
+
+            public bool Once { get; init; }
+
+            public bool Enabled { get; set; }
+
+            public List<string> Lines { get; } = [];
+        }
+
+        public List<Entry> Entries { get; } = [];
+
+        public List<string> Operations { get; } = [];
+
+        public Dictionary<string, string> LineErrors { get; } = new(StringComparer.Ordinal);
+
+        public int ClearCalls { get; private set; }
+
+        public int SetCalls { get; private set; }
+
+        public bool TryClear(out string problem)
+        {
+            ClearCalls++;
+            Operations.Add("clear");
+            Entries.Clear();
+            problem = string.Empty;
+            return true;
+        }
+
+        public int Add(string name, bool once, bool enabled, out string problem)
+        {
+            int index = Entries.Count;
+            Entries.Add(new Entry { Name = name, Once = once, Enabled = enabled });
+            Operations.Add(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"add:{index}:{name}:{(once ? 1 : 0)}:{(enabled ? 1 : 0)}"));
+            problem = string.Empty;
+            return index;
+        }
+
+        public bool TryAddLine(int index, string line, out string problem)
+        {
+            if (LineErrors.TryGetValue(line, out string? error))
+            {
+                problem = error;
+                Operations.Add(
+                    string.Create(CultureInfo.InvariantCulture, $"line-fail:{index}:{line}"));
+                return false;
+            }
+
+            if (index < 0 || index >= Entries.Count)
+            {
+                problem = "The cheat index is out of range.";
+                return false;
+            }
+
+            Entries[index].Lines.Add(line);
+            Operations.Add(string.Create(CultureInfo.InvariantCulture, $"line:{index}:{line}"));
+            problem = string.Empty;
+            return true;
+        }
+
+        public bool TrySetEnabled(int index, bool enabled, out string problem)
+        {
+            SetCalls++;
+            if (index < 0 || index >= Entries.Count)
+            {
+                problem = "The cheat index is out of range.";
+                return false;
+            }
+
+            Entries[index].Enabled = enabled;
+            Operations.Add(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"set:{index}:{(enabled ? 1 : 0)}"));
+            problem = string.Empty;
+            return true;
         }
     }
 

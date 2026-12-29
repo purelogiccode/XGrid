@@ -24,6 +24,7 @@
 #include "libchdr/chd.h"
 #include "xgrid-decode-cache.h"
 #include "xgrid-iso.h"
+#include "xgrid-mod-image.h"
 
 #define XGRIDCHD_PROBE_SCORE 100
 #define XGRIDCHD_MAGIC "MComprHD"
@@ -35,7 +36,12 @@ typedef struct BDRVXgridChdState {
     const chd_header *header;
     XGridDecodeCache *cache;
     uint64_t offset;
+    uint64_t game_size;
+    XGridModImage *mods;
 } BDRVXgridChdState;
+
+static bool xgridchd_game_read(void *opaque, uint64_t offset, void *buffer,
+                               size_t size);
 
 static int xgridchd_probe(const uint8_t *buf, int buf_size, const char *filename)
 {
@@ -134,8 +140,19 @@ static int xgridchd_open(BlockDriverState *bs, QDict *options, int flags,
     if (s->offset == UINT64_MAX) {
         s->offset = 0;
     }
-    bs->total_sectors = (s->header->logicalbytes - s->offset) /
-                        BDRV_SECTOR_SIZE;
+    s->game_size = s->header->logicalbytes - s->offset;
+    Error *mod_err = NULL;
+    if (!xgrid_mod_image_open(xgridchd_game_read, s, s->game_size, NULL,
+                              &s->mods, &mod_err)) {
+        fprintf(stderr, "xgrid-mods: CHD overlay disabled: %s\n",
+                mod_err != NULL ? error_get_pretty(mod_err) :
+                                  "overlay failed");
+        error_free(mod_err);
+        s->mods = NULL;
+    }
+    uint64_t size = s->mods != NULL ? xgrid_mod_image_size(s->mods) :
+                                      s->game_size;
+    bs->total_sectors = size / BDRV_SECTOR_SIZE;
     bs->bl.request_alignment = 1;
 
     return 0;
@@ -145,6 +162,8 @@ static void xgridchd_close(BlockDriverState *bs)
 {
     BDRVXgridChdState *s = bs->opaque;
 
+    xgrid_mod_image_close(s->mods);
+    s->mods = NULL;
     xgrid_decode_cache_free(s->cache);
     s->cache = NULL;
 
@@ -154,12 +173,41 @@ static void xgridchd_close(BlockDriverState *bs)
     }
 }
 
+static bool xgridchd_game_read(void *opaque, uint64_t offset, void *buffer,
+                               size_t size)
+{
+    BDRVXgridChdState *s = opaque;
+
+    if (offset > s->game_size || size > s->game_size - offset) {
+        return false;
+    }
+    return xgridchd_read_at(s, s->offset + offset, buffer, size);
+}
+
 static int coroutine_fn GRAPH_RDLOCK
 xgridchd_co_preadv(BlockDriverState *bs, int64_t offset, int64_t bytes,
                    QEMUIOVector *qiov, BdrvRequestFlags flags)
 {
     BDRVXgridChdState *s = bs->opaque;
     int64_t done = 0;
+
+    if (s->mods != NULL) {
+        uint8_t buffer[4096];
+
+        (void)flags;
+        while (done < bytes) {
+            int64_t chunk = MIN(bytes - done, (int64_t)sizeof(buffer));
+            int ret = xgrid_mod_image_read(s->mods,
+                                           (uint64_t)offset + (uint64_t)done,
+                                           buffer, (size_t)chunk);
+            if (ret < 0) {
+                return ret;
+            }
+            qemu_iovec_from_buf(qiov, done, buffer, (size_t)chunk);
+            done += chunk;
+        }
+        return 0;
+    }
 
     while (done < bytes) {
         uint64_t position = s->offset + (uint64_t)offset + (uint64_t)done;

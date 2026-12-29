@@ -275,6 +275,52 @@
         </Border>
 
         <Border Classes="card">
+          <StackPanel Spacing="10">
+            <TextBlock Text="{Binding ScriptsTitle}" Classes="h3" />
+            <TextBlock Text="{Binding ScriptSummary}" Classes="hint" TextWrapping="Wrap" />
+            <TextBlock Text="{Binding ScriptsHelpText}" Classes="hint" TextWrapping="Wrap" />
+            <TextBlock Text="{Binding ScriptsEmptyText}"
+                       Classes="hint"
+                       TextWrapping="Wrap"
+                       IsVisible="{Binding !HasScripts}" />
+            <ItemsControl ItemsSource="{Binding Scripts}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:MemoryCheatScriptItem">
+                  <Border Classes="inset" Margin="0,0,0,8">
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                      <ToggleSwitch IsChecked="{Binding Enabled, Mode=TwoWay}"
+                                    OnContent=""
+                                    OffContent=""
+                                    VerticalAlignment="Center"
+                                    ToolTip.Tip="{Binding EnabledTooltip}" />
+                      <StackPanel Grid.Column="1" Spacing="2">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                          <TextBlock Text="{Binding Name}" Classes="mono" />
+                          <TextBlock Text="{Binding ModeText}" Classes="hint" />
+                          <TextBlock Text="{Binding LineCountText}" Classes="hint" />
+                        </StackPanel>
+                        <TextBlock Text="{Binding Note}"
+                                   Classes="hint"
+                                   TextWrapping="Wrap"
+                                   IsVisible="{Binding HasNote}" />
+                        <TextBlock Text="{Binding LinesText}"
+                                   Classes="hint"
+                                   TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding ProblemText}"
+                                   Classes="hint"
+                                   Foreground="{DynamicResource XgWarningBrush}"
+                                   TextWrapping="Wrap"
+                                   IsVisible="{Binding HasProblem}" />
+                      </StackPanel>
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </Border>
+
+        <Border Classes="card">
           <StackPanel Spacing="3">
             <TextBlock Text="Safety" Classes="h3" />
             <TextBlock Classes="hint"

@@ -81,6 +81,12 @@ int xgrid_internal_memory_hash(uint32_t address, uint32_t size,
                                uint32_t *hash);
 int xgrid_internal_frame_hash(XGridCoreFrameHash *frame);
 
+int xgrid_internal_cheat_clear(void);
+int xgrid_internal_cheat_add(int enabled, int once, const char *name);
+int xgrid_internal_cheat_line(int index, const char *line, char *error,
+                              size_t error_size);
+int xgrid_internal_cheat_set(int index, int enabled);
+
 int xgrid_internal_snapshot_save(const char *name);
 int xgrid_internal_snapshot_load(const char *name);
 int xgrid_internal_snapshot_delete(const char *name);

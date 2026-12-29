@@ -37,6 +37,10 @@ folder or the application folder, so an update never replaces them.
   chihiro-cache/
   patches/
     catalog/
+  mods/
+    <TITLEID>.<version>/        IPS/JMP/mod.txt + files/ for one release
+    <TITLEID>/                  IPS/JMP/mod.txt + files/ for any release
+    *.JMP                       root JMP patches naming this title
   cheats/
   screenshots/
   recordings/
@@ -69,9 +73,13 @@ used for the library badge. Imported covers live in `covers/xgrid-custom/`.
 input recordings. `patches/` holds optional
 user-supplied per-title JSON patch files; `patches/catalog/` holds an optional
 signed offline catalog (`catalog.json`, `catalog.json.sig` and verified
-patch files). `cheats/` holds one per-title JSON cheat file per title id
-(`<TITLEID>.json`) with watched addresses and freeze toggles; it reuses the
-patch JSON shape plus optional `label`/`frozen` fields. `xgrid-control.port` is a transient
+patch files). `mods/` holds user-supplied community mods: `.ips`/`.JMP`
+patches and `mod.txt` + `files/` overlays under `<TITLEID>.<version>/`,
+`<TITLEID>/` or root `.JMP` files naming the title; the core applies them in
+memory without editing the game image. `cheats/` holds one per-title JSON
+cheat file per title id (`<TITLEID>.json`) with watched addresses, freeze
+toggles and optional scripted cheats; it reuses the patch JSON shape plus
+optional `label`/`frozen` fields and a `scripts` array. `xgrid-control.port` is a transient
 file that tells the shell which loopback port the core is using; it is removed
 on a clean stop. `xgrid-session.json` records the current automatic
 session generation and its compatibility, so keep it so Quick Resume restores
@@ -95,7 +103,7 @@ paths are stored in `settings.json`.
 ## Backup
 
 Back up `settings.json`, `play-history.json`, the HDD image and its snapshot store, local covers,
-`patches/`, `cheats/`, screenshots and recordings if you need them. You do not
+`patches/`, `mods/`, `cheats/`, screenshots and recordings if you need them. You do not
 need the caches or generated core files.
 
 See the full map in the

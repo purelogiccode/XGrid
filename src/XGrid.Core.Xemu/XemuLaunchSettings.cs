@@ -100,6 +100,12 @@ public sealed record XemuLaunchSettings
     /// <summary>Gets the disc image or extracted game folder inserted at power-on.</summary>
     public string DvdPath { get; init; } = string.Empty;
 
+    /// <summary>
+    /// Gets the user-supplied community mods folder (<c>mods/</c> under the
+    /// shell data folder), or an empty string when none is configured.
+    /// </summary>
+    public string ModsDirectory { get; init; } = string.Empty;
+
     /// <summary>Gets the machine: <c>xbox</c> or <c>chihiro</c>.</summary>
     public string Machine { get; init; } = MachineXbox;
 

@@ -110,7 +110,8 @@ Cheat files live in:
 The title id is the running XBE certificate title id (for example
 `4D530002.json`). The document reuses the patch engine's JSON shape -
 `titleId`, optional `version`/`name`, and `writes` entries with `address` and
-`bytes` - plus optional per-write `label` and `frozen` fields:
+`bytes` - plus optional per-write `label` and `frozen` fields and an optional
+`scripts` array for scripted cheats:
 
 ```json
 {
@@ -124,33 +125,109 @@ The title id is the running XBE certificate title id (for example
       "label": "Health",
       "frozen": true
     }
+  ],
+  "scripts": [
+    {
+      "name": "Infinite health",
+      "note": "Keeps health at 100.",
+      "enabled": true,
+      "once": false,
+      "lines": [
+        "if16 0x00ABCDE0 != 0",
+        "  w16 [0x00456700]+0x1C 0x00C8",
+        "end"
+      ]
+    }
   ]
 }
 ```
 
-- One cheat file holds at most 64 entries; each entry is 1, 2 or 4 bytes.
-- Duplicate address/width entries and files larger than 2 MiB are rejected.
-- Writes use atomic temporary-file replacement. The last watch removal
-  deletes the file so an empty placeholder never looks like a patch.
+- One cheat file holds at most 64 watch entries and 256 scripted cheats (8,192
+  script lines in total); each watch entry is 1, 2 or 4 bytes. A file holds
+  either `writes`, `scripts`, or both.
+- Script fields: `name` (optional, defaults to `Cheat N`), optional `note`,
+  `enabled` (default `true`), `once` (default `false`, otherwise every frame)
+  and a non-empty `lines` array of code lines (each at most 1,023 UTF-8 bytes).
+- Duplicate address/width entries, malformed scripts and files larger than
+  2 MiB are rejected.
+- Writes use atomic temporary-file replacement. Removing the last watch entry
+  and the last script deletes the file so an empty placeholder never looks
+  like a cheat or patch file.
 - The file is loaded automatically for the running title, and offline from
   **Game info > Memory and cheats** or **Open workbench**. Saved `frozen`
-  entries resume polling writes when the matching title runs.
-- The extra fields are ignored by the patch engine, so a cheat file can be
-  copied to `patches/` and read as a normal per-title patch if the user wants
-  a one-shot launch write instead of a polling freeze.
+  entries resume polling writes when the matching title runs, and saved
+  enabled scripts upload to the core when the title starts.
+- The patch engine ignores `label`, `frozen` and `scripts`. A cheat file that
+  still has `writes` can be copied to `patches/` and read as a normal per-title
+  patch if the user wants a one-shot launch write instead of a polling freeze;
+  an all-scripts cheat file has no patch writes and is for the cheat VM only.
 - The game information panel reuses the signed-catalog card style for
-  discovery: it lists saved cheat entries for the title, offers **Refresh
-  cheats**, **Open cheats folder** and **Open workbench**, and reports a
-  malformed file without changing the game image.
+  discovery: it lists saved cheat entries and scripted-cheat summaries for the
+  title, offers **Refresh cheats**, **Open cheats folder** and **Open
+  workbench**, and reports a malformed file without changing the game image.
+
+## Scripted cheats
+
+The **Scripted cheats** card in the workbench shows each script's name, note,
+once/per-frame mode, line count and line preview. Toggling a script on asks for
+confirmation because it writes guest memory while it runs; disabling it stops
+the script immediately with no confirmation. Toggles persist back to the
+per-title cheat file, and compile problems are shown on the script row so a
+broken script cannot be enabled.
+
+The core runs enabled scripts in a small VM once per published guest frame
+through a main-loop bottom half; guest memory is reached through the CPU's
+virtual-memory debug path. Disabling, changing titles, powering off or closing
+the session clears the core's script list; the next title start re-uploads the
+saved enabled scripts.
+
+The line syntax is the community `cheats.txt` format:
+
+| Line | Meaning |
+| --- | --- |
+| `w8 A V`, `w16 A V`, `w32 A V` | Write the 8/16/32-bit integer `V` at address `A`. |
+| `wf A F` | Write the 32-bit IEEE float `F` at address `A`. |
+| `if8 A C V`, `if16`, `if32`, `iff` | Run lines to `else`/`end` only when the value at `A` satisfies comparison `C` against `V`. |
+| `else`, `end` | Other branch; end of an `if` (nested up to 8 deep). |
+| `# comment` | Ignored; blank lines are allowed. |
+
+- `A` is a console virtual address in hex (`0x...`) or decimal. `[A]+N` or
+  `[A]-N` reads the 32-bit pointer at `A` and adds the signed offset; pointer
+  chains nest up to four levels, for example `[[0x00456700]+4]+0x10`.
+- Integer comparisons are unsigned: `==`, `!=`, `<`, `>`, `<=`, `>=` and `&`
+  (all bits of `V` are set). Float `iff` comparisons use signed float
+  ordering; `&` is rejected for floats. Values are checked against the write
+  width before the line compiles.
+- Writes use little-endian byte order and only write when the bytes differ.
+  An unmapped pointer or address skips the line, makes an `if` condition
+  false, and counts as a miss.
+- A `once` script runs on the next frame after it is enabled, then stays idle
+  until it is enabled again or the title restarts; if that frame had a miss it
+  retries until a frame completes without one. Per-frame scripts run on every
+  published frame while enabled.
+
+Scripted cheats use console virtual addresses rather than the watch list's
+guest-RAM-only range check, so a bad address in a script can reach memory the
+workbench would refuse. Treat scripts as code: a wrong address or value can
+crash or corrupt the running title. Compile errors, runtime misses and upload
+failures are logged under the **Memory** category.
+
+**Import patch or cheat...** also imports a file's `scripts` array (skipping
+exact duplicates and enforcing the same limits). If imported scripts are
+enabled, XGrid asks **Import enabled scripted cheats?** before enabling them in
+a running core; cancelling imports them disabled. **Export frozen as patch...**
+still exports only frozen watch entries and never includes scripts.
 
 ## Import and export
 
 **Import patch or cheat...** reads any JSON file in the patch/cheat format
-into the current title's watch list. The file's title id must match the
-current title. Standard patch files (no `frozen` field) import as unfrozen
-watches; files with active freezes ask **Import active freezes?** before any
-write. Choosing **Import and freeze** imports those entries frozen; choosing
-**Cancel** imports them unfrozen. Duplicate entries are skipped.
+into the current title's watch list and script list. The file's title id must
+match the current title. Standard patch files (no `frozen` field) import as
+unfrozen watches; files with active freezes ask **Import active freezes?**
+before any write. Choosing **Import and freeze** imports those entries frozen;
+choosing **Cancel** imports them unfrozen. Duplicate entries are skipped;
+active scripted cheats are imported with the separate confirmation described
+under **Scripted cheats**.
 
 **Export frozen as patch...** writes the current frozen entries as a standard
 per-title patch file (`titleId`, optional `version`/`name`, and `writes` with
@@ -167,9 +244,10 @@ one frozen entry. See [Per-title patches](patches.md).
   same result. If the load fails, normal polling continues.
 - The immediate reapply covers quick slots, named and booted save states, the
   automatic session resume and TAS studio snapshot loads.
-- Stopping or powering off the console stops all polling writes. The watch
-  list and `frozen` flags remain in the per-title cheat file and reapply the
-  next time that title runs.
+- Stopping or powering off the console stops all polling writes and clears
+  scripted cheats from the core. The watch list, `frozen` flags and scripted
+  cheats remain in the per-title cheat file and reapply the next time that
+  title runs.
 - Closing XGrid calls the workbench shutdown path before the core process is
   disposed, cancelling scans and stopping polling writes.
 
@@ -180,14 +258,18 @@ one frozen entry. See [Per-title patches](patches.md).
 - XGrid never bundles or downloads cheats or game data. Cheat files are local
   user data and are never written into firmware, game images, HDD images or
   memory cards.
-- Writes always ask for confirmation first. Reads and scans are RAM-only and
-  never reach MMIO or device registers.
+- Watch writes, freezes and direct byte writes always ask for confirmation
+  first. Direct writes, reads and scans are RAM-only and never reach MMIO or
+  device registers. Scripted cheats are user-supplied code lines evaluated in
+  the core and can address any console virtual address; only enable scripts
+  you trust.
 - Activity logs scan summaries, freeze state changes, write failures and core
   refusals under the **Memory** category. The hex viewer and watch polling do
   not log every refresh.
 
-See [Per-title patches](patches.md), [Save states](save-states.md) and
-[Data folders](../reference/data-folders.md) for the related file layout.
+See [Per-title patches](patches.md), [Community mods](community-mods.md),
+[Save states](save-states.md) and [Data folders](../reference/data-folders.md)
+for the related file layout.
 
 ## Achievements and local saves
 
