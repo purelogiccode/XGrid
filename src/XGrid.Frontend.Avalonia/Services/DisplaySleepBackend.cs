@@ -328,6 +328,7 @@ internal static class DisplaySleepBackend
                     FileName = "dbus-send",
                     UseShellExecute = false,
                     RedirectStandardOutput = true,
+                    RedirectStandardError = true,
                     CreateNoWindow = true,
                 };
                 foreach (string argument in arguments)
@@ -348,6 +349,9 @@ internal static class DisplaySleepBackend
                 }
 
                 exitCode = process.ExitCode;
+                // Discard D-Bus error text; a missing screen-saver service is
+                // an expected no-op and must not leak to the shell console.
+                _ = process.StandardError.ReadToEnd();
                 return process.StandardOutput.ReadToEnd();
             }
             catch (Win32Exception)
