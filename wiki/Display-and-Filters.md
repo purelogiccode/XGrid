@@ -5,12 +5,15 @@ swapchain; the shell never copies, filters or redraws a frame.
 
 ## Presentation
 
-- **Windows:** the core opens its own top-level game window and presents
-  natively. OpenGL uses the GL/DXGI swapchain; Vulkan uses its own Win32
+- **Windows:** the core opens its own top-level game window, titled **Console**,
+  and presents natively. The shell focuses it and owns it so it stays above the
+  frontend window. OpenGL uses the GL/DXGI swapchain; Vulkan uses its own Win32
   swapchain. The shell never receives or reparents the picture.
-- **Linux X11, Wayland and macOS:** the core opens its own SDL game window and
-  presents through the backend's swapchain. The Vulkan sink creates an X11,
-  Wayland or MoltenVK Metal surface from that window.
+- **Linux X11, Wayland and macOS:** the core opens its own SDL game window
+  titled **Console** and presents through the backend's swapchain. On X11 the
+  shell marks it transient for the frontend window so it stays above it. The
+  Vulkan sink creates an X11, Wayland or MoltenVK Metal surface from that
+  window.
 - **Vulkan:** a Vulkan launch creates no OpenGL context. VGA/2D frames are
   uploaded into the Vulkan display image; the 3D path stays zero-copy. If the
   Vulkan device cannot be initialized or is lost later, the shell restarts the

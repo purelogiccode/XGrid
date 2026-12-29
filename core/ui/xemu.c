@@ -2283,11 +2283,7 @@ static bool display_very_early_init(DisplayOptions *o)
         SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
     }
 
-    char *title = g_strdup_printf("XGridCore | v%s"
-#ifdef XEMU_DEBUG_BUILD
-                                  " Debug"
-#endif
-                                  , xemu_version);
+    char *title = g_strdup("Console");
 
     // Decide window size
     int min_window_width = 640;
@@ -2344,8 +2340,8 @@ static bool display_very_early_init(DisplayOptions *o)
         return false;
     }
     g_free(title);
-    /* The shell locates the separate game window by this exact title. */
-    SDL_SetWindowTitle(m_window, "XGridCore");
+    /* The shell locates the separate console window by this exact title. */
+    SDL_SetWindowTitle(m_window, "Console");
     SDL_SetWindowMinimumSize(m_window, min_window_width, min_window_height);
     update_window_refresh_hz();
     if (xgrid_display_enabled()) {

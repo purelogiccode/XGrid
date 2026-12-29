@@ -822,9 +822,9 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
 
         if (_window == IntPtr.Zero && IsRunning)
         {
-            // The core titles its game window XGridCore; fall back to the
+            // The core titles its console window Console; fall back to the
             // largest visible window for an older core.
-            _window = XemuWindowLocator.FindTitled(ProcessId, "XGridCore");
+            _window = XemuWindowLocator.FindTitled(ProcessId, XemuWindowLocator.CoreTitle);
             if (_window == IntPtr.Zero)
             {
                 _window = XemuWindowLocator.Find(ProcessId);

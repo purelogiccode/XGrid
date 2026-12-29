@@ -73,6 +73,7 @@ public partial class MainWindow : Window
             _subscribedViewModel.EscapeRequested += OnEscapeRequested;
             ApplyUiScale();
             ApplyShortcutGestures();
+            _subscribedViewModel.SyncFrontendWindow();
             _subscribedViewModel.SetShellFocused(IsActive);
             _subscribedViewModel.SetShellMinimized(WindowState == WindowState.Minimized);
         }
@@ -727,6 +728,7 @@ public partial class MainWindow : Window
 
     private void OnActivated(object? sender, EventArgs e)
     {
+        _subscribedViewModel?.SyncFrontendWindow();
         _subscribedViewModel?.SetShellFocused(true);
         if (OperatingSystem.IsWindows() && WindowState == WindowState.FullScreen)
         {

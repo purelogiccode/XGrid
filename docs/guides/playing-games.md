@@ -6,13 +6,17 @@ Display tuning is in [Display and filters](display.md); controller mapping is in
 
 ## The library and the game view
 
-XGrid opens on the **game library**. Starting a title switches the window to the
+XGrid opens on the **game library**. Starting a title opens the core's separate
+**Console** window above the frontend window and switches the shell to the
 **game view**:
 
 - the game-list button and the current title at the top;
 - **Pause**, **Stop**, **Save**, **Load**, **Shot** and **Fullscreen** controls;
 - the live console picture, drawn by the emulation core;
 - status messages in the status bar and the activity log.
+
+The **Console** window stays above the frontend while both are visible, so
+clicking the shell does not cover the game.
 
 When you stop the console, or the guest powers itself off, XGrid closes the game
 view and returns to the library automatically. The library is the only

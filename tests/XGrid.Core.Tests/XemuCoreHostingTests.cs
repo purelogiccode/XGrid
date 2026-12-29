@@ -284,6 +284,20 @@ public sealed class XemuCoreHostingTests : IDisposable
     }
 
     [Fact]
+    public void HostWindowKeepAbove_RejectsAnEmptyOrSameHandle()
+    {
+        Assert.False(XemuHostWindow.TryKeepAbove(IntPtr.Zero, new IntPtr(1)));
+        Assert.False(XemuHostWindow.TryKeepAbove(new IntPtr(1), IntPtr.Zero));
+        Assert.False(XemuHostWindow.TryKeepAbove(new IntPtr(1), new IntPtr(1)));
+    }
+
+    [Fact]
+    public void CoreWindowTitle_IsConsole()
+    {
+        Assert.Equal("Console", XemuWindowLocator.CoreTitle);
+    }
+
+    [Fact]
     public void ShellPadSection_PublishesFourPlayerPorts()
     {
         // The core binds one shell controller per Xbox port, so port 3 must be

@@ -15,6 +15,9 @@ namespace XGrid.Core.Xemu;
 internal static partial class Win32Window
 {
     internal const int GwlStyle = -16;
+    internal const int GwlpHwndParent = -8;
+
+    internal const uint GwOwner = 4;
 
     internal const uint WsVisible = 0x10000000;
     internal const uint WsChild = 0x40000000;
@@ -67,6 +70,14 @@ internal static partial class Win32Window
     /// <summary>Reads a window style value.</summary>
     [LibraryImport("user32.dll", SetLastError = true)]
     internal static partial int GetWindowLongW(IntPtr hWnd, int index);
+
+    /// <summary>Writes a pointer-sized window style or owner value.</summary>
+    [LibraryImport("user32.dll", EntryPoint = "SetWindowLongPtrW", SetLastError = true)]
+    internal static partial IntPtr SetWindowLongPtrW(IntPtr hWnd, int index, IntPtr value);
+
+    /// <summary>Returns a related window in the specified direction.</summary>
+    [LibraryImport("user32.dll")]
+    internal static partial IntPtr GetWindow(IntPtr hWnd, uint command);
 
     /// <summary>Shows or hides a window in the requested state.</summary>
     [LibraryImport("user32.dll")]
@@ -133,6 +144,30 @@ internal static partial class Win32Window
     internal static bool IsTopLevel(uint style)
     {
         return (style & WsVisible) != 0 && (style & WsChild) == 0;
+    }
+
+    /// <summary>
+    /// Makes <paramref name="owner"/> the owner of a top-level window, which
+    /// keeps the window above its owner in the z-order.
+    /// </summary>
+    /// <param name="window">Window whose owner changes.</param>
+    /// <param name="owner">Window that should own it.</param>
+    /// <returns>True when the window is owned by <paramref name="owner"/>.</returns>
+    internal static bool TrySetOwner(IntPtr window, IntPtr owner)
+    {
+        if (!IsWindow(window) || !IsWindow(owner) || window == owner)
+        {
+            return false;
+        }
+
+        if (GetWindow(window, GwOwner) == owner)
+        {
+            return true;
+        }
+
+        Marshal.SetLastPInvokeError(0);
+        _ = SetWindowLongPtrW(window, GwlpHwndParent, owner);
+        return GetWindow(window, GwOwner) == owner;
     }
 
     /// <summary>

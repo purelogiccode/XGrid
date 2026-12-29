@@ -8,13 +8,15 @@ frame.
 ## How the picture is presented
 
 XGrid follows the RPCS3 model: the shell is the manager, and launching a game
-opens the core's own top-level **game window**. The shell does not host, embed or
-reparent the picture.
+opens the core's own top-level **game window**, titled **Console**, above the
+frontend window. The shell does not host, embed or reparent the picture.
 
 - The core creates and owns the window, its swapchain and the final blit. The
   shell performs no per-frame work and never receives a frame.
-- The shell focuses the game window on launch and keeps the library, settings,
-  log, screenshots and save-state controls in the main window.
+- The shell focuses the game window on launch and keeps it above the frontend
+  window while both are visible (an owned window on Windows, a transient window
+  on X11). The library, settings, log, screenshots and save-state controls stay
+  in the main window.
 - Because the window is a normal top-level window, both backends present
   natively: Vulkan through its own swapchain, OpenGL through the GL/DXGI
   swapchain. There is no child-window or cross-API bridge.
@@ -346,8 +348,8 @@ channel and are stored in `settings.json`; they are also accepted by the core's
 - With a game running, **F11**, the toolbar's **Fullscreen** button and
   **Emulation → Fullscreen** toggle the **core's own game window**. The shell
   sends a fullscreen command through the control channel, and the core changes
-  its window and swapchain. The shell stays open behind the game window, and the game window
-  takes focus so the keyboard drives the console.
+  its window and swapchain. The shell stays open behind the game window, and
+  the game window takes focus so the keyboard drives the console.
 - The game window handles **F11** and **Alt+Enter** itself, and forwards **Esc**
   to the shell so the pause/stop/close sequence below runs from either window.
 - With no game running, the same controls toggle the shell window instead and
@@ -486,7 +488,7 @@ render loop. Changes apply live through the control channel.
 
 1. Check the **Activity** log for a renderer or launch error.
 2. Confirm the core is running and the status bar says **Running**.
-3. On Linux, look for the core's own window.
+3. On Linux, look for the core's own window titled `Console`.
 4. Try OpenGL and a scale of 1.
 5. Set **Settings → Graphics → AV pack** to **HDTV**. VGA is a valid Xbox
    output, but some titles do not produce a picture with it.

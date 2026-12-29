@@ -11,6 +11,8 @@ namespace XGrid.Core.Xemu;
 /// </summary>
 internal static unsafe partial class XemuWindowLocator
 {
+    internal const string CoreTitle = "Console";
+
     /// <summary>Returns the largest visible top-level window owned by a process.</summary>
     /// <param name="processId">Core process id.</param>
     /// <returns>The window handle, or zero when the process owns no candidate window.</returns>
@@ -18,7 +20,7 @@ internal static unsafe partial class XemuWindowLocator
     {
         if (OperatingSystem.IsLinux())
         {
-            return X11Window.FindCoreWindow("XGridCore");
+            return X11Window.FindCoreWindow(CoreTitle);
         }
 
         if (!OperatingSystem.IsWindows())
@@ -81,7 +83,7 @@ internal static unsafe partial class XemuWindowLocator
     {
         if (OperatingSystem.IsLinux())
         {
-            return X11Window.FindCoreWindow("XGridCore");
+            return X11Window.FindCoreWindow(CoreTitle);
         }
 
         if (!OperatingSystem.IsWindows())

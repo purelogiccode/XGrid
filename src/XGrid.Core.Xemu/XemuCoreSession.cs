@@ -45,6 +45,10 @@ public sealed class XemuCoreSession : IDisposable
     private Timer? _monitor;
     private volatile bool _gameWindowReported;
     private volatile bool _gameWindowFocused;
+    private bool _keepWindowAboveFrontend;
+    private IntPtr _frontendWindow;
+    private IntPtr _gameWindow;
+    private IntPtr _gameWindowFrontend;
     private long _gameWindowFocusDeadline;
     private long _stopDeadline;
     private bool _stopping;
@@ -257,6 +261,21 @@ public sealed class XemuCoreSession : IDisposable
         }
     }
 
+    /// <summary>
+    /// Sets the frontend window that the running core window must stay above.
+    /// </summary>
+    /// <param name="window">Native shell window handle, or zero when unavailable.</param>
+    public void SetFrontendWindow(IntPtr window)
+    {
+        if (window == _frontendWindow)
+        {
+            return;
+        }
+
+        _frontendWindow = window;
+        _gameWindowFrontend = IntPtr.Zero;
+    }
+
     /// <summary>Brings the core's own game window to the foreground.</summary>
     /// <returns>True when a live core window was found and focused.</returns>
     public bool TryFocusCoreWindow()
@@ -284,6 +303,7 @@ public sealed class XemuCoreSession : IDisposable
             return false;
         }
 
+        _ = KeepGameWindowAbove(window);
         _gameWindowReported = true;
         _gameWindowFocusDeadline = Environment.TickCount64 + FocusRetryMilliseconds;
         _gameWindowFocused = false;
@@ -320,10 +340,14 @@ public sealed class XemuCoreSession : IDisposable
             throw new InvalidOperationException("The core is already running.");
         }
 
-        _gameWindowReported = !ShouldFocusGameWindow(launch);
+        bool gameWindowExpected = ShouldFocusGameWindow(launch);
+        _gameWindowReported = !gameWindowExpected;
         // A counters-only (headless) run has no game window to focus; on X11
         // an XSetInputFocus against the hidden core window is a fatal BadMatch.
-        _gameWindowFocused = !ShouldFocusGameWindow(launch);
+        _gameWindowFocused = !gameWindowExpected;
+        _keepWindowAboveFrontend = gameWindowExpected;
+        _gameWindow = IntPtr.Zero;
+        _gameWindowFrontend = IntPtr.Zero;
         _gameWindowFocusDeadline = 0;
         _coreEventSequence = 0;
 
@@ -795,18 +819,47 @@ public sealed class XemuCoreSession : IDisposable
         _runtime = null;
     }
 
+    private bool KeepGameWindowAbove(IntPtr window)
+    {
+        IntPtr frontend = _frontendWindow;
+        if (!_keepWindowAboveFrontend || frontend == IntPtr.Zero || window == IntPtr.Zero)
+        {
+            return false;
+        }
+
+        if (_gameWindow == window && _gameWindowFrontend == frontend)
+        {
+            return true;
+        }
+
+        if (!XemuHostWindow.TryKeepAbove(window, frontend))
+        {
+            return false;
+        }
+
+        _gameWindow = window;
+        _gameWindowFrontend = frontend;
+        Serilog.Log.Debug(
+            "core window 0x{Window:X} kept above shell window 0x{Frontend:X}",
+            window.ToInt64(),
+            frontend.ToInt64());
+        return true;
+    }
+
     private void FocusGameWindow(IXemuCoreRuntime runtime)
     {
-        if (_gameWindowFocused)
-        {
-            return;
-        }
+        IntPtr frontend = _frontendWindow;
+        bool needsOwner = _keepWindowAboveFrontend
+                          && frontend != IntPtr.Zero
+                          && (_gameWindow == IntPtr.Zero || _gameWindowFrontend != frontend);
 
         // A window that was found but refused the foreground gets another
         // chance while it finishes creating. The retry window is bounded so a
         // later click on the shell is not stolen back on every poll.
-        if (_gameWindowReported
-            && Environment.TickCount64 > _gameWindowFocusDeadline)
+        bool canFocus = !_gameWindowFocused
+                        && (!_gameWindowReported
+                            || Environment.TickCount64 <= _gameWindowFocusDeadline);
+        if (!needsOwner && !canFocus)
         {
             return;
         }
@@ -826,6 +879,12 @@ public sealed class XemuCoreSession : IDisposable
         if (window == IntPtr.Zero)
         {
             Serilog.Log.Debug("core window not found yet (pid {ProcessId})", runtime.ProcessId);
+            return;
+        }
+
+        _ = KeepGameWindowAbove(window);
+        if (!canFocus)
+        {
             return;
         }
 
@@ -920,6 +979,9 @@ public sealed class XemuCoreSession : IDisposable
             _monitor?.Dispose();
             _monitor = null;
             _coreEventSequence = 0;
+            _keepWindowAboveFrontend = false;
+            _gameWindow = IntPtr.Zero;
+            _gameWindowFrontend = IntPtr.Zero;
         }
 
         // The runtime is detached from the session above, so read the tail

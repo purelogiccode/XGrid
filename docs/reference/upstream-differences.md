@@ -19,7 +19,7 @@ described in the guides.
 | Recorded upstream commit | `aa54c34cae1c09410d74c69a44210a9867fe2d16` (`core/XEMU_COMMIT`) |
 | Reviewed upstream commit | `9896f073e739a46102d8f4b97c7eaa3bac54c1aa` (`core/XEMU_REVIEWED_COMMIT`) |
 | XGrid-native code | `core/xgrid-core/` |
-| Upstream edit record | `core/xemu-patches/` (retained patches through `0252`) |
+| Upstream edit record | `core/xemu-patches/` (retained patches through `0255`) |
 | Ported arcade machine | `core/hw/xbox/chihiro/` |
 | Third-party notices | `THIRD_PARTY_NOTICES.md`, `docs/legal/licensing.md` |
 
@@ -279,6 +279,7 @@ read the current location from the map at the end of this page.
 | `0252-core-controller-types.patch` | Add steering-wheel (`usb-xbox-wheel`, subtype `0x10`), light-gun (`usb-xbox-lightgun`, subtype `0x50`) and Capcom Steel Battalion (`usb-xbox-steel-battalion`, type `0x80`, 26-byte input/22-byte lights output) XID devices; build 20-byte gamepad/light-gun and 26-byte SBC reports; accept light-gun calibration without an offset; expose the pointer over the core picture to light-gun and SBC aim; accept the new port driver names and register the XID report and light-gun state tests | `hw/xbox/xid.c`, `hw/xbox/xid.h`, `hw/xbox/xid-gamepad.c`, `ui/xemu-input.c`, `ui/xemu-input.h`, `tests/unit/meson.build` |
 | `0253-ui-subframe-presentation.patch` | Schedule librashader subframes for the CRT beam simulator: feed `total_subframes`/`current_subframe`, cache the preset input for cached subframe and rescan presents, drive the Vulkan present loop at display refresh while the beam preset fits, and register `test-xgrid-subframe` | `tests/unit/meson.build`, `ui/xemu.c`, `ui/xemu-vk-present-stub.c`, `ui/xemu-vk-present.cc`, `ui/xemu-vk-present.h` |
 | `0254-core-51-surround.patch` | Add the `[audio] surround` option, route the VP's six speaker mixbins and the GP's six speaker outputs (with a stereo fold) to a six-channel monitor ring, carry six-channel audio through the QEMU mixer and WASAPI/DirectSound/WAV backends, and fall back to stereo when an endpoint rejects six channels | `audio/audio.c`, `audio/audio_template.h`, `audio/mixeng.c`, `audio/mixeng.h`, `audio/mixeng_template.h`, `audio/rate_template.h`, `audio/dsound_template.h`, `audio/audio_win_int.c`, `audio/audio_win_int.h`, `audio/wasapiaudio.c`, `audio/wavaudio.c`, `config_spec.yml`, `hw/xbox/mcpx/apu/apu.c`, `hw/xbox/mcpx/apu/apu_int.h`, `hw/xbox/mcpx/apu/apu_regs.h`, `hw/xbox/mcpx/apu/monitor.c`, `hw/xbox/mcpx/apu/vp/vp.c`, `hw/xbox/mcpx/apu/vp/vp.h`, `hw/xbox/mcpx/apu/dsp/gp_ep.c` |
+| `0255-console-window-title.patch` | Title the separate core window `Console` so the shell can locate and keep it above the frontend | `ui/xemu.c` |
 
 Later patch records are kept in the same directory; this table is selective and
 the patch files are the authoritative provenance record.

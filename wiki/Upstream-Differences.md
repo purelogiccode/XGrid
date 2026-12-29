@@ -58,7 +58,7 @@ Full page: [XGrid core vs upstream xemu](https://github.com/purelogiccode/XGrid/
 
 ## Upstream files changed
 
-The patch record is `core/xemu-patches/0007`-`0252`:
+The patch record is `core/xemu-patches/0007`-`0255`:
 
 | Patch | Area |
 | --- | --- |
@@ -181,6 +181,9 @@ The patch record is `core/xemu-patches/0007`-`0252`:
 | 0250 | Route extracted game folders to the `xgridfolder` block driver and register the folder test |
 | 0251 | Attach the Xbox Live Communicator as peripheral type `2` on controller expansion slots, add `[audio.xblc]` microphone/earpiece enable and gain settings, lazy host audio opens, 1 ms frame sample pacing with silence fill, bounded queues and AGC acceptance |
 | 0252 | Add steering-wheel, light-gun and Steel Battalion XID devices with their report sizes, exact pointer aim and calibration acceptance, new port driver names, and XID/light-gun tests |
+| 0253 | Schedule librashader subframes for the CRT beam simulator and register the subframe unit test |
+| 0254 | Add six-channel `[audio] surround` output through the APU monitor ring, mixer and audio backends with stereo fallback, and register the mixeng test |
+| 0255 | Title the separate core window `Console` |
 
 153 existing source/build files are changed; `ui/xemu-input.c` carries
 the largest share because of Chihiro JVS, gun, card and force-feedback input.
