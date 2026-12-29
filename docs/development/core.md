@@ -38,6 +38,7 @@ core/
 | `display/xgrid-frame.c`, `.h` | Renderer-neutral frame surface helpers, reusable-destination RGBA8 conversion and SIMD-accelerated row swizzles shared with the headless sink. |
 | `display/xgrid-video-timing.c`, `.h` | Guest VGA vertical-total and vblank refresh interval helpers; 625-line PAL50 modes use a 20 ms interval, all other modes 60 Hz. |
 | `display/xgrid-pvideo.c`, `.h` | PVIDEO overlay register decoding for both overlay buffers, shared by the GL and Vulkan display compositors. |
+| `display/xgrid-subframe.c`, `.h` | CRT beam simulator subframe scheduling: beam-preset detection, display-refresh fit (2-8 refreshes per console frame), and new-frame/next-subframe/rescan/hold decisions; covered by `test-xgrid-subframe`. |
 | `display/xgrid-frame-capture.h`, `display/xgrid-frame-sink.c`, `.h` | Renderer-neutral frame surface and async capture-lease contract; sink dispatch for present, screenshot, synchronous read, capture and poll. |
 | `ui/xemu-overlay.cc` | Core-side frame-rate and diagnostics overlay: present counters, bounded graph history, the text, graphs and rasterised RGBA panel both presenters composite. Not part of the emulated picture. |
 | `diagnostics/xgrid-renderdoc.c`, `.h` | Off-by-default RenderDoc capture policy (`XGRID_RENDERDOC_FRAMES`/`XGRID_RENDERDOC_DELAY_FRAMES`) and one finite frame-boundary schedule shared by the GL and Vulkan renderers. |

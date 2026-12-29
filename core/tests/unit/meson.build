@@ -116,6 +116,9 @@ tests = {
   'test-xgrid-video-timing': [
     '../../xgrid-core/display/xgrid-video-timing.c',
   ],
+  'test-xgrid-subframe': [
+    '../../xgrid-core/display/xgrid-subframe.c',
+  ],
   'test-xgrid-pvideo': [
     '../../xgrid-core/display/xgrid-pvideo.c',
   ],

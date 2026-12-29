@@ -27,6 +27,7 @@
 #include "xgrid-core/display/xgrid-display.h"
 #include "xgrid-core/display/xgrid-frame-capture.h"
 #include "xgrid-core/display/xgrid-frame.h"
+#include "xgrid-core/display/xgrid-subframe.h"
 #include "xgrid-core/settings/xgrid-settings.h"
 #include "xgrid-core/window/xgrid-host-window.h"
 #include "hw/xbox/nv2a/pgraph/vk/glsl-compile.h"
@@ -1151,6 +1152,7 @@ struct Presenter {
     bool libra_checked = false;
     bool libra_available = false;
     libra_vk_filter_chain_t preset_chain = nullptr;
+    bool preset_beam = false;
     std::vector<std::string> preset_param_names;
     std::vector<float> preset_param_defaults;
     std::string preset_built_path;
@@ -1160,6 +1162,19 @@ struct Presenter {
     uint64_t settings_revision_seen = UINT64_MAX;
     char preset_requested[XGRID_PRESET_PATH_MAX] = {};
     char preset_params_requested[XGRID_PRESET_PARAMS_MAX] = {};
+    /*
+     * The last real frame's preset input stays valid for rescanning its
+     * subframes without sampling the renderer's display image again.
+     */
+    bool preset_cached_input_valid = false;
+    int preset_cached_total = 1;
+    uint32_t preset_cached_in_width = 0;
+    uint32_t preset_cached_in_height = 0;
+    uint32_t preset_cached_out_width = 0;
+    uint32_t preset_cached_out_height = 0;
+    VkExtent2D preset_cached_extent = { 0, 0 };
+    float preset_cached_scale[2] = { 1.0f, 1.0f };
+    int preset_cached_overscan = 0;
 
     VkImage preset_in_image = VK_NULL_HANDLE;
     VkDeviceMemory preset_in_memory = VK_NULL_HANDLE;
@@ -1418,6 +1433,9 @@ void destroy_preset_chain(Presenter &p)
         }
         p.preset_chain = nullptr;
     }
+    p.preset_beam = false;
+    p.preset_cached_input_valid = false;
+    p.preset_cached_total = 1;
     p.preset_built_path.clear();
     p.preset_applied_params.clear();
     p.preset_param_names.clear();
@@ -1649,6 +1667,7 @@ bool try_build_preset(Presenter &p, const char *requested)
     }
 
     p.preset_chain = chain;
+    p.preset_beam = xgrid_present_preset_is_beam(requested);
     p.preset_built_path = requested;
     for (const std::string &name : names) {
         float value = 0.0f;
@@ -1719,6 +1738,7 @@ void sync_preset_settings(Presenter &p)
 
 void destroy_preset_targets(Presenter &p)
 {
+    p.preset_cached_input_valid = false;
     if (p.device == VK_NULL_HANDLE) {
         return;
     }
@@ -3355,7 +3375,8 @@ void record_frame(VkCommandBuffer cmd, uint32_t image_index, bool downsample,
                   const XemuOverlayFrame *overlay, bool preset,
                   uint32_t preset_in_width, uint32_t preset_in_height,
                   uint32_t preset_out_width, uint32_t preset_out_height,
-                  uint64_t preset_frame)
+                  uint64_t preset_frame, int total_subframes,
+                  int current_subframe, bool preset_reuse_input)
 {
     Presenter &p = g_presenter;
 
@@ -3431,14 +3452,17 @@ void record_frame(VkCommandBuffer cmd, uint32_t image_index, bool downsample,
     bool preset_ok = false;
 
     if (preset && !screen_off) {
-        draw_offscreen(p.preset_in_framebuffer, p.descriptor_sets[0],
-                       preset_in_width, preset_in_height);
-        image_barrier(p.preset_in_image, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
-                      VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
-                      VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
-                      VK_ACCESS_SHADER_READ_BIT,
-                      VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
-                      VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT);
+        if (!preset_reuse_input) {
+            draw_offscreen(p.preset_in_framebuffer, p.descriptor_sets[0],
+                           preset_in_width, preset_in_height);
+            image_barrier(p.preset_in_image,
+                          VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+                          VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+                          VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
+                          VK_ACCESS_SHADER_READ_BIT,
+                          VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+                          VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT);
+        }
         image_barrier(p.preset_out_image, VK_IMAGE_LAYOUT_UNDEFINED,
                       VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, 0,
                       VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
@@ -3459,8 +3483,10 @@ void record_frame(VkCommandBuffer cmd, uint32_t image_index, bool downsample,
         frame_vk_opt_t frame_options = {};
         frame_options.version = LIBRASHADER_CURRENT_VERSION;
         frame_options.frame_direction = 1;
-        frame_options.total_subframes = 1;
-        frame_options.current_subframe = 1;
+        frame_options.total_subframes =
+            total_subframes > 0 ? (uint32_t)total_subframes : 1u;
+        frame_options.current_subframe =
+            current_subframe > 0 ? (uint32_t)current_subframe : 1u;
         frame_options.frames_per_second = 60.0f;
         frame_options.color_space = LIBRA_COLOR_SPACE_SDR;
         libra_error_t error = p.libra.vk_filter_chain_frame(
@@ -4193,8 +4219,211 @@ extern "C" bool xemu_vk_present_supports_family(void *physical_device,
     return result == VK_SUCCESS && supported == VK_TRUE;
 }
 
+struct PresentSubmission {
+    bool downsample;
+    bool fsr;
+    bool screen_off;
+    const float *scale;
+    uint32_t down_width;
+    uint32_t down_height;
+    uint32_t fsr_width;
+    uint32_t fsr_height;
+    const XemuOverlayFrame *overlay;
+    bool preset;
+    uint32_t preset_in_width;
+    uint32_t preset_in_height;
+    uint32_t preset_out_width;
+    uint32_t preset_out_height;
+    uint64_t preset_frame;
+    int total_subframes;
+    int current_subframe;
+    bool preset_reuse_input;
+    bool signal_present_done;
+};
+
+/*
+ * Records, submits and presents one prepared frame. The real guest frame
+ * waits on the renderer's display-ready semaphore and hands the display image
+ * back through the present_done ring; a cached preset subframe samples only
+ * the presenter's own preset input, so it leaves the renderer handoff alone.
+ * Returns true only after the swapchain present was queued.
+ */
+static bool submit_recorded_frame(const PresentSubmission &f,
+                                  FrameReady frame_ready, int width, int height,
+                                  bool allow_swapchain_recreate)
+{
+    Presenter &p = g_presenter;
+    int total_subframes = f.total_subframes > 0 ? f.total_subframes : 1;
+    int current_subframe = f.current_subframe > 0 ? f.current_subframe : 1;
+    const float no_scale[2] = { 1.0f, 1.0f };
+    const float *scale = f.scale != nullptr ? f.scale : no_scale;
+
+    if (wait_for_present() == VK_ERROR_OUT_OF_DATE_KHR) {
+        if (allow_swapchain_recreate) {
+            (void)ensure_swapchain(width, height, true);
+        }
+        return false;
+    }
+
+    uint32_t image_index = 0;
+    VkResult acquire = vkAcquireNextImageKHR(
+        p.device, p.swapchain, UINT64_MAX, p.image_available, VK_NULL_HANDLE,
+        &image_index);
+    if (acquire == VK_ERROR_OUT_OF_DATE_KHR) {
+        if (allow_swapchain_recreate) {
+            (void)ensure_swapchain(width, height, true);
+        }
+        return false;
+    }
+    if (acquire != VK_SUCCESS && acquire != VK_SUBOPTIMAL_KHR) {
+        p.failed = true;
+        log_error("Vulkan frame acquire failed", acquire);
+        return false;
+    }
+
+    if ((int)f.screen_off != p.last_screen_off) {
+        p.last_screen_off = f.screen_off;
+        fprintf(stderr, "[vk present] screen_off=%d\n", f.screen_off);
+    }
+
+    record_frame(p.command_buffer, image_index, f.downsample, f.fsr,
+                 f.screen_off, scale, f.down_width, f.down_height,
+                 f.fsr_width, f.fsr_height, f.overlay, f.preset,
+                 f.preset_in_width, f.preset_in_height, f.preset_out_width,
+                 f.preset_out_height, f.preset_frame, total_subframes,
+                 current_subframe, f.preset_reuse_input);
+
+    VkSemaphore wait_semaphores[2] = { p.image_available,
+                                       frame_ready.semaphore };
+    VkPipelineStageFlags wait_stages[2] = {
+        VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+        VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
+    };
+    VkSemaphore signal_semaphores[2] = { p.render_finished, VK_NULL_HANDLE };
+    uint64_t wait_values[2] = { 0, frame_ready.value };
+    uint64_t signal_values[2] = { 0, 0 };
+    VkTimelineSemaphoreSubmitInfo timeline_info = {};
+
+    VkSubmitInfo submit = {};
+    submit.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
+    submit.waitSemaphoreCount =
+        frame_ready.semaphore != VK_NULL_HANDLE ? 2 : 1;
+    submit.pWaitSemaphores = wait_semaphores;
+    submit.pWaitDstStageMask = wait_stages;
+    submit.commandBufferCount = 1;
+    submit.pCommandBuffers = &p.command_buffer;
+    submit.signalSemaphoreCount = 1;
+    submit.pSignalSemaphores = signal_semaphores;
+    if (frame_ready.semaphore != VK_NULL_HANDLE) {
+        timeline_info.sType =
+            VK_STRUCTURE_TYPE_TIMELINE_SEMAPHORE_SUBMIT_INFO;
+        timeline_info.waitSemaphoreValueCount = submit.waitSemaphoreCount;
+        timeline_info.pWaitSemaphoreValues = wait_values;
+        submit.pNext = &timeline_info;
+    }
+
+    /*
+     * Hand the display image back to the renderer. Repeated presents of the
+     * same image are possible before the renderer starts its next pass, so
+     * keep a small ring of semaphores instead of reusing one binary semaphore.
+     * Publish the slot only after the submit succeeds; the renderer cannot
+     * wait on a semaphore that has not been queued.
+     */
+    lock_present_done();
+    bool sent_present_done = false;
+    if (f.signal_present_done &&
+        p.present_done_count < XEMU_VK_PRESENT_DONE_MAX) {
+        uint32_t slot = (p.present_done_head + p.present_done_count) %
+                        XEMU_VK_PRESENT_DONE_MAX;
+        signal_semaphores[submit.signalSemaphoreCount++] = p.present_done[slot];
+        sent_present_done = true;
+    }
+    if (frame_ready.semaphore != VK_NULL_HANDLE) {
+        timeline_info.signalSemaphoreValueCount = submit.signalSemaphoreCount;
+        timeline_info.pSignalSemaphoreValues = signal_values;
+    }
+
+    /*
+     * Reset the fence only immediately before the submit that signals it, so
+     * an early return above leaves the fence signaled for the next frame.
+     */
+    VkResult result = vkResetFences(p.device, 1, &p.fence);
+    if (result != VK_SUCCESS) {
+        unlock_present_done();
+        p.failed = true;
+        log_error("Vulkan present fence reset failed", result);
+        return false;
+    }
+    xemu_vk_queue_lock();
+    result = vkQueueSubmit(p.queue, 1, &submit, p.fence);
+    xemu_vk_queue_unlock();
+    if (result == VK_SUCCESS && sent_present_done) {
+        p.present_done_count++;
+    }
+    unlock_present_done();
+    if (result != VK_SUCCESS) {
+        p.failed = true;
+        log_error("Vulkan present submit failed", result);
+        return false;
+    }
+
+    VkPresentInfoKHR present = {};
+    present.sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR;
+    present.waitSemaphoreCount = 1;
+    present.pWaitSemaphores = &p.render_finished;
+    present.swapchainCount = 1;
+    present.pSwapchains = &p.swapchain;
+    present.pImageIndices = &image_index;
+
+    uint64_t present_id_value = 0;
+    VkPresentIdKHR present_id = {};
+    if (p.present_id_supported) {
+        present_id_value = ++p.present_id;
+        present_id.sType = VK_STRUCTURE_TYPE_PRESENT_ID_KHR;
+        present_id.swapchainCount = 1;
+        present_id.pPresentIds = &present_id_value;
+        present.pNext = &present_id;
+    }
+
+    xemu_vk_queue_lock();
+    result = vkQueuePresentKHR(p.queue, &present);
+    xemu_vk_queue_unlock();
+    if (result == VK_ERROR_OUT_OF_DATE_KHR || result == VK_SUBOPTIMAL_KHR) {
+        /* The filter pass still owns the old swapchain images. */
+        (void)vkWaitForFences(p.device, 1, &p.fence, VK_TRUE, UINT64_MAX);
+        if (allow_swapchain_recreate) {
+            (void)ensure_swapchain(width, height, true);
+        }
+        return false;
+    }
+    if (result != VK_SUCCESS) {
+        p.failed = true;
+        log_error("Vulkan present failed", result);
+        return false;
+    }
+
+    if (f.preset && !f.screen_off &&
+        current_subframe >= total_subframes) {
+        p.preset_frames++;
+    }
+
+    /*
+     * The filter pass is left in flight until the start-of-frame fence wait.
+     * The queue-level handoff back to the renderer is the present_done
+     * semaphore above; the host pacing delay overlaps the GPU work.
+     */
+    if (!p.logged_present) {
+        p.logged_present = true;
+        fprintf(stderr, "[vk present] first frame presented\n");
+    }
+
+    return true;
+}
+
 extern "C" bool xemu_vk_present_frame(const XGridFrameSurface *frame,
-                                      int width, int height, bool flip)
+                                      int width, int height, bool flip,
+                                      int total_subframes,
+                                      int current_subframe)
 {
     Presenter &p = g_presenter;
 
@@ -4264,6 +4493,12 @@ extern "C" bool xemu_vk_present_frame(const XGridFrameSurface *frame,
                        viewport_height, scale);
 
     bool preset = p.preset_chain != nullptr;
+    int frame_total = total_subframes > 0 ? total_subframes : 1;
+    int frame_subframe = current_subframe > 0 ? current_subframe : 1;
+    if (!p.preset_beam || !preset) {
+        frame_total = 1;
+        frame_subframe = 1;
+    }
     uint32_t preset_in_width = 1;
     uint32_t preset_in_height = 1;
     uint32_t preset_out_width = 1;
@@ -4490,153 +4725,132 @@ extern "C" bool xemu_vk_present_frame(const XGridFrameSurface *frame,
         }
     }
 
-    if (wait_for_present() == VK_ERROR_OUT_OF_DATE_KHR) {
-        return ensure_swapchain(width, height, true);
-    }
-
-    uint32_t image_index = 0;
-    VkResult acquire = vkAcquireNextImageKHR(
-        p.device, p.swapchain, UINT64_MAX, p.image_available, VK_NULL_HANDLE,
-        &image_index);
-    if (acquire == VK_ERROR_OUT_OF_DATE_KHR) {
-        return ensure_swapchain(width, height, true);
-    }
-    if (acquire != VK_SUCCESS && acquire != VK_SUBOPTIMAL_KHR) {
-        p.failed = true;
-        log_error("Vulkan frame acquire failed", acquire);
-        return false;
-    }
-
     bool screen_off = nv2a_get_screen_off();
-    if ((int)screen_off != p.last_screen_off) {
-        p.last_screen_off = screen_off;
-        fprintf(stderr, "[vk present] screen_off=%d\n", screen_off);
-    }
+    PresentSubmission submission = {};
+    submission.downsample = downsample;
+    submission.fsr = fsr;
+    submission.screen_off = screen_off;
+    submission.scale = scale;
+    submission.down_width = down_width;
+    submission.down_height = down_height;
+    submission.fsr_width = fsr_width;
+    submission.fsr_height = fsr_height;
+    submission.overlay = overlay_ptr;
+    submission.preset = preset;
+    submission.preset_in_width = preset_in_width;
+    submission.preset_in_height = preset_in_height;
+    submission.preset_out_width = preset_out_width;
+    submission.preset_out_height = preset_out_height;
+    submission.preset_frame = p.preset_frames;
+    submission.total_subframes = frame_total;
+    submission.current_subframe = frame_subframe;
+    submission.preset_reuse_input = false;
+    submission.signal_present_done = true;
 
-    uint64_t preset_frame = p.preset_frames;
-    if (preset && !screen_off) {
-        p.preset_frames++;
+    bool presented = submit_recorded_frame(submission, frame_ready, width,
+                                           height, true);
+    if (presented && preset && !screen_off && !p.preset_frame_error) {
+        p.preset_cached_input_valid = true;
+        p.preset_cached_total = submission.total_subframes;
+        p.preset_cached_in_width = preset_in_width;
+        p.preset_cached_in_height = preset_in_height;
+        p.preset_cached_out_width = preset_out_width;
+        p.preset_cached_out_height = preset_out_height;
+        p.preset_cached_extent = p.extent;
+        p.preset_cached_scale[0] = scale[0];
+        p.preset_cached_scale[1] = scale[1];
+        p.preset_cached_overscan = overscan;
+    } else if (presented) {
+        p.preset_cached_input_valid = false;
     }
-    record_frame(p.command_buffer, image_index, downsample, fsr, screen_off,
-                 scale, down_width, down_height, fsr_width, fsr_height,
-                 overlay_ptr, preset, preset_in_width, preset_in_height,
-                 preset_out_width, preset_out_height, preset_frame);
+    return presented;
+}
 
-    VkSemaphore wait_semaphores[2] = { p.image_available,
-                                       frame_ready.semaphore };
-    VkPipelineStageFlags wait_stages[2] = {
-        VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
-        VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
-    };
-    VkSemaphore signal_semaphores[2] = { p.render_finished, VK_NULL_HANDLE };
-    uint64_t wait_values[2] = { 0, frame_ready.value };
-    uint64_t signal_values[2] = { 0, 0 };
-    VkTimelineSemaphoreSubmitInfo timeline_info = {};
+extern "C" bool xemu_vk_present_beam_active(void)
+{
+    Presenter &p = g_presenter;
 
-    VkSubmitInfo submit = {};
-    submit.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
-    submit.waitSemaphoreCount =
-        frame_ready.semaphore != VK_NULL_HANDLE ? 2 : 1;
-    submit.pWaitSemaphores = wait_semaphores;
-    submit.pWaitDstStageMask = wait_stages;
-    submit.commandBufferCount = 1;
-    submit.pCommandBuffers = &p.command_buffer;
-    submit.signalSemaphoreCount = 1;
-    submit.pSignalSemaphores = signal_semaphores;
-    if (frame_ready.semaphore != VK_NULL_HANDLE) {
-        timeline_info.sType =
-            VK_STRUCTURE_TYPE_TIMELINE_SEMAPHORE_SUBMIT_INFO;
-        timeline_info.waitSemaphoreValueCount = submit.waitSemaphoreCount;
-        timeline_info.pWaitSemaphoreValues = wait_values;
-        submit.pNext = &timeline_info;
-    }
+    return p.preset_chain != nullptr && p.preset_beam;
+}
 
-    /*
-     * Hand the display image back to the renderer. Repeated presents of the
-     * same image are possible before the renderer starts its next pass, so
-     * keep a small ring of semaphores instead of reusing one binary semaphore.
-     * Publish the slot only after the submit succeeds; the renderer cannot
-     * wait on a semaphore that has not been queued.
-     */
-    lock_present_done();
-    bool sent_present_done = false;
-    if (p.present_done_count < XEMU_VK_PRESENT_DONE_MAX) {
-        uint32_t slot = (p.present_done_head + p.present_done_count) %
-                        XEMU_VK_PRESENT_DONE_MAX;
-        signal_semaphores[submit.signalSemaphoreCount++] = p.present_done[slot];
-        sent_present_done = true;
-    }
-    if (frame_ready.semaphore != VK_NULL_HANDLE) {
-        timeline_info.signalSemaphoreValueCount = submit.signalSemaphoreCount;
-        timeline_info.pSignalSemaphoreValues = signal_values;
-    }
+extern "C" bool xemu_vk_present_preset_subframe(int total_subframes,
+                                                int current_subframe)
+{
+    Presenter &p = g_presenter;
 
-    /*
-     * Reset the fence only immediately before the submit that signals it, so
-     * an early return above leaves the fence signaled for the next frame.
-     */
-    VkResult result = vkResetFences(p.device, 1, &p.fence);
-    if (result != VK_SUCCESS) {
-        p.failed = true;
-        log_error("Vulkan present fence reset failed", result);
-        return false;
-    }
-    xemu_vk_queue_lock();
-    result = vkQueueSubmit(p.queue, 1, &submit, p.fence);
-    xemu_vk_queue_unlock();
-    if (result == VK_SUCCESS && sent_present_done) {
-        p.present_done_count++;
-    }
-    unlock_present_done();
-    if (result != VK_SUCCESS) {
-        p.failed = true;
-        log_error("Vulkan present submit failed", result);
+    if (p.failed || p.swapchain == VK_NULL_HANDLE || p.preset_chain == nullptr ||
+        !p.preset_beam || !p.preset_cached_input_valid ||
+        total_subframes < XGRID_SUBFRAME_MIN ||
+        total_subframes > XGRID_SUBFRAME_MAX ||
+        current_subframe < 1 || current_subframe > total_subframes ||
+        total_subframes != p.preset_cached_total ||
+        p.preset_cached_extent.width != p.extent.width ||
+        p.preset_cached_extent.height != p.extent.height ||
+        xgrid_settings_revision() != p.settings_revision_seen ||
+        nv2a_get_screen_off()) {
         return false;
     }
 
-    VkPresentInfoKHR present = {};
-    present.sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR;
-    present.waitSemaphoreCount = 1;
-    present.pWaitSemaphores = &p.render_finished;
-    present.swapchainCount = 1;
-    present.pSwapchains = &p.swapchain;
-    present.pImageIndices = &image_index;
-
-    uint64_t present_id_value = 0;
-    VkPresentIdKHR present_id = {};
-    if (p.present_id_supported) {
-        present_id_value = ++p.present_id;
-        present_id.sType = VK_STRUCTURE_TYPE_PRESENT_ID_KHR;
-        present_id.swapchainCount = 1;
-        present_id.pPresentIds = &present_id_value;
-        present.pNext = &present_id;
-    }
-
-    xemu_vk_queue_lock();
-    result = vkQueuePresentKHR(p.queue, &present);
-    xemu_vk_queue_unlock();
-    if (result == VK_ERROR_OUT_OF_DATE_KHR || result == VK_SUBOPTIMAL_KHR) {
-        /* The filter pass still owns the old swapchain images. */
-        (void)vkWaitForFences(p.device, 1, &p.fence, VK_TRUE, UINT64_MAX);
-        return ensure_swapchain(width, height, true);
-    }
-    if (result != VK_SUCCESS) {
+    VkResult fence_result =
+        vkWaitForFences(p.device, 1, &p.fence, VK_TRUE, UINT64_MAX);
+    if (fence_result != VK_SUCCESS) {
         p.failed = true;
-        log_error("Vulkan present failed", result);
+        log_error("Vulkan present fence failed", fence_result);
         return false;
     }
 
-    /*
-     * The filter pass is left in flight until the start-of-frame fence wait.
-     * The queue-level handoff back to the renderer is the present_done
-     * semaphore above; the host pacing delay overlaps the GPU work.
-     */
-    if (!p.logged_present) {
-        p.logged_present = true;
-        fprintf(stderr, "[vk present] first frame presented\n");
-    }
+    uint8_t *params_base = static_cast<uint8_t *>(p.params_mapped);
+    PresentParams *params1 =
+        reinterpret_cast<PresentParams *>(params_base + kParamsStride);
+    XemuOverlayFrame overlay;
+    XemuOverlayFrame *overlay_ptr =
+        xemu_overlay_frame(
+            static_cast<int>(p.extent.width),
+            static_cast<int>(p.extent.height),
+            static_cast<int>(std::lround(
+                (float)p.extent.width * p.preset_cached_scale[0])),
+            static_cast<int>(std::lround(
+                (float)p.extent.height * p.preset_cached_scale[1])),
+            &overlay)
+            ? &overlay
+            : nullptr;
+    float no_span[2] = { 1.0f, 1.0f };
+    const int kPresetFilter = 13;
+    fill_params(params1, kPresetFilter, 0, false, p.preset_cached_scale,
+                p.preset_cached_out_width, p.preset_cached_out_height,
+                p.preset_cached_overscan / 100.0f, no_span, false,
+                overlay_ptr, p.extent.width, p.extent.height);
+    write_descriptor(p.descriptor_sets[1], p.preset_out_view,
+                     p.linear_sampler, kParamsStride);
 
-    return true;
+    PresentSubmission submission = {};
+    submission.downsample = false;
+    submission.fsr = false;
+    submission.screen_off = false;
+    submission.scale = p.preset_cached_scale;
+    submission.down_width = p.preset_cached_out_width;
+    submission.down_height = p.preset_cached_out_height;
+    submission.fsr_width = p.preset_cached_out_width;
+    submission.fsr_height = p.preset_cached_out_height;
+    submission.overlay = overlay_ptr;
+    submission.preset = true;
+    submission.preset_in_width = p.preset_cached_in_width;
+    submission.preset_in_height = p.preset_cached_in_height;
+    submission.preset_out_width = p.preset_cached_out_width;
+    submission.preset_out_height = p.preset_cached_out_height;
+    submission.preset_frame = p.preset_frames;
+    submission.total_subframes = total_subframes;
+    submission.current_subframe = current_subframe;
+    submission.preset_reuse_input = true;
+    submission.signal_present_done = false;
+
+    FrameReady no_ready;
+    bool presented = submit_recorded_frame(submission, no_ready, 0, 0, false);
+    if (p.preset_frame_error) {
+        p.preset_cached_input_valid = false;
+        return false;
+    }
+    return presented;
 }
 
 extern "C" bool xemu_vk_present_take_present_done(uint64_t *semaphore)
@@ -4953,6 +5167,7 @@ extern "C" void xemu_vk_present_release_display_image(void)
      */
     Presenter &p = g_presenter;
 
+    p.preset_cached_input_valid = false;
     if (p.device != VK_NULL_HANDLE && p.display_view != VK_NULL_HANDLE) {
         vkDestroyImageView(p.device, p.display_view, nullptr);
     }

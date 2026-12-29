@@ -124,6 +124,17 @@ is active it replaces the built-in presentation filter, FXAA, downsampling and
 FSR. The shell only chooses the preset and parameters and never receives or
 processes a frame.
 
+The CRT beam simulator receives librashader subframes on the Vulkan path. When
+its preset is active, the display refresh is a whole multiple (2 to 8 times,
+within 1%) of the console's 50 or 60 Hz refresh, and the emulator is at normal
+speed, the core presents one subframe per display refresh with
+`total_subframes` and `current_subframe`, keeps the frame's preset input for
+the scan and rescans a still frame at the next console vblank. Presentation
+follows the display refresh while the beam runs, even if a lower frame-rate
+limit is configured. Other displays, fast-forward and non-Vulkan renderers
+feed one subframe and the shader falls back to passthrough. Subframes are
+presentation-only, like the preset chain itself.
+
 Relative names are resolved in the current directory, beside the core (including
 its `presets/` folder) and in `shaders/` under the core settings base path.
 Absolute paths are used directly. Four presets are bundled under
@@ -134,7 +145,7 @@ Absolute paths are used directly. Four presets are bundled under
 | `crt/crt-lottes.slangp` | Timothy Lottes CRT scanline and mask shader. |
 | `crt/crt-guest-advanced.slangp` | Adjustable guest CRT with mask, bloom and LUT controls. |
 | `crt/crt-geom.slangp` | Curved CRT geometry with scanlines and aperture mask. |
-| `subframe-bfi/crt-beam-simulator.slangp` | Blur Busters beam simulator; XGrid currently feeds one subframe, so it falls back to passthrough. |
+| `subframe-bfi/crt-beam-simulator.slangp` | Blur Busters beam simulator. A display refresh that is 2 to 8 times the console's 50 or 60 Hz refresh (for example 120 or 240 Hz for 60 Hz games) gets one subframe per refresh; other displays receive one subframe and fall back to passthrough. |
 
 **Shader preset parameters** is a semicolon-separated `name=value` list matching
 the active preset's declared parameters (for example
