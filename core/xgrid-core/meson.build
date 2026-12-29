@@ -92,6 +92,7 @@ system_ss.add(files('display/xgrid-pvideo.c'))
 system_ss.add(files(
   'audio/xgrid-host-audio.c',
   'audio/xgrid-host-audio-device.c',
+  'audio/xgrid-xblc.c',
 ))
 
 # Shared OpenGL helpers: validated shader cache record encoding.

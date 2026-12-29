@@ -72,6 +72,9 @@ display/input plumbing, screenshots and packaging.
   flags and DVD region without hand editing; auto region from the disc
   certificate; per-title console video flags.
 - **Input:** keyboard and controllers for players 1-4 (SDL3 on Windows, Linux and macOS, including DirectInput/HID PlayStation pads, with native XInput fallback on Windows through the shell input sink), including XID rumble return.
+- **Audio:** core audio backends, DSP/HDRF options, WAV capture and the Xbox
+  Live Communicator headset on a controller expansion slot with
+  microphone/earpiece switches and gain controls.
 - **Session:** stay-open option, power on at launch and optional automatic
   save/resume.
 - **Save data:** Xbox memory units in controller expansion slots, with card

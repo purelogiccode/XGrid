@@ -379,6 +379,19 @@ audio:
   volume_limit:
     type: number
     default: 1
+  xblc:
+    microphone:
+      type: bool
+      default: true
+    microphone_gain:
+      type: number
+      default: 1.0
+    earpiece:
+      type: bool
+      default: true
+    earpiece_gain:
+      type: number
+      default: 1.0
 
 net:
   enable: bool

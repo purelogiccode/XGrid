@@ -34,6 +34,7 @@ is a patch rebase, not a re-port.
 | `gl/xgrid-shader-cache.c`, `.h` | Bounded, validated serializer/parser for OpenGL shader cache records, shared with the background preload and cache writer; covered by `test-xgrid-shader-cache`. |
 | `input/xgrid-input.c` | Host input source: each Xbox port reads its pad record from the shell's section and feeds the input recorder/replayer. |
 | `input/xgrid-input-record.c` | `.xgin` input recorder and frame-aligned replayer for the four-pad stream. |
+| `audio/xgrid-xblc.c`, `.h` | Xbox Live Communicator packet and gain helpers (1 ms frame sample counts, sample-rate index lookup, gain clamping), covered by `test-xgrid-xblc`. |
 | `xmu/xgrid-xmu.c` | Memory-unit attach/detach on controller expansion slots and the thread-safe attachment table read by the shell. |
 | `control/xgrid-control.c` | Token-authenticated loopback control channel for the separate-process host. |
 | `record/xgrid-record-mp4.c`, `record/xgrid-mp4.c` | H.264 MP4 writer with a PCM audio track; samples the core's composed picture and encodes through x264. |
@@ -376,6 +377,18 @@ without reading input state from its own thread. The shell-side FATX reader
 (`src/XGrid.XboxFs/MemoryCardImage.cs`) creates blank 8 MiB cards and lists or
 exports saves; `MemoryCardWriter` imports, creates folders, renames and deletes
 entries on a detached card. The core owns the live device.
+
+### Xbox Live Communicator (XBLC)
+
+The same two controller expansion slots accept the Xbox Live Communicator as
+peripheral type `2` in the generated `[input.peripherals.*]` sections.
+`ui/xemu-input.c` creates the `usb-xblc` device on the controller hub and
+unbinds it with the controller; a slot holds either a memory card or the
+headset. `hw/xbox/xblc.c` uses `xgrid-host-audio` streams, opening them only
+when the title selects a voice sample rate or sends audio. Each 1 ms frame
+carries the title's mono 16-bit sample share with silence padding, bounded
+capture and playback queues, and `[audio.xblc]` enable/gain settings. The frame
+timing and gain helpers live in `audio/xgrid-xblc.c` with the native unit test.
 
 ### Separate-process control channel
 

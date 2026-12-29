@@ -97,6 +97,35 @@ drive > Import music...** to build those files from a host music folder,
 optionally converting MP3/WAV/FLAC and other formats with ffmpeg. See
 [Hard drive](hdd-manager.md) for the supported inputs and limits.
 
+## Xbox Live Communicator (headset)
+
+**Settings > Audio > Xbox Live Communicator (headset)** attaches the emulated
+Xbox Live Communicator (USB `045e:0283`) to one controller expansion slot and
+controls its audio:
+
+| Setting | Meaning |
+| --- | --- |
+| **Controller slot** | **Not attached**, or Player 1-4 slot A or B. A slot holds either the headset or a memory card, never both. |
+| **Microphone** | Capture the host's default recording device for the title's voice input. Off returns silence to the console. |
+| **Microphone gain** | 0 to 200%; 100% is neutral. |
+| **Earpiece** | Play the title's voice output through the host's default playback device. Off drops earpiece packets. |
+| **Earpiece volume** | 0 to 200%; 100% is neutral. |
+
+The headset appears on the selected controller's expansion port at the next
+launch, so the console's own voice driver discovers it behind the controller
+hub. Chihiro launches ignore the setting. The microphone and earpiece are
+separate mono 16-bit host-audio streams; the title selects 8000, 11025, 16000,
+22050 or 24000 Hz with the headset's vendor control request. XGrid delivers one
+isochronous packet per 1 ms frame, fills short microphone reads with silence,
+limits the microphone backlog to 100 ms and the earpiece queue to 200 ms, and
+opens the host devices only when the title selects a rate or sends audio
+traffic. A title that never uses voice does not hold the microphone.
+
+The selected slot is written to `[input.peripherals.*]` as peripheral type `2`,
+and the microphone/earpiece options are written to `[audio.xblc]`. If a memory
+card is configured in the same slot, the launch is refused until one of them
+moves.
+
 ## Null sink and headless runs
 
 **Null (no output)** is QEMU's null sink. It decodes and mixes the guest audio
@@ -136,6 +165,9 @@ The file is created when the core starts with the WAV backend. The core uses
 | Backend refused at launch | The core build did not compile that backend. Pick one from the Settings list; it is read from the core's report. |
 | WAV file is empty | The guest produced no audio yet, or the DSP did not run. Check the Activity log and the core log. |
 | Audio after loading a state | A save state restores the audio device state; wait a moment for the core to run. |
+| Headset microphone is silent | Check **Microphone** is on, gain is above 0%, the host default recording device works and the title's voice feature is enabled; save the setting and relaunch. |
+| Headset earpiece is silent | Check **Earpiece** is on, volume is above 0% and the host default playback device works; save the setting and relaunch. |
+| Headset cannot attach | A memory card may already occupy that slot; choose another slot or eject the card. The change applies on the next launch. |
 | Chihiro game is silent | Known upstream xemu Chihiro limitation; the Xbox audio path is unaffected. |
 
 The core's own log (`<data>/xemu/xgrid.log`) contains audio backend errors. See

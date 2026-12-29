@@ -262,6 +262,7 @@ See [What's new](docs/whatsnew.md) and the
 | **Arcade** | Sega Chihiro media board, DIMM, JVS, card readers, force feedback, two-to-four linked cabinets |
 | **Display** | Core-owned top-level game window on every host, 13 GPU presentation filters (nearest through FSR 1.0), optional Vulkan librashader shader presets, FXAA, downsampling, host anisotropy, signed overscan and per-edge crop, colour adjustments, integer scaling, resolution scale, aspect/fit, fullscreen, core-drawn FPS/diagnostics/stats overlays and speed badge |
 | **Recording** | Core-side H.264 MP4 recording (MJPEG AVI fallback), `.xgin` input recording/replay selected from the shell; recordings include the core's mixed stereo audio |
+| **Audio** | Core audio backends, DSP, HRTF, WAV capture and the Xbox Live Communicator headset on a controller expansion slot with microphone/earpiece switches and 0-200% gain controls |
 | **Input** | Keyboard and host-pad mapping for players 1-4 (SDL3 including DirectInput/HID PlayStation gamepads, with native XInput fallback on Windows), radial dead zones, trigger threshold, Y inversion, stick swap and shell-pad rumble |
 | **Save data** | Xbox memory units (XMU) in controller expansion slots: attach, create, eject, browse, import/export, create folders, rename and delete saves; per-title save-state slots with previews and a boot-with policy |
 | **Quality of life** | Four save-state slots, session resume, Xbox/Chihiro library filter, cached library startup, multiple library roots, favorites, play time, collections, notes and flags, custom titles and covers, game info, render-test badges, keyboard navigation, play history, per-title overrides (including console video flags) and input profiles, EEPROM region/language/video/audio/DVD profiles, screenshots, video recording, auto-pause, tray icon, Discord Rich Presence, Steam shortcuts, Dark/Light/System themes and UI scaling |
@@ -293,7 +294,7 @@ areas:
 | **Machines** | Xbox | Xbox plus the Sega Chihiro media board, DIMM, JVS, card readers, drive boards and netboard |
 | **EEPROM profile** | Fixed North America / NTSC-M generation | Region, language, video standard, video/audio flags and DVD region applied to the existing EEPROM, preserving its keys; the shell resolves auto region from the disc's XBE certificate and supports per-title video flags |
 | **Renderers** | OpenGL, Vulkan and NULL | Same three renderers; XGrid owns the presentation filters, the DAC palette and the frame pacer |
-| **Audio** | QEMU audio backends | Plus a WASAPI backend, DirectSound device GUID selection and an `-audio-drivers` probe |
+| **Audio** | QEMU audio backends | Plus a WASAPI backend, DirectSound device GUID selection, an `-audio-drivers` probe and the Xbox Live Communicator headset on a controller expansion slot with microphone/earpiece enable and gain settings |
 | **Build** | Upstream Meson options | `xgrid_vulkan`, Windows ARM64 build support, vendored libchdr/libCCI and dependency locks |
 
 The delta is recorded in

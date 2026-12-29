@@ -187,6 +187,7 @@ The shell writes indented JSON. The main fields are:
 | `Graphics` | Renderer, scale, filtering, anisotropic filtering, FXAA, downsampling, shader preset and parameters, overscan, per-edge crop, window, aspect, fit, AV pack. |
 | `Recording` | recording frame rate and video quality. |
 | `Audio` | Backend key, output device, DSP, JIT, HRTF, volume and worker count. |
+| `Communicator` | Xbox Live Communicator: expansion slot (`-1` detached, `0..7` player-major), microphone/earpiece enable switches and 0-200% gain percentages. |
 | `Input` | Keyboard and gamepad maps, player-to-controller-slot assignments, dead zones, trigger threshold, inversion, stick swap. |
 | `MemoryCards` | Eight memory-unit image paths, player-major: player 1 slots A and B first. Empty entries leave the slot unused. |
 | `Accent` | Accent palette key. |
@@ -245,9 +246,10 @@ complete file, so two launches cannot inherit each other's state.
 | `[display.window]` | `startup_size`, `last_width`, `last_height`, `vsync`, `fullscreen_on_startup`, `fullscreen_exclusive` |
 | `[display.ui]` | `show_menubar`, `show_notifications`, `fit`, `aspect_ratio` |
 | `[input.bindings]` | `port1 = 'keyboard'` when the shell supplies the pad |
-| `[input.peripherals.portN]` | Memory units only: `peripheral_type_0/1` and `peripheral_param_0/1` for each of the four controller ports; type `1` is a memory unit. |
+| `[input.peripherals.portN]` | `peripheral_type_0/1` and `peripheral_param_0/1` for each of the four controller ports; type `1` is a memory unit and type `2` is an Xbox Live Communicator headset. |
 | `[audio]` | `use_dsp`, `use_dsp_jit`, `hrtf`, `volume_limit` |
 | `[audio.vp]` | `num_workers` |
+| `[audio.xblc]` | `microphone`, `microphone_gain`, `earpiece`, `earpiece_gain` for the headset, with gains from 0 to 2. |
 | `[sys]` | `default_machine`, `mem_limit`, `avpack` |
 | `[sys.eeprom]` | `region`, `language`, `video_standard`, `video_aspect`, `video_480p`, `video_720p`, `video_1080i`, `video_pal60`, `audio_mode`, `audio_ac3`, `audio_dts`, `dvd_region` |
 | `[sys.files]` | `bootrom_path`, `flashrom_path`, `eeprom_path`, `hdd_path`, `hdd_format`, `dvd_path`, `snapshot_store_path` |
@@ -271,9 +273,13 @@ shell trims the oldest files when the whole `shader-cache/` tree exceeds 2 GiB,
 stopping at 80%.
 
 The `[input.peripherals.*]` sections are written only when at least one memory
-card is configured. The core attaches those cards when it binds the controller
-for each port; a running console changes cards through the local control
-channel. See [Memory cards and save data](../guides/memory-cards.md).
+card or the Xbox Live Communicator is configured. The core attaches those
+devices when it binds the controller for each port; a running console changes
+memory cards through the local control channel. A slot holds either a card or
+the headset, and validation refuses a launch that configures both in one slot.
+The headset audio section is always written and applies on the next launch. See
+[Memory cards and save data](../guides/memory-cards.md) and
+[Audio](../guides/audio.md#xbox-live-communicator-headset).
 
 `mem_limit` is the core's string enum (`'64'`, `'128'` or experimental
 `'256'`). `default_machine` is

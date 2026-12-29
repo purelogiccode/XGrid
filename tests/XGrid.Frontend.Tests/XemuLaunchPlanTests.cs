@@ -381,6 +381,62 @@ public sealed class XemuLaunchPlanTests : IDisposable
     }
 
     [Fact]
+    public void Create_MapsTheCommunicatorSettings()
+    {
+        EmulatorSettings settings = Settings();
+        settings.Communicator = new CommunicatorSettings
+        {
+            Slot = 4,
+            MicrophoneEnabled = false,
+            MicrophoneGainPercent = 150,
+            EarpieceEnabled = true,
+            EarpieceVolumePercent = 25,
+        };
+
+        XemuLaunchSettings launch = XemuLaunchPlan.Create(
+            settings, null, 640, 480, Path.Combine(_root, "work"));
+
+        Assert.Equal(4, launch.CommunicatorSlot);
+        Assert.False(launch.CommunicatorMicrophoneEnabled);
+        Assert.Equal(1.5, launch.CommunicatorMicrophoneGain);
+        Assert.True(launch.CommunicatorEarpieceEnabled);
+        Assert.Equal(0.25, launch.CommunicatorEarpieceGain);
+        Assert.Empty(launch.Validate());
+    }
+
+    [Fact]
+    public void Create_DropsTheCommunicatorForAChihiroLaunch()
+    {
+        EmulatorSettings settings = Settings();
+        settings.Communicator.Slot = 0;
+
+        XemuLaunchSettings launch = XemuLaunchPlan.Create(
+            settings, Path.Combine(_root, "media", "game.bin"), 640, 480, Path.Combine(_root, "work"));
+
+        Assert.Equal(XemuLaunchSettings.MachineChihiro, launch.Machine);
+        Assert.Equal(CommunicatorSettings.DetachedSlot, launch.CommunicatorSlot);
+        Assert.Empty(launch.Validate());
+    }
+
+    [Fact]
+    public void Validate_RejectsACommunicatorSharingAMemoryCardSlot()
+    {
+        EmulatorSettings settings = Settings();
+        string card = Path.Combine(_root, "cards", "player1-a.img");
+        _ = Directory.CreateDirectory(Path.GetDirectoryName(card)!);
+        File.WriteAllBytes(card, [1]);
+        settings.MemoryCards[0] = card;
+        settings.Communicator.Slot = 0;
+
+        XemuLaunchSettings launch = XemuLaunchPlan.Create(
+            settings, null, 640, 480, Path.Combine(_root, "work"));
+
+        Assert.Contains(
+            launch.Validate(),
+            error => error.Contains("cannot share", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void Create_DropsMemoryCardsForAChihiroLaunch()
     {
         EmulatorSettings settings = Settings();

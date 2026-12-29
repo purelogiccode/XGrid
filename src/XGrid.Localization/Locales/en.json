@@ -1422,6 +1422,18 @@
     "ui.report_the_1080i_hdtv_mode_to_games": "Report the 1080i HDTV mode to games",
     "ui.report_the_480p_hdtv_mode_to_games": "Report the 480p HDTV mode to games",
     "ui.report_the_720p_hdtv_mode_to_games": "Report the 720p HDTV mode to games",
-    "ui.video_flags": "Video flags"
+    "ui.video_flags": "Video flags",
+    "ui.xbox_live_communicator_headset": "Xbox Live Communicator (headset)",
+    "ui.xblc_hint": "Attach a headset to one controller expansion slot. The microphone uses the host's default recording device and the earpiece uses the default playback device; a memory card cannot share the slot. Changes apply on the next launch.",
+    "ui.controller_slot": "Controller slot",
+    "ui.choose_a_controller_expansion_slot_or_leave_the_headset_detached_a_slot_holds_either_the_headset_or_a_memory_card": "Choose a controller expansion slot, or leave the headset detached. A slot holds either the headset or a memory card.",
+    "ui.microphone": "Microphone",
+    "ui.capture_the_default_recording_device_for_the_title_s_voice_input": "Capture the default recording device for the title's voice input.",
+    "ui.microphone_gain": "Microphone gain",
+    "ui.scales_captured_voice_100_is_neutral": "Scales captured voice; 100% is neutral.",
+    "ui.earpiece": "Earpiece",
+    "ui.play_the_title_s_voice_output_through_the_default_playback_device": "Play the title's voice output through the default playback device.",
+    "ui.earpiece_volume": "Earpiece volume",
+    "ui.scales_earpiece_output_100_is_neutral": "Scales earpiece output; 100% is neutral."
   }
 }

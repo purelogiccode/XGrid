@@ -1422,6 +1422,18 @@
     "ui.report_the_1080i_hdtv_mode_to_games": "Notificar el modo HDTV 1080i a los juegos",
     "ui.report_the_480p_hdtv_mode_to_games": "Notificar el modo HDTV 480p a los juegos",
     "ui.report_the_720p_hdtv_mode_to_games": "Notificar el modo HDTV 720p a los juegos",
-    "ui.video_flags": "Indicadores de vídeo"
+    "ui.video_flags": "Indicadores de vídeo",
+    "ui.xbox_live_communicator_headset": "Xbox Live Communicator (auriculares)",
+    "ui.xblc_hint": "Conecta unos auriculares a una ranura de expansión del mando. El micrófono usa el dispositivo de grabación predeterminado del host y el auricular el dispositivo de reproducción predeterminado; una tarjeta de memoria no puede compartir la ranura. Los cambios se aplican en el próximo inicio.",
+    "ui.controller_slot": "Ranura del mando",
+    "ui.choose_a_controller_expansion_slot_or_leave_the_headset_detached_a_slot_holds_either_the_headset_or_a_memory_card": "Elige una ranura de expansión del mando o deja los auriculares desconectados. Una ranura contiene los auriculares o una tarjeta de memoria.",
+    "ui.microphone": "Micrófono",
+    "ui.capture_the_default_recording_device_for_the_title_s_voice_input": "Captura el dispositivo de grabación predeterminado para la entrada de voz del título.",
+    "ui.microphone_gain": "Ganancia del micrófono",
+    "ui.scales_captured_voice_100_is_neutral": "Escala la voz capturada; 100 % es neutro.",
+    "ui.earpiece": "Auricular",
+    "ui.play_the_title_s_voice_output_through_the_default_playback_device": "Reproduce la salida de voz del título por el dispositivo de reproducción predeterminado.",
+    "ui.earpiece_volume": "Volumen del auricular",
+    "ui.scales_earpiece_output_100_is_neutral": "Escala la salida del auricular; 100 % es neutro."
   }
 }

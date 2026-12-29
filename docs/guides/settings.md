@@ -162,6 +162,7 @@ implemented in the core. See [Display and filters](display.md).
 | **HRTF** | Head-related filtering for 3D voices. |
 | **Volume limit** | Caps the mixed output; 100% is the core default. |
 | **Voice workers** | Voice-processor worker count; 0 = auto, up to 16. |
+| **Xbox Live Communicator (headset)** | Attach the voice headset to a controller expansion slot, enable or disable its microphone and earpiece, and set each gain from 0 to 200%. A slot holds either the headset or a memory card. Applies on the next launch. |
 
 The WAV backend writes `audio.wav` in the core working directory
 (`<data>/xemu/`). Null discards host audio and is used automatically by headless

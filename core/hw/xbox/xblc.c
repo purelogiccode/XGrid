@@ -25,7 +25,9 @@
 #include "hw/usb.h"
 #include "hw/usb/desc.h"
 
+#include "ui/xemu-settings.h"
 #include "xgrid-core/audio/xgrid-host-audio.h"
+#include "xgrid-core/audio/xgrid-xblc.h"
 
 /* #define DEBUG_XBLC */
 #ifdef DEBUG_XBLC
@@ -52,6 +54,7 @@
 
 #define XBLC_MAX_PACKET 48
 #define XBLC_QUEUE_SIZE_MS 100 /* 100 ms */
+#define XBLC_OUTPUT_QUEUE_SIZE_MS 200 /* 200 ms */
 #define XBLC_BYTES_PER_SAMPLE 2 /* 16-bit */
 
 /* According to Ryzee119, the XBLC appears to default to 16KHz
@@ -62,6 +65,9 @@
 typedef struct USBXBLCState {
     USBDevice dev;
     uint16_t sample_rate;
+    uint64_t in_frames;
+    bool in_attempted;
+    bool out_attempted;
 
     XGridHostAudioStream *in;
     XGridHostAudioStream *out;
@@ -144,20 +150,59 @@ static const USBDesc desc_xblc = {
     .str = desc_strings,
 };
 
-static int xblc_get_sample_rate_for_index(unsigned int index)
+static bool xblc_channel_enabled(bool capture)
 {
-    static const uint16_t sample_rates[] = { 8000, 11025, 16000, 22050, 24000 };
-    return index < ARRAY_SIZE(sample_rates) ? sample_rates[index] : 0;
+    return capture ? g_config.audio.xblc.microphone
+                   : g_config.audio.xblc.earpiece;
+}
+
+static float xblc_channel_gain(bool capture)
+{
+    return xgrid_xblc_effective_gain(
+        xblc_channel_enabled(capture),
+        capture ? g_config.audio.xblc.microphone_gain
+                : g_config.audio.xblc.earpiece_gain);
 }
 
 static void xblc_audio_channel_update_format(USBXBLCState *s)
 {
     if (s->in != NULL) {
         xgrid_host_audio_set_format(s->in, 1, s->sample_rate);
+        xgrid_host_audio_set_gain(s->in, xblc_channel_gain(true));
     }
     if (s->out != NULL) {
         xgrid_host_audio_set_format(s->out, 1, s->sample_rate);
+        xgrid_host_audio_set_gain(s->out, xblc_channel_gain(false));
     }
+}
+
+static XGridHostAudioStream *xblc_ensure_stream(USBXBLCState *s, bool capture)
+{
+    XGridHostAudioStream **channel = capture ? &s->in : &s->out;
+    bool *attempted = capture ? &s->in_attempted : &s->out_attempted;
+
+    if (*channel != NULL) {
+        return *channel;
+    }
+    if (*attempted) {
+        return NULL;
+    }
+    *attempted = true;
+
+    char error[256];
+    *channel = xgrid_host_audio_open(
+        capture ? XGRID_HOST_AUDIO_CAPTURE : XGRID_HOST_AUDIO_PLAYBACK, 1,
+        s->sample_rate, error, sizeof(error));
+    if (*channel == NULL) {
+        warn_report("XBLC: %s host audio stream unavailable: %s",
+                    capture ? "microphone" : "earpiece", error);
+        return NULL;
+    }
+
+    xgrid_host_audio_set_format(*channel, 1, s->sample_rate);
+    xgrid_host_audio_set_gain(*channel, xblc_channel_gain(capture));
+    xgrid_host_audio_resume(*channel);
+    return *channel;
 }
 
 static void xblc_handle_reset(USBDevice *dev)
@@ -166,18 +211,36 @@ static void xblc_handle_reset(USBDevice *dev)
 
     DPRINTF("Reset");
 
+    s->in_frames = 0;
     if (s->in != NULL) {
         xgrid_host_audio_clear(s->in);
+    } else {
+        s->in_attempted = false;
     }
     if (s->out != NULL) {
         xgrid_host_audio_clear(s->out);
+    } else {
+        s->out_attempted = false;
     }
 }
 
 static void xblc_set_sample_rate(USBXBLCState *s, uint16_t sample_rate)
 {
     s->sample_rate = sample_rate;
+    s->in_frames = 0;
     xblc_audio_channel_update_format(s);
+    if (s->in != NULL) {
+        xgrid_host_audio_clear(s->in);
+    }
+    if (s->out != NULL) {
+        xgrid_host_audio_clear(s->out);
+    }
+    if (xblc_channel_enabled(true)) {
+        xblc_ensure_stream(s, true);
+    }
+    if (xblc_channel_enabled(false)) {
+        xblc_ensure_stream(s, false);
+    }
 }
 
 static void xblc_handle_control(USBDevice *dev, USBPacket *p, int request,
@@ -194,23 +257,24 @@ static void xblc_handle_control(USBDevice *dev, USBPacket *p, int request,
     switch (request) {
     case VendorInterfaceOutRequest | USB_REQ_SET_FEATURE:
         if (index == XBLC_SET_SAMPLE_RATE) {
-            int new_sample_rate = xblc_get_sample_rate_for_index(value & 0xFF);
+            int new_sample_rate =
+                xgrid_xblc_sample_rate_for_index(value & 0xFF);
             if (new_sample_rate > 0) {
                 xblc_set_sample_rate(s, new_sample_rate);
-            } else {
-                DPRINTF("Invalid sample rate index %d", value & 0xFF);
+                return;
             }
-            break;
+            DPRINTF("Invalid sample rate index %d", value & 0xFF);
         } else if (index == XBLC_SET_AGC) {
             DPRINTF("Set Auto Gain Control to %d", value);
-            break;
+            return;
         }
-        /* Fallthrough */
+        break;
     default:
-        DPRINTF("USB stalled on request 0x%x value 0x%x", request, value);
-        p->status = USB_RET_STALL;
-        return;
+        break;
     }
+
+    DPRINTF("USB stalled on request 0x%x value 0x%x", request, value);
+    p->status = USB_RET_STALL;
 }
 
 static void xblc_handle_data(USBDevice *dev, USBPacket *p)
@@ -224,40 +288,53 @@ static void xblc_handle_data(USBDevice *dev, USBPacket *p)
             break;
         }
 
-        if (s->in == NULL) {
-            break;
+        uint8_t packet[XBLC_MAX_PACKET] = { 0 };
+        size_t frame_bytes =
+            (size_t)xgrid_xblc_frame_samples(s->sample_rate, s->in_frames++) *
+            XBLC_BYTES_PER_SAMPLE;
+        if (frame_bytes > p->iov.size) {
+            frame_bytes = p->iov.size;
+        }
+        if (frame_bytes > sizeof(packet)) {
+            frame_bytes = sizeof(packet);
         }
 
-        int available = xgrid_host_audio_available(s->in);
-        if (available < 0) {
-            DPRINTF("Host audio availability query failed");
-            break;
-        }
+        if (xblc_channel_enabled(true) && frame_bytes > 0) {
+            XGridHostAudioStream *stream = xblc_ensure_stream(s, true);
+            if (stream != NULL) {
+                int available = xgrid_host_audio_available(stream);
+                if (available < 0) {
+                    DPRINTF("Host audio availability query failed");
+                    available = 0;
+                }
 
-        int max_queued_data =
-            s->sample_rate * XBLC_BYTES_PER_SAMPLE * XBLC_QUEUE_SIZE_MS / 1000;
-        if (available > max_queued_data) {
-            DPRINTF("Available data exceeded max threshold. Clearing stream.");
-            xgrid_host_audio_clear(s->in);
-            available = 0;
-        }
+                int max_queued_data = s->sample_rate * XBLC_BYTES_PER_SAMPLE *
+                                      XBLC_QUEUE_SIZE_MS / 1000;
+                if (available > max_queued_data) {
+                    DPRINTF("Available data exceeded max threshold. Clearing stream.");
+                    xgrid_host_audio_clear(stream);
+                    available = 0;
+                }
 
-        for (size_t remaining = MIN(p->iov.size, available); remaining > 0;) {
-            uint8_t packet[XBLC_MAX_PACKET];
-
-            int chunk_len = xgrid_host_audio_read(
-                s->in, packet, MIN(sizeof(packet), remaining));
-            if (chunk_len < 0) {
-                DPRINTF("Host audio read failed");
-                break;
-            } else if (chunk_len > 0) {
-                usb_packet_copy(p, (void *)packet, chunk_len);
-                remaining -= chunk_len;
-            } else {
-                break;
+                size_t wanted = MIN(frame_bytes, (size_t)available);
+                size_t copied = 0;
+                while (copied < wanted) {
+                    int chunk_len = xgrid_host_audio_read(
+                        stream, packet + copied, wanted - copied);
+                    if (chunk_len <= 0) {
+                        if (chunk_len < 0) {
+                            DPRINTF("Host audio read failed");
+                        }
+                        break;
+                    }
+                    copied += (size_t)chunk_len;
+                }
             }
         }
 
+        if (frame_bytes > 0) {
+            usb_packet_copy(p, (void *)packet, frame_bytes);
+        }
         break;
     }
     case USB_TOKEN_OUT:
@@ -265,10 +342,20 @@ static void xblc_handle_data(USBDevice *dev, USBPacket *p)
             DPRINTF("Unexpected USB endpoint for USB_TOKEN_OUT");
             break;
         }
-        if (s->out != NULL) {
-            if (!xgrid_host_audio_write(s->out, p->iov.iov->iov_base,
-                                        p->iov.size)) {
-                DPRINTF("Host audio write failed");
+        if (xblc_channel_enabled(false) && p->iov.size > 0) {
+            XGridHostAudioStream *stream = xblc_ensure_stream(s, false);
+            if (stream != NULL) {
+                int max_queued_data = s->sample_rate * XBLC_BYTES_PER_SAMPLE *
+                                      XBLC_OUTPUT_QUEUE_SIZE_MS / 1000;
+                int queued = xgrid_host_audio_queued(stream);
+                if (queued > max_queued_data) {
+                    DPRINTF("Playback queue exceeded max threshold. Clearing stream.");
+                    xgrid_host_audio_clear(stream);
+                }
+                if (!xgrid_host_audio_write(stream, p->iov.iov->iov_base,
+                                            p->iov.size)) {
+                    DPRINTF("Host audio write failed");
+                }
             }
         }
         break;
@@ -282,30 +369,11 @@ static void xblc_handle_data(USBDevice *dev, USBPacket *p)
     }
 }
 
-static void xblc_audio_channel_init(USBXBLCState *s, bool capture, Error **errp)
-{
-    XGridHostAudioStream **channel = capture ? &s->in : &s->out;
-    char error[256];
-
-    if (*channel != NULL) {
-        xgrid_host_audio_close(*channel);
-    }
-
-    *channel = xgrid_host_audio_open(
-        capture ? XGRID_HOST_AUDIO_CAPTURE : XGRID_HOST_AUDIO_PLAYBACK, 1,
-        s->sample_rate, error, sizeof(error));
-    if (*channel == NULL) {
-        error_setg(errp, "Failed to open audio device stream: %s", error);
-        return;
-    }
-
-    xgrid_host_audio_resume(*channel);
-}
-
 static void xblc_realize(USBDevice *dev, Error **errp)
 {
     USBXBLCState *s = USB_XBLC(dev);
-    Error *err = NULL;
+
+    (void)errp;
 
     usb_desc_create_serial(dev);
     usb_desc_init(dev);
@@ -313,18 +381,9 @@ static void xblc_realize(USBDevice *dev, Error **errp)
     s->in = NULL;
     s->out = NULL;
     s->sample_rate = XBLC_DEFAULT_SAMPLE_RATE;
-
-    xblc_audio_channel_init(s, true, &err);
-    if (err) {
-        warn_report_err(err);
-        err = NULL;
-    }
-
-    xblc_audio_channel_init(s, false, &err);
-    if (err) {
-        warn_report_err(err);
-        err = NULL;
-    }
+    s->in_frames = 0;
+    s->in_attempted = false;
+    s->out_attempted = false;
 }
 
 static void xblc_unrealize(USBDevice *dev)
@@ -335,17 +394,26 @@ static void xblc_unrealize(USBDevice *dev)
         xgrid_host_audio_close(s->in);
         s->in = NULL;
     }
+    s->in_attempted = false;
 
     if (s->out) {
         xgrid_host_audio_close(s->out);
         s->out = NULL;
     }
+    s->out_attempted = false;
 }
 
 static int xblc_post_load(void *opaque, int version_id)
 {
     USBXBLCState *s = USB_XBLC(opaque);
 
+    s->in_frames = 0;
+    if (s->in == NULL) {
+        s->in_attempted = false;
+    }
+    if (s->out == NULL) {
+        s->out_attempted = false;
+    }
     xblc_audio_channel_update_format(s);
 
     return 0;

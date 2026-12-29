@@ -1422,6 +1422,18 @@
     "ui.report_the_1080i_hdtv_mode_to_games": "Signaler le mode HDTV 1080i aux jeux",
     "ui.report_the_480p_hdtv_mode_to_games": "Signaler le mode HDTV 480p aux jeux",
     "ui.report_the_720p_hdtv_mode_to_games": "Signaler le mode HDTV 720p aux jeux",
-    "ui.video_flags": "Indicateurs vidéo"
+    "ui.video_flags": "Indicateurs vidéo",
+    "ui.xbox_live_communicator_headset": "Xbox Live Communicator (casque)",
+    "ui.xblc_hint": "Branchez un casque sur un emplacement d'extension de la manette. Le micro utilise le périphérique d'enregistrement par défaut de l'hôte et l'écouteur le périphérique de lecture par défaut ; une carte mémoire ne peut pas partager l'emplacement. Les modifications s'appliquent au prochain lancement.",
+    "ui.controller_slot": "Emplacement de la manette",
+    "ui.choose_a_controller_expansion_slot_or_leave_the_headset_detached_a_slot_holds_either_the_headset_or_a_memory_card": "Choisissez un emplacement d'extension de la manette ou laissez le casque détaché. Un emplacement contient soit le casque, soit une carte mémoire.",
+    "ui.microphone": "Micro",
+    "ui.capture_the_default_recording_device_for_the_title_s_voice_input": "Capture le périphérique d'enregistrement par défaut pour l'entrée vocale du titre.",
+    "ui.microphone_gain": "Gain du micro",
+    "ui.scales_captured_voice_100_is_neutral": "Met à l'échelle la voix capturée ; 100 % est neutre.",
+    "ui.earpiece": "Écouteur",
+    "ui.play_the_title_s_voice_output_through_the_default_playback_device": "Lit la sortie vocale du titre sur le périphérique de lecture par défaut.",
+    "ui.earpiece_volume": "Volume de l'écouteur",
+    "ui.scales_earpiece_output_100_is_neutral": "Met à l'échelle la sortie de l'écouteur ; 100 % est neutre."
   }
 }

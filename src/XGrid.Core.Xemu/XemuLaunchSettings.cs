@@ -454,6 +454,24 @@ public sealed record XemuLaunchSettings
     /// </summary>
     public string[] MemoryCards { get; init; } = new string[MemoryCardSlotCount];
 
+    /// <summary>
+    /// Gets the player-major controller expansion slot that holds an Xbox Live
+    /// Communicator, or -1 when no headset is attached.
+    /// </summary>
+    public int CommunicatorSlot { get; init; } = -1;
+
+    /// <summary>Gets a value indicating whether the headset microphone is captured.</summary>
+    public bool CommunicatorMicrophoneEnabled { get; init; } = true;
+
+    /// <summary>Gets the headset microphone gain (0 to 2).</summary>
+    public double CommunicatorMicrophoneGain { get; init; } = 1.0;
+
+    /// <summary>Gets a value indicating whether the headset earpiece plays voice output.</summary>
+    public bool CommunicatorEarpieceEnabled { get; init; } = true;
+
+    /// <summary>Gets the headset earpiece gain (0 to 2).</summary>
+    public double CommunicatorEarpieceGain { get; init; } = 1.0;
+
 
     /// <summary>Gets the directory that holds the generated config and the core log.</summary>
     public string WorkingDirectory { get; init; } = string.Empty;
@@ -1005,6 +1023,37 @@ public sealed record XemuLaunchSettings
         if (string.IsNullOrWhiteSpace(WorkingDirectory))
         {
             errors.Add("The core working directory is not set.");
+        }
+
+        if (CommunicatorSlot < -1 || CommunicatorSlot >= MemoryCardSlotCount)
+        {
+            errors.Add(
+                $"The Xbox Live Communicator slot must be -1 (detached) or 0 to {MemoryCardSlotCount - 1}, not {CommunicatorSlot}.");
+        }
+        else if (CommunicatorSlot >= 0)
+        {
+            if (CommunicatorSlot < MemoryCards.Length
+                && !string.IsNullOrWhiteSpace(MemoryCards[CommunicatorSlot]))
+            {
+                int player = (CommunicatorSlot / 2) + 1;
+                char slot = (char)('A' + (CommunicatorSlot % 2));
+                errors.Add(
+                    $"The Xbox Live Communicator and a memory card cannot share player {player} slot {slot}.");
+            }
+        }
+
+        if (!double.IsFinite(CommunicatorMicrophoneGain)
+            || CommunicatorMicrophoneGain is < 0.0 or > 2.0)
+        {
+            errors.Add(
+                $"Communicator microphone gain must be between 0 and 2, not {CommunicatorMicrophoneGain}.");
+        }
+
+        if (!double.IsFinite(CommunicatorEarpieceGain)
+            || CommunicatorEarpieceGain is < 0.0 or > 2.0)
+        {
+            errors.Add(
+                $"Communicator earpiece gain must be between 0 and 2, not {CommunicatorEarpieceGain}.");
         }
 
         var cards = new HashSet<string>(StringComparer.OrdinalIgnoreCase);

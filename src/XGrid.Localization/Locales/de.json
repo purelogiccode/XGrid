@@ -1422,6 +1422,18 @@
     "ui.report_the_1080i_hdtv_mode_to_games": "Den 1080i-HDTV-Modus für Spiele melden",
     "ui.report_the_480p_hdtv_mode_to_games": "Den 480p-HDTV-Modus für Spiele melden",
     "ui.report_the_720p_hdtv_mode_to_games": "Den 720p-HDTV-Modus für Spiele melden",
-    "ui.video_flags": "Video-Flags"
+    "ui.video_flags": "Video-Flags",
+    "ui.xbox_live_communicator_headset": "Xbox Live Communicator (Headset)",
+    "ui.xblc_hint": "Befestige ein Headset an einem Erweiterungssteckplatz des Controllers. Das Mikrofon nutzt das Standard-Aufnahmegerät des Hosts und der Ohrhörer das Standard-Wiedergabegerät; eine Speicherkarte kann sich den Steckplatz nicht teilen. Änderungen gelten ab dem nächsten Start.",
+    "ui.controller_slot": "Controller-Steckplatz",
+    "ui.choose_a_controller_expansion_slot_or_leave_the_headset_detached_a_slot_holds_either_the_headset_or_a_memory_card": "Wähle einen Erweiterungssteckplatz des Controllers oder lasse das Headset getrennt. Ein Steckplatz enthält entweder das Headset oder eine Speicherkarte.",
+    "ui.microphone": "Mikrofon",
+    "ui.capture_the_default_recording_device_for_the_title_s_voice_input": "Nimmt das Standard-Aufnahmegerät für die Spracheingabe des Titels auf.",
+    "ui.microphone_gain": "Mikrofonverstärkung",
+    "ui.scales_captured_voice_100_is_neutral": "Skaliert die aufgenommene Stimme; 100 % sind neutral.",
+    "ui.earpiece": "Ohrhörer",
+    "ui.play_the_title_s_voice_output_through_the_default_playback_device": "Gibt die Sprachausgabe des Titels über das Standard-Wiedergabegerät aus.",
+    "ui.earpiece_volume": "Ohrhörer-Lautstärke",
+    "ui.scales_earpiece_output_100_is_neutral": "Skaliert die Ohrhörer-Ausgabe; 100 % sind neutral."
   }
 }

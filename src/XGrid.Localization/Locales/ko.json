@@ -1422,6 +1422,18 @@
     "ui.report_the_1080i_hdtv_mode_to_games": "게임에 1080i HDTV 모드 보고",
     "ui.report_the_480p_hdtv_mode_to_games": "게임에 480p HDTV 모드 보고",
     "ui.report_the_720p_hdtv_mode_to_games": "게임에 720p HDTV 모드 보고",
-    "ui.video_flags": "비디오 플래그"
+    "ui.video_flags": "비디오 플래그",
+    "ui.xbox_live_communicator_headset": "Xbox Live Communicator(헤드셋)",
+    "ui.xblc_hint": "헤드셋을 컨트롤러 확장 슬롯 하나에 연결합니다. 마이크는 호스트의 기본 녹음 장치를, 이어피스는 기본 재생 장치를 사용하며 메모리 카드와 같은 슬롯을 공유할 수 없습니다. 변경 사항은 다음 실행부터 적용됩니다.",
+    "ui.controller_slot": "컨트롤러 슬롯",
+    "ui.choose_a_controller_expansion_slot_or_leave_the_headset_detached_a_slot_holds_either_the_headset_or_a_memory_card": "컨트롤러 확장 슬롯을 선택하거나 헤드셋을 분리된 상태로 두세요. 한 슬롯에는 헤드셋이나 메모리 카드 중 하나만 연결할 수 있습니다.",
+    "ui.microphone": "마이크",
+    "ui.capture_the_default_recording_device_for_the_title_s_voice_input": "타이틀의 음성 입력을 위해 기본 녹음 장치를 캡처합니다.",
+    "ui.microphone_gain": "마이크 게인",
+    "ui.scales_captured_voice_100_is_neutral": "캡처된 음성을 조절합니다. 100%가 기준입니다.",
+    "ui.earpiece": "이어피스",
+    "ui.play_the_title_s_voice_output_through_the_default_playback_device": "타이틀의 음성 출력을 기본 재생 장치로 재생합니다.",
+    "ui.earpiece_volume": "이어피스 볼륨",
+    "ui.scales_earpiece_output_100_is_neutral": "이어피스 출력을 조절합니다. 100%가 기준입니다."
   }
 }

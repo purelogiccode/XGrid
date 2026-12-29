@@ -73,6 +73,9 @@ public static class XemuLaunchPlan
         }
 
         ChihiroLinkSettings link = NullSafe.Value(chihiroLinkOverride, settings.Chihiro.Link);
+        CommunicatorSettings communicator =
+            NullSafe.Value(settings.Communicator, new CommunicatorSettings()).Clone();
+        communicator.Normalize();
 
         // The core owns the picture. The shell only selects the filter and the
         // overlay; it never receives or presents frames. Shell pads travel
@@ -256,6 +259,11 @@ public static class XemuLaunchPlan
             // USB bus as the cabinet devices and can make the core abort.
             InputAutoBind = !chihiro,
             MemoryCards = chihiro ? [] : [.. settings.MemoryCards],
+            CommunicatorSlot = chihiro ? CommunicatorSettings.DetachedSlot : communicator.Slot,
+            CommunicatorMicrophoneEnabled = communicator.MicrophoneEnabled,
+            CommunicatorMicrophoneGain = communicator.MicrophoneGainPercent / 100.0,
+            CommunicatorEarpieceEnabled = communicator.EarpieceEnabled,
+            CommunicatorEarpieceGain = communicator.EarpieceVolumePercent / 100.0,
             PresentationFilter = XemuPresentationFilter.Normalize(settings.Filter),
             FpsOverlay = settings.ShowFpsOverlay,
             DiagnosticOverlay = settings.ShowDiagnosticOverlay,

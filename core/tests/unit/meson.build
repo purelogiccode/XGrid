@@ -133,6 +133,9 @@ tests = {
   'test-xgrid-vk-overrides': [
     '../../hw/xbox/nv2a/pgraph/vk/overrides.c',
   ],
+  'test-xgrid-xblc': [
+    '../../xgrid-core/audio/xgrid-xblc.c',
+  ],
 }
 
 if have_system or have_tools

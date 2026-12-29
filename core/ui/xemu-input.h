@@ -74,12 +74,21 @@ enum controller_input_device_type {
     INPUT_DEVICE_XGRID,
 };
 
-enum peripheral_type { PERIPHERAL_NONE, PERIPHERAL_XMU, PERIPHERAL_TYPE_COUNT };
+enum peripheral_type {
+    PERIPHERAL_NONE,
+    PERIPHERAL_XMU,
+    PERIPHERAL_XBLC,
+    PERIPHERAL_TYPE_COUNT
+};
 
 typedef struct XmuState {
     const char *filename;
     void *dev;
 } XmuState;
+
+typedef struct XblcState {
+    void *dev;
+} XblcState;
 
 typedef struct ControllerState {
     QTAILQ_ENTRY(ControllerState) entry;
@@ -138,6 +147,10 @@ bool xemu_input_bind_xmu(int player_index, int peripheral_port_index,
                          const char *filename, bool is_rebind);
 void xemu_input_rebind_xmu(int port);
 void xemu_input_unbind_xmu(int player_index, int peripheral_port_index);
+bool xemu_input_bind_xblc(int player_index, int peripheral_port_index,
+                          bool is_rebind);
+void xemu_input_rebind_peripherals(int port);
+void xemu_input_unbind_xblc(int player_index, int peripheral_port_index);
 int xemu_input_get_controller_default_bind_port(ControllerState *state, int start);
 void xemu_save_peripheral_settings(int player_index, int peripheral_index,
                                    int peripheral_type,

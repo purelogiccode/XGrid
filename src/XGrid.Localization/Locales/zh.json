@@ -1422,6 +1422,18 @@
     "ui.report_the_1080i_hdtv_mode_to_games": "向游戏报告 1080i HDTV 模式",
     "ui.report_the_480p_hdtv_mode_to_games": "向游戏报告 480p HDTV 模式",
     "ui.report_the_720p_hdtv_mode_to_games": "向游戏报告 720p HDTV 模式",
-    "ui.video_flags": "视频标志"
+    "ui.video_flags": "视频标志",
+    "ui.xbox_live_communicator_headset": "Xbox Live Communicator（耳机）",
+    "ui.xblc_hint": "将耳机连接到手柄的一个扩展槽。麦克风使用主机的默认录音设备，耳机使用默认播放设备；记忆卡不能共用该槽位。更改将在下次启动时生效。",
+    "ui.controller_slot": "手柄槽位",
+    "ui.choose_a_controller_expansion_slot_or_leave_the_headset_detached_a_slot_holds_either_the_headset_or_a_memory_card": "选择手柄扩展槽，或让耳机保持未连接状态。一个槽位只能连接耳机或记忆卡中的一种。",
+    "ui.microphone": "麦克风",
+    "ui.capture_the_default_recording_device_for_the_title_s_voice_input": "捕获默认录音设备，供游戏使用语音输入。",
+    "ui.microphone_gain": "麦克风增益",
+    "ui.scales_captured_voice_100_is_neutral": "缩放捕获的语音；100% 为原始音量。",
+    "ui.earpiece": "耳机",
+    "ui.play_the_title_s_voice_output_through_the_default_playback_device": "通过默认播放设备播放游戏的语音输出。",
+    "ui.earpiece_volume": "耳机音量",
+    "ui.scales_earpiece_output_100_is_neutral": "缩放耳机输出；100% 为原始音量。"
   }
 }

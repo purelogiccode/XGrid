@@ -1,0 +1,556 @@
+diff --git a/core/config_spec.yml b/core/config_spec.yml
+index 183b8093..4c846dc6 100644
+--- a/core/config_spec.yml
++++ b/core/config_spec.yml
+@@ -379,6 +379,19 @@ audio:
+   volume_limit:
+     type: number
+     default: 1
++  xblc:
++    microphone:
++      type: bool
++      default: true
++    microphone_gain:
++      type: number
++      default: 1.0
++    earpiece:
++      type: bool
++      default: true
++    earpiece_gain:
++      type: number
++      default: 1.0
+ 
+ net:
+   enable: bool
+diff --git a/core/hw/xbox/xblc.c b/core/hw/xbox/xblc.c
+index df8b7844..daa43cb5 100644
+--- a/core/hw/xbox/xblc.c
++++ b/core/hw/xbox/xblc.c
+@@ -25,7 +25,9 @@
+ #include "hw/usb.h"
+ #include "hw/usb/desc.h"
+ 
++#include "ui/xemu-settings.h"
+ #include "xgrid-core/audio/xgrid-host-audio.h"
++#include "xgrid-core/audio/xgrid-xblc.h"
+ 
+ /* #define DEBUG_XBLC */
+ #ifdef DEBUG_XBLC
+@@ -52,6 +54,7 @@
+ 
+ #define XBLC_MAX_PACKET 48
+ #define XBLC_QUEUE_SIZE_MS 100 /* 100 ms */
++#define XBLC_OUTPUT_QUEUE_SIZE_MS 200 /* 200 ms */
+ #define XBLC_BYTES_PER_SAMPLE 2 /* 16-bit */
+ 
+ /* According to Ryzee119, the XBLC appears to default to 16KHz
+@@ -62,6 +65,9 @@
+ typedef struct USBXBLCState {
+     USBDevice dev;
+     uint16_t sample_rate;
++    uint64_t in_frames;
++    bool in_attempted;
++    bool out_attempted;
+ 
+     XGridHostAudioStream *in;
+     XGridHostAudioStream *out;
+@@ -144,20 +150,59 @@ static const USBDesc desc_xblc = {
+     .str = desc_strings,
+ };
+ 
+-static int xblc_get_sample_rate_for_index(unsigned int index)
++static bool xblc_channel_enabled(bool capture)
+ {
+-    static const uint16_t sample_rates[] = { 8000, 11025, 16000, 22050, 24000 };
+-    return index < ARRAY_SIZE(sample_rates) ? sample_rates[index] : 0;
++    return capture ? g_config.audio.xblc.microphone
++                   : g_config.audio.xblc.earpiece;
++}
++
++static float xblc_channel_gain(bool capture)
++{
++    return xgrid_xblc_effective_gain(
++        xblc_channel_enabled(capture),
++        capture ? g_config.audio.xblc.microphone_gain
++                : g_config.audio.xblc.earpiece_gain);
+ }
+ 
+ static void xblc_audio_channel_update_format(USBXBLCState *s)
+ {
+     if (s->in != NULL) {
+         xgrid_host_audio_set_format(s->in, 1, s->sample_rate);
++        xgrid_host_audio_set_gain(s->in, xblc_channel_gain(true));
+     }
+     if (s->out != NULL) {
+         xgrid_host_audio_set_format(s->out, 1, s->sample_rate);
++        xgrid_host_audio_set_gain(s->out, xblc_channel_gain(false));
++    }
++}
++
++static XGridHostAudioStream *xblc_ensure_stream(USBXBLCState *s, bool capture)
++{
++    XGridHostAudioStream **channel = capture ? &s->in : &s->out;
++    bool *attempted = capture ? &s->in_attempted : &s->out_attempted;
++
++    if (*channel != NULL) {
++        return *channel;
++    }
++    if (*attempted) {
++        return NULL;
++    }
++    *attempted = true;
++
++    char error[256];
++    *channel = xgrid_host_audio_open(
++        capture ? XGRID_HOST_AUDIO_CAPTURE : XGRID_HOST_AUDIO_PLAYBACK, 1,
++        s->sample_rate, error, sizeof(error));
++    if (*channel == NULL) {
++        warn_report("XBLC: %s host audio stream unavailable: %s",
++                    capture ? "microphone" : "earpiece", error);
++        return NULL;
+     }
++
++    xgrid_host_audio_set_format(*channel, 1, s->sample_rate);
++    xgrid_host_audio_set_gain(*channel, xblc_channel_gain(capture));
++    xgrid_host_audio_resume(*channel);
++    return *channel;
+ }
+ 
+ static void xblc_handle_reset(USBDevice *dev)
+@@ -166,18 +211,36 @@ static void xblc_handle_reset(USBDevice *dev)
+ 
+     DPRINTF("Reset");
+ 
++    s->in_frames = 0;
+     if (s->in != NULL) {
+         xgrid_host_audio_clear(s->in);
++    } else {
++        s->in_attempted = false;
+     }
+     if (s->out != NULL) {
+         xgrid_host_audio_clear(s->out);
++    } else {
++        s->out_attempted = false;
+     }
+ }
+ 
+ static void xblc_set_sample_rate(USBXBLCState *s, uint16_t sample_rate)
+ {
+     s->sample_rate = sample_rate;
++    s->in_frames = 0;
+     xblc_audio_channel_update_format(s);
++    if (s->in != NULL) {
++        xgrid_host_audio_clear(s->in);
++    }
++    if (s->out != NULL) {
++        xgrid_host_audio_clear(s->out);
++    }
++    if (xblc_channel_enabled(true)) {
++        xblc_ensure_stream(s, true);
++    }
++    if (xblc_channel_enabled(false)) {
++        xblc_ensure_stream(s, false);
++    }
+ }
+ 
+ static void xblc_handle_control(USBDevice *dev, USBPacket *p, int request,
+@@ -194,23 +257,24 @@ static void xblc_handle_control(USBDevice *dev, USBPacket *p, int request,
+     switch (request) {
+     case VendorInterfaceOutRequest | USB_REQ_SET_FEATURE:
+         if (index == XBLC_SET_SAMPLE_RATE) {
+-            int new_sample_rate = xblc_get_sample_rate_for_index(value & 0xFF);
++            int new_sample_rate =
++                xgrid_xblc_sample_rate_for_index(value & 0xFF);
+             if (new_sample_rate > 0) {
+                 xblc_set_sample_rate(s, new_sample_rate);
+-            } else {
+-                DPRINTF("Invalid sample rate index %d", value & 0xFF);
++                return;
+             }
+-            break;
++            DPRINTF("Invalid sample rate index %d", value & 0xFF);
+         } else if (index == XBLC_SET_AGC) {
+             DPRINTF("Set Auto Gain Control to %d", value);
+-            break;
++            return;
+         }
+-        /* Fallthrough */
++        break;
+     default:
+-        DPRINTF("USB stalled on request 0x%x value 0x%x", request, value);
+-        p->status = USB_RET_STALL;
+-        return;
++        break;
+     }
++
++    DPRINTF("USB stalled on request 0x%x value 0x%x", request, value);
++    p->status = USB_RET_STALL;
+ }
+ 
+ static void xblc_handle_data(USBDevice *dev, USBPacket *p)
+@@ -224,40 +288,53 @@ static void xblc_handle_data(USBDevice *dev, USBPacket *p)
+             break;
+         }
+ 
+-        if (s->in == NULL) {
+-            break;
+-        }
+-
+-        int available = xgrid_host_audio_available(s->in);
+-        if (available < 0) {
+-            DPRINTF("Host audio availability query failed");
+-            break;
++        uint8_t packet[XBLC_MAX_PACKET] = { 0 };
++        size_t frame_bytes =
++            (size_t)xgrid_xblc_frame_samples(s->sample_rate, s->in_frames++) *
++            XBLC_BYTES_PER_SAMPLE;
++        if (frame_bytes > p->iov.size) {
++            frame_bytes = p->iov.size;
+         }
+-
+-        int max_queued_data =
+-            s->sample_rate * XBLC_BYTES_PER_SAMPLE * XBLC_QUEUE_SIZE_MS / 1000;
+-        if (available > max_queued_data) {
+-            DPRINTF("Available data exceeded max threshold. Clearing stream.");
+-            xgrid_host_audio_clear(s->in);
+-            available = 0;
++        if (frame_bytes > sizeof(packet)) {
++            frame_bytes = sizeof(packet);
+         }
+ 
+-        for (size_t remaining = MIN(p->iov.size, available); remaining > 0;) {
+-            uint8_t packet[XBLC_MAX_PACKET];
+-
+-            int chunk_len = xgrid_host_audio_read(
+-                s->in, packet, MIN(sizeof(packet), remaining));
+-            if (chunk_len < 0) {
+-                DPRINTF("Host audio read failed");
+-                break;
+-            } else if (chunk_len > 0) {
+-                usb_packet_copy(p, (void *)packet, chunk_len);
+-                remaining -= chunk_len;
+-            } else {
+-                break;
++        if (xblc_channel_enabled(true) && frame_bytes > 0) {
++            XGridHostAudioStream *stream = xblc_ensure_stream(s, true);
++            if (stream != NULL) {
++                int available = xgrid_host_audio_available(stream);
++                if (available < 0) {
++                    DPRINTF("Host audio availability query failed");
++                    available = 0;
++                }
++
++                int max_queued_data = s->sample_rate * XBLC_BYTES_PER_SAMPLE *
++                                      XBLC_QUEUE_SIZE_MS / 1000;
++                if (available > max_queued_data) {
++                    DPRINTF("Available data exceeded max threshold. Clearing stream.");
++                    xgrid_host_audio_clear(stream);
++                    available = 0;
++                }
++
++                size_t wanted = MIN(frame_bytes, (size_t)available);
++                size_t copied = 0;
++                while (copied < wanted) {
++                    int chunk_len = xgrid_host_audio_read(
++                        stream, packet + copied, wanted - copied);
++                    if (chunk_len <= 0) {
++                        if (chunk_len < 0) {
++                            DPRINTF("Host audio read failed");
++                        }
++                        break;
++                    }
++                    copied += (size_t)chunk_len;
++                }
+             }
+         }
+ 
++        if (frame_bytes > 0) {
++            usb_packet_copy(p, (void *)packet, frame_bytes);
++        }
+         break;
+     }
+     case USB_TOKEN_OUT:
+@@ -265,10 +342,20 @@ static void xblc_handle_data(USBDevice *dev, USBPacket *p)
+             DPRINTF("Unexpected USB endpoint for USB_TOKEN_OUT");
+             break;
+         }
+-        if (s->out != NULL) {
+-            if (!xgrid_host_audio_write(s->out, p->iov.iov->iov_base,
+-                                        p->iov.size)) {
+-                DPRINTF("Host audio write failed");
++        if (xblc_channel_enabled(false) && p->iov.size > 0) {
++            XGridHostAudioStream *stream = xblc_ensure_stream(s, false);
++            if (stream != NULL) {
++                int max_queued_data = s->sample_rate * XBLC_BYTES_PER_SAMPLE *
++                                      XBLC_OUTPUT_QUEUE_SIZE_MS / 1000;
++                int queued = xgrid_host_audio_queued(stream);
++                if (queued > max_queued_data) {
++                    DPRINTF("Playback queue exceeded max threshold. Clearing stream.");
++                    xgrid_host_audio_clear(stream);
++                }
++                if (!xgrid_host_audio_write(stream, p->iov.iov->iov_base,
++                                            p->iov.size)) {
++                    DPRINTF("Host audio write failed");
++                }
+             }
+         }
+         break;
+@@ -282,30 +369,11 @@ static void xblc_handle_data(USBDevice *dev, USBPacket *p)
+     }
+ }
+ 
+-static void xblc_audio_channel_init(USBXBLCState *s, bool capture, Error **errp)
+-{
+-    XGridHostAudioStream **channel = capture ? &s->in : &s->out;
+-    char error[256];
+-
+-    if (*channel != NULL) {
+-        xgrid_host_audio_close(*channel);
+-    }
+-
+-    *channel = xgrid_host_audio_open(
+-        capture ? XGRID_HOST_AUDIO_CAPTURE : XGRID_HOST_AUDIO_PLAYBACK, 1,
+-        s->sample_rate, error, sizeof(error));
+-    if (*channel == NULL) {
+-        error_setg(errp, "Failed to open audio device stream: %s", error);
+-        return;
+-    }
+-
+-    xgrid_host_audio_resume(*channel);
+-}
+-
+ static void xblc_realize(USBDevice *dev, Error **errp)
+ {
+     USBXBLCState *s = USB_XBLC(dev);
+-    Error *err = NULL;
++
++    (void)errp;
+ 
+     usb_desc_create_serial(dev);
+     usb_desc_init(dev);
+@@ -313,18 +381,9 @@ static void xblc_realize(USBDevice *dev, Error **errp)
+     s->in = NULL;
+     s->out = NULL;
+     s->sample_rate = XBLC_DEFAULT_SAMPLE_RATE;
+-
+-    xblc_audio_channel_init(s, true, &err);
+-    if (err) {
+-        warn_report_err(err);
+-        err = NULL;
+-    }
+-
+-    xblc_audio_channel_init(s, false, &err);
+-    if (err) {
+-        warn_report_err(err);
+-        err = NULL;
+-    }
++    s->in_frames = 0;
++    s->in_attempted = false;
++    s->out_attempted = false;
+ }
+ 
+ static void xblc_unrealize(USBDevice *dev)
+@@ -335,17 +394,26 @@ static void xblc_unrealize(USBDevice *dev)
+         xgrid_host_audio_close(s->in);
+         s->in = NULL;
+     }
++    s->in_attempted = false;
+ 
+     if (s->out) {
+         xgrid_host_audio_close(s->out);
+         s->out = NULL;
+     }
++    s->out_attempted = false;
+ }
+ 
+ static int xblc_post_load(void *opaque, int version_id)
+ {
+     USBXBLCState *s = USB_XBLC(opaque);
+ 
++    s->in_frames = 0;
++    if (s->in == NULL) {
++        s->in_attempted = false;
++    }
++    if (s->out == NULL) {
++        s->out_attempted = false;
++    }
+     xblc_audio_channel_update_format(s);
+ 
+     return 0;
+diff --git a/core/ui/xemu-input.c b/core/ui/xemu-input.c
+index eb99ae53..4eb00893 100644
+--- a/core/ui/xemu-input.c
++++ b/core/ui/xemu-input.c
+@@ -3476,15 +3476,17 @@ void xemu_input_bind(int index, ControllerState *state, int save)
+         assert(bound_controllers[index]->device != NULL);
+         Error *err = NULL;
+ 
+-        // Unbind any XMUs
++        // Unbind any expansion-slot peripherals
+         for (int i = 0; i < 2; i++) {
+             if (bound_controllers[index]->peripherals[i]) {
+-                // If this was an XMU, unbind the XMU
+                 if (bound_controllers[index]->peripheral_types[i] ==
+-                    PERIPHERAL_XMU)
++                    PERIPHERAL_XMU) {
+                     xemu_input_unbind_xmu(index, i);
++                } else if (bound_controllers[index]->peripheral_types[i] ==
++                           PERIPHERAL_XBLC) {
++                    xemu_input_unbind_xblc(index, i);
++                }
+ 
+-                // Free up the XmuState and set the peripheral type to none
+                 g_free(bound_controllers[index]->peripherals[i]);
+                 bound_controllers[index]->peripherals[i] = NULL;
+                 bound_controllers[index]->peripheral_types[i] = PERIPHERAL_NONE;
+@@ -3697,10 +3699,89 @@ void xemu_input_unbind_xmu(int player_index, int expansion_slot_index)
+     }
+ }
+ 
++bool xemu_input_bind_xblc(int player_index, int expansion_slot_index,
++                          bool is_rebind)
++{
++    assert(player_index >= 0 && player_index < 4);
++    assert(expansion_slot_index >= 0 && expansion_slot_index < 2);
++
++    ControllerState *player = bound_controllers[player_index];
++    if (player == NULL ||
++        player->peripheral_types[expansion_slot_index] != PERIPHERAL_XBLC) {
++        return false;
++    }
++
++    XblcState *xblc = (XblcState *)player->peripherals[expansion_slot_index];
++    if (xblc == NULL) {
++        return false;
++    }
++
++    if (xblc->dev != NULL) {
++        xemu_input_unbind_xblc(player_index, expansion_slot_index);
++    }
++
++    const int expansion_map[2] = { 2, 3 };
++    static int id_counter = 0;
++    char *tmp = g_strdup_printf("xblc_%d", id_counter++);
++
++    QDict *qdict = qdict_new();
++    qdict_put_str(qdict, "driver", "usb-xblc");
++    qdict_put_str(qdict, "id", tmp);
++    g_free(tmp);
++
++    tmp = g_strdup_printf("1.%d.%d", port_map[player_index],
++                          expansion_map[expansion_slot_index]);
++    qdict_put_str(qdict, "port", tmp);
++    g_free(tmp);
++
++    QemuOpts *opts =
++        qemu_opts_from_qdict(qemu_find_opts("device"), qdict, &error_abort);
++    DeviceState *dev = qdev_device_add(opts, &error_abort);
++    assert(dev);
++
++    xblc->dev = (void *)dev;
++    qobject_unref(qdict);
++
++    if (!is_rebind) {
++        xemu_save_peripheral_settings(player_index, expansion_slot_index,
++                                      PERIPHERAL_XBLC, NULL);
++    }
++
++    return true;
++}
++
++void xemu_input_unbind_xblc(int player_index, int expansion_slot_index)
++{
++    assert(player_index >= 0 && player_index < 4);
++    assert(expansion_slot_index >= 0 && expansion_slot_index < 2);
++
++    ControllerState *state = bound_controllers[player_index];
++    if (state == NULL ||
++        state->peripheral_types[expansion_slot_index] != PERIPHERAL_XBLC) {
++        return;
++    }
++
++    XblcState *xblc = (XblcState *)state->peripherals[expansion_slot_index];
++    if (xblc != NULL && xblc->dev != NULL) {
++        qdev_unplug((DeviceState *)xblc->dev, &error_abort);
++        object_unref(OBJECT(xblc->dev));
++        xblc->dev = NULL;
++    }
++}
++
+ void xemu_input_rebind_xmu(int port)
++{
++    xemu_input_rebind_peripherals(port);
++}
++
++void xemu_input_rebind_peripherals(int port)
+ {
+     // Try to bind peripherals back to controller
+     for (int i = 0; i < 2; i++) {
++        if (bound_controllers[port] == NULL) {
++            return;
++        }
++
+         enum peripheral_type peripheral_type =
+             (enum peripheral_type)(*peripheral_types_settings_map[port][i]);
+ 
+@@ -3740,6 +3821,21 @@ void xemu_input_rebind_xmu(int port)
+                     g_free(buf);
+                 }
+             }
++        } else if (peripheral_type == PERIPHERAL_XBLC) {
++            bound_controllers[port]->peripheral_types[i] = peripheral_type;
++            bound_controllers[port]->peripherals[i] = g_malloc0(sizeof(XblcState));
++            bool did_bind = xemu_input_bind_xblc(port, i, true);
++            if (did_bind) {
++                char *buf = g_strdup_printf(
++                    "Connected Xbox Live Communicator to port %d%c", port + 1,
++                    'A' + i);
++                xemu_queue_notification(buf);
++                g_free(buf);
++            } else {
++                g_free(bound_controllers[port]->peripherals[i]);
++                bound_controllers[port]->peripherals[i] = NULL;
++                bound_controllers[port]->peripheral_types[i] = PERIPHERAL_NONE;
++            }
+         }
+     }
+ }
+diff --git a/core/ui/xemu-input.h b/core/ui/xemu-input.h
+index 03be91ec..3d5b37c0 100644
+--- a/core/ui/xemu-input.h
++++ b/core/ui/xemu-input.h
+@@ -74,13 +74,22 @@ enum controller_input_device_type {
+     INPUT_DEVICE_XGRID,
+ };
+ 
+-enum peripheral_type { PERIPHERAL_NONE, PERIPHERAL_XMU, PERIPHERAL_TYPE_COUNT };
++enum peripheral_type {
++    PERIPHERAL_NONE,
++    PERIPHERAL_XMU,
++    PERIPHERAL_XBLC,
++    PERIPHERAL_TYPE_COUNT
++};
+ 
+ typedef struct XmuState {
+     const char *filename;
+     void *dev;
+ } XmuState;
+ 
++typedef struct XblcState {
++    void *dev;
++} XblcState;
++
+ typedef struct ControllerState {
+     QTAILQ_ENTRY(ControllerState) entry;
+ 
+@@ -138,6 +147,10 @@ bool xemu_input_bind_xmu(int player_index, int peripheral_port_index,
+                          const char *filename, bool is_rebind);
+ void xemu_input_rebind_xmu(int port);
+ void xemu_input_unbind_xmu(int player_index, int peripheral_port_index);
++bool xemu_input_bind_xblc(int player_index, int peripheral_port_index,
++                          bool is_rebind);
++void xemu_input_rebind_peripherals(int port);
++void xemu_input_unbind_xblc(int player_index, int peripheral_port_index);
+ int xemu_input_get_controller_default_bind_port(ControllerState *state, int start);
+ void xemu_save_peripheral_settings(int player_index, int peripheral_index,
+                                    int peripheral_type,

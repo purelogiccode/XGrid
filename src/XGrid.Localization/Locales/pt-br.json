@@ -1422,6 +1422,18 @@
     "ui.report_the_1080i_hdtv_mode_to_games": "Reportar o modo HDTV 1080i aos jogos",
     "ui.report_the_480p_hdtv_mode_to_games": "Reportar o modo HDTV 480p aos jogos",
     "ui.report_the_720p_hdtv_mode_to_games": "Reportar o modo HDTV 720p aos jogos",
-    "ui.video_flags": "Sinalizadores de vídeo"
+    "ui.video_flags": "Sinalizadores de vídeo",
+    "ui.xbox_live_communicator_headset": "Xbox Live Communicator (fone de ouvido)",
+    "ui.xblc_hint": "Conecte um fone de ouvido a um slot de expansão do controle. O microfone usa o dispositivo de gravação padrão do host e o fone usa o dispositivo de reprodução padrão; um cartão de memória não pode compartilhar o slot. As alterações são aplicadas na próxima inicialização.",
+    "ui.controller_slot": "Slot do controle",
+    "ui.choose_a_controller_expansion_slot_or_leave_the_headset_detached_a_slot_holds_either_the_headset_or_a_memory_card": "Escolha um slot de expansão do controle ou deixe o fone de ouvido desconectado. Um slot contém o fone de ouvido ou um cartão de memória.",
+    "ui.microphone": "Microfone",
+    "ui.capture_the_default_recording_device_for_the_title_s_voice_input": "Captura o dispositivo de gravação padrão para a entrada de voz do título.",
+    "ui.microphone_gain": "Ganho do microfone",
+    "ui.scales_captured_voice_100_is_neutral": "Ajusta a voz capturada; 100% é neutro.",
+    "ui.earpiece": "Fone",
+    "ui.play_the_title_s_voice_output_through_the_default_playback_device": "Reproduz a saída de voz do título pelo dispositivo de reprodução padrão.",
+    "ui.earpiece_volume": "Volume do fone",
+    "ui.scales_earpiece_output_100_is_neutral": "Ajusta a saída do fone; 100% é neutro."
   }
 }
