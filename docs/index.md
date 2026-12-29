@@ -11,19 +11,21 @@ and input plumbing, diagnostics and packaging.
 > firmware, BIOS images, EEPROMs, hard-disk images or game data. You must supply
 > your own legally obtained files.
 
-> **New in 0.9.0:** optional Vulkan librashader shader presets, presentation
+> **New in 0.10.0:** community mods (`.ips`/`.JMP` and `mod.txt` + `files/`
+> overlays), scripted cheats, extracted game folders, hard-drive save/download
+> import with re-signing and custom soundtrack creation, 5.1 surround audio, the
+> Xbox Live Communicator headset, steering-wheel/light-gun/Steel Battalion
+> controller types, the full EEPROM console profile with per-title video flags,
+> CRT beam simulator subframes, and remaining emulator/network controls.
+> Read [What's new](whatsnew.md) and the
+> [0.10.0 release notes](release-notes/v0.10.0.md).
+
+> **Also in 0.9.0:** optional Vulkan librashader shader presets, presentation
 > extras (signed overscan, per-edge crop, FXAA, downsampling, anisotropy), the
 > core-drawn stats overlay and presented-frame cadence, expanded per-title
 > graphics overrides, staged update install actions, SDL3 controller support on
 > Windows, and broad media/shell/core performance work.
-> Read [What's new](whatsnew.md) and the
-> [0.9.0 release notes](release-notes/v0.9.0.md).
-
-> **Also in 0.8.x:** NV2A accuracy and fast-forward pacing, TAS studio and
-> hardware recording, memory/cheats workbench, offline hard-drive manager,
-> four-console System Link rooms, signed patch catalog, staged update
-> apply/rollback, auto frame limit, media block cache and Core/Media hardening.
-> Read the [0.8.0 release notes](release-notes/v0.8.0.md).
+> Read the [0.9.0 release notes](release-notes/v0.9.0.md).
 
 ## New to XGrid?
 
@@ -46,12 +48,12 @@ change next.
 | **Shell** | Avalonia 12.2 application with Library, Play history, automatic game view, Save states, Patches, Memory and cheats, Settings, Activity and About pages; localizable in nine languages |
 | **Hosting** | Separate core process with its own game window on every host, driven by a local control channel for playback, save states, disc changes, memory units, recording, input recording and guest memory |
 | **Media** | ISO/XISO, CHD, CCI, ZArchive (entry form or file tree), extracted game folders with `default.xbe`, Chihiro netboot `.bin` and GD-ROM sources, raw/qcow2 HDD |
-| **Display** | Core-owned picture, 13 GPU presentation filters (scalers, CRT masks, CAS and FSR), optional Vulkan librashader `.slangp` shader presets with parameter tuning and runtime path selection, preferred Vulkan GPU, FXAA, downsampling, anisotropic filtering, final-blit colour adjustments, integer scaling, signed overscan and per-edge crop, resolution scale, aspect/fit, fullscreen, core-drawn FPS/diagnostics/stats overlays and speed badge, frame-rate limit and frame skip |
+| **Display** | Core-owned picture, 13 GPU presentation filters (scalers, CRT masks, CAS and FSR), optional Vulkan librashader `.slangp` shader presets with CRT beam simulator subframes, parameter tuning and runtime path selection, preferred Vulkan GPU, FXAA, downsampling, anisotropic filtering, final-blit colour adjustments, integer scaling, signed overscan and per-edge crop, resolution scale, aspect/fit, fullscreen, core-drawn FPS/diagnostics/stats overlays and speed badge, frame-rate limit and frame skip |
 | **Recording** | Core-side H.264 MP4 recording (MJPEG AVI fallback) with encoder preference (Auto, hardware, x264, vendor or AV1), `.xgin` input recording/replay and the TAS studio timeline/rerecord/determinism workflow; recordings include the core's mixed stereo audio |
 | **Audio** | Core audio backend, DSP, HRTF, optional 5.1 surround output and WASAPI options including shared-mode latency, plus the Xbox Live Communicator headset on a controller expansion slot with microphone/earpiece enable and gain settings |
-| **Input** | Keyboard and host-pad mapping for players 1-4 (SDL3 on every host, including DirectInput/HID PlayStation gamepads, with native XInput fallback on Windows), dead zones, trigger threshold, stick options, shell-pad rumble, controller focus navigation and the handheld preset |
+| **Input** | Keyboard and host-pad mapping for players 1-4 (SDL3 on every host, including DirectInput/HID PlayStation gamepads, with native XInput fallback on Windows), per-port and per-title emulated controller types (Xbox Controller, Controller S, steering wheel, light gun and Steel Battalion controller), dead zones, trigger threshold, stick options, shell-pad rumble, controller focus navigation and the handheld preset |
 | **Session** | Four save-state slots, automatic session save/resume, stay-open mode |
-| **Save data** | Xbox memory units in controller expansion slots: create, attach, eject, browse, import/export, create folders, rename and delete saves; offline raw/qcow2 hard-drive manager for C/E/F/G/X/Y/Z with verified edits, backups, restore, folder install and cache clearing |
+| **Save data** | Xbox memory units in controller expansion slots: create, attach, eject, browse, import/export, create folders, rename and delete saves; offline raw/qcow2 hard-drive manager for C/E/F/G/X/Y/Z with verified edits, backups, restore, folder install, save/download/title-update import with re-signing, custom soundtrack creation and cache clearing |
 | **Patches** | User-supplied per-title JSON patch files matched by XBE title ID and optional certificate version, with per-file toggles, apply order and conflict explanations; optional signed offline catalog for verified patches and recommended settings on the game information panel |
 | **Community mods** | User-supplied `.ips` and Jay's Magic Patcher `.JMP` patches for `default.xbe` plus `mod.txt` and `files/` disc overlays across ISO/XISO, CHD, CCI, ZArchive and extracted folders; the core rebuilds the XDVDFS tree in memory and maps untouched files to the original image |
 | **Cheats** | Guest-RAM hex viewer with address jump and live refresh, 1/2/4-byte exact and changed scans over chunked reads and polling hashes, a watch list, confirmation-gated freeze toggles backed by per-title cheat files, scripted cheats in `cheats.txt` line syntax with conditions, pointer chains and once/per-frame execution in a core-side VM, and patch-format import/export; the game information panel discovers saved cheats |

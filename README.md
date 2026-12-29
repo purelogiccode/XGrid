@@ -12,7 +12,7 @@
 
 <p align="center">
   <a href="https://github.com/purelogiccode/XGrid/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/purelogiccode/XGrid/actions/workflows/ci.yml/badge.svg?branch=master"></a>
-  <a href="docs/release-notes/v0.9.0.md"><img alt="Version: 0.9.0 alpha" src="https://img.shields.io/badge/version-0.9.0-blue"></a>
+  <a href="docs/release-notes/v0.10.0.md"><img alt="Version: 0.10.0 alpha" src="https://img.shields.io/badge/version-0.10.0-blue"></a>
   <a href="COPYING"><img alt="License: GPL-2.0-or-later" src="https://img.shields.io/badge/license-GPL--2.0--or--later-blue.svg"></a>
   <a href="https://purelogiccode.github.io/XGrid/compatibility.html"><img alt="Render gallery" src="https://img.shields.io/badge/gallery-render%20proofs-2E7D32"></a>
   <img alt="Status: alpha" src="https://img.shields.io/badge/status-alpha-orange">
@@ -73,16 +73,26 @@ application.
   Xbox/Chihiro platform filter, search, favorites, play time, cover art,
   collections, notes/flags, custom covers, a game info panel and keyboard
   navigation, localized in nine languages.
-- **Play compressed media directly.** ISO/XISO, CHD, CCI and ZArchive discs are
-  read on demand. There is no extraction or conversion step.
+- **Play compressed media and extracted folders directly.** ISO/XISO, CHD, CCI
+  and ZArchive discs are read on demand, and an extracted game folder with
+  `default.xbe` boots through the same XDVDFS synthesizer. There is no
+  extraction or conversion step.
 - **Retail images just work.** Optimized XISOs and full Redump images both boot;
   the game partition is detected and mapped to LBA 0 automatically.
 - **Save states that belong to the machine.** Four QEMU/xemu slots plus an
   optional automatic session snapshot that resumes when Power On / Off starts
   the dashboard.
-- **Memory cards and save data.** Attach or create 8 MB FATX memory units in
-  controller expansion slots, then browse, import/export, organize and delete
-  saves from the shell.
+- **Memory cards and hard drive.** Attach or create 8 MB FATX memory units in
+  controller expansion slots, and browse or edit raw/qcow2 hard-drive images
+  offline with verified backups, save/download import and re-signing, folder
+  install, cache clearing and custom soundtrack creation.
+- **Community mods and scripted cheats.** Apply user-supplied IPS/JMP patches
+  and `mod.txt` + `files/` overlays in the core without modifying the disc image,
+  and run `cheats.txt` scripts with conditions, pointer chains and
+  once/per-frame semantics from per-title cheat files.
+- **Audio and controller range beyond the standard pad.** Optional 5.1 surround
+  output, the Xbox Live Communicator headset on a controller expansion slot, and
+  per-port steering-wheel, light-gun and Steel Battalion controller types.
 - **Arcade support.** Sega Chihiro netboot images and direct GD-ROM sources with
   cabinet settings, linked cabinets, card readers, light guns and force feedback.
 - **A picture the core owns.** The emulator renders, filters and overlays every
@@ -101,15 +111,17 @@ application.
 | **Core** | XGrid custom core, originally xemu 0.8.139 / QEMU 10.2 TCG i386; NV2A OpenGL/Vulkan/NULL, MCPX, APU/DSP, ACI, IDE/ATAPI, USB/OHCI, SMBus |
 | **Shell** | Avalonia 12.2 desktop app: Library, Play history, automatic game view, Settings, Activity, About |
 | **Hosting** | Separate core process with its own game window on every host, driven by a local control channel for playback, save states, disc changes, memory units, recording and guest memory |
-| **Media** | ISO/XISO, CHD, CCI, ZArchive (entry form or file tree), Chihiro netboot `.bin` and GD-ROM sources, raw/qcow2 HDD |
+| **Media** | ISO/XISO, CHD, CCI, ZArchive (entry form or file tree), extracted game folders with `default.xbe`, Chihiro netboot `.bin` and GD-ROM sources, raw/qcow2 HDD |
 | **Arcade** | Sega Chihiro media board, DIMM, JVS, card readers, force feedback, two-to-four linked cabinets |
-| **Display** | Core-owned top-level game window on every host, 13 GPU presentation filters (nearest through FSR 1.0), optional Vulkan librashader shader presets with runtime path selection, preferred Vulkan GPU, FXAA, downsampling, host anisotropy, signed overscan and per-edge crop, colour adjustments, integer scaling, resolution scale, aspect/fit, fullscreen, core-drawn FPS/diagnostics/stats overlays and speed badge |
+| **Display** | Core-owned top-level game window on every host, 13 GPU presentation filters (nearest through FSR 1.0), optional Vulkan librashader shader presets with CRT beam simulator subframes and runtime path selection, preferred Vulkan GPU, FXAA, downsampling, host anisotropy, signed overscan and per-edge crop, colour adjustments, integer scaling, resolution scale, aspect/fit, fullscreen, core-drawn FPS/diagnostics/stats overlays and speed badge |
 | **Recording** | Core-side H.264 MP4 recording (MJPEG AVI fallback) with encoder preference, `.xgin` input recording/replay selected from the shell; recordings include the core's mixed stereo audio |
-| **Audio** | Core audio backends, DSP, HRTF, WASAPI shared-mode latency, WAV capture and the Xbox Live Communicator headset on a controller expansion slot with microphone/earpiece switches and 0-200% gain controls |
-| **Input** | Keyboard and host-pad mapping for players 1-4 (SDL3 including DirectInput/HID PlayStation gamepads, with native XInput fallback on Windows), radial dead zones, trigger threshold, Y inversion, stick swap and shell-pad rumble |
-| **Save data** | Xbox memory units (XMU) in controller expansion slots: attach, create, eject, browse, import/export, create folders, rename and delete saves; per-title save-state slots with previews and a boot-with policy |
+| **Audio** | Core audio backends, DSP, HRTF, optional 5.1 surround output, WASAPI shared-mode latency, WAV capture and the Xbox Live Communicator headset on a controller expansion slot with microphone/earpiece switches and 0-200% gain controls |
+| **Input** | Keyboard and host-pad mapping for players 1-4 (SDL3 including DirectInput/HID PlayStation gamepads, with native XInput fallback on Windows), per-port and per-title controller types (Xbox Controller, Controller S, steering wheel, light gun and Steel Battalion controller), radial dead zones, trigger threshold, Y inversion, stick swap and shell-pad rumble |
+| **Save data** | Xbox memory units (XMU) in controller expansion slots: attach, create, eject, browse, import/export, create folders, rename and delete saves; per-title save-state slots with previews and a boot-with policy; offline raw/qcow2 hard-drive manager for C/E/F/G/X/Y/Z with verified edits, backups, restore, folder install, save/download/title-update import and re-signing, custom soundtrack creation and cache clearing |
 | **Quality of life** | Four save-state slots, session resume, Xbox/Chihiro library filter, cached library startup, multiple library roots, favorites, play time, collections, notes and flags, custom titles and covers, game info, render-test badges, keyboard navigation, play history, per-title overrides (including console video flags) and input profiles, EEPROM region/language/video/audio/DVD profiles, screenshots, video recording, auto-pause, tray icon, Discord Rich Presence, Steam shortcuts, Dark/Light/System themes and UI scaling |
 | **Patches** | User-supplied per-title JSON patch files matched by XBE title ID and optional certificate version, with per-patch toggles, apply order and conflict reporting |
+| **Community mods** | User-supplied `.ips`/`.JMP` patches for `default.xbe` and `mod.txt` + `files/` disc overlays across ISO/XISO, CHD, CCI, ZArchive and extracted folders; the core rebuilds the XDVDFS tree in memory without modifying the image |
+| **Cheats** | Guest-RAM hex viewer, value/text scans, watch list, confirmation-gated freezes, scripted cheats in a core-side VM (`cheats.txt` line syntax with conditions, pointer chains and once/per-frame execution) and per-title cheat files with game-info discovery |
 | **Network play** | Two- to four-console Xbox System Link through the lobby with room slots, ready state, per-console local player counts, DHCP/ARP bridging, per-pair direct NAT punch-through and host-star UDP relay fallback; a two-cabinet Chihiro link over the lobby TCP relay; the optional Xbox Live (Insignia) profile; LAN adapter (pcap) mode; and NAT port forwarding |
 | **Diagnostics** | Serilog rolling logs, Activity page with filters/export and presented-frame cadence, warning/error bug reports with native core diagnostics, optional usage statistics, signed update manifest verification and verified download with staged **Install now** / **Install on restart** actions |
 | **Automation** | Session overrides and headless runs with JSON reports for CI and benchmarks; `XGrid.Cli.exe` ships beside the shell in the same portable bundle, installer and version |
@@ -127,17 +139,18 @@ areas:
 | Area | Stock xemu 0.8.139 | XGrid core |
 | --- | --- | --- |
 | **Hosting** | Standalone `xemu` with its own SDL window | The same standalone core, launched by the shell as a separate process with its own game window on every host; a token-authenticated loopback control channel carries playback, snapshots, disc changes, memory units, recording, input and diagnostics |
-| **Disc images** | ISO/XISO and raw block images | ISO/XISO, CHD, CCI and ZArchive, with one XDVDFS detector that maps optimized XISO and retail XGD partitions to LBA 0 |
+| **Disc images** | ISO/XISO and raw block images | ISO/XISO, CHD, CCI, ZArchive and extracted game folders, with one XDVDFS detector/synthesizer that maps optimized XISO and retail XGD partitions to LBA 0 |
 | **Playback** | No host-facing pause, step or speed API | Shell-driven pause/resume, single-frame step, and 1–8× fast-forward that scales the guest virtual clock and vblank pace together with a core-drawn speed badge |
 | **Save states** | Core snapshot UI backed by the HDD image | The same QEMU snapshot machinery exposed through the control channel; raw-HDD and Chihiro launches use a dedicated qcow2 snapshot store |
 | **Picture** | Renderer output with no host filter or overlay API | A core-owned chain of 13 presentation filters (nearest through FSR 1.0), optional Vulkan librashader shader presets, FXAA, downsampling, signed overscan and per-edge crop, host anisotropy, final-blit brightness/contrast/saturation/gamma, integer scaling, core-drawn FPS/diagnostics/stats overlays, speed badge, frame-rate cap and frame skip, core-side screenshots, core-side H.264 MP4 recording, and a headless frame sink |
-| **Input** | SDL keyboard and gamepad | Plus a four-port shared-memory pad sink with a rumble return path for the shell; Chihiro JVS, light guns, card readers and force feedback |
+| **Input** | SDL keyboard and gamepad | Plus a four-port shared-memory pad sink with a rumble return path for the shell and per-port controller types (Xbox Controller, Controller S, steering wheel, light gun, Steel Battalion controller); Chihiro JVS, light guns, card readers and force feedback |
 | **Memory cards** | No host-facing memory-unit API | XMU attach/detach/list through the control channel; `[input.peripherals.*]` restores cards at launch |
 | **Tooling** | No host memory API | RAM-only guest memory read/write and a polling change hash through the control channel |
 | **Machines** | Xbox | Xbox plus the Sega Chihiro media board, DIMM, JVS, card readers, drive boards and netboard |
-| **EEPROM profile** | Fixed North America / NTSC-M generation | Region, language, video standard, video/audio flags and DVD region applied to the existing EEPROM, preserving its keys; the shell resolves auto region from the disc's XBE certificate and supports per-title video flags |
-| **Renderers** | OpenGL, Vulkan and NULL | Same three renderers; XGrid owns the presentation filters, the DAC palette and the frame pacer |
-| **Audio** | QEMU audio backends | Plus a WASAPI backend with selectable shared-mode latency, DirectSound device GUID selection, an `-audio-drivers` probe and the Xbox Live Communicator headset on a controller expansion slot with microphone/earpiece enable and gain settings |
+| **EEPROM profile** | Fixed North America / NTSC-M generation | Region, language, video standard, video aspect, 480p/720p/1080i/PAL-60, audio mode, Dolby Digital, DTS and DVD region applied to the existing EEPROM with masked updates that preserve its keys and untouched bits; the shell resolves auto region from the disc's XBE certificate and supports per-title video flags |
+| **Renderers** | OpenGL, Vulkan and NULL | Same three renderers; XGrid owns the presentation filters, optional librashader presets with CRT beam subframe scheduling, the DAC palette and the frame pacer |
+| **Audio** | QEMU audio backends | Plus a WASAPI backend with selectable shared-mode latency, DirectSound device GUID selection, an `-audio-drivers` probe, optional six-channel `[audio] surround` output through the APU monitor ring and mixer, and the Xbox Live Communicator headset on a controller expansion slot with microphone/earpiece enable and gain settings |
+| **Mods and cheats** | No overlay or scripted cheat VM | Core-side IPS/JMP and `mod.txt` + `files/` overlays for every disc source, and a scripted-cheat VM over the control channel |
 | **Build** | Upstream Meson options | `xgrid_vulkan`, Windows ARM64 build support, vendored libchdr/libCCI and dependency locks |
 
 The delta is recorded in
@@ -155,7 +168,7 @@ release-for-release.
 ## Requirements
 
 XGrid ships a per-user Windows installer, portable archives for Windows and
-Linux, Linux AppImages and a macOS Apple Silicon DMG. The 0.9.0 release bundles
+Linux, Linux AppImages and a macOS Apple Silicon DMG. The 0.10.0 release bundles
 a native core on every supported platform.
 
 ### Host
@@ -280,6 +293,7 @@ Default player-1 controls: `A`/`S`/`D`/`F` = A/B/X/Y, arrows = D-pad,
 | **CHD** | Yes | Compressed MAME CHD, decoded on demand |
 | **CCI** | Yes | Single or split `.1.cci` / `.2.cci` sets |
 | **ZArchive (`.zar`)** | Yes | Entry-form archives and synthesized file-tree archives |
+| **Extracted game folder** | Yes | A folder with a root `default.xbe`; synthesized into an XDVDFS volume in memory |
 | **Chihiro netboot (`.bin`)** | Yes | Sega Chihiro FATX netboot images |
 | **Chihiro GD-ROM (`.cue`/`.chd`/`.zip`)** | Yes | Prepared and cached on first launch; the matching MAME key ZIP is asked for once |
 | **XBE** | Inspect only | A loose executable must be wrapped in a disc image |

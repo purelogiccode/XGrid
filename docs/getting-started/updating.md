@@ -36,13 +36,13 @@ identifier:
 {
   "schema": 1,
   "channel": "stable",
-  "version": "0.9.0",
-  "releaseNotesUrl": "https://github.com/purelogiccode/XGrid/releases/tag/v0.9.0",
-  "publishedUtc": "2026-12-28T00:00:00Z",
+  "version": "0.10.0",
+  "releaseNotesUrl": "https://github.com/purelogiccode/XGrid/releases/tag/v0.10.0",
+  "publishedUtc": "2026-12-29T00:00:00Z",
   "assets": [
     {
       "rid": "win-x64",
-      "url": "https://github.com/purelogiccode/XGrid/releases/download/v0.9.0/XGrid-Setup-win-x64.exe",
+      "url": "https://github.com/purelogiccode/XGrid/releases/download/v0.10.0/XGrid-Setup-win-x64.exe",
       "size": 123456789,
       "sha256": ".",
       "installerKind": "installer",

@@ -1,5 +1,103 @@
 # What's new
 
+## XGrid 0.10.0
+
+XGrid 0.10.0 expands what the core can play and expose: community disc mods,
+scripted cheats, extracted game folders, save/download import and custom
+soundtracks, 5.1 surround audio, the Xbox Live Communicator headset, new XID
+controller types, the full console profile and per-title video flags, and CRT
+beam simulator subframes.
+
+### Community mods and scripted cheats
+
+- **Community mods:** user-supplied `.ips` and Jay's Magic Patcher `.JMP`
+  patches for `default.xbe`, plus `mod.txt` with a `files/` disc overlay, apply
+  in the core at boot across ISO/XISO, CHD, CCI, ZArchive and extracted game
+  folders. The XDVDFS directory tree is rebuilt in memory and the disc image is
+  never modified. Mods live under `<data>/mods/` and are selected by title ID
+  and optional certificate version.
+- **Scripted cheats:** a core-side VM runs the community `cheats.txt` line
+  syntax with conditions, nested blocks, pointer chains up to four levels,
+  once-on-enable or per-frame execution, and little-endian writes. Scripts live
+  in the per-title cheat JSON (`scripts`), upload and toggle from the Memory
+  and cheats workbench with confirmation and compile/runtime error reporting,
+  and appear in game-info cheat discovery. Watch and script state persist.
+
+### Media and hard drive
+
+- **Extracted game folders:** a folder containing a game's root `default.xbe`
+  boots directly without repacking. The shared XDVDFS synthesizer also builds
+  file-tree ZArchive volumes; the Library, Open Disc, headless runs, media
+  browsing and title identity recognise folders.
+- **Save and download import:** the Hard drive page imports xemu saves
+  (`xemu.toml`), saves folders and downloaded content/title updates, re-signing
+  saves and `ContentMeta.xbx` for the configured EEPROM and BIOS. Every edit
+  uses the verified temporary-copy and `.bak` transaction, and keys stay in
+  memory.
+- **Custom soundtracks:** **Hard drive > Import music...** builds
+  `E:\TDATA\FFFE0000\MUSIC\ST.DB` and WMA songs from a host music folder,
+  converting common formats with ffmpeg or copying readable WMA files. Re-import
+  reuses unchanged songs and preserves an existing console `MUSIC` folder as
+  `MUSIC.console`.
+
+### Controllers, audio and console profile
+
+- **XID controller types:** each port and per-title input profile can select
+  Xbox Controller, Controller S, steering wheel, light gun or Steel Battalion
+  controller, with their core XID devices, report sizes and lights output.
+  Light-gun and Steel Battalion pointer aiming publishes the on-screen viewport
+  on OpenGL and Vulkan; screenshots and recordings no longer overwrite it.
+- **5.1 surround output:** **Settings > Audio > 5.1 surround (Dolby Digital)**
+  routes the APU's six speaker channels through the monitor ring and mixer to
+  six-channel WASAPI, DirectSound, WAV or SDL outputs, with stereo fallback and
+  stereo video recordings.
+- **Xbox Live Communicator headset:** the emulated USB headset attaches to a
+  controller expansion slot with independent 0-200% microphone and earpiece
+  gain, lazy host streams, 1 ms pacing and bounded capture/playback queues.
+- **Full console profile and per-title video flags:** the EEPROM profile adds
+  video aspect, 480p/720p/1080i/PAL-60, audio mode, Dolby Digital, DTS and DVD
+  region with masked updates that preserve untouched bits, checksums and
+  identity. Per-title video flags override only the selected fields.
+
+### Presentation and settings
+
+- **CRT beam simulator subframes:** the bundled beam preset can spread a console
+  frame over 2-8 display refreshes fitted within 1% of the 50/60 Hz vblank
+  interval, with cached subframe rescans and display-refresh presentation;
+  other displays, fast-forward and non-Vulkan paths stay single-subframe.
+- **Remaining emulator controls:** Settings exposes skip boot animation, hard
+  FPU emulation, shader caching to disk, disc read-ahead, preferred Vulkan GPU,
+  librashader runtime path and video encoder preference (Auto, Hardware, x264,
+  NVENC, AMF, QSV, VideoToolbox or AV1) with the active encoder in Activity.
+  Network settings add the LAN adapter (pcap) profile and NAT port forwarding.
+- **Console window:** the core game window is titled **Console** and stays above
+  the frontend as an owned window on Windows or transient window on X11.
+
+### Fixes
+
+- Preserved the pointer aiming viewport during screenshots and recordings on
+  OpenGL and published it on Vulkan; fixed Steel Battalion fallback pad mapping
+  (centre aim, ignition, edge-triggered gear) and shared-vs-fallback source
+  detection.
+- Fixed Xbox Live Communicator capture packet lengths and added a timer that
+  bounds the unread microphone queue to 100 ms; fixed mono mix volume to scale
+  both channels.
+- Hardened scripted cheats: retried uploads after the control channel becomes
+  ready, merged pre-title watches into existing cheat files, skipped blank
+  upload lines while keeping line numbers, allowed persisted disables while the
+  core is unavailable, separated compile/runtime problems for retries, enforced
+  the 2 MiB cheat-file limit, checked `CHEAT SET` results and serialized script
+  execution on the CPU thread under the BQL.
+- Froze session controller types while running so saving settings cannot change
+  a port's wire protocol mid-session; showed the LAN profile in the game view
+  and Insignia diagnostics.
+- Fixed JMP patches applying over an already-modified XBE (later mods can
+  override or revert earlier bytes; CRC still checks the pristine executable),
+  skipped conflicting overlay entries individually, accepted sector-padded
+  directory sentinels and bounded deeply skewed directory trees.
+
+See the [0.10.0 release notes](release-notes/v0.10.0.md).
+
 ## XGrid 0.9.0
 
 XGrid 0.9.0 is a feature and performance release centered on core-owned

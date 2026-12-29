@@ -1,4 +1,74 @@
-# What's new in XGrid 0.9.0
+# What's new in XGrid 0.10.0
+
+XGrid 0.10.0 is a feature release built around community mods and scripted
+cheats, extracted game folders, hard-drive save/download import and custom
+soundtracks, 5.1 surround and headset audio, new controller types, the full
+console profile, and CRT beam simulator subframes.
+
+## Highlights
+
+- **Community mods** - user-supplied `.ips` and Jay's Magic Patcher `.JMP`
+  patches for `default.xbe`, plus `mod.txt` and `files/` disc overlays, apply in
+  the core across ISO/XISO, CHD, CCI, ZArchive and extracted folders. The XDVDFS
+  tree is rebuilt in memory and the game image is never modified. Mods are
+  selected by title ID and optional version under `<data>/mods/`.
+- **Scripted cheats** - a core-side VM runs the community `cheats.txt` line
+  syntax with conditions, pointer chains, once/per-frame execution and
+  little-endian writes. Scripts live in the per-title cheat JSON and upload,
+  toggle, report compile/runtime errors and persist from the Memory and cheats
+  workbench.
+- **Extracted game folders** - a folder with a root `default.xbe` boots directly
+  through the shared XDVDFS synthesizer, with no repacking; file-tree ZArchive
+  uses the same builder.
+- **Hard-drive save and download import** - import xemu saves (`xemu.toml`),
+  saves folders and downloaded content/title updates, re-signing saves and
+  `ContentMeta.xbx` for the configured console through the verified
+  temporary-copy and `.bak` transaction; keys stay in memory.
+- **Custom soundtracks** - **Import music...** builds `ST.DB` and WMA songs on
+  `E:`, converting common formats with ffmpeg or copying readable WMA files,
+  reusing unchanged songs and preserving a console `MUSIC` folder as
+  `MUSIC.console`.
+- **Controller types** - per-port and per-title selection of Xbox Controller,
+  Controller S, steering wheel, light gun or Steel Battalion controller, with
+  core XID devices, report sizes, pointer aim and lights output. Pointer
+  viewport publication works on OpenGL and Vulkan and ignores capture readbacks.
+- **5.1 surround and headset** - optional six-channel APU output through WASAPI,
+  DirectSound, WAV or SDL with stereo fallback, and the Xbox Live Communicator
+  on a controller expansion slot with microphone/earpiece enable and gain.
+- **Console profile** - EEPROM video aspect, 480p/720p/1080i/PAL-60, audio mode,
+  Dolby Digital, DTS and DVD region with masked updates, plus per-title video
+  flags.
+- **CRT beam simulator subframes** - the bundled beam preset can spread each
+  console frame over 2-8 display refreshes fitted to the 50/60 Hz vblank.
+- **Remaining emulator controls** - skip boot animation, hard FPU, disk shader
+  cache, disc read-ahead, preferred Vulkan GPU, librashader runtime path,
+  recording encoder preference, LAN adapter (pcap) profile and NAT port
+  forwarding.
+- **Console window** - the core game window is titled `Console` and is attached
+  above the frontend as an owned or transient window.
+- **Fixes** - pointer viewport preservation for captures and Vulkan, XBLC
+  capture packet length and unread-queue bound, mono mix volume scaling, SBC
+  fallback pad mapping, scripted cheat upload retry/merge/disable/error
+  handling, 2 MiB file limit and CPU-thread serialized VM execution, frozen
+  session controller types, LAN profile status, and JMP overlay
+  override/revert/conflict handling.
+
+See the [0.10.0 release notes](https://github.com/purelogiccode/XGrid/blob/master/docs/release-notes/v0.10.0.md)
+and the [documentation What's new](https://github.com/purelogiccode/XGrid/blob/master/docs/whatsnew.md).
+
+## Upgrade notes
+
+- Existing `settings.json`, per-title overrides, input profiles and cheat files
+  continue to load. New fields default to Xbox Controller, 5.1 surround and
+  headset off/unattached, LAN profile off, and **Auto (keep EEPROM)** for the
+  new EEPROM fields.
+- Community mods are user-supplied files under `<data>/mods/`; nothing is
+  downloaded or bundled. Hard-drive edits keep the previous image as
+  `<image>.bak`. Non-WMA soundtrack conversion needs ffmpeg.
+- Scripted cheats use console virtual addresses and are user code; only enable
+  scripts from a source you trust.
+
+## XGrid 0.9.0
 
 XGrid 0.9.0 is a feature and performance release centered on core-owned
 presentation, faster shell and media behavior, and per-title polish.

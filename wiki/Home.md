@@ -12,7 +12,7 @@ display/input plumbing, screenshots and packaging.
 
 | Page | What it covers |
 | --- | --- |
-| [What's new](Whats-New) | The 0.9.0 highlights, downloads and upgrade notes. |
+| [What's new](Whats-New) | The 0.10.0 highlights, downloads and upgrade notes. |
 | [Getting started](Getting-Started) | Install, configure firmware and boot. |
 | [Updating](Updating) | Automatic/manual update, rollback and portable data. |
 | [Game library](Game-Library) | Scan folders, search, favorites, play time, collections, notes/flags, custom covers, game info and render badges. |
@@ -65,22 +65,25 @@ display/input plumbing, screenshots and packaging.
   (entry form or file tree), extracted game folders with `default.xbe`,
   raw/qcow2 HDD.
 - **Display:** core-owned picture, 13 presentation filters, optional Vulkan
-  librashader shader presets, FXAA, downsampling, host anisotropy, colour
-  adjustments, integer scaling, signed overscan and per-edge crop, core-drawn
-  FPS/diagnostics/stats overlays, frame-rate limit and skip, screenshots, video
-  recording and `.xgin` input recording/replay.
-- **Console profile:** EEPROM region, language, video standard, video/audio
-  flags and DVD region without hand editing; auto region from the disc
-  certificate; per-title console video flags.
-- **Input:** keyboard and controllers for players 1-4 (SDL3 on Windows, Linux and macOS, including DirectInput/HID PlayStation pads, with native XInput fallback on Windows through the shell input sink), including XID rumble return.
-- **Audio:** core audio backends, DSP/HDRF options, WAV capture and the Xbox
-  Live Communicator headset on a controller expansion slot with
-  microphone/earpiece switches and gain controls.
+  librashader shader presets including CRT beam simulator subframes, FXAA,
+  downsampling, host anisotropy, colour adjustments, integer scaling, signed
+  overscan and per-edge crop, core-drawn FPS/diagnostics/stats overlays,
+  frame-rate limit and skip, screenshots, video recording and `.xgin` input
+  recording/replay.
+- **Console profile:** EEPROM region, language, video standard, video aspect,
+  480p/720p/1080i/PAL-60, audio mode, Dolby Digital, DTS and DVD region without
+  hand editing; auto region from the disc certificate; per-title console video
+  flags.
+- **Input:** keyboard and controllers for players 1-4 (SDL3 on Windows, Linux and macOS, including DirectInput/HID PlayStation pads, with native XInput fallback on Windows through the shell input sink), XID rumble return, and per-port/per-title controller types (Xbox Controller, Controller S, steering wheel, light gun and Steel Battalion controller).
+- **Audio:** core audio backends, DSP/HRTF options, 5.1 surround output, WAV
+  capture and the Xbox Live Communicator headset on a controller expansion slot
+  with microphone/earpiece switches and gain controls.
 - **Session:** stay-open option, power on at launch and optional automatic
   save/resume.
 - **Save data:** Xbox memory units in controller expansion slots, with card
   creation, attach/eject, browsing, folder organization and save
-  import/export/rename/delete.
+  import/export/rename/delete; offline raw/qcow2 hard-drive manager with save,
+  download and title-update import/re-signing and custom soundtrack creation.
 - **Patches:** user-supplied JSON per-title patches matched by XBE title ID and
   certificate version, with per-patch toggles, apply order and conflict
   reporting; an optional signed offline catalog can supply verified patches
@@ -97,8 +100,9 @@ display/input plumbing, screenshots and packaging.
 - **Network play:** two- to four-console Xbox System Link through the lobby,
   with room slots, ready state, per-console local player counts, local DHCP/ARP
   bridging and per-pair direct-or-host-star-relay UDP transport; a two-cabinet
-  Chihiro link uses the lobby TCP relay; and an optional Xbox Live (Insignia)
-  profile with a core NAT DNS override and connectivity test.
+  Chihiro link uses the lobby TCP relay; an optional Xbox Live (Insignia)
+  profile with a core NAT DNS override and connectivity test; a LAN adapter
+  (pcap) profile; and NAT port forwarding rules.
 - **Automation:** command-line settings overrides and headless runs with JSON
   reports.
 - **Diagnostics:** Serilog rolling logs, warning/error bug reports, startup usage
