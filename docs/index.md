@@ -11,12 +11,14 @@ and input plumbing, diagnostics and packaging.
 > firmware, BIOS images, EEPROMs, hard-disk images or game data. You must supply
 > your own legally obtained files.
 
-> **Unreleased:** automatic updates now use a simple GitHub release check
-> with SHA-256 verification and no signing key. See
-> [Updating XGrid](getting-started/updating.md) and
-> [What's new](whatsnew.md).
+> **New in 0.10.1:** automatic updates now use a simple GitHub release check
+> with SHA-256 verification and no signing key, with working automatic
+> downloads, Windows portable-archive auto-apply and review fixes. See
+> [Updating XGrid](getting-started/updating.md),
+> [What's new](whatsnew.md) and the
+> [0.10.1 release notes](release-notes/v0.10.1.md).
 >
-> **New in 0.10.0:** community mods (`.ips`/`.JMP` and `mod.txt` + `files/`
+> **Also in 0.10.0:** community mods (`.ips`/`.JMP` and `mod.txt` + `files/`
 > overlays), scripted cheats, extracted game folders, hard-drive save/download
 > import with re-signing and custom soundtrack creation, 5.1 surround audio, the
 > Xbox Live Communicator headset, steering-wheel/light-gun/Steel Battalion

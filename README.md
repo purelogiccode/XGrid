@@ -12,7 +12,7 @@
 
 <p align="center">
   <a href="https://github.com/purelogiccode/XGrid/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/purelogiccode/XGrid/actions/workflows/ci.yml/badge.svg?branch=master"></a>
-  <a href="docs/release-notes/v0.10.0.md"><img alt="Version: 0.10.0 alpha" src="https://img.shields.io/badge/version-0.10.0-blue"></a>
+  <a href="docs/release-notes/v0.10.1.md"><img alt="Version: 0.10.1 alpha" src="https://img.shields.io/badge/version-0.10.1-blue"></a>
   <a href="COPYING"><img alt="License: GPL-2.0-or-later" src="https://img.shields.io/badge/license-GPL--2.0--or--later-blue.svg"></a>
   <a href="https://purelogiccode.github.io/XGrid/compatibility.html"><img alt="Render gallery" src="https://img.shields.io/badge/gallery-render%20proofs-2E7D32"></a>
   <img alt="Status: alpha" src="https://img.shields.io/badge/status-alpha-orange">
@@ -171,7 +171,7 @@ release-for-release.
 ## Requirements
 
 XGrid ships a per-user Windows installer, portable archives for Windows and
-Linux, Linux AppImages and a macOS Apple Silicon DMG. The 0.10.0 release bundles
+Linux, Linux AppImages and a macOS Apple Silicon DMG. The 0.10.1 release bundles
 a native core on every supported platform.
 
 ### Host

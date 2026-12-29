@@ -6,6 +6,7 @@ notes.
 
 | Version | Date | Summary |
 | --- | --- | --- |
+| [0.10.1](v0.10.1.md) | 2026-12-29 | Simple GitHub Releases updater without a signing key, working automatic update flow, Windows portable-archive auto-apply, review fixes and hosted Linux CI gates |
 | [0.10.0](v0.10.0.md) | 2026-12-29 | Community mods, scripted cheats, extracted game folders, hard-drive save/download import and soundtracks, 5.1 surround and headset audio, new controller types, full EEPROM profile/video flags, CRT beam subframes and review fixes |
 | [0.9.0](v0.9.0.md) | 2026-12-28 | Vulkan shader presets, presentation extras, stats overlay/cadence, expanded per-title graphics, staged update install prompt, SDL3 Windows pads, media/shell/core performance work and fixes |
 | [0.8.1](v0.8.1.md) | 2026-12-23 | MCPX setup field, required-file launch checks, 640x480 and frame-skip defaults, dismissible donation banner and packaging fix |

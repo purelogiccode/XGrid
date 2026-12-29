@@ -1,4 +1,44 @@
-# What's new in XGrid 0.10.0
+# What's new in XGrid 0.10.1
+
+XGrid 0.10.1 replaces the signed-manifest update pipeline with a simple,
+verified GitHub Releases updater and fixes issues found during the post-0.10.0
+review.
+
+## Highlights
+
+- **Simple verified updates** - XGrid checks the latest GitHub release directly,
+  selects the package for the running platform, verifies the published
+  `SHA256SUMS*.txt` checksum and asset size, and stages the package for
+  **Install now** or **Install on restart**. No update signing key or signed
+  manifest is required.
+- **Automatic updates work end to end** - automatic startup checks and
+  **Check now** use the same GitHub release path; failed checks retry on the
+  next launch; the beta channel follows the latest GitHub pre-release; and
+  **Install updates automatically** queues a verified staged package (including
+  portable archives) for the next exit without showing the prompt again.
+- **Windows-safe auto-apply** - Windows automatic updates use the verified
+  portable archive and replace the install folder after the shell exits, so an
+  unsigned installer is never launched automatically.
+- **Review fixes** - hardened update download and rollback path handling,
+  cleared incomplete staged package records, stopped recording cancelled checks
+  as failures, honored automatic install after manual downloads, and separated
+  the optional patch-catalog signing key from the removed update key.
+- **CI reliability** - Linux x64 gates run on GitHub-hosted runners so an
+  offline LAN runner cannot hold up pushes.
+
+See the [0.10.1 release notes](https://github.com/purelogiccode/XGrid/blob/master/docs/release-notes/v0.10.1.md)
+and the [documentation What's new](https://github.com/purelogiccode/XGrid/blob/master/docs/whatsnew.md).
+
+## Upgrade notes
+
+- Existing settings, firmware, library, save-state, patch and update state
+  files are preserved. Legacy `no-manifest` and `untrusted` update results
+  trigger a fresh check on the next launch.
+- Builds before 0.10.1 still carry the old signed-manifest fallback code. Use
+  the GitHub release prompt or release page to install 0.10.1 once; future
+  releases use the simple updater automatically.
+
+## XGrid 0.10.0
 
 XGrid 0.10.0 is a feature release built around community mods and scripted
 cheats, extracted game folders, hard-drive save/download import and custom

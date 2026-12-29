@@ -1,6 +1,9 @@
 # What's new
 
-## Unreleased
+## XGrid 0.10.1
+
+XGrid 0.10.1 replaces the signed-manifest update pipeline with a simple verified
+GitHub Releases updater and fixes issues found during the post-0.10.0 review.
 
 ### Simple automatic updates
 
@@ -30,6 +33,8 @@
   one record instead of leaving a half-valid staged entry.
 - A cancelled GitHub check is no longer recorded as a failed check, and manual
   downloads honor **Install updates automatically** when it is enabled.
+
+See the [0.10.1 release notes](release-notes/v0.10.1.md).
 
 ## XGrid 0.10.0
 
