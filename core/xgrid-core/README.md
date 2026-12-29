@@ -19,7 +19,10 @@ is a patch rebase, not a re-port.
 | `block/xgridchd.c` | QEMU block driver that decodes CHD hunks on demand and maps the detected game partition. |
 | `block/xgridzar.c` | QEMU block driver for ZArchive discs: serves an entry-form archive's `.iso` entry directly and synthesizes an XDVDFS volume for a file-tree archive. |
 | `block/xgrid-zar-image.c` | ZArchive decoder shared by the block driver and the media worker: zstd blocks, entry-form `.iso` and file-tree XDVDFS synthesis. |
-| `media/xgrid-media.c`, `media/xgrid-media-path.c`, `media/xgrid-media-image.c`, `media/xgrid-media-worker.c`, `media/xgrid-media-fatx.c` | Media probe and browser: direct ISO/XISO/XBE/CHD/CCI/ZArchive readers, XDVDFS root/XBE identity, FATX directory listings and a one-thread worker. |
+| `block/xgrid-xdvdfs-image.c`, `.h` | Shared synthesized XDVDFS volume builder used by file-tree ZArchives and extracted game folders. |
+| `block/xgrid-folder-image.c`, `.h` | Extracted game folder reader: scans a folder with `default.xbe` into the shared synthesizer and reads host files on demand. |
+| `block/xgridfolder.c` | QEMU block driver for extracted game folders (`xgridfolder`). |
+| `media/xgrid-media.c`, `media/xgrid-media-path.c`, `media/xgrid-media-image.c`, `media/xgrid-media-worker.c`, `media/xgrid-media-fatx.c` | Media probe and browser: direct ISO/XISO/XBE/CHD/CCI/ZArchive/folder readers, XDVDFS root/XBE identity, FATX directory listings and a one-thread worker. |
 | `media/xgrid-dvd-auth.c`, `media/xgrid-dvd-auth-core.c`, `media/xgrid-dvd-auth.h` | Xbox DVD authentication: MODE SENSE(10)/MODE SELECT(10) page `0x3e` challenge state, the synthetic Sphinx challenge table and signed READ DVD STRUCTURE security sector, and the guest kernel public-key replacement. |
 | `display/xgrid-video-timing.c`, `.h` | Guest VGA vertical-total and vblank refresh interval helpers (50 Hz for 625-line PAL50 modes, 60 Hz otherwise). |
 | `display/xgrid-pvideo.c`, `.h` | PVIDEO overlay register decoding and reset for both overlay buffers (geometry, scale, format and the shared color key) shared by the GL and Vulkan display paths. |
@@ -247,16 +250,19 @@ of touching SDL off-thread.
 `DISC_LOAD <path>` and `DISC_EJECT` queue a block-layer medium change;
 `DISC_STATUS` and `DISC_ERROR` report it. The load picks the driver from the
 extension (`xgridiso` for `.iso`/`.xiso`, `xgridcci` for `.cci`, `xgridchd`
-for `.chd`, `xgridzar` for `.zar`) and cycles the tray so the guest notices.
-No power cycle is involved. The ISO/XISO, CCI, CHD and entry-form ZArchive
-drivers detect the XDVDFS game-partition offset, so optimized and full Redump
-images both appear at LBA 0.
+for `.chd`, `xgridzar` for `.zar`); an extracted game folder or its
+`default.xbe` selects `xgridfolder` and opens the executable as the block
+provider. The tray cycles so the guest notices. No power cycle is involved.
+The ISO/XISO, CCI, CHD and entry-form ZArchive drivers detect the XDVDFS
+game-partition offset, so optimized and full Redump images both appear at LBA
+0.
 
 ### Media probe
 
 `MEDIA PROBE <path>` identifies an image without starting it. ISO/XISO stay raw
 so the parser can report the retail XGD game-partition offset; CHD, CCI and
-ZArchive readers map the game partition to LBA 0. The probe reads the XDVDFS
+ZArchive readers map the game partition to LBA 0, and an extracted game folder
+uses the shared XDVDFS synthesizer (format `folder`). The probe reads the XDVDFS
 root table, finds `default.xbe` and parses the certificate. It runs on one media
 worker thread with private file handles, so a cold image does not stall the
 guest or the core main loop. The result is one JSON object:
@@ -270,15 +276,17 @@ guest or the core main loop. The result is one JSON object:
 ```
 
 `leadingPartition` is true when a retail XGD video/update area precedes the game
-partition; ISO/XISO report the real offset, while CHD/CCI/ZArchive report 0
-because their driver already maps the game partition to LBA 0.
+partition; ISO/XISO report the real offset, while CHD/CCI/ZArchive and folder
+games report 0 because their driver already maps the game partition to LBA 0.
 `discNumber`/`multiDisc` are the certificate's multi-disc hint. A loose `.xbe`
 reports `format` `xbe`; a failed probe still returns JSON with
 `"ok":false` and an `error` string. The control channel spells it
 `MEDIA PROBE <base64 path>`. `tests/unit/test-xgrid-media.c` covers the parser,
 the XGD offset, AVL and sector-sentinel root tables, truncation and a synthetic
-ISO through the direct reader; `test-xgrid-media-worker.c` adds the worker's
-ISO/XBE/ZArchive probes, browsing, progress stages and timeout path.
+ISO through the direct reader; `test-xgrid-folder.c` covers folder probe,
+browse, reads, the `xgridfolder` block driver and rejection paths;
+`test-xgrid-media-worker.c` adds the worker's ISO/XBE/ZArchive probes,
+browsing, progress stages and timeout path.
 
 ### Media browser
 

@@ -124,8 +124,8 @@ pwsh -File scripts/render-parity-check.ps1
 ## Disc inspection
 
 The console CLI identifies and browses media through the core, so one command
-handles ISO/XISO, CHD, CCI, ZArchive and FATX memory-unit images without
-booting a console:
+handles ISO/XISO, CHD, CCI, ZArchive, extracted game folders with `default.xbe`
+and FATX memory-unit images without booting a console:
 
 ```text
 xgrid disc title "D:\Games\Halo.iso"

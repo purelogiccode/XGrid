@@ -54,6 +54,8 @@ typedef enum XGridMediaFormat {
     XGRID_MEDIA_FORMAT_ZAR = 6,
     /** An unrecognized container, probed as a raw stream. */
     XGRID_MEDIA_FORMAT_RAW = 7,
+    /** An extracted game folder containing default.xbe. */
+    XGRID_MEDIA_FORMAT_FOLDER = 8,
 } XGridMediaFormat;
 
 /** The game partition starts after a leading retail XGD video/update area. */

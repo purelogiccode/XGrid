@@ -46,8 +46,9 @@ XGrid scans recursively for:
 - `.chd`
 - `.cci`
 - `.zar`
+- extracted game folders with `default.xbe` (listed once as **Folder**)
 - `.bin` (Sega Chihiro netboot)
-- `.xbe` (listed for inspection; not directly bootable)
+- `.xbe` (listed for inspection; not directly bootable unless it is a game folder's `default.xbe`)
 
 The scan reads metadata only: names, sizes and extensions. It does not open the
 disc, hash the image or decompress a CHD. A scan stops at 4,096 entries and skips
@@ -74,8 +75,9 @@ If the console is already running, choosing another game **swaps the disc** into
 the running machine through the core control channel. Use **Emulation → Power
 On / Off** (`F5`) to restart instead, or `Ctrl+E` to eject.
 
-Loose `.xbe` files are not launchable on their own. Wrap them in an ISO, CHD,
-CCI or ZAR image.
+Loose `.xbe` files outside a game folder are not launchable on their own. Use
+the folder when the file is `default.xbe` beside the game data; otherwise wrap
+it in an ISO, CHD, CCI or ZAR image.
 
 ## 6. Check the Activity log
 

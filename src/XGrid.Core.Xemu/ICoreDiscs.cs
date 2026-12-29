@@ -29,7 +29,7 @@ public interface ICoreDiscs
     string Error { get; }
 
     /// <summary>Queues a change of the inserted disc.</summary>
-    /// <param name="path">ISO/XISO, CHD or ZArchive image.</param>
+    /// <param name="path">ISO/XISO, CHD or ZArchive image, or an extracted game folder.</param>
     /// <param name="problem">Why the request was refused, if it was.</param>
     /// <returns>True when the core accepted the request.</returns>
     bool TryLoad(string path, out string problem);

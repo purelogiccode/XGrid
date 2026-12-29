@@ -72,7 +72,7 @@ public sealed class GameListItem : ObservableObject
         ToggleFavoriteCommand = new RelayCommand(() => toggleFavorite(this));
 
         CoverAnnotations annotations = CoverMatcher.ParseAnnotations(
-            System.IO.Path.GetFileNameWithoutExtension(game.Path));
+            GameEntry.BaseName(game.Path, game.Format));
         _regions = string.Join(", ", annotations.Regions);
         _year = annotations.Year;
         _scannedCoverPath = game.CoverPath;

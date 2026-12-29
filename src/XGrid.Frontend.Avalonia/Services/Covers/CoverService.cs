@@ -452,7 +452,7 @@ public sealed class CoverService : IDisposable
 
     private CoverResolution ResolveEntry(GameEntry entry, LocalCoverIndex local)
     {
-        string fileName = Path.GetFileNameWithoutExtension(entry.Path);
+        string fileName = GameEntry.BaseName(entry.Path, entry.Format);
         string title = entry.Title;
         CoverAnnotations annotations = CoverMatcher.ParseAnnotations(fileName);
         var matchOptions = new CoverMatchOptions

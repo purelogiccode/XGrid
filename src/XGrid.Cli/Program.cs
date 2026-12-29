@@ -2960,8 +2960,8 @@ internal static class Program
     /// overrides (V2) use. <c>xgrid disc browse &lt;path&gt; [index...]</c>
     /// lists one directory of a disc or FATX memory-unit image. Both use the
     /// core's machine-less media service, which handles ISO/XISO, CHD, CCI,
-    /// ZArchive and loose XBE; the managed reader is the title fallback when no
-    /// core is available.
+    /// ZArchive, game folders and loose XBE; the managed reader is the title
+    /// fallback when no core is available.
     /// </summary>
     private static int Disc(string[] args)
     {
@@ -3934,10 +3934,10 @@ internal static class Program
         Console.WriteLine("                   Show XBE headers, sections, and libraries");
         Console.WriteLine("  disc title <path> [--json]");
         Console.WriteLine(
-            "                   Show the XBE title id/name of a disc or loose .xbe (the key per-title overrides use)");
+            "                   Show the XBE title id/name of a disc, game folder or loose .xbe (the key per-title overrides use)");
         Console.WriteLine("  disc browse <path> [index...] [--json]");
         Console.WriteLine(
-            "                   List a directory of an ISO/XISO, CHD, CCI, ZArchive or FATX memory-unit image");
+            "                   List a directory of an ISO/XISO, CHD, CCI, ZArchive, game folder or FATX memory-unit image");
         Console.WriteLine("  test --out <dir> (--disc <path> | --folder <dir> | --list <file>)... [options]");
         Console.WriteLine(
             "                   Run scripted headless render tests and write JSON/HTML reports + core screenshots");

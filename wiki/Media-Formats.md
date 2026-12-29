@@ -43,10 +43,27 @@ A raw FATX netboot image for the Sega Chihiro, not an Xbox disc. An
 **File → Open Chihiro GD-ROM...**; the first launch prepares and caches the FATX
 image, with a MAME key ZIP needed for a GD-ROM. See [Chihiro](Chihiro).
 
+### Extracted game folder
+
+A folder with the game's root `default.xbe` and its files boots directly, with
+no ISO repack. `xgridfolder` synthesizes the XDVDFS descriptor and directory
+tables in memory and reads each file's sectors from the host file on demand.
+Nothing is copied or modified.
+
+- The Library lists the folder once as a **Folder** entry instead of a loose
+  `default.xbe`. Other `.xbe` files stay inspection-only entries.
+- **File > Open Disc...** accepts the folder's `default.xbe`, and `--disc`
+  accepts the folder or its `default.xbe`.
+- Names follow the XDVDFS rules: Latin-1, up to 42 characters, no separators.
+  Files over 4 GiB, duplicate case-insensitive names and unrepresentable names
+  are refused. Symlinks and reparse points are skipped.
+- The folder is read-only to the guest and can be swapped like any disc.
+
 ### XBE
 
-A loose Xbox executable. It is listed for inspection but is not bootable; wrap it
-in a disc image.
+A loose Xbox executable that is not a folder's `default.xbe`. It is listed for
+inspection but is not bootable on its own; use its game folder or wrap it in a
+disc image.
 
 ## HDD and firmware
 
@@ -72,9 +89,10 @@ control channel.
 | `.chd` | Yes | Yes | Real-time decode. |
 | `.cci` | Yes | Yes | Single or split set. |
 | `.zar` | Yes | Yes | Entry form or file tree. |
+| Folder with `default.xbe` | Yes | Yes | Extracted game; synthesized XDVDFS volume. |
 | `.bin` | Yes | Chihiro | Netboot image. |
 | `.cue` + `.bin` tracks | No | Chihiro | GD-ROM through **File → Open Chihiro GD-ROM...**; key needed. |
 | `.zip` (Chihiro) | No | Chihiro | Cue/bin, CHD or XBOXOG ISO through the File menu; key needed for a GD-ROM. |
-| `.xbe` | Yes | No | Inspection only. |
+| `.xbe` | Yes | No | Inspection only unless it is a game folder's `default.xbe`. |
 
 Full guide: [Media formats](https://github.com/purelogiccode/XGrid/blob/master/docs/guides/media.md).

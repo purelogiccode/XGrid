@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Net;
 using System.Net.Sockets;
 
@@ -60,7 +61,7 @@ public sealed record XemuLaunchSettings
     /// </summary>
     public string SnapshotStorePath { get; init; } = string.Empty;
 
-    /// <summary>Gets the disc image inserted at power-on (ISO/XISO or CHD).</summary>
+    /// <summary>Gets the disc image or extracted game folder inserted at power-on.</summary>
     public string DvdPath { get; init; } = string.Empty;
 
     /// <summary>Gets the machine: <c>xbox</c> or <c>chihiro</c>.</summary>
@@ -486,6 +487,48 @@ public sealed record XemuLaunchSettings
     /// </summary>
     public bool FrameSkip { get; init; } = true;
 
+    private static bool MediaPathExists(string path)
+    {
+        if (File.Exists(path))
+        {
+            return true;
+        }
+
+        if (!Directory.Exists(path))
+        {
+            return false;
+        }
+
+        try
+        {
+            var options = new EnumerationOptions
+            {
+                RecurseSubdirectories = false,
+                IgnoreInaccessible = true,
+                AttributesToSkip = FileAttributes.ReparsePoint,
+            };
+            foreach (string candidate in Directory.EnumerateFiles(path, "*", options))
+            {
+                if (string.Equals(
+                        Path.GetFileName(candidate),
+                        "default.xbe",
+                        StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+        }
+        catch (Exception exception) when (exception is IOException
+                                              or UnauthorizedAccessException
+                                              or ArgumentException
+                                              or NotSupportedException)
+        {
+            return false;
+        }
+
+        return false;
+    }
+
     private static readonly HashSet<string> StartupSizes = new(StringComparer.Ordinal)
     {
         "last_used",
@@ -521,7 +564,7 @@ public sealed record XemuLaunchSettings
             {
                 errors.Add("The Chihiro netboot image (.bin) is not set.");
             }
-            else if (!System.IO.File.Exists(DvdPath))
+            else if (!File.Exists(DvdPath))
             {
                 errors.Add($"The Chihiro netboot image does not exist: {DvdPath}");
             }
@@ -601,9 +644,9 @@ public sealed record XemuLaunchSettings
                 errors.Add($"Unknown hard-disk format '{HddFormat}'.");
             }
 
-            if (!string.IsNullOrWhiteSpace(DvdPath) && !System.IO.File.Exists(DvdPath))
+            if (!string.IsNullOrWhiteSpace(DvdPath) && !MediaPathExists(DvdPath))
             {
-                errors.Add($"The disc image does not exist: {DvdPath}");
+                errors.Add($"The disc image or game folder does not exist: {DvdPath}");
             }
 
             if (EepromRegion is not ("auto" or "north_america" or "japan" or "europe"))
@@ -912,7 +955,7 @@ public sealed record XemuLaunchSettings
                 continue;
             }
 
-            if (!System.IO.File.Exists(path))
+            if (!File.Exists(path))
             {
                 errors.Add(
                     $"The memory card for player {(i / 2) + 1} slot {(char)('A' + (i % 2))} was not found: {path}");
@@ -943,7 +986,7 @@ public sealed record XemuLaunchSettings
         {
             errors.Add($"The {name} path is not set.");
         }
-        else if (!System.IO.File.Exists(path))
+        else if (!File.Exists(path))
         {
             errors.Add($"The {name} was not found: {path}");
         }

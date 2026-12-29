@@ -84,9 +84,10 @@ linked-cabinet details.
 | **CHD** | Yes | Compressed MAME CHD; decoded on demand. |
 | **CCI** | Yes | Single or split Cerbios/Repackinator image; decoded on demand. |
 | **ZArchive (`.zar`)** | Yes | Entry form or file-tree form. |
+| **Game folder (`default.xbe`)** | Yes | Extracted game; synthesized XDVDFS volume read from the host files. |
 | **Chihiro `.bin`** | Yes | Sega Chihiro netboot image; not an Xbox disc. |
 | **Chihiro `.cue`/`.chd`/`.zip`** | File menu | Prepared and cached by **File → Open Chihiro GD-ROM...**; key needed for a GD-ROM. |
-| **XBE** | Inspect only | A loose executable is not bootable on its own. |
+| **XBE** | Inspect only | A loose executable is not bootable on its own unless it is a game folder's `default.xbe`. |
 
 See [Media formats](../guides/media.md).
 

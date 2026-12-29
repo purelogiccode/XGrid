@@ -320,6 +320,38 @@ public sealed class XemuLaunchPlanTests : IDisposable
     }
 
     [Fact]
+    public void Create_AcceptsAnExtractedGameFolder()
+    {
+        string folder = Path.Combine(_root, "media", "Extracted Game");
+        Directory.CreateDirectory(folder);
+        File.WriteAllBytes(Path.Combine(folder, "default.xbe"), [0]);
+
+        XemuLaunchSettings launch = XemuLaunchPlan.Create(
+            Settings(),
+            folder,
+            640,
+            480,
+            Path.Combine(_root, "work"));
+
+        Assert.Equal(folder, launch.DvdPath);
+        Assert.Empty(launch.Validate());
+        Assert.Equal(
+            Path.Combine(
+                _root,
+                "work",
+                "shader-cache",
+                XemuLaunchPlan.CacheNamespace(0, folder)),
+            launch.ShaderCacheDirectory);
+
+        string empty = Path.Combine(_root, "media", "Not A Game");
+        Directory.CreateDirectory(empty);
+        XemuLaunchSettings rejected = launch with { DvdPath = empty };
+        Assert.Contains(
+            rejected.Validate(),
+            error => error.Contains("does not exist", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void Create_KeepsTheExperimental256MbChoice()
     {
         EmulatorSettings settings = Settings();

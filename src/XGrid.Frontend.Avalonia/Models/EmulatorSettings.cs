@@ -39,7 +39,7 @@ public sealed class EmulatorSettings
     /// <summary>Gets or sets the optional hard-disk image path.</summary>
     public string HddPath { get; set; } = string.Empty;
 
-    /// <summary>Gets or sets the disc image inserted at power-on (ISO/XISO, CHD or ZAR).</summary>
+    /// <summary>Gets or sets the disc image or extracted game folder inserted at power-on.</summary>
     public string DvdPath { get; init; } = string.Empty;
 
     /// <summary>Gets or sets the guest RAM size in megabytes (64 retail, 128 debug kit, 256 experimental).</summary>

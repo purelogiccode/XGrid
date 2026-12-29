@@ -11,8 +11,8 @@ You need:
 - a Windows 10/11 x64/ARM64, Linux x64/ARM64, or Apple Silicon Mac;
 - your own legally obtained Xbox **BIOS**, **MCPX boot ROM**, **EEPROM** and
   **hard-disk image**;
-- at least one game image (ISO/XISO, CHD, CCI or ZArchive), or the HDD dashboard
-  is enough to start.
+- at least one game image (ISO/XISO, CHD, CCI or ZArchive) or an extracted
+  game folder with `default.xbe`, or the HDD dashboard is enough to start.
 
 XGrid ships no firmware or game data. The current 0.9.0 Windows and Linux
 x64/ARM64 packages include the emulator; the macOS DMG includes a native Apple
@@ -55,8 +55,9 @@ core, set **MCPX boot ROM** here or later in Settings too.
 ## 3. Add your games
 
 Open **Settings → Library → Add folder**, or use **View → Add library folder…**.
-XGrid scans recursively for `.iso`, `.xiso`, `.chd`, `.cci`, `.zar`, `.bin`
-(Chihiro) and `.xbe` (inspection only).
+XGrid scans recursively for `.iso`, `.xiso`, `.chd`, `.cci`, `.zar`, extracted
+game folders with `default.xbe`, `.bin` (Chihiro) and `.xbe` (inspection only
+outside a game folder).
 
 The scan reads file metadata, not disc contents. A library is capped at 4,096
 entries per scan; add another root if your collection is larger.

@@ -1,0 +1,79 @@
+diff --git a/core/system/vl.c b/core/system/vl.c
+index 02291484..5c00a86e 100644
+--- a/core/system/vl.c
++++ b/core/system/vl.c
+@@ -149,6 +149,7 @@
+ #include "ui/xemu-input.h"
+ #include "hw/xbox/eeprom_generation.h"
+ #include "hw/xbox/chihiro/chihiro.h"
++#include "xgrid-core/block/xgrid-folder-image.h"
+ 
+ #define MAX_VIRTIO_CONSOLES 1
+ 
+@@ -3310,23 +3311,33 @@ void qemu_init(int argc, char **argv)
+      * crashes QEMU's check of orphaned drives. */
+     if (!chihiro_machine) {
+         fake_argv[fake_argc++] = strdup("-drive");
+-        char *escaped_dvd_path = strdup_double_commas(dvd_path);
+-        /* XGrid: pick the driver the core needs; a .zar keeps its magic at the
+-         * end and an ISO needs the XDVDFS partition offset detected. */
++        /* A folder game opens its default.xbe as the protocol child; the
++         * folder driver synthesizes the XDVDFS volume from the folder. */
++        char folder_xbe[4096];
++        const char *dvd_medium = dvd_path;
+         const char *dvd_format = "";
+-        const char *dvd_extension = strrchr(dvd_path, '.');
+-        if (dvd_extension != NULL) {
+-            if (g_ascii_strcasecmp(dvd_extension, ".zar") == 0) {
+-                dvd_format = ",format=xgridzar";
+-            } else if (g_ascii_strcasecmp(dvd_extension, ".chd") == 0) {
+-                dvd_format = ",format=xgridchd";
+-            } else if (g_ascii_strcasecmp(dvd_extension, ".iso") == 0 ||
+-                       g_ascii_strcasecmp(dvd_extension, ".xiso") == 0) {
+-                dvd_format = ",format=xgridiso";
+-            } else if (g_ascii_strcasecmp(dvd_extension, ".cci") == 0) {
+-                dvd_format = ",format=xgridcci";
++        if (xgrid_folder_resolve_default_xbe(dvd_path, folder_xbe,
++                                             sizeof(folder_xbe))) {
++            dvd_medium = folder_xbe;
++            dvd_format = ",format=xgridfolder";
++        } else {
++            /* XGrid: pick the driver the core needs; a .zar keeps its magic at
++             * the end and an ISO needs the XDVDFS partition offset detected. */
++            const char *dvd_extension = strrchr(dvd_path, '.');
++            if (dvd_extension != NULL) {
++                if (g_ascii_strcasecmp(dvd_extension, ".zar") == 0) {
++                    dvd_format = ",format=xgridzar";
++                } else if (g_ascii_strcasecmp(dvd_extension, ".chd") == 0) {
++                    dvd_format = ",format=xgridchd";
++                } else if (g_ascii_strcasecmp(dvd_extension, ".iso") == 0 ||
++                           g_ascii_strcasecmp(dvd_extension, ".xiso") == 0) {
++                    dvd_format = ",format=xgridiso";
++                } else if (g_ascii_strcasecmp(dvd_extension, ".cci") == 0) {
++                    dvd_format = ",format=xgridcci";
++                }
+             }
+         }
++        char *escaped_dvd_path = strdup_double_commas(dvd_medium);
+         fake_argv[fake_argc++] = g_strdup_printf("index=1,media=cdrom,file=%s%s",
+             escaped_dvd_path, dvd_format);
+         free(escaped_dvd_path);
+diff --git a/core/tests/unit/meson.build b/core/tests/unit/meson.build
+index 3545fad7..9b8cb2ca 100644
+--- a/core/tests/unit/meson.build
++++ b/core/tests/unit/meson.build
+@@ -165,6 +165,14 @@ if have_block
+       xgrid_core_dep,
+       testblock,
+     ],
++    'test-xgrid-folder': [
++      '../../xgrid-core/media/xgrid-media.c',
++      '../../xgrid-core/media/xgrid-media-path.c',
++      '../../xgrid-core/media/xgrid-media-fatx.c',
++      '../../xgrid-core/media/xgrid-media-image.c',
++      xgrid_core_dep,
++      testblock,
++    ],
+     'test-xgrid-media-worker': [
+       '../../xgrid-core/media/xgrid-media.c',
+       '../../xgrid-core/media/xgrid-media-path.c',

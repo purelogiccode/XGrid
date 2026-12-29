@@ -29,7 +29,10 @@ core/
 | `block/xgrid-decode-cache.c`, `.h` | Bounded multi-block decoded cache with hash-indexed lookup, free-list allocation, O(1) LRU eviction and a guest-priority sequential read-ahead worker whose queued prefetch is cancelled on random seeks; shared by CHD, CCI and ZArchive. |
 | `block/xgridzar.c` | ZArchive block driver; maps the entry-form `.iso` or the synthesized XDVDFS volume through the shared reader. |
 | `block/xgrid-zar-image.c` | ZArchive decoder shared by the block driver and the media worker: zstd blocks, entry-form `.iso` and file-tree XDVDFS synthesis. |
-| `media/xgrid-media.c`, `media/xgrid-media-path.c`, `media/xgrid-media-image.c`, `media/xgrid-media-worker.c`, `media/xgrid-media-cache.c`, `media/xgrid-media-fatx.c` | Media probe and browser: direct ISO/XISO/XBE/CHD/CCI/ZArchive readers, the XDVDFS root/XBE certificate identity parser, FATX directory listings and a one-thread worker. Successful probes are cached by size, timestamp and a 64 KiB header hash. |
+| `block/xgrid-xdvdfs-image.c`, `.h` | Shared synthesized XDVDFS volume builder used by file-tree ZArchives and extracted game folders. |
+| `block/xgrid-folder-image.c`, `.h` | Extracted game folder reader: scans a folder with `default.xbe` into the shared synthesizer and reads host files on demand. |
+| `block/xgridfolder.c` | Folder block driver (`xgridfolder`) exposing the synthesized XDVDFS volume to the guest DVD drive. |
+| `media/xgrid-media.c`, `media/xgrid-media-path.c`, `media/xgrid-media-image.c`, `media/xgrid-media-worker.c`, `media/xgrid-media-cache.c`, `media/xgrid-media-fatx.c` | Media probe and browser: direct ISO/XISO/XBE/CHD/CCI/ZArchive/folder readers, the XDVDFS root/XBE certificate identity parser, FATX directory listings and a one-thread worker. Successful probes are cached by size, timestamp and a 64 KiB header hash. |
 | `media/xgrid-dvd-auth.c`, `media/xgrid-dvd-auth-core.c`, `media/xgrid-dvd-auth.h` | Xbox DVD authentication: MODE SENSE(10)/MODE SELECT(10) page `0x3e` challenge state, the synthetic encrypted Sphinx challenge table and signed READ DVD STRUCTURE security sector, and the guest kernel public-key replacement. |
 | `display/xgrid-display.c` | Presentation filter/overlay and shader-preset selection plus the headless frame sink (Windows named section or POSIX shared memory). |
 | `display/xgrid-frame.c`, `.h` | Renderer-neutral frame surface helpers, reusable-destination RGBA8 conversion and SIMD-accelerated row swizzles shared with the headless sink. |
@@ -394,17 +397,20 @@ reports it in the status bar, the toolbar and a badge over the picture.
 Disc change uses `DISC_LOAD` (path in the text argument), `DISC_EJECT`,
 `DISC_STATUS` and `DISC_ERROR`. A disc load opens the medium through the block
 layer with the format the file extension names: `.chd` uses `xgridchd`, `.cci`
-uses `xgridcci`, `.zar` uses `xgridzar`, and `.iso`/`.xiso` use `xgridiso`. The
-tray is cycled so Xbox software notices the change; no power cycle is involved.
+uses `xgridcci`, `.zar` uses `xgridzar`, and `.iso`/`.xiso` use `xgridiso`; an
+extracted game folder or its `default.xbe` uses `xgridfolder` with the
+executable as the block provider. The tray is cycled so Xbox software notices
+the change; no power cycle is involved.
 
 ### Media probe
 
-`MEDIA PROBE <path>` reads a disc or a loose executable without starting or
-changing the machine. It opens ISO/XISO as a raw stream so the parser can report
-the retail XGD game-partition offset, and maps CHD/CCI/ZArchive to the game
-partition the same way their block drivers do. It then reads the XDVDFS root
-table, finds the root `default.xbe` and parses the certificate. A failed probe
-still returns one JSON object and does not raise a warning event:
+`MEDIA PROBE <path>` reads a disc, extracted game folder or loose executable
+without starting or changing the machine. It opens ISO/XISO as a raw stream so
+the parser can report the retail XGD game-partition offset, and maps
+CHD/CCI/ZArchive and folder games to the game partition the same way their
+block drivers do. It then reads the XDVDFS root table, finds the root
+`default.xbe` and parses the certificate. A failed probe still returns one JSON
+object and does not raise a warning event:
 
 ```json
 {"version":1,"ok":true,"format":"iso","streamSize":123456789,
@@ -417,9 +423,10 @@ still returns one JSON object and does not raise a warning event:
 `streamSize` is the probed stream length. `partitionOffset` is the byte offset
 of the game partition in that stream; `leadingPartition` is true when a retail
 XGD video/update area precedes it. ISO/XISO report the real offset;
-CHD/CCI/ZArchive report 0 because their readers already map the game partition
-to LBA 0. `discNumber` and `multiDisc` are the certificate's multi-disc hint.
-A loose `.xbe` reports `format` `xbe`, and an unreadable image reports
+CHD/CCI/ZArchive and folder games report 0 because their readers already map
+the game partition to LBA 0. A folder game reports `format` `folder`.
+`discNumber` and `multiDisc` are the certificate's multi-disc hint. A loose
+`.xbe` reports `format` `xbe`, and an unreadable image reports
 `{"version":1,"ok":false,"error":"..."}`.
 
 A probe or browse runs on one media worker thread. It opens a private file
@@ -444,7 +451,8 @@ are not cached.
 memory-unit image. It uses the same direct readers and media worker as a probe
 and never changes the inserted disc or the machine. The reader checks for the
 FATX superblock first and otherwise searches the XDVDFS game-partition offsets,
-so a memory-unit `.bin` and an ISO/XISO/CHD/CCI/ZArchive disc use one command.
+so a memory-unit `.bin` and an ISO/XISO/CHD/CCI/ZArchive/folder disc use one
+command.
 
 Each optional index selects a directory entry from the previous listing; zero
 indices list the volume root. The indices let the shell walk a tree one UI click
@@ -871,7 +879,8 @@ full Redump ISO must show the game, not the dashboard's video tray; the
 `xgridiso` driver maps the XGD game partition to LBA 0. The file-tree check
 exercises the XDVDFS synthesizer. For CCI, check both a single file and the first
 part of a split set; `qemu-img compare` can validate the decoded stream against
-the source ISO.
+the source ISO. An extracted game folder can be passed as `-Disc` too: the core
+resolves its `default.xbe` and opens it with `xgridfolder`.
 
 ## Adding an enhancement
 

@@ -663,6 +663,45 @@ public sealed class LaunchArgumentsTests
     }
 
     [Fact]
+    public void Parse_AcceptsAnExtractedGameFolderAndItsDefaultXbe()
+    {
+        string root = Path.Combine(
+            Path.GetTempPath(),
+            "xgrid folder launch " + Guid.NewGuid().ToString("N"));
+        string folder = Path.Combine(root, "Halo Folder");
+        Directory.CreateDirectory(folder);
+        try
+        {
+            string xbe = Path.Combine(folder, "default.xbe");
+            File.WriteAllBytes(xbe, [0]);
+            string other = Path.Combine(folder, "other.xbe");
+            File.WriteAllBytes(other, [0]);
+
+            LaunchArguments folderOption = LaunchArguments.Parse(["--disc", folder]);
+            Assert.False(folderOption.HasErrors);
+            Assert.Equal(folder, folderOption.DiscPath);
+            Assert.True(folderOption.Autostart);
+
+            LaunchArguments xbeOption = LaunchArguments.Parse(["--disc", xbe]);
+            Assert.False(xbeOption.HasErrors);
+            Assert.Equal(folder, xbeOption.DiscPath);
+
+            LaunchArguments positional = LaunchArguments.Parse([folder]);
+            Assert.False(positional.HasErrors);
+            Assert.Equal(folder, positional.DiscPath);
+            Assert.True(positional.Autostart);
+
+            LaunchArguments loose = LaunchArguments.Parse(["--disc", other]);
+            Assert.True(loose.HasErrors);
+            Assert.Contains("not bootable", loose.Errors[0], StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public void ApplyTo_WritesOnlyTheGivenOverrides()
     {
         var settings = new EmulatorSettings

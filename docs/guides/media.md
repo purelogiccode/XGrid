@@ -1,8 +1,8 @@
 # Media formats
 
-XGrid accepts the disc formats the core can mount, plus real-time drivers added
-for XGrid. Nothing is extracted to a temporary folder and nothing is converted
-before launch.
+XGrid accepts the disc formats the core can mount, plus real-time drivers and
+extracted game folders added for XGrid. Nothing is extracted to a temporary
+folder and nothing is converted before launch.
 
 ## Disc images
 
@@ -100,10 +100,35 @@ ISO uses `XGrid.Cli chihiro-netboot`; a Redump cue/bin set or MAME `.chd` uses
 `XGrid.Cli chihiro-redump` and the key. See [Sega Chihiro](chihiro.md) for which
 files in a typical archive set are usable and which titles are supported.
 
+### Extracted game folder
+
+A folder holding a game's root `default.xbe` and the files beside it boots
+without repacking an ISO. The `xgridfolder` driver synthesizes the XDVDFS volume
+those files would make at open time: the volume descriptor and directory tables
+live in memory and each file's sectors are read from the host file on demand.
+The folder itself is never copied, converted or modified.
+
+- Add the parent folder to the Library. An extracted game is listed once as a
+  **Folder** entry instead of a loose `default.xbe`; other `.xbe` files in the
+  tree remain inspection-only entries.
+- **File > Open Disc...** can pick a folder's `default.xbe`, and `--disc` accepts
+  either the game folder or its `default.xbe`.
+- The folder must keep `default.xbe` at its root (the name is matched
+  case-insensitively). Subfolders become disc directories, including empty ones.
+- The same XDVDFS name rules as file-tree ZArchive apply: Latin-1 names up to 42
+  characters with no separators. A file over 4 GiB, a duplicate
+  case-insensitive name, or an unrepresentable name is refused with the folder
+  error; symlinks and reparse points are skipped.
+- Reads use the live host file, so a prepatched or rebuilt `default.xbe` is
+  picked up on the next launch. The guest sees a normal read-only DVD and can
+  swap folders with the normal disc-change controls.
+
 ### XBE
 
-A loose Xbox executable. XGrid can list it and read its certificate title, but it
-is **not a disc** and cannot boot on its own. Wrap it in an ISO, CHD, CCI or ZAR.
+A loose Xbox executable that is not a game folder's `default.xbe`. XGrid can
+list it and read its certificate title, but it is **not a disc** and cannot boot
+on its own. Use its folder if it is `default.xbe`, or wrap it in an ISO, CHD, CCI
+or ZAR.
 
 ## Changing discs while the console runs
 
@@ -116,8 +141,9 @@ running while the disc is swapped. Both actions go through the control channel;
 if the channel is unavailable, power off before changing the disc.
 
 A multi-disc game that asks for the next disc accepts the swap directly. The new
-image can be ISO/XISO (optimized or Redump), CHD, CCI or ZArchive, and the tray
-cycle makes the guest notice the change.
+image can be ISO/XISO (optimized or Redump), CHD, CCI, ZArchive or an extracted
+game folder with `default.xbe`, and the tray cycle makes the guest notice the
+change.
 
 ## Hard-disk images
 
@@ -149,10 +175,11 @@ XGrid ships none of these. See
 | `.chd` | Yes | Yes | Xbox disc, or a Chihiro GD-ROM through **File → Open Chihiro GD-ROM...** |
 | `.cci` | Yes | Yes | Single part or split set; LZ4 sectors decoded on demand. |
 | `.zar` | Yes | Yes | Entry form or synthesized file tree. |
+| Game folder with `default.xbe` | Yes | Yes | Synthesized XDVDFS volume read from the folder's files on demand. |
 | `.bin` | Yes | Chihiro | Netboot FATX image for the Sega Chihiro; not an Xbox disc. |
 | `.cue` + `.bin` tracks | No | Chihiro | GD-ROM source through **File → Open Chihiro GD-ROM...**; key needed. |
 | `.zip` (Chihiro set) | No | Chihiro | Cue/bin, CHD or XBOXOG ISO through **File → Open Chihiro GD-ROM...**; key needed for a GD-ROM. |
-| `.xbe` | Yes | No | Inspection only. |
+| `.xbe` | Yes | No | Inspection only, unless it is a game folder's `default.xbe`. |
 | HDD raw/qcow2 | Settings | Boot | Dashboard and save states. |
 
 ## Choosing a format
@@ -163,6 +190,8 @@ XGrid ships none of these. See
 - Use **CCI** for a Repackinator/Cerbios collection; single and split images are
   read directly.
 - Use **ZAR** for either an entry-form archive or a file-tree archive.
+- Use a **game folder** for an extracted `default.xbe` and its files, or for
+  prepatched/homebrew builds you want to edit directly.
 - Keep the **HDD image** on fast local storage; save states write to it.
 
 ## Media troubleshooting
@@ -172,7 +201,8 @@ XGrid ships none of these. See
 | `.zar` refused | The archive may be corrupt or contain a name XDVDFS cannot store. Check Activity for the offending entry. |
 | `.cci` refused | Open the first part of a split set (`game.1.cci`); a later part cannot be stitched without part 1. |
 | Full Redump ISO shows the video partition | The game partition was not detected. Check that the image is complete and not truncated. |
-| `.xbe` will not launch | A loose XBE is not a disc. Wrap it in ISO/CHD/CCI/ZAR. |
+| `.xbe` will not launch | A loose XBE is not a disc. Use its folder if it is `default.xbe` beside the game files; otherwise wrap it in ISO/CHD/CCI/ZAR. |
+| Folder game refused | No root `default.xbe`, an unrepresentable/overlong filename, a duplicate case-insensitive name or a file over 4 GiB. Check Activity for the `xgridfolder` error and fix the folder. |
 | Game not listed | Check the extension, folder and the 4,096-entry scan cap. |
 
 See [Troubleshooting](../reference/troubleshooting.md) for more.

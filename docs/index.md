@@ -45,7 +45,7 @@ change next.
 | **Core** | XGrid custom core, originally xemu 0.8.139 / QEMU 10.2 TCG i386; NV2A OpenGL/Vulkan/NULL, MCPX, APU/DSP, ACI, IDE/ATAPI, USB/OHCI, SMBus |
 | **Shell** | Avalonia 12.2 application with Library, Play history, automatic game view, Save states, Patches, Memory and cheats, Settings, Activity and About pages; localizable in nine languages |
 | **Hosting** | Separate core process with its own game window on every host, driven by a local control channel for playback, save states, disc changes, memory units, recording, input recording and guest memory |
-| **Media** | ISO/XISO, CHD, CCI, ZArchive (entry form or file tree), Chihiro netboot `.bin` and GD-ROM sources, raw/qcow2 HDD |
+| **Media** | ISO/XISO, CHD, CCI, ZArchive (entry form or file tree), extracted game folders with `default.xbe`, Chihiro netboot `.bin` and GD-ROM sources, raw/qcow2 HDD |
 | **Display** | Core-owned picture, 13 GPU presentation filters (scalers, CRT masks, CAS and FSR), optional Vulkan librashader `.slangp` shader presets with parameter tuning, FXAA, downsampling, anisotropic filtering, final-blit colour adjustments, integer scaling, signed overscan and per-edge crop, resolution scale, aspect/fit, fullscreen, core-drawn FPS/diagnostics/stats overlays and speed badge, frame-rate limit and frame skip |
 | **Recording** | Core-side H.264 MP4 recording (MJPEG AVI fallback), `.xgin` input recording/replay and the TAS studio timeline/rerecord/determinism workflow; recordings include the core's mixed stereo audio |
 | **Input** | Keyboard and host-pad mapping for players 1-4 (SDL3 on every host, including DirectInput/HID PlayStation gamepads, with native XInput fallback on Windows), dead zones, trigger threshold, stick options, shell-pad rumble, controller focus navigation and the handheld preset |
@@ -76,8 +76,10 @@ the core.
 - **ISO/XISO** — optimized XISOs and full Redump images boot directly.
 - **CHD** — compressed discs are decoded on demand by `xgridchd`.
 - **CCI** — single and split sets are decoded on demand by `xgridcci`.
-- **ZArchive** — entry-form archives expose their ISO; file-tree archives are
+- **ZArchive** - entry-form archives expose their ISO; file-tree archives are
   synthesized into an XDVDFS volume at open time.
+- **Extracted game folder** - a folder with `default.xbe` and its files is
+  synthesized into an XDVDFS volume and read from the host files on demand.
 
 Read [Media formats](guides/media.md).
 

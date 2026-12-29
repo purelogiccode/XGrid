@@ -4435,7 +4435,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
         if (!game.IsLaunchable)
         {
-            ShowToast("Loose XBE files must be wrapped in an ISO or CHD image.");
+            ShowToast("Loose XBE files must be run from a game folder with default.xbe or wrapped in an ISO, CHD, CCI or ZAR image.");
             return;
         }
 
@@ -4611,7 +4611,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
         if (game is not null && !game.IsLaunchable)
         {
-            ShowToast("Loose XBE files must be wrapped in an ISO or CHD image.");
+            ShowToast("Loose XBE files must be run from a game folder with default.xbe or wrapped in an ISO, CHD, CCI or ZAR image.");
             return;
         }
 
@@ -5792,7 +5792,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
         if (!GameLibraryService.IsGameCandidate(path))
         {
-            ShowToast("Choose an ISO/XISO, CHD, ZAR, or XBE file.");
+            ShowToast("Choose an ISO/XISO, CHD, CCI, ZAR, Chihiro .bin or default.xbe file.");
             return;
         }
 

@@ -31,7 +31,8 @@
 | **XBLC** | Xbox Live Communicator, the headset; it carries no save data. |
 | **XMU** | Xbox Memory Unit, an 8 MB FATX card in a controller expansion slot. |
 | **XBE** | Xbox executable format. |
-| **XDVDFS** | The Xbox disc file system used by ISO/XISO and synthesized ZArchive file trees. |
+| **Folder game** | An extracted game folder with `default.xbe`; XGrid synthesizes its XDVDFS disc and reads the host files on demand. |
+| **XDVDFS** | The Xbox disc file system used by ISO/XISO and synthesized ZArchive file trees and folder games. |
 | **XGD** | Xbox Game Disc format; retail images place the game partition at an XGD offset. |
 | **XISO** | See ISO/XISO. |
 | **ZArchive / ZAR** | A container format; XGrid mounts entry-form archives directly and synthesizes a volume for file-tree archives. |
