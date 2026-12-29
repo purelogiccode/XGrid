@@ -176,7 +176,7 @@ Set `XGRID_DISABLE_STATISTICS=1` to opt out.
 After the main window opens, the shell asks GitHub for the latest release. If the
 tag is newer than the running build, a small dialog shows the current and latest
 versions. **Download update** fetches the release package for this platform and
-checks its signed size and SHA-256; once staged, **Install now** applies it after
+checks its published size and SHA-256; once staged, **Install now** applies it after
 the shell and core exit and restarts, **Install on restart** queues it for the
 next exit, and **Open verified package** remains available for manual install.
 **Open GitHub** opens the release page and **Later** keeps the current build. If

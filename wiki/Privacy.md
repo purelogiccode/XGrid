@@ -9,7 +9,7 @@ include third-party analytics SDKs.
 | Bug report | On a reportable warning/error | Bug-report service | `XGRID_DISABLE_BUG_REPORTS=1` |
 | Donation email | Donation check | Donation API | Do not check |
 | Cover catalog/images | Online covers enabled | Cloudflare R2 | Settings → Library → Cover art |
-| Update check | Once per day at launch | Signed manifest on GitHub releases | `XGRID_DISABLE_UPDATE_CHECK=1` |
+| Update check | Once per day at launch | GitHub Releases API | `XGRID_DISABLE_UPDATE_CHECK=1` |
 | Update download | Automatically after a check, or when you choose **Download update** | GitHub release assets | Settings → Updates → automatic download |
 | Network-play room | Only when hosting/joining | Lobby and UDP relay | Do not use Network Play |
 | Discord Rich Presence | While a game runs, when enabled | Local Discord client IPC | Settings → Integrations → Enable Discord Rich Presence (off by default) |

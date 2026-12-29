@@ -14,14 +14,13 @@ namespace XGrid.Frontend.Avalonia.ViewModels;
 
 /// <summary>
 /// The shared update surface used by Settings → Updates and the About page. It
-/// owns the signed-manifest check, the verified download and the persisted
+/// owns the GitHub release check, the verified download and the persisted
 /// channel/skip preferences.
 /// </summary>
 public sealed partial class UpdatesViewModel : ObservableObject
 {
     private readonly MainWindowViewModel _shell;
     private readonly UpdateService _service;
-    private UpdateManifest? _manifest;
     private GitHubUpdateInfo? _githubUpdate;
     private Uri? _releaseNotesUrl;
     private bool _loading;
@@ -60,7 +59,7 @@ public sealed partial class UpdatesViewModel : ObservableObject
 
     /// <summary>Gets the last check or action status.</summary>
     [ObservableProperty]
-    private string _statusText = "The signed update manifest has not been checked yet.";
+    private string _statusText = "Updates have not been checked yet.";
 
     /// <summary>Gets the last-check line.</summary>
     [ObservableProperty]
@@ -136,7 +135,7 @@ public sealed partial class UpdatesViewModel : ObservableObject
         LoadFromState(_service.ReloadState(), null);
     }
 
-    /// <summary>Runs a manual signed-manifest check.</summary>
+    /// <summary>Runs a manual GitHub release check.</summary>
     [RelayCommand]
     private async Task CheckNowAsync()
     {
@@ -148,17 +147,15 @@ public sealed partial class UpdatesViewModel : ObservableObject
         IsBusy = true;
         LastError = null;
         Progress = 0;
-        StatusText = "Checking the signed update manifest...";
+        StatusText = "Checking GitHub for a newer release...";
         try
         {
             UpdateCheckResult result = await _service.CheckAsync(manual: true).ConfigureAwait(true);
-            _manifest = result.Manifest;
             _githubUpdate = result.GitHubRelease;
             LoadFromState(result.State, result.Message);
             if (result.UpdateAvailable)
             {
-                string version = result.Manifest?.Version
-                                 ?? result.GitHubRelease!.LatestVersion.TrimStart('v', 'V');
+                string version = result.GitHubRelease!.LatestVersion.TrimStart('v', 'V');
                 _shell.ShowToast("XGrid " + version + " is available.");
             }
 
@@ -186,10 +183,10 @@ public sealed partial class UpdatesViewModel : ObservableObject
             return;
         }
 
-        if (_manifest is null && _githubUpdate is null)
+        if (_githubUpdate is null)
         {
             await CheckNowAsync().ConfigureAwait(true);
-            if (_manifest is null && _githubUpdate is null)
+            if (_githubUpdate is null)
             {
                 return;
             }
@@ -219,11 +216,10 @@ public sealed partial class UpdatesViewModel : ObservableObject
                         CultureInfo.InvariantCulture,
                         $"Downloading... {value.BytesReceived / 1048576.0:0.0} MB");
             });
-            string version = _manifest?.Version
-                             ?? _githubUpdate!.LatestVersion.TrimStart('v', 'V');
-            UpdateDownloadResult result = _manifest is not null
-                ? await _service.DownloadAsync(_manifest, rid, progress).ConfigureAwait(true)
-                : await _service.DownloadGitHubReleaseAsync(_githubUpdate!, rid, progress).ConfigureAwait(true);
+            string version = _githubUpdate.LatestVersion.TrimStart('v', 'V');
+            UpdateDownloadResult result = await _service
+                .DownloadAsync(_githubUpdate, rid, progress)
+                .ConfigureAwait(true);
             if (!result.Succeeded)
             {
                 LastError = result.Error;
@@ -234,6 +230,11 @@ public sealed partial class UpdatesViewModel : ObservableObject
             Progress = 1;
             StatusText = "The package was verified and is ready to open.";
             LoadFromState(_service.State, StatusText);
+            if (_service.State.InstallAutomatically)
+            {
+                _ = QueueAutomaticInstallOnExit();
+            }
+
             _shell.ShowToast("Update " + version + " was verified.");
             _shell.AddLog(
                 LogLevel.Info,
@@ -257,7 +258,8 @@ public sealed partial class UpdatesViewModel : ObservableObject
     [RelayCommand]
     private void SkipVersion()
     {
-        string? version = _manifest?.Version ?? _service.State.AvailableVersion;
+        string? version = _service.State.AvailableVersion
+                          ?? _githubUpdate?.LatestVersion.TrimStart('v', 'V');
         if (string.IsNullOrWhiteSpace(version))
         {
             return;
@@ -511,7 +513,6 @@ public sealed partial class UpdatesViewModel : ObservableObject
         }
 
         _service.UpdatePreferences(state => state with { Channel = UpdateChannels.ToKey(channel) });
-        _manifest = null;
         _githubUpdate = null;
         LoadFromState(_service.State, "Channel set to " + UpdateChannels.ToKey(channel) + ".");
     }
@@ -592,15 +593,9 @@ public sealed partial class UpdatesViewModel : ObservableObject
             InstallAutomatically = state.InstallAutomatically;
             InstallOnExit = state.InstallOnExit;
             HasPendingUpdate = state.PendingVersion is not null;
-            bool checkFailed = string.Equals(state.LastResult, UpdateCheckResults.Failed, StringComparison.Ordinal)
-                               || string.Equals(state.LastResult, UpdateCheckResults.Untrusted, StringComparison.Ordinal);
+            bool checkFailed = string.Equals(state.LastResult, UpdateCheckResults.Failed, StringComparison.Ordinal);
             LastError = checkFailed
-                ? state.LastError ?? (string.Equals(
-                    state.LastResult,
-                    UpdateCheckResults.Failed,
-                    StringComparison.Ordinal)
-                    ? state.LastUpdateMessage
-                    : null)
+                ? state.LastError ?? state.LastUpdateMessage
                 : string.Equals(state.LastUpdateResult, UpdateResultKeys.Failed, StringComparison.Ordinal)
                     ? state.LastUpdateMessage
                     : null;
@@ -634,14 +629,12 @@ public sealed partial class UpdatesViewModel : ObservableObject
                 UpdateCheckResults.UpToDate => "XGrid is up to date.",
                 UpdateCheckResults.Available => "A newer release is available.",
                 UpdateCheckResults.Skipped => "The available version is skipped.",
-                UpdateCheckResults.NoManifest => "No signed update manifest is published for this channel.",
                 UpdateCheckResults.Offline => "The host is offline.",
                 UpdateCheckResults.Metered => "The connection is metered; the automatic check was skipped.",
-                UpdateCheckResults.Untrusted => "The update manifest failed signature verification.",
                 UpdateCheckResults.Failed => "The last update check failed.",
                 UpdateCheckResults.NotDue => "The next automatic check is not due yet.",
                 UpdateCheckResults.Disabled => "Update checks are disabled.",
-                _ => "The signed update manifest has not been checked yet.",
+                _ => "Updates have not been checked yet.",
             };
         }
         finally

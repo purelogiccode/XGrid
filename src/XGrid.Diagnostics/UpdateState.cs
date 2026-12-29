@@ -68,10 +68,10 @@ public sealed record UpdateState
     /// <summary>Gets the staged package kind key.</summary>
     public string? StagedKind { get; init; }
 
-    /// <summary>Gets the signed SHA-256 of the staged package.</summary>
+    /// <summary>Gets the published SHA-256 of the staged package.</summary>
     public string? StagedSha256 { get; init; }
 
-    /// <summary>Gets the signed size of the staged package in bytes.</summary>
+    /// <summary>Gets the published size of the staged package in bytes.</summary>
     public long? StagedSize { get; init; }
 
     /// <summary>Gets a value indicating whether the staged package installs when XGrid next exits.</summary>
@@ -122,19 +122,6 @@ public sealed record UpdateState
     /// <summary>Gets the retained backup of the previous version.</summary>
     public string? PreviousBackupPath { get; init; }
 
-    /// <summary>
-    /// Gets the SHA-256 of a manifest that failed signature verification. The
-    /// updater refuses the same bytes again instead of retrying an untrusted
-    /// document.
-    /// </summary>
-    public string? RejectedManifestSha256 { get; init; }
-
-    /// <summary>
-    /// Gets the SHA-256 of the embedded public key that rejected the manifest.
-    /// A cached rejection is ignored after the update key is rotated.
-    /// </summary>
-    public string? RejectedManifestKeySha256 { get; init; }
-
     /// <summary>Returns a state with every value inside its accepted range.</summary>
     /// <returns>The normalized state.</returns>
     public UpdateState Normalize()
@@ -145,13 +132,6 @@ public sealed record UpdateState
         string? stagedVersion = Clean(StagedVersion);
         string? stagedPath = Clean(StagedPath);
         string? stagedKind = Clean(StagedKind);
-        if (stagedVersion is null || stagedPath is null || stagedKind is null)
-        {
-            stagedVersion = null;
-            stagedPath = null;
-            stagedKind = null;
-        }
-
         string? stagedSha256 = Clean(StagedSha256)?.ToLowerInvariant();
         if (stagedSha256 is null || stagedSha256.Length != 64 || !IsHex(stagedSha256))
         {
@@ -159,6 +139,19 @@ public sealed record UpdateState
         }
 
         long? stagedSize = StagedSize is > 0 ? StagedSize : null;
+        if (stagedVersion is null
+            || stagedPath is null
+            || stagedKind is null
+            || stagedSha256 is null
+            || stagedSize is null)
+        {
+            stagedVersion = null;
+            stagedPath = null;
+            stagedKind = null;
+            stagedSha256 = null;
+            stagedSize = null;
+        }
+
         bool installOnExit = InstallOnExit && stagedVersion is not null;
 
         string? pendingVersion = Clean(PendingVersion);
@@ -227,8 +220,6 @@ public sealed record UpdateState
             PreviousKind = previousKind,
             PreviousInstallPath = previousInstallPath,
             PreviousBackupPath = previousBackupPath,
-            RejectedManifestSha256 = Clean(RejectedManifestSha256)?.ToLowerInvariant(),
-            RejectedManifestKeySha256 = Clean(RejectedManifestKeySha256)?.ToLowerInvariant(),
         };
     }
 
@@ -260,11 +251,12 @@ public sealed record UpdateState
             return true;
         }
 
-        // A missing manifest or a transient failure did not complete the
-        // signed check. Retry on the next launch instead of staying quiet for
-        // a whole day, so a newly published manifest is picked up promptly.
-        if (string.Equals(LastResult, UpdateCheckResults.NoManifest, StringComparison.Ordinal)
-            || string.Equals(LastResult, UpdateCheckResults.Failed, StringComparison.Ordinal))
+        // A transient failure did not complete the check. Retry on the next
+        // launch instead of staying quiet for a whole day. "no-manifest" and
+        // "untrusted" are legacy signed-update results from older builds.
+        if (string.Equals(LastResult, UpdateCheckResults.Failed, StringComparison.Ordinal)
+            || string.Equals(LastResult, "no-manifest", StringComparison.Ordinal)
+            || string.Equals(LastResult, "untrusted", StringComparison.Ordinal))
         {
             return true;
         }
@@ -478,12 +470,6 @@ public static class UpdateCheckResults
 
     /// <summary>The user skipped the available version.</summary>
     public const string Skipped = "skipped";
-
-    /// <summary>The manifest signature was invalid.</summary>
-    public const string Untrusted = "untrusted";
-
-    /// <summary>No update manifest is published for the channel.</summary>
-    public const string NoManifest = "no-manifest";
 
     /// <summary>The check failed for another reason.</summary>
     public const string Failed = "failed";

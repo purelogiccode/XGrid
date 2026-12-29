@@ -53,15 +53,18 @@ public sealed class UpdateDownloadTests : IDisposable
     }
 
     [Theory]
-    [InlineData("win-x64", "XGrid-Setup-win-x64.exe")]
-    [InlineData("win-arm64", "XGrid-Setup-win-arm64.exe")]
+    [InlineData("win-x64", "XGrid-win-x64.zip")]
+    [InlineData("win-arm64", "XGrid-win-arm64.zip")]
     [InlineData("linux-x64", "XGrid-linux-x64.AppImage")]
     [InlineData("linux-arm64", "XGrid-linux-arm64.AppImage")]
     [InlineData("osx-arm64", "XGrid-osx-arm64.dmg")]
-    public void SelectAsset_PrefersTheNativePackage(string rid, string expected)
+    public void SelectAsset_PrefersTheUpdatablePackage(string rid, string expected)
     {
         GitHubUpdateInfo update = CreateUpdate(
             Asset("XGrid-win-x64.zip"),
+            Asset("XGrid-win-arm64.zip"),
+            Asset("XGrid-Setup-win-x64.exe"),
+            Asset("XGrid-Setup-win-arm64.exe"),
             Asset("XGrid-linux-x64.tar.gz"),
             Asset("XGrid-osx-arm64.tar.gz"),
             Asset(expected));
@@ -92,6 +95,23 @@ public sealed class UpdateDownloadTests : IDisposable
     public void GetPackageKind_ClassifiesTheReleaseFiles(string name, UpdatePackageKind expected)
     {
         Assert.Equal(expected, GitHubUpdateDownloader.GetPackageKind(name));
+    }
+
+    [Theory]
+    [InlineData("..")]
+    [InlineData(".")]
+    [InlineData("...")]
+    public void DefaultDownloadDirectory_RejectsTraversalVersionNames(string version)
+    {
+        string path = GitHubUpdateDownloader.DefaultDownloadDirectory(version);
+
+        Assert.Equal(
+            Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "XGrid",
+                "updates",
+                "update"),
+            path);
     }
 
     [Fact]

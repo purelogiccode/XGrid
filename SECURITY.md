@@ -34,44 +34,28 @@ Include:
 - Firmware or game images you do not have the right to use.
 - Unsupported Linux/macOS core configurations.
 
-## Update signing and recovery
+## Update verification and recovery
 
-Automatic updates trust two independent layers:
+XGrid uses a simple GitHub Releases update mechanism with no signing key or
+signed manifest:
 
-- an offline ECDSA P-256 release key whose public half is embedded in
-  `src/XGrid.Diagnostics/UpdateManifest.cs`; the detached signature covers the
-  exact manifest bytes and every package row has its own signature over RID,
-  HTTPS URL, size, SHA-256 and package kind;
-- the platform identity of the package: Authenticode for Windows installers
-  and Developer ID signing plus notarization (Gatekeeper) for macOS bundles.
-  When a Windows installer is unsigned, the signed manifest names the portable
-  archive, which XGrid extracts itself after signed size and SHA-256
-  verification. Linux AppImages are verified by signed size, SHA-256 and ELF
-  validation before the atomic replacement.
+- the GitHub Releases API over HTTPS selects the latest stable release (or the
+  latest pre-release for the beta channel) and its asset list;
+- the downloaded package is verified against the release's published
+  `SHA256SUMS-<rid>.txt` / `SHA256SUMS.txt` and the asset size reported by
+  GitHub before it is staged;
+- Windows automatic updates use the portable archive, which XGrid extracts
+  itself after verification; XGrid never launches an unsigned installer. macOS
+  automatic install accepts only a Developer ID signed, notarized bundle
+  accepted by Gatekeeper. Linux AppImages are verified by SHA-256 and ELF
+  validation before atomic replacement.
 
-When a release has no signed manifest, the older stable-channel fallback reads
-the GitHub release and verifies the package against its published checksum file
-before staging; the signed manifest remains the preferred path.
-
-Clients accept a manifest signed by any key embedded in
-`src/XGrid.Diagnostics/UpdateManifest.cs` (current and legacy rotation keys).
-
-Clients reject a manifest with a bad or missing signature, a package whose
-size or SHA-256 differs, a wrong channel, a manifest below its
-`minimumVersion`, and a staged package that is not newer than the running
-version. A rejected manifest is cached by its SHA-256 and public-key
-fingerprint so the same bytes are not fetched again.
-
-The private key is never stored in the repository; releases read it from the
-`XGRID_UPDATE_SIGNING_KEY` secret or an offline PEM file, and the release
-workflow fails if the secret is absent. Rotate by generating a new key,
-embedding its public key in `UpdateSigningKeys.PublicKeyPem`, keeping the old
-key in `UpdateSigningKeys.LegacyPublicKeyPem`, shipping that release, and only
-then signing manifests with the new key. Keep the old public key until old
-supported releases are outside the update window. If the key is lost, recover
-with a release signed by a still-trusted key or a manual install; an invalid
-signature never bypasses verification. The full client behavior, trust model
-and rollback path are documented in
+Clients reject a package whose size or SHA-256 differs from the published
+checksum, a wrong channel, a release that is not newer than the running build,
+and a staged package that fails the same checks immediately before it is
+applied. Update state, staged files, rollback backups and startup handshakes
+stay local under `XGrid/updates/`; a failed startup restores the previous
+version. The full client behavior and rollback path are documented in
 [`docs/getting-started/updating.md`](docs/getting-started/updating.md).
 
 ## Supported versions

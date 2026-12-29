@@ -57,7 +57,7 @@ internal sealed class TitlePatchManager
 
     /// <summary>Creates a manager with an explicit catalog verification key.</summary>
     /// <param name="dataDirectory">Shell data folder.</param>
-    /// <param name="catalogPublicKeyPem">Catalog public key, or null for the embedded release key.</param>
+    /// <param name="catalogPublicKeyPem">Catalog public key, or null for the embedded patch-catalog key.</param>
     internal TitlePatchManager(string dataDirectory, string? catalogPublicKeyPem)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(dataDirectory);

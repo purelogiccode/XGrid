@@ -42,9 +42,9 @@ published SHA-256 checksum before running.
 
 ## Updates
 
-XGrid checks a signed release manifest at most once per day and shows a prompt
-when a newer version is published. **Download update** verifies the signed size
-and SHA-256; **Install now** applies it after the shell and core exit and
+XGrid checks the latest GitHub release at most once per day and shows a prompt
+when a newer version is published. **Download update** verifies the published
+size and SHA-256; **Install now** applies it after the shell and core exit and
 restarts, **Install on restart** queues it for the next exit, and the verified
 package can still be opened manually. Nothing installs without your choice.
 Choose **Skip this version** to hide one release, or change the channel and run

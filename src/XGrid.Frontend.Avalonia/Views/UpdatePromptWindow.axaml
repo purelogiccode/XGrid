@@ -12,7 +12,7 @@
   <Grid RowDefinitions="Auto,Auto,*,Auto,Auto" Margin="26">
     <StackPanel Spacing="6">
       <TextBlock Text="{Binding Heading}" Classes="h2" />
-      <TextBlock Text="A newer build is published. XGrid checks the signed release manifest, downloads the package for this platform and verifies its signed size and SHA-256. You can also open the release page to choose a package yourself."
+      <TextBlock Text="A newer build is published. XGrid downloads the package for this platform from GitHub and verifies its size and SHA-256. You can also open the release page to choose a package yourself."
                  Classes="body"
                  TextWrapping="Wrap" />
     </StackPanel>
@@ -39,7 +39,7 @@
                  Foreground="{DynamicResource XgErrorBrush}"
                  TextWrapping="Wrap"
                  IsVisible="{Binding HasError}" />
-      <TextBlock Text="The signed manifest, package size and SHA-256 are checked before an update can be staged. Install now closes XGrid, applies the verified package and restarts; Install on restart queues it for the next exit."
+      <TextBlock Text="The package size and SHA-256 checksum are checked before an update can be staged. Install now closes XGrid, applies the verified package and restarts; Install on restart queues it for the next exit."
                  Classes="hint"
                  TextWrapping="Wrap" />
     </StackPanel>
@@ -60,7 +60,7 @@
                 Command="{Binding DownloadCommand}"
                 Content="Download update"
                 IsVisible="{Binding CanDownload}"
-                ToolTip.Tip="Download the package for this platform and verify the signed size and SHA-256" />
+                ToolTip.Tip="Download the package for this platform and verify its size and SHA-256" />
         <Button Classes="primary"
                 Click="OnInstallNow"
                 Content="Install now"

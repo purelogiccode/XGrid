@@ -93,7 +93,7 @@ does not stop a launch.
 | --- | --- |
 | Usage statistics | Debug log entry; the application continues. |
 | Bug report | Queued on a background worker; a failed send is not retried forever. |
-| Update check | Debug log entry; no prompt. |
+| Update check | Debug log entry; retried on the next launch. |
 | Donation check | The banner remains; the dialog explains the reason. |
 | Cover catalog | Cached catalog is used when available; local covers remain. |
 

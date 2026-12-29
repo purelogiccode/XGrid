@@ -67,10 +67,10 @@ XGRID_DISABLE_UPDATE_CHECK=1
 
 ## Update check
 
-After the window opens, XGrid checks a signed release manifest at most once per
+After the window opens, XGrid checks the latest GitHub release at most once per
 day. If a newer version exists, the dialog offers **Download update**, **Open
 GitHub**, **Skip this version** or **Later**. The download action fetches the
-package named by the manifest and verifies its signed size and SHA-256; the
+package for your platform and verifies its published size and SHA-256; the
 staged package can then be installed with **Install now** (restart after exit) or
 **Install on restart** (next exit), or opened manually. Nothing is installed
 without your choice.

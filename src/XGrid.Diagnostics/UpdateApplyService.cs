@@ -697,7 +697,7 @@ public sealed class UpdateApplyService
         {
             return UpdateApplyResult.Failure(
                 UpdateApplyStatus.Failed,
-                "The staged package has no recorded signed size and SHA-256; download it again.");
+                "The staged package has no recorded size and SHA-256; download it again.");
         }
 
         if (!File.Exists(stagedPath))
@@ -714,7 +714,7 @@ public sealed class UpdateApplyService
                 UpdateApplyStatus.Failed,
                 string.Create(
                     CultureInfo.InvariantCulture,
-                    $"The staged package has {actualSize} bytes; the signed manifest records {stagedSize.Value}."));
+                    $"The staged package has {actualSize} bytes; the update state records {stagedSize.Value}."));
         }
 
         string actualSha256;
@@ -734,7 +734,7 @@ public sealed class UpdateApplyService
         {
             return UpdateApplyResult.Failure(
                 UpdateApplyStatus.Failed,
-                "The staged package SHA-256 does not match the signed manifest; the update was refused.");
+                "The staged package SHA-256 does not match the published checksum; the update was refused.");
         }
 
         if (!VersionComparison.IsNewer(stagedVersion, _environment.RunningVersion))
@@ -1531,7 +1531,8 @@ public sealed class UpdateApplyService
             builder.Append(Array.IndexOf(invalid, character) >= 0 || character is '/' or '\\' ? '-' : character);
         }
 
-        return builder.Length == 0 ? "previous" : builder.ToString();
+        string result = builder.ToString().TrimEnd('.', ' ');
+        return result.Length == 0 || result.Trim('.').Length == 0 ? "previous" : result;
     }
 
     private void DeleteBackupContainer(string rollbackPath)

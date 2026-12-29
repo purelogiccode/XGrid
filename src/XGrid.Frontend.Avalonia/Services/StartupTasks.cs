@@ -11,7 +11,7 @@ namespace XGrid.Frontend.Avalonia.Services;
 
 /// <summary>
 /// Runs the non-blocking work that happens once per shell launch: the usage
-/// statistics hit, the periodic signed-manifest update check and the optional
+/// statistics hit, the periodic GitHub release update check and the optional
 /// update prompt.
 /// </summary>
 public static class StartupTasks
@@ -32,10 +32,9 @@ public static class StartupTasks
 
             UpdateService service = viewModel.Updates.Service;
             UpdateCheckResult result = await service.CheckAsync(manual: false).ConfigureAwait(true);
-            if (!result.UpdateAvailable
-                || (result.Manifest is null && result.GitHubRelease is null))
+            if (!result.UpdateAvailable || result.GitHubRelease is null)
             {
-                if (result.Status is UpdateCheckStatus.Untrusted or UpdateCheckStatus.Failed)
+                if (result.Status == UpdateCheckStatus.Failed)
                 {
                     Log.Warning("The update check did not complete: {Message}", result.Message);
                 }
@@ -48,8 +47,7 @@ public static class StartupTasks
                 return;
             }
 
-            string latestVersion = result.Manifest?.Version
-                                   ?? result.GitHubRelease!.LatestVersion.TrimStart('v', 'V');
+            string latestVersion = result.GitHubRelease.LatestVersion.TrimStart('v', 'V');
             Log.Information(
                 "A newer release is available: {LatestVersion} (running {CurrentVersion})",
                 latestVersion,
@@ -66,13 +64,9 @@ public static class StartupTasks
                 string? rid = GitHubUpdateDownloader.SelectTargetRid();
                 if (rid is not null)
                 {
-                    UpdateDownloadResult download = result.Manifest is not null
-                        ? await service
-                            .DownloadAsync(result.Manifest, rid)
-                            .ConfigureAwait(true)
-                        : await service
-                            .DownloadGitHubReleaseAsync(result.GitHubRelease!, rid)
-                            .ConfigureAwait(true);
+                    UpdateDownloadResult download = await service
+                        .DownloadAsync(result.GitHubRelease, rid)
+                        .ConfigureAwait(true);
                     if (download.Succeeded)
                     {
                         Log.Information(
@@ -174,11 +168,7 @@ public static class StartupTasks
             }
 
             var dialogs = new FileDialogService { Window = owner };
-            await dialogs.OpenUriAsync(
-                    result.Manifest?.ReleaseNotesUrl
-                    ?? result.GitHubRelease?.ReleaseUrl
-                    ?? new Uri(options.RepositoryUrl + "/releases", UriKind.Absolute))
-                .ConfigureAwait(true);
+            await dialogs.OpenUriAsync(result.GitHubRelease.ReleaseUrl).ConfigureAwait(true);
         }
         catch (Exception exception)
         {

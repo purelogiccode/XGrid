@@ -1115,32 +1115,27 @@ SHA-256. It never installs silently. Automatic updates extend that flow without
 weakening it: the check and download can run in the background, but the install
 is staged, verified and applied with a clear restart/rollback path.
 
-**Status:** `[x]` complete. The signed manifest schema and verifier, the
-shared update state, the periodic/channel/skip flow, verified downloads, staged
-apply and rollback/startup handshake, the Settings → Updates and About install
-actions, the CLI apply/rollback commands, the release manifest/signing scripts
-and the release N-1 to N update gate are in. Windows production signing and
-macOS notarization (§4.1 H2) stay external prerequisites: the updater verifies
-Authenticode on Windows installers and Developer ID/notarization on macOS
-bundles, and refuses unsigned or ad-hoc builds with a clear reason.
+**Status:** `[x]` complete. The updater uses the GitHub Releases API directly
+with a shared update state, periodic/channel/skip flow, SHA-256 verified
+downloads, staged apply and rollback/startup handshake, Settings → Updates and
+About install actions, CLI apply/rollback commands and the release N-1 to N
+update gate. There is no update signing key or manifest. Windows automatic
+updates use the portable archive; macOS automatic install still requires
+Developer ID signing and notarization.
 
 **Design.**
 
-1. [x] Publish a signed update manifest per release:
-       `schema`, `channel` (`stable`/`beta`), `version`, `releaseNotesUrl`,
-       `publishedUtc`, `minimumVersion`, and one entry per RID with `url`,
-       `size`, `sha256`, `installerKind` and `signature`. Sign the manifest with
-       an offline release key (ECDSA P-256 or Ed25519); embed only the public
-       key in the app. A detached signature over the manifest plus the per-file
-       SHA-256 is mandatory. `scripts/update-manifest.ps1` writes and signs the
-       manifest; `scripts/update-signing-key.ps1` manages the key;
-       `UpdateManifestCodec` verifies the detached and per-package signatures.
+1. [x] Check the latest GitHub release (or latest pre-release for beta) and
+       select the package for the running RID. Verify the downloaded package
+       against its published `SHA256SUMS*.txt` file and the asset size before
+       staging it. `GitHubUpdateChecker` and `GitHubUpdateDownloader` implement
+       the check and verified download without a release signing key.
 2. [x] Extend the updater service: periodic check (default once per day, not on
        every launch), manual **Check now**, channel selection, skip-this-version,
        release-notes link and a persisted last-check/result state. Respect
-       metered/offline networks; never retry a manifest that failed signature
-       verification. `UpdateService` and `UpdateStateStore` implement this; the
-       shell and CLI share `update-state.json`.
+       metered/offline networks and retry transient failures on the next
+       launch. `UpdateService` and `UpdateStateStore` implement this; the shell
+       and CLI share `update-state.json`.
 3. [x] Download to a temporary file with bounded retry and progress, verify
        size, SHA-256 and signature before use, and delete a failed download.
        Never execute a downloaded installer or archive from the download folder.

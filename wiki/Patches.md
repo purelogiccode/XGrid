@@ -91,7 +91,7 @@ entries and local patches continue to work.
   optional `recommendedSettings` (the `settings.json` per-title override
   shape), and optional `patches`.
 - `catalog.json.sig` is the base64 ECDSA P-256/SHA-256 detached signature of
-  the exact manifest bytes against the embedded release key.
+  the exact manifest bytes against the embedded patch-catalog key.
 - Each `patches` item has a relative `file` path inside the catalog folder,
   its `sha256`, and a base64 detached signature of the exact patch file bytes.
 - A bad or missing manifest signature rejects the catalog; a tampered or

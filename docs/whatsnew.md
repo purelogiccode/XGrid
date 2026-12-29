@@ -1,5 +1,36 @@
 # What's new
 
+## Unreleased
+
+### Simple automatic updates
+
+- **No signing key or manifest:** XGrid now checks the latest GitHub release
+  directly, selects the package for the running platform, verifies the
+  published SHA-256 checksum and asset size, and stages the update for
+  **Install now** or **Install on restart**. The update manifest, signing-key
+  secret and key-rotation steps were removed from the app, scripts, release
+  workflow and documentation.
+- **Working auto-update:** automatic checks now use the same GitHub release
+  path as **Check now**, a failed or missing-release check retries on the next
+  launch, and enabling **Install updates automatically** queues a verified
+  staged package (including portable archives) for the next normal exit without
+  prompting again.
+- **Windows-safe auto-apply:** Windows automatic updates use the verified
+  portable archive and replace the install folder after the shell exits, so an
+  unsigned installer never runs automatically.
+
+### Review fixes
+
+- Removed the stale signing-key and signed-manifest UI text and updated the
+  update-state migration for older `no-manifest`/`untrusted` results.
+- Hardened update path handling: version folders and rollback folders reject
+  `.`/`..` and trailing-dot names, and download directories use the bare
+  version consistently.
+- Invalid staged package state (missing hash, size, path or kind) is cleared as
+  one record instead of leaving a half-valid staged entry.
+- A cancelled GitHub check is no longer recorded as a failed check, and manual
+  downloads honor **Install updates automatically** when it is enabled.
+
 ## XGrid 0.10.0
 
 XGrid 0.10.0 expands what the core can play and expose: community disc mods,

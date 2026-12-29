@@ -6,7 +6,7 @@ using System.Threading;
 
 namespace XGrid.Diagnostics;
 
-/// <summary>Extracts a signed portable update archive without allowing path traversal.</summary>
+/// <summary>Extracts a verified portable update archive without allowing path traversal.</summary>
 internal static class UpdatePackageExtractor
 {
     /// <summary>Extracts a zip or tar.gz package into an empty staging folder.</summary>

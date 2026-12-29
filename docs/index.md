@@ -11,6 +11,11 @@ and input plumbing, diagnostics and packaging.
 > firmware, BIOS images, EEPROMs, hard-disk images or game data. You must supply
 > your own legally obtained files.
 
+> **Unreleased:** automatic updates now use a simple GitHub release check
+> with SHA-256 verification and no signing key. See
+> [Updating XGrid](getting-started/updating.md) and
+> [What's new](whatsnew.md).
+>
 > **New in 0.10.0:** community mods (`.ips`/`.JMP` and `mod.txt` + `files/`
 > overlays), scripted cheats, extracted game folders, hard-drive save/download
 > import with re-signing and custom soundtrack creation, 5.1 surround audio, the
@@ -61,7 +66,7 @@ change next.
 | **Console profile** | EEPROM region, language, video standard, video/audio flags and DVD region applied without hand-editing; per-title video flags; auto region from the disc certificate |
 | **Network play** | Two- to four-console Xbox System Link over the user's lobby (host/join codes, room slots, ready state, per-console local player counts, direct NAT punch-through, host-star UDP relay and local DHCP/ARP bridging), a two-cabinet Chihiro link over the lobby TCP relay, the optional **Xbox Live (Insignia)** profile with a core NAT DNS override and connectivity test, a **LAN adapter (pcap)** profile, and NAT port forwarding rules |
 | **Library** | Recursive folder scan, cached startup, Xbox/Chihiro platform filter, search, filters, sorts, favorites, play time, collections, notes and flags, custom titles and covers, game info, render-test badges, keyboard and controller navigation, couch big-picture layout with a short action menu, local and online cover art |
-| **Diagnostics** | Serilog rolling logs, searchable Activity page, bug reports, usage statistics, signed update manifest with verified download plus staged **Install now** / **Install on restart** actions |
+| **Diagnostics** | Serilog rolling logs, searchable Activity page, bug reports, usage statistics, GitHub release update check with verified download plus staged **Install now** / **Install on restart** actions |
 | **Automation** | Bundled `XGrid.Cli.exe` for headless runs, scripted render test batches with core screenshots, JSON/HTML reports, media identity and session overrides |
 
 ## Highlights

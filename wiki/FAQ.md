@@ -142,8 +142,8 @@ See [Network play](Network-Play).
 
 ## How do I update?
 
-XGrid checks a signed release manifest at most once per day. The update dialog
-can download the package for your platform and verify its signed size and
+XGrid checks the latest GitHub release at most once per day. The update dialog
+can download the package for your platform and verify its published size and
 SHA-256; then **Install now** restarts into the update, **Install on restart**
 queues it for the next exit, or you can open the verified package manually.
 **Skip this version** hides one release,

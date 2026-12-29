@@ -34,7 +34,29 @@ public sealed class UpdateStateTests : IDisposable
         Assert.Null(loaded.StagedVersion);
         Assert.Null(loaded.StagedPath);
         Assert.Null(loaded.StagedKind);
+        Assert.Null(loaded.StagedSha256);
+        Assert.Null(loaded.StagedSize);
         Assert.False(File.Exists(path + ".tmp"));
+    }
+
+    [Fact]
+    public void State_WhenTheStagedHashIsMissing_ClearsTheWholeStagedRecord()
+    {
+        UpdateState normalized = new UpdateState
+        {
+            StagedVersion = "1.4.0",
+            StagedPath = "C:/updates/1.4.0/XGrid-win-x64.zip",
+            StagedKind = UpdatePackageKinds.Archive,
+            StagedSize = 42,
+            InstallOnExit = true,
+        }.Normalize();
+
+        Assert.Null(normalized.StagedVersion);
+        Assert.Null(normalized.StagedPath);
+        Assert.Null(normalized.StagedKind);
+        Assert.Null(normalized.StagedSha256);
+        Assert.Null(normalized.StagedSize);
+        Assert.False(normalized.InstallOnExit);
     }
 
     [Fact]
@@ -92,7 +114,8 @@ public sealed class UpdateStateTests : IDisposable
         Assert.False(state.IsCheckDue(now));
         Assert.True((state with { LastCheckUtc = now.AddHours(-24) }).IsCheckDue(now));
         Assert.True((state with { LastCheckUtc = null }).IsCheckDue(now));
-        Assert.True((state with { LastResult = UpdateCheckResults.NoManifest }).IsCheckDue(now));
+        Assert.True((state with { LastResult = "no-manifest" }).IsCheckDue(now));
+        Assert.True((state with { LastResult = "untrusted" }).IsCheckDue(now));
         Assert.True((state with { LastResult = UpdateCheckResults.Failed }).IsCheckDue(now));
         Assert.False((state with { LastResult = UpdateCheckResults.UpToDate }).IsCheckDue(now));
         Assert.False((state with { CheckOnStartup = false }).IsCheckDue(now));

@@ -391,70 +391,36 @@ macOS builds are ad-hoc signed and not notarized, so Gatekeeper still asks for
 confirmation. Users can verify the published SHA-256 checksums. See
 [Installation](../getting-started/installation.md#first-launch-warnings).
 
-### Update manifest signing
+### Update metadata and checksums
 
-The updater trusts a small set of ECDSA P-256 release keys embedded in
-`src/XGrid.Diagnostics/UpdateManifest.cs`. The private key is never committed.
+The updater uses the GitHub Releases API directly; there is no update signing
+key, signed manifest or release signing secret. Each release must publish the
+standard archives and their `SHA256SUMS-<rid>.txt` / `SHA256SUMS.txt` files.
+`scripts/package.ps1` writes those checksum files and `package-manifest.json`,
+and `scripts/package-verify.ps1` verifies the archives against them.
 
-| Secret | Meaning |
-| --- | --- |
-| `XGRID_UPDATE_SIGNING_KEY` | Base64 of the PKCS#8 private key PEM used to sign the update manifest. |
-
-Generate or inspect the key with:
-
-```powershell
-pwsh -File scripts/update-signing-key.ps1
-pwsh -File scripts/update-signing-key.ps1 -PrivateKeyPath data\update-signing-key.pem
-```
-
-`scripts/update-manifest.ps1` reads `dist/package-manifest.json`, selects one
-package per RID (installer when it has a valid Authenticode signature, otherwise
-the Windows portable archive; AppImage, DMG or portable archive on the other
-platforms), writes `dist/update-manifest.json` and signs both the manifest and
-each package row:
-
-```powershell
-pwsh -File scripts/update-manifest.ps1 -Dist dist -Tag v0.8.0 `
-  -Repository purelogiccode/XGrid -SigningKeyBase64 $env:XGRID_UPDATE_SIGNING_KEY
-pwsh -File scripts/package-verify.ps1 -Dist dist
-xgrid update verify --manifest dist/update-manifest.json `
-  --signature dist/update-manifest.json.sig
-```
-
-The release workflow runs the manifest step after the package gate passes and
-re-runs `package-verify.ps1`, so the manifest, signatures and packages are
-uploaded together. `XGRID_UPDATE_SIGNING_KEY` is required: the workflow fails if
-the secret is absent rather than publishing a release that clients cannot
-auto-update. `scripts/update-manifest.ps1` and `scripts/package-verify.ps1`
-verify the new manifest against any public key embedded in
-`UpdateSigningKeys.PublicKeyPems`, which catches a missing rotation.
-
-Key rotation: generate a new key, set `UpdateSigningKeys.PublicKeyPem` to its
-public half, keep the old public key in `UpdateSigningKeys.LegacyPublicKeyPem`,
-ship that build, and only then start signing manifests with the new private
-key. Keep the old public key until the last release signed with the old key is
-outside the supported `minimumVersion` window. The update state records a
-rejected manifest hash; a rotated key therefore requires a new manifest (not a
-retry of the rejected bytes). Recovery from a lost key needs a release signed
-by a still-trusted key or a manual install.
+The updater selects `XGrid-win-<arch>.zip` on Windows (portable archive),
+`XGrid-linux-<arch>.AppImage` on Linux when present, and `XGrid-osx-arm64.dmg`
+on macOS. It downloads to `%LOCALAPPDATA%\XGrid\updates\<version>\` and verifies
+the asset size and published SHA-256 before staging. Keep the checksum files in
+the release assets; missing checksums make the package undownloadable.
 
 ### Update gate
 
 The release workflow's `update-gate` job downloads the previous release,
-installs (or extracts) it into a temporary folder, applies the new signed
-package with the new `XGrid.Cli update apply` and verifies the installed
-version plus an unchanged `settings.json` and save-state file. Run it locally
-with:
+installs (or extracts) it into a temporary folder, applies the new package with
+the new `XGrid.Cli update apply` and verifies the installed version plus an
+unchanged `settings.json` and save-state file. Run it locally with:
 
 ```powershell
 pwsh -File scripts/update-release-gate.ps1 -Dist dist -PreviousTag v0.8.0
 ```
 
-Linux uses the AppImage path. Windows uses the installer path when the new
-installer has a valid Authenticode signature and otherwise falls back to the
-portable archive, because an unsigned installer is refused by design. macOS
-uses the portable archive unless `-Native` is given, because the ad-hoc DMG is
-refused until Developer ID signing and notarization are configured.
+Linux uses the AppImage path. Windows uses the portable archive by default and
+the installer only when it has a valid Authenticode signature or `-Native` is
+passed. macOS uses the portable archive unless `-Native` is given, because the
+ad-hoc DMG is refused until Developer ID signing and notarization are
+configured.
 
 See [Updating XGrid](../getting-started/updating.md) for the client behavior.
 

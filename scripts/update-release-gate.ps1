@@ -4,16 +4,14 @@ Installs the previous release, applies the new one with the update engine and
 verifies the version, settings and a save-state file survive.
 
 .DESCRIPTION
-Runs on a release host. The new release tree must carry the signed
-`update-manifest.json` and `update-manifest.json.sig`. The previous release is
-downloaded from GitHub and installed (or extracted) into a temporary folder.
-The new release's packaged `XGrid.Cli update apply` replaces that install, then
-the script checks the installed version, `settings.json` and a save-state file.
+Runs on a release host. The previous release is downloaded from GitHub and
+installed (or extracted) into a temporary folder. The new release's packaged
+`XGrid.Cli update apply` replaces that install, then the script checks the
+installed version, `settings.json` and a save-state file.
 
-The preferred native package (Windows installer, Linux AppImage, macOS DMG) is
-used when it can be applied automatically. An unsigned Windows installer and an
-ad-hoc signed macOS disk image are deliberately refused by the updater, so the
-script uses the portable archive in that case unless `-Native` is passed.
+The updater selects the portable archive on Windows; the Linux AppImage and an
+explicit macOS `-Native` DMG are used when requested. The portable archive is
+the default fallback on every platform.
 
 .PARAMETER Dist
 New release tree produced by scripts/package.ps1 (default `dist`).
@@ -127,10 +125,11 @@ function Start-Installer([string]$Installer, [string]$InstallDirectory) {
 if ([string]::IsNullOrWhiteSpace($Rid)) { $Rid = Get-HostRid }
 if ([string]::IsNullOrWhiteSpace($Rid)) { Fail 'this host has no supported release RID' }
 
-$manifestPath = Join-Path $distPath 'update-manifest.json'
-$signaturePath = Join-Path $distPath 'update-manifest.json.sig'
+$manifestPath = Join-Path $distPath 'package-manifest.json'
 if (-not (Test-Path $manifestPath)) { Fail "missing $manifestPath" }
-if (-not (Test-Path $signaturePath)) { Fail "missing $signaturePath" }
+$manifest = Get-Content $manifestPath -Raw | ConvertFrom-Json
+$newVersion = [string]$manifest.version
+if ([string]::IsNullOrWhiteSpace($newVersion)) { Fail 'package-manifest.json has no version' }
 
 if ([string]::IsNullOrWhiteSpace($PreviousTag)) {
     try {
@@ -164,34 +163,26 @@ try {
     $newCli = Join-Path $newDir $cliName
     if (-not (Test-Path $newCli)) { Fail "the new archive has no $cliName" }
 
-    $verifyOutput = & $newCli update verify --manifest $manifestPath --signature $signaturePath 2>&1
-    if ($LASTEXITCODE -ne 0) {
-        Fail ("the signed update manifest did not verify: " + (($verifyOutput | Out-String).Trim()))
-    }
-    Write-Host (($verifyOutput | Select-Object -First 1 | Out-String).Trim())
-
-    $manifest = Get-Content $manifestPath -Raw | ConvertFrom-Json
-    $newVersion = [string]$manifest.version
-    if ([string]::IsNullOrWhiteSpace($newVersion)) { Fail 'the update manifest has no version' }
-    $asset = @($manifest.assets | Where-Object { [string]$_.rid -eq $Rid } | Select-Object -First 1)
-    if ($asset.Count -eq 0) { Fail "the update manifest has no $Rid package" }
-    $asset = $asset[0]
-
     $mode = 'portable'
+    $nativePackage = Join-Path $distPath "XGrid-Setup-$Rid.exe"
     if (-not $Portable) {
-        $kind = [string]$asset.installerKind
-        if ($Rid.StartsWith('win-', [StringComparison]::Ordinal) -and $kind -eq 'installer') {
-            $installerPath = Join-Path $distPath (Split-Path ([uri]$asset.url).AbsolutePath -Leaf)
-            $signature = if (Test-Path $installerPath) { Get-AuthenticodeSignature -LiteralPath $installerPath } else { $null }
+        if ($Rid.StartsWith('win-', [StringComparison]::Ordinal) -and (Test-Path $nativePackage)) {
+            $signature = Get-AuthenticodeSignature -LiteralPath $nativePackage
             if ($Native -or ($signature -and $signature.Status -eq 'Valid')) {
                 $mode = 'installer'
             }
         }
-        elseif ($Rid.StartsWith('linux-', [StringComparison]::Ordinal) -and $kind -eq 'appimage') {
-            $mode = 'appimage'
+        elseif ($Rid.StartsWith('linux-', [StringComparison]::Ordinal)) {
+            $nativePackage = Join-Path $distPath "XGrid-$Rid.AppImage"
+            if (Test-Path $nativePackage) {
+                $mode = 'appimage'
+            }
         }
-        elseif ($Rid.StartsWith('osx-', [StringComparison]::Ordinal) -and $kind -eq 'dmg' -and $Native) {
-            $mode = 'dmg'
+        elseif ($Rid.StartsWith('osx-', [StringComparison]::Ordinal) -and $Native) {
+            $nativePackage = Join-Path $distPath "XGrid-$Rid.dmg"
+            if (Test-Path $nativePackage) {
+                $mode = 'dmg'
+            }
         }
     }
 
@@ -220,15 +211,13 @@ try {
 
     $applyPackage = $newArchive
     $applyKind = 'archive'
-    $applySha = Get-Sha256 $newArchive
-    $applySize = (Get-Item $newArchive).Length
     if ($mode -ne 'portable') {
-        $applyPackage = Join-Path $distPath (Split-Path ([uri]$asset.url).AbsolutePath -Leaf)
+        $applyPackage = $nativePackage
         if (-not (Test-Path $applyPackage)) { Fail "missing native package $applyPackage" }
-        $applyKind = [string]$asset.installerKind
-        $applySha = ([string]$asset.sha256).ToLowerInvariant()
-        $applySize = [long]$asset.size
+        $applyKind = $mode
     }
+    $applySha = Get-Sha256 $applyPackage
+    $applySize = (Get-Item $applyPackage).Length
 
     $state = [ordered]@{
         SchemaVersion = 1
@@ -321,7 +310,7 @@ try {
 
     if ($mode -eq 'appimage') {
         $actualHash = Get-Sha256 $appImageTarget
-        if ($actualHash -ne ([string]$asset.sha256).ToLowerInvariant()) {
+        if ($actualHash -ne $applySha.ToLowerInvariant()) {
             Fail "the AppImage file was not replaced with the verified package"
         }
         $previousExtractMode = $env:APPIMAGE_EXTRACT_AND_RUN

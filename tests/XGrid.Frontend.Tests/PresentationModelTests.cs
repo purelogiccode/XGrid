@@ -170,28 +170,17 @@ public sealed class PresentationModelTests : IDisposable
         }));
         var options = new DiagnosticsOptions { Version = "1.2.3" };
         var service = new UpdateService(options, store);
-        var manifest = new UpdateManifest
+        var update = new GitHubUpdateInfo
         {
-            Channel = UpdateChannel.Stable,
-            Version = "1.4.0",
-            PublishedUtc = new DateTimeOffset(2026, 12, 20, 0, 0, 0, TimeSpan.Zero),
-            Assets =
-            [
-                new UpdateManifestAsset
-                {
-                    Rid = "win-x64",
-                    Url = "https://github.com/purelogiccode/XGrid/releases/download/v1.4.0/XGrid-Setup-win-x64.exe",
-                    Size = payload.Length,
-                    Sha256 = hash,
-                    InstallerKind = UpdatePackageKind.Installer,
-                    Signature = "c2ln",
-                },
-            ],
+            CurrentVersion = options.Version,
+            LatestVersion = "v1.4.0",
+            ReleaseUrl = new Uri("https://example.test/releases/v1.4.0", UriKind.Absolute),
+            Assets = [Asset("XGrid-Setup-win-x64.exe", payload.Length)],
         };
         var result = new UpdateCheckResult
         {
             Status = UpdateCheckStatus.Available,
-            Manifest = manifest,
+            GitHubRelease = update,
             State = store.Load(),
             Message = "XGrid 1.4.0 is available.",
         };
@@ -326,28 +315,17 @@ public sealed class PresentationModelTests : IDisposable
         }));
         var options = new DiagnosticsOptions { Version = "1.2.3" };
         var service = new UpdateService(options, store);
-        var manifest = new UpdateManifest
+        var update = new GitHubUpdateInfo
         {
-            Channel = UpdateChannel.Stable,
-            Version = "1.4.0",
-            PublishedUtc = new DateTimeOffset(2026, 12, 20, 0, 0, 0, TimeSpan.Zero),
-            Assets =
-            [
-                new UpdateManifestAsset
-                {
-                    Rid = "linux-x64",
-                    Url = "https://github.com/purelogiccode/XGrid/releases/download/v1.4.0/XGrid-linux-x64.AppImage",
-                    Size = 4,
-                    Sha256 = new string('b', 64),
-                    InstallerKind = UpdatePackageKind.AppImage,
-                    Signature = "c2ln",
-                },
-            ],
+            CurrentVersion = options.Version,
+            LatestVersion = "v1.4.0",
+            ReleaseUrl = new Uri("https://example.test/releases/v1.4.0", UriKind.Absolute),
+            Assets = [Asset("XGrid-linux-x64.AppImage", 4)],
         };
         var result = new UpdateCheckResult
         {
             Status = UpdateCheckStatus.Available,
-            Manifest = manifest,
+            GitHubRelease = update,
             State = store.Load(),
             Message = "XGrid 1.4.0 is available.",
         };

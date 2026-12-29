@@ -3299,8 +3299,6 @@ internal static class Program
         string action = args[1].ToLowerInvariant();
         string? channel = null;
         string? rid = null;
-        string? manifestPath = null;
-        string? signaturePath = null;
         string? installDirectory = null;
         string? installFile = null;
         string? appBundle = null;
@@ -3321,12 +3319,6 @@ internal static class Program
                     break;
                 case "--rid":
                     rid = NextValue(args, ref i);
-                    break;
-                case "--manifest":
-                    manifestPath = NextValue(args, ref i);
-                    break;
-                case "--signature":
-                    signaturePath = NextValue(args, ref i);
                     break;
                 case "--install-dir":
                     installDirectory = NextValue(args, ref i);
@@ -3395,17 +3387,9 @@ internal static class Program
                 {
                     UpdateCheckResult result = service.CheckAsync(manual: true).GetAwaiter().GetResult();
                     PrintUpdateResult(result, json);
-                    if (downloadAfterCheck && result.UpdateAvailable)
+                    if (downloadAfterCheck && result.UpdateAvailable && result.GitHubRelease is not null)
                     {
-                        if (result.Manifest is not null)
-                        {
-                            return DownloadUpdate(service, result.Manifest, rid, json);
-                        }
-
-                        if (result.GitHubRelease is not null)
-                        {
-                            return DownloadGitHubUpdate(service, result.GitHubRelease, rid, json);
-                        }
+                        return DownloadUpdate(service, result.GitHubRelease, rid, json);
                     }
 
                     return result.Status is UpdateCheckStatus.Available
@@ -3415,69 +3399,16 @@ internal static class Program
                         : 1;
                 }
 
-            case "verify":
-                {
-                    if (manifestPath is null || signaturePath is null)
-                    {
-                        Console.Error.WriteLine("update verify needs --manifest <path> --signature <path>");
-                        return 1;
-                    }
-
-                    UpdateManifest? manifest = ReadUpdateManifest(manifestPath, signaturePath, out string error);
-                    if (manifest is null)
-                    {
-                        Console.Error.WriteLine($"UPDATE UNTRUSTED: {error}");
-                        return 1;
-                    }
-
-                    Console.WriteLine($"UPDATE VERIFIED: {manifest.Version} ({UpdateChannels.ToKey(manifest.Channel)})");
-                    foreach (UpdateManifestAsset asset in manifest.Assets)
-                    {
-                        Console.WriteLine(
-                            $"  {asset.Rid}  {UpdatePackageKinds.ToKey(asset.InstallerKind)}  {asset.Size} bytes  {asset.Sha256[..16]}...  {asset.Url}");
-                    }
-
-                    return 0;
-                }
-
             case "download":
                 {
-                    UpdateManifest? manifest;
-                    if (manifestPath is not null)
+                    UpdateCheckResult check = service.CheckAsync(manual: true).GetAwaiter().GetResult();
+                    PrintUpdateResult(check, json);
+                    if (!check.UpdateAvailable || check.GitHubRelease is null)
                     {
-                        if (signaturePath is null)
-                        {
-                            Console.Error.WriteLine("update download --manifest needs --signature <path>");
-                            return 1;
-                        }
-
-                        manifest = ReadUpdateManifest(manifestPath, signaturePath, out string error);
-                        if (manifest is null)
-                        {
-                            Console.Error.WriteLine($"UPDATE UNTRUSTED: {error}");
-                            return 1;
-                        }
-                    }
-                    else
-                    {
-                        UpdateCheckResult check = service.CheckAsync(manual: true).GetAwaiter().GetResult();
-                        PrintUpdateResult(check, json);
-                        if (!check.UpdateAvailable)
-                        {
-                            return 1;
-                        }
-
-                        if (check.Manifest is null)
-                        {
-                            return check.GitHubRelease is not null
-                                ? DownloadGitHubUpdate(service, check.GitHubRelease, rid, json)
-                                : 1;
-                        }
-
-                        manifest = check.Manifest;
+                        return 1;
                     }
 
-                    return DownloadUpdate(service, manifest, rid, json);
+                    return DownloadUpdate(service, check.GitHubRelease, rid, json);
                 }
 
             case "apply":
@@ -3790,23 +3721,14 @@ internal static class Program
         Console.Error.WriteLine($"UPDATE {result.Status.ToString().ToUpperInvariant()}: {result.Message}");
     }
 
-    private static int DownloadUpdate(UpdateService service, UpdateManifest manifest, string? rid, bool json)
-    {
-        return DownloadWithProgress(
-            targetRid => service.DownloadAsync(manifest, targetRid, DownloadProgress()),
-            manifest.Version,
-            rid,
-            json);
-    }
-
-    private static int DownloadGitHubUpdate(
+    private static int DownloadUpdate(
         UpdateService service,
         GitHubUpdateInfo update,
         string? rid,
         bool json)
     {
         return DownloadWithProgress(
-            targetRid => service.DownloadGitHubReleaseAsync(update, targetRid, DownloadProgress()),
+            targetRid => service.DownloadAsync(update, targetRid, DownloadProgress()),
             update.LatestVersion.TrimStart('v', 'V'),
             rid,
             json);
@@ -3864,27 +3786,9 @@ internal static class Program
         });
     }
 
-    private static UpdateManifest? ReadUpdateManifest(string path, string signaturePath, out string error)
-    {
-        try
-        {
-            byte[] json = File.ReadAllBytes(path);
-            string signature = File.ReadAllText(signaturePath).Trim();
-            return UpdateManifestCodec.TryRead(json, signature, out UpdateManifest? manifest, out error)
-                ? manifest
-                : null;
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-        {
-            error = exception.Message;
-            return null;
-        }
-    }
-
     private static void PrintUpdateResult(UpdateCheckResult result, bool json)
     {
-        string? version = result.Manifest?.Version
-                          ?? result.GitHubRelease?.LatestVersion.TrimStart('v', 'V');
+        string? version = result.GitHubRelease?.LatestVersion.TrimStart('v', 'V');
         if (json)
         {
             Console.WriteLine(JsonSerializer.Serialize(new
@@ -3901,16 +3805,7 @@ internal static class Program
         }
 
         Console.WriteLine($"UPDATE {result.Status.ToString().ToUpperInvariant()}: {result.Message}");
-        if (result.Manifest is not null)
-        {
-            Console.WriteLine($"  version={result.Manifest.Version} channel={UpdateChannels.ToKey(result.Manifest.Channel)} " +
-                              $"published={result.Manifest.PublishedUtc:u}");
-            if (result.Manifest.ReleaseNotesUrl is not null)
-            {
-                Console.WriteLine($"  notes={result.Manifest.ReleaseNotesUrl}");
-            }
-        }
-        else if (result.GitHubRelease is not null)
+        if (result.GitHubRelease is not null)
         {
             Console.WriteLine($"  version={version} channel={result.State.Channel} source=github");
             Console.WriteLine($"  notes={result.GitHubRelease.ReleaseUrl}");
@@ -3919,10 +3814,9 @@ internal static class Program
 
     private static void PrintUpdateUsage()
     {
-        Console.WriteLine("Usage: xgrid update <check|download|verify|apply|rollback|status|skip|channel> [options]");
+        Console.WriteLine("Usage: xgrid update <check|download|apply|rollback|status|skip|channel> [options]");
         Console.WriteLine("  check [--channel stable|beta] [--json] [--download]");
-        Console.WriteLine("  download [--manifest <path> --signature <path>] [--rid <rid>] [--json]");
-        Console.WriteLine("  verify --manifest <path> --signature <path>");
+        Console.WriteLine("  download [--rid <rid>] [--json]");
         Console.WriteLine("  apply [--restart] [--wait-pid <pid>] [--portable-consent] [--json]");
         Console.WriteLine("        [--install-dir <path>] [--install-file <path>] [--app-bundle <path>] [--data-dir <path>]");
         Console.WriteLine("        [--running-version <version>]");
@@ -3994,11 +3888,9 @@ internal static class Program
         Console.WriteLine(
             "                   Run scripted headless render tests and write JSON/HTML reports + core screenshots");
         Console.WriteLine("  update check [--channel stable|beta] [--json] [--download]");
-        Console.WriteLine("                   Check the signed release manifest and optionally download it");
-        Console.WriteLine("  update download [--manifest <path> --signature <path>] [--rid <rid>] [--json]");
+        Console.WriteLine("                   Check the latest GitHub release and optionally download it");
+        Console.WriteLine("  update download [--rid <rid>] [--json]");
         Console.WriteLine("                   Download and verify the package for this platform");
-        Console.WriteLine("  update verify --manifest <path> --signature <path>");
-        Console.WriteLine("                   Verify a detached manifest signature and every package record");
         Console.WriteLine("  update apply [--restart] [--wait-pid <pid>] [--portable-consent] [--json]");
         Console.WriteLine("                   Install the verified staged package and keep one previous version");
         Console.WriteLine("  update rollback [--restart] [--wait-pid <pid>] [--json]");

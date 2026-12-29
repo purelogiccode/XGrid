@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using XGrid.Diagnostics;
 using XGrid.Frontend.Avalonia.Models;
 
 namespace XGrid.Frontend.Avalonia.Services.Patches;
@@ -14,13 +13,13 @@ namespace XGrid.Frontend.Avalonia.Services.Patches;
 internal sealed class PatchCatalogManager
 {
     private readonly string _catalogDirectory;
-    private readonly IReadOnlyList<string> _publicKeyPems;
+    private readonly string _publicKeyPem;
     private readonly PatchCatalogStateStore _stateStore;
 
     /// <summary>Creates a catalog manager for a shell data folder.</summary>
     /// <param name="dataDirectory">Shell data folder.</param>
     public PatchCatalogManager(string dataDirectory)
-        : this(dataDirectory, UpdateSigningKeys.PublicKeyPems)
+        : this(dataDirectory, PatchCatalogSigningKey.PublicKeyPem)
     {
     }
 
@@ -28,21 +27,11 @@ internal sealed class PatchCatalogManager
     /// <param name="dataDirectory">Shell data folder.</param>
     /// <param name="publicKeyPem">PEM-encoded ECDSA P-256 public key.</param>
     internal PatchCatalogManager(string dataDirectory, string publicKeyPem)
-        : this(dataDirectory, [publicKeyPem])
-    {
-    }
-
-    private PatchCatalogManager(string dataDirectory, IReadOnlyList<string> publicKeyPems)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(dataDirectory);
-        ArgumentNullException.ThrowIfNull(publicKeyPems);
-        if (publicKeyPems.Count == 0)
-        {
-            throw new ArgumentException("At least one verification key is required.", nameof(publicKeyPems));
-        }
-
+        ArgumentException.ThrowIfNullOrWhiteSpace(publicKeyPem);
         _catalogDirectory = PatchCatalogStore.Directory(dataDirectory);
-        _publicKeyPems = publicKeyPems;
+        _publicKeyPem = publicKeyPem;
         _stateStore = new PatchCatalogStateStore(dataDirectory);
     }
 
@@ -56,7 +45,7 @@ internal sealed class PatchCatalogManager
     /// <param name="errors">Receives catalog rejection or entry errors.</param>
     public PatchCatalog LoadCatalog(out IReadOnlyList<string> errors)
     {
-        PatchCatalogLoadResult result = PatchCatalogStore.Load(_catalogDirectory, _publicKeyPems);
+        PatchCatalogLoadResult result = PatchCatalogStore.Load(_catalogDirectory, _publicKeyPem);
         errors = result.Errors;
         return result.Catalog;
     }

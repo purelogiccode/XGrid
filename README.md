@@ -103,6 +103,9 @@ application.
 - **Built for tinkering.** Command-line overrides, headless runs, JSON reports,
   rolling logs and a searchable Activity page. The portable bundle and installer
   include `XGrid.Cli.exe` beside the shell.
+- **Simple verified updates.** Checks GitHub releases, verifies the published
+  SHA-256 checksum, stages the package and installs on restart with automatic
+  rollback. No signing key or manifest setup is required.
 
 ## At a glance
 
@@ -123,7 +126,7 @@ application.
 | **Community mods** | User-supplied `.ips`/`.JMP` patches for `default.xbe` and `mod.txt` + `files/` disc overlays across ISO/XISO, CHD, CCI, ZArchive and extracted folders; the core rebuilds the XDVDFS tree in memory without modifying the image |
 | **Cheats** | Guest-RAM hex viewer, value/text scans, watch list, confirmation-gated freezes, scripted cheats in a core-side VM (`cheats.txt` line syntax with conditions, pointer chains and once/per-frame execution) and per-title cheat files with game-info discovery |
 | **Network play** | Two- to four-console Xbox System Link through the lobby with room slots, ready state, per-console local player counts, DHCP/ARP bridging, per-pair direct NAT punch-through and host-star UDP relay fallback; a two-cabinet Chihiro link over the lobby TCP relay; the optional Xbox Live (Insignia) profile; LAN adapter (pcap) mode; and NAT port forwarding |
-| **Diagnostics** | Serilog rolling logs, Activity page with filters/export and presented-frame cadence, warning/error bug reports with native core diagnostics, optional usage statistics, signed update manifest verification and verified download with staged **Install now** / **Install on restart** actions |
+| **Diagnostics** | Serilog rolling logs, Activity page with filters/export and presented-frame cadence, warning/error bug reports with native core diagnostics, optional usage statistics, GitHub release update check with SHA-256 verified download and staged **Install now** / **Install on restart** actions |
 | **Automation** | Session overrides and headless runs with JSON reports for CI and benchmarks; `XGrid.Cli.exe` ships beside the shell in the same portable bundle, installer and version |
 | **Platforms** | Windows 10/11 x64 and ARM64 (installer and portable), Linux x64 and ARM64 (archives and AppImages), macOS Apple Silicon (DMG). |
 

@@ -90,7 +90,7 @@
             <Button Classes="primary"
                     Command="{Binding Updates.CheckNowCommand}"
                     IsEnabled="{Binding Updates.CanCheck}"
-                    ToolTip.Tip="Check the signed release manifest now">
+                    ToolTip.Tip="Check GitHub for a new release now">
               <StackPanel Orientation="Horizontal" Spacing="7">
                 <PathIcon Data="{x:Static local:AppIcons.Info}"
                           Width="13"

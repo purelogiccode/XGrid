@@ -86,11 +86,6 @@ public static class GitHubUpdateDownloader
         Timeout = Timeout.InfiniteTimeSpan,
     };
 
-    static GitHubUpdateDownloader()
-    {
-        Client.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("XGrid", "update"));
-    }
-
     /// <summary>Gets the release RID for the running platform, or null when it is unsupported.</summary>
     /// <returns>A RID such as <c>win-x64</c>, or null.</returns>
     public static string? SelectTargetRid()
@@ -139,7 +134,7 @@ public static class GitHubUpdateDownloader
         return null;
     }
 
-    /// <summary>Selects the installer or archive a release publishes for one RID.</summary>
+    /// <summary>Selects the preferred package a release publishes for one RID.</summary>
     /// <param name="update">The release and its assets.</param>
     /// <param name="rid">The runtime identifier to select for.</param>
     /// <returns>The preferred asset, or null when the release has none for the RID.</returns>
@@ -189,7 +184,7 @@ public static class GitHubUpdateDownloader
     public static string DefaultDownloadDirectory(GitHubUpdateInfo update)
     {
         ArgumentNullException.ThrowIfNull(update);
-        return DefaultDownloadDirectory(update.LatestVersion);
+        return DefaultDownloadDirectory(update.LatestVersion.TrimStart('v', 'V'));
     }
 
     /// <summary>Gets the folder that receives downloads of one release version.</summary>
@@ -343,13 +338,13 @@ public static class GitHubUpdateDownloader
 
     /// <summary>
     /// Downloads one package to a temporary file and verifies its exact size and
-    /// SHA-256 from a signed manifest. Failed attempts delete the partial file and
+    /// SHA-256 from a published checksum. Failed attempts delete the partial file and
     /// retry a bounded number of times.
     /// </summary>
     /// <param name="url">The HTTPS package URL.</param>
     /// <param name="fileName">The plain file name to save.</param>
-    /// <param name="expectedSize">The signed size in bytes.</param>
-    /// <param name="expectedSha256">The signed lower-case SHA-256.</param>
+    /// <param name="expectedSize">The expected size in bytes.</param>
+    /// <param name="expectedSha256">The expected lower-case SHA-256.</param>
     /// <param name="targetDirectory">The folder that receives the verified file.</param>
     /// <param name="options">The diagnostics options that carry the optional token.</param>
     /// <param name="progress">Optional byte progress.</param>
@@ -407,17 +402,17 @@ public static class GitHubUpdateDownloader
 
         if (expectedSize <= 0)
         {
-            return UpdateDownloadResult.Failure("The signed package size is not positive.");
+            return UpdateDownloadResult.Failure("The expected package size is not positive.");
         }
 
         if (expectedSize > MaxPackageBytes)
         {
-            return UpdateDownloadResult.Failure("The signed package size exceeds the accepted limit.");
+            return UpdateDownloadResult.Failure("The expected package size exceeds the accepted limit.");
         }
 
         if (expectedSha256.Length != 64 || !IsHex(expectedSha256))
         {
-            return UpdateDownloadResult.Failure("The signed package SHA-256 is not valid.");
+            return UpdateDownloadResult.Failure("The expected package SHA-256 is not valid.");
         }
 
         string filePath = Path.Combine(targetDirectory, fileName);
@@ -448,7 +443,7 @@ public static class GitHubUpdateDownloader
                 if (!string.Equals(expected, actual, StringComparison.OrdinalIgnoreCase))
                 {
                     throw new InvalidDataException(
-                        $"The downloaded {fileName} did not match the signed SHA-256.");
+                        $"The downloaded {fileName} did not match the expected SHA-256.");
                 }
 
                 long bytes = new FileInfo(partialPath).Length;
@@ -457,7 +452,7 @@ public static class GitHubUpdateDownloader
                     throw new InvalidDataException(
                         string.Create(
                             CultureInfo.InvariantCulture,
-                            $"The downloaded {fileName} has {bytes} bytes; the manifest publishes {expectedSize}."));
+                            $"The downloaded {fileName} has {bytes} bytes; the expected size is {expectedSize}."));
                 }
 
                 File.Move(partialPath, filePath, overwrite: true);
@@ -701,7 +696,9 @@ public static class GitHubUpdateDownloader
     {
         return rid switch
         {
-            "win-x64" or "win-arm64" => [$"XGrid-Setup-{rid}.exe", $"XGrid-{rid}.zip"],
+            // Prefer the portable archive on Windows: it updates without
+            // running an installer and therefore works for unsigned releases.
+            "win-x64" or "win-arm64" => [$"XGrid-{rid}.zip", $"XGrid-Setup-{rid}.exe"],
             "linux-x64" or "linux-arm64" => [$"XGrid-{rid}.AppImage", $"XGrid-{rid}.tar.gz"],
             "osx-arm64" => ["XGrid-osx-arm64.dmg", "XGrid-osx-arm64.tar.gz"],
             _ => [],
@@ -745,7 +742,8 @@ public static class GitHubUpdateDownloader
                 : '-');
         }
 
-        return builder.ToString();
+        string result = builder.ToString().TrimEnd('.', ' ');
+        return result.Length == 0 || result.Trim('.').Length == 0 ? "update" : result;
     }
 
     private static bool IsExpected(Exception exception)

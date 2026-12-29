@@ -150,8 +150,6 @@ jobs:
     permissions:
       contents: read
       actions: read
-    env:
-      XGRID_UPDATE_SIGNING_KEY: ${{ secrets.XGRID_UPDATE_SIGNING_KEY }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -212,21 +210,6 @@ jobs:
       - name: Smoke-test the x64 installer
         shell: pwsh
         run: pwsh -File scripts/package-smoke.ps1 -Dist dist -Rid win-x64
-
-      - name: Sign the update manifest
-        shell: pwsh
-        run: |
-          if ([string]::IsNullOrWhiteSpace($env:XGRID_UPDATE_SIGNING_KEY)) {
-            throw 'XGRID_UPDATE_SIGNING_KEY is not configured; releases must publish a signed update manifest.'
-          }
-          $version = "${{ inputs.tag }}".TrimStart('v')
-          pwsh -File scripts/update-manifest.ps1 `
-            -Dist dist `
-            -Version $version `
-            -Tag "${{ inputs.tag }}" `
-            -Repository "${{ github.repository }}" `
-            -ReleaseNotesUrl "https://github.com/${{ github.repository }}/blob/${{ inputs.tag }}/docs/release-notes/${{ inputs.tag }}.md" `
-            -SigningKeyBase64 $env:XGRID_UPDATE_SIGNING_KEY
 
       - name: Verify the release tree
         shell: pwsh
@@ -363,13 +346,6 @@ jobs:
         with:
           name: xgrid-release-dist
           path: dist
-
-      - name: Check the signed update manifest
-        shell: pwsh
-        run: |
-          if (-not (Test-Path 'dist/update-manifest.json')) {
-            throw 'No signed update manifest was published; the release cannot ship without update metadata.'
-          }
 
       - name: Install previous release and apply the new one
         shell: pwsh

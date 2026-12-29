@@ -121,7 +121,7 @@ Catalog files live in:
 
 `catalog.json` is a versioned manifest. `catalog.json.sig` is the base64
 ECDSA P-256/SHA-256 detached signature of the exact `catalog.json` bytes,
-verifying against the embedded release signing key. Each patch reference also
+verifying against the embedded patch-catalog key. Each patch reference also
 carries its own base64 detached signature of the exact patch file bytes and
 its SHA-256. Unknown keys are ignored; upper/lower hex SHA-256 is accepted.
 

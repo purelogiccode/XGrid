@@ -411,7 +411,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     /// <summary>Gets the activity log page.</summary>
     public LogsViewModel Logs { get; }
 
-    /// <summary>Gets the signed update service and its settings surface.</summary>
+    /// <summary>Gets the update service and its settings surface.</summary>
     public UpdatesViewModel Updates { get; }
 
     /// <summary>Gets the about page.</summary>

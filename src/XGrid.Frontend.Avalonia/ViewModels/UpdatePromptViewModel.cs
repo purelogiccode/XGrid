@@ -22,8 +22,6 @@ public sealed partial class UpdatePromptViewModel : ObservableObject
     private readonly DiagnosticsOptions _options;
     private readonly string? _runtimeIdentifier;
     private readonly GitHubReleaseAsset? _asset;
-    private readonly UpdateManifest? _manifest;
-    private readonly UpdateManifestAsset? _manifestAsset;
     private readonly UpdateService? _updateService;
     private readonly Func<UpdateApplyResult>? _installNow;
     private readonly Func<UpdateApplyResult>? _queueInstall;
@@ -57,8 +55,8 @@ public sealed partial class UpdatePromptViewModel : ObservableObject
     {
     }
 
-    /// <summary>Creates the prompt for a verified signed-manifest result.</summary>
-    /// <param name="result">The check result that carries the verified manifest.</param>
+    /// <summary>Creates the prompt for an update check result.</summary>
+    /// <param name="result">The check result that carries the GitHub release.</param>
     /// <param name="options">The diagnostics options that carry the optional token.</param>
     /// <param name="service">The updater used to download and verify the package.</param>
     /// <param name="runtimeIdentifier">
@@ -74,94 +72,42 @@ public sealed partial class UpdatePromptViewModel : ObservableObject
         Func<UpdateApplyResult>? installNow = null,
         Func<UpdateApplyResult>? queueInstall = null)
         : this(
-            CreateReleaseInfo(result, options.Version),
+            RequireRelease(result),
             options,
             runtimeIdentifier,
-            result.Manifest,
-            null,
             service,
             installNow,
             queueInstall)
     {
     }
 
-    private static GitHubUpdateInfo CreateReleaseInfo(UpdateCheckResult result, string currentVersion)
+    private static GitHubUpdateInfo RequireRelease(UpdateCheckResult result)
     {
         ArgumentNullException.ThrowIfNull(result);
-        if (result.GitHubRelease is not null)
-        {
-            return result.GitHubRelease with { CurrentVersion = currentVersion };
-        }
-
-        UpdateManifest manifest = RequireManifest(result);
-        var assets = new System.Collections.Generic.List<GitHubReleaseAsset>();
-        foreach (UpdateManifestAsset asset in manifest.Assets)
-        {
-            assets.Add(CreateAsset(asset));
-        }
-
-        return new GitHubUpdateInfo
-        {
-            CurrentVersion = currentVersion,
-            LatestVersion = manifest.Version,
-            ReleaseName = manifest.ReleaseNotesUrl is null
-                ? "A signed release is published."
-                : "Release notes: " + manifest.ReleaseNotesUrl,
-            ReleaseUrl = manifest.ReleaseNotesUrl ?? new Uri(
-                "https://github.com/purelogiccode/XGrid/releases",
-                UriKind.Absolute),
-            Assets = assets,
-        };
-    }
-
-    private static UpdateManifest RequireManifest(UpdateCheckResult result)
-    {
-        ArgumentNullException.ThrowIfNull(result);
-        return result.Manifest
-               ?? throw new ArgumentException("The check result has no verified manifest.", nameof(result));
-    }
-
-    private static GitHubReleaseAsset CreateAsset(UpdateManifestAsset asset)
-    {
-        ArgumentNullException.ThrowIfNull(asset);
-        Uri url = new(asset.Url, UriKind.Absolute);
-        return new GitHubReleaseAsset
-        {
-            Name = Path.GetFileName(url.AbsolutePath),
-            DownloadUrl = url,
-            Size = asset.Size,
-        };
+        return result.GitHubRelease
+               ?? throw new ArgumentException("The check result has no GitHub release.", nameof(result));
     }
 
     private UpdatePromptViewModel(
         GitHubUpdateInfo update,
         DiagnosticsOptions options,
         string? runtimeIdentifier,
-        UpdateManifest? manifest,
-        UpdateManifestAsset? manifestAsset,
         UpdateService? service,
-        Func<UpdateApplyResult>? installNow = null,
-        Func<UpdateApplyResult>? queueInstall = null)
+        Func<UpdateApplyResult>? installNow,
+        Func<UpdateApplyResult>? queueInstall)
     {
         ArgumentNullException.ThrowIfNull(update);
         ArgumentNullException.ThrowIfNull(options);
         _update = update;
         _options = options;
         _runtimeIdentifier = runtimeIdentifier ?? GitHubUpdateDownloader.SelectTargetRid();
-        _manifest = manifest;
-        _manifestAsset = manifestAsset
-            ?? (manifest is null || _runtimeIdentifier is null
-                ? null
-                : manifest.FindAsset(_runtimeIdentifier));
         _updateService = service;
         _installNow = service is not null ? installNow : null;
         _queueInstall = service is not null ? queueInstall : null;
-        _asset = _manifestAsset is null
-            ? _runtimeIdentifier is null
-                ? null
-                : GitHubUpdateDownloader.SelectAsset(update, _runtimeIdentifier)
-            : CreateAsset(_manifestAsset);
-        string latestVersion = manifest?.Version ?? update.LatestVersion.TrimStart('v', 'V');
+        _asset = _runtimeIdentifier is null
+            ? null
+            : GitHubUpdateDownloader.SelectAsset(update, _runtimeIdentifier);
+        string latestVersion = update.LatestVersion.TrimStart('v', 'V');
         if (service is not null
             && string.Equals(
                 service.State.StagedVersion,
@@ -188,9 +134,7 @@ public sealed partial class UpdatePromptViewModel : ObservableObject
                 : "This release publishes " + _asset.Name + ".";
         Status = _asset is null
             ? "Choose Open GitHub to pick a package from the release page."
-            : _manifest is null
-                ? "XGrid can download the package and verify its published SHA-256."
-                : "XGrid downloads the package from the signed manifest and verifies its size and SHA-256.";
+            : "XGrid can download the package and verify its published SHA-256.";
         if (DownloadedPath is not null)
         {
             Status = InstallOnExit
@@ -326,30 +270,15 @@ public sealed partial class UpdatePromptViewModel : ObservableObject
                         $"Downloading {_asset.Name}... {value.BytesReceived / 1048576.0:0.0} MB");
             });
 
-            UpdateDownloadResult result;
-            if (_manifest is not null && _manifestAsset is not null && _updateService is not null)
-            {
-                result = await _updateService
+            UpdateDownloadResult result = _updateService is not null
+                ? await _updateService
                     .DownloadAsync(
-                        _manifest,
-                        _runtimeIdentifier,
-                        progress,
-                        cancellation.Token)
-                    .ConfigureAwait(true);
-            }
-            else if (_manifest is null && _updateService is not null)
-            {
-                result = await _updateService
-                    .DownloadGitHubReleaseAsync(
                         _update,
                         _runtimeIdentifier,
                         progress,
                         cancellation.Token)
-                    .ConfigureAwait(true);
-            }
-            else
-            {
-                result = await GitHubUpdateDownloader
+                    .ConfigureAwait(true)
+                : await GitHubUpdateDownloader
                     .DownloadAsync(
                         _update,
                         _runtimeIdentifier,
@@ -358,7 +287,6 @@ public sealed partial class UpdatePromptViewModel : ObservableObject
                         progress,
                         cancellation.Token)
                     .ConfigureAwait(true);
-            }
             _downloadCompleted = true;
 
             if (!result.Succeeded)
@@ -374,6 +302,25 @@ public sealed partial class UpdatePromptViewModel : ObservableObject
             Status = string.Create(
                 CultureInfo.InvariantCulture,
                 $"{Path.GetFileName(result.FilePath)} downloaded ({result.Bytes / 1048576.0:0.0} MB) and verified against the published SHA-256 {result.Sha256[..12]}...");
+            if (_updateService?.State.InstallAutomatically == true && _queueInstall is not null)
+            {
+                try
+                {
+                    UpdateApplyResult queued = _queueInstall();
+                    if (queued.Succeeded)
+                    {
+                        InstallOnExit = true;
+                        Status = queued.Message;
+                    }
+                }
+                catch (Exception exception) when (exception is IOException
+                                                      or UnauthorizedAccessException
+                                                      or InvalidOperationException
+                                                      or ArgumentException)
+                {
+                    Log.Warning(exception, "The downloaded update could not be queued automatically");
+                }
+            }
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
         {
@@ -494,7 +441,7 @@ public sealed partial class UpdatePromptViewModel : ObservableObject
             return;
         }
 
-        string version = _manifest?.Version ?? _update.LatestVersion.TrimStart('v', 'V');
+        string version = _update.LatestVersion.TrimStart('v', 'V');
         _updateService.SkipVersion(version);
         Status = "XGrid " + version + " will be skipped until a newer release is published.";
         OnPropertyChanged(nameof(CanSkip));

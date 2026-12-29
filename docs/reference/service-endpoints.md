@@ -11,10 +11,10 @@ never prevents the emulator from starting or a game from running.
 | Bug reports | `POST https://www.purelogiccode.com/bugreport/api/send-bug-report` | Bug-report API key | `XGRID_DISABLE_BUG_REPORTS=1` |
 | Donation verification | `POST https://www.purelogiccode.com/api/donations/verify` | Donation API key | Do not check a donation |
 | Donation page | `GET https://www.purelogiccode.com/donate?app=xgrid&email=...` | Anonymous | Do not press **Donate** |
-| Update manifest | `GET https://github.com/purelogiccode/XGrid/releases/latest/download/update-manifest.json` and `.sig` (beta: `.../releases/download/update-beta/update-manifest.json` and `.sig`) | Anonymous | `XGRID_DISABLE_UPDATE_CHECK=1` |
 | Update check | `GET https://api.github.com/repos/purelogiccode/XGrid/releases/latest` | Optional token for rate limits | `XGRID_DISABLE_UPDATE_CHECK=1` |
+| Beta update check | `GET https://api.github.com/repos/purelogiccode/XGrid/releases?per_page=30` | Optional token for rate limits | `XGRID_DISABLE_UPDATE_CHECK=1` |
 | Tag fallback | `GET https://api.github.com/repos/purelogiccode/XGrid/tags` | Optional token for rate limits | Same as update check |
-| Update download | `GET https://github.com/purelogiccode/XGrid/releases/download/<tag>/<asset>` (or the signed manifest asset URL) | Optional token for private access | Do not press **Download update** |
+| Update download | `GET https://github.com/purelogiccode/XGrid/releases/download/<tag>/<asset>` and its `SHA256SUMS*.txt` | Optional token for private access | Do not press **Download update** |
 | Cover catalog | `GET https://assets.purelogiccode.com/xgrid/v1/catalog.json` | Anonymous | Settings → Library → Cover art |
 | Cover images | `GET https://assets.purelogiccode.com/xgrid/v1/images/<sha256>.webp` | Anonymous | Settings → Library → Cover art |
 | Network-play room | `POST https://lobby.purelogiccode.com/v1/rooms` | Anonymous | Do not host or join |
@@ -101,7 +101,7 @@ More: [Network play](../guides/network-play.md).
 | Statistics | 8 seconds | Debug log, ignored. |
 | Bug report | 12 seconds per report | Queue logs the failure and continues. |
 | Donation | 10 seconds | Returns `Unavailable`; the banner stays. |
-| Update check | 8 seconds | Debug log, no prompt. |
+| Update check | 8 seconds | Debug log, retried on the next launch. |
 | Cover catalog | 30 seconds | Keeps the cached catalog; local covers remain. |
 | Cover image | 120 seconds | Records a failed cover; local covers remain. |
 

@@ -43,20 +43,48 @@ public static class GitHubUpdateChecker
     /// <param name="options">The repository, version and optional token.</param>
     /// <param name="cancellationToken">A cancellation token.</param>
     /// <returns>The release, or <see langword="null"/> when the check cannot run.</returns>
-    public static async Task<GitHubUpdateInfo?> CheckAsync(
+    public static Task<GitHubUpdateInfo?> CheckAsync(
         DiagnosticsOptions options,
         CancellationToken cancellationToken = default)
     {
-        return await CheckAsync(options, Client, cancellationToken).ConfigureAwait(false);
+        return CheckAsync(options, UpdateChannel.Stable, cancellationToken);
+    }
+
+    /// <summary>Queries the configured repository for the selected channel.</summary>
+    /// <param name="options">The repository, version and optional token.</param>
+    /// <param name="channel">The release channel to query.</param>
+    /// <param name="cancellationToken">A cancellation token.</param>
+    /// <returns>The release, or <see langword="null"/> when the check cannot run.</returns>
+    public static Task<GitHubUpdateInfo?> CheckAsync(
+        DiagnosticsOptions options,
+        UpdateChannel channel,
+        CancellationToken cancellationToken = default)
+    {
+        return CheckAsync(options, channel, Client, cancellationToken);
+    }
+
+    /// <summary>Queries the stable channel with an injected HTTP client (tests and tools).</summary>
+    /// <param name="options">The repository, version and optional token.</param>
+    /// <param name="client">HTTP client to use.</param>
+    /// <param name="cancellationToken">A cancellation token.</param>
+    /// <returns>The release, or <see langword="null"/> when the check cannot run.</returns>
+    internal static Task<GitHubUpdateInfo?> CheckAsync(
+        DiagnosticsOptions options,
+        HttpClient client,
+        CancellationToken cancellationToken)
+    {
+        return CheckAsync(options, UpdateChannel.Stable, client, cancellationToken);
     }
 
     /// <summary>Queries the configured repository with an injected HTTP client (tests and tools).</summary>
     /// <param name="options">The repository, version and optional token.</param>
+    /// <param name="channel">The release channel to query.</param>
     /// <param name="client">HTTP client to use.</param>
     /// <param name="cancellationToken">A cancellation token.</param>
     /// <returns>The release, or <see langword="null"/> when the check cannot run.</returns>
     internal static async Task<GitHubUpdateInfo?> CheckAsync(
         DiagnosticsOptions options,
+        UpdateChannel channel,
         HttpClient client,
         CancellationToken cancellationToken)
     {
@@ -69,14 +97,20 @@ public static class GitHubUpdateChecker
 
         try
         {
+            if (channel == UpdateChannel.Beta)
+            {
+                return await CheckBetaReleasesAsync(options, client, cancellationToken).ConfigureAwait(false);
+            }
+
             GitHubUpdateInfo? release = await CheckReleasesAsync(options, client, cancellationToken)
                 .ConfigureAwait(false);
             return release ?? await CheckTagsAsync(options, client, cancellationToken).ConfigureAwait(false);
         }
-        catch (Exception exception) when (exception is HttpRequestException
+        catch (Exception exception) when (!cancellationToken.IsCancellationRequested
+                                          && (exception is HttpRequestException
                                               or TaskCanceledException
                                               or InvalidOperationException
-                                              or JsonException)
+                                              or JsonException))
         {
             Log.Debug(exception, "The GitHub update check did not complete");
             return null;
@@ -124,6 +158,60 @@ public static class GitHubUpdateChecker
             ReleaseUrl = ReadUri(root, "html_url") ?? ReleasesPage(options),
             Assets = ReadAssets(root),
         };
+    }
+
+    private static async Task<GitHubUpdateInfo?> CheckBetaReleasesAsync(
+        DiagnosticsOptions options,
+        HttpClient client,
+        CancellationToken cancellationToken)
+    {
+        using JsonDocument? document = await GetJsonAsync(
+                options,
+                options.BetaReleasesApiUrl,
+                client,
+                cancellationToken)
+            .ConfigureAwait(false);
+        if (document is null || document.RootElement.ValueKind != JsonValueKind.Array)
+        {
+            return null;
+        }
+
+        GitHubUpdateInfo? newest = null;
+        Version? newestVersion = null;
+        foreach (JsonElement release in document.RootElement.EnumerateArray())
+        {
+            if (release.ValueKind != JsonValueKind.Object
+                || (release.TryGetProperty("draft", out JsonElement draft) && draft.GetBoolean())
+                || !release.TryGetProperty("prerelease", out JsonElement prerelease)
+                || !prerelease.GetBoolean())
+            {
+                continue;
+            }
+
+            string? tag = ReadString(release, "tag_name");
+            if (string.IsNullOrWhiteSpace(tag)
+                || !VersionComparison.TryParse(tag, out Version? version))
+            {
+                continue;
+            }
+
+            if (newestVersion is not null && version <= newestVersion)
+            {
+                continue;
+            }
+
+            newest = new GitHubUpdateInfo
+            {
+                CurrentVersion = options.Version,
+                LatestVersion = tag,
+                ReleaseName = ReadString(release, "name"),
+                ReleaseUrl = ReadUri(release, "html_url") ?? ReleasesPage(options),
+                Assets = ReadAssets(release),
+            };
+            newestVersion = version;
+        }
+
+        return newest;
     }
 
     private static async Task<GitHubUpdateInfo?> CheckTagsAsync(
