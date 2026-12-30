@@ -123,10 +123,11 @@ of the System tab and controls for features Core2 does not provide are hidden
 instead of being offered. This includes xemu BIOS/MCPX/EEPROM and HDD files,
 save-state session switches, the audio DSP switches, Chihiro
 settings, the developer/gdbstub tab, LAN/NAT-forward network controls and
-primary-only display controls such as HDR, exclusive fullscreen and custom
-shader runtime. Core2 supports **Preferred Vulkan GPU** when its manifest lists
-`vulkan-device`, and video recording (MJPEG AVI with 48 kHz stereo PCM audio)
-when it lists `recording`. Core2 draws the diagnostics and stats
+primary-only display controls such as HDR and exclusive fullscreen. Core2
+supports **Preferred Vulkan GPU** when its manifest lists `vulkan-device`,
+**Shader runtime** when it lists `shader-runtime`, and video recording (MJPEG
+AVI with 48 kHz stereo PCM audio) when it lists `recording`. Core2 draws the
+diagnostics and stats
 overlays and honours the overlay style options when its manifest lists the
 `overlay-diagnostics`, `overlay-stats`, `overlay-input` and `overlay-style`
 features, input recording, TAS studio and `FRAME HASH` verification when it
@@ -160,7 +161,7 @@ primary image editor.
 | **Downsampling** | Off, 1x, 2x, 4x | Averages the internal frame down to the chosen multiple of the console resolution before scaling. Needs a higher internal scale. |
 | **Shader preset** | Text | Vulkan only. Absolute or relative `.slangp` preset path, or a bundled name such as `crt/crt-lottes.slangp`. Empty uses the built-in presentation filter. Needs the optional librashader runtime. |
 | **Shader preset parameters** | Text | Semicolon-separated `name=value` pairs for the selected preset's declared parameters, such as `shadowMask=1.5;maskstr=0.5`. Empty restores the preset defaults. |
-| **Shader runtime** | Path, or empty | Optional librashader library path for Vulkan shader presets. Empty looks beside the core and then on the platform library path. |
+| **Shader runtime** | Path, or empty | Optional librashader library path for Vulkan shader presets. Empty looks beside the core and then on the platform library path. Core2 supports this when its manifest lists `shader-runtime`. |
 | **Window startup size** | Various; `640x480` is the default. Used when the core opens its game window. |
 | **Vertical sync** | on/off | Waits for display refresh. Off is the low-latency default. |
 | **Presentation mode** | auto/vsync/mailbox/immediate/vrr | Vulkan only. Auto follows Vertical sync; VRR is driver-paced. |

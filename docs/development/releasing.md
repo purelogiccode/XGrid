@@ -102,7 +102,7 @@ bash scripts/build-native-xemu-macos.sh    # macOS Apple Silicon
 The packager requires `librashader.dll` and the bundled presets in every
 Windows core, and the four `.slangp` presets in every bundled core. Linux and
 macOS load a separately built `librashader.so` or `librashader.dylib` from
-beside the core or `XGRID_LIBRASHADER`; those runtimes are not downloaded by
+beside each core or `XGRID_LIBRASHADER`; those runtimes are not downloaded by
 the packaging scripts.
 
 The default lookup is `core/dist`, which matches the host's RID. To package

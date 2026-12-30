@@ -692,7 +692,8 @@ jobs:
               'playback', 'present', 'input', 'stats', 'diagnostics', 'events',
               'screenshots', 'save-states', 'guest-memory', 'cheats', 'mods',
               'recording', 'input-recording', 'tas', 'frame-hash', 'network-nat',
-              'network-lan-udp', 'console-profile', 'vulkan-device')) {
+              'network-lan-udp', 'console-profile', 'vulkan-device',
+              'shader-runtime')) {
             if (@($manifest.features) -notcontains $feature) {
               throw "The Core2 manifest is missing feature '$feature'."
             }

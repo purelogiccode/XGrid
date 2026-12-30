@@ -29,8 +29,9 @@ bash scripts/build-native-xemu.sh          # Linux x64 and Linux ARM64
 bash scripts/build-native-xemu-macos.sh    # macOS Apple Silicon
 ```
 
-The Windows cores must carry the pinned `librashader.dll` beside `XGridCore.exe`;
-every core folder carries the four bundled `.slangp` presets under `presets/`.
+The Windows cores must carry the pinned `librashader.dll` beside each core
+executable (including `XGridCore2.exe` under `core/xgrid2/`); every core folder
+carries the four bundled `.slangp` presets under `presets/`.
 The same products come from the manual `native-media.yml` workflow, which builds
 them on hosted runners and uploads `xgrid-cores`, `xgrid-appimages`, `xgrid-dmg`
 and the staged `xgrid-macos-bundle`. Use it when a release host is unavailable;

@@ -13,10 +13,46 @@
 #include <stdlib.h>
 #include <string.h>
 
-#if !defined(_WIN32)
+/*
+ * XGrid: load the optional librashader runtime from XGRID_LIBRASHADER when it
+ * names an existing regular file, otherwise from the program's folder (or the
+ * platform search path).
+ */
+#if defined(_WIN32)
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+static HMODULE slang_library_load(const wchar_t *path)
+{
+    if (path == NULL || path[0] == L'\0') {
+        return NULL;
+    }
+    const DWORD attributes = GetFileAttributesW(path);
+    if (attributes == INVALID_FILE_ATTRIBUTES ||
+        (attributes & FILE_ATTRIBUTE_DIRECTORY) != 0) {
+        return NULL;
+    }
+    return LoadLibraryW(path);
+}
+static HMODULE slang_dlopen(void)
+{
+    wchar_t override[4096];
+    const DWORD capacity = (DWORD)(sizeof(override) / sizeof(override[0]));
+    const DWORD length = GetEnvironmentVariableW(
+        L"XGRID_LIBRASHADER", override, capacity);
+    if (length > 0 && length < capacity) {
+        HMODULE h = slang_library_load(override);
+        if (h != NULL) {
+            return h;
+        }
+    }
+    return LoadLibraryW(L"librashader.dll");
+}
+#define _LIBRASHADER_LOAD slang_dlopen()
+#else
 /* Linux: librashader.so from the program's folder (the AppImage's usr/bin),
- * else wherever the loader finds it. Windows' LoadLibraryW looks in the
- * program's folder first already. */
+ * else wherever the loader finds it. */
 #include <dlfcn.h>
 #include <limits.h>
 #include <unistd.h>
@@ -25,8 +61,23 @@
 #else
 #define LIBRA_FILE "librashader.so"
 #endif
+static void *slang_library_load(const char *path)
+{
+    if (path == NULL || path[0] == '\0' ||
+        !g_file_test(path, G_FILE_TEST_IS_REGULAR)) {
+        return NULL;
+    }
+    return dlopen(path, RTLD_LAZY);
+}
 static void *slang_dlopen(void)
 {
+    const char *override = getenv("XGRID_LIBRASHADER");
+    if (override != NULL && override[0] != '\0') {
+        void *h = slang_library_load(override);
+        if (h != NULL) {
+            return h;
+        }
+    }
     char p[PATH_MAX];
     const ssize_t n = readlink("/proc/self/exe", p, sizeof(p) - 32);
     if (n > 0) {
@@ -93,11 +144,11 @@ bool hle_slang_ready(char *why, size_t n)
             hle_log("xbased-hle-back", "shader presets: librashader loaded (API %u, ABI %u)",
                     (unsigned)g_libra.instance_api_version(), (unsigned)g_libra.instance_abi_version());
         } else {
-            hle_log("xbased-hle-back", "shader presets: librashader not found beside the program");
+            hle_log("xbased-hle-back", "shader presets: librashader not found (XGRID_LIBRASHADER or beside the program)");
         }
     }
     if (g_state < 0) {
-        snprintf(why, n, "librashader isn't beside the program");
+        snprintf(why, n, "librashader isn't available (check XGRID_LIBRASHADER and the program folder)");
         return false;
     }
     return true;

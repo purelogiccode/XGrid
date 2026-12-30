@@ -94,9 +94,10 @@ Rules for every step:
   `docs/reference/data-folders.md` is the map and `XGridCore2HostTests` covers
   the tree, overrides and blocked-path failure.
 - [x] Explicitly report every unsupported launch combination (headless display
-  sink, gdbstub, HDR, custom Vulkan device/runtime, unsupported audio backend
-  or device, System Link/LAN profiles, card images, non-player-1 Communicator,
-  unsupported filters) instead of silently ignoring them.
+  sink, gdbstub, HDR, custom shader runtime without the `shader-runtime`
+  manifest feature, unsupported audio backend or device, System Link/LAN
+  profiles, card images, non-player-1 Communicator, unsupported filters)
+  instead of silently ignoring them.
 - [x] Add shell tests for Core2 capability detection, launch planning, argument
   building, validation and window title selection.
 - [x] Add Core2 host CLI tests and renderer-choice/UI gating tests beyond the
@@ -293,6 +294,15 @@ return `ERR` with a stable status so the shell can degrade cleanly.
   Vulkan starts, and patch 0009 makes xbased match the exact physical-device
   name (keeping decimal index support for the debug `XBASED_GPU` variable) and
   fall back to the normal GPU order when the requested device is absent.
+- [x] Custom librashader runtime path: xbased patch 0020 makes the HLE slang
+  loader check `XGRID_LIBRASHADER` first, requiring an existing regular file
+  and otherwise falling through to the program folder and platform search on
+  Windows and POSIX. The manifest advertises `shader-runtime`; Settings keeps
+  **Shader runtime** available for Core2, and the launch plan clears the path
+  when a secondary manifest omits the feature. Shell and launch-plan tests cover
+  the gating and environment mapping; a live smoke covers a valid Unicode
+  override and missing/directory invalid paths falling back to the program
+  search.
 - [ ] Per-frame path has no shell dependency and remains allocation-free in hot
   loops; measure first-frame, frame time, 1% low and input latency.
 

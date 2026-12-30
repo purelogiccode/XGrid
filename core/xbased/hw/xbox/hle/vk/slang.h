@@ -1,8 +1,9 @@
 /*
- * xbased HLE GPU — RetroArch's slang shader presets (.slangp) through
- * librashader, loaded at the first preset from librashader.dll /
- * librashader.so beside the program: a preset's passes recorded into the
- * presenter's command buffer (vk/swapchain.c). Its thread only.
+ * xbased HLE GPU - RetroArch's slang shader presets (.slangp) through
+ * librashader, loaded at the first preset from XGRID_LIBRASHADER (when it
+ * names an existing regular file), librashader.dll / librashader.so beside
+ * the program or the platform search path: a preset's passes recorded into
+ * the presenter's command buffer (vk/swapchain.c). Its thread only.
  */
 #ifndef HW_XBOX_HLE_VK_SLANG_H
 #define HW_XBOX_HLE_VK_SLANG_H

@@ -66,6 +66,10 @@ public static class XemuLaunchPlan
         CoreCapabilities? capabilities = CoreCapabilities.Read(core);
         bool xbased = capabilities?.IsXBased == true;
         bool core2AudioDevice = xbased && capabilities?.HasFeature(CoreFeature.AudioDevice) == true;
+        bool core2ShaderRuntime = xbased && capabilities?.HasFeature(CoreFeature.ShaderRuntime) == true;
+        string shaderRuntimePath = xbased
+            ? core2ShaderRuntime ? settings.Graphics.ShaderRuntimePath : string.Empty
+            : settings.Graphics.ShaderRuntimePath;
         string audioDevice = xbased
             ? core2AudioDevice
               && (string.Equals(settings.Audio.Backend, AudioBackends.Auto, StringComparison.Ordinal)
@@ -258,7 +262,7 @@ public static class XemuLaunchPlan
             Downsample = settings.Graphics.Downsample,
             ShaderPreset = settings.Graphics.ShaderPreset,
             ShaderPresetParams = settings.Graphics.ShaderPresetParams,
-            ShaderRuntimePath = settings.Graphics.ShaderRuntimePath,
+            ShaderRuntimePath = shaderRuntimePath,
             PreferredVulkanDevice = settings.Graphics.PreferredVulkanDevice,
             Filtering = settings.Graphics.Filtering,
             StartupSize = settings.Graphics.StartupSize,

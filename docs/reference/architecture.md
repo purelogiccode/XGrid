@@ -152,7 +152,11 @@ through xbased's presenter when the emulated vblank fits the display, falling
 back to single-subframe with a warning during fast-forward or on a display
 that does not fit. Core2 maps the shell's bundled `signal/` preset names to
 xbased's shipped NTSC/PAL presets in its video-signal slot, while CRT and beam
-presets load in the tube slot. Core2 maps the shell's LAN network profile to
+presets load in the tube slot. Core2 honors an explicit **Settings  Graphics 
+Shader runtime** path (`XGRID_LIBRASHADER`) when it names an existing regular
+file, otherwise it loads librashader beside `XGridCore2.exe` or from the
+platform search (patch 0020); its manifest advertises `shader-runtime`. Core2
+maps the shell's LAN network profile to
 xbased's UDP LAN backend (`net=lan`, manifest feature `network-lan-udp`) and
 omits the primary pcap adapter field; NAT port forwarding and the System Link
 tunnel remain rejected. Core2's WAV capture drains its APU ring to a 48 kHz
