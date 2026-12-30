@@ -100,7 +100,13 @@ interchangeable with the xemu-lineage core's HDD image or snapshots. Core2 also
 serves `MEDIA PROBE`/`MEDIA BROWSE` and the machine-less `-media-service` mode
 through xbased's own ISO/XISO, CHD, CCI, folder and XBE readers; its manifest
 advertises `media`, and ZArchive reports a clear unsupported error so the shell
-uses its managed reader for `.zar` files.
+uses its managed reader for `.zar` files. Core2 also draws the FPS, diagnostics,
+statistics and input-display overlays itself through xbased's overlay
+texture/triangle API and honours the six overlay style options; its manifest
+advertises `overlay-diagnostics`, `overlay-stats`, `overlay-input` and
+`overlay-style`. Core2's diagnostic text reports its tracked presentation,
+limit, audio, RAM, title and frame counters rather than the primary core's
+shader-cache and host-usage rows.
 Settings selects the default core (primary `xgrid`, secondary `xbased`, or an
 explicit binary) and reports missing paths and manifest details. A per-title
 `Core` value overrides that selection for one game; the Library context menu's

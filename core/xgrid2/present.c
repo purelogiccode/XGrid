@@ -1186,8 +1186,6 @@ bool nc_present_frame(HleWindow *win)
             __atomic_store_n(&g_shown, true, __ATOMIC_RELAXED);
         }
     }
-    const float fps = nc_osd_fps();
-    hle_present_set_osd(nc_osd_level() ? (fps > 0 ? fps : 0.01f) : 0);
     hle_present_end(&in, &fit, fxaa, upscale, g_dbg.average, g_down, key);
     g_presented_ns = now_ns();
     turn_taken(g_presented_ns);

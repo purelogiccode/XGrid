@@ -5,6 +5,7 @@
 #include "xgrid2_control.h"
 #include "xgrid2_media.h"
 #include "xgrid2_memory.h"
+#include "xgrid2_overlay.h"
 
 #include <ctype.h>
 #include <errno.h>
@@ -288,6 +289,73 @@ static int parse_display(char **parts, int count,
         return 0;
     }
 
+    if (count == 3 && strcmp(parts[1], "DIAGNOSTIC") == 0) {
+        int32_t v;
+        if (!parse_i32(parts[2], 0, 1, &v)) {
+            return -1;
+        }
+        request->id = XGRID_CMD_PRESENT_DIAGNOSTIC_OVERLAY;
+        request->argc = 1;
+        request->args[0] = v;
+        request->result = XGRID2_RESULT_PLAIN;
+        return 0;
+    }
+
+    if (count == 3 && strcmp(parts[1], "INPUT-OVERLAY") == 0) {
+        int32_t v;
+        if (!parse_i32(parts[2], 0, 1, &v)) {
+            return -1;
+        }
+        request->id = XGRID_CMD_PRESENT_INPUT_OVERLAY;
+        request->argc = 1;
+        request->args[0] = v;
+        request->result = XGRID2_RESULT_PLAIN;
+        return 0;
+    }
+
+    if (count == 3 && strcmp(parts[1], "STATS-OVERLAY") == 0) {
+        int32_t v;
+        if (!parse_i32(parts[2], 0, 1, &v)) {
+            return -1;
+        }
+        request->id = XGRID_CMD_PRESENT_STATS_OVERLAY;
+        request->argc = 1;
+        request->args[0] = v;
+        request->result = XGRID2_RESULT_PLAIN;
+        return 0;
+    }
+
+    if (count == 3) {
+        static const struct {
+            const char *name;
+            int32_t option;
+        } overlay_options[] = {
+            { "OVERLAY-POSITION", XGRID2_OVERLAY_OPTION_POSITION },
+            { "OVERLAY-SCALE", XGRID2_OVERLAY_OPTION_SCALE },
+            { "OVERLAY-OPACITY", XGRID2_OVERLAY_OPTION_OPACITY },
+            { "OVERLAY-DETAIL", XGRID2_OVERLAY_OPTION_DETAIL },
+            { "OVERLAY-INTERVAL", XGRID2_OVERLAY_OPTION_INTERVAL },
+            { "OVERLAY-MARGIN", XGRID2_OVERLAY_OPTION_MARGIN },
+        };
+        for (size_t i = 0;
+             i < sizeof(overlay_options) / sizeof(overlay_options[0]); i++) {
+            if (strcmp(parts[1], overlay_options[i].name) != 0) {
+                continue;
+            }
+            int32_t v;
+            if (!parse_i32(parts[2], 0, INT32_MAX, &v) ||
+                !xgrid2_overlay_option_valid(overlay_options[i].option, v)) {
+                return -1;
+            }
+            request->id = XGRID_CMD_PRESENT_OVERLAY;
+            request->argc = 2;
+            request->args[0] = overlay_options[i].option;
+            request->args[1] = v;
+            request->result = XGRID2_RESULT_PLAIN;
+            return 0;
+        }
+    }
+
     if (count == 3 && strcmp(parts[1], "FPS") == 0) {
         int32_t v;
         if (!parse_i32(parts[2], -1, 1000, &v)) {
@@ -346,12 +414,7 @@ static int parse_display(char **parts, int count,
         return 0;
     }
 
-    /*
-     * Other presentation commands (DIAGNOSTIC, STATS-OVERLAY, INPUT-OVERLAY,
-     * overlay style options) are outside this host's implemented surface and
-     * return ERR -2 through the dispatcher, which the shell treats as a
-     * declined live change.
-     */
+    /* Commands outside this subset return ERR -2 through the dispatcher. */
     return -1;
 }
 

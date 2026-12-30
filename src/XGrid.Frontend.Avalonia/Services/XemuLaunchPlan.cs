@@ -307,6 +307,7 @@ public static class XemuLaunchPlan
             FpsOverlay = settings.ShowFpsOverlay,
             DiagnosticOverlay = settings.ShowDiagnosticOverlay,
             StatsOverlay = settings.ShowStatsOverlay,
+            InputOverlay = settings.ShowInputOverlay,
             OverlayPosition = settings.OverlayPosition,
             OverlayScale = settings.OverlayScale,
             OverlayOpacity = settings.OverlayOpacity,

@@ -1003,6 +1003,8 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
             _settings.DiagnosticOverlay ? "1" : "0";
         startInfo.Environment["XGRID_STATS_OVERLAY"] =
             _settings.StatsOverlay ? "1" : "0";
+        startInfo.Environment["XGRID_INPUT_OVERLAY"] =
+            _settings.InputOverlay ? "1" : "0";
         startInfo.Environment["XGRID_OVERLAY_POSITION"] =
             _settings.OverlayPosition.ToString(System.Globalization.CultureInfo.InvariantCulture);
         startInfo.Environment["XGRID_OVERLAY_SCALE"] =

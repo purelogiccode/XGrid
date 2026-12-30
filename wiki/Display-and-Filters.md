@@ -222,7 +222,14 @@ diagnostics replaces the one-line FPS overlay. The one-line FPS overlay stays
 compact until Detail is Full. **Overlay detail** chooses the amount of text and
 graphs, and **Overlay corner**, **scale**, **opacity**, **update interval** and
 **margin** place the panel. All of these apply live and are saved in the shell
-settings.
+settings. The **Input Display Overlay** shows live pad buttons, sticks and
+triggers and does not appear in screenshots or recordings.
+
+Core2 (xbased) draws the same FPS, diagnostics, stats and input overlays with
+the same style controls through xbased's overlay layer. Its manifest lists
+`overlay-diagnostics`, `overlay-stats`, `overlay-input` and `overlay-style`, and
+its diagnostics panel shows the presentation cadence, frame-limit, audio, RAM,
+title and frame counters Core2 tracks.
 
 **F9** records the core picture to an MP4 video (MJPEG AVI without x264). The
 picture path is the same as a screenshot: the core samples its composed frame

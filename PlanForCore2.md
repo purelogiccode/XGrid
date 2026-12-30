@@ -113,8 +113,14 @@ return `ERR` with a stable status so the shell can degrade cleanly.
   unlimited or a 1-1000 fps cap, resolved from the display refresh and scaled
   with fast-forward) and `DISPLAY FRAMESKIP` missed-deadline dropping; the
   manifest advertises `frame-rate-limit` and `frame-skip`.
-- [ ] Presentation overlay parity commands not yet implemented:
-  diagnostics/stats/input overlays and overlay style options.
+- [x] Presentation overlay commands: `DISPLAY DIAGNOSTIC`, `DISPLAY
+  STATS-OVERLAY`, `DISPLAY INPUT-OVERLAY` and the six `DISPLAY OVERLAY-*` style
+  options. Core2 draws FPS, diagnostics, statistics and input-display panels
+  itself through xbased's overlay texture/triangle API; the manifest advertises
+  `overlay-diagnostics`, `overlay-stats`, `overlay-input` and `overlay-style`.
+  Core2's diagnostics panel reports the counters it tracks (presentation
+  cadence, frame limits, audio, RAM, title and frame counters) rather than the
+  primary core's shader-cache/host-usage rows.
 - [x] Screenshots: `SCREENSHOT` writes a core-side PNG to the configured
   directory, emits `Screenshot Saved: <name>` and reports failures.
 - [x] Save states: `SNAPSHOT REFRESH/STATUS/COUNT/NAME/SIZE/SAVE/LOAD/DELETE`
@@ -168,8 +174,9 @@ return `ERR` with a stable status so the shell can degrade cleanly.
 - [ ] Presentation mapping for aspect/fit, integer scaling, overscan, crop,
   FXAA, downsample, color/gamma/calibration, FSR/nearest/bilinear upscaling,
   built-in filters and librashader preset paths/parameters.
-- [ ] Core-drawn overlays (FPS, diagnostics, statistics, input display) and
-  frame pacing/limit behavior, or manifest-declared absence until implemented.
+- [x] Core-drawn overlays (FPS, diagnostics, statistics, input display) and
+  frame-rate limit/frame-skip pacing, with the manifest advertising the
+  supported overlay features.
 - [ ] Core2 Vulkan device selection/preference and renderer capability manifest;
   no OpenGL/OpenGL-only features advertised by Core2.
 - [ ] Per-frame path has no shell dependency and remains allocation-free in hot

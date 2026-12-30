@@ -116,8 +116,11 @@ of the System tab and controls for features Core2 does not provide are hidden
 instead of being offered. This includes xemu BIOS/MCPX/EEPROM and HDD files,
 save-state session switches, video recording, the audio DSP switches, Chihiro
 settings, the developer/gdbstub tab, LAN/NAT-forward network controls and
-primary-only display controls such as HDR, exclusive fullscreen, diagnostics and
-stats overlays, overlay style, explicit Vulkan device and custom shader runtime.
+primary-only display controls such as HDR, exclusive fullscreen, explicit
+Vulkan device and custom shader runtime. Core2 draws the diagnostics and stats
+overlays and honours the overlay style options when its manifest lists the
+`overlay-diagnostics`, `overlay-stats`, `overlay-input` and `overlay-style`
+features.
 Option lists also follow the Core2
 manifest: renderer (Auto/Vulkan), audio (SDL/Auto/Null, no WAV capture), guest
 memory (64/128 MB), supported presentation filters, Auto/VSync presentation and

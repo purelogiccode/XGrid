@@ -7,6 +7,7 @@
 #include "xgrid2_media.h"
 #include "xgrid2_memory.h"
 #include "xgrid2_mods.h"
+#include "xgrid2_overlay.h"
 #include "xgrid2_pacing.h"
 #include "xgrid2_state.h"
 
@@ -129,6 +130,40 @@ static void test_display(void)
     CHECK(xgrid2_control_parse_line("DISPLAY OVERLAY 1", &req) == 0);
     CHECK(req.id == XGRID_CMD_PRESENT_FPS_OVERLAY && req.args[0] == 1);
     xgrid2_control_request_clear(&req);
+    CHECK(xgrid2_control_parse_line("DISPLAY DIAGNOSTIC 1", &req) == 0);
+    CHECK(req.id == XGRID_CMD_PRESENT_DIAGNOSTIC_OVERLAY && req.args[0] == 1);
+    xgrid2_control_request_clear(&req);
+    CHECK(xgrid2_control_parse_line("DISPLAY DIAGNOSTIC 2", &req) != 0);
+    CHECK(xgrid2_control_parse_line("DISPLAY INPUT-OVERLAY 1", &req) == 0);
+    CHECK(req.id == XGRID_CMD_PRESENT_INPUT_OVERLAY && req.args[0] == 1);
+    xgrid2_control_request_clear(&req);
+    CHECK(xgrid2_control_parse_line("DISPLAY STATS-OVERLAY 0", &req) == 0);
+    CHECK(req.id == XGRID_CMD_PRESENT_STATS_OVERLAY && req.args[0] == 0);
+    xgrid2_control_request_clear(&req);
+    CHECK(xgrid2_control_parse_line("DISPLAY OVERLAY-POSITION 3", &req) == 0);
+    CHECK(req.id == XGRID_CMD_PRESENT_OVERLAY && req.argc == 2 &&
+          req.args[0] == 0 && req.args[1] == 3);
+    xgrid2_control_request_clear(&req);
+    CHECK(xgrid2_control_parse_line("DISPLAY OVERLAY-SCALE 4", &req) == 0);
+    CHECK(req.id == XGRID_CMD_PRESENT_OVERLAY && req.args[0] == 1 && req.args[1] == 4);
+    xgrid2_control_request_clear(&req);
+    CHECK(xgrid2_control_parse_line("DISPLAY OVERLAY-OPACITY 20", &req) == 0);
+    CHECK(req.id == XGRID_CMD_PRESENT_OVERLAY && req.args[0] == 2 && req.args[1] == 20);
+    xgrid2_control_request_clear(&req);
+    CHECK(xgrid2_control_parse_line("DISPLAY OVERLAY-OPACITY 19", &req) != 0);
+    CHECK(xgrid2_control_parse_line("DISPLAY OVERLAY-DETAIL 2", &req) == 0);
+    CHECK(req.id == XGRID_CMD_PRESENT_OVERLAY && req.args[0] == 3 && req.args[1] == 2);
+    xgrid2_control_request_clear(&req);
+    CHECK(xgrid2_control_parse_line("DISPLAY OVERLAY-DETAIL 3", &req) != 0);
+    CHECK(xgrid2_control_parse_line("DISPLAY OVERLAY-INTERVAL 2000", &req) == 0);
+    CHECK(req.id == XGRID_CMD_PRESENT_OVERLAY && req.args[0] == 4 && req.args[1] == 2000);
+    xgrid2_control_request_clear(&req);
+    CHECK(xgrid2_control_parse_line("DISPLAY OVERLAY-INTERVAL 99", &req) != 0);
+    CHECK(xgrid2_control_parse_line("DISPLAY OVERLAY-MARGIN 96", &req) == 0);
+    CHECK(req.id == XGRID_CMD_PRESENT_OVERLAY && req.args[0] == 5 && req.args[1] == 96);
+    xgrid2_control_request_clear(&req);
+    CHECK(xgrid2_control_parse_line("DISPLAY OVERLAY-MARGIN 97", &req) != 0);
+    CHECK(xgrid2_control_parse_line("DISPLAY OVERLAY-UNKNOWN 1", &req) != 0);
     CHECK(xgrid2_control_parse_line("DISPLAY FPS -1", &req) == 0);
     CHECK(req.id == XGRID_CMD_PRESENT_FPS_LIMIT && req.args[0] == -1);
     xgrid2_control_request_clear(&req);
@@ -1028,6 +1063,152 @@ static void test_media(void)
     }
 }
 
+static void test_overlay(void)
+{
+    Xgrid2OverlayOptions options;
+    xgrid2_overlay_options_init(&options);
+    CHECK(options.position == 0 && options.scale == 0 && options.opacity == 75 &&
+          options.detail == 1 && options.interval_ms == 250 && options.margin == 12);
+    CHECK(xgrid2_overlay_option_valid(XGRID2_OVERLAY_OPTION_POSITION, 3));
+    CHECK(!xgrid2_overlay_option_valid(XGRID2_OVERLAY_OPTION_POSITION, 4));
+    CHECK(!xgrid2_overlay_option_valid(XGRID2_OVERLAY_OPTION_OPACITY, 19));
+    CHECK(xgrid2_overlay_option_valid(XGRID2_OVERLAY_OPTION_OPACITY, 20));
+    CHECK(xgrid2_overlay_option_valid(XGRID2_OVERLAY_OPTION_SCALE, 0));
+    CHECK(xgrid2_overlay_option_valid(XGRID2_OVERLAY_OPTION_SCALE, 4));
+    CHECK(!xgrid2_overlay_option_valid(XGRID2_OVERLAY_OPTION_DETAIL, 3));
+    CHECK(xgrid2_overlay_option_valid(XGRID2_OVERLAY_OPTION_INTERVAL, 100));
+    CHECK(!xgrid2_overlay_option_valid(XGRID2_OVERLAY_OPTION_INTERVAL, 99));
+    CHECK(xgrid2_overlay_option_valid(XGRID2_OVERLAY_OPTION_MARGIN, 96));
+    CHECK(!xgrid2_overlay_option_valid(XGRID2_OVERLAY_OPTION_MARGIN, 97));
+    CHECK(xgrid2_overlay_options_set(&options, XGRID2_OVERLAY_OPTION_POSITION, 3));
+    CHECK(options.position == 3);
+    CHECK(xgrid2_overlay_option_get(&options, XGRID2_OVERLAY_OPTION_POSITION) == 3);
+    CHECK(!xgrid2_overlay_options_set(&options, XGRID2_OVERLAY_OPTION_DETAIL, 3));
+    CHECK(options.detail == 1);
+
+    XGridCoreStatsEx stats;
+    memset(&stats, 0, sizeof(stats));
+    stats.struct_size = sizeof(stats);
+    stats.version = XGRID_CORE_STATS_EX_VERSION;
+    stats.frame_rate = 60;
+    stats.frame_time_us = 16667;
+    stats.frame_count = 1234;
+    stats.presented_samples = 3;
+    stats.presented_p50_us = 16600;
+    stats.presented_p95_us = 17000;
+    stats.presented_p99_us = 18000;
+    stats.presented_max_us = 20000;
+    stats.presented_mean_us = 16700;
+    stats.display_hz = 60;
+    stats.present_mode = 1;
+    stats.audio_mode = 1;
+    stats.audio_frequency = 48000;
+    stats.frame_rate_limit = -1;
+    stats.effective_frame_rate_limit = 60;
+    stats.vram_bytes = 64u << 20;
+    stats.title_id = 0x4D530002u;
+
+    static const uint32_t samples[] = { 16667, 16667, 20000, 16667 };
+    Xgrid2OverlayInput input;
+    memset(&input, 0, sizeof(input));
+    input.present_fps = 59.8;
+    input.present_ms = 16.7;
+    input.speed = 1;
+    input.frame_samples_us = samples;
+    input.frame_sample_count = 4;
+    input.stats_snapshot = &stats;
+    input.stats_valid = true;
+    input.pads[0].valid = true;
+    input.pads[0].buttons = (1u << 0) | (1u << 9);
+    input.pads[0].lx = 123;
+    input.pads[0].ly = -45;
+    input.pads[0].lt = 100;
+    input.pads[0].rt = 200;
+
+    char text[XGRID2_OVERLAY_TEXT_MAX];
+    bool stats_mode = false;
+    CHECK(!xgrid2_overlay_active(&input));
+    CHECK(xgrid2_overlay_format(&input, text, sizeof(text), &stats_mode) == 0);
+    CHECK(!stats_mode);
+
+    input.fps = true;
+    CHECK(xgrid2_overlay_active(&input));
+    xgrid2_overlay_format(&input, text, sizeof(text), &stats_mode);
+    CHECK(!stats_mode && strstr(text, "FPS") != NULL && strstr(text, "ms") != NULL);
+
+    input.fps = false;
+    input.diagnostics = true;
+    xgrid2_overlay_format(&input, text, sizeof(text), &stats_mode);
+    CHECK(!stats_mode && strstr(text, "Diagnostics") != NULL &&
+          strstr(text, "Cadence") != NULL && strstr(text, "limit") != NULL);
+    input.diagnostics = false;
+    input.stats = true;
+    xgrid2_overlay_format(&input, text, sizeof(text), &stats_mode);
+    CHECK(stats_mode && strstr(text, "p50") != NULL &&
+          strstr(text, "present") != NULL && strstr(text, "/") != NULL);
+    int newlines = 0;
+    for (const char *p = text; *p != '\0'; p++) {
+        if (*p == '\n') {
+            newlines++;
+        }
+    }
+    CHECK(newlines == 2);
+    input.stats = false;
+    input.input = true;
+    xgrid2_overlay_format(&input, text, sizeof(text), &stats_mode);
+    CHECK(!stats_mode && strstr(text, "Input live") != NULL &&
+          strstr(text, "P1 A") != NULL && strstr(text, "P2 --") != NULL);
+    input.replay = true;
+    input.replay_frame = 42;
+    xgrid2_overlay_format(&input, text, sizeof(text), &stats_mode);
+    CHECK(strstr(text, "Input replay  frame 42") != NULL);
+    input.replay = false;
+
+    Xgrid2OverlayCanvas canvas;
+    memset(&canvas, 0, sizeof(canvas));
+    input.input = false;
+    input.diagnostics = true;
+    xgrid2_overlay_options_init(&options);
+    options.detail = 1;
+    int x = -1, y = -1;
+    CHECK(xgrid2_overlay_render(&canvas, &input, &options, 1280, 720, &x, &y));
+    CHECK(canvas.pixels != NULL && canvas.width > 0 && canvas.height > 0);
+    CHECK(x == 12 && y == 12);
+    CHECK(canvas.pixels[3] == (uint8_t)(75 * 255 / 100));
+    int white = 0;
+    int graph = 0;
+    const size_t pixels = (size_t)canvas.width * (size_t)canvas.height;
+    for (size_t i = 0; i < pixels; i++) {
+        const uint8_t *p = canvas.pixels + i * 4u;
+        if (p[0] == 255 && p[1] == 255 && p[2] == 255 && p[3] == 255) {
+            white++;
+        }
+        if (p[0] == 20 && p[1] == 22 && p[2] == 26 && p[3] == 255) {
+            graph++;
+        }
+    }
+    CHECK(white > 100);
+    CHECK(graph > 1000);
+    const int full_height = canvas.height;
+    options.position = 3;
+    CHECK(xgrid2_overlay_render(&canvas, &input, &options, 1280, 720, &x, &y));
+    CHECK(x == 1280 - canvas.width - 12);
+    CHECK(y == 720 - canvas.height - 12);
+    options.position = 0;
+    options.detail = 0;
+    CHECK(xgrid2_overlay_render(&canvas, &input, &options, 1280, 720, &x, &y));
+    CHECK(canvas.height < full_height);
+    options.scale = 4;
+    options.detail = 1;
+    CHECK(xgrid2_overlay_render(&canvas, &input, &options, 640, 360, &x, &y));
+    CHECK(canvas.width <= 640 - 24 && canvas.height <= 360 - 24);
+    CHECK(x >= 0 && y >= 0);
+    input.diagnostics = false;
+    CHECK(!xgrid2_overlay_render(&canvas, &input, &options, 1280, 720, &x, &y));
+    xgrid2_overlay_canvas_free(&canvas);
+    CHECK(canvas.pixels == NULL && canvas.width == 0 && canvas.height == 0);
+}
+
 static void test_format_response(void)
 {
     Xgrid2ControlRequest req;
@@ -1080,6 +1261,7 @@ int main(void)
     test_pacing();
     test_media_parse();
     test_media();
+    test_overlay();
     test_format_response();
     if (g_failures != 0) {
         fprintf(stderr, "%d control protocol check(s) failed\n", g_failures);

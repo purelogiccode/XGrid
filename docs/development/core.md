@@ -507,6 +507,17 @@ reader handles it. Its manifest advertises `media`. The host unit test
 `scripts/media-service-check.ps1 -Core core/dist/xgrid2/XGridCore2.exe` is the
 same machine-less service gate used for the primary core.
 
+Core2's `DISPLAY` commands cover the same overlay toggles and style options:
+`DISPLAY OVERLAY` (FPS), `DISPLAY DIAGNOSTIC`, `DISPLAY STATS-OVERLAY`,
+`DISPLAY INPUT-OVERLAY`, and `DISPLAY OVERLAY-POSITION`/`-SCALE`/`-OPACITY`/
+`-DETAIL`/`-INTERVAL`/`-MARGIN`. `core/xgrid2/xgrid2_overlay.c` formats and
+rasterises the panel on the CPU, and the host uploads it through xbased's
+`hle_ov_tex_*`/`hle_present_set_overlay` API on the window thread. The launch
+environment variables `XGRID_FPS_OVERLAY`, `XGRID_DIAGNOSTIC_OVERLAY`,
+`XGRID_STATS_OVERLAY`, `XGRID_INPUT_OVERLAY` and `XGRID_OVERLAY_*` seed the
+initial state. `XGridCore2HostTests` covers the option ranges, text formatting,
+rasterisation, placement and command parsing.
+
 Presentation uses the `DISPLAY` commands: `PRESENT_FILTER`, `PRESENT_FPS_LIMIT`,
 `PRESENT_FPS_OVERLAY`, `PRESENT_DIAGNOSTIC_OVERLAY`, `PRESENT_FRAME_SKIP`,
 `PRESENT_COLOR` and `PRESENT_GEOMETRY`. Host audio uses `AUDIO`: no argument
