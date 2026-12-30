@@ -122,10 +122,11 @@ When the secondary xbased core (Core2) is selected, a notice appears at the top
 of the System tab and controls for features Core2 does not provide are hidden
 instead of being offered. This includes xemu BIOS/MCPX/EEPROM and HDD files,
 save-state session switches, the audio DSP switches, Chihiro
-settings, the developer/gdbstub tab, LAN/NAT-forward network controls and
+settings, the developer/gdbstub tab, LAN adapter (pcap) network controls and
 primary-only display controls such as HDR and exclusive fullscreen. Core2
 supports **Preferred Vulkan GPU** when its manifest lists `vulkan-device`,
-**Shader runtime** when it lists `shader-runtime`, and video recording (MJPEG
+**Shader runtime** when it lists `shader-runtime`, NAT port forwarding when it
+lists `network-port-forward`, and video recording (MJPEG
 AVI with 48 kHz stereo PCM audio) when it lists `recording`. Core2 draws the
 diagnostics and stats
 overlays and honours the overlay style options when its manifest lists the
@@ -258,7 +259,7 @@ Choose the per-launch network profile and Insignia resolvers:
 | **Secondary DNS resolver** | Public fallback for manual dashboard setup (default `8.8.8.8`). |
 | **Open Insignia account page** | Opens <https://insignia.live/connect/xbox> in the browser. |
 | **Test Insignia connection** | Reports guest DHCP profile, a real DNS query for `as.xboxlive.com` through the configured resolver, and TCP reachability to the resolved address on ports 80, 443 or 3074. |
-| **NAT port forwarding** | Semicolon-separated `host:guest:protocol` rules, such as `3074:3074:udp; 80:80:tcp`, forwarded by the core NAT. Used by the Default and Insignia profiles. |
+| **NAT port forwarding** | Semicolon-separated `host:guest:protocol` rules, such as `3074:3074:udp; 80:80:tcp`, forwarded by the core NAT. Used by the Default and Insignia profiles. Core2 supports up to 32 rules when its manifest lists `network-port-forward`. |
 
 System Link and Insignia are mutually exclusive per launch: a System Link room
 uses the local LAN bridge and ignores the Insignia profile, and the dialog and

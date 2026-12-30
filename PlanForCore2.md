@@ -82,8 +82,16 @@ Rules for every step:
   (`net=lan`) is advertised as manifest feature `network-lan-udp`; Settings
   offers **LAN (UDP broadcast)** for Core2 without the primary pcap adapter
   field, a saved pcap interface is dropped for Core2 launches, and launch
-  templates/validation/tests cover the profile. NAT port forwarding and the
-  System Link tunnel remain rejected for Core2.
+  templates/validation/tests cover the profile. The System Link tunnel remains
+  rejected for Core2.
+- [x] Map the shell's NAT port-forwarding rules to Core2: for the Default and
+  Insignia NAT profile `BuildCore2Arguments` emits one
+  `hostfwd=HOST:GUEST:PROTO` core option per rule (up to 32); xbased patch 0021
+  parses them into `NcNetConfig` and calls `slirp_add_hostfwd()` for each at
+  NAT startup, logging bind failures. The manifest advertises
+  `network-port-forward`, Settings shows the NAT port-forward card for Core2, a
+  manifest without the feature clears the rules at launch, and host, launch-plan
+  and shell tests plus a live smoke cover the mapping.
 - [x] Pass the shell working directory to Core2 as its data directory and
   reject Sega Chihiro launches until Core2 supports them.
 - [x] Define and test the full Core2 data folder layout under the shell working

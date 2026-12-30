@@ -1391,6 +1391,42 @@ public sealed class XemuLaunchPlanTests : IDisposable
     }
 
     [Fact]
+    public void Create_GatesCore2NatPortForwardsByManifestFeature()
+    {
+        string coreDirectory = Path.Combine(_root, "xbased-port-forward");
+        Directory.CreateDirectory(coreDirectory);
+        string core = Path.Combine(coreDirectory, "XGridCore2.exe");
+        File.WriteAllBytes(core, [0]);
+        string manifest = Path.Combine(coreDirectory, CoreCapabilities.FileName);
+        File.WriteAllText(
+            manifest,
+            """{"core":"xbased","version":"1.4.10","features":["playback","present","input","network-nat","network-port-forward"]}""");
+        EmulatorSettings settings = Settings();
+        settings.XemuCorePath = core;
+        settings.Network.Profile = NetworkSettings.ProfileInsignia;
+        settings.Network.NatForwardPorts = "3074:3074:udp; 8080:80:tcp";
+        settings.Normalize();
+
+        XemuLaunchSettings enabled = XemuLaunchPlan.Create(
+            settings, null, 640, 480, Path.Combine(_root, "work"));
+        Assert.Equal(
+            [new XemuPortForward(3074, 3074, "udp"), new XemuPortForward(8080, 80, "tcp")],
+            enabled.NatForwardPorts);
+        Assert.Empty(enabled.Validate());
+        IReadOnlyList<string> arguments = XemuCoreProcess.BuildCore2Arguments(enabled);
+        Assert.Contains(arguments, value => string.Equals(value, "hostfwd=3074:3074:udp", StringComparison.Ordinal));
+        Assert.Contains(arguments, value => string.Equals(value, "hostfwd=8080:80:tcp", StringComparison.Ordinal));
+
+        File.WriteAllText(
+            manifest,
+            """{"core":"xbased","version":"1.4.10","features":["playback","present","input","network-nat"]}""");
+        XemuLaunchSettings withoutFeature = XemuLaunchPlan.Create(
+            settings, null, 640, 480, Path.Combine(_root, "work"));
+        Assert.Empty(withoutFeature.NatForwardPorts);
+        Assert.Empty(withoutFeature.Validate());
+    }
+
+    [Fact]
     public void Create_DetectsTheXBasedCoreAndSkipsXemuFirmwareValidation()
     {
         string coreDirectory = Path.Combine(_root, "xbased-core");

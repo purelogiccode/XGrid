@@ -135,7 +135,8 @@ field. A System Link room overrides the profile for that launch.
 Port forwarding under the same tab adds `host:guest:protocol` rules to the core
 NAT, for example `3074:3074:udp; 80:80:tcp`. It applies to the **Default** and
 **Xbox Live (Insignia)** profiles; the LAN adapter profile does not use the core
-NAT.
+NAT. Core2 uses the same rules through xbased's libslirp NAT (up to 32 rules)
+when its manifest lists `network-port-forward`.
 
 ## Stopping
 

@@ -67,6 +67,7 @@ public static class XemuLaunchPlan
         bool xbased = capabilities?.IsXBased == true;
         bool core2AudioDevice = xbased && capabilities?.HasFeature(CoreFeature.AudioDevice) == true;
         bool core2ShaderRuntime = xbased && capabilities?.HasFeature(CoreFeature.ShaderRuntime) == true;
+        bool core2PortForward = xbased && capabilities?.HasFeature(CoreFeature.NetworkPortForward) == true;
         string shaderRuntimePath = xbased
             ? core2ShaderRuntime ? settings.Graphics.ShaderRuntimePath : string.Empty
             : settings.Graphics.ShaderRuntimePath;
@@ -123,7 +124,7 @@ public static class XemuLaunchPlan
         string networkDns = insignia ? settings.Network.InsigniaPrimaryDns : string.Empty;
         string pcapInterface = lan && !xbased ? settings.Network.PcapInterface : string.Empty;
         var natForwardPorts = new List<XemuPortForward>();
-        if (!chihiro && !netplayEnabled && !lan)
+        if (!chihiro && !netplayEnabled && !lan && (!xbased || core2PortForward))
         {
             foreach ((int hostPort, int guestPort, string protocol) in
                      NetworkSettings.ParsePortForwards(settings.Network.NatForwardPorts))

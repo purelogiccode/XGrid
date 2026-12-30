@@ -67,6 +67,8 @@ typedef enum NcNetMode { NC_NET_OFF, NC_NET_NAT, NC_NET_LAN, NC_NET_KAI } NcNetM
  *                           (and its prefix: who is outside it)
  *   lanpeers=IP[:PORT],...  lan: consoles also reached directly (another
  *                           subnet, a tunnel's far end)
+ *   hostfwd=HOST:GUEST:PROTO  nat: forward a host TCP/UDP port to the
+ *                           console's DHCP address (10.0.2.15); repeatable
  *   kai=HOST[:PORT]         kai: the XLink Kai engine (port 34523)
  *   pcap=PATH               debug: every frame sent and received, to a
  *                           capture file (Wireshark's)
@@ -143,12 +145,21 @@ extern const NcNetBackend nc_net_nat, nc_net_lan, nc_net_kai;
 void nc_net_deliver(const uint8_t *frame, size_t len);
 
 /* Backends' configuration (the options). */
+#define NC_NET_MAX_HOSTFWDS 32
+typedef struct NcNetHostFwd {
+    uint16_t host_port;
+    uint16_t guest_port;
+    bool udp;
+} NcNetHostFwd;
+
 typedef struct NcNetConfig {
     uint32_t dns[2];                    /* network order, 0: none */
     uint16_t lan_port;
     uint32_t lan_bcast;                 /* network order, 0: 255.255.255.255 */
     uint32_t lan_mask;                  /* network order, 0: not known */
     unsigned npeers;
+    unsigned nhostfwd;
+    NcNetHostFwd hostfwd[NC_NET_MAX_HOSTFWDS];
     uint32_t peer_ip[8];                /* network order */
     uint16_t peer_port[8];
     char kai_host[64];                  /* as given, "" none */

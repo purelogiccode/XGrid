@@ -704,9 +704,16 @@ shell values directly; xbased's calibration tests cover the curves and limits.
 Core2 maps the shell's LAN network profile to xbased's UDP LAN backend
 (`net=lan`), advertised by its manifest as `network-lan-udp`. Settings offers
 **LAN (UDP broadcast)** for Core2 without the primary pcap adapter field, and a
-saved pcap adapter name is dropped for Core2 launches; NAT port forwarding and
-the System Link tunnel remain rejected. Shell capability, launch-plan and
-launch-argument tests cover the mapping.
+saved pcap adapter name is dropped for Core2 launches. For the Default and
+Insignia network profiles, `BuildCore2Arguments` emits one
+`hostfwd=HOST:GUEST:PROTO` core option per NAT port-forward rule (up to 32);
+xbased patch 0021 parses them into `NcNetConfig` and calls
+`slirp_add_hostfwd()` for each rule at NAT startup, logging bind failures. The
+manifest advertises `network-port-forward`, Settings shows the NAT port-forward
+card when the feature is listed, and the launch plan clears rules for a
+manifest without it. The System Link tunnel remains rejected. Shell
+capability, launch-plan, launch-argument and live-smoke coverage cover the
+mapping.
 
 Core2's data folder layout lives in `core/xgrid2/xgrid2_layout.c`. Before the
 core starts, `xgrid2_layout_prepare()` resolves and creates the data folder,

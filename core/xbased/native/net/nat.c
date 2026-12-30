@@ -148,6 +148,21 @@ static bool nat_init(void)
     char b[INET_ADDRSTRLEN];
     inet_ntop(AF_INET, &dns, b, sizeof(b));
     nc_log("xbased-native-net", "nat: libslirp %s, 10.0.2.0/24, DNS %s", slirp_version_string(), b);
+    for (unsigned i = 0; i < c->nhostfwd; i++) {
+        const NcNetHostFwd *rule = &c->hostfwd[i];
+        const struct in_addr any = { .s_addr = 0 };
+        if (slirp_add_hostfwd(g_nat.slirp, rule->udp ? 1 : 0, any,
+                              rule->host_port, cfg.vdhcp_start,
+                              rule->guest_port) != 0) {
+            nc_log("xbased-native-net",
+                   "nat: forward host %u -> guest %u/%s failed",
+                   rule->host_port, rule->guest_port,
+                   rule->udp ? "udp" : "tcp");
+        } else {
+            nc_log("xbased-native-net", "nat: forward host %u -> guest %u/%s",
+                   rule->host_port, rule->guest_port, rule->udp ? "udp" : "tcp");
+        }
+    }
     return true;
 }
 

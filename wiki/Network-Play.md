@@ -100,8 +100,10 @@ link uses two slots and hides the console options.
 adapter play (Npcap on Windows, libpcap on Unix) and semicolon-separated
 `host:guest:protocol` **NAT port forwarding** rules for the Default and Insignia
 profiles. With Core2 selected, the LAN profile appears as **LAN (UDP
-broadcast)** and uses xbased's UDP LAN backend without a pcap adapter field. A
-System Link room overrides the selected profile for its launch.
+broadcast)** and uses xbased's UDP LAN backend without a pcap adapter field, and
+the port-forward rules use xbased's libslirp NAT when its manifest lists
+`network-port-forward` (up to 32 rules). A System Link room overrides the
+selected profile for its launch.
 
 ## Stopping and limits
 

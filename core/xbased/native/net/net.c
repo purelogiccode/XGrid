@@ -119,6 +119,50 @@ static void parse_peers(const char *v)
     }
 }
 
+static void parse_hostfwd(const char *v)
+{
+    char buf[64];
+    if (strlen(v) >= sizeof(buf)) {
+        nc_log("xbased-native-net", "hostfwd: invalid rule (too long)");
+        return;
+    }
+    snprintf(buf, sizeof(buf), "%s", v);
+    char *host_end = strchr(buf, ':');
+    char *guest_end = host_end ? strchr(host_end + 1, ':') : NULL;
+    if (!host_end || !guest_end || strchr(guest_end + 1, ':') ||
+        g_net.cfg.nhostfwd >= NC_NET_MAX_HOSTFWDS) {
+        nc_log("xbased-native-net", "hostfwd: invalid rule '%s'", v);
+        return;
+    }
+    *host_end = '\0';
+    *guest_end = '\0';
+    const char *proto = guest_end + 1;
+    char *end = NULL;
+    const long host = strtol(buf, &end, 10);
+    if (end == buf || *end != '\0' || host < 1 || host > 65535) {
+        nc_log("xbased-native-net", "hostfwd: invalid host port in '%s'", v);
+        return;
+    }
+    const long guest = strtol(host_end + 1, &end, 10);
+    if (end == host_end + 1 || *end != '\0' || guest < 1 || guest > 65535) {
+        nc_log("xbased-native-net", "hostfwd: invalid guest port in '%s'", v);
+        return;
+    }
+    bool udp;
+    if (!strcmp(proto, "udp")) {
+        udp = true;
+    } else if (!strcmp(proto, "tcp")) {
+        udp = false;
+    } else {
+        nc_log("xbased-native-net", "hostfwd: invalid protocol in '%s'", v);
+        return;
+    }
+    NcNetHostFwd *rule = &g_net.cfg.hostfwd[g_net.cfg.nhostfwd++];
+    rule->host_port = (uint16_t)host;
+    rule->guest_port = (uint16_t)guest;
+    rule->udp = udp;
+}
+
 bool nc_net_option(const char *arg)
 {
     if (!strncmp(arg, "net=", 4)) {
@@ -153,6 +197,8 @@ bool nc_net_option(const char *arg)
         parse_ip(buf, &g_net.cfg.lan_bcast);
     } else if (!strncmp(arg, "lanpeers=", 9)) {
         parse_peers(arg + 9);
+    } else if (!strncmp(arg, "hostfwd=", 8)) {
+        parse_hostfwd(arg + 8);
     } else if (!strncmp(arg, "kai=", 4)) {
         char buf[64];
         snprintf(buf, sizeof(buf), "%s", arg + 4);

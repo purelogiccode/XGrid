@@ -46,7 +46,7 @@
  *   consoleaudio=auto|stereo|mono|surround  console audio output mode
  *   ac3=auto|0|1, dts=auto|0|1  Dolby Digital and DTS capability bits
  *   net=off|nat|lan|kai  its network (native/net/net.h); with it dns=,
- *                    lanport=, lanbcast=, lanpeers=, kai=
+ *                    lanport=, lanbcast=, lanpeers=, hostfwd=, kai=
  *
  * The console profile options are parsed by console_profile.c and applied by
  * ex.c only where given; omitted options keep the existing xbased behavior.
