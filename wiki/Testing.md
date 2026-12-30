@@ -57,4 +57,12 @@ into the repository or packages.
 See [Quality gates](https://github.com/purelogiccode/XGrid/blob/master/docs/development/quality-gates.md)
 and [Code inspection](https://github.com/purelogiccode/XGrid/blob/master/docs/development/inspection.md).
 
+The Core2 reference-title smoke set runs local discs through the shell's
+headless Core2 path with scripted pad presses, a non-black gameplay screenshot
+check, WAV audio capture and exit validation:
+
+```powershell
+pwsh -File scripts/core2-reference-smoke.ps1 -GamesDir 'E:\Microsoft Xbox' -WorkDir 'C:\Temp\core2-reference'
+```
+
 Full guide: [Testing](https://github.com/purelogiccode/XGrid/blob/master/docs/development/testing.md).
