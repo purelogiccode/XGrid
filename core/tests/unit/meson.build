@@ -97,6 +97,9 @@ tests = {
   'test-xgrid-cpu-pace': [
     '../../xgrid-core/cpu/xgrid-cpu-pace.c',
   ],
+  'test-xgrid-snapshot': [
+    xgrid_snapshot_format_dep,
+  ],
   'test-xgrid-xid': [
     '../../xgrid-core/input/xgrid-xid.c',
   ],

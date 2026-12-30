@@ -48,6 +48,16 @@ void xemu_snapshots_save_extra_data(QEMUFile *f);
 bool xemu_snapshots_offset_extra_data(QEMUFile *f);
 void xemu_snapshots_mark_dirty(void);
 
+/* Versioned compressed VM-state stream in the qcow2 snapshot store. */
+QEMUFile *xemu_snapshots_vmstate_output(BlockDriverState *bs, Error **errp);
+QEMUFile *xemu_snapshots_vmstate_input(BlockDriverState *bs, Error **errp);
+/*
+ * Closes a stream opened by xemu_snapshots_vmstate_output, stores
+ * qemu_fclose()'s result in @result and returns the stored container size in
+ * bytes (0 when closing failed or the stream was not a versioned container).
+ */
+uint64_t xemu_snapshots_vmstate_close(QEMUFile *f, int *result);
+
 /* Queues a capture of the core's current picture on its render loop. */
 void xemu_request_screenshot(void);
 

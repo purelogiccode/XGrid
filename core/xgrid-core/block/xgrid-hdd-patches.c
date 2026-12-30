@@ -102,8 +102,7 @@ void xgrid_hdd_patches_trim(uint64_t offset, uint64_t length)
             uint32_t left_len = (uint32_t)(offset - patch->offset);
             kept[kept_count].offset = patch->offset;
             kept[kept_count].length = left_len;
-            kept[kept_count].bytes =
-                g_memdup2(patch->bytes, left_len);
+            kept[kept_count].bytes = g_memdup2(patch->bytes, left_len);
             kept_count++;
         }
         if (write_end < patch_end) {
@@ -111,9 +110,8 @@ void xgrid_hdd_patches_trim(uint64_t offset, uint64_t length)
             uint32_t right_len = (uint32_t)(patch_end - right_start);
             kept[kept_count].offset = right_start;
             kept[kept_count].length = right_len;
-            kept[kept_count].bytes =
-                g_memdup2(patch->bytes + (right_start - patch->offset),
-                          right_len);
+            kept[kept_count].bytes = g_memdup2(
+                patch->bytes + (right_start - patch->offset), right_len);
             kept_count++;
         }
         g_free(patch->bytes);

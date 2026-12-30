@@ -47,6 +47,8 @@ core/
 | `audio/xgrid-xblc.c`, `.h` | Xbox Live Communicator helpers: frame sample counts for 8-24 kHz, vendor sample-rate lookup and gain clamping; covered by `test-xgrid-xblc`. |
 | `cpu/xgrid-p3-approx.h`, `cpu/xgrid-p3-tables.h` | Pentium III SSE reciprocal/reciprocal-square-root table approximation for the TCG i386 helpers (`target/i386/ops_sse.h`, patch `0233`), with Bochs LGPL-2.1-or-later tables and the `test-xgrid-p3-approx` unit test. |
 | `cpu/xgrid-cpu-pace.c`, `cpu/xgrid-cpu-pace.h` | Optional CPU clock cap shared by the TCG instruction-budget refill and its unit test: 1.45-cycle average per guest instruction (1977 ps at 733 MHz, 1035 ps at 1.4 GHz), a 4096-instruction budget and a 2 ms maximum debt lag; `test-xgrid-cpu-pace` covers the schedule, lag and configuration state. |
+| `snapshot/xgrid-snapshot-format.c`, `.h` | Versioned snapshot container shared by both cores (64-byte `XGSNAP01` header with sizes and SHA-256, zlib payload); compact self-contained SHA-256; `test-xgrid-snapshot` covers vectors, round trips and damage rejection. |
+| `snapshot/xgrid-snapshot-channel.c`, `.h` | QIOChannel output filter for the primary core's qcow2 VM-state stream: compresses chunks, finalizes zlib, writes the header with stored digest/size on close. |
 | `window/xgrid-host-window.h` | Host window contract: native handles, size, visibility, fullscreen and focus; `ui/xemu.c` implements it for SDL, the presenters consume it, and the shell only locates/focuses the separate game window. |
 | `gl/xgrid-host-gl.h` | Host GL entry-point contract used by the macOS debug loader; `ui/xemu-gl-context.c` implements it and owns the SDL offscreen context behind `gloffscreen.h`. |
 | `gl/xgrid-shader-cache.c`, `.h` | Bounded serializer/parser for the OpenGL shader cache file format. Rejects corrupt, oversized or mismatched records before allocation; covered by `test-xgrid-shader-cache`. |
@@ -620,6 +622,28 @@ manifest advertises `media-readahead`, Settings shows the slider for Core2 when
 listed, and the launch plan forces the default 2 for a manifest without it.
 xbased's `disc_cache_test` pins the levels, clamping and the no-read-ahead path;
 `XGridCore2HostTests`, launch-plan and shell tests pin CLI parsing and gating.
+
+Save-state payloads on both cores use the shared versioned container in
+`xgrid-core/snapshot/xgrid-snapshot-format.c/.h`: a 64-byte header (`XGSNAP01`,
+version 1, zlib flag, original/stored sizes, SHA-256 of the uncompressed
+payload) followed by a zlib stream. The primary core wraps its QEMU VM-state
+stream for qcow2 snapshots through `xemu_snapshots_vmstate_output/input`
+(`xgrid-core/snapshot/xgrid-snapshot-channel.c` writes compressed chunks and
+rewrites the header on close; `ui/xemu-snapshots.c` decodes and integrity-checks
+the state into memory before `qemu_loadvm_state`); old raw snapshots fall back
+to a direct block channel. The qcow2 snapshot record stores the compressed byte
+count (`xemu_snapshots_vmstate_close` queries the channel after close), and
+snapshot listing reopens the backing qcow2 file (not the `xgridhddmods` filter)
+and decodes only the metadata prefix instead of inflating the whole state.
+Core2's `native/state/state.c` encodes the head and section bodies
+into the same container before its atomic write, and `map_file` verifies and
+decodes containers before parsing while legacy raw `.hxs` files still map
+directly. Corrupt states fail with the shared format's detail (for example
+"the state is damaged: integrity check failed (SHA-256 mismatch)") and are not
+restored. `test-xgrid-snapshot` covers SHA-256 vectors, round trips, compression
+and damage rejection; xbased's `cache_test` covers the Core2 file round trip,
+legacy raw readability and corruption. Costs are linear in the state size; zlib
+level 3 keeps save latency within the existing pending-state window.
 
 Core2's launch plan sanitizes primary-only saved settings for a secondary-core
 launch while leaving the saved configuration intact for the primary core:

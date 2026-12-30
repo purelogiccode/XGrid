@@ -1,14 +1,25 @@
 # Save states
 
 XGrid exposes save states as four quick slots per title through the selected
-emulation core. There is no private XGrid snapshot format.
+emulation core. Both cores wrap the core's own machine-state payload in the
+same **versioned XGrid snapshot container** (version 1: zlib compression and a
+SHA-256 integrity hash of the uncompressed payload).
 
-- The **primary core** uses xemu/QEMU snapshots. Xbox snapshots live in the
-  qcow2 HDD image, or in `xbox_snapshots.qcow2` when the HDD is raw or
-  read-only; Chihiro snapshots live in `chihiro_snapshots.qcow2`.
+- The **primary core** uses xemu/QEMU snapshots, with the VM-state stream in
+  the versioned container. Xbox snapshots live in the qcow2 HDD image, or in
+  `xbox_snapshots.qcow2` when the HDD is raw or read-only; Chihiro snapshots
+  live in `chihiro_snapshots.qcow2`.
 - **Core2** (xbased) writes its native `<snapshot-name>.hxs` files under
-  `<data>/xemu/savestates/`. Core2 and primary-core states are not
-  interchangeable; the shell rejects a cross-core load.
+  `<data>/xemu/savestates/`, also in the versioned container. Core2 and
+  primary-core states are not interchangeable; the shell rejects a cross-core
+  load.
+
+Loading verifies the container sizes and SHA-256 before restoring the machine
+and reports a damaged state in Activity instead of applying it. States written
+by earlier builds as raw, uncompressed payloads remain loadable; compression
+shrinks the stored footprint, while the manager shows the stored container size
+(the 64-byte header plus the compressed payload on the primary core; the
+compressed `.hxs` file size on Core2).
 
 A snapshot is not a game save. In-game saves live on the HDD or a memory unit;
 see [Memory cards and save data](Memory-Cards) for browsing and exporting

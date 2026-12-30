@@ -175,6 +175,8 @@ const char *nc_state_read_section(const char *path, uint32_t tag, bool (*fn)(NcR
                                   void *ctx);
 /* The header only (the app's slot list). */
 bool nc_state_read_info(const char *path, NcStateInfo *info);
+/* Why the last map_file/read_info refused a state ("" if none). */
+const char *nc_state_map_error(void);
 
 /* A section's load failing says why (shown to the user, after the
  * section's name); the first reason since the load began counts. */

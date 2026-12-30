@@ -60,7 +60,7 @@ Full page: [XGrid core vs upstream xemu](https://github.com/purelogiccode/XGrid/
 
 ## Upstream files changed
 
-The patch record is `core/xemu-patches/0007`-`0259`:
+The patch record is `core/xemu-patches/0007`-`0260`:
 
 | Patch | Area |
 | --- | --- |
@@ -190,8 +190,9 @@ The patch record is `core/xemu-patches/0007`-`0259`:
 | 0257 | Add click-to-capture relative mouse mode for the core game window when the shell's mouse bindings ask for it |
 | 0258 | Canonicalize the explicit `XGRID_LIBRASHADER` runtime path and require an existing regular file before loading it |
 | 0259 | Add the optional CPU clock cap (`[perf] cpu_clock = 'off'|'stock'|'boost'`) and its TCG instruction-budget pacing path |
+| 0260 | Wrap the snapshot VM-state stream in XGrid's versioned compressed container with a SHA-256 header; older raw snapshots still load, and snapshot listing reads the backing qcow2 file |
 
-164 existing source/build files are changed; `ui/xemu-input.c` carries
+165 existing source/build files are changed; `ui/xemu-input.c` carries
 the largest share because of Chihiro JVS, gun, card and force-feedback input.
 
 ## What did not change
@@ -199,7 +200,7 @@ the largest share because of Chihiro JVS, gun, card and force-feedback input.
 - The Xbox machine, QEMU TCG, MCPX/APU/ACI, IDE, USB, SMBus and retail boot chain
   remain upstream except for the Chihiro hooks, the XID controller types
   (`0252`), the cold-RAM pattern (`0183`), the optional CPU clock instruction
-  budget (`0259`),
+  budget (`0259`), the versioned snapshot wrapper (`0260`),
   the IDE/ATAPI DVD authentication and challenge commands (`0182`, `0184`),
   the NV2A vblank/trap/timing fixes (`0185`, `0186`), PVIDEO overlay 1
   (`0187`), the PVIDEO `SIZE_IN` derivation and overlay reset (`0189`), the

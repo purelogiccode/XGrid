@@ -19,6 +19,7 @@
 #include "native/core/memfs.h"
 #include "native/state/sections.h"
 #include "native/state/state.h"
+#include "../../../../xgrid-core/snapshot/xgrid-snapshot-format.h"
 
 #include <dirent.h>
 #include <stdarg.h>
@@ -263,6 +264,132 @@ static void round_trip(const char *top)
     printf("%s drives come back as they were saved\n", g_fail == before ? "PASS" : "FAIL");
 }
 
+static uint32_t g_container_value;
+static uint32_t g_container_loaded;
+
+static bool container_save(NcBuf *b)
+{
+    uint32_t head = 0x12345678u;
+    nc_buf_put(b, &head, sizeof(head));
+    uint32_t x = g_container_value;
+    nc_buf_put(b, &x, sizeof(x));
+    for (unsigned i = 0; i < 16383; i++) {
+        x = i % 1024u == 0 ? i : 0;     /* compressible state-sized payload */
+        nc_buf_put(b, &x, sizeof(x));
+    }
+    return true;
+}
+
+static bool container_load(NcRd *r, unsigned v)
+{
+    (void)v;
+    uint32_t head = 0;
+    nc_rd_get(r, &head, sizeof(head));
+    if (head != 0x12345678u) {
+        return false;
+    }
+    uint32_t first = 0;
+    nc_rd_get(r, &first, sizeof(first));
+    g_container_loaded = first;
+    return !r->fail;
+}
+
+/* Versioned compressed container: saves, reads back, rejects corruption. */
+static void state_container(const char *top)
+{
+    const int before = g_fail;
+    static const NcStateSection sec = {
+        .tag = NC_TAG('T', 'E', 'S', 'T'),
+        .name = "TEST",
+        .version = 1,
+        .min = 1,
+        .save = container_save,
+        .load = container_load,
+    };
+    NcStateInfo info;
+    memset(&info, 0, sizeof(info));
+    info.title_id = 0x4D530002;
+    snprintf(info.xbe_path, sizeof(info.xbe_path), "\\Device\\CdRom0\\default.xbe");
+    snprintf(info.core_version, sizeof(info.core_version), "1.4.10-test");
+
+    char path[900];
+    snprintf(path, sizeof(path), "%s/states/container.hxs", top);
+    const char *err = NULL;
+    g_container_value = 0xA5A5F00Du;
+    NcStateImage *img = nc_state_build(&info, &sec, 1, &err);
+    CHECK(img != NULL && err == NULL);
+    const size_t plain = nc_state_image_size(img);
+    CHECK(plain > 65536);
+    CHECK(nc_state_image_write(img, path) == NULL);
+
+    struct stat st;
+    CHECK(stat(path, &st) == 0 && (size_t)st.st_size < plain / 4);
+    FILE *f = fopen(path, "rb");
+    char magic[8] = {0};
+    CHECK(f && fread(magic, 1, sizeof(magic), f) == sizeof(magic));
+    if (f) {
+        fclose(f);
+    }
+    CHECK(memcmp(magic, "XGSNAP01", 8) == 0);
+
+    NcStateInfo got;
+    CHECK(nc_state_read_info(path, &got) && got.title_id == 0x4D530002);
+    g_container_loaded = 0;
+    CHECK(nc_state_read(path, &got, &sec, 1) == NULL);
+    CHECK(g_container_loaded == g_container_value);
+    CHECK(nc_state_verify(path, &got, &sec, 1) == NULL);
+
+    /* The uncompressed payload, written as older builds stored it, stays readable. */
+    f = fopen(path, "rb");
+    uint8_t *encoded = malloc((size_t)st.st_size);
+    CHECK(f != NULL && encoded != NULL &&
+          fread(encoded, 1, (size_t)st.st_size, f) == (size_t)st.st_size);
+    if (f) {
+        fclose(f);
+    }
+    uint8_t *raw = NULL;
+    size_t raw_len = 0;
+    char raw_detail[XGRID_SNAPSHOT_DETAIL_SIZE];
+    CHECK(encoded != NULL &&
+          xgrid_snapshot_decode(encoded, (size_t)st.st_size, &raw, &raw_len,
+                                raw_detail, sizeof(raw_detail)));
+    CHECK(raw_len == plain && raw != NULL && raw_len >= 8 && memcmp(raw, "HXS1", 4) == 0);
+    free(encoded);
+    char legacy[900];
+    snprintf(legacy, sizeof(legacy), "%s/states/legacy.hxs", top);
+    if (raw != NULL) {
+        f = fopen(legacy, "wb");
+        CHECK(f != NULL && fwrite(raw, 1, raw_len, f) == raw_len);
+        if (f) {
+            fclose(f);
+        }
+        free(raw);
+        CHECK(nc_state_read_info(legacy, &got) && got.title_id == 0x4D530002);
+        g_container_loaded = 0;
+        CHECK(nc_state_read(legacy, &got, &sec, 1) == NULL);
+        CHECK(g_container_loaded == g_container_value);
+        unlink(legacy);
+    }
+
+    /* One flipped byte in the stored payload fails the integrity check. */
+    CHECK(st.st_size > 80);
+    f = fopen(path, "r+b");
+    CHECK(f != NULL);
+    if (f) {
+        CHECK(fseek(f, (long)(st.st_size / 2), SEEK_SET) == 0);
+        int byte = fgetc(f);
+        CHECK(byte != EOF);
+        CHECK(fseek(f, (long)(st.st_size / 2), SEEK_SET) == 0);
+        CHECK(fputc(byte ^ 0x5A, f) != EOF);
+        CHECK(fclose(f) == 0);
+    }
+    CHECK(!nc_state_read_info(path, &got));
+    CHECK(strstr(nc_state_map_error(), "damaged") != NULL);
+    CHECK(nc_state_verify(path, &got, &sec, 1) != NULL);
+    unlink(path);
+    printf("%s versioned compressed snapshot container\n", g_fail == before ? "PASS" : "FAIL");
+}
+
 int main(void)
 {
     setvbuf(stdout, NULL, _IONBF, 0);   /* a line is out before the sanitizer may stop the program */
@@ -358,6 +485,7 @@ int main(void)
         printf("%s counts the section can't hold are refused\n", g_fail == before ? "PASS" : "FAIL");
     }
     round_trip(top);
+    state_container(top);
     nc_mem_drop();
     remove_tree(top);
     printf(g_fail ? "%d checks failed\n" : "all passed\n", g_fail);

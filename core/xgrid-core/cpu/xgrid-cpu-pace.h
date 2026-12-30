@@ -23,7 +23,7 @@ extern "C" {
 #define XGRID_CPU_PACE_MAX_LAG_NS 2000000ull
 
 typedef struct XGridCpuPace {
-    unsigned mhz;       /* 0 off, 733 stock, 1400 boost */
+    unsigned mhz; /* 0 off, 733 stock, 1400 boost */
     bool started;
     uint64_t due_ns;
     uint32_t frac_ps;

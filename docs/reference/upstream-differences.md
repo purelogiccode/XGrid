@@ -19,7 +19,7 @@ described in the guides.
 | Recorded upstream commit | `aa54c34cae1c09410d74c69a44210a9867fe2d16` (`core/XEMU_COMMIT`) |
 | Reviewed upstream commit | `9896f073e739a46102d8f4b97c7eaa3bac54c1aa` (`core/XEMU_REVIEWED_COMMIT`) |
 | XGrid-native code | `core/xgrid-core/` |
-| Upstream edit record | `core/xemu-patches/` (retained patches through `0259`) |
+| Upstream edit record | `core/xemu-patches/` (retained patches through `0260`) |
 | Ported arcade machine | `core/hw/xbox/chihiro/` |
 | Third-party notices | `THIRD_PARTY_NOTICES.md`, `docs/legal/licensing.md` |
 
@@ -31,10 +31,10 @@ comparison, not a claim that every changed line is listed.
 
 | Measure | Count |
 | --- | --- |
-| Existing upstream source/build files changed | 164 |
-| Patch files in the current record | 254 |
+| Existing upstream source/build files changed | 165 |
+| Patch files in the current record | 255 |
 | New Sega Chihiro files | 34 |
-| Files under `core/xgrid-core/` (including vendored libraries and presets) | 269 |
+| Files under `core/xgrid-core/` (including vendored libraries and presets) | 290 |
 
 `ui/xemu-input.c` alone accounts for 2,720 added lines because it carries the
 Chihiro JVS, gun, card and force-feedback input paths as well as the shell pad
@@ -284,6 +284,7 @@ read the current location from the map at the end of this page.
 | `0257-input-mouse-capture.patch` | Add click-to-capture relative mouse mode for the core game window when the shell's mouse stick or mouse button bindings ask for it: forward relative motion and five button states through the shared input section's mouse record, consume the capturing click, release on Esc, focus loss or when the shell clears the request | `ui/xemu.c` |
 | `0258-ui-shader-runtime-path-validation.patch` | Canonicalize the explicit `XGRID_LIBRASHADER` runtime path and require it to name an existing regular file before loading it, falling back to the beside-core and platform library search when the override is invalid | `ui/xemu-vk-present.cc` |
 | `0259-cpu-clock-pace.patch` | Add the optional CPU clock cap (`[perf] cpu_clock = 'off'|'stock'|'boost'`) and its TCG instruction-budget path: translated blocks draw instructions from `icount_decr` and `cpu_loop_exec_tb` refills the budget against the 733 MHz or 1.4 GHz wall-clock deadline | `config_spec.yml`, `accel/tcg/translator.c`, `accel/tcg/cpu-exec.c`, `ui/xemu.c` |
+| `0260-snapshot-container.patch` | Wrap the snapshot VM-state stream in XGrid's versioned compressed container (zlib + SHA-256 header) on save and decode/integrity-check it on load, falling back to raw streams for older snapshots; record the stored byte count and load snapshot metadata from the backing qcow2 file | `migration/savevm.c`, `ui/xemu-snapshots.c`, `ui/xemu-snapshots.h` |
 
 Later patch records are kept in the same directory; this table is selective and
 the patch files are the authoritative provenance record.
@@ -714,8 +715,9 @@ because they carry more than one feature.
   Dockerfile changes and the FreeBSD-only `dsp56300` source-build fallback are
   not ported: XGrid targets Windows, Linux and macOS, keeps its own CI, and
   pins verified `dsp56300` 1.0.0 release archives.
-- The XBE, XDVDFS and FATX readers and the upstream snapshot format are
-  unchanged.
+- The XBE, XDVDFS and FATX readers are unchanged; the upstream VM-state
+  serializer is unchanged, while XGrid wraps the snapshot stream in its
+  versioned container (`0260`).
 - The standalone `XGridCore.exe` still exists and still uses the upstream UI. The
   XGrid shell launches it as a separate process; it does not reimplement the
   Xbox.

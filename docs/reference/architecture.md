@@ -508,8 +508,12 @@ stored snapshot on demand).
 
 A save state is xemu's own QEMU snapshot of the machine: RAM, devices and the
 block state. It is stored in the qcow2 HDD image, in a dedicated qcow2 store
-when the HDD is raw or read-only, or in the Chihiro snapshot store. The shell
-queues a request through the separate-process control channel:
+when the HDD is raw or read-only, or in the Chihiro snapshot store. The VM-state
+stream is wrapped in XGrid's versioned container (`XGSNAP01`, zlib compression
+and a SHA-256 header); loading decodes and verifies it before restoring and
+falls back to raw streams for older snapshots. Core2 wraps its `.hxs` payloads
+in the same container. The shell queues a request through the separate-process
+control channel:
 
 ```text
 SNAPSHOT_SAVE / SNAPSHOT_LOAD / SNAPSHOT_DELETE / SNAPSHOT_REFRESH

@@ -109,11 +109,9 @@ void xgrid_mods_runtime_refresh(const char *dvd_path)
                                           XGRID_HDD_SECTOR_BYTES;
                         if (!xgrid_title_update_resolve(
                                 info.title_id, plan, title_update_read, &reader,
-                                reader.base, e_size, &patches,
-                                &patch_count)) {
-                            fprintf(stderr,
-                                    "xgrid-mods: title-update patch "
-                                    "resolution ran out of memory\n");
+                                reader.base, e_size, &patches, &patch_count)) {
+                            fprintf(stderr, "xgrid-mods: title-update patch "
+                                            "resolution ran out of memory\n");
                         }
                     }
                 }
@@ -129,7 +127,6 @@ void xgrid_mods_runtime_refresh(const char *dvd_path)
     xgrid_hdd_patches_replace(patches, patch_count);
     xgrid_video_timing_set_refresh_hint_hz(refresh_hz);
     if (refresh_hz != 0) {
-        fprintf(stderr, "xgrid-mods: vblank refresh hint %u Hz\n",
-                refresh_hz);
+        fprintf(stderr, "xgrid-mods: vblank refresh hint %u Hz\n", refresh_hz);
     }
 }

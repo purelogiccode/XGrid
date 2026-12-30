@@ -1,17 +1,25 @@
 # Save states
 
 XGrid exposes save states as four quick slots per title through the selected
-emulation core. There is no private XGrid snapshot format; the machine's state
-is written using the core's own save-state support.
+emulation core. The core's own serializer still produces the machine state;
+both cores wrap that payload in the same **versioned XGrid snapshot container**
+(version 1: zlib compression plus a SHA-256 hash of the uncompressed payload).
 
 - The **primary core** (xemu lineage) uses **xemu/QEMU snapshots** inside its
-  snapshot store. An Xbox uses its qcow2 hard-disk image, or
-  `xbox_snapshots.qcow2` when the HDD is raw or read-only; a Sega Chihiro uses
-  a dedicated qcow2 file.
+  snapshot store, with the VM-state stream stored in the versioned container.
+  An Xbox uses its qcow2 hard-disk image, or `xbox_snapshots.qcow2` when the
+  HDD is raw or read-only; a Sega Chihiro uses a dedicated qcow2 file.
 - **Core2** (xbased) uses xbased's native state files under
-  `<data>/xemu/savestates/`, one `<snapshot-name>.hxs` file per state. Core2
-  states and primary-core snapshots are not interchangeable; the shell rejects
-  a cross-core load with the sidecar's core id check.
+  `<data>/xemu/savestates/`, one `<snapshot-name>.hxs` file per state, also in
+  the versioned container. Core2 states and primary-core snapshots are not
+  interchangeable; the shell rejects a cross-core load with the sidecar's core
+  id check.
+
+Loading verifies the container's stored and uncompressed sizes and SHA-256
+before restoring the machine, and reports a damaged state in Activity instead
+of applying it. States written by earlier builds as raw, uncompressed payloads
+remain loadable; states written by this build require a core that understands
+the versioned container.
 
 > A snapshot is not a game save. In-game saves live on the HDD or a memory unit;
 > see [Memory cards and save data](memory-cards.md) for browsing and exporting
@@ -152,8 +160,11 @@ longer embeds a thumbnail. The snapshot is stored inside the qcow2 HDD image, in
 `xbox_snapshots.qcow2` when the Xbox HDD is raw or read-only, or in the Chihiro
 qcow2, so it survives replacing the application folder.
 
-State size depends on guest RAM and device state; expect tens of megabytes per
-slot. The manager shows the VM-state size the core reports for each snapshot.
+State size depends on guest RAM and device state; compression shrinks the
+stored footprint, especially on sparse RAM. The manager shows the stored
+container size the core reports for each snapshot (the 64-byte header plus the
+compressed payload on the primary core; the compressed `.hxs` file size on
+Core2).
 
 ## Automatic session state
 

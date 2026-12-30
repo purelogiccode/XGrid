@@ -147,7 +147,9 @@ layout, conversion commands, cabinet settings and troubleshooting.
 - CHD, CCI and ZAR are read on demand; no extraction step is required.
 - A qcow2 HDD holds save states inside the image. A raw or read-only HDD gets a
   dedicated `xbox_snapshots.qcow2` store; Chihiro launches create
-  `chihiro_snapshots.qcow2` for their snapshots instead.
+  `chihiro_snapshots.qcow2` for their snapshots instead. Both cores store state
+  payloads in the versioned XGrid snapshot container (zlib compression and a
+  SHA-256 integrity hash on load); older raw states remain loadable.
 - A split CCI set must be opened from its first part.
 
 ## Compatibility expectations

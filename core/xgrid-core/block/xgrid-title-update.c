@@ -13,7 +13,7 @@
 
 typedef struct TitleUpdateGroup {
     char *path;
-    GPtrArray *ops;    /* const XGridModPatchOp *, borrowed from the plan */
+    GPtrArray *ops; /* const XGridModPatchOp *, borrowed from the plan */
     const char *label; /* first operation's label, borrowed */
 } TitleUpdateGroup;
 
@@ -31,8 +31,7 @@ static void title_update_group_free(gpointer data)
 
 static bool title_update_append_range(GArray *ranges, size_t *total_bytes,
                                       uint64_t offset, const uint8_t *bytes,
-                                      size_t length, char *why,
-                                      size_t why_size)
+                                      size_t length, char *why, size_t why_size)
 {
     if (length == 0 || length > UINT32_MAX ||
         ranges->len + 1 > XGRID_TITLE_UPDATE_MAX_RANGES ||
@@ -179,10 +178,10 @@ static bool title_update_file(uint32_t title_id, const TitleUpdateGroup *group,
 
             uint64_t hdd_offset = volume_offset + extents[e].offset +
                                   (piece_start - extent_start);
-            if (!title_update_append_range(
-                    ranges, total_bytes, hdd_offset,
-                    data + (size_t)piece_start, (size_t)(piece_end - piece_start),
-                    fail_why, sizeof(fail_why))) {
+            if (!title_update_append_range(ranges, total_bytes, hdd_offset,
+                                           data + (size_t)piece_start,
+                                           (size_t)(piece_end - piece_start),
+                                           fail_why, sizeof(fail_why))) {
                 failed = true;
                 break;
             }
@@ -221,8 +220,7 @@ static bool title_update_file(uint32_t title_id, const TitleUpdateGroup *group,
 bool xgrid_title_update_resolve(uint32_t title_id, const XGridModsPlan *plan,
                                 XGridMediaReadFn read, void *opaque,
                                 uint64_t volume_offset, uint64_t volume_size,
-                                XGridHddPatch **out_patches,
-                                size_t *out_count)
+                                XGridHddPatch **out_patches, size_t *out_count)
 {
     if (out_patches == NULL || out_count == NULL) {
         return false;

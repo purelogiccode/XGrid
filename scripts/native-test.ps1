@@ -39,6 +39,7 @@ $tests = @(
     'test-xgrid-host-input'
     'test-xgrid-input-latency'
     'test-xgrid-cpu-pace'
+    'test-xgrid-snapshot'
     'test-xgrid-xid'
     'test-xgrid-lightgun'
     'test-xgrid-lifecycle'

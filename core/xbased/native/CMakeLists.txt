@@ -259,6 +259,7 @@ add_library(xbased_native STATIC
   kernel/save_sig.c
   kernel/kstate.c
   state/state.c
+  ../../xgrid-core/snapshot/xgrid-snapshot-format.c
   state/vm_state.c
   state/save.c
   state/cache.c
