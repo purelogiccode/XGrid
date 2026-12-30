@@ -180,6 +180,7 @@ $manifest = [ordered]@{
         'network-lan-udp',
         'save-states', 'guest-memory', 'cheats', 'mods',
         'input-recording', 'tas', 'frame-hash', 'audio-wav',
+        'audio-voice-workers',
         'frame-rate-limit', 'frame-skip', 'media', 'vulkan-device',
         'overlay-diagnostics', 'overlay-stats', 'overlay-input', 'overlay-style',
         'console-profile'

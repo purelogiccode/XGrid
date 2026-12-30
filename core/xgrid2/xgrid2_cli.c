@@ -125,6 +125,10 @@ int xgrid2_cli_parse(int argc, char *const argv[], Xgrid2CliOptions *out,
             out->audio_wav = argv[++i];
         } else if (!strncmp(a, "--audio-wav=", 12)) {
             out->audio_wav = a + 12;
+        } else if (!strcmp(a, "--voice-workers") && i + 1 < argc) {
+            out->voice_workers = argv[++i];
+        } else if (!strncmp(a, "--voice-workers=", 16)) {
+            out->voice_workers = a + 16;
         } else if (a[0] == '-' && a[1] == '-') {
             if (error != NULL && error_size > 0) {
                 snprintf(error, error_size, "unknown option %s", a);

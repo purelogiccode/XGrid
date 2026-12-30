@@ -338,6 +338,12 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
             arguments.Add(settings.AudioWavPath);
         }
 
+        if (settings.VoiceWorkers != 0)
+        {
+            arguments.Add("--voice-workers");
+            arguments.Add(settings.VoiceWorkers.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        }
+
         if (string.IsNullOrWhiteSpace(settings.DvdPath))
         {
             arguments.Add("none");

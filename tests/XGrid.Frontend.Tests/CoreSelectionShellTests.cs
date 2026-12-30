@@ -250,12 +250,13 @@ public sealed class CoreSelectionShellTests : IDisposable
         File.WriteAllBytes(core, [0]);
         File.WriteAllText(
             Path.Combine(coreDirectory, CoreCapabilities.FileName),
-            """{"core":"xbased","version":"1.4.10","build":"abc123","renderers":["VULKAN"],"audioDrivers":["sdl"],"features":["playback","present","input","audio-wav"]}""");
+            """{"core":"xbased","version":"1.4.10","build":"abc123","renderers":["VULKAN"],"audioDrivers":["sdl"],"features":["playback","present","input","audio-wav","audio-voice-workers"]}""");
         var store = new SettingsStore(_directory);
         EmulatorSettings saved = store.Load();
         saved.CoreSelection = EmulatorSettings.CoreSelectionExplicit;
         saved.XemuCorePath = core;
         saved.Audio.Backend = AudioBackends.Wav;
+        saved.Audio.VoiceWorkers = 4;
         store.Save(saved);
 
         _headless.Run(() =>
@@ -267,9 +268,12 @@ public sealed class CoreSelectionShellTests : IDisposable
                 settings.AudioBackendOptions,
                 option => string.Equals(option.Key, AudioBackends.Wav, StringComparison.Ordinal));
             Assert.Equal(AudioBackends.Wav, settings.SelectedAudioBackend?.Key);
+            Assert.True(settings.ShowVoiceWorkerSettings);
+            Assert.Equal(4, settings.VoiceWorkers);
             settings.SaveCommand.Execute(null);
             EmulatorSettings reloaded = new SettingsStore(_directory).Load();
             Assert.Equal(AudioBackends.Wav, reloaded.Audio.Backend);
+            Assert.Equal(4, reloaded.Audio.VoiceWorkers);
             return true;
         });
     }

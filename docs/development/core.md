@@ -589,7 +589,11 @@ exit. Core2 selects SDL's dummy driver for capture-only launches when no driver
 is set, and the manifest advertises `audio-wav`; the shell offers **WAV
 capture** for Core2 and `BuildCore2Arguments` emits `--audio-wav
 <working>/audio.wav`. `XGridCore2HostTests` covers the CLI option and a live
-smoke checks stereo and 5.1 WAV output.
+smoke checks stereo and 5.1 WAV output. `--voice-workers N` passes xbased's
+`workers=N` option (patch 0016 adds the option and `nc_apu_set_workers()`; the
+existing `NC_APU_WORKERS` environment is compiled out in release builds), and
+the manifest advertises `audio-voice-workers` so the shell's **Voice workers**
+setting maps 0-16 workers to the APU's voice-processor worker count.
 
 The preferred Vulkan GPU maps to Core2's `--vulkan-device NAME` launch option.
 The host sets `XBASED_GPU` before `nc_hle_gpu_init()` so device enumeration uses

@@ -47,6 +47,7 @@ typedef struct Xgrid2CliOptions {
     const char *controller_kinds;
     const char *volume;
     const char *audio_wav;
+    const char *voice_workers;
     const char *extra[XGRID2_CLI_MAX_EXTRA_OPTIONS];
     int extra_count;
 } Xgrid2CliOptions;

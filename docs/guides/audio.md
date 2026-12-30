@@ -84,7 +84,9 @@ separate endpoint to reopen; SDL always uses the system default device. Core2's
 volume is the launch volume and pause follows the normal playback `PAUSE`
 control. **WAV capture** writes `audio.wav` in the Core2 data folder at 48 kHz,
 16-bit PCM, as stereo or six channels with **5.1 surround (Dolby Digital)**;
-the capture replaces the speaker output.
+the capture replaces the speaker output. **Voice workers** maps 1 to 16 workers
+to xbased's voice-processor worker count through the `workers=` option (0 lets
+the core choose).
 
 The shared WASAPI endpoint defaults to a 50 ms buffer. A TCG guest can briefly
 hold the main loop, and the previous 20 ms buffer drained before the next mix
