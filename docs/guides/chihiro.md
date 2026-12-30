@@ -5,6 +5,10 @@ is an Xbox with a media board, a DIMM and an arcade baseboard: the same CPU and
 NV2A, but it boots SEGABOOT from its own flash, loads a game image into DIMM RAM,
 and talks to JVS, card readers and drive boards instead of a DVD drive.
 
+The secondary xbased core (Core2) does not support the Sega Chihiro machine.
+Select the primary core for Chihiro launches; selecting Core2 rejects a Chihiro
+launch with a clear message before the core starts.
+
 > **Netboot images and direct GD-ROM sources.** XGrid boots Chihiro **`.bin`
 > netboot images** (raw FATX images). It can also launch a Redump `.cue`/`.bin`
 > set, MAME `.chd`, ZIP or `XBOXOG - Chihiro` ISO from **File → Open Chihiro

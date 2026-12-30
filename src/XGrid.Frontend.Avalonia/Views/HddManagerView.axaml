@@ -9,10 +9,32 @@
       <TextBlock Text="Hard drive" Classes="h1" />
       <TextBlock Classes="body"
                  TextWrapping="Wrap"
+                 IsVisible="{Binding IsImageMode}"
                  Text="Browse and edit the Xbox hard-disk image while the console is off. Every change is written to a temporary copy and verified before it replaces the image." />
+      <TextBlock Classes="body"
+                 TextWrapping="Wrap"
+                 IsVisible="{Binding IsSecondaryCoreFolder}"
+                 Text="{Binding Core2PageDescription}" />
     </StackPanel>
 
-    <Grid Grid.Row="1" ColumnDefinitions="380,*" ColumnSpacing="14">
+    <Border Grid.Row="1" Classes="card" IsVisible="{Binding IsSecondaryCoreFolder}">
+      <StackPanel Spacing="10">
+        <TextBlock Text="{Binding Core2FolderHeading}" Classes="h3" />
+        <TextBlock Text="{Binding Core2FolderSummary}" Classes="body" TextWrapping="Wrap" />
+        <TextBlock Text="{Binding Core2FolderPath}"
+                   Classes="mono"
+                   FontSize="11"
+                   TextTrimming="CharacterEllipsis"
+                   ToolTip.Tip="{Binding Core2FolderPath}" />
+        <Button Content="{Binding OpenCore2FolderLabel}"
+                Command="{Binding OpenCore2HddFolderCommand}"
+                ToolTip.Tip="{Binding OpenCore2FolderToolTip}"
+                HorizontalAlignment="Left" />
+      </StackPanel>
+    </Border>
+
+    <Grid Grid.Row="1" ColumnDefinitions="380,*" ColumnSpacing="14"
+          IsVisible="{Binding IsImageMode}">
       <Border Classes="card">
         <Grid RowDefinitions="Auto,*,Auto" RowSpacing="10">
           <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">

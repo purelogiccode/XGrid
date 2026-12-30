@@ -20,6 +20,17 @@ The image is read on demand; the page does not hold it open between actions.
 It is opened only while the console is powered off. If a running session has
 the image mounted, the page reports **In use** and refuses to browse or edit it.
 
+## Core2 folder-backed hard disk
+
+The secondary xbased core (Core2) does not use a raw or qcow2 hard-disk image.
+When Core2 is selected, the **Hard drive** page shows Core2's folder-backed
+memfs hard disk instead: `<data>/xemu/hdd`, with `Partition1` holding UDATA and
+TDATA saves and `Partition2` holding the dashboard. Use **Open HDD folder** to
+import or export those ordinary files while the console is off; the image
+editor remains for the primary core. Core2's manifest omits `xemu-hdd`, so its
+hard-disk path setting is hidden and the primary image controls are disabled
+while Core2 is selected.
+
 ## Partitions
 
 The fixed retail layout is parsed from the image:

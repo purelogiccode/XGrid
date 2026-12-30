@@ -129,7 +129,11 @@ memory (64/128 MB), supported presentation filters, Auto/VSync presentation and
 the Default/Insignia network profiles. Unsupported draft values are repaired
 when Core2 is selected so saving does not leave a launch that validation would
 reject. Per-title tuning applies the same Core2 gating, including when the Core
-row is changed inside the dialog.
+row is changed inside the dialog. Running-core commands also follow the active
+manifest: recording, input recording/TAS, save states, guest memory, cheats and
+memory cards are unavailable when the manifest omits their feature, and the
+Hard drive page switches to Core2's folder-backed HDD view instead of the
+primary image editor.
 
 ## Graphics
 

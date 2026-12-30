@@ -21,6 +21,12 @@ dropped count.
 
 The toolbar **Record** button changes to **Stop** while recording.
 
+The secondary xbased core (Core2) does not implement host video/audio
+recording: its manifest omits `recording`, so the Record button and F9 command
+are disabled, the video-recording settings are hidden and direct `RECORD`
+commands are not advertised. Core2 input recording, TAS studio and `FRAME HASH`
+are separate supported features.
+
 ## Settings
 
 Settings are under **Settings > Graphics > Video recording**:

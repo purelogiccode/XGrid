@@ -101,7 +101,9 @@ memory-unit folder, shader/HLE caches and save-state folder under the shell
 working directory (`hdd/` with `Partition0..2`, `mu/`, `hle/`, `savestates/`
 and the preset lookup folder `shaders/`) and writes screenshots to the shared
 `screenshots/` folder; its save files and save states are not interchangeable
-with the xemu-lineage core's HDD image or snapshots. Core2 also
+with the xemu-lineage core's HDD image or snapshots. When Core2 is selected the
+shell's Hard drive page shows that folder-backed HDD and opens it in the host
+file manager instead of editing a raw or qcow2 image. Core2 also
 serves `MEDIA PROBE`/`MEDIA BROWSE` and the machine-less `-media-service` mode
 through xbased's own ISO/XISO, CHD, CCI, folder and XBE readers; its manifest
 advertises `media`, and ZArchive reports a clear unsupported error so the shell

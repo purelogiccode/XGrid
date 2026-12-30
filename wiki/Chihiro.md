@@ -4,6 +4,10 @@ XGrid includes the Sega Chihiro machine: an Xbox with a media board, DIMM and
 arcade baseboard. It boots SEGABOOT from flash and loads a game image into DIMM
 RAM.
 
+The secondary xbased core (Core2) does not support Chihiro; choose the primary
+core for Chihiro launches. A Chihiro launch with Core2 selected is rejected
+with a clear message before the core starts.
+
 > **Netboot images and direct GD-ROM sources.** XGrid boots FATX `.bin` images
 > and can prepare a Redump cue/bin set, MAME `.chd`, ZIP or XBOXOG ISO from
 > **File → Open Chihiro GD-ROM...**. The first launch caches the FATX image; a

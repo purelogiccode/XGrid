@@ -14,6 +14,12 @@ Recording works through the control channel. The core always captures its own
 picture; the shell sends only the destination path and settings. There is no
 shell-side capture.
 
+The secondary xbased core (Core2) does not implement host video/audio
+recording, so its manifest omits `recording`. While Core2 is selected or
+running, **Record Video** is disabled, the F9 shortcut does nothing and the
+video-recording settings are hidden. Input recording, TAS studio and
+`FRAME HASH` are separate Core2 features.
+
 ## Record a video
 
 | Action | Shortcut | Menu |

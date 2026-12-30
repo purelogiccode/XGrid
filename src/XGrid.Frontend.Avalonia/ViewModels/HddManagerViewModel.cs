@@ -190,12 +190,40 @@ public sealed partial class HddManagerViewModel : PageViewModel
     /// <summary>Gets the files and folders in the current directory.</summary>
     public ObservableCollection<MemoryCardEntryItem> Entries { get; } = [];
 
+    /// <summary>Gets a value indicating whether the selected or running core uses Core2's folder-backed HDD.</summary>
+    public bool IsSecondaryCoreFolder => Shell.IsSecondaryCore && !Shell.SupportsXemuHdd;
+
+    /// <summary>Gets a value indicating whether the page edits a raw or qcow2 hard-disk image.</summary>
+    public bool IsImageMode => !IsSecondaryCoreFolder;
+
+    /// <summary>Gets the Core2 folder-backed hard-disk path.</summary>
+    public string Core2FolderPath => Shell.SecondaryHddDirectory;
+
+    /// <summary>Gets the page introduction for the active core's hard-disk storage.</summary>
+    public string Core2PageDescription { get; } =
+        "Core2 keeps its hard disk as a folder of ordinary files. Browse Partition1 and Partition2 in the data folder to import or export saves.";
+
+    /// <summary>Gets the Core2 hard-disk heading.</summary>
+    public string Core2FolderHeading { get; } = "Core2 hard disk";
+
+    /// <summary>Gets the explanation of Core2's folder-backed hard disk.</summary>
+    public string Core2FolderSummary { get; } =
+        "Core2 does not use a raw or qcow2 hard-disk image. Its memfs hard disk is the xemu/hdd folder: Partition1 holds UDATA and TDATA saves and Partition2 holds the dashboard. Copy files in or out while the console is off, then start Core2 again.";
+
+    /// <summary>Gets the Core2 folder action label.</summary>
+    public string OpenCore2FolderLabel { get; } = "Open HDD folder";
+
+    /// <summary>Gets the tooltip for the Core2 folder action.</summary>
+    public string OpenCore2FolderToolTip { get; } =
+        "Open the Core2 folder-backed hard-disk folder in the host file manager";
+
     /// <summary>Gets a value indicating whether another hard-disk image can be chosen.</summary>
-    public bool CanChooseImage => !IsBusy && !Shell.IsRunning;
+    public bool CanChooseImage => IsImageMode && !IsBusy && !Shell.IsRunning;
 
     /// <summary>Gets a value indicating whether the selected partition can be edited.</summary>
     public bool CanEditPartition =>
-        !IsBusy
+        IsImageMode
+        && !IsBusy
         && HasImage
         && !Shell.IsRunning
         && !_imageReadOnly
@@ -203,14 +231,16 @@ public sealed partial class HddManagerViewModel : PageViewModel
 
     /// <summary>Gets a value indicating whether saves or content can be imported into the image.</summary>
     public bool CanImport =>
-        !IsBusy
+        IsImageMode
+        && !IsBusy
         && HasImage
         && !Shell.IsRunning
         && !_imageReadOnly;
 
     /// <summary>Gets a value indicating whether custom soundtracks can be imported into E:.</summary>
     public bool CanImportSoundtracks =>
-        !IsBusy
+        IsImageMode
+        && !IsBusy
         && HasImage
         && !Shell.IsRunning
         && !_imageReadOnly
@@ -221,7 +251,8 @@ public sealed partial class HddManagerViewModel : PageViewModel
 
     /// <summary>Gets a value indicating whether the selected game-cache partition can be cleared.</summary>
     public bool CanClearCache =>
-        !IsBusy
+        IsImageMode
+        && !IsBusy
         && HasImage
         && !Shell.IsRunning
         && !_imageReadOnly
@@ -229,7 +260,8 @@ public sealed partial class HddManagerViewModel : PageViewModel
 
     /// <summary>Gets a value indicating whether the image can be restored from its backup.</summary>
     public bool CanRestoreBackup =>
-        !IsBusy
+        IsImageMode
+        && !IsBusy
         && HasImage
         && HasBackup
         && !Shell.IsRunning
@@ -269,6 +301,38 @@ public sealed partial class HddManagerViewModel : PageViewModel
         CloseEditors();
         ReloadEntries();
         NotifyCommands();
+    }
+
+    /// <summary>Opens the folder that holds Core2's folder-backed hard disk.</summary>
+    [RelayCommand]
+    private async Task OpenCore2HddFolderAsync()
+    {
+        string directory = Core2FolderPath;
+        try
+        {
+            Directory.CreateDirectory(directory);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            Report("The Core2 hard-disk folder could not be created: " + exception.Message, error: true);
+            return;
+        }
+
+        try
+        {
+            await Shell.Dialogs.OpenFolderAsync(directory).ConfigureAwait(true);
+            Shell.AddLog(
+                LogLevel.Info,
+                "Opened the Core2 hard-disk folder: " + directory,
+                category: LogCategory.HardDrive);
+        }
+        catch (Exception exception) when (exception is IOException
+                                              or UnauthorizedAccessException
+                                              or InvalidOperationException
+                                              or System.ComponentModel.Win32Exception)
+        {
+            Report("Could not open the Core2 hard-disk folder: " + exception.Message, error: true);
+        }
     }
 
     [RelayCommand(CanExecute = nameof(CanChooseImage))]
@@ -766,6 +830,31 @@ public sealed partial class HddManagerViewModel : PageViewModel
         }
 
         CloseEditors();
+        if (IsSecondaryCoreFolder)
+        {
+            ImagePath = Core2FolderPath;
+            _imageReadOnly = false;
+            HasBackup = false;
+            HasImage = false;
+            _rebuilding = true;
+            try
+            {
+                SelectedPartition = null;
+                Partitions.Clear();
+                ImageState = Directory.Exists(ImagePath) ? "Folder" : "Not created";
+                ImageSummary = "Core2 keeps its saves and dashboard as ordinary files under Partition1 and Partition2.";
+                BrowserStatus = "Use Open HDD folder to import or export Core2 save files.";
+            }
+            finally
+            {
+                _rebuilding = false;
+            }
+
+            ReloadEntries();
+            NotifyCommands();
+            return;
+        }
+
         ImagePath = Shell.Config.HddPath;
         string wantedLetter = _selectedLetter;
         _imageReadOnly = false;
@@ -860,6 +949,12 @@ public sealed partial class HddManagerViewModel : PageViewModel
         CurrentPath = _browserPath;
         CanGoUp = !string.Equals(_browserPath, "\\", StringComparison.Ordinal);
         HasEntries = false;
+        if (IsSecondaryCoreFolder)
+        {
+            BrowserStatus = "Use Open HDD folder to import or export Core2 save files.";
+            return;
+        }
+
         HddPartitionItem? selected = SelectedPartition;
         if (!HasImage || selected is null)
         {
@@ -946,6 +1041,12 @@ public sealed partial class HddManagerViewModel : PageViewModel
         imagePath = ImagePath;
         if (IsBusy)
         {
+            return false;
+        }
+
+        if (IsSecondaryCoreFolder)
+        {
+            Report("Core2 uses the folder-backed hard disk; open its HDD folder instead.", error: true);
             return false;
         }
 
@@ -1085,6 +1186,9 @@ public sealed partial class HddManagerViewModel : PageViewModel
 
     private void NotifyCommands()
     {
+        OnPropertyChanged(nameof(IsSecondaryCoreFolder));
+        OnPropertyChanged(nameof(IsImageMode));
+        OnPropertyChanged(nameof(Core2FolderPath));
         OnPropertyChanged(nameof(CanChooseImage));
         OnPropertyChanged(nameof(CanEditPartition));
         OnPropertyChanged(nameof(CanImport));

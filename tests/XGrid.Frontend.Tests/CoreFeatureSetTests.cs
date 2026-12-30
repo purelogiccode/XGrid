@@ -4,6 +4,7 @@ using System.Linq;
 using XGrid.Core.Xemu;
 using XGrid.Frontend.Avalonia.Models;
 using XGrid.Frontend.Avalonia.Services;
+using XGrid.Frontend.Avalonia.ViewModels;
 using Xunit;
 
 namespace XGrid.Frontend.Tests;
@@ -63,6 +64,7 @@ public sealed class CoreFeatureSetTests : IDisposable
 
         Assert.True(features.IsSecondaryCore);
         Assert.True(features.Has(CoreFeature.Playback));
+        Assert.True(features.SupportsPlayback);
         Assert.True(features.Has(CoreFeature.Input));
         Assert.True(features.Has(CoreFeature.Diagnostics));
         Assert.True(features.Has(CoreFeature.Screenshots));
@@ -130,6 +132,31 @@ public sealed class CoreFeatureSetTests : IDisposable
         Assert.True(features.SupportsVulkanDevice);
         Assert.True(features.SupportsDiscSwap);
         Assert.True(features.SupportsMemoryUnits);
+    }
+
+    [Fact]
+    public void RecordingAvailabilityRequiresTheRunningManifestFeature()
+    {
+        CoreFeatureSet withoutRecording = CoreFeatureSet.For(Read(
+            """{"core":"xbased","version":"1.4.10","features":["playback"]}"""));
+        CoreFeatureSet withRecording = CoreFeatureSet.For(Read(
+            """{"core":"xbased","version":"1.4.10","features":["recording"]}"""));
+        CoreFeatureSet primary = CoreFeatureSet.For(Read(
+            """{"core":"xgrid","version":"0.8.139"}"""));
+
+        Assert.True(withoutRecording.SupportsPlayback);
+        Assert.False(withoutRecording.SupportsRecording);
+        Assert.False(MainWindowViewModel.IsRecordingAvailable(true, true, withoutRecording));
+
+        Assert.False(withRecording.SupportsPlayback);
+        Assert.True(withRecording.SupportsRecording);
+        Assert.True(MainWindowViewModel.IsRecordingAvailable(true, true, withRecording));
+        Assert.False(MainWindowViewModel.IsRecordingAvailable(false, true, withRecording));
+        Assert.False(MainWindowViewModel.IsRecordingAvailable(true, false, withRecording));
+
+        Assert.True(primary.SupportsPlayback);
+        Assert.True(primary.SupportsRecording);
+        Assert.True(MainWindowViewModel.IsRecordingAvailable(true, true, primary));
     }
 
     [Fact]
