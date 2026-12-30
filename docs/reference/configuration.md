@@ -409,7 +409,8 @@ Shell-side feature keys that Core2 can add as support lands include
 `media-readahead` and `ram-256`. `network-nat` also enables the Insignia DNS
 profile on Core2. The built Core2 manifest currently advertises `playback`,
 `present`, `input`, `stats`, `stats-basic`, `events`, `diagnostics`,
-`screenshots`, `controller-kinds`, `network-nat` and `save-states`.
+`screenshots`, `controller-kinds`, `network-nat`, `save-states` and
+`guest-memory`.
 
 ## Environment variables
 

@@ -3,6 +3,7 @@
  * channel line parser and response encoder.
  */
 #include "xgrid2_control.h"
+#include "xgrid2_memory.h"
 
 #include <ctype.h>
 #include <errno.h>
@@ -136,6 +137,21 @@ static bool parse_i32(const char *text, int32_t minimum, int32_t maximum,
         return false;
     }
     *value = (int32_t)parsed;
+    return true;
+}
+
+static bool parse_u32(const char *text, uint32_t maximum, uint32_t *value)
+{
+    if (text == NULL || text[0] == '\0' || text[0] == '-' || text[0] == '+') {
+        return false;
+    }
+    errno = 0;
+    char *end = NULL;
+    unsigned long long parsed = strtoull(text, &end, 10);
+    if (errno != 0 || end == text || *end != '\0' || parsed > maximum) {
+        return false;
+    }
+    *value = (uint32_t)parsed;
     return true;
 }
 
@@ -392,6 +408,66 @@ static int parse_snapshot(char **parts, int count,
     return -1;
 }
 
+static int parse_memory(char **parts, int count,
+                        Xgrid2ControlRequest *request)
+{
+    if (count == 2 && strcmp(parts[1], "SIZE") == 0) {
+        return parse_simple(request, XGRID_CMD_MEMORY_SIZE, XGRID2_RESULT_INT);
+    }
+    if (count != 4) {
+        return -1;
+    }
+    if (strcmp(parts[1], "READ") == 0) {
+        uint32_t address;
+        uint32_t size;
+        if (!parse_u32(parts[2], UINT32_MAX, &address) ||
+            !parse_u32(parts[3], XGRID2_MEMORY_MAX_TRANSFER, &size) || size == 0) {
+            return -1;
+        }
+        request->id = XGRID_CMD_MEMORY_READ;
+        request->argc = 2;
+        request->args[0] = (int32_t)address;
+        request->args[1] = (int32_t)size;
+        request->result = XGRID2_RESULT_DATA;
+        return 0;
+    }
+    if (strcmp(parts[1], "WRITE") == 0) {
+        uint32_t address;
+        if (!parse_u32(parts[2], UINT32_MAX, &address)) {
+            return -1;
+        }
+        size_t length = 0;
+        unsigned char *data = xgrid2_base64_decode(parts[3], &length);
+        if (data == NULL || length == 0 ||
+            length > XGRID2_MEMORY_MAX_TRANSFER) {
+            free(data);
+            return -1;
+        }
+        request->id = XGRID_CMD_MEMORY_WRITE;
+        request->argc = 1;
+        request->args[0] = (int32_t)address;
+        request->data = data;
+        request->data_length = length;
+        request->result = XGRID2_RESULT_PLAIN;
+        return 0;
+    }
+    if (strcmp(parts[1], "HASH") == 0) {
+        uint32_t address;
+        uint32_t size;
+        if (!parse_u32(parts[2], UINT32_MAX, &address) ||
+            !parse_u32(parts[3], UINT32_MAX, &size) || size == 0) {
+            return -1;
+        }
+        request->id = XGRID_CMD_MEMORY_HASH;
+        request->argc = 2;
+        request->args[0] = (int32_t)address;
+        request->args[1] = (int32_t)size;
+        request->result = XGRID2_RESULT_DATA;
+        return 0;
+    }
+    return -1;
+}
+
 static int parse_command(char **parts, int count,
                          Xgrid2ControlRequest *request)
 {
@@ -503,6 +579,9 @@ static int parse_command(char **parts, int count,
     if (strcmp(parts[0], "SNAPSHOT") == 0) {
         return parse_snapshot(parts, count, request);
     }
+    if (strcmp(parts[0], "MEMORY") == 0) {
+        return parse_memory(parts, count, request);
+    }
 
     return -1;
 }
@@ -571,6 +650,7 @@ void xgrid2_control_request_clear(Xgrid2ControlRequest *request)
         return;
     }
     free(request->text);
+    free(request->data);
     memset(request, 0, sizeof(*request));
 }
 

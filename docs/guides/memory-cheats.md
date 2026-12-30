@@ -12,6 +12,12 @@ physical RAM. MMIO, ROM and device registers are outside that range and are
 refused. A single transfer is capped at 1 MiB; the scanner and range helpers
 chunk larger work and the hex viewer never requests more than 256 bytes.
 
+Both cores implement these `MEMORY` commands. Core2 advertises `guest-memory`
+in its `xgrid-core.json` manifest and exposes the same 64/128 MiB guest RAM
+window, so the hex viewer, scans, watch freezes and per-title patch writes work
+on a Core2 launch as well. Scripted cheats use separate `CHEAT` commands and
+remain limited to cores whose manifest lists `cheats`.
+
 ## Hex viewer
 
 The **Hex viewer** card shows 256 bytes per page as 16 rows of 16 bytes with

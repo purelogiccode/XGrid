@@ -4,6 +4,7 @@
  * Standalone test for the dependency-free line parser/response encoder.
  */
 #include "xgrid2_control.h"
+#include "xgrid2_memory.h"
 #include "xgrid2_state.h"
 
 #include <stdio.h>
@@ -250,6 +251,78 @@ static void test_snapshot(void)
     }
 }
 
+static void test_memory(void)
+{
+    Xgrid2ControlRequest req;
+    CHECK(xgrid2_control_parse_line("MEMORY SIZE", &req) == 0);
+    CHECK(req.id == XGRID_CMD_MEMORY_SIZE && req.result == XGRID2_RESULT_INT);
+    xgrid2_control_request_clear(&req);
+
+    CHECK(xgrid2_control_parse_line("MEMORY READ 4096 64", &req) == 0);
+    CHECK(req.id == XGRID_CMD_MEMORY_READ && req.argc == 2 &&
+          req.args[0] == 4096 && req.args[1] == 64 &&
+          req.result == XGRID2_RESULT_DATA);
+    xgrid2_control_request_clear(&req);
+
+    CHECK(xgrid2_control_parse_line("MEMORY READ 4294967295 1", &req) == 0);
+    CHECK(req.id == XGRID_CMD_MEMORY_READ &&
+          (uint32_t)req.args[0] == UINT32_MAX && req.args[1] == 1);
+    xgrid2_control_request_clear(&req);
+
+    CHECK(xgrid2_control_parse_line("MEMORY READ 0 0", &req) != 0);
+    CHECK(xgrid2_control_parse_line("MEMORY READ 0 1048577", &req) != 0);
+    CHECK(xgrid2_control_parse_line("MEMORY READ -1 4", &req) != 0);
+    CHECK(xgrid2_control_parse_line("MEMORY READ 0 4x", &req) != 0);
+    CHECK(xgrid2_control_parse_line("MEMORY READ 0", &req) != 0);
+
+    const unsigned char payload[] = { 0x00, 0x5a, 0x00, 0xff };
+    char *encoded = xgrid2_base64_encode(payload, sizeof(payload));
+    CHECK(encoded != NULL);
+    if (encoded != NULL) {
+        char line[256];
+        snprintf(line, sizeof(line), "MEMORY WRITE 4096 %s", encoded);
+        CHECK(xgrid2_control_parse_line(line, &req) == 0);
+        CHECK(req.id == XGRID_CMD_MEMORY_WRITE && req.argc == 1 &&
+              req.args[0] == 4096 && req.result == XGRID2_RESULT_PLAIN);
+        CHECK(req.data != NULL && req.data_length == sizeof(payload));
+        CHECK(req.data != NULL &&
+              memcmp(req.data, payload, sizeof(payload)) == 0);
+        xgrid2_control_request_clear(&req);
+        free(encoded);
+    }
+    CHECK(xgrid2_control_parse_line("MEMORY WRITE 4096 not-base64", &req) != 0);
+    CHECK(xgrid2_control_parse_line("MEMORY WRITE -1 eA==", &req) != 0);
+    CHECK(xgrid2_control_parse_line("MEMORY WRITE 4096", &req) != 0);
+
+    CHECK(xgrid2_control_parse_line("MEMORY HASH 0 67108864", &req) == 0);
+    CHECK(req.id == XGRID_CMD_MEMORY_HASH && req.argc == 2 &&
+          req.args[0] == 0 && req.args[1] == 67108864 &&
+          req.result == XGRID2_RESULT_DATA);
+    xgrid2_control_request_clear(&req);
+    CHECK(xgrid2_control_parse_line("MEMORY HASH 0 0", &req) != 0);
+    CHECK(xgrid2_control_parse_line("MEMORY HASH 0 4294967295", &req) == 0);
+    CHECK(req.id == XGRID_CMD_MEMORY_HASH &&
+          (uint32_t)req.args[1] == UINT32_MAX);
+    xgrid2_control_request_clear(&req);
+
+    const uint32_t ram = 64u << 20;
+    CHECK(xgrid2_memory_range_check(ram, 0, 16, XGRID2_MEMORY_MAX_TRANSFER) ==
+          XGRID2_MEMORY_OK);
+    CHECK(xgrid2_memory_range_check(ram, ram - 4, 4, XGRID2_MEMORY_MAX_TRANSFER) ==
+          XGRID2_MEMORY_OK);
+    CHECK(xgrid2_memory_range_check(ram, ram - 4, 5, XGRID2_MEMORY_MAX_TRANSFER) ==
+          XGRID2_MEMORY_BAD_RANGE);
+    CHECK(xgrid2_memory_range_check(ram, UINT32_MAX, 1, XGRID2_MEMORY_MAX_TRANSFER) ==
+          XGRID2_MEMORY_BAD_RANGE);
+    CHECK(xgrid2_memory_range_check(ram, 0, XGRID2_MEMORY_MAX_TRANSFER + 1,
+                                    XGRID2_MEMORY_MAX_TRANSFER) ==
+          XGRID2_MEMORY_BAD_RANGE);
+    CHECK(xgrid2_memory_range_check(0, 0, 1, XGRID2_MEMORY_MAX_TRANSFER) ==
+          XGRID2_MEMORY_NOT_READY);
+    CHECK(xgrid2_memory_hash("", 0) == 0x811c9dc5u);
+    CHECK(xgrid2_memory_hash("hello", 5) == 0x4f9f2cabu);
+}
+
 static void test_format_response(void)
 {
     Xgrid2ControlRequest req;
@@ -295,6 +368,7 @@ int main(void)
     test_stats_and_events();
     test_display();
     test_snapshot();
+    test_memory();
     test_format_response();
     if (g_failures != 0) {
         fprintf(stderr, "%d control protocol check(s) failed\n", g_failures);

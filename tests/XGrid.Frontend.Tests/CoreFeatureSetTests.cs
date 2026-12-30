@@ -94,10 +94,11 @@ public sealed class CoreFeatureSetTests : IDisposable
     public void Core2ManifestWithAddedFeaturesUnlocksThem()
     {
         CoreCapabilities capabilities = Read(
-            """{"core":"xbased","version":"1.4.10","features":["save-states","hdr","frame-rate-limit","network-lan","audio-wav","ram-256","shader-runtime"]}""");
+            """{"core":"xbased","version":"1.4.10","features":["save-states","guest-memory","hdr","frame-rate-limit","network-lan","audio-wav","ram-256","shader-runtime"]}""");
         CoreFeatureSet features = CoreFeatureSet.For(capabilities);
 
         Assert.True(features.SupportsSaveStates);
+        Assert.True(features.SupportsGuestMemory);
         Assert.True(features.SupportsHdr);
         Assert.True(features.SupportsFrameRateLimit);
         Assert.True(features.SupportsNetworkLan);

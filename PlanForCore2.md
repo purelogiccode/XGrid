@@ -122,8 +122,12 @@ return `ERR` with a stable status so the shell can degrade cleanly.
   the manifest advertises `save-states`.
 - [ ] Disc operations: `DISC LOAD/EJECT/STATUS/ERROR` or a documented
   unsupported result where the xbased core cannot swap a disc live.
-- [ ] Guest memory: `MEMORY SIZE/READ/WRITE/HASH`, frame hash and the
-  debugger/cheat write path, restricted to guest RAM.
+- [x] Guest memory: `MEMORY SIZE/READ/WRITE/HASH` restricted to guest physical
+  RAM, including the shell's hex viewer, scans, freeze writes and per-title
+  patch writes; writes mark the HLE dirty tracking and the manifest advertises
+  `guest-memory`.
+- [ ] Frame hash: `FRAME HASH` for the next presented core frame and TAS
+  determinism checks; the manifest advertises `frame-hash` only once present.
 - [ ] Audio commands: backend/device status and live volume/pause controls that
   Core2 actually supports.
 - [ ] Memory units and peripherals: `XMU` attach/detach/status/path and

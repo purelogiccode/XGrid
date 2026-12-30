@@ -10,6 +10,7 @@
 #include "present.h"
 #include "xgrid2_control.h"
 #include "xgrid2_events.h"
+#include "xgrid2_memory.h"
 #include "xgrid2_state.h"
 #include "xgrid-core/abi/xgrid-core.h"
 #include "xgrid-core/display/xgrid-display.h"
@@ -23,6 +24,7 @@
 #include "native/hle/hle_native.h"
 #include "native/state/save.h"
 #include "hw/xbox/hle/calib.h"
+#include "hw/xbox/hle/host.h"
 #include "hw/xbox/hle/vk/back.h"
 #include "hw/xbox/hle/vk/display.h"
 #include "hw/xbox/hle/vk/swapchain.h"
@@ -1265,6 +1267,67 @@ static void snapshot_complete_reload(bool ok, const char *error)
     pthread_mutex_unlock(&g_snapshot_lock);
 }
 
+/* ----------------------------------------------------------- guest memory */
+/* The run's lifecycle takes the lock too, so a request never reads or writes
+ * guest RAM while the VM is being torn down or replaced. */
+static pthread_mutex_t g_memory_lock = PTHREAD_MUTEX_INITIALIZER;
+
+static uint32_t memory_size_bytes(void)
+{
+    pthread_mutex_lock(&g_memory_lock);
+    uint32_t size = 0;
+    if (atomic_load(&g_core_state) == 1 && g_core.vm.phys != NULL) {
+        size = g_core.vm.ram_size;
+    }
+    pthread_mutex_unlock(&g_memory_lock);
+    return size;
+}
+
+static int memory_read_bytes(uint32_t address, void *buffer, uint32_t size)
+{
+    pthread_mutex_lock(&g_memory_lock);
+    int status = XGRID2_MEMORY_NOT_READY;
+    if (atomic_load(&g_core_state) == 1 && g_core.vm.phys != NULL) {
+        status = xgrid2_memory_range_check(g_core.vm.ram_size, address, size,
+                                           XGRID2_MEMORY_MAX_TRANSFER);
+        if (status == XGRID2_MEMORY_OK) {
+            memcpy(buffer, g_core.vm.phys + address, size);
+        }
+    }
+    pthread_mutex_unlock(&g_memory_lock);
+    return status;
+}
+
+static int memory_write_bytes(uint32_t address, const void *buffer, uint32_t size)
+{
+    pthread_mutex_lock(&g_memory_lock);
+    int status = XGRID2_MEMORY_NOT_READY;
+    if (atomic_load(&g_core_state) == 1 && g_core.vm.phys != NULL) {
+        status = xgrid2_memory_range_check(g_core.vm.ram_size, address, size,
+                                           XGRID2_MEMORY_MAX_TRANSFER);
+        if (status == XGRID2_MEMORY_OK) {
+            memcpy(g_core.vm.phys + address, buffer, size);
+            hle_host_mem_set_dirty(address, size);
+        }
+    }
+    pthread_mutex_unlock(&g_memory_lock);
+    return status;
+}
+
+static int memory_hash_range(uint32_t address, uint32_t size, uint32_t *hash)
+{
+    pthread_mutex_lock(&g_memory_lock);
+    int status = XGRID2_MEMORY_NOT_READY;
+    if (atomic_load(&g_core_state) == 1 && g_core.vm.phys != NULL) {
+        status = xgrid2_memory_range_check(g_core.vm.ram_size, address, size, 0);
+        if (status == XGRID2_MEMORY_OK) {
+            *hash = xgrid2_memory_hash(g_core.vm.phys + address, size);
+        }
+    }
+    pthread_mutex_unlock(&g_memory_lock);
+    return status;
+}
+
 /* ---------------------------------------------------------------- control */
 static pthread_t g_control_thread;
 #ifdef _WIN32
@@ -1299,7 +1362,9 @@ static bool control_apply_command(const char *line, char **reply, bool *close_co
 
     Xgrid2ControlResponse resp = {0};
     XGridCoreStatsEx stats;
+    uint32_t memory_hash_value = 0;
     char *owned_json = NULL;
+    void *owned_bytes = NULL;
     const int state = atomic_load(&g_core_state);
 
     switch (req.id) {
@@ -1525,6 +1590,57 @@ static bool control_apply_command(const char *line, char **reply, bool *close_co
     case XGRID_CMD_SNAPSHOT_DELETE:
         resp.status = snapshot_request(XGRID2_SNAPSHOT_OP_DELETE, req.text);
         break;
+    case XGRID_CMD_MEMORY_SIZE:
+        resp.value = (int32_t)memory_size_bytes();
+        break;
+    case XGRID_CMD_MEMORY_READ: {
+        const uint32_t address = (uint32_t)req.args[0];
+        const uint32_t size = (uint32_t)req.args[1];
+        if (size == 0 || size > XGRID2_MEMORY_MAX_TRANSFER) {
+            resp.status = XGRID2_MEMORY_BAD_RANGE;
+            break;
+        }
+        uint8_t *buffer = malloc(size);
+        if (buffer == NULL) {
+            resp.status = XGRID2_MEMORY_NOT_READY;
+            break;
+        }
+        const int status = memory_read_bytes(address, buffer, size);
+        if (status != XGRID2_MEMORY_OK) {
+            free(buffer);
+            resp.status = status;
+            break;
+        }
+        owned_bytes = buffer;
+        resp.data = buffer;
+        resp.size = size;
+        break;
+    }
+    case XGRID_CMD_MEMORY_WRITE: {
+        if (req.data == NULL || req.data_length == 0 ||
+            req.data_length > XGRID2_MEMORY_MAX_TRANSFER) {
+            resp.status = XGRID2_MEMORY_BAD_RANGE;
+            break;
+        }
+        const int status = memory_write_bytes((uint32_t)req.args[0], req.data,
+                                              (uint32_t)req.data_length);
+        if (status != XGRID2_MEMORY_OK) {
+            resp.status = status;
+        }
+        break;
+    }
+    case XGRID_CMD_MEMORY_HASH: {
+        const int status = memory_hash_range((uint32_t)req.args[0],
+                                             (uint32_t)req.args[1],
+                                             &memory_hash_value);
+        if (status != XGRID2_MEMORY_OK) {
+            resp.status = status;
+            break;
+        }
+        resp.data = &memory_hash_value;
+        resp.size = sizeof(memory_hash_value);
+        break;
+    }
     default:
         resp.status = -2;
         break;
@@ -1539,6 +1655,7 @@ static bool control_apply_command(const char *line, char **reply, bool *close_co
         format_rc = -1;
     }
     free(owned_json);
+    free(owned_bytes);
     xgrid2_control_request_clear(&req);
     if (format_rc != 0) {
         control_reply_error(reply);
@@ -1762,6 +1879,7 @@ static int core_open_disc_fd(void)
 static bool core_launch_run(int fd, const char *load_path, char *err,
                             size_t err_size)
 {
+    pthread_mutex_lock(&g_memory_lock);
     core_apply_options(load_path);
     atomic_store(&g_core_state, 0);
     atomic_store(&g_paused_applied, 0);
@@ -1798,16 +1916,20 @@ static bool core_launch_run(int fd, const char *load_path, char *err,
         g_fd = -1;
         atomic_store(&g_core_state, -1);
         snprintf(err, err_size, "The game process could not start.");
+        pthread_mutex_unlock(&g_memory_lock);
         return false;
     }
     g_core_thread_started = true;
     nc_osd_set_vcpu(g_core_thread);
+    pthread_mutex_unlock(&g_memory_lock);
     return true;
 }
 
 static void core_teardown_run(const char *why)
 {
+    pthread_mutex_lock(&g_memory_lock);
     if (!g_core_thread_started) {
+        pthread_mutex_unlock(&g_memory_lock);
         return;
     }
     nc_core_stop(&g_core, why);
@@ -1816,6 +1938,7 @@ static void core_teardown_run(const char *why)
     nc_core_end(&g_core, false);
     nc_io_closes_wait(-1);
     nc_core_left_wait();
+    pthread_mutex_unlock(&g_memory_lock);
 }
 
 static bool core_restart_run(const char *load_path, char *err, size_t err_size)
