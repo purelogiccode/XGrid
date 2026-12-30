@@ -704,6 +704,111 @@ static int parse_media(char **parts, int count,
     return 0;
 }
 
+static int parse_input(char **parts, int count,
+                       Xgrid2ControlRequest *request)
+{
+    if (count == 2 && strcmp(parts[1], "ERROR") == 0) {
+        return parse_simple(request, XGRID_CMD_INPUT_ERROR, XGRID2_RESULT_STRING);
+    }
+    if (count == 2 && strcmp(parts[1], "INFO") == 0) {
+        return parse_simple(request, XGRID_CMD_INPUT_INFO, XGRID2_RESULT_DATA);
+    }
+    if (count == 3 && strcmp(parts[1], "RECORD") == 0) {
+        if (strcmp(parts[2], "STOP") == 0) {
+            return parse_simple(request, XGRID_CMD_INPUT_RECORD_STOP,
+                                XGRID2_RESULT_PLAIN);
+        }
+        if (strcmp(parts[2], "STATE") == 0) {
+            return parse_simple(request, XGRID_CMD_INPUT_RECORD_STATE,
+                                XGRID2_RESULT_INT);
+        }
+        return -1;
+    }
+    if (count == 4 && strcmp(parts[1], "RECORD") == 0 &&
+        strcmp(parts[2], "START") == 0) {
+        char *path = decode_arg(parts[3]);
+        if (path == NULL || path[0] == '\0') {
+            free(path);
+            return -1;
+        }
+        request->id = XGRID_CMD_INPUT_RECORD_START;
+        request->text = path;
+        request->result = XGRID2_RESULT_PLAIN;
+        return 0;
+    }
+    if (count == 3 && strcmp(parts[1], "PLAY") == 0) {
+        if (strcmp(parts[2], "STOP") == 0) {
+            return parse_simple(request, XGRID_CMD_INPUT_PLAY_STOP,
+                                XGRID2_RESULT_PLAIN);
+        }
+        if (strcmp(parts[2], "STATE") == 0) {
+            return parse_simple(request, XGRID_CMD_INPUT_PLAY_STATE,
+                                XGRID2_RESULT_INT);
+        }
+        return -1;
+    }
+    if (count == 4 && strcmp(parts[1], "PLAY") == 0 &&
+        strcmp(parts[2], "START") == 0) {
+        char *path = decode_arg(parts[3]);
+        if (path == NULL || path[0] == '\0') {
+            free(path);
+            return -1;
+        }
+        request->id = XGRID_CMD_INPUT_PLAY_START;
+        request->text = path;
+        request->result = XGRID2_RESULT_PLAIN;
+        return 0;
+    }
+    if (count == 6 && strcmp(parts[1], "PLAY") == 0 &&
+        strcmp(parts[2], "UNTIL") == 0) {
+        uint32_t high;
+        uint32_t low;
+        char *path = decode_arg(parts[3]);
+        if (path == NULL || path[0] == '\0' ||
+            !parse_u32(parts[4], UINT32_MAX, &high) ||
+            !parse_u32(parts[5], UINT32_MAX, &low)) {
+            free(path);
+            return -1;
+        }
+        request->id = XGRID_CMD_INPUT_PLAY_UNTIL;
+        request->argc = 2;
+        request->args[0] = (int32_t)high;
+        request->args[1] = (int32_t)low;
+        request->text = path;
+        request->result = XGRID2_RESULT_PLAIN;
+        return 0;
+    }
+    if (count == 6 && strcmp(parts[1], "RERECORD") == 0 &&
+        strcmp(parts[2], "START") == 0) {
+        uint32_t high;
+        uint32_t low;
+        char *paths = decode_arg(parts[3]);
+        if (paths == NULL || paths[0] == '\0' ||
+            !parse_u32(parts[4], UINT32_MAX, &high) ||
+            !parse_u32(parts[5], UINT32_MAX, &low)) {
+            free(paths);
+            return -1;
+        }
+        request->id = XGRID_CMD_INPUT_RERECORD_START;
+        request->argc = 2;
+        request->args[0] = (int32_t)high;
+        request->args[1] = (int32_t)low;
+        request->text = paths;
+        request->result = XGRID2_RESULT_PLAIN;
+        return 0;
+    }
+    return -1;
+}
+
+static int parse_frame(char **parts, int count,
+                       Xgrid2ControlRequest *request)
+{
+    if (count == 2 && strcmp(parts[1], "HASH") == 0) {
+        return parse_simple(request, XGRID_CMD_FRAME_HASH, XGRID2_RESULT_DATA);
+    }
+    return -1;
+}
+
 static int parse_command(char **parts, int count,
                          Xgrid2ControlRequest *request)
 {
@@ -819,6 +924,12 @@ static int parse_command(char **parts, int count,
     }
     if (strcmp(parts[0], "MEDIA") == 0) {
         return parse_media(parts, count, request);
+    }
+    if (strcmp(parts[0], "INPUT") == 0) {
+        return parse_input(parts, count, request);
+    }
+    if (strcmp(parts[0], "FRAME") == 0) {
+        return parse_frame(parts, count, request);
     }
 
     return -1;

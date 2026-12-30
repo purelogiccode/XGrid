@@ -249,10 +249,12 @@ xbased Core2 build.
 ## Loading states in the running flow
 
 For Core2, loading a slot queues the same one-at-a-time request as saving and
-restarts the emulated run once the compatibility check passes. The shell keeps
-the game window and session open, refreshes the title id and statistics from
-the new run, and records the load in Activity. The automatic session state uses
-the same Core2 store and restart path.
+restarts the emulated run once the compatibility check passes. Loading while
+paused starts the restored run paused, and repeated loads of the same state
+produce the same paused state so TAS recordings bound to it match on replay.
+The shell keeps the game window and session open, refreshes the title id and
+statistics from the new run, and records the load in Activity. The automatic
+session state uses the same Core2 store and restart path.
 
 ## Loading caveats
 

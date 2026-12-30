@@ -10,6 +10,8 @@
 #include "present.h"
 #include "xgrid2_control.h"
 #include "xgrid2_events.h"
+#include "xgrid2_frame_hash.h"
+#include "xgrid2_input.h"
 #include "xgrid2_media_path.h"
 #include "xgrid2_memory.h"
 #include "xgrid2_mods.h"
@@ -76,6 +78,8 @@ void nc_audio_set_paused(bool on);
 #define XGRID_INPUT_VERSION 4u
 #define XGRID_INPUT_MAGIC 0x49444758u /* 'XGDI' */
 
+static int g_pad_kind[4]; /* NC_XID_* per player, set before boot */
+
 /* XGDI pad record fields (core/xgrid-core/input/xgrid-input.h) */
 static void pad_from_xgdi(NcPadState *s, uint32_t b, int32_t lx, int32_t ly, int32_t rx, int32_t ry, int32_t lt,
                           int32_t rt)
@@ -121,6 +125,43 @@ static void pad_from_xgdi(NcPadState *s, uint32_t b, int32_t lx, int32_t ly, int
     s->ry = (int16_t)ry;
 }
 
+static void pad_to_xgdi(const NcPadState *s, Xgrid2InputPad *out)
+{
+    uint32_t b = 0;
+    if (s->analog[0] != 0) b |= 1u << 0;
+    if (s->analog[1] != 0) b |= 1u << 1;
+    if (s->analog[2] != 0) b |= 1u << 2;
+    if (s->analog[3] != 0) b |= 1u << 3;
+    if (s->buttons & NC_PAD_DPAD_LEFT) b |= 1u << 4;
+    if (s->buttons & NC_PAD_DPAD_UP) b |= 1u << 5;
+    if (s->buttons & NC_PAD_DPAD_RIGHT) b |= 1u << 6;
+    if (s->buttons & NC_PAD_DPAD_DOWN) b |= 1u << 7;
+    if (s->buttons & NC_PAD_BACK) b |= 1u << 8;
+    if (s->buttons & NC_PAD_START) b |= 1u << 9;
+    if (s->analog[5] != 0) b |= 1u << 10;
+    if (s->analog[4] != 0) b |= 1u << 11;
+    if (s->buttons & NC_PAD_LTHUMB) b |= 1u << 12;
+    if (s->buttons & NC_PAD_RTHUMB) b |= 1u << 13;
+    out->buttons = b;
+    out->lx = s->lx;
+    out->ly = s->ly;
+    out->rx = s->rx;
+    out->ry = s->ry;
+    out->lt = (int32_t)(((uint32_t)s->analog[6] * 32767u + 127u) / 255u);
+    out->rt = (int32_t)(((uint32_t)s->analog[7] * 32767u + 127u) / 255u);
+}
+
+static void pad_from_record(const Xgrid2InputPad *in, unsigned player,
+                            NcPadState *s)
+{
+    pad_from_xgdi(s, in->buttons, in->lx, in->ly, in->rx, in->ry, in->lt,
+                  in->rt);
+    if (player < XGRID_INPUT_PADS && g_pad_kind[player] == NC_XID_GUN &&
+        (in->lx != 0 || in->ly != 0)) {
+        s->buttons |= NC_PAD_GUN_ONSCREEN;
+    }
+}
+
 /* ------------------------------------------------------------------ shared */
 static NcCore g_core;
 static pthread_t g_core_thread;
@@ -133,6 +174,7 @@ static atomic_int g_core_state; /* 0 booting, 1 running, -1 ended */
 static atomic_int g_quit;
 static atomic_int g_pause_req;
 static atomic_int g_paused_applied;
+static pthread_mutex_t g_pause_lock = PTHREAD_MUTEX_INITIALIZER;
 static atomic_int g_step_req;
 static atomic_int g_speed_req = 1;
 static atomic_int g_speed_cur = 1;
@@ -148,6 +190,7 @@ static atomic_int g_overlay_stats;
 static atomic_int g_overlay_input;
 static atomic_int g_overlay_option_atomic[XGRID2_OVERLAY_OPTION_COUNT];
 static Xgrid2OverlayPad g_overlay_pads[XGRID2_OVERLAY_PADS];
+static pthread_mutex_t g_overlay_pads_lock = PTHREAD_MUTEX_INITIALIZER;
 static atomic_int g_stats_interval_ms;
 static atomic_uint_fast64_t g_stats_next_ns;
 static atomic_int g_frame_rate_limit = -1;
@@ -158,6 +201,7 @@ static uint32_t g_ram_mb = 64;
 static atomic_uint g_title_id;
 static atomic_uint g_display_hz;
 static atomic_uint g_osd_presented; /* (present stats hook) */
+static atomic_uint_fast64_t g_input_hook_last_ns;
 
 static HleWindow g_win;
 static char g_disc[2048];
@@ -208,6 +252,21 @@ static bool g_shot_pending;
 static char g_shot_path[2048];
 static char g_shot_name[256];
 static uint64_t g_shot_deadline_ns;
+
+/* Frame hash: FRAME HASH waits for the main loop's presenter capture. */
+static pthread_mutex_t g_hash_lock = PTHREAD_MUTEX_INITIALIZER;
+static bool g_hash_requested;
+static bool g_hash_issued;
+static bool g_hash_done;
+static uint64_t g_hash_generation;
+static uint64_t g_hash_done_generation;
+static uint64_t g_hash_deadline_ns;
+static char g_hash_path[512];
+static bool g_hash_ok;
+static uint32_t g_hash_value;
+static uint32_t g_hash_width;
+static uint32_t g_hash_height;
+static uint64_t g_hash_frame;
 
 /* ---------------------------------------------------------- event timing */
 static pthread_mutex_t g_cadence_lock = PTHREAD_MUTEX_INITIALIZER;
@@ -284,7 +343,6 @@ static void present_pace_after(bool presented)
 }
 
 /* ------------------------------------------------------------------ input */
-static int g_pad_kind[4]; /* NC_XID_* per player, set before boot */
 static uint8_t *g_input_buf;
 static uint32_t g_rumble_seq[4];
 static bool g_input_ready;
@@ -371,6 +429,7 @@ static void overlay_capture_pad(unsigned pad, uint32_t buttons, int32_t lx,
     if (pad >= XGRID2_OVERLAY_PADS) {
         return;
     }
+    pthread_mutex_lock(&g_overlay_pads_lock);
     Xgrid2OverlayPad *p = &g_overlay_pads[pad];
     p->valid = true;
     p->buttons = buttons;
@@ -380,6 +439,7 @@ static void overlay_capture_pad(unsigned pad, uint32_t buttons, int32_t lx,
     p->ry = ry;
     p->lt = lt;
     p->rt = rt;
+    pthread_mutex_unlock(&g_overlay_pads_lock);
 }
 
 static void input_read_xgdi(void)
@@ -405,7 +465,6 @@ static void input_read_xgdi(void)
         if (before != after) {
             continue;
         }
-        overlay_capture_pad(i, b, lx, ly, rx, ry, lt, rt);
         NcPadState s;
         pad_from_xgdi(&s, b, lx, ly, rx, ry, lt, rt);
         if (g_pad_kind[i] == NC_XID_GUN && (lx != 0 || ly != 0)) {
@@ -465,10 +524,80 @@ static void input_keyboard(void)
     int ry = (k[SDL_SCANCODE_T] ? 32767 : 0) - (k[SDL_SCANCODE_G] ? 32767 : 0);
     int lt = k[SDL_SCANCODE_U] ? 32767 : 0;
     int rt = k[SDL_SCANCODE_O] ? 32767 : 0;
-    overlay_capture_pad(0, b, lx, ly, rx, ry, lt, rt);
     NcPadState s;
     pad_from_xgdi(&s, b, lx, ly, rx, ry, lt, rt);
     nc_pad_set(0, &s);
+}
+
+/* --------------------------------------------------- input record/replay */
+static uint32_t memory_size_bytes(void);
+static int memory_hash_range(uint32_t address, uint32_t size, uint32_t *hash);
+
+static void input_hook_apply_pause(void)
+{
+    pthread_mutex_lock(&g_pause_lock);
+    atomic_store(&g_pause_req, 1);
+    nc_pause_set(true);
+    nc_audio_set_paused(true);
+    atomic_store(&g_paused_applied, 1);
+    pthread_mutex_unlock(&g_pause_lock);
+}
+
+/* Runs on the guest's controller poll: record what the guest reads, or
+ * replace it with the recorded sample at the same guest frame. */
+static void input_report_hook(unsigned player, NcPadState *state)
+{
+    if (player >= XGRID2_INPUT_PADS || state == NULL) {
+        return;
+    }
+    const uint64_t now = mono_ns();
+    const uint64_t frame = hle_disp_stats().presented;
+    const bool pause_now = xgrid2_input_tick(frame, true, now);
+    atomic_store(&g_input_hook_last_ns, now);
+
+    Xgrid2InputPad pads[XGRID2_INPUT_PADS];
+    if (xgrid2_input_play_read(frame, pads)) {
+        const Xgrid2InputPad *pad = &pads[player];
+        pad_from_record(pad, player, state);
+        overlay_capture_pad(player, pad->buttons, pad->lx, pad->ly, pad->rx,
+                            pad->ry, pad->lt, pad->rt);
+    } else {
+        Xgrid2InputPad pad;
+        pad_to_xgdi(state, &pad);
+        xgrid2_input_observe_pad(player, &pad, frame, now);
+        overlay_capture_pad(player, pad.buttons, pad.lx, pad.ly, pad.rx,
+                            pad.ry, pad.lt, pad.rt);
+    }
+    if (pause_now) {
+        input_hook_apply_pause();
+    }
+}
+
+static uint32_t input_state_hash(void)
+{
+    uint32_t size = memory_size_bytes();
+    uint32_t hash = 0;
+    if (size != 0 && memory_hash_range(0, size, &hash) != XGRID2_MEMORY_OK) {
+        hash = 0;
+    }
+    return hash;
+}
+
+static void input_live_pads(Xgrid2InputPad pads[XGRID2_INPUT_PADS])
+{
+    for (unsigned i = 0; i < XGRID2_INPUT_PADS; i++) {
+        NcPadState state;
+        if (!nc_pad_get(i, &state)) {
+            memset(&state, 0, sizeof(state));
+        }
+        pad_to_xgdi(&state, &pads[i]);
+    }
+}
+
+static void input_hook_install(void)
+{
+    atomic_store(&g_input_hook_last_ns, 0);
+    nc_xid_set_input_hook(input_report_hook);
 }
 
 /* ---------------------------------------------------------------- control */
@@ -812,7 +941,9 @@ static void overlay_state_init_from_env(void)
                  overlay_env_flag("XGRID_DIAGNOSTIC_OVERLAY", 0));
     atomic_store(&g_overlay_stats, overlay_env_flag("XGRID_STATS_OVERLAY", 0));
     atomic_store(&g_overlay_input, overlay_env_flag("XGRID_INPUT_OVERLAY", 0));
+    pthread_mutex_lock(&g_overlay_pads_lock);
     memset(g_overlay_pads, 0, sizeof(g_overlay_pads));
+    pthread_mutex_unlock(&g_overlay_pads_lock);
 }
 
 static void overlay_set_option(int option, int value)
@@ -919,7 +1050,9 @@ static void overlay_runtime_update(void)
                    : 0.0);
     overlay.present_ms = avg_ms > 0.0f ? (double)avg_ms : (double)last_ms;
     overlay.speed = atomic_load(&g_speed_cur);
+    pthread_mutex_lock(&g_overlay_pads_lock);
     memcpy(overlay.pads, g_overlay_pads, sizeof(overlay.pads));
+    pthread_mutex_unlock(&g_overlay_pads_lock);
     overlay.frame_samples_us = samples;
     overlay.frame_sample_count = sample_count;
 
@@ -1147,6 +1280,13 @@ static int screenshot_request(void)
         pthread_mutex_unlock(&g_shot_lock);
         return -2;
     }
+    pthread_mutex_lock(&g_hash_lock);
+    const bool hash_busy = g_hash_issued;
+    pthread_mutex_unlock(&g_hash_lock);
+    if (hash_busy) {
+        pthread_mutex_unlock(&g_shot_lock);
+        return -2;
+    }
     snprintf(g_shot_path, sizeof(g_shot_path), "%s", path);
     snprintf(g_shot_name, sizeof(g_shot_name), "%s", name);
     g_shot_deadline_ns = mono_ns() + 5000000000ull;
@@ -1157,6 +1297,9 @@ static int screenshot_request(void)
     return 0;
 }
 
+/* Polls the presenter's single picture capture. Screenshots and FRAME HASH
+ * share xbased's capture path, so their control-thread requests are issued
+ * one at a time and this loop only collects the result. */
 static void screenshot_poll(void)
 {
     char path[2048];
@@ -1189,6 +1332,152 @@ static void screenshot_poll(void)
         pthread_mutex_lock(&g_shot_lock);
         g_shot_pending = false;
         pthread_mutex_unlock(&g_shot_lock);
+    }
+}
+
+static void frame_hash_service(void)
+{
+    char path[512];
+    uint64_t generation;
+    uint64_t deadline;
+    pthread_mutex_lock(&g_hash_lock);
+    if (!g_hash_requested || !g_hash_issued) {
+        pthread_mutex_unlock(&g_hash_lock);
+        return;
+    }
+    snprintf(path, sizeof(path), "%s", g_hash_path);
+    generation = g_hash_generation;
+    deadline = g_hash_deadline_ns;
+    pthread_mutex_unlock(&g_hash_lock);
+
+    char why[160] = "";
+    const int end = hle_present_shot_end(path, why, sizeof(why));
+    if (end == 0 && mono_ns() < deadline) {
+        return;
+    }
+
+    uint32_t hash = 0;
+    uint32_t width = 0;
+    uint32_t height = 0;
+    bool ok = false;
+    char error[160] = "";
+    if (end > 0) {
+        ok = xgrid2_frame_hash_bmp_file(path, &hash, &width, &height, error,
+                                        sizeof(error));
+    } else if (end < 0) {
+        snprintf(error, sizeof(error), "%s",
+                 why[0] ? why : "the presenter could not capture the frame");
+    } else {
+        snprintf(error, sizeof(error),
+                 "no presented frame was captured in time");
+    }
+    remove(path);
+    if (!ok) {
+        nc_log("xgrid-xbased", "frame hash: %s",
+               error[0] != '\0' ? error : "failed");
+    }
+
+    const uint64_t frame = hle_disp_stats().presented;
+    pthread_mutex_lock(&g_hash_lock);
+    g_hash_ok = ok;
+    g_hash_value = hash;
+    g_hash_width = width;
+    g_hash_height = height;
+    g_hash_frame = frame;
+    g_hash_requested = false;
+    g_hash_issued = false;
+    g_hash_done = true;
+    g_hash_done_generation = generation;
+    pthread_mutex_unlock(&g_hash_lock);
+}
+
+/* Synchronous FRAME HASH for the control thread; the main loop does the
+ * capture and hashes the pixels inside the core. */
+static int frame_hash_request(XGridCoreFrameHash *frame)
+{
+    if (frame == NULL) {
+        return -1;
+    }
+    memset(frame, 0, sizeof(*frame));
+    pthread_mutex_lock(&g_hash_lock);
+    if (g_hash_requested || g_hash_issued) {
+        pthread_mutex_unlock(&g_hash_lock);
+        return -2;
+    }
+    if (g_state_dir[0] == '\0') {
+        pthread_mutex_unlock(&g_hash_lock);
+        return -1;
+    }
+    const uint64_t generation = g_hash_generation + 1u;
+    char path[512];
+    const int written =
+        snprintf(path, sizeof(path), "%s/frame-hash-%llu-%llu.bmp",
+                 g_state_dir, (unsigned long long)generation,
+                 (unsigned long long)mono_ns());
+    if (written <= 0 || (size_t)written >= sizeof(path) || written >= 512) {
+        pthread_mutex_unlock(&g_hash_lock);
+        return -1;
+    }
+    g_hash_generation = generation;
+    snprintf(g_hash_path, sizeof(g_hash_path), "%s", path);
+    g_hash_requested = true;
+    g_hash_issued = false;
+    g_hash_done = false;
+    g_hash_done_generation = 0;
+    g_hash_ok = false;
+    const uint64_t deadline = mono_ns() + 2000000000ull;
+    g_hash_deadline_ns = deadline;
+    pthread_mutex_unlock(&g_hash_lock);
+
+    /* Issue the capture once the presenter is not already taking a
+     * screenshot, matching the screenshot control-thread path. */
+    for (;;) {
+        if (mono_ns() >= deadline) {
+            pthread_mutex_lock(&g_hash_lock);
+            if (g_hash_requested && !g_hash_issued) {
+                g_hash_requested = false;
+            }
+            pthread_mutex_unlock(&g_hash_lock);
+            return -1;
+        }
+        bool issued = false;
+        pthread_mutex_lock(&g_shot_lock);
+        if (!g_shot_pending) {
+            hle_present_shot_game(g_hash_path);
+            pthread_mutex_lock(&g_hash_lock);
+            g_hash_issued = true;
+            pthread_mutex_unlock(&g_hash_lock);
+            issued = true;
+        }
+        pthread_mutex_unlock(&g_shot_lock);
+        if (issued) {
+            break;
+        }
+        SDL_Delay(2);
+    }
+
+    for (;;) {
+        pthread_mutex_lock(&g_hash_lock);
+        if (g_hash_done && g_hash_done_generation == generation) {
+            const bool ok = g_hash_ok;
+            if (ok) {
+                frame->hash = g_hash_value;
+                frame->width = g_hash_width;
+                frame->height = g_hash_height;
+                frame->frame_count = g_hash_frame;
+            }
+            pthread_mutex_unlock(&g_hash_lock);
+            return ok ? 0 : -1;
+        }
+        if (mono_ns() >= deadline) {
+            if (g_hash_requested && !g_hash_issued) {
+                g_hash_requested = false;
+            }
+            pthread_mutex_unlock(&g_hash_lock);
+            return -1;
+        }
+        pthread_mutex_unlock(&g_hash_lock);
+        SDL_Delay(2);
     }
 }
 
@@ -1763,6 +2052,9 @@ static bool control_apply_command(const char *line, char **reply, bool *close_co
 
     Xgrid2ControlResponse resp = {0};
     XGridCoreStatsEx stats;
+    XGridCoreInputInfo input_info;
+    XGridCoreFrameHash frame_hash_value;
+    char input_error[512];
     uint32_t memory_hash_value = 0;
     char *owned_json = NULL;
     void *owned_bytes = NULL;
@@ -2180,6 +2472,154 @@ static bool control_apply_command(const char *line, char **reply, bool *close_co
         }
         break;
     }
+    case XGRID_CMD_INPUT_RECORD_START: {
+        if (state != 1 || req.text == NULL || req.text[0] == '\0') {
+            resp.status = -1;
+            break;
+        }
+        if (xgrid2_input_record_active() ||
+            xgrid2_input_play_state() != XGRID2_INPUT_PLAY_IDLE) {
+            resp.status = -2;
+            break;
+        }
+        Xgrid2InputPad seed[XGRID2_INPUT_PADS];
+        input_live_pads(seed);
+        const uint64_t now = mono_ns();
+        if (!xgrid2_input_record_start(
+                req.text, atomic_load(&g_title_id), input_state_hash(),
+                hle_disp_stats().presented, now, seed)) {
+            resp.status = -3;
+        }
+        break;
+    }
+    case XGRID_CMD_INPUT_RECORD_STOP:
+        xgrid2_input_record_stop(hle_disp_stats().presented, mono_ns());
+        break;
+    case XGRID_CMD_INPUT_RECORD_STATE:
+        resp.value = xgrid2_input_record_active() ? 1 : 0;
+        break;
+    case XGRID_CMD_INPUT_ERROR:
+        xgrid2_input_error_copy(input_error, sizeof(input_error));
+        owned_json = strdup(input_error);
+        if (owned_json == NULL) {
+            resp.status = -1;
+        } else {
+            resp.text = owned_json;
+        }
+        break;
+    case XGRID_CMD_INPUT_PLAY_START: {
+        if (state != 1 || req.text == NULL || req.text[0] == '\0') {
+            resp.status = -1;
+            break;
+        }
+        if (xgrid2_input_record_active() ||
+            xgrid2_input_play_state() != XGRID2_INPUT_PLAY_IDLE) {
+            resp.status = -2;
+            break;
+        }
+        if (!xgrid2_input_play_start(
+                req.text, atomic_load(&g_title_id), input_state_hash(),
+                hle_disp_stats().presented, mono_ns())) {
+            resp.status = -3;
+        }
+        break;
+    }
+    case XGRID_CMD_INPUT_PLAY_STOP:
+        xgrid2_input_play_stop();
+        break;
+    case XGRID_CMD_INPUT_PLAY_STATE:
+        resp.value = xgrid2_input_play_state();
+        break;
+    case XGRID_CMD_INPUT_INFO:
+        if (state != 1) {
+            resp.status = -1;
+            break;
+        }
+        xgrid2_input_info(&input_info, mono_ns());
+        resp.data = &input_info;
+        resp.size = sizeof(input_info);
+        break;
+    case XGRID_CMD_INPUT_PLAY_UNTIL: {
+        if (req.argc < 2 || req.text == NULL || req.text[0] == '\0') {
+            resp.status = -2;
+            break;
+        }
+        if (state != 1) {
+            resp.status = -1;
+            break;
+        }
+        if (xgrid2_input_record_active() ||
+            xgrid2_input_play_state() != XGRID2_INPUT_PLAY_IDLE) {
+            resp.status = -2;
+            break;
+        }
+        const uint64_t stop_frame =
+            ((uint64_t)(uint32_t)req.args[0] << 32) |
+            (uint64_t)(uint32_t)req.args[1];
+        if (!xgrid2_input_play_until(
+                req.text, atomic_load(&g_title_id), input_state_hash(),
+                hle_disp_stats().presented, mono_ns(), stop_frame)) {
+            resp.status = -3;
+        }
+        break;
+    }
+    case XGRID_CMD_INPUT_RERECORD_START: {
+        if (req.argc < 2 || req.text == NULL || req.text[0] == '\0') {
+            resp.status = -2;
+            break;
+        }
+        const char *separator = strchr(req.text, '\n');
+        if (separator == NULL || separator == req.text ||
+            separator[1] == '\0') {
+            resp.status = -2;
+            break;
+        }
+        if (state != 1) {
+            resp.status = -1;
+            break;
+        }
+        if (xgrid2_input_record_active() ||
+            xgrid2_input_play_state() != XGRID2_INPUT_PLAY_IDLE) {
+            resp.status = -2;
+            break;
+        }
+        const uint64_t target_frame =
+            ((uint64_t)(uint32_t)req.args[0] << 32) |
+            (uint64_t)(uint32_t)req.args[1];
+        const size_t old_length = (size_t)(separator - req.text);
+        char *old_path = malloc(old_length + 1u);
+        char *new_path = strdup(separator + 1);
+        bool started = false;
+        if (old_path != NULL) {
+            memcpy(old_path, req.text, old_length);
+            old_path[old_length] = '\0';
+        }
+        if (old_path != NULL && new_path != NULL && new_path[0] != '\0') {
+            started = xgrid2_input_rerecord_start(
+                old_path, new_path, target_frame, atomic_load(&g_title_id),
+                input_state_hash(), hle_disp_stats().presented, mono_ns());
+        }
+        free(old_path);
+        free(new_path);
+        if (!started) {
+            resp.status = -3;
+        }
+        break;
+    }
+    case XGRID_CMD_FRAME_HASH: {
+        if (state != 1) {
+            resp.status = -1;
+            break;
+        }
+        const int hash_status = frame_hash_request(&frame_hash_value);
+        if (hash_status != 0) {
+            resp.status = hash_status;
+            break;
+        }
+        resp.data = &frame_hash_value;
+        resp.size = sizeof(frame_hash_value);
+        break;
+    }
     default:
         resp.status = -2;
         break;
@@ -2573,6 +3013,7 @@ static bool core_launch_run(int fd, const char *load_path, char *err,
     atomic_store(&g_step_req, 0);
     atomic_store(&g_title_id, 0);
     atomic_store(&g_osd_presented, 0);
+    atomic_store(&g_input_hook_last_ns, 0);
     present_pace_reset();
     nc_present_run_reload_reset();
     pthread_mutex_lock(&g_cadence_lock);
@@ -2585,7 +3026,13 @@ static bool core_launch_run(int fd, const char *load_path, char *err,
     nc_hle_set_anisotropy(g_anisotropy_setting);
     nc_audio_set_volume(g_audio_volume);
     nc_io_set_hdd_root(g_hdd);
-    nc_audio_set_paused(false);
+    /* Keep a loaded state paused when the load was requested from a paused
+     * machine: the guest stops at the loaded kernel entry before touching
+     * RAM, so TAS recordings bound to the snapshot hash match on reload. */
+    const bool start_paused = atomic_load(&g_pause_req) != 0;
+    nc_pause_set(start_paused);
+    nc_audio_set_paused(start_paused);
+    atomic_store(&g_paused_applied, start_paused ? 1 : 0);
     nc_speed_set((unsigned)atomic_load(&g_speed_req));
 
     g_fd = fd;
@@ -2620,6 +3067,7 @@ static void core_teardown_run(const char *why)
         pthread_mutex_unlock(&g_memory_lock);
         return;
     }
+    xgrid2_input_shutdown(hle_disp_stats().presented, mono_ns());
     nc_core_stop(&g_core, why);
     pthread_join(g_core_thread, NULL);
     g_core_thread_started = false;
@@ -2977,6 +3425,7 @@ int main(int argc, char *argv[])
     mkdir_p(g_mu_dir);
     make_dirs(g_hdd);
     load_manifest_identity();
+    xgrid2_input_configure(g_core_version, g_core_build);
     if (preset_opt != NULL && preset_opt[0] != '\0') {
         if (!resolve_preset_path(preset_opt, resolved_preset, sizeof(resolved_preset))) {
             fprintf(stderr, "shader preset not found: %s\n", preset_opt);
@@ -3129,6 +3578,7 @@ int main(int argc, char *argv[])
     nc_log("xgrid-xbased", "disc %s, hdd %s", g_disc, g_hdd);
     mods_prepare_for_disc(mods_opt != NULL ? mods_opt : getenv("XGRID_MODS_DIR"));
     input_open();
+    input_hook_install();
     snapshot_worker_start();
     (void)control_start();
     char launch_err[512];
@@ -3193,6 +3643,7 @@ int main(int argc, char *argv[])
         }
         apply_display_pending();
         screenshot_poll();
+        frame_hash_service();
 
         if (atomic_load(&g_quit)) {
             break;
@@ -3240,12 +3691,14 @@ int main(int argc, char *argv[])
             atomic_store(&g_title_id, g_core.kernel.title_id);
         }
         if (state == 1) {
+            pthread_mutex_lock(&g_pause_lock);
             const bool want_pause = atomic_load(&g_pause_req) != 0;
             if (want_pause != (atomic_load(&g_paused_applied) != 0)) {
                 nc_kernel_set_paused(&g_core.kernel, want_pause);
                 nc_audio_set_paused(want_pause);
                 atomic_store(&g_paused_applied, want_pause ? 1 : 0);
             }
+            pthread_mutex_unlock(&g_pause_lock);
             if (atomic_exchange(&g_step_req, 0) && atomic_load(&g_paused_applied)) {
                 nc_kernel_set_paused(&g_core.kernel, false);
                 for (int i = 0; i < 300 && atomic_load(&g_core_state) == 1; i++) {
@@ -3263,6 +3716,15 @@ int main(int argc, char *argv[])
             input_read_xgdi();
         } else {
             input_keyboard();
+        }
+        if (state == 1 && !atomic_load(&g_paused_applied)) {
+            const uint64_t now = mono_ns();
+            const uint64_t last_hook = atomic_load(&g_input_hook_last_ns);
+            if (last_hook == 0 || now - last_hook > 500000000ull) {
+                if (xgrid2_input_tick(hle_disp_stats().presented, true, now)) {
+                    atomic_store(&g_pause_req, 1);
+                }
+            }
         }
 
         bool presented = false;

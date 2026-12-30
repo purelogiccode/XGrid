@@ -106,6 +106,7 @@ static const char *const k_sbc_strings[] = {"xbased", "Steel Battalion Controlle
 
 static pthread_mutex_t g_lock = PTHREAD_MUTEX_INITIALIZER;
 static NcPadState g_pad[XID_PLAYERS];
+static NcPadInputHook g_input_hook;
 static uint16_t g_rumble[XID_PLAYERS][2];
 static uint64_t g_rumble_end[XID_PLAYERS];   /* a pulse's (nc_pad_rumble_pulse), 0 none */
 static NcSbcState g_sbc[XID_PLAYERS];
@@ -269,6 +270,12 @@ static void make_report(unsigned player, uint8_t r[20])
                 }
             }
         }
+    }
+
+    const NcPadInputHook hook =
+        __atomic_load_n(&g_input_hook, __ATOMIC_ACQUIRE);
+    if (hook) {
+        hook(player, &p);
     }
 
     r[0] = 0;  /* report id */
@@ -517,6 +524,11 @@ bool nc_pad_get(unsigned player, NcPadState *out)
     *out = g_pad[player];
     pthread_mutex_unlock(&g_lock);
     return true;
+}
+
+void nc_xid_set_input_hook(NcPadInputHook hook)
+{
+    __atomic_store_n(&g_input_hook, hook, __ATOMIC_RELEASE);
 }
 
 /* ---- the savestate's part: the Steel Battalion controller's positions */

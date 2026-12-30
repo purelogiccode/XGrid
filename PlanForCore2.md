@@ -136,8 +136,11 @@ return `ERR` with a stable status so the shell can degrade cleanly.
   RAM, including the shell's hex viewer, scans, freeze writes and per-title
   patch writes; writes mark the HLE dirty tracking and the manifest advertises
   `guest-memory`.
-- [ ] Frame hash: `FRAME HASH` for the next presented core frame and TAS
-  determinism checks; the manifest advertises `frame-hash` only once present.
+- [x] Frame hash: `FRAME HASH` for the next presented core frame and TAS
+  determinism checks. Core2 captures its game picture through the presenter's
+  game-only shot path, hashes the RGB pixels inside the core with FNV-1a and
+  returns only hash, geometry and frame count; the manifest advertises
+  `frame-hash`.
 - [x] Audio commands: `AUDIO` reports the active SDL backend; `AUDIO
   BACKEND`/`DEVICE` accept and store choices for the next launch; `AUDIO
   REOPEN` reports the SDL stream has no separate endpoint to reopen. Volume is
@@ -155,7 +158,12 @@ return `ERR` with a stable status so the shell can degrade cleanly.
   `mod.txt`/`files/` (including `refresh:` and `[$u\...]`), stages patched
   files, and passes an xbased manifest; the manifest advertises `mods`. A
   recorded upstream patch makes the `refresh:` rate exact across 20-480 Hz.
-- [ ] Input recording/replay and TAS commands, plus frame-hash verification.
+- [x] Input recording/replay and TAS commands, plus frame-hash verification.
+  Core2 implements `.xgin` v2 recording/replay (`INPUT RECORD/PLAY/UNTIL/
+  RERECORD/INFO/ERROR/STATE`), applies samples at the guest's controller read
+  through a recorded xbased input-report hook (patch 0006), and pauses bounded
+  replays at the target frame. The manifest advertises `input-recording`, `tas`
+  and `frame-hash`.
 - [ ] Video/audio recording where Core2 can capture its own Vulkan picture and
   mixed audio; otherwise report the capability as absent.
 

@@ -98,11 +98,21 @@ files are rejected before playback, and a sample time that goes backwards later
 in the file is reported during playback. TAS studio keeps markers and the bound
 snapshot name in `<recording>.xgin.tas.json`.
 
+## Core2 (xbased)
+
+Core2 supports the same `.xgin` recording/replay commands and TAS studio
+workflow. xbased takes input samples at the guest's controller poll (using a
+recorded upstream hook) with the guest frame count, and replay replaces the pad
+state at the same poll. Core2 writes its own manifest version and build into
+recording headers, so Core2 recordings and save states are not interchangeable
+with the primary core's.
+
 ## Determinism checks
 
 `FRAME HASH` hashes the core's currently presented picture internally and returns
 only the hash and geometry; `MEMORY HASH` hashes guest RAM. Two replays from the
-same bound state must produce identical hashes for both.
+same bound state must produce identical hashes for both. On Core2 the frame hash
+covers the presented game picture without overlays and reports its geometry.
 
 ## Limits
 

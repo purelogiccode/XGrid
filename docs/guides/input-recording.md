@@ -84,6 +84,19 @@ title or loaded state does not match, and TAS studio loads the bound snapshot
 before replaying. A legacy version 1 recording remains readable by the Emulation
 menu, but it has no state binding and TAS studio requires a bound recording.
 
+## Core2 (xbased)
+
+Core2 implements the same `INPUT` commands and `.xgin` version 2 container.
+xbased samples the pads at the guest's controller poll through a recorded
+upstream hook, using the guest frame count, and replay replaces the pad state
+at that same poll; `INPUT PLAY UNTIL` and `INPUT RERECORD START` pause at the
+target frame the same way. Recordings carry Core2's manifest version and build,
+so a Core2 recording is refused by the primary core and a primary recording is
+refused by Core2, and Core2 save states are likewise not interchangeable with
+primary snapshots. Core2's `FRAME HASH` hashes the game picture of its presented
+frame (without overlays) inside the core and returns only the 32-bit hash,
+geometry and frame count.
+
 ## File format
 
 The `.xgin` file is a small stable container. Version 2 is 128 header bytes;

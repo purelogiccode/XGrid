@@ -413,12 +413,17 @@ service (ISO/XISO, CHD, CCI, extracted folders and loose `.xbe`; ZArchive
 returns a clear unsupported error and falls back to the shell's managed
 reader). `overlay-diagnostics`, `overlay-stats`, `overlay-input` and
 `overlay-style` list Core2's own `DISPLAY` overlay commands and style options,
-drawn through xbased's overlay API with the counters Core2 tracks. The built
+drawn through xbased's overlay API with the counters Core2 tracks.
+`input-recording`, `tas` and `frame-hash` list Core2's `.xgin` input
+recorder/replayer (`INPUT` commands), the TAS studio timeline/rerecord flow and
+`FRAME HASH`; Core2 records its own manifest version and build in recording
+headers, so recordings are not interchangeable with the primary core. The built
 Core2 manifest currently advertises `playback`, `present`, `input`, `stats`,
 `stats-basic`, `events`, `diagnostics`, `screenshots`, `controller-kinds`,
 `network-nat`, `save-states`, `guest-memory`, `cheats`, `mods`,
-`frame-rate-limit`, `frame-skip`, `media`, `overlay-diagnostics`,
-`overlay-stats`, `overlay-input` and `overlay-style`.
+`input-recording`, `tas`, `frame-hash`, `frame-rate-limit`, `frame-skip`,
+`media`, `overlay-diagnostics`, `overlay-stats`, `overlay-input` and
+`overlay-style`.
 
 ## Environment variables
 

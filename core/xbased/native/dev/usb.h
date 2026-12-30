@@ -130,6 +130,12 @@ typedef struct NcPadState {
 void nc_pad_set(unsigned player, const NcPadState *s);
 /* What the front end last set for player 0-3 (a Chihiro's I/O board reads it). */
 bool nc_pad_get(unsigned player, NcPadState *out);
+/* XGrid input hook: called on the guest's controller poll after the scripted
+ * pad state is assembled and before it is encoded in the XID report, so a
+ * recording samples the pad the guest actually reads and a replay can replace
+ * it at the same guest frame. The hook may change *state. */
+typedef void (*NcPadInputHook)(unsigned player, NcPadState *state);
+void nc_xid_set_input_hook(NcPadInputHook hook);
 /* The last rumble strengths the title sent. */
 void nc_pad_rumble(unsigned player, uint16_t *left, uint16_t *right);
 /* A board's motor on player 0-3's controller (a Chihiro's drive board):
