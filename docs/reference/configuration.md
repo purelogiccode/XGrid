@@ -144,6 +144,11 @@ Exit codes are:
     audio.wav            WAV capture, when selected
     save-state-previews/ bounded PNG previews copied from core screenshots
     shader-cache/        per-title OpenGL and Vulkan caches (safe to delete)
+    hle/                 Core2 HLE/shader caches and scratch data
+    hdd/                 Core2 memfs hard disk (Partition0..2, EEPROM)
+    mu/                  Core2 memory-unit files
+    savestates/          Core2 save states
+    shaders/             Core2 librashader preset lookup folder
     xbox_snapshots.qcow2  Xbox snapshot store, when the HDD is raw/read-only
     chihiro_snapshots.qcow2  Chihiro snapshot store, when used
 ```

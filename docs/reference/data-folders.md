@@ -77,6 +77,7 @@ Override the log folder with `XGRID_LOG_DIRECTORY`. See
     hdd/                        Core2 memfs hard disk (Partition0..2, EEPROM)
     mu/                         Core2 memory-unit files
     savestates/                 Core2 save states
+    shaders/                    Core2 librashader preset lookup folder
     xbox_snapshots.qcow2        Xbox snapshot store when the HDD cannot hold them
     chihiro_snapshots.qcow2     Chihiro snapshot store
 ```
@@ -116,6 +117,7 @@ Override the log folder with `XGRID_LOG_DIRECTORY`. See
 | `xemu/hdd/` | No, unless you accept losing Core2 saves | Core2 memory filesystem (`Partition0`..`Partition2`, EEPROM). Not interchangeable with the primary core's HDD image. |
 | `xemu/mu/` | Only if you do not need the files | Core2 memory-unit files. |
 | `xemu/savestates/` | No, unless you accept losing Core2 save states | Core2 save states; not readable by the primary core. |
+| `xemu/shaders/` | Yes | Optional Core2 shader presets; `--preset` resolves relative `.slangp` paths from here and beside `XGridCore2.exe`. |
 | `xemu/*_snapshots.qcow2` | No, unless you accept losing save states | Contains the snapshot store. |
 
 ## Downloaded updates

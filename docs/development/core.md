@@ -577,6 +577,13 @@ it from the start. xbased patch 0009 makes `hle_vk_init()` keep the decimal
 back to the normal discrete/integrated order and logging it when the requested
 device is absent. The manifest advertises `vulkan-device`.
 
+Core2's data folder layout lives in `core/xgrid2/xgrid2_layout.c`. Before the
+core starts, `xgrid2_layout_prepare()` resolves and creates the data folder,
+`hdd/Partition0..2`, `hle/`, `mu/`, `savestates/`, `shaders/` and the
+`screenshots/` folder (with `--screenshot-dir` and `--state-dir` overriding
+their defaults). `XGridCore2HostTests` checks the created tree, custom folders
+and failure when a path is blocked by a regular file.
+
 Presentation uses the `DISPLAY` commands: `PRESENT_FILTER`, `PRESENT_FPS_LIMIT`,
 `PRESENT_FPS_OVERLAY`, `PRESENT_DIAGNOSTIC_OVERLAY`, `PRESENT_FRAME_SKIP`,
 `PRESENT_COLOR` and `PRESENT_GEOMETRY`. Host audio uses `AUDIO`: no argument

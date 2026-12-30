@@ -80,11 +80,13 @@ Rules for every step:
 - [x] Locate the Core2 `Console2` window for focus, keep-above and close.
 - [x] Pass the shell working directory to Core2 as its data directory and
   reject Sega Chihiro launches until Core2 supports them.
-- [ ] Define and test the full Core2 data folder layout under the shell working
+- [x] Define and test the full Core2 data folder layout under the shell working
   directory (HDD memory filesystem, HLE/shader caches, screenshots, save
-  states, logs). The host now creates `hdd/Partition0..2`, `hle/`, `mu/`,
-  `savestates/` and the shell `screenshots/` folder; docs and an automated
-  layout test remain.
+  states, logs). `core/xgrid2/xgrid2_layout.c` resolves and creates
+  `hdd/Partition0..2`, `hle/`, `mu/`, `savestates/`, `shaders/` and
+  `screenshots/` (with `--screenshot-dir`/`--state-dir` overrides);
+  `docs/reference/data-folders.md` is the map and `XGridCore2HostTests` covers
+  the tree, overrides and blocked-path failure.
 - [x] Explicitly report every unsupported launch combination (headless display
   sink, gdbstub, HDR, custom Vulkan device/runtime, unsupported audio backend
   or device, System Link/LAN profiles, card images, non-player-1 Communicator,
