@@ -128,8 +128,10 @@ return `ERR` with a stable status so the shell can degrade cleanly.
   `guest-memory`.
 - [ ] Frame hash: `FRAME HASH` for the next presented core frame and TAS
   determinism checks; the manifest advertises `frame-hash` only once present.
-- [ ] Audio commands: backend/device status and live volume/pause controls that
-  Core2 actually supports.
+- [x] Audio commands: `AUDIO` reports the active SDL backend; `AUDIO
+  BACKEND`/`DEVICE` accept and store choices for the next launch; `AUDIO
+  REOPEN` reports the SDL stream has no separate endpoint to reopen. Volume is
+  the launch volume and pause uses the playback `PAUSE` command.
 - [ ] Memory units and peripherals: `XMU` attach/detach/status/path and
   controller/communicator mapping.
 - [x] Scripted cheats: `CHEAT CLEAR/ADD/LINE/SET` over xbased's native cheat

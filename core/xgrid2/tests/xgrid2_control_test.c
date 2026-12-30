@@ -323,6 +323,38 @@ static void test_memory(void)
     CHECK(xgrid2_memory_hash("hello", 5) == 0x4f9f2cabu);
 }
 
+static void test_audio(void)
+{
+    Xgrid2ControlRequest req;
+    CHECK(xgrid2_control_parse_line("AUDIO", &req) == 0);
+    CHECK(req.id == XGRID_CMD_AUDIO && req.argc == 1 && req.args[0] == 0 &&
+          req.result == XGRID2_RESULT_STRING);
+    xgrid2_control_request_clear(&req);
+
+    CHECK(xgrid2_control_parse_line("AUDIO REOPEN", &req) == 0);
+    CHECK(req.id == XGRID_CMD_AUDIO && req.argc == 1 && req.args[0] == 3 &&
+          req.result == XGRID2_RESULT_INT);
+    xgrid2_control_request_clear(&req);
+
+    CHECK(xgrid2_control_parse_line("AUDIO BACKEND sdl", &req) == 0);
+    CHECK(req.id == XGRID_CMD_AUDIO && req.argc == 1 && req.args[0] == 1 &&
+          req.result == XGRID2_RESULT_INT);
+    CHECK(req.text != NULL && strcmp(req.text, "sdl") == 0);
+    xgrid2_control_request_clear(&req);
+
+    CHECK(xgrid2_control_parse_line("AUDIO DEVICE USB Headset", &req) == 0);
+    CHECK(req.id == XGRID_CMD_AUDIO && req.argc == 1 && req.args[0] == 2 &&
+          req.result == XGRID2_RESULT_INT);
+    CHECK(req.text != NULL && strcmp(req.text, "USB Headset") == 0);
+    xgrid2_control_request_clear(&req);
+
+    CHECK(xgrid2_control_parse_line("AUDIO BACKEND", &req) != 0);
+    CHECK(xgrid2_control_parse_line("AUDIO DEVICE", &req) != 0);
+    CHECK(xgrid2_control_parse_line("AUDIO REOPEN extra", &req) != 0);
+    CHECK(xgrid2_control_parse_line("AUDIO BACKEND sdl extra", &req) != 0);
+    CHECK(xgrid2_control_parse_line("AUDIO UNKNOWN", &req) != 0);
+}
+
 static void test_cheat(void)
 {
     Xgrid2ControlRequest req;
@@ -414,6 +446,7 @@ int main(void)
     test_display();
     test_snapshot();
     test_memory();
+    test_audio();
     test_cheat();
     test_format_response();
     if (g_failures != 0) {

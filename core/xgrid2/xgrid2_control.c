@@ -529,6 +529,76 @@ static int parse_cheat(char **parts, int count,
     return -1;
 }
 
+static char *join_parts(char **parts, int start, int count)
+{
+    size_t length = 0;
+    for (int i = start; i < count; i++) {
+        length += strlen(parts[i]);
+        if (i + 1 < count) {
+            length++;
+        }
+    }
+    char *out = malloc(length + 1u);
+    if (out == NULL) {
+        return NULL;
+    }
+    size_t at = 0;
+    for (int i = start; i < count; i++) {
+        const size_t n = strlen(parts[i]);
+        memcpy(out + at, parts[i], n);
+        at += n;
+        if (i + 1 < count) {
+            out[at++] = ' ';
+        }
+    }
+    out[at] = '\0';
+    return out;
+}
+
+static int parse_audio(char **parts, int count,
+                       Xgrid2ControlRequest *request)
+{
+    if (count == 1) {
+        request->id = XGRID_CMD_AUDIO;
+        request->argc = 1;
+        request->args[0] = 0;
+        request->result = XGRID2_RESULT_STRING;
+        return 0;
+    }
+    if (count == 2 && strcmp(parts[1], "REOPEN") == 0) {
+        request->id = XGRID_CMD_AUDIO;
+        request->argc = 1;
+        request->args[0] = 3;
+        request->result = XGRID2_RESULT_INT;
+        return 0;
+    }
+    if (count == 3 && strcmp(parts[1], "BACKEND") == 0) {
+        char *name = strdup(parts[2]);
+        if (name == NULL) {
+            return -1;
+        }
+        request->id = XGRID_CMD_AUDIO;
+        request->argc = 1;
+        request->args[0] = 1;
+        request->text = name;
+        request->result = XGRID2_RESULT_INT;
+        return 0;
+    }
+    if (count >= 3 && strcmp(parts[1], "DEVICE") == 0) {
+        char *name = join_parts(parts, 2, count);
+        if (name == NULL) {
+            return -1;
+        }
+        request->id = XGRID_CMD_AUDIO;
+        request->argc = 1;
+        request->args[0] = 2;
+        request->text = name;
+        request->result = XGRID2_RESULT_INT;
+        return 0;
+    }
+    return -1;
+}
+
 static int parse_command(char **parts, int count,
                          Xgrid2ControlRequest *request)
 {
@@ -627,12 +697,8 @@ static int parse_command(char **parts, int count,
         request->result = XGRID2_RESULT_PLAIN;
         return 0;
     }
-    if (strcmp(parts[0], "AUDIO") == 0 && count == 1) {
-        request->id = XGRID_CMD_AUDIO;
-        request->argc = 1;
-        request->args[0] = 0;
-        request->result = XGRID2_RESULT_STRING;
-        return 0;
+    if (strcmp(parts[0], "AUDIO") == 0) {
+        return parse_audio(parts, count, request);
     }
     if (strcmp(parts[0], "DISPLAY") == 0) {
         return parse_display(parts, count, request);
