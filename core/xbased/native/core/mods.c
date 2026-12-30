@@ -520,8 +520,8 @@ void nc_mods_install(NcDisc *disc)
         const char *kind = field(&s);
         if (!strcmp(kind, "refresh")) {
             const unsigned hz = (unsigned)atoi(s);
-            nc_dev_nv2a_vblank_multiply((hz + 30) / 60);
-            nc_log("xbased-native-mods", "vblank at %u Hz for a 60 Hz mode", (hz + 30) / 60 * 60);
+            nc_dev_nv2a_vblank_rate(hz);
+            nc_log("xbased-native-mods", "vblank at %u Hz for a 60 Hz mode", hz);
             continue;
         }
         if (!strcmp(kind, "file")) {

@@ -11,6 +11,7 @@
 #include "xgrid2_control.h"
 #include "xgrid2_events.h"
 #include "xgrid2_memory.h"
+#include "xgrid2_mods.h"
 #include "xgrid2_state.h"
 #include "xgrid-core/abi/xgrid-core.h"
 #include "xgrid-core/display/xgrid-display.h"
@@ -158,6 +159,7 @@ static char g_core_build[64] = "";
 static int g_render_scale = 1;
 static int g_anisotropy_setting;
 static float g_audio_volume = 1.0f;
+static Xgrid2ModsResult g_mods;
 
 /* --------------------------------------------------------- live picture */
 typedef struct HostDisplayPending {
@@ -1948,10 +1950,25 @@ static void *core_thread(void *arg)
 static void core_apply_options(const char *load_path)
 {
     NcOptions opt;
+    bool have_mods = false;
     nc_options_init(&opt);
     for (int i = 0; i < g_extra_argc; i++) {
         if (!nc_option(&opt, g_extra_args[i])) {
             nc_log("xgrid-xbased", "ignoring unknown option %s", g_extra_args[i]);
+        }
+        if (strncmp(g_extra_args[i], "mods=", 5) == 0) {
+            have_mods = true;
+        }
+    }
+    if (!have_mods && g_mods.manifest_path != NULL && g_mods.manifest_path[0] != '\0') {
+        char mod_option[2400];
+        const int written = snprintf(mod_option, sizeof(mod_option), "mods=%s", g_mods.manifest_path);
+        if (written > 0 && (size_t)written < sizeof(mod_option)) {
+            if (!nc_option(&opt, mod_option)) {
+                nc_log("xgrid-xbased", "ignoring mods manifest option");
+            }
+        } else {
+            nc_log("xgrid-xbased", "mods manifest path is too long");
         }
     }
     if (!g_have_pads) {
@@ -1976,6 +1993,73 @@ static int core_open_disc_fd(void)
 #else
     return open(open_path, O_RDONLY);
 #endif
+}
+
+/* --------------------------------------------------------------- mods */
+static bool mods_disc_read_file(void *opaque, const char *disc_path, uint8_t **data_out, size_t *length_out)
+{
+    NcDisc *disc = opaque;
+    NcDiscFile file;
+    if (!nc_disc_find(disc, disc_path, &file) || (file.attr & 0x10) || file.size > XGRID2_MODS_MAX_FILE) {
+        return false;
+    }
+    uint8_t *data = malloc(file.size > 0 ? file.size : 1u);
+    if (data == NULL) {
+        return false;
+    }
+    if (file.size > 0 && !nc_disc_read(disc, &file, 0, data, file.size)) {
+        free(data);
+        return false;
+    }
+    *data_out = data;
+    *length_out = file.size;
+    return true;
+}
+
+static void mods_prepare_for_disc(const char *mods_dir)
+{
+    if (mods_dir == NULL || mods_dir[0] == '\0' || g_mods.manifest_path != NULL ||
+        !xgrid2_mods_root_ready(mods_dir)) {
+        return;
+    }
+    char xbe[2400];
+    const char *open_path = nc_fold_xbe_path(g_disc, xbe, sizeof(xbe)) ? xbe : g_disc;
+#ifdef _WIN32
+    const int fd = _open(open_path, _O_RDONLY | _O_BINARY);
+#else
+    const int fd = open(open_path, O_RDONLY);
+#endif
+    if (fd < 0) {
+        nc_log("xgrid-mods", "cannot open the game image to resolve mods");
+        return;
+    }
+    NcDisc probe;
+    memset(&probe, 0, sizeof(probe));
+    if (!nc_disc_open(&probe, fd)) {
+#ifdef _WIN32
+        _close(fd);
+#else
+        close(fd);
+#endif
+        nc_log("xgrid-mods", "the game image has no readable disc volume; mods skipped");
+        return;
+    }
+    uint8_t *xbe_data = NULL;
+    size_t xbe_len = 0;
+    if (!mods_disc_read_file(&probe, "default.xbe", &xbe_data, &xbe_len)) {
+        nc_log("xgrid-mods", "cannot read default.xbe to resolve mods; mods skipped");
+    } else {
+        Xgrid2ModsDisc disc = {
+            .opaque = &probe,
+            .read_file = mods_disc_read_file,
+        };
+        char error[512] = "";
+        if (!xgrid2_mods_prepare(mods_dir, g_data_dir, xbe_data, xbe_len, &disc, &g_mods, error, sizeof(error))) {
+            nc_log("xgrid-mods", "%s", error);
+        }
+        free(xbe_data);
+    }
+    nc_disc_close(&probe);
 }
 
 static bool core_launch_run(int fd, const char *load_path, char *err,
@@ -2115,6 +2199,7 @@ static void usage(void)
 {
     fprintf(stderr,
             "usage: XGridCore2 [--data-dir DIR] [--screenshot-dir DIR] [--state-dir DIR]\n"
+            "                       [--mods-dir DIR]\n"
             "                       [--width W] [--height H] [--fullscreen] [--scale N]\n"
             "                       [--aspect auto|4:3|16:9|stretch] [--upscale NAME]\n"
             "                       [--fxaa 0|1] [--downsample 0|1|2|4]\n"
@@ -2160,6 +2245,7 @@ int main(int argc, char *argv[])
     const char *data_opt = NULL;
     const char *screenshot_opt = NULL;
     const char *state_opt = NULL;
+    const char *mods_opt = NULL;
     const char *scale_opt = NULL;
     const char *aspect = NULL;
     const char *upscale = NULL;
@@ -2191,6 +2277,8 @@ int main(int argc, char *argv[])
             screenshot_opt = argv[++i];
         } else if (!strcmp(a, "--state-dir") && i + 1 < argc) {
             state_opt = argv[++i];
+        } else if (!strcmp(a, "--mods-dir") && i + 1 < argc) {
+            mods_opt = argv[++i];
         } else if (!strcmp(a, "--width") && i + 1 < argc) {
             width = atoi(argv[++i]);
         } else if (!strcmp(a, "--height") && i + 1 < argc) {
@@ -2512,12 +2600,14 @@ int main(int argc, char *argv[])
     }
 
     nc_log("xgrid-xbased", "disc %s, hdd %s", g_disc, g_hdd);
+    mods_prepare_for_disc(mods_opt != NULL ? mods_opt : getenv("XGRID_MODS_DIR"));
     input_open();
     snapshot_worker_start();
     control_start();
     char launch_err[512];
     if (!core_launch_run(g_fd, NULL, launch_err, sizeof(launch_err))) {
         nc_log("xgrid-xbased", "core: %s", launch_err);
+        xgrid2_mods_free(&g_mods);
         control_stop();
         snapshot_worker_stop();
         input_close();
@@ -2659,6 +2749,7 @@ int main(int argc, char *argv[])
     control_stop();
     snapshot_worker_stop();
     core_teardown_run("xgrid fallback close");
+    xgrid2_mods_free(&g_mods);
     nc_io_cache_drives_end();
     nc_present_run_end();
     input_close();

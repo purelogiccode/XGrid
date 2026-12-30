@@ -2068,21 +2068,23 @@ void nc_dev_nv2a_init(void)
 
 /* ---- the HLE GPU's seams (hw/xbox/hle/host.h) ---- */
 
-/* A mod's faster vblank (mods/README.md refresh:): the video mode's rate
- * times this; a frame-locked title paced by vblanks then runs that much
- * faster unless the mod halves its steps. */
-static unsigned g_mode_hz = 60, g_vblank_mul = 1;
+/* A mod's vblank (mods/README.md refresh:): the rate for a 60 Hz video mode;
+ * a 50 Hz mode scales by the same ratio. A frame-locked title paced by vblanks
+ * then runs that much faster unless the mod halves its steps. */
+static unsigned g_mode_hz = 60, g_vblank_hz = 60;
 static bool g_pal60_vblank;     /* a 50 Hz mode's vblank at 60 Hz (nc_dev_nv2a_pal60_vblank) */
 
 void nc_dev_nv2a_refresh(unsigned hz)
 {
     g_mode_hz = hz == 50 ? 50 : 60;
     const unsigned run = g_mode_hz == 50 && g_pal60_vblank ? 60 : g_mode_hz;
-    const uint64_t f = (run == 50 ? 20000000ull : FRAME_NS) / g_vblank_mul;
+    const uint64_t base = run == 50 ? 20000000ull : FRAME_NS;
+    const uint64_t f = (uint64_t)(((unsigned long long)base * 60ull) / g_vblank_hz);
     if (__atomic_exchange_n(&g_frame_ns, f, __ATOMIC_RELAXED) != f) {
-        nc_log("xbased-native", "nv2a: vblank at %u Hz (the video mode%s%s)", run * g_vblank_mul,
+        const unsigned shown = (run * g_vblank_hz + 30) / 60;
+        nc_log("xbased-native", "nv2a: vblank at %u Hz (the video mode%s%s)", shown,
                run != g_mode_hz ? " at 50 Hz, PAL-60's rate" : "",
-               g_vblank_mul > 1 ? ", a mod's rate" : "");
+               g_vblank_hz != 60 ? ", a mod's rate" : "");
     }
 }
 
@@ -2225,7 +2227,13 @@ uint32_t nc_dev_nv2a_av_title(void)
 
 void nc_dev_nv2a_vblank_multiply(unsigned n)
 {
-    g_vblank_mul = n >= 1 && n <= 4 ? n : 1;
+    g_vblank_hz = (n >= 1 && n <= 4 ? n : 1) * 60;
+    nc_dev_nv2a_refresh(g_mode_hz);
+}
+
+void nc_dev_nv2a_vblank_rate(unsigned hz)
+{
+    g_vblank_hz = hz >= 20 && hz <= 480 ? hz : 60;
     nc_dev_nv2a_refresh(g_mode_hz);
 }
 
@@ -2577,7 +2585,7 @@ void nc_dev_nv2a_end(void)
     g_cap_frame_t = 0;
     g_late_logged = 0;
     g_mode_hz = 60;
-    g_vblank_mul = 1;
+    g_vblank_hz = 60;
     g_pal60_vblank = false;
     g_shape_id = 0;
     g_shape_written = 0;

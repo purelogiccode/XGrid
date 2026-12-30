@@ -134,7 +134,11 @@ ignored. Symlinks are not followed.
 The shell launches the core with `XGRID_MODS_DIR` pointing at `<data>/mods/`.
 A missing or empty folder disables the overlay with no effect on the game. The
 core reads the disc's `default.xbe` to learn the title id, certificate version
-and game region, then applies matching mods before the guest boots.
+and game region, then applies matching mods before the guest boots. Both the
+primary core and Core2 read the same folders and formats; Core2 stages patched
+executables and its xbased manifest in a transient `.xgrid2-mods-<pid>/`
+folder under `<data>/` and removes it on a clean exit. The shell shows the
+Mods folder control when the active core manifest lists `mods`.
 
 Overlay messages, skipped records and applied patch summaries are written to
 the core log (`xemu/xgrid.log`) with the `xgrid-mods:` prefix. A malformed mod

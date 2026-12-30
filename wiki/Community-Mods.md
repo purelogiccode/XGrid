@@ -81,9 +81,13 @@ Symlinks are not followed.
 ## Loading and logs
 
 The shell passes `XGRID_MODS_DIR` pointing at `<data>/mods/`. A missing or
-empty folder leaves the game untouched. Messages and skipped records go to the
-core log (`xemu/xgrid.log`) under `xgrid-mods:`. `.etm`/`.xbtf` console trainers
-are not supported yet.
+empty folder leaves the game untouched. The primary core and Core2 read the
+same formats. Core2 stages patched executables and its xbased manifest in a
+transient `.xgrid2-mods-<pid>/` folder under `<data>/` and removes it on a
+clean exit; the Mods folder control appears when the active core manifest
+lists `mods`. Messages and skipped records go to the core log
+(`xemu/xgrid.log`) under `xgrid-mods:`. `.etm`/`.xbtf` console trainers are not
+supported yet.
 
 A wrong byte or offset can crash or corrupt a game; use trusted mod sources.
 See [Per-title patches](Patches), [Memory and cheats](Memory-Cheats) and

@@ -43,6 +43,9 @@ int nc_dev_nv2a_title_pace_mode(uint32_t title_id, const char *name);
 void nc_dev_nv2a_title_pace(uint32_t title_id, const char *name);
 /* A mod's vblank: n times the video mode's rate (1-4; before the title boots). */
 void nc_dev_nv2a_vblank_multiply(unsigned n);
+/* A mod's vblank: hz for a 60 Hz video mode, scaled for a 50 Hz one
+ * (20-480 Hz; before the title boots). 0 or out of range restores 60 Hz. */
+void nc_dev_nv2a_vblank_rate(unsigned hz);
 /* A vsync of the panel the frames are shown on (host monotonic ns, the
  * Choreographer's frame time): the vblank locks to the panel's. */
 void nc_dev_nv2a_display_vsync(uint64_t ns);

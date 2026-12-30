@@ -139,8 +139,12 @@ return `ERR` with a stable status so the shell can degrade cleanly.
   commands while the guest CPU thread runs its vblank cheat pass; the manifest
   advertises `cheats` and the shell's scripted-cheat workbench uploads and
   toggles scripts on Core2.
-- [ ] Mods: xbased mods manifest handoff, disc file overlays and XBE patches
-  driven by the shell's community-mod manager.
+- [x] Mods: xbased mods manifest handoff, disc file overlays and XBE patches
+  driven by the shell's community-mod manager. Core2 reads `XGRID_MODS_DIR`,
+  resolves the disc's `default.xbe` identity, parses `.ips`, `.JMP` and
+  `mod.txt`/`files/` (including `refresh:` and `[$u\...]`), stages patched
+  files, and passes an xbased manifest; the manifest advertises `mods`. A
+  recorded upstream patch makes the `refresh:` rate exact across 20-480 Hz.
 - [ ] Input recording/replay and TAS commands, plus frame-hash verification.
 - [ ] Video/audio recording where Core2 can capture its own Vulkan picture and
   mixed audio; otherwise report the capability as absent.
