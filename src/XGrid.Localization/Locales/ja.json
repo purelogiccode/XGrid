@@ -1516,6 +1516,17 @@
     "ui.path_to_an_emulator_binary_for_the_explicit_core_selection": "明示的なコア選択に使うエミュレータバイナリのパス",
     "ui.cpu_clock": "CPU クロック",
     "ui.cpu_clock_cap_hint": "ゲスト命令の実行速度を選択した本体の CPU クロックに制限します。オフは無制限で、ゲストのタイマーと報告される CPU 周波数は変わりません。次回起動時に適用されます。",
-    "ui.choose_the_cpu_clock_cap_for_the_next_launch": "次回起動時の CPU クロック制限を選択"
+    "ui.choose_the_cpu_clock_cap_for_the_next_launch": "次回起動時の CPU クロック制限を選択",
+    "ui.texture_packs": "Texture packs",
+    "ui.texture_packs_help": "PNG/DDS replacement packs are opt-in per title. Put each pack folder under texture-packs/<TITLEID>/ with <16-hex-hash>.png or .dds files; enabled packs load on the next launch and never change the disc image. Wrong replacements can corrupt a title's graphics.",
+    "ui.enable_texture_pack_next_launch": "Enable this texture pack for the next launch",
+    "ui.dump_guest_textures_pack_authoring": "Dump guest textures (pack authoring)",
+    "ui.dump_guest_textures_tooltip": "Write canonical PNG dumps of this title's textures on the next launch for creating pack files",
+    "ui.refresh_texture_packs": "Refresh texture packs",
+    "ui.re_read_texture_pack_folder": "Re-read this title's texture pack folder",
+    "ui.open_texture_packs_folder": "Open texture packs folder",
+    "ui.show_texture_packs_folder": "Show the folder that holds this title's texture packs",
+    "ui.open_texture_dumps_folder": "Open texture dumps folder",
+    "ui.show_texture_dumps_folder": "Show the folder that receives this title's dumped textures"
   }
 }

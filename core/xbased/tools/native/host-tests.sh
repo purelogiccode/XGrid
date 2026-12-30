@@ -107,6 +107,12 @@ if [ "$PLAT" = win ]; then
 else
   build xcheat_test -g "${ASAN[@]}" -D_GNU_SOURCE -I. -Inative/compat/linux/include tests/native/core/xcheat_test.c native/core/xcheat.c -lpthread
 fi
+# the shared XGrid texture pack decoder and replacement loader
+if [ "$PLAT" = win ]; then
+  build texpack_test -g "${ASAN[@]}" -D_GNU_SOURCE -DWIN32_LEAN_AND_MEAN -DNOMINMAX -D_WIN32_WINNT=0x0A00 -I. -I../xgrid-core/textures -I../xgrid-core/thirdparty/stb_image -I../xgrid-core/thirdparty/stb_image_write -Inative/compat/win/include -include nc_win_posix.h tests/native/core/texpack_test.c ../xgrid-core/textures/xgrid-texture-packs.c ../xgrid-core/textures/stb_image_impl.c ../xgrid-core/record/stb_image_write_impl.c -lpthread
+else
+  build texpack_test -g "${ASAN[@]}" -D_GNU_SOURCE -I. -I../xgrid-core/textures -I../xgrid-core/thirdparty/stb_image -I../xgrid-core/thirdparty/stb_image_write -Inative/compat/linux/include tests/native/core/texpack_test.c ../xgrid-core/textures/xgrid-texture-packs.c ../xgrid-core/textures/stb_image_impl.c ../xgrid-core/record/stb_image_write_impl.c -lpthread
+fi
 # the disc reader's directory walk on damaged and crafted tables, under the address sanitizer
 if [ "$PLAT" = win ]; then
   build xdvdfs_test -g "${ASAN[@]}" -D_GNU_SOURCE -DWIN32_LEAN_AND_MEAN -DNOMINMAX -D_WIN32_WINNT=0x0A00     -I. -Inative/compat/win/include -include nc_win_posix.h tests/native/disc/xdvdfs_test.c tests/native/stubs.c native/core/xdvdfs.c native/core/cci_image.c     native/compat/win/win.c -lws2_32 -liphlpapi -lwinmm -lbcrypt -lsynchronization -lpthread

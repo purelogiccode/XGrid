@@ -9,6 +9,12 @@ It shares the same core and version and provides `test` for scripted render
 test batches plus `boot`, `disc title|browse`, `fatx`, `xdvdfs`, `xbe`,
 `sector` and the Chihiro converters for automation and media checks.
 
+Texture dumps and replacement packs work in headless runs too: when the title's
+`texture-packs/<TITLEID>/selected.json` has `"dump": true`, both cores write
+canonical `<hash>.png` files under `<data>/texture-dumps/<TITLEID>/`, and enabled
+pack folders listed in that selection apply on the launch. See
+[Texture packs](Texture-Packs).
+
 Headless, benchmark and scripted runs work with either core. Core2 uses the same
 counters-only shared header and frame counter while keeping its `Console2`
 window hidden, with screenshots through its own capture path. A Core2 manifest

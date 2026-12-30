@@ -675,6 +675,30 @@ covers the CLI option pass-through; shell tests cover discovery, persistence,
 launch-plan gating and workbench toggles. Live headless smoke runs on both
 cores log the applied trainer and render frames normally.
 
+Texture packs use the shared `core/xgrid-core/textures/xgrid-texture-packs.c/.h`
+module on both cores. It decodes eligible Xbox color texture formats to
+canonical RGBA8, hashes level 0 with FNV-1a 64 (`XGTEX1`, size, pixels), loads
+PNG via the vendored stb_image and DDS (32-bit masks or DXT1/3/5), generates a
+box-filtered mip chain, and lazily caches replacements from the enabled pack
+folders (`XGRID_TEXTURE_PACKS_FILE`); `XGRID_TEXTURE_DUMP_DIR` writes canonical
+`<hash>.png` dumps once per session. The shell writes `xgrid-texture-packs.txt`
+in the launch working directory and gates packs with the `texture-packs`
+manifest feature on Core2. The primary hook lives in
+`hw/xbox/nv2a/pgraph/texture-packs.c` and `pgraph/gl/texture.c` /
+`pgraph/vk/texture.c` (+ `vk/renderer.h`, `vk/shaders.c`): it overrides texture
+bindings with an RGBA8 image, replacement dimensions and mip chain, includes the
+pack hash in the Vulkan texture key, and resets the shader/view component
+swizzle for overridden stages. Core2 uses the same module from
+`hw/xbox/hle/pb/pbres.c` (xbased patch 0031), replacing the front-end arena
+texture with an `A8B8G8R8` replacement and mip chain. `test-xgrid-texture-packs`
+covers format decode, hashing, PNG/DDS loading, mip generation, pack priority,
+lazy warnings and dumping; xbased's `texpacktest`, `TexturePackTests`,
+`TexturePackShellTests`, `XemuCoreHostingTests` and launch-plan tests cover the
+Core2 build path, shell catalog/gating, environment mapping and the
+Game-information toggles. Live headless runs on Dead or Alive 3 (Taikenban)
+dumped canonical PNGs and loaded a replacement on primary OpenGL, primary
+Vulkan and Core2 while rendering frames normally.
+
 Core2's launch plan sanitizes primary-only saved settings for a secondary-core
 launch while leaving the saved configuration intact for the primary core:
 memory cards are dropped when the manifest lacks `memory-units`, a Communicator

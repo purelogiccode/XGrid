@@ -261,12 +261,19 @@ add_library(xbased_native STATIC
   kernel/kstate.c
   state/state.c
   ../../xgrid-core/snapshot/xgrid-snapshot-format.c
+  ../../xgrid-core/textures/xgrid-texture-packs.c
+  ../../xgrid-core/textures/stb_image_impl.c
+  ../../xgrid-core/record/stb_image_write_impl.c
   state/vm_state.c
   state/save.c
   state/cache.c
   "${NC_REPO}/hw/xbox/hle/core/xbe.c"
 )
-target_include_directories(xbased_native PUBLIC "${NC_REPO}")
+target_include_directories(xbased_native PUBLIC "${NC_REPO}"
+  "${CMAKE_CURRENT_LIST_DIR}/../../xgrid-core/textures")
+target_include_directories(xbased_native PRIVATE
+  "${CMAKE_CURRENT_LIST_DIR}/../../xgrid-core/thirdparty/stb_image"
+  "${CMAKE_CURRENT_LIST_DIR}/../../xgrid-core/thirdparty/stb_image_write")
 # xxhash (single header): the savestates' blob store (state/cache.c)
 target_include_directories(xbased_native PRIVATE "${NC_XXHASH_DIR}")
 # hw/xbox/hle/core/xbe.c here as in the host tests (hle_pure.h: the C library alone)
@@ -503,6 +510,19 @@ endif()
 add_executable(xcheattest EXCLUDE_FROM_ALL "${NC_REPO}/tests/native/core/xcheat_test.c" core/xcheat.c)
 target_include_directories(xcheattest PRIVATE "${NC_REPO}")
 target_link_libraries(xcheattest PRIVATE ${NC_SYS_LIBS})
+
+#   texpacktest: the shared XGrid texture pack decoder, hash and image loader
+#   (tests/native/core/texpack_test.c)
+add_executable(texpacktest EXCLUDE_FROM_ALL
+  "${NC_REPO}/tests/native/core/texpack_test.c"
+  "${CMAKE_CURRENT_LIST_DIR}/../../xgrid-core/textures/xgrid-texture-packs.c"
+  "${CMAKE_CURRENT_LIST_DIR}/../../xgrid-core/textures/stb_image_impl.c"
+  "${CMAKE_CURRENT_LIST_DIR}/../../xgrid-core/record/stb_image_write_impl.c")
+target_include_directories(texpacktest PRIVATE
+  "${CMAKE_CURRENT_LIST_DIR}/../../xgrid-core/textures"
+  "${CMAKE_CURRENT_LIST_DIR}/../../xgrid-core/thirdparty/stb_image"
+  "${CMAKE_CURRENT_LIST_DIR}/../../xgrid-core/thirdparty/stb_image_write")
+target_link_libraries(texpacktest PRIVATE ${NC_SYS_LIBS})
 # The translator's diagnostics in the app itself (NC_SMC_CHECK): off, and
 # never in a release; -DXBASED_CPU_DIAG=ON for a build to investigate a title.
 option(XBASED_CPU_DIAG "the translator's diagnostics in the app (not for releases)" OFF)
@@ -523,12 +543,12 @@ else()
 endif()
 
 if(WIN32)
-  nc_win_compat(xbased_native xbased_hle xbased_apu nc_glib nc_slirp nettest udptest xcheattest dsptest)
+  nc_win_compat(xbased_native xbased_hle xbased_apu nc_glib nc_slirp nettest udptest xcheattest texpacktest dsptest)
   if(TARGET a64diff)
     nc_win_compat(a64diff)
   endif()
 elseif(NC_LINUX)
-  nc_linux_compat(xbased_native xbased_hle xbased_apu nc_glib nc_slirp nettest udptest xcheattest dsptest)
+  nc_linux_compat(xbased_native xbased_hle xbased_apu nc_glib nc_slirp nettest udptest xcheattest texpacktest dsptest)
 elseif(NC_MACOS)
-  nc_macos_compat(xbased_native xbased_hle xbased_apu nc_glib nc_slirp a64diff nettest udptest xcheattest dsptest)
+  nc_macos_compat(xbased_native xbased_hle xbased_apu nc_glib nc_slirp a64diff nettest udptest xcheattest texpacktest dsptest)
 endif()

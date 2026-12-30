@@ -38,6 +38,8 @@ public partial class GameInfoWindow : Window
         HasTitleCatalog = true;
         TitleCheats = new TitleCheatsViewModel(shell, item.Game, item.Title);
         HasTitleCheats = true;
+        TitleTexturePacks = new TitleTexturePacksViewModel(shell, item.Game, item.Title);
+        HasTitleTexturePacks = true;
         TitleCache = new TitleShaderCacheViewModel(
             item.Game.TitleId,
             item.Path,
@@ -70,6 +72,12 @@ public partial class GameInfoWindow : Window
 
     /// <summary>Gets a value indicating whether the per-title cheat panel is available.</summary>
     public bool HasTitleCheats { get; }
+
+    /// <summary>Gets the per-title texture pack panel, or null when created by the XAML loader.</summary>
+    public TitleTexturePacksViewModel? TitleTexturePacks { get; }
+
+    /// <summary>Gets a value indicating whether the per-title texture pack panel is available.</summary>
+    public bool HasTitleTexturePacks { get; }
 
     private void OnClose(object? sender, RoutedEventArgs e)
     {

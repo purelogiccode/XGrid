@@ -5,6 +5,7 @@ using System.IO;
 using XGrid.Core.Xemu;
 using XGrid.Frontend.Avalonia.Models;
 using XGrid.Frontend.Avalonia.Services;
+using XGrid.Frontend.Avalonia.Services.TexturePacks;
 using XGrid.Frontend.Avalonia.Services.Trainers;
 using XGrid.Input;
 using Xunit;
@@ -1819,6 +1820,72 @@ public sealed class XemuLaunchPlanTests : IDisposable
         Assert.DoesNotContain(
             XemuCoreProcess.BuildCore2Arguments(disabled),
             value => value.StartsWith("xcheat=", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Create_PassesEnabledTexturePacksAndDumpFolderToBothCores()
+    {
+        const uint titleId = 0x4D530004u;
+        var catalog = new TexturePackCatalog(_root);
+        string pack = Path.Combine(catalog.TitleDirectory(titleId), "hd");
+        Directory.CreateDirectory(pack);
+        File.WriteAllBytes(Path.Combine(pack, "0123456789abcdef.png"), []);
+        Assert.True(
+            catalog.SaveSelections(titleId, ["hd"], dumpTextures: true, out string saved),
+            saved);
+
+        EmulatorSettings settings = Settings();
+        string working = Path.Combine(_root, "work-texture-packs");
+        XemuLaunchSettings primary = XemuLaunchPlan.Create(
+            settings, null, 640, 480, working, gameTitleId: titleId);
+        Assert.True(primary.TexturePacksSupported);
+        Assert.Equal([pack], primary.TexturePackDirectories);
+        Assert.Equal(catalog.DumpDirectory(titleId), primary.TextureDumpDirectory);
+        _ = XemuCoreProcess.WriteConfiguration(primary);
+        string packFile = Path.Combine(working, "xgrid-texture-packs.txt");
+        Assert.True(File.Exists(packFile));
+        Assert.Equal(pack + Environment.NewLine, File.ReadAllText(packFile));
+        var environment = new System.Diagnostics.ProcessStartInfo();
+        XemuCoreProcess.ApplyOptionalEnvironment(environment, primary);
+        Assert.Equal(packFile, environment.Environment["XGRID_TEXTURE_PACKS_FILE"]);
+        Assert.Equal(catalog.DumpDirectory(titleId), environment.Environment["XGRID_TEXTURE_DUMP_DIR"]);
+
+        XemuLaunchSettings otherTitle = XemuLaunchPlan.Create(
+            settings, null, 640, 480, working, gameTitleId: 0x4D539999u);
+        Assert.Empty(otherTitle.TexturePackDirectories);
+        Assert.Equal(string.Empty, otherTitle.TextureDumpDirectory);
+        _ = XemuCoreProcess.WriteConfiguration(otherTitle);
+        Assert.False(File.Exists(packFile));
+
+        string coreDirectory = Path.Combine(_root, "xbased-texture-packs");
+        Directory.CreateDirectory(coreDirectory);
+        string core = Path.Combine(coreDirectory, "XGridCore2.exe");
+        File.WriteAllBytes(core, [0]);
+        string manifest = Path.Combine(coreDirectory, CoreCapabilities.FileName);
+        File.WriteAllText(
+            manifest,
+            """{"core":"xbased","version":"1.4.10","renderers":["VULKAN"],"features":["playback","present","input","texture-packs"]}""");
+        settings.XemuCorePath = core;
+        XemuLaunchSettings enabled = XemuLaunchPlan.Create(
+            settings, null, 640, 480, working, gameTitleId: titleId);
+        Assert.True(enabled.TexturePacksSupported);
+        Assert.Equal([pack], enabled.TexturePackDirectories);
+        Assert.Equal(catalog.DumpDirectory(titleId), enabled.TextureDumpDirectory);
+
+        File.WriteAllText(
+            manifest,
+            """{"core":"xbased","version":"1.4.10","renderers":["VULKAN"],"features":["playback","present","input"]}""");
+        XemuLaunchSettings disabled = XemuLaunchPlan.Create(
+            settings, null, 640, 480, working, gameTitleId: titleId);
+        Assert.False(disabled.TexturePacksSupported);
+        Assert.Empty(disabled.TexturePackDirectories);
+        Assert.Equal(string.Empty, disabled.TextureDumpDirectory);
+        var stale = new System.Diagnostics.ProcessStartInfo();
+        stale.Environment["XGRID_TEXTURE_PACKS_FILE"] = "stale";
+        stale.Environment["XGRID_TEXTURE_DUMP_DIR"] = "stale";
+        XemuCoreProcess.ApplyOptionalEnvironment(stale, disabled);
+        Assert.False(stale.Environment.ContainsKey("XGRID_TEXTURE_PACKS_FILE"));
+        Assert.False(stale.Environment.ContainsKey("XGRID_TEXTURE_DUMP_DIR"));
     }
 
     [Fact]

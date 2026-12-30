@@ -344,7 +344,10 @@ user-supplied `.ips`/`.JMP` patches and `mod.txt` + `files/` disc overlays
 applied by the core in memory when a title boots. There are no bundled mods or
 per-mod toggles yet. See [Community mods](Community-Mods). Console trainers
 (`.etm`/`.xbtf`) are managed in **Memory and cheats** under
-`trainers/<TITLEID>/`; see [Memory and cheats](Memory-Cheats).
+`trainers/<TITLEID>/`; see [Memory and cheats](Memory-Cheats). PNG/DDS
+replacement texture packs and texture dumping are managed per title in **Game
+info > Texture packs** under `texture-packs/<TITLEID>/`; see
+[Texture packs](Texture-Packs).
 
 ## Library
 

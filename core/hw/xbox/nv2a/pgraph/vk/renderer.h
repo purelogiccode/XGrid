@@ -297,7 +297,10 @@ typedef struct TextureKey {
     uint32_t address;
     uint32_t border_color;
     uint32_t max_anisotropy;
+    uint64_t pack_hash;
 } TextureKey;
+
+struct XGridTextureImage;
 
 typedef struct TextureBinding {
     LruNode node;
@@ -307,6 +310,7 @@ typedef struct TextureBinding {
     VkImageView image_view;
     VmaAllocation allocation;
     VkSampler sampler;
+    const struct XGridTextureImage *override_image;
     bool possibly_dirty;
     uint64_t hash;
     uint8_t content_hash_misses;

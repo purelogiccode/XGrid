@@ -152,7 +152,9 @@ is skipped without changing the game image; other valid mods still apply.
   applying an overlay, and never bundles or downloads mods.
 - Console trainer files (`.etm`/`.xbtf`) live separately in
   `trainers/<TITLEID>/` and are managed from the Memory and cheats workbench;
-  see [Memory and cheats](memory-cheats.md#xbox-console-trainer-files). Only the
-  `.ips`, `.JMP` and `mod.txt` + `files/` formats above are read from `mods/`.
+  see [Memory and cheats](memory-cheats.md#xbox-console-trainer-files). PNG/DDS
+  replacement texture packs live under `texture-packs/<TITLEID>/`; see
+  [Texture packs](texture-packs.md). Only the `.ips`, `.JMP` and `mod.txt` +
+  `files/` formats above are read from `mods/`.
 - See [Per-title patches](patches.md), [Memory and cheats](memory-cheats.md) and
   [Data folders](../reference/data-folders.md).

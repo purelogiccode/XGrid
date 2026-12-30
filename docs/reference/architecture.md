@@ -658,6 +658,49 @@ plan arms at most eight files and only those with at least one option enabled.
 The helper routines copied into the primary core's trainer module are the
 GPL-2.0-or-later XBMC4Xbox guest bytes recorded in `THIRD_PARTY_NOTICES.md`.
 
+## Texture packs
+
+The shell's **Game info > Texture packs** card manages opt-in PNG/DDS
+replacement packs under `<data>/texture-packs/<TITLEID>/`. Each pack folder
+contains `<16-hex-hash>.png` or `.dds` files and optional `pack.json` metadata;
+`selected.json` stores the enabled folder names and the per-title dump switch.
+The launch planner passes enabled folders in sorted-name order (up to 32) and
+writes `xemu/xgrid-texture-packs.txt`; `XemuCoreProcess` sets
+`XGRID_TEXTURE_PACKS_FILE` for both cores and sets `XGRID_TEXTURE_DUMP_DIR` to
+`texture-dumps/<TITLEID>` when dumping is on. Core2 also accepts standalone
+`--texture-packs FILE` and `--texture-dump-dir DIR` options.
+
+`core/xgrid-core/textures/xgrid-texture-packs.c/.h` is shared by both cores. It
+parses the folder list, lazily loads PNG/DDS replacements with generated mip
+chains, and implements the canonical Xbox format decoder and FNV-1a 64 identity
+over `XGTEX1`, width, height and unswizzled RGBA8 level-0 pixels. The same
+decoded RGBA8 image is written as `<hash>.png` when dumping is enabled. The
+module's stb_image PNG decoder is vendored under `thirdparty/stb_image/`; texture
+dumps use the existing stb_image_write library.
+
+- The primary core adds `hw/xbox/nv2a/pgraph/texture-packs.c/.h`.
+  `pgraph_texture_pack_identity()` runs on a new texture binding or changed
+  guest content and dumps/hashes eligible 2D swizzled textures. The OpenGL
+  renderer creates an RGBA8 texture with identity swizzle and the replacement mip
+  chain in `gl/texture.c`. The Vulkan renderer stores the replacement in the
+  binding, includes its hash in the texture key so reused VRAM addresses cannot
+  keep stale art, creates an RGBA8 image with identity view swizzle, uploads the
+  replacement mip chain in `vk/texture.c`, and makes the generated pixel shader
+  skip the original format's component mapping for overridden stages
+  (`vk/shaders.c`).
+- Core2's HLE front-end (`hw/xbox/hle/pb/pbres.c`, recorded as xbased patch 0031)
+  hashes the decoded level-0 texture after upload decode, dumps it when
+  requested, and if a replacement exists allocates the replacement RGBA8 mip
+  chain in the draw arena and sends it as an `A8B8G8R8` texture with the new
+  dimensions; the existing Vulkan texture upload/sampler path handles the rest.
+  Its manifest advertises `texture-packs`.
+
+With no pack selection and no dump folder configured, the core module is
+inactive and the texture hot paths return before decoding or hashing. Wrong
+replacements can corrupt a title's graphics; the disc image, firmware, HDD and
+memory cards are never modified. The format and authoring rules are in
+[Texture packs](../guides/texture-packs.md).
+
 ## Memory units
 
 A memory unit (XMU) is an 8 MiB FATX image in one of two expansion slots on a

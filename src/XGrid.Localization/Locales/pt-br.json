@@ -1516,6 +1516,17 @@
     "ui.path_to_an_emulator_binary_for_the_explicit_core_selection": "Caminho para um binário do emulador na seleção de núcleo explícita",
     "ui.cpu_clock": "Relógio da CPU",
     "ui.cpu_clock_cap_hint": "Limita a velocidade de execução das instruções do convidado ao relógio do console selecionado. Desativado fica sem limite; temporizadores do convidado e a frequência da CPU informada não mudam. Aplica-se na próxima inicialização.",
-    "ui.choose_the_cpu_clock_cap_for_the_next_launch": "Escolher o limite de relógio da CPU para a próxima inicialização"
+    "ui.choose_the_cpu_clock_cap_for_the_next_launch": "Escolher o limite de relógio da CPU para a próxima inicialização",
+    "ui.texture_packs": "Texture packs",
+    "ui.texture_packs_help": "PNG/DDS replacement packs are opt-in per title. Put each pack folder under texture-packs/<TITLEID>/ with <16-hex-hash>.png or .dds files; enabled packs load on the next launch and never change the disc image. Wrong replacements can corrupt a title's graphics.",
+    "ui.enable_texture_pack_next_launch": "Enable this texture pack for the next launch",
+    "ui.dump_guest_textures_pack_authoring": "Dump guest textures (pack authoring)",
+    "ui.dump_guest_textures_tooltip": "Write canonical PNG dumps of this title's textures on the next launch for creating pack files",
+    "ui.refresh_texture_packs": "Refresh texture packs",
+    "ui.re_read_texture_pack_folder": "Re-read this title's texture pack folder",
+    "ui.open_texture_packs_folder": "Open texture packs folder",
+    "ui.show_texture_packs_folder": "Show the folder that holds this title's texture packs",
+    "ui.open_texture_dumps_folder": "Open texture dumps folder",
+    "ui.show_texture_dumps_folder": "Show the folder that receives this title's dumped textures"
   }
 }

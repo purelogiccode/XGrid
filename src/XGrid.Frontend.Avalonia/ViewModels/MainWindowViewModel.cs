@@ -26,6 +26,7 @@ using XGrid.Frontend.Avalonia.Services;
 using XGrid.Frontend.Avalonia.Services.Memory;
 using XGrid.Frontend.Avalonia.Services.Netplay;
 using XGrid.Frontend.Avalonia.Services.Patches;
+using XGrid.Frontend.Avalonia.Services.TexturePacks;
 using XGrid.Frontend.Avalonia.Services.Trainers;
 using XGrid.Frontend.Avalonia.Views;
 using XGrid.Input;
@@ -944,6 +945,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     /// <summary>Gets a value indicating whether the selected or running core supports trainer files.</summary>
     public bool SupportsTrainers => EffectiveCoreFeatures.SupportsTrainers;
+
+    /// <summary>Gets a value indicating whether the selected or running core supports texture packs.</summary>
+    public bool SupportsTexturePacks => EffectiveCoreFeatures.SupportsTexturePacks;
 
     /// <summary>Gets a value indicating whether the selected or running core edits a xemu hard-disk image.</summary>
     public bool SupportsXemuHdd => EffectiveCoreFeatures.SupportsXemuHdd;
@@ -5705,6 +5709,58 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 "Could not create the trainers folder: " + exception.Message,
                 category: LogCategory.Memory);
             ShowToast("Could not create the trainers folder.");
+            return;
+        }
+
+        await Dialogs.OpenFolderAsync(directory).ConfigureAwait(true);
+    }
+
+    /// <summary>Creates and opens the folder that holds a title's texture packs.</summary>
+    /// <param name="titleId">XBE certificate title id, or 0 for the root folder.</param>
+    /// <returns>A task that launches the platform file manager.</returns>
+    internal async Task OpenTexturePacksFolderAsync(uint titleId)
+    {
+        var catalog = new TexturePackCatalog(MemoryDataDirectory);
+        string directory = titleId != 0
+            ? catalog.TitleDirectory(titleId)
+            : catalog.RootDirectory;
+        try
+        {
+            Directory.CreateDirectory(directory);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            AddLog(
+                LogLevel.Error,
+                "Could not create the texture packs folder: " + exception.Message,
+                category: LogCategory.Display);
+            ShowToast("Could not create the texture packs folder.");
+            return;
+        }
+
+        await Dialogs.OpenFolderAsync(directory).ConfigureAwait(true);
+    }
+
+    /// <summary>Creates and opens the folder that receives dumped guest textures.</summary>
+    /// <param name="titleId">XBE certificate title id, or 0 for the root folder.</param>
+    /// <returns>A task that launches the platform file manager.</returns>
+    internal async Task OpenTextureDumpsFolderAsync(uint titleId)
+    {
+        var catalog = new TexturePackCatalog(MemoryDataDirectory);
+        string directory = titleId != 0
+            ? catalog.DumpDirectory(titleId)
+            : Path.Combine(MemoryDataDirectory, "texture-dumps");
+        try
+        {
+            Directory.CreateDirectory(directory);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            AddLog(
+                LogLevel.Error,
+                "Could not create the texture dumps folder: " + exception.Message,
+                category: LogCategory.Display);
+            ShowToast("Could not create the texture dumps folder.");
             return;
         }
 

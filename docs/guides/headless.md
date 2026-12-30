@@ -9,6 +9,12 @@ The same command line can override settings for one session without changing
 `settings.json`. Use `--locale <code>` to choose the interface language for one
 run, for example `--locale de`, `--locale ja` or `--locale pt-br`.
 
+Texture dumps and replacement packs work in headless runs too: when the title's
+`texture-packs/<TITLEID>/selected.json` has `"dump": true`, both cores write
+canonical `<hash>.png` files under `<data>/texture-dumps/<TITLEID>/`, and enabled
+pack folders listed in that selection are applied on the launch. See
+[Texture packs](texture-packs.md).
+
 Headless, benchmark and scripted modes work with either core. The primary core
 publishes the full shared display section; Core2 publishes the same counters-only
 header and frame counter while keeping its `Console2` window hidden, and its

@@ -139,7 +139,7 @@ Write-Host "Configuring XGridCore2..."
 if ($LASTEXITCODE -ne 0) { throw "cmake configure failed ($LASTEXITCODE)" }
 
 $build = @('-C', $buildDir, 'XGridCore2')
-if ($HostTests) { $build += @('XGridCore2HostTests', 'udptest', 'zartest', 'xcheattest') }
+if ($HostTests) { $build += @('XGridCore2HostTests', 'udptest', 'zartest', 'xcheattest', 'texpacktest') }
 if ($Jobs -gt 0) { $build += @('-j', $Jobs.ToString()) }
 Write-Host 'Building XGridCore2...'
 & $ninja @build
@@ -169,6 +169,11 @@ if ($HostTests) {
     Write-Host 'Running xcheattest...'
     & $xcheatTestExe
     if ($LASTEXITCODE -ne 0) { throw "xcheattest failed ($LASTEXITCODE)" }
+    $texpackTestExe = Join-Path $buildDir 'xbased/texpacktest.exe'
+    if (-not (Test-Path $texpackTestExe)) { throw "The build did not produce $texpackTestExe" }
+    Write-Host 'Running texpacktest...'
+    & $texpackTestExe
+    if ($LASTEXITCODE -ne 0) { throw "texpacktest failed ($LASTEXITCODE)" }
 }
 
 New-Item -ItemType Directory -Force $OutputDirectory | Out-Null
@@ -195,6 +200,7 @@ $manifest = [ordered]@{
         'network-lan-udp', 'network-port-forward', 'network-system-link',
         'headless',
         'save-states', 'guest-memory', 'cheats', 'mods', 'trainers',
+        'texture-packs',
         'input-recording', 'tas', 'frame-hash', 'audio-wav',
         'audio-voice-workers', 'audio-device', 'recording',
         'frame-rate-limit', 'frame-skip', 'media', 'vulkan-device',

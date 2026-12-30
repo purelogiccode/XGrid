@@ -253,7 +253,17 @@
       "upstream": "https://github.com/nothings/stb",
       "license": "Public domain OR MIT",
       "location": "core/xgrid-core/thirdparty/stb_image_write",
-      "notes": "Single-header baseline JPEG encoder used by the AVI fallback recorder and replay ring."
+      "notes": "Single-header baseline JPEG encoder used by the AVI fallback recorder and PNG texture dumps."
+    },
+    {
+      "id": "stb_image",
+      "kind": "vendored",
+      "track": "tags",
+      "version": "2.30",
+      "upstream": "https://github.com/nothings/stb",
+      "license": "Public domain OR MIT",
+      "location": "core/xgrid-core/thirdparty/stb_image",
+      "notes": "Single-header PNG decoder used by the shared replacement texture pack loader."
     },
     {
       "id": "x264",

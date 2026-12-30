@@ -80,6 +80,16 @@ Known platform limits:
   xbased's native loader (`xcheat=<path>|<states>`, manifest feature
   `trainers`). The disc image is never modified. Wrong or mismatched trainers
   can crash or corrupt a title.
+- Both cores support opt-in PNG/DDS replacement texture packs through **Game
+  info > Texture packs**: put pack folders under `texture-packs/<TITLEID>/`
+  with 16 hex-digit canonical hash file names (`<hash>.png` or `.dds`), toggle
+  packs and guest texture dumping there, and relaunch. Up to 32 packs per title
+  apply on the next launch; 2D swizzled color textures are replaced with the
+  full replacement resolution and generated mip chains. The primary OpenGL and
+  Vulkan paths and Core2's HLE path share `core/xgrid-core/textures/`; Core2
+  advertises `texture-packs`. The disc image is never modified. Wrong
+  replacements can corrupt a title's graphics; see
+  [Texture packs](Texture-Packs).
 - Both cores offer an optional CPU clock cap in **Settings -> System** (Off,
   Stock Xbox 733 MHz or 1.4 GHz modded), also as a per-title override. It caps
   guest instruction issue with a 1.45-cycles-per-instruction timing model and

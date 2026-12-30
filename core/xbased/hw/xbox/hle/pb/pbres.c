@@ -15,6 +15,7 @@
 #include "hw/xbox/hle/vk/guest_ram.h"
 #include "hw/xbox/hle/vk/quirks.h"
 #include "native/core/devenv.h"
+#include "xgrid-texture-packs.h"
 
 /* ---- arena ------------------------------------------------------------------- */
 
@@ -672,6 +673,64 @@ static bool tex_define(uint32_t id, const uint32_t hdr[6], const HleResDesc *dp,
 #else
             g_file_set_contents(p, (const char *)dst, total, NULL);
             hle_log("xbased-hle-front", "texdump %s (%u bytes)", p, total);
+        }
+    }
+#endif
+#ifndef XBASED_DOZEN
+    if (d.kind == HLE_RK_TEXTURE && faces == 1 && !vol && !d.border &&
+        d.w > 0 && d.h > 0 && d.w <= 4096 && d.h <= 4096 &&
+        !(fi->flags & (HLE_FI_LIN | HLE_FI_YUV | HLE_FI_DEPTH)) &&
+        xgrid_texture_format_supported(oxfmt)) {
+        XGridTexturePacks *packs = xgrid_texture_packs_global();
+        if (xgrid_texture_packs_active(packs)) {
+            const size_t rgba_bytes = (size_t)d.w * d.h * 4;
+            uint8_t *rgba = malloc(rgba_bytes);
+            uint32_t row0 = 0;
+            (void)level_bytes(ofi, d.w, d.h, &row0);
+            if (rgba != NULL &&
+                xgrid_texture_decode_rgba(oxfmt, dst, total, d.w, d.h, row0,
+                                          NULL, 0, rgba, rgba_bytes)) {
+                const uint64_t hash =
+                    xgrid_texture_hash_rgba(rgba, d.w, d.h);
+                xgrid_texture_packs_dump(packs, hash, rgba, d.w, d.h);
+                const XGridTextureImage *image =
+                    xgrid_texture_packs_find(packs, hash);
+                if (image != NULL) {
+                    size_t replacement_bytes = 0;
+                    for (uint32_t l = 0; l < image->levels; l++) {
+                        replacement_bytes +=
+                            (size_t)image->level[l].width *
+                            image->level[l].height * 4;
+                    }
+                    uint8_t *replacement_dst = NULL;
+                    const uint32_t replacement_off = arena_alloc(
+                        (uint32_t)replacement_bytes, 16, &replacement_dst);
+                    if (replacement_off != HLE_ARENA_FULL) {
+                        size_t cursor = 0;
+                        for (uint32_t l = 0; l < image->levels; l++) {
+                            const size_t bytes =
+                                (size_t)image->level[l].width *
+                                image->level[l].height * 4;
+                            memcpy(replacement_dst + cursor,
+                                   image->level[l].pixels, bytes);
+                            cursor += bytes;
+                        }
+                        free(rgba);
+                        HleCmdTex *override =
+                            hle_fe_begin(HLE_OP_TEX, sizeof(*override));
+                        override->id = id;
+                        override->xfmt = HLE_XFMT_A8B8G8R8;
+                        override->w = image->width;
+                        override->h = image->height;
+                        override->d = 1;
+                        override->levels = image->levels;
+                        override->faces = 1;
+                        override->arena_off = replacement_off;
+                        return true;
+                    }
+                }
+            }
+            free(rgba);
         }
     }
 #endif

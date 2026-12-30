@@ -197,7 +197,6 @@ internal static class XboxTrainerParser
             Labels = labels,
             TitleIds = titleIds,
             IsXbtf = xbtf,
-            EntryOffset = (int)entryOffset,
             ChecksBuild = checksBuild,
             BuildTimes = buildTimes,
         };

@@ -866,7 +866,16 @@ static uint8_t vk_component_swizzle_source(VkComponentSwizzle component,
  */
 static void apply_texture_component_swizzles(PGRAPHState *pg, PshState *psh)
 {
+    PGRAPHVkState *r = pg->vk_renderer_state;
     for (int i = 0; i < 4; i++) {
+        if (i < NV2A_MAX_TEXTURES && r->texture_bindings[i] != NULL &&
+            r->texture_bindings[i]->override_image != NULL) {
+            psh->tex_swizzle[i][0] = PSH_TEX_SWIZZLE_R;
+            psh->tex_swizzle[i][1] = PSH_TEX_SWIZZLE_G;
+            psh->tex_swizzle[i][2] = PSH_TEX_SWIZZLE_B;
+            psh->tex_swizzle[i][3] = PSH_TEX_SWIZZLE_A;
+            continue;
+        }
         uint32_t tex_fmt = pgraph_reg_r(pg, NV_PGRAPH_TEXFMT0 + i * 4);
         unsigned int color_format =
             GET_MASK(tex_fmt, NV_PGRAPH_TEXFMT0_COLOR);

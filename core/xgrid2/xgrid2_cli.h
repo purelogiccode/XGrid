@@ -35,6 +35,8 @@ typedef struct Xgrid2CliOptions {
     const char *screenshot_dir;
     const char *state_dir;
     const char *mods_dir;
+    const char *texture_packs;
+    const char *texture_dump_dir;
     int width;
     int height;
     const char *scale;
