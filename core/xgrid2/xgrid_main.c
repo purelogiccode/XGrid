@@ -28,6 +28,7 @@
 #include "xgrid2_record.h"
 #include "xgrid2_standalone.h"
 #include "xgrid2_state.h"
+#include "xgrid2_xmu.h"
 #include "xgrid-core/abi/xgrid-core.h"
 #include "xgrid-core/display/xgrid-display.h"
 #include "xgrid-core/display/xgrid-speed.h"
@@ -216,6 +217,18 @@ static float g_audio_volume = 1.0f;
 static const char *g_audio_device = NULL;
 static int g_voice_workers = -1;
 static Xgrid2ModsResult g_mods;
+
+static void xmu_hook_attach(int slot, const char *folder, const char *image_path)
+{
+    nc_io_mu_attach(slot, folder);
+    nc_dev_ohci_set_mu(slot, image_path);
+}
+
+static void xmu_hook_detach(int slot)
+{
+    nc_dev_ohci_set_mu(slot, NULL);
+    nc_io_mu_detach(slot);
+}
 
 /* --------------------------------------------------------- live picture */
 typedef struct HostDisplayPending {
@@ -2676,6 +2689,7 @@ static bool control_apply_command(const char *line, char **reply, bool *close_co
     XGridCoreFrameHash frame_hash_value;
     char input_error[512];
     char record_error[512];
+    char xmu_text[XGRID2_XMU_PATH_MAX];
     uint32_t memory_hash_value = 0;
     char *owned_json = NULL;
     void *owned_bytes = NULL;
@@ -2995,31 +3009,31 @@ static bool control_apply_command(const char *line, char **reply, bool *close_co
         resp.status = -2;
         break;
     case XGRID_CMD_XMU_STATUS:
-        /* xbased has one folder-backed unit, not per-slot FATX images. */
-        resp.value = XGRID_XMU_FAILED;
+        resp.value = xgrid2_xmu_status();
         break;
     case XGRID_CMD_XMU_ERROR:
-        resp.text = "Memory units are not supported by the xbased core.";
-        break;
-    case XGRID_CMD_XMU_ATTACH:
-    case XGRID_CMD_XMU_DETACH:
-        resp.status = -2;
-        break;
-    case XGRID_CMD_XMU_ATTACHED:
-        /* primary returns -1 for an out-of-range slot: an int result, not ERR */
-        if (req.argc < 2 || req.args[0] < 0 || req.args[0] >= XGRID_XMU_PLAYERS ||
-            req.args[1] < 0 || req.args[1] >= XGRID_XMU_SLOTS) {
-            resp.value = -1;
+        if (xgrid2_xmu_error(xmu_text, sizeof(xmu_text)) != 0) {
+            resp.status = -1;
         } else {
-            resp.value = 0;
+            resp.text = xmu_text;
         }
         break;
+    case XGRID_CMD_XMU_ATTACH:
+        resp.status = xgrid2_xmu_request_attach(req.args[0], req.args[1],
+                                                req.text);
+        break;
+    case XGRID_CMD_XMU_DETACH:
+        resp.status = xgrid2_xmu_request_detach(req.args[0], req.args[1]);
+        break;
+    case XGRID_CMD_XMU_ATTACHED:
+        resp.value = xgrid2_xmu_attached(req.args[0], req.args[1]);
+        break;
     case XGRID_CMD_XMU_PATH:
-        if (req.argc < 2 || req.args[0] < 0 || req.args[0] >= XGRID_XMU_PLAYERS ||
-            req.args[1] < 0 || req.args[1] >= XGRID_XMU_SLOTS) {
+        if (xgrid2_xmu_path(req.args[0], req.args[1], xmu_text,
+                            sizeof(xmu_text)) != 0) {
             resp.status = -2;
         } else {
-            resp.text = "";
+            resp.text = xmu_text;
         }
         break;
     case XGRID_CMD_MEMORY_SIZE:
@@ -3773,6 +3787,7 @@ static bool core_launch_run(int fd, const char *load_path, char *err,
 
 static void core_teardown_run(const char *why)
 {
+    xgrid2_xmu_wait();
     pthread_mutex_lock(&g_memory_lock);
     if (!g_core_thread_started) {
         pthread_mutex_unlock(&g_memory_lock);
@@ -3786,6 +3801,7 @@ static void core_teardown_run(const char *why)
     nc_io_closes_wait(-1);
     nc_core_left_wait();
     pthread_mutex_unlock(&g_memory_lock);
+    (void)xgrid2_xmu_sync_all();
 }
 
 static bool core_restart_run(const char *load_path, char *err, size_t err_size)
@@ -3951,6 +3967,7 @@ static void usage(void)
             "                       [--overscan N] [--anisotropy N] [--preset PATH]\n"
             "                       [--preset-params TEXT] [--vulkan-device NAME]\n"
             "                       [--controller-kinds K,K,K,K] [--volume 0..1]\n"
+            "                       [--mu PLAYER:SLOT:PATH] (repeatable; 8 MiB FATX card)\n"
             "                       [--audio-wav PATH] [--audio-device NAME] [--voice-workers N]\n"
             "                       <disc.iso|.chd|.cci|folder> [xbased options: scale=2 audio=5.1 ...]\n"
             "       XGridCore2 -media-service (XGRID_CONTROL_FILE/TOKEN in the environment)\n");
@@ -4394,6 +4411,40 @@ int main(int argc, char *argv[])
     }
 
     nc_log("xgrid-xbased", "disc %s, hdd %s", g_disc, g_hdd);
+    {
+        static const Xgrid2XmuHooks k_xmu_hooks = {
+            .attach = xmu_hook_attach,
+            .detach = xmu_hook_detach,
+        };
+        char xmu_error[1024] = "";
+        if (xgrid2_xmu_init(layout.mu_dir, xmu_error, sizeof(xmu_error)) != 0) {
+            fprintf(stderr, "memory units: %s\n", xmu_error[0] ? xmu_error : "could not initialize");
+            nc_present_run_end();
+            xgrid2_display_close();
+            SDL_DestroyWindow(win);
+            SDL_Quit();
+            return 1;
+        }
+        xgrid2_xmu_set_hooks(&k_xmu_hooks);
+        for (int i = 0; i < cli.memory_unit_count; i++) {
+            const Xgrid2MemoryUnitArg *arg = &cli.memory_units[i];
+            if (xgrid2_xmu_attach(arg->player, arg->slot, arg->path,
+                                  xmu_error, sizeof(xmu_error)) != 0) {
+                fprintf(stderr, "memory unit %d:%d: %s\n", arg->player, arg->slot,
+                        xmu_error[0] ? xmu_error : "could not attach");
+                nc_log("xgrid-xmu", "memory unit %d:%d: %s", arg->player, arg->slot,
+                       xmu_error[0] ? xmu_error : "could not attach");
+                xgrid2_xmu_shutdown();
+                nc_present_run_end();
+                xgrid2_display_close();
+                SDL_DestroyWindow(win);
+                SDL_Quit();
+                return 1;
+            }
+            nc_log("xgrid-xmu", "memory unit %d:%d: %s", arg->player, arg->slot,
+                   arg->path);
+        }
+    }
     mods_prepare_for_disc(mods_opt != NULL ? mods_opt : getenv("XGRID_MODS_DIR"));
     input_open();
     input_standalone_open();
@@ -4405,6 +4456,7 @@ int main(int argc, char *argv[])
     if (!core_launch_run(g_fd, NULL, launch_err, sizeof(launch_err))) {
         nc_log("xgrid-xbased", "core: %s", launch_err);
         xgrid2_mods_free(&g_mods);
+        xgrid2_xmu_shutdown();
         control_stop();
         snapshot_worker_stop();
         input_close();
@@ -4625,7 +4677,9 @@ int main(int argc, char *argv[])
     control_stop();
     xgrid2_record_shutdown();
     snapshot_worker_stop();
+    xgrid2_xmu_wait();
     core_teardown_run("xgrid fallback close");
+    xgrid2_xmu_shutdown();
     nc_audio_close_wav();
     xgrid2_mods_free(&g_mods);
     nc_io_cache_drives_end();

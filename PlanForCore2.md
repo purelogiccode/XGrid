@@ -216,11 +216,20 @@ return `ERR` with a stable status so the shell can degrade cleanly.
   advertises `audio-device`, Settings offers a free-form device field for
   Core2's Auto/SDL backends, and launch/validation tests cover gating and
   argument mapping.
-- [ ] Memory units: image-backed `XMU` attach/detach/status/path. Core2 returns
-  a stable unsupported command result (`XMU STATUS` Failed, `XMU ERROR` message,
-  `XMU ATTACH`/`DETACH` `ERR -2`, `ATTACHED` 0, `PATH` empty) and the manifest
-  omits `memory-units`, so the shell gates memory-card controls. xbased's single
-  folder-backed unit is not an 8 MiB FATX image yet.
+- [x] Memory units: image-backed `XMU` attach/detach/status/path. Core2 owns
+  eight slots (four players, expansion slots A and B): `core/xgrid2/xgrid2_xmu.c`
+  validates an 8 MiB FATX image, extracts it into a per-slot working folder for
+  xbased's kernel file layer while attached, and writes the folder back into the
+  FATX image on eject or a clean core stop (temporary file plus atomic replace).
+  `--mu PLAYER:SLOT:PATH` attaches launch-time cards; runtime `XMU ATTACH`,
+  `XMU DETACH`, `XMU STATUS`, `XMU ERROR`, `XMU ATTACHED` and `XMU PATH` use a
+  queued worker and follow the primary core's status/error contract. Patch 0025
+  gives xbased eight per-slot memory-unit partitions and raw metadata heads,
+  loads an existing image into the USB unit, and plugs or ejects each unit at
+  its controller hub port (slot A port 2 unless the Communicator holds it, slot
+  B port 3). The manifest advertises `memory-units`, the shell maps saved card
+  paths through `--mu` when the manifest lists it (omitting them for an older
+  manifest), and edits remain blocked while a card is attached.
 - [x] Controller and Communicator mapping: controller kinds are mapped per port
   (Steel Battalion, light gun, wheel, gamepad); the Communicator attaches in
   player 1 slot A with `voice=1` and its microphone/earpiece enable switches and
@@ -380,8 +389,10 @@ return `ERR` with a stable status so the shell can degrade cleanly.
 - [x] Save-data location and persistence for Core2: the folder-backed hard disk
   is documented under `<data>/xemu/hdd`; the shell's Hard drive page switches to
   that folder and opens it for explicit import/export while Core2 is selected.
-  Memory-card images remain unsupported and gated by `memory-units`, with the
-  Memory cards page disabled and the `XMU` unsupported contract.
+  Memory-card images live wherever `MemoryCards` points; Core2 keeps attached
+  cards' extracted files under `<data>/xemu/mu/slotN` and writes them back to
+  their FATX images on eject and clean shutdown, with the Memory cards page
+  available when the manifest lists `memory-units`.
 - [x] Map the shell's console profile (EEPROM region, language, video/audio
   flags, DVD region) onto xbased core options without conflicting settings.
   Core2 passes `region`, `videostd`, `videoaspect`, `p480`/`p720`/`i1080`,

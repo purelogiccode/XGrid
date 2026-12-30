@@ -5,10 +5,13 @@ unit is an 8 MB FATX-formatted card that the console sees as USB storage in one
 of the two expansion slots on a controller. Game saves live on the card; VM
 snapshots are separate and are covered by [Save states](save-states.md).
 
-The secondary xbased core (Core2) does not support memory cards yet; its
-manifest omits `memory-units`, the page disables attach/create/edit and
-memory-card image paths are rejected at launch. Select the primary core to use
-memory cards.
+Both the primary core and the secondary xbased core (Core2) support memory
+cards. Core2 loads each image at its controller slot, keeps the extracted card
+files under `xemu/mu/slotN` while it runs, and writes the folder back into the
+8 MiB FATX image when the card is ejected or the core stops cleanly. A Core2
+manifest that omits `memory-units` still disables attach/create/edit and
+rejects card paths at launch; select the primary core or a Core2 build with the
+feature for those older binaries.
 
 > The Xbox Live Communicator (XBLC) is a headset, not storage. It is configured
 > under **Settings > Audio** instead, and a slot holds either the headset or a
@@ -28,7 +31,10 @@ be mounted in two slots.
 
 **Eject** removes the card. Eject and re-attach instead of replacing a mounted
 card in place; the core needs the old file released before another device is
-created on the same port.
+created on the same port. With Core2, a game's saves live in the card's working
+folder while it is attached and are written back into its FATX image when the
+card is ejected or the console stops cleanly; eject (or power off) before
+copying the image file or browsing saves written during that session.
 
 > Ejecting while a game or the dashboard is writing can corrupt a save. Power
 > off first when you can.
@@ -66,10 +72,13 @@ moment may be incomplete. Export after the game has finished saving.
 
 ## Card attachment
 
-Cards configured on the page are written to the generated `xemu.toml` as
-`[input.peripherals.portN]` entries and are present at the next launch. In a
-running session the shell sends attach and eject operations over the local
-control channel. The card contents are still read by the shell for browsing.
+For the primary core, cards configured on the page are written to the generated
+`xemu.toml` as `[input.peripherals.portN]` entries and are present at the next
+launch. For Core2, the shell passes them as `--mu PLAYER:SLOT:PATH` launch
+options (`0:0` is Player 1 slot A, `3:1` is Player 4 slot B). In a running
+session the shell sends attach and eject operations over the local control
+channel; Core2 loads and writes back the FATX image around the per-slot working
+folder. The card contents are still read by the shell for browsing.
 
 The shell supplies its own pads on Windows, Linux and macOS, so a card can
 attach to any of the four players even when no physical Xbox controller is
@@ -89,6 +98,8 @@ Memory units use the FATX layout xemu creates:
 
 A blank card has an empty root directory. The guest formats and writes the card
 as it would a real memory unit; XGrid only creates the initial FATX volume.
+Core2 also reads and writes cards formatted with 16 KiB (32-sector) clusters,
+which some older xbased volumes use; it keeps the image's own cluster size.
 
 ## Troubleshooting
 

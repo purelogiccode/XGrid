@@ -1759,6 +1759,7 @@ public sealed class XemuLaunchPlanTests : IDisposable
         Assert.False(launch.GdbStartPaused);
         Assert.False(launch.GdbAllowRemote);
         Assert.Empty(launch.MemoryCards);
+        Assert.False(launch.MemoryUnitsSupported);
         Assert.Equal(CommunicatorSettings.DetachedSlot, launch.CommunicatorSlot);
         Assert.False(launch.ControllerKindsSupported);
         Assert.Equal(XemuControllerKinds.Gamepad, launch.ControllerKinds[0]);
@@ -1784,6 +1785,51 @@ public sealed class XemuLaunchPlanTests : IDisposable
         Assert.Equal("AMD Radeon RX 7900 XTX", primary.PreferredVulkanDevice);
         Assert.True(primary.ControllerKindsSupported);
         Assert.Equal(XemuControllerKinds.SteelBattalion, primary.ControllerKinds[0]);
+    }
+
+    [Fact]
+    public void Create_MapsCore2MemoryUnitsWhenTheManifestListsThem()
+    {
+        string coreDirectory = Path.Combine(_root, "xbased-memory-units");
+        Directory.CreateDirectory(coreDirectory);
+        string core = Path.Combine(coreDirectory, "XGridCore2.exe");
+        File.WriteAllBytes(core, [0]);
+        File.WriteAllText(
+            Path.Combine(coreDirectory, CoreCapabilities.FileName),
+            """{"core":"xbased","version":"1.4.10","renderers":["VULKAN"],"features":["playback","present","input","memory-units"]}""");
+        string first = Path.Combine(_root, "cards", "player1-a.img");
+        string second = Path.Combine(_root, "cards", "player4-b.img");
+        Directory.CreateDirectory(Path.GetDirectoryName(first)!);
+        File.WriteAllBytes(first, [1]);
+        File.WriteAllBytes(second, [1]);
+        EmulatorSettings settings = Settings();
+        settings.XemuCorePath = core;
+        settings.MemoryCards[0] = first;
+        settings.MemoryCards[7] = second;
+
+        XemuLaunchSettings launch = XemuLaunchPlan.Create(
+            settings, null, 640, 480, Path.Combine(_root, "work"));
+
+        Assert.True(launch.MemoryUnitsSupported);
+        Assert.Equal(first, launch.MemoryCards[0]);
+        Assert.Equal(second, launch.MemoryCards[7]);
+        Assert.Empty(launch.Validate());
+        IReadOnlyList<string> arguments = XemuCoreProcess.BuildCore2Arguments(launch);
+        Assert.Contains(arguments, argument => string.Equals(argument, "--mu", StringComparison.Ordinal));
+        Assert.Contains(arguments, argument => string.Equals(argument, "0:0:" + first, StringComparison.Ordinal));
+        Assert.Contains(arguments, argument => string.Equals(argument, "3:1:" + second, StringComparison.Ordinal));
+
+        File.WriteAllText(
+            Path.Combine(coreDirectory, CoreCapabilities.FileName),
+            """{"core":"xbased","version":"1.4.10","renderers":["VULKAN"],"features":["playback","present","input"]}""");
+        XemuLaunchSettings dropped = XemuLaunchPlan.Create(
+            settings, null, 640, 480, Path.Combine(_root, "work"));
+        Assert.False(dropped.MemoryUnitsSupported);
+        Assert.Empty(dropped.MemoryCards);
+        Assert.Empty(dropped.Validate());
+        Assert.DoesNotContain(
+            XemuCoreProcess.BuildCore2Arguments(dropped),
+            argument => string.Equals(argument, "--mu", StringComparison.Ordinal));
     }
 
     [Fact]

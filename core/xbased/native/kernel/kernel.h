@@ -841,6 +841,11 @@ bool nc_xc_security_sector(NcKernel *k, uint8_t *d, uint32_t n);
 /* Where the hard disk's partitions live on the host (PartitionN under it). */
 void nc_io_set_hdd_root(const char *path);
 const char *nc_io_hdd_root(void);
+/* Memory-unit slots (0..7, player-major A then B): the host folder a slot's
+ * files live in while its card is attached, or an empty string to leave the
+ * slot empty. Kept across runs; the Core2 host owns the FATX image. */
+void nc_io_mu_attach(int slot, const char *dir);
+void nc_io_mu_detach(int slot);
 /* The folder partition part's own (PartitionN) and its raw head
  * (raw-partitionN.bin) are in: that one, or the memory's for the cache
  * drives' (core/memfs.h). */

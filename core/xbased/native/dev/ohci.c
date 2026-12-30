@@ -155,6 +155,13 @@ static bool g_trace; /* NC_TRACE_USB: every transfer but NAKed polls */
  * (nc_dev_ohci_set_pads). */
 static const unsigned k_port_map[4] = {3, 4, 1, 2};
 static NcUsbDev *g_pad_hub[4];
+/* Memory units configured by the host (xgrid2), kept across runs and
+ * plugged into each controller hub's expansion ports (slot A: 2, slot B: 3,
+ * player-major). */
+#define MU_SLOT_COUNT 8
+static char g_mu_image[MU_SLOT_COUNT][2048];
+static bool g_mu_wanted[MU_SLOT_COUNT];
+static bool g_voice_on;                 /* the Communicator holds player 1 slot A */
 static bool g_front_hub;
 static bool g_chihiro;                  /* a Chihiro's base board on the ports, no controllers */
 static bool g_ready;                    /* nc_dev_ohci_init done */
@@ -888,6 +895,8 @@ void nc_dev_ohci_init(struct NcVm *vm)
     NcUsbDev *front = front_hub && players ? nc_usb_hub_new(4) : NULL;
     const char *voice = getenv("NC_VOICE");
     const char *mu = getenv("NC_MU");
+    const bool voice_on = voice && atoi(voice);
+    g_voice_on = voice_on;
     g_chihiro = nc_chihiro_on();
     if (g_chihiro) {
         /* a Chihiro: its base board's two controllers on root ports 1 and 2,
@@ -903,15 +912,28 @@ void nc_dev_ohci_init(struct NcVm *vm)
     for (unsigned p = 0; p < 4; p++) {
         g_pad_hub[p] = nc_usb_hub_new(3);
         nc_usb_hub_attach(g_pad_hub[p], 1, nc_xid_gamepad_new(p));
-        const bool comm = p == 0 && voice && atoi(voice);
+        const bool comm = p == 0 && voice_on;
         if (comm) {
             nc_usb_hub_attach(g_pad_hub[p], 2, nc_comm_new());     /* slot A: the Communicator */
         }
-        if (p == 0 && mu && atoi(mu)) {
-            /* the memory unit: slot A, or B beside the Communicator */
-            NcUsbDev *x = nc_xmu_new();
+        for (unsigned sub = 0; sub < 2; sub++) {
+            const unsigned slot = p * 2 + sub;
+            if (!g_mu_wanted[slot] || (p == 0 && sub == 0 && comm)) {
+                continue;
+            }
+            NcUsbDev *x = nc_xmu_new(g_mu_image[slot]);
             if (x) {
-                nc_usb_hub_attach(g_pad_hub[p], comm ? 3 : 2, x);
+                nc_usb_hub_attach(g_pad_hub[p], sub ? 3 : 2, x);
+            }
+        }
+        if (p == 0 && mu && atoi(mu)) {
+            /* legacy mu=1: one memory unit in the first slot free (slot A, or B beside the Communicator) */
+            const unsigned legacy_slot = comm ? 1u : 0u;
+            if (!g_mu_wanted[legacy_slot]) {
+                NcUsbDev *x = nc_xmu_new(NULL);
+                if (x) {
+                    nc_usb_hub_attach(g_pad_hub[p], comm ? 3 : 2, x);
+                }
             }
         }
         if (!((mask >> p) & 1)) {
@@ -994,6 +1016,68 @@ void nc_dev_ohci_set_pads(unsigned mask)
     pthread_mutex_unlock(&o->lock);
 }
 
+/* o->lock held, boot done: put the configured unit in its controller's hub
+ * port, or pull it out. */
+static void mu_slot_apply(Ohci *o, int slot)
+{
+    (void)o;
+    if (slot < 0 || slot >= MU_SLOT_COUNT || g_chihiro) {
+        return;
+    }
+    const unsigned player = (unsigned)slot >> 1;
+    const bool slot_b = (slot & 1) != 0;
+    if (player == 0 && !slot_b && g_voice_on) {
+        return;                         /* player 1 slot A holds the Communicator */
+    }
+    NcUsbDev *hub = g_pad_hub[player];
+    if (hub == NULL) {
+        return;
+    }
+    const unsigned port = slot_b ? 3u : 2u;
+    NcUsbDev *old = nc_usb_hub_child(hub, port);
+    if (old != NULL) {
+        nc_usb_hub_set(hub, port, NULL);
+        if (old->name != NULL && strcmp(old->name, "memory unit") == 0) {
+            nc_xmu_put(old);
+        } else {
+            return;                     /* the Communicator or another device owns the port */
+        }
+    }
+    if (!g_mu_wanted[slot]) {
+        return;
+    }
+    NcUsbDev *unit = nc_xmu_new(g_mu_image[slot]);
+    if (unit != NULL) {
+        nc_usb_hub_set(hub, port, unit);
+    }
+}
+
+void nc_dev_ohci_set_mu(int slot, const char *image_path)
+{
+    if (slot < 0 || slot >= MU_SLOT_COUNT) {
+        return;
+    }
+    Ohci *o = &g_ohci;
+    pthread_mutex_lock(&o->lock);
+    if (image_path != NULL && image_path[0] != '\0') {
+        if (strlen(image_path) >= sizeof(g_mu_image[slot])) {
+            nc_log("xbased-native-usb", "memory unit: image path is too long for slot %d", slot);
+            g_mu_image[slot][0] = '\0';
+            g_mu_wanted[slot] = false;
+        } else {
+            snprintf(g_mu_image[slot], sizeof(g_mu_image[slot]), "%s", image_path);
+            g_mu_wanted[slot] = true;
+        }
+    } else {
+        g_mu_image[slot][0] = '\0';
+        g_mu_wanted[slot] = false;
+    }
+    if (g_ready) {
+        mu_slot_apply(o, slot);
+    }
+    pthread_mutex_unlock(&o->lock);
+}
+
 /* The run's end, phase 1 (nc_dev_stop): the frame thread ends (within a
  * frame, or at once from its wait for the controller to run) and is joined. */
 void nc_dev_ohci_stop(void)
@@ -1024,6 +1108,7 @@ void nc_dev_ohci_end(void)
     g_trace = false;
     g_front_hub = false;
     g_chihiro = false;
+    g_voice_on = false;
     g_ready = false;
     g_hold_armed = false;
     g_hold_until = 0;

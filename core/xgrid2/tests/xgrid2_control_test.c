@@ -23,6 +23,7 @@
 #include "xgrid2_record.h"
 #include "xgrid2_standalone.h"
 #include "xgrid2_state.h"
+#include "xgrid2_xmu.h"
 #include "native/core/console_profile.h"
 
 #include <dirent.h>
@@ -148,6 +149,8 @@ static void test_cli_parse(void)
         "--audio-wav", "capture.wav",
         "--audio-device", "Speakers",
         "--voice-workers", "4",
+        "--mu", "0:0:C:\\cards\\player1-a.img",
+        "--mu=3:1:cards/player4-b.img",
         "game.chd",
         "ram=128",
         "pads=f",
@@ -187,6 +190,11 @@ static void test_cli_parse(void)
     CHECK(cli.audio_wav != NULL && strcmp(cli.audio_wav, "capture.wav") == 0);
     CHECK(cli.audio_device != NULL && strcmp(cli.audio_device, "Speakers") == 0);
     CHECK(cli.voice_workers != NULL && strcmp(cli.voice_workers, "4") == 0);
+    CHECK(cli.memory_unit_count == 2);
+    CHECK(cli.memory_units[0].player == 0 && cli.memory_units[0].slot == 0 &&
+          strcmp(cli.memory_units[0].path, "C:\\cards\\player1-a.img") == 0);
+    CHECK(cli.memory_units[1].player == 3 && cli.memory_units[1].slot == 1 &&
+          strcmp(cli.memory_units[1].path, "cards/player4-b.img") == 0);
     CHECK(cli.disc != NULL && strcmp(cli.disc, "game.chd") == 0);
     CHECK(cli.extra_count == 2);
     CHECK(strcmp(cli.extra[0], "ram=128") == 0);
@@ -270,6 +278,23 @@ static void test_cli_parse(void)
 
     char *missing[] = { "XGridCore2", "--width" };
     CHECK(xgrid2_cli_parse(2, missing, &cli, error, sizeof(error)) != 0);
+
+    char *bad_mu_slot[] = { "XGridCore2", "--mu", "0:2:card.img", "game.iso" };
+    error[0] = '\0';
+    CHECK(xgrid2_cli_parse(4, bad_mu_slot, &cli, error, sizeof(error)) != 0);
+    CHECK(strstr(error, "--mu") != NULL);
+    char *bad_mu_player[] = { "XGridCore2", "--mu=4:0:card.img", "game.iso" };
+    error[0] = '\0';
+    CHECK(xgrid2_cli_parse(3, bad_mu_player, &cli, error, sizeof(error)) != 0);
+    char *bad_mu_path[] = { "XGridCore2", "--mu", "0:0:", "game.iso" };
+    CHECK(xgrid2_cli_parse(4, bad_mu_path, &cli, error, sizeof(error)) != 0);
+    char *duplicate_mu[] = { "XGridCore2", "--mu", "1:0:a.img", "--mu", "1:0:b.img",
+                             "game.iso" };
+    error[0] = '\0';
+    CHECK(xgrid2_cli_parse(6, duplicate_mu, &cli, error, sizeof(error)) != 0);
+    CHECK(strstr(error, "duplicate") != NULL);
+    char *missing_mu[] = { "XGridCore2", "--mu" };
+    CHECK(xgrid2_cli_parse(2, missing_mu, &cli, error, sizeof(error)) != 0);
 
     char *many[XGRID2_CLI_MAX_EXTRA_OPTIONS + 6];
     many[0] = "XGridCore2";
@@ -1296,6 +1321,286 @@ static void test_layout(void)
     CHECK(error[0] != '\0');
     CHECK(xgrid2_layout_prepare("", NULL, NULL, &layout, error, sizeof(error)) != 0);
 
+    test_remove_tree(root);
+}
+
+static int g_xmu_hook_attach_count;
+static int g_xmu_hook_detach_count;
+static int g_xmu_hook_last_slot;
+static char g_xmu_hook_last_folder[1024];
+static char g_xmu_hook_last_image[1024];
+
+static void test_xmu_hook_attach(int slot, const char *folder, const char *image_path)
+{
+    g_xmu_hook_attach_count++;
+    g_xmu_hook_last_slot = slot;
+    snprintf(g_xmu_hook_last_folder, sizeof(g_xmu_hook_last_folder), "%s", folder);
+    snprintf(g_xmu_hook_last_image, sizeof(g_xmu_hook_last_image), "%s", image_path);
+}
+
+static void test_xmu_hook_detach(int slot)
+{
+    g_xmu_hook_detach_count++;
+    g_xmu_hook_last_slot = slot;
+}
+
+static void test_make_blank_fatx(const char *path, uint32_t cluster_sectors)
+{
+    const size_t size = XGRID2_XMU_IMAGE_BYTES;
+    uint8_t *image = calloc(1, size);
+    CHECK(image != NULL);
+    if (image == NULL) {
+        return;
+    }
+    memcpy(image, "FATX", 4);
+    test_put_u32(image + 4, 0x5842534Du);
+    test_put_u32(image + 8, cluster_sectors);
+    test_put_u32(image + 12, 1);
+    memset(image + 16, 0xFF, 4096 - 16);
+    test_put_u16(image + 4096, 0xFFF8u);
+    test_put_u16(image + 4098, 0xFFFFu);
+    const uint64_t cluster_bytes = (uint64_t)cluster_sectors * 512u;
+    const uint64_t fat_entries = size / cluster_bytes + 1u;
+    uint64_t fat_bytes = fat_entries * 2u;
+    if (fat_bytes % 4096u != 0) {
+        fat_bytes += 4096u - (fat_bytes % 4096u);
+    }
+    const uint64_t data_start = (8u + fat_bytes / 512u) * 512u;
+    if (data_start < size) {
+        image[data_start] = 0xFFu;
+    }
+    test_write_file(path, image, size);
+    free(image);
+}
+
+static void test_xmu(void)
+{
+    const char *tmp = getenv("TEMP");
+    if (tmp == NULL || tmp[0] == '\0') {
+        tmp = getenv("TMPDIR");
+    }
+    if (tmp == NULL || tmp[0] == '\0') {
+        tmp = ".";
+    }
+    char root[1024];
+    snprintf(root, sizeof(root), "%s/xgrid2-xmu-test-%u", tmp, TEST_PID());
+    test_remove_tree(root);
+    test_mkdir_p(root);
+
+    char cards[1024];
+    char mu_dir[1024];
+    snprintf(cards, sizeof(cards), "%s/cards", root);
+    snprintf(mu_dir, sizeof(mu_dir), "%s/mu", root);
+    test_mkdir_p(cards);
+    test_mkdir_p(mu_dir);
+
+    char card_a[1024];
+    char card_b[1024];
+    char card_32[1024];
+    char bad_size[1024];
+    char corrupt[1024];
+    snprintf(card_a, sizeof(card_a), "%s/player1-a.img", cards);
+    snprintf(card_b, sizeof(card_b), "%s/player4-b.img", cards);
+    snprintf(card_32, sizeof(card_32), "%s/player2-a.img", cards);
+    snprintf(bad_size, sizeof(bad_size), "%s/small.img", cards);
+    snprintf(corrupt, sizeof(corrupt), "%s/corrupt.img", cards);
+    test_make_blank_fatx(card_a, 4u);
+    test_make_blank_fatx(card_b, 4u);
+    test_make_blank_fatx(card_32, 32u);
+    test_write_text(bad_size, "not an image");
+    {
+        size_t size = XGRID2_XMU_IMAGE_BYTES;
+        uint8_t *bad = calloc(1, size);
+        CHECK(bad != NULL);
+        if (bad != NULL) {
+            memcpy(bad, "XXXX", 4);
+            test_write_file(corrupt, bad, size);
+            free(bad);
+        }
+    }
+
+    char error[1024] = "";
+    CHECK(xgrid2_xmu_image_validate(card_a, error, sizeof(error)) == 0);
+    CHECK(error[0] == '\0');
+    CHECK(xgrid2_xmu_image_validate(card_32, error, sizeof(error)) == 0);
+    CHECK(xgrid2_xmu_image_validate(corrupt, error, sizeof(error)) != 0);
+    CHECK(strstr(error, "FATX") != NULL);
+    CHECK(xgrid2_xmu_image_validate(bad_size, error, sizeof(error)) != 0);
+    CHECK(strstr(error, "8 MiB") != NULL);
+    CHECK(xgrid2_xmu_image_validate(NULL, error, sizeof(error)) != 0);
+
+    CHECK(xgrid2_xmu_init(mu_dir, error, sizeof(error)) == 0);
+    CHECK(error[0] == '\0');
+    g_xmu_hook_attach_count = 0;
+    g_xmu_hook_detach_count = 0;
+    const Xgrid2XmuHooks hooks = {
+        .attach = test_xmu_hook_attach,
+        .detach = test_xmu_hook_detach,
+    };
+    xgrid2_xmu_set_hooks(&hooks);
+    CHECK(xgrid2_xmu_attached(0, 0) == 0);
+    char path[1024] = "";
+    CHECK(xgrid2_xmu_path(0, 0, path, sizeof(path)) == 0 && path[0] == '\0');
+    CHECK(xgrid2_xmu_attached(4, 0) == -1);
+    CHECK(xgrid2_xmu_path(0, 2, path, sizeof(path)) == -1);
+
+    CHECK(xgrid2_xmu_attach(0, 0, card_a, error, sizeof(error)) == 0);
+    CHECK(error[0] == '\0');
+    CHECK(xgrid2_xmu_attached(0, 0) == 1);
+    CHECK(xgrid2_xmu_path(0, 0, path, sizeof(path)) == 0 &&
+          strcmp(path, card_a) == 0);
+    CHECK(g_xmu_hook_attach_count == 1 && g_xmu_hook_last_slot == 0);
+    CHECK(strcmp(g_xmu_hook_last_image, card_a) == 0);
+    char slot0[1024];
+    snprintf(slot0, sizeof(slot0), "%s/slot0", mu_dir);
+    CHECK(strcmp(g_xmu_hook_last_folder, slot0) == 0);
+    CHECK(test_dir_exists(slot0));
+    CHECK(xgrid2_xmu_status() == XGRID_XMU_COMPLETED);
+
+    /* Idempotent attach, and conflicts with an attached slot or another slot. */
+    CHECK(xgrid2_xmu_attach(0, 0, card_a, error, sizeof(error)) == 0);
+    CHECK(g_xmu_hook_attach_count == 1);
+    error[0] = '\0';
+    CHECK(xgrid2_xmu_attach(0, 1, card_a, error, sizeof(error)) != 0);
+    CHECK(strstr(error, "already attached") != NULL);
+    error[0] = '\0';
+    CHECK(xgrid2_xmu_attach(0, 0, card_b, error, sizeof(error)) != 0);
+    CHECK(strstr(error, "Eject") != NULL);
+    CHECK(xgrid2_xmu_attached(0, 0) == 1);
+
+    /* Guest-style saves in the extracted folder. */
+    char save_dir[1024];
+    char save_path[1024];
+    char nested_dir[1024];
+    char nested_path[1024];
+    char empty_path[1024];
+    snprintf(save_dir, sizeof(save_dir), "%s/4D530004", slot0);
+    test_mkdir_p(save_dir);
+    snprintf(save_path, sizeof(save_path), "%s/SAVE.DAT", save_dir);
+    uint8_t save_data[5000];
+    for (size_t i = 0; i < sizeof(save_data); i++) {
+        save_data[i] = (uint8_t)(i * 37u + 11u);
+    }
+    test_write_file(save_path, save_data, sizeof(save_data));
+    snprintf(empty_path, sizeof(empty_path), "%s/EMPTY", save_dir);
+    test_write_file(empty_path, NULL, 0);
+    snprintf(nested_dir, sizeof(nested_dir), "%s/sub", save_dir);
+    test_mkdir_p(nested_dir);
+    snprintf(nested_path, sizeof(nested_path), "%s/UNIT.BIN", nested_dir);
+    uint8_t nested_data[700];
+    for (size_t i = 0; i < sizeof(nested_data); i++) {
+        nested_data[i] = (uint8_t)(0xA5u ^ (uint8_t)i);
+    }
+    test_write_file(nested_path, nested_data, sizeof(nested_data));
+
+    CHECK(xgrid2_xmu_sync_all() == 1);
+    CHECK(xgrid2_xmu_detach(0, 0, error, sizeof(error)) == 0);
+    CHECK(error[0] == '\0');
+    CHECK(xgrid2_xmu_attached(0, 0) == 0);
+    CHECK(g_xmu_hook_detach_count == 1);
+    CHECK(!test_dir_exists(slot0));
+    CHECK(xgrid2_xmu_image_validate(card_a, error, sizeof(error)) == 0);
+    /* A second detach on an empty slot succeeds. */
+    CHECK(xgrid2_xmu_detach(0, 0, error, sizeof(error)) == 0);
+
+    CHECK(xgrid2_xmu_attach(0, 0, card_a, error, sizeof(error)) == 0);
+    uint8_t *read_back = NULL;
+    size_t read_len = 0;
+    CHECK(test_read_all(save_path, &read_back, &read_len));
+    CHECK(read_len == sizeof(save_data) &&
+          memcmp(read_back, save_data, sizeof(save_data)) == 0);
+    free(read_back);
+    read_back = NULL;
+    read_len = 0;
+    CHECK(test_read_all(nested_path, &read_back, &read_len));
+    CHECK(read_len == sizeof(nested_data) &&
+          memcmp(read_back, nested_data, sizeof(nested_data)) == 0);
+    free(read_back);
+    struct stat st;
+    CHECK(stat(empty_path, &st) == 0 && st.st_size == 0);
+
+    /* A second card in another player's slot, then an asynchronous request. */
+    CHECK(xgrid2_xmu_attach(3, 1, card_b, error, sizeof(error)) == 0);
+    CHECK(xgrid2_xmu_attached(3, 1) == 1);
+    CHECK(xgrid2_xmu_attached(3, 0) == 0);
+    CHECK(xgrid2_xmu_detach(3, 1, error, sizeof(error)) == 0);
+    CHECK(xgrid2_xmu_attached(3, 1) == 0);
+    CHECK(xgrid2_xmu_request_attach(2, 1, card_b) == 0);
+    xgrid2_xmu_wait();
+    CHECK(xgrid2_xmu_status() == XGRID_XMU_COMPLETED);
+    CHECK(xgrid2_xmu_attached(2, 1) == 1);
+    CHECK(xgrid2_xmu_path(2, 1, path, sizeof(path)) == 0 &&
+          strcmp(path, card_b) == 0);
+    char error_text[1024] = "";
+    CHECK(xgrid2_xmu_error(error_text, sizeof(error_text)) == 0 && error_text[0] == '\0');
+    CHECK(xgrid2_xmu_request_detach(2, 1) == 0);
+    xgrid2_xmu_wait();
+    CHECK(xgrid2_xmu_status() == XGRID_XMU_COMPLETED);
+    CHECK(xgrid2_xmu_attached(2, 1) == 0);
+
+    /* Bad images fail without changing the slot state. */
+    error[0] = '\0';
+    CHECK(xgrid2_xmu_attach(1, 0, corrupt, error, sizeof(error)) != 0);
+    CHECK(strstr(error, "FATX") != NULL);
+    CHECK(xgrid2_xmu_attached(1, 0) == 0);
+    CHECK(xgrid2_xmu_request_attach(0, 2, card_a) == -2);
+    CHECK(xgrid2_xmu_request_attach(1, 0, corrupt) == 0);
+    xgrid2_xmu_wait();
+    CHECK(xgrid2_xmu_status() == XGRID_XMU_FAILED);
+    CHECK(xgrid2_xmu_error(error_text, sizeof(error_text)) == 0 &&
+          strstr(error_text, "FATX") != NULL);
+    CHECK(xgrid2_xmu_attached(1, 0) == 0);
+    CHECK(xgrid2_xmu_request_attach(1, 0, bad_size) == 0);
+    xgrid2_xmu_wait();
+    CHECK(xgrid2_xmu_status() == XGRID_XMU_FAILED);
+    CHECK(xgrid2_xmu_error(error_text, sizeof(error_text)) == 0 &&
+          strstr(error_text, "8 MiB") != NULL);
+    char missing_path[1024];
+    snprintf(missing_path, sizeof(missing_path), "%s/missing.img", cards);
+    CHECK(xgrid2_xmu_request_attach(1, 0, missing_path) == -2);
+
+    /* A 16 KiB-cluster card (xbased's legacy geometry) round-trips too. */
+    CHECK(xgrid2_xmu_attach(1, 0, card_32, error, sizeof(error)) == 0);
+    char slot2[1024];
+    snprintf(slot2, sizeof(slot2), "%s/slot2", mu_dir);
+    char big_path[1024];
+    snprintf(big_path, sizeof(big_path), "%s/BIG32.BIN", slot2);
+    uint8_t big_data[40000];
+    for (size_t i = 0; i < sizeof(big_data); i++) {
+        big_data[i] = (uint8_t)(i * 13u + 7u);
+    }
+    test_write_file(big_path, big_data, sizeof(big_data));
+    CHECK(xgrid2_xmu_detach(1, 0, error, sizeof(error)) == 0);
+    CHECK(xgrid2_xmu_attach(1, 0, card_32, error, sizeof(error)) == 0);
+    read_back = NULL;
+    read_len = 0;
+    CHECK(test_read_all(big_path, &read_back, &read_len));
+    CHECK(read_len == sizeof(big_data) && memcmp(read_back, big_data, sizeof(big_data)) == 0);
+    free(read_back);
+
+    /* Shutdown writes attached cards back and removes the working folders. */
+    xgrid2_xmu_shutdown();
+    CHECK(xgrid2_xmu_attached(0, 0) == 0);
+    CHECK(xgrid2_xmu_attached(1, 0) == 0);
+    CHECK(!test_dir_exists(slot0));
+    CHECK(!test_dir_exists(slot2));
+    CHECK(xgrid2_xmu_image_validate(card_a, error, sizeof(error)) == 0);
+    CHECK(xgrid2_xmu_image_validate(card_32, error, sizeof(error)) == 0);
+    CHECK(xgrid2_xmu_init(mu_dir, error, sizeof(error)) == 0);
+    xgrid2_xmu_set_hooks(&hooks);
+    CHECK(xgrid2_xmu_attach(0, 0, card_a, error, sizeof(error)) == 0);
+    CHECK(xgrid2_xmu_detach(0, 0, error, sizeof(error)) == 0);
+    xgrid2_xmu_shutdown();
+
+    /* Init clears a stale slot folder left by a crashed run. */
+    test_mkdir_p(slot0);
+    char stale[1024];
+    snprintf(stale, sizeof(stale), "%s/junk.txt", slot0);
+    test_write_text(stale, "stale");
+    CHECK(xgrid2_xmu_init(mu_dir, error, sizeof(error)) == 0);
+    CHECK(!test_dir_exists(slot0));
+
+    xgrid2_xmu_shutdown();
     test_remove_tree(root);
 }
 
@@ -2967,6 +3272,7 @@ int main(void)
     test_mods();
     test_pacing();
     test_layout();
+    test_xmu();
     test_display_sink();
     test_media_parse();
     test_media();

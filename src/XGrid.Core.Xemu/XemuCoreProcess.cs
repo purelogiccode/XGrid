@@ -523,6 +523,27 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
                     System.Globalization.CultureInfo.InvariantCulture));
         }
 
+        if (settings.MemoryUnitsSupported)
+        {
+            int slots = Math.Min(settings.MemoryCards.Length, XemuLaunchSettings.MemoryCardSlotCount);
+            for (int index = 0; index < slots; index++)
+            {
+                string path = settings.MemoryCards[index];
+                if (string.IsNullOrWhiteSpace(path))
+                {
+                    continue;
+                }
+
+                arguments.Add("--mu");
+                arguments.Add(
+                    (index / 2).ToString(System.Globalization.CultureInfo.InvariantCulture)
+                    + ":"
+                    + (index % 2).ToString(System.Globalization.CultureInfo.InvariantCulture)
+                    + ":"
+                    + path.Trim());
+            }
+        }
+
         return arguments;
     }
 

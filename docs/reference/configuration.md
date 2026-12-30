@@ -148,7 +148,7 @@ Exit codes are:
     shader-cache/        per-title OpenGL and Vulkan caches (safe to delete)
     hle/                 Core2 HLE/shader caches and scratch data
     hdd/                 Core2 memfs hard disk (Partition0..2, EEPROM)
-    mu/                  Core2 memory-unit files
+    mu/                  Core2 memory-unit working folders (written back on eject/exit)
     savestates/          Core2 save states
     shaders/             Core2 librashader preset lookup folder
     xbox_snapshots.qcow2  Xbox snapshot store, when the HDD is raw/read-only
@@ -201,7 +201,7 @@ The shell writes indented JSON. The main fields are:
 | `Audio` | Backend key, output device, WASAPI latency, DSP, JIT, HRTF, 5.1 surround, volume and worker count. |
 | `Communicator` | Xbox Live Communicator: expansion slot (`-1` detached, `0..7` player-major), microphone/earpiece enable switches and 0-200% gain percentages. |
 | `Input` | Keyboard, gamepad and mouse button maps, player-to-controller-slot assignments, per-port emulated controller types (`ControllerKinds`: `gamepad`, `controller_s`, `steering_wheel`, `light_gun` or `steel_battalion`), dead zones, trigger threshold, inversion, stick swap, Nintendo face layout (`SwapFaceButtons`), square stick gates (`LeftStickSquare`/`RightStickSquare`), mouse stick (`MouseStick`: `off`, `left` or `right`) and `MouseSensitivityPercent` (10-400). |
-| `MemoryCards` | Eight memory-unit image paths, player-major: player 1 slots A and B first. Empty entries leave the slot unused. |
+| `MemoryCards` | Eight memory-unit image paths, player-major: player 1 slots A and B first. Empty entries leave the slot unused. The primary core restores them through the generated `xemu.toml`; Core2 receives them as `--mu PLAYER:SLOT:PATH` options when its manifest lists `memory-units`. |
 | `Accent` | Accent palette key. |
 | `Language` | UI locale code, or `system` for the host locale. |
 | `CoreSelection` | Default core: `primary` (xemu-lineage `xgrid`), `secondary` (xbased Core2), `explicit` (use `XemuCorePath`) or legacy `auto` (explicit path when set, otherwise primary). |
@@ -293,11 +293,14 @@ unrelated `hle/` scratch files are left alone. Core2 maps **Cache shaders to
 disk** to xbased's `prebuild=` option.
 
 The `[input.peripherals.*]` sections are written only when at least one memory
-card or the Xbox Live Communicator is configured. The core attaches those
-devices when it binds the controller for each port; a running console changes
-memory cards through the local control channel. A slot holds either a card or
-the headset, and validation refuses a launch that configures both in one slot.
-The headset audio section is always written and applies on the next launch. See
+card or the Xbox Live Communicator is configured. The primary core attaches
+those devices when it binds the controller for each port; Core2 receives the
+same card paths as `--mu PLAYER:SLOT:PATH` launch arguments and changes cards
+through `XMU` over the local control channel. A slot holds either a card or the
+headset, and validation refuses a launch that configures both in one slot. A
+Core2 manifest without `memory-units` drops saved card paths from the launch
+(keeping them in `settings.json` for the primary core). The headset audio
+section is always written and applies on the next launch. See
 [Memory cards and save data](../guides/memory-cards.md) and
 [Audio](../guides/audio.md#xbox-live-communicator-headset).
 
@@ -443,7 +446,8 @@ Core2 manifest currently advertises `playback`, `present`, `input`, `stats`,
 `audio-voice-workers`, `audio-device`, `frame-rate-limit`, `frame-skip`,
 `media`, `vulkan-device`, `shader-runtime`, `present-mode-advanced`,
 `exclusive-fullscreen`, `overlay-diagnostics`, `overlay-stats`,
-`overlay-input`, `overlay-style`, `console-profile` and `hdr`. `recording` lists
+`overlay-input`, `overlay-style`, `console-profile`, `hdr` and `memory-units`.
+`recording` lists
 Core2's MJPEG AVI video recorder with 48 kHz stereo PCM audio through the
 `RECORD` commands (patches 0018 and 0019). `vulkan-device` lists Core2's
 `--vulkan-device NAME` launch option and xbased's exact-name Vulkan physical
@@ -453,7 +457,9 @@ device selection (patch 0009); `shader-runtime` lists Core2's custom
 auto|vsync|mailbox|immediate|vrr` mapping to xbased's swapchain present modes
 (patch 0022); `hdr` lists Core2's `--hdr-mode off|hdr10|scrg`,
 `--paper-white N`, `--peak-white N` and `--tone-map clip|soft` HDR output with
-SDR fallback and SDR-identical captures (patch 0024); `exclusive-fullscreen` lists Core2's `--fullscreen-exclusive`
+SDR fallback and SDR-identical captures (patch 0024); `memory-units` lists
+Core2's eight-slot FATX memory-unit support (`--mu PLAYER:SLOT:PATH`, runtime
+`XMU` attach/detach/status/path, patch 0025); `exclusive-fullscreen` lists Core2's `--fullscreen-exclusive`
 mode switch through SDL with borderless fallback; `network-port-forward` lists
 Core2's `hostfwd=HOST:GUEST:PROTO` NAT port-forward support (patch 0021, up to 32 rules);
 `network-system-link` lists Core2's `net=udp` tunnel backend (`udpbind=` and

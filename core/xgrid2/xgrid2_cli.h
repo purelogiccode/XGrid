@@ -16,6 +16,13 @@ extern "C" {
 #endif
 
 #define XGRID2_CLI_MAX_EXTRA_OPTIONS 64
+#define XGRID2_CLI_MAX_MEMORY_UNITS 8
+
+typedef struct Xgrid2MemoryUnitArg {
+    int player;                  /* 0..3 */
+    int slot;                    /* 0 or 1: expansion slot A or B */
+    const char *path;            /* 8 MiB FATX image */
+} Xgrid2MemoryUnitArg;
 
 typedef struct Xgrid2CliOptions {
     bool help;
@@ -55,6 +62,8 @@ typedef struct Xgrid2CliOptions {
     int paper_white;                 /* 100..1000 nits */
     int peak_white;                  /* 400..4000 nits */
     int tone_map;                    /* 0 clip, 1 soft */
+    Xgrid2MemoryUnitArg memory_units[XGRID2_CLI_MAX_MEMORY_UNITS];
+    int memory_unit_count;
     const char *extra[XGRID2_CLI_MAX_EXTRA_OPTIONS];
     int extra_count;
 } Xgrid2CliOptions;

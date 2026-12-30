@@ -147,12 +147,14 @@ when Core2 is selected so saving does not leave a launch that validation would
 reject; the Communicator slot list offers only **Not attached** and **Player 1 -
 Slot A**, and the hidden gdbstub switches are turned off. Launch planning also
 drops saved settings Core2 cannot use without losing them for the primary
-core: memory-card images and a Communicator outside Player 1 Slot A are omitted
-for that launch, HDR (unless the manifest lists `hdr`) and the gdbstub are
-disabled, 256 MB guest memory is clamped to 128 MB, unsupported audio backends
-fall back to **Auto**, and manifest-gated launch options (`hdr`, `audio-wav`,
-`audio-voice-workers`, `vulkan-device`, `controller-kinds`) are omitted when
-the manifest does not list them. Per-title tuning applies the same Core2 gating, including when the Core
+core: memory-card images are omitted when the manifest lacks `memory-units`
+(the Memory cards page stays enabled when it lists the feature), a Communicator
+outside Player 1 Slot A is omitted for that launch, HDR (unless the manifest
+lists `hdr`) and the gdbstub are disabled, 256 MB guest memory is clamped to
+128 MB, unsupported audio backends fall back to **Auto**, and manifest-gated
+launch options (`hdr`, `memory-units`, `audio-wav`, `audio-voice-workers`,
+`vulkan-device`, `controller-kinds`) are omitted when the manifest does not
+list them. Per-title tuning applies the same Core2 gating, including when the Core
 row is changed inside the dialog. Running-core commands also follow the active
 manifest: recording, input recording/TAS, save states, guest memory, cheats and
 memory cards are unavailable when the manifest omits their feature, and the

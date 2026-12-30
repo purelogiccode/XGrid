@@ -44,6 +44,7 @@ add_executable(XGridCore2
   xgrid2_record.c
   xgrid2_standalone.c
   xgrid2_state.c
+  xgrid2_xmu.c
   present.c
   vsync.c)
 if(WIN32)
@@ -89,6 +90,7 @@ add_executable(XGridCore2HostTests EXCLUDE_FROM_ALL
   xgrid2_record.c
   xgrid2_standalone.c
   xgrid2_state.c
+  xgrid2_xmu.c
   "${XB}/native/core/console_profile.c")
 target_include_directories(XGridCore2HostTests PRIVATE
   "${CMAKE_CURRENT_LIST_DIR}"
