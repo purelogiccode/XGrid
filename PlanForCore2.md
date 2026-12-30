@@ -278,9 +278,16 @@ return `ERR` with a stable status so the shell can degrade cleanly.
 
 ## 8. Packaging, licensing and CI
 
-- [ ] Package `XGridCore2.exe`, `xgrid-core.json`, `librashader.dll`, `COPYING`
+- [x] Package `XGridCore2.exe`, `xgrid-core.json`, `librashader.dll`, `COPYING`
   and `LICENSE` under `core/xgrid2/` in every release that ships Core2; update
-  package-verify checks.
+  package-verify checks. `scripts/package.ps1` detects an optional staged
+  `xgrid2/` folder beside each RID's core (or the host's matching
+  `core/dist/xgrid2`), copies the executable, manifest, licenses, platform
+  librashader library and shader presets, strips when the matching toolchain is
+  available, signs the Windows executable and records `core2` in
+  `package-manifest.json`; `scripts/package-verify.ps1` checks the file set,
+  presets, manifest identity/version/build and executable architecture and
+  rejects unlisted Core2 files.
 - [x] Build `XGridCore2.exe` from the tracked trimmed tree with the pinned
   CLANG64 toolchain and fetched dependencies; verify `--help`, manifest and
   the trimmed core host tests.

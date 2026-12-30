@@ -122,6 +122,9 @@ pwsh -File scripts/package-verify.ps1
 - [ ] Five bundles, each with the frontend, `XGrid.Cli` and the core; every
       bundle carries `core/xgrid/presets/*.slangp`, and Windows bundles carry
       `core/xgrid/librashader.dll`.
+- [ ] If Core2 was staged for a RID, that bundle carries `core/xgrid2/` with
+      its executable, `xgrid-core.json`, `COPYING`, `LICENSE`, runtime library
+      and `shaders/*.slangp`, and `package-manifest.json` records `core2`.
 - [ ] The macOS portable archive carries `core/xgrid/libs/*.dylib` and no
       Homebrew dependency paths.
 - [ ] Two Linux AppImages with the matching ELF machine, and a signed arm64 DMG.
