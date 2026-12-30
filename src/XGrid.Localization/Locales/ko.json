@@ -762,6 +762,7 @@
     "ui.crop_the_picture_edges_to_simulate_tv_overscan": "TV 오버스캔을 재현하기 위해 화면 가장자리를 자릅니다",
     "ui.memory_cards": "Memory cards",
     "ui.a_memory_unit_is_an_8_mb_fatx_card_for_game_saves_attach_one_to_a_controller_slot_create_a_blank_card_or_browse_and_export_its_save_data": "A memory unit is an 8 MB FATX card for game saves. Attach one to a controller slot, create a blank card, or browse and export its save data.",
+    "ui.memory_units_are_not_supported_by_the_selected_core_select_the_primary_core_to_manage_cards": "선택한 코어에서는 메모리 유닛을 지원하지 않습니다. 카드를 관리하려면 기본 코어를 선택하세요.",
     "ui.controller_slots": "Controller slots",
     "ui.select_a_controller_expansion_slot": "Select a controller expansion slot",
     "ui.attach": "Attach...",

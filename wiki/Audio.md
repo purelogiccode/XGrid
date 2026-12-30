@@ -81,6 +81,10 @@ reads with silence, trims a 100 ms microphone backlog and a 200 ms earpiece
 queue, and opens the host devices only when the title uses voice. The settings
 are written to `[input.peripherals.*]` (type `2`) and `[audio.xblc]`.
 
+The secondary xbased core (Core2) supports the Communicator only in Player 1
+slot A; its microphone/earpiece switches and 0-200% gains also apply there,
+leaving disabled host devices closed and scaling enabled mono voice samples.
+
 ## DSP and mixing
 
 | Setting | Default | Meaning |

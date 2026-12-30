@@ -10,6 +10,10 @@
       <TextBlock Classes="body"
                  TextWrapping="Wrap"
                  Text="A memory unit is an 8 MB FATX card for game saves. Attach one to a controller slot, create a blank card, or browse and export its save data." />
+      <TextBlock Classes="hint"
+                 TextWrapping="Wrap"
+                 IsVisible="{Binding IsUnsupported}"
+                 Text="Memory units are not supported by the selected core. Select the primary core to manage cards." />
     </StackPanel>
 
     <Grid Grid.Row="1" ColumnDefinitions="360,*" ColumnSpacing="14">

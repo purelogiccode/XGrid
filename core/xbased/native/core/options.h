@@ -23,6 +23,10 @@
  *                    player n + 1; default player 1)
  *   voice=0|1        the Xbox Communicator in player 1's controller, the
  *                    system's microphone and speakers (#254)
+ *   voicemic=0|1     its microphone (on: the system's recording device)
+ *   voicemicgain=G   its microphone gain, 0..2 (1)
+ *   voiceear=0|1     its earpiece (on: the system's playback device)
+ *   voiceeargain=G   its earpiece gain, 0..2 (1)
  *   mu=0|1           a memory unit in player 1's controller, its files the
  *                    data folder's mu (#533)
  *   video=FLAGS      the console's video settings (XC_VIDEO_FLAGS, hex)

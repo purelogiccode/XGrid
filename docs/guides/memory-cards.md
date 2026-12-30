@@ -5,6 +5,11 @@ unit is an 8 MB FATX-formatted card that the console sees as USB storage in one
 of the two expansion slots on a controller. Game saves live on the card; VM
 snapshots are separate and are covered by [Save states](save-states.md).
 
+The secondary xbased core (Core2) does not support memory cards yet; its
+manifest omits `memory-units`, the page disables attach/create/edit and
+memory-card image paths are rejected at launch. Select the primary core to use
+memory cards.
+
 > The Xbox Live Communicator (XBLC) is a headset, not storage. It is configured
 > under **Settings > Audio** instead, and a slot holds either the headset or a
 > memory card. The console's own hard disk is managed separately on the

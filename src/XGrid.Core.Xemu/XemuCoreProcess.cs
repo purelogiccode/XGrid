@@ -394,6 +394,20 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
         if (settings.CommunicatorSlot == 0)
         {
             arguments.Add("voice=1");
+            arguments.Add(
+                "voicemic=" + (settings.CommunicatorMicrophoneEnabled ? "1" : "0"));
+            arguments.Add(
+                "voicemicgain="
+                + settings.CommunicatorMicrophoneGain.ToString(
+                    "0.###",
+                    System.Globalization.CultureInfo.InvariantCulture));
+            arguments.Add(
+                "voiceear=" + (settings.CommunicatorEarpieceEnabled ? "1" : "0"));
+            arguments.Add(
+                "voiceeargain="
+                + settings.CommunicatorEarpieceGain.ToString(
+                    "0.###",
+                    System.Globalization.CultureInfo.InvariantCulture));
         }
 
         return arguments;

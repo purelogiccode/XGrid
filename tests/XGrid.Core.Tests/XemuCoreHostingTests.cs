@@ -418,6 +418,10 @@ public sealed class XemuCoreHostingTests : IDisposable
             NetworkProfile = XemuLaunchSettings.NetworkProfileInsignia,
             NetworkDns = "46.101.64.175",
             CommunicatorSlot = 0,
+            CommunicatorMicrophoneEnabled = false,
+            CommunicatorMicrophoneGain = 1.5,
+            CommunicatorEarpieceEnabled = true,
+            CommunicatorEarpieceGain = 0.25,
             CacheShaders = false,
         };
 
@@ -447,6 +451,10 @@ public sealed class XemuCoreHostingTests : IDisposable
         Has(arguments, "net=nat");
         Has(arguments, "dns=46.101.64.175");
         Has(arguments, "voice=1");
+        Has(arguments, "voicemic=0");
+        Has(arguments, "voicemicgain=1.5");
+        Has(arguments, "voiceear=1");
+        Has(arguments, "voiceeargain=0.25");
     }
 
     [Fact]
@@ -528,6 +536,8 @@ public sealed class XemuCoreHostingTests : IDisposable
         Assert.DoesNotContain(arguments, argument => string.Equals(argument, "--fullscreen", StringComparison.Ordinal));
         Assert.Contains(arguments, argument => string.Equals(argument, "--aspect", StringComparison.Ordinal));
         Assert.Contains(arguments, argument => string.Equals(argument, "bilinear", StringComparison.Ordinal));
+        Assert.DoesNotContain(arguments, argument => argument.StartsWith("voice", StringComparison.Ordinal));
+        Assert.DoesNotContain(arguments, argument => argument.StartsWith("voicemic", StringComparison.Ordinal));
         Assert.Contains(arguments, argument => string.Equals(argument, "ram=64", StringComparison.Ordinal));
         Assert.Contains(arguments, argument => string.Equals(argument, "audio=stereo", StringComparison.Ordinal));
         Assert.Contains(arguments, argument => string.Equals(argument, "hrtf=1", StringComparison.Ordinal));

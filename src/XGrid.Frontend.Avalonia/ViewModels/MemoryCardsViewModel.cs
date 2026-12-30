@@ -221,17 +221,21 @@ public sealed partial class MemoryCardsViewModel : PageViewModel
     /// <summary>Gets the files and folders in the current directory.</summary>
     public ObservableCollection<MemoryCardEntryItem> Entries { get; } = [];
 
+    /// <summary>Gets a value indicating whether the selected core does not support memory units.</summary>
+    public bool IsUnsupported => !Shell.SupportsMemoryUnits;
+
     /// <summary>Gets a value indicating whether a card can be attached right now.</summary>
-    public bool CanAttach => SelectedSlot is not null && !IsBusy;
+    public bool CanAttach => Shell.SupportsMemoryUnits && SelectedSlot is not null && !IsBusy;
 
     /// <summary>Gets a value indicating whether the selected slot holds an image.</summary>
-    public bool CanEject => SelectedSlot?.HasImage == true && !IsBusy;
+    public bool CanEject => Shell.SupportsMemoryUnits && SelectedSlot?.HasImage == true && !IsBusy;
 
     /// <summary>
     /// Gets a value indicating whether the card's contents can be edited. The
     /// card must not be attached to a running core while its image is rewritten.
     /// </summary>
-    public bool CanEdit => SelectedSlot is { HasImage: true, IsAttached: false } && !IsBusy;
+    public bool CanEdit => Shell.SupportsMemoryUnits
+        && SelectedSlot is { HasImage: true, IsAttached: false } && !IsBusy;
 
     /// <summary>Gets a value indicating whether the selected card can be restored from its backup.</summary>
     public bool CanRestoreBackup => CanEdit && HasBackup;
@@ -247,6 +251,7 @@ public sealed partial class MemoryCardsViewModel : PageViewModel
     public void OnNavigatedTo()
     {
         CloseEditors();
+        OnPropertyChanged(nameof(IsUnsupported));
         UpdateSlotStates();
         ReloadEntries();
     }
@@ -276,6 +281,12 @@ public sealed partial class MemoryCardsViewModel : PageViewModel
             return;
         }
 
+        if (!Shell.SupportsMemoryUnits)
+        {
+            Report("Memory units are not supported by the selected core.", error: true);
+            return;
+        }
+
         string? path = await Shell.Dialogs.PickFileAsync(
             "Choose a memory-unit image",
             FileDialogService.MemoryCardTypes);
@@ -293,6 +304,12 @@ public sealed partial class MemoryCardsViewModel : PageViewModel
         MemoryCardSlotItem? slot = SelectedSlot;
         if (slot is null)
         {
+            return;
+        }
+
+        if (!Shell.SupportsMemoryUnits)
+        {
+            Report("Memory units are not supported by the selected core.", error: true);
             return;
         }
 
@@ -323,6 +340,12 @@ public sealed partial class MemoryCardsViewModel : PageViewModel
         MemoryCardSlotItem? slot = SelectedSlot;
         if (slot is null)
         {
+            return;
+        }
+
+        if (!Shell.SupportsMemoryUnits)
+        {
+            Report("Memory units are not supported by the selected core.", error: true);
             return;
         }
 
@@ -594,6 +617,12 @@ public sealed partial class MemoryCardsViewModel : PageViewModel
             return false;
         }
 
+        if (!Shell.SupportsMemoryUnits)
+        {
+            Report("Memory units are not supported by the selected core.", error: true);
+            return false;
+        }
+
         int index = EmulatorSettings.MemoryCardIndex(slot.Player, slot.Slot);
         cardPath = index < Shell.Config.MemoryCards.Length
             ? Shell.Config.MemoryCards[index]
@@ -615,6 +644,12 @@ public sealed partial class MemoryCardsViewModel : PageViewModel
 
     private void UseImage(MemoryCardSlotItem slot, string path)
     {
+        if (!Shell.SupportsMemoryUnits)
+        {
+            Report("Memory units are not supported by the selected core.", error: true);
+            return;
+        }
+
         string? problem = ValidateImage(path);
         if (problem is not null)
         {
@@ -713,7 +748,8 @@ public sealed partial class MemoryCardsViewModel : PageViewModel
 
     private void UpdateSlotStates()
     {
-        ICoreMemoryCards? cards = Shell.IsRunning ? Shell.CoreMemoryCards : null;
+        bool supported = Shell.SupportsMemoryUnits;
+        ICoreMemoryCards? cards = supported && Shell.IsRunning ? Shell.CoreMemoryCards : null;
         foreach (MemoryCardSlotItem slot in Slots)
         {
             int index = EmulatorSettings.MemoryCardIndex(slot.Player, slot.Slot);
@@ -721,17 +757,20 @@ public sealed partial class MemoryCardsViewModel : PageViewModel
                 ? Shell.Config.MemoryCards[index]
                 : string.Empty;
             bool hasImage = !string.IsNullOrWhiteSpace(path);
-            bool attached = hasImage && cards?.IsAttached(slot.Player, slot.Slot) == true;
+            bool attached = supported && hasImage && cards?.IsAttached(slot.Player, slot.Slot) == true;
             slot.HasImage = hasImage;
             slot.IsAttached = attached;
             slot.DisplayPath = hasImage ? path : "Empty";
-            slot.State = !hasImage
-                ? "Empty"
-                : !Shell.IsRunning
-                    ? "Ready at power-on"
-                    : attached ? "Attached" : "Configured, not attached";
+            slot.State = !supported
+                ? "Not supported by this core"
+                : !hasImage
+                    ? "Empty"
+                    : !Shell.IsRunning
+                        ? "Ready at power-on"
+                        : attached ? "Attached" : "Configured, not attached";
         }
 
+        OnPropertyChanged(nameof(IsUnsupported));
         OnPropertyChanged(nameof(CanAttach));
         OnPropertyChanged(nameof(CanEject));
         NotifyEditState();
@@ -762,6 +801,12 @@ public sealed partial class MemoryCardsViewModel : PageViewModel
         if (slot is null)
         {
             BrowserStatus = "Select a slot to browse its saves.";
+            return;
+        }
+
+        if (!Shell.SupportsMemoryUnits)
+        {
+            BrowserStatus = "Memory units are not supported by the selected core.";
             return;
         }
 

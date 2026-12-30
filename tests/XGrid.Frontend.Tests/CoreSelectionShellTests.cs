@@ -178,6 +178,16 @@ public sealed class CoreSelectionShellTests : IDisposable
                 "Configured core features: playback, present, input",
                 shell.BuildDiagnosticsExport(),
                 StringComparison.Ordinal);
+            Assert.False(shell.SupportsMemoryUnits);
+            Assert.Null(shell.CoreMemoryCards);
+            Assert.True(shell.MemoryCards.IsUnsupported);
+            shell.MemoryCards.OnNavigatedTo();
+            Assert.False(shell.MemoryCards.CanAttach);
+            Assert.False(shell.MemoryCards.CanEject);
+            Assert.False(shell.MemoryCards.CanEdit);
+            Assert.Equal(
+                "Memory units are not supported by the selected core.",
+                shell.MemoryCards.BrowserStatus);
 
             settings.SaveCommand.Execute(null);
             EmulatorSettings reloaded = new SettingsStore(_directory).Load();
@@ -228,6 +238,11 @@ public sealed class CoreSelectionShellTests : IDisposable
             Assert.True(settings.ShowHdrSettings);
             Assert.True(settings.ShowNetworkLanSettings);
             Assert.True(settings.ShowDeveloperSettings);
+            Assert.True(shell.SupportsMemoryUnits);
+            Assert.False(shell.MemoryCards.IsUnsupported);
+            Assert.True(shell.MemoryCards.CanAttach);
+            Assert.False(shell.MemoryCards.CanEject);
+            Assert.False(shell.MemoryCards.CanEdit);
             Assert.Equal([64, 128, 256], settings.RamOptions.ToArray());
             Assert.Contains(
                 settings.NetworkProfileOptions,
