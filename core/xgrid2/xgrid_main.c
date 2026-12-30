@@ -18,6 +18,7 @@
 #include "xgrid2_mouse.h"
 #include "xgrid2_overlay.h"
 #include "xgrid2_pacing.h"
+#include "xgrid2_pad.h"
 #include "xgrid2_state.h"
 #include "xgrid-core/abi/xgrid-core.h"
 #include "xgrid-core/display/xgrid-display.h"
@@ -78,48 +79,28 @@ void nc_audio_set_paused(bool on);
 static int g_pad_kind[4]; /* NC_XID_* per player, set before boot */
 
 /* XGDI pad record fields (core/xgrid-core/input/xgrid-input.h) */
-static void pad_from_xgdi(NcPadState *s, uint32_t b, int32_t lx, int32_t ly, int32_t rx, int32_t ry, int32_t lt,
-                          int32_t rt)
+static void input_words_from_record(const Xgrid2InputPad *in,
+                                    uint32_t words[XGRID2_PAD_WORDS])
 {
-    memset(s, 0, sizeof(*s));
-    s->analog[0] = (b & (1u << 0)) ? 255 : 0;  /* A */
-    s->analog[1] = (b & (1u << 1)) ? 255 : 0;  /* B */
-    s->analog[2] = (b & (1u << 2)) ? 255 : 0;  /* X */
-    s->analog[3] = (b & (1u << 3)) ? 255 : 0;  /* Y */
-    s->analog[4] = (b & (1u << 11)) ? 255 : 0; /* black */
-    s->analog[5] = (b & (1u << 10)) ? 255 : 0; /* white */
-    lt = lt < 0 ? 0 : lt > 32767 ? 32767 : lt;
-    rt = rt < 0 ? 0 : rt > 32767 ? 32767 : rt;
-    s->analog[6] = (uint8_t)((lt * 255 + 16383) / 32767);
-    s->analog[7] = (uint8_t)((rt * 255 + 16383) / 32767);
-    if (b & (1u << 5)) {
-        s->buttons |= NC_PAD_DPAD_UP;
-    }
-    if (b & (1u << 7)) {
-        s->buttons |= NC_PAD_DPAD_DOWN;
-    }
-    if (b & (1u << 4)) {
-        s->buttons |= NC_PAD_DPAD_LEFT;
-    }
-    if (b & (1u << 6)) {
-        s->buttons |= NC_PAD_DPAD_RIGHT;
-    }
-    if (b & (1u << 9)) {
-        s->buttons |= NC_PAD_START;
-    }
-    if (b & (1u << 8)) {
-        s->buttons |= NC_PAD_BACK;
-    }
-    if (b & (1u << 12)) {
-        s->buttons |= NC_PAD_LTHUMB;
-    }
-    if (b & (1u << 13)) {
-        s->buttons |= NC_PAD_RTHUMB;
-    }
-    s->lx = (int16_t)lx;
-    s->ly = (int16_t)ly;
-    s->rx = (int16_t)rx;
-    s->ry = (int16_t)ry;
+    words[0] = in->buttons;
+    words[1] = (uint32_t)in->lx;
+    words[2] = (uint32_t)in->ly;
+    words[3] = (uint32_t)in->rx;
+    words[4] = (uint32_t)in->ry;
+    words[5] = (uint32_t)in->lt;
+    words[6] = (uint32_t)in->rt;
+}
+
+static void input_record_from_words(const uint32_t words[XGRID2_PAD_WORDS],
+                                    Xgrid2InputPad *out)
+{
+    out->buttons = words[0];
+    out->lx = (int32_t)words[1];
+    out->ly = (int32_t)words[2];
+    out->rx = (int32_t)words[3];
+    out->ry = (int32_t)words[4];
+    out->lt = (int32_t)words[5];
+    out->rt = (int32_t)words[6];
 }
 
 static void pad_to_xgdi(const NcPadState *s, Xgrid2InputPad *out)
@@ -151,8 +132,9 @@ static void pad_to_xgdi(const NcPadState *s, Xgrid2InputPad *out)
 static void pad_from_record(const Xgrid2InputPad *in, unsigned player,
                             NcPadState *s)
 {
-    pad_from_xgdi(s, in->buttons, in->lx, in->ly, in->rx, in->ry, in->lt,
-                  in->rt);
+    uint32_t words[XGRID2_PAD_WORDS];
+    input_words_from_record(in, words);
+    xgrid2_pad_from_words(s, words);
     if (player < XGRID_INPUT_PADS && g_pad_kind[player] == NC_XID_GUN &&
         (in->lx != 0 || in->ly != 0)) {
         s->buttons |= NC_PAD_GUN_ONSCREEN;
@@ -345,6 +327,8 @@ static uint32_t g_rumble_seq[4];
 static bool g_input_ready;
 static uint32_t g_rumble_l[4], g_rumble_r[4];
 static Xgrid2Mouse g_mouse;
+static Xgrid2LightgunState g_lightgun[XGRID_INPUT_PADS];
+static Xgrid2SbcPointerState g_sbc_pointer[XGRID_INPUT_PADS];
 #ifdef _WIN32
 static HANDLE g_input_map;
 #else
@@ -486,6 +470,109 @@ static void overlay_capture_pad(unsigned pad, uint32_t buttons, int32_t lx,
     pthread_mutex_unlock(&g_overlay_pads_lock);
 }
 
+static void input_pointer_sample(Xgrid2PadPointer *out)
+{
+    memset(out, 0, sizeof(*out));
+    SDL_Window *focus = SDL_GetMouseFocus();
+    if (focus == NULL || focus != g_win.sdl_window || g_mouse.held) {
+        return;
+    }
+    float mx = 0.0f, my = 0.0f;
+    const Uint32 buttons = SDL_GetMouseState(&mx, &my);
+    out->left = (buttons & SDL_BUTTON_LMASK) != 0;
+    out->middle = (buttons & SDL_BUTTON_MMASK) != 0;
+    out->right = (buttons & SDL_BUTTON_RMASK) != 0;
+    int ww = 0, wh = 0;
+    float vx, vy, vw, vh;
+    if (!SDL_GetWindowSize(focus, &ww, &wh) || ww <= 0 || wh <= 0 ||
+        !nc_present_viewport(&vx, &vy, &vw, &vh)) {
+        return;
+    }
+    const float nx = (mx / (float)ww - vx) / vw;
+    const float ny = (my / (float)wh - vy) / vh;
+    if (nx < 0.0f || nx > 1.0f || ny < 0.0f || ny > 1.0f) {
+        return;
+    }
+    out->over_picture = true;
+    out->x = nx * 2.0f - 1.0f;
+    out->y = ny * 2.0f - 1.0f;
+}
+
+static bool input_wants_pointer(void)
+{
+    for (unsigned i = 0; i < XGRID_INPUT_PADS; i++) {
+        if (g_pad_kind[i] == NC_XID_GUN || g_pad_kind[i] == NC_XID_SBC) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static void input_apply_words(unsigned player,
+                              const uint32_t words[XGRID2_PAD_WORDS],
+                              const Xgrid2PadPointer *pointer, int64_t now_ms)
+{
+    if (player >= XGRID_INPUT_PADS) {
+        return;
+    }
+    NcPadState pad;
+    if (g_pad_kind[player] == NC_XID_SBC) {
+        NcSbcState sbc;
+        uint8_t flags = 0;
+        xgrid2_sbc_from_words(&sbc, &flags, words);
+        xgrid2_sbc_apply_pointer(&g_sbc_pointer[player], &sbc, flags, pointer);
+        nc_sbc_set(player, &sbc);
+        return;
+    }
+    if (g_pad_kind[player] == NC_XID_GUN) {
+        xgrid2_pad_lightgun_from_words(&pad, words, pointer,
+                                       &g_lightgun[player], now_ms);
+        nc_pad_set(player, &pad);
+        return;
+    }
+    xgrid2_pad_from_words(&pad, words);
+    nc_pad_set(player, &pad);
+}
+
+static void input_reset_pointer_state(void)
+{
+    memset(g_lightgun, 0, sizeof(g_lightgun));
+    memset(g_sbc_pointer, 0, sizeof(g_sbc_pointer));
+}
+
+static void input_reset_runtime(void)
+{
+    input_reset_pointer_state();
+    for (unsigned i = 0; i < XGRID_INPUT_PADS; i++) {
+        if (g_pad_kind[i] != NC_XID_SBC) {
+            continue;
+        }
+        NcSbcState neutral;
+        memset(&neutral, 0, sizeof(neutral));
+        neutral.aim_x = 128;
+        neutral.aim_y = 128;
+        neutral.gear = -1;
+        nc_sbc_set(i, &neutral);
+    }
+}
+
+static void input_after_state_load(void)
+{
+    input_reset_pointer_state();
+    for (unsigned i = 0; i < XGRID_INPUT_PADS; i++) {
+        if (g_pad_kind[i] != NC_XID_SBC) {
+            continue;
+        }
+        uint8_t switches = 0;
+        uint8_t tuner = 0;
+        int8_t gear = -1;
+        if (nc_sbc_restored(i, &switches, &gear, &tuner)) {
+            nc_log("xgrid-xbased", "sbc %u: restored switches %02x gear %d tuner %u",
+                   i + 1, switches, (int)gear, tuner);
+        }
+    }
+}
+
 static void input_read_xgdi(void)
 {
     if (!g_input_ready) {
@@ -495,6 +582,13 @@ static void input_read_xgdi(void)
     if (hdr[0] != XGRID_INPUT_MAGIC || hdr[1] != XGRID_INPUT_VERSION) {
         return;
     }
+    Xgrid2PadPointer pointer;
+    if (input_wants_pointer()) {
+        input_pointer_sample(&pointer);
+    } else {
+        memset(&pointer, 0, sizeof(pointer));
+    }
+    const int64_t now_ms = (int64_t)(mono_ns() / 1000000ull);
     for (unsigned i = 0; i < XGRID_INPUT_PADS; i++) {
         uint8_t *rec = g_input_buf + XGRID_INPUT_HEADER + i * XGRID_INPUT_STRIDE;
         volatile uint32_t *w = (volatile uint32_t *)rec;
@@ -502,19 +596,15 @@ static void input_read_xgdi(void)
         if (before & 1u) {
             continue;
         }
-        uint32_t b = w[0];
-        int32_t lx = (int32_t)w[1], ly = (int32_t)w[2], rx = (int32_t)w[3], ry = (int32_t)w[4];
-        int32_t lt = (int32_t)w[5], rt = (int32_t)w[6];
+        uint32_t words[XGRID2_PAD_WORDS];
+        for (unsigned k = 0; k < XGRID2_PAD_WORDS; k++) {
+            words[k] = w[k];
+        }
         uint32_t after = w[7];
         if (before != after) {
             continue;
         }
-        NcPadState s;
-        pad_from_xgdi(&s, b, lx, ly, rx, ry, lt, rt);
-        if (g_pad_kind[i] == NC_XID_GUN && (lx != 0 || ly != 0)) {
-            s.buttons |= NC_PAD_GUN_ONSCREEN;
-        }
-        nc_pad_set(i, &s);
+        input_apply_words(i, words, &pointer, now_ms);
 
         uint16_t l = 0, r = 0;
         nc_pad_rumble(i, &l, &r);
@@ -568,8 +658,12 @@ static void input_keyboard(void)
     int ry = (k[SDL_SCANCODE_T] ? 32767 : 0) - (k[SDL_SCANCODE_G] ? 32767 : 0);
     int lt = k[SDL_SCANCODE_U] ? 32767 : 0;
     int rt = k[SDL_SCANCODE_O] ? 32767 : 0;
+    const uint32_t words[XGRID2_PAD_WORDS] = {
+        b, (uint32_t)lx, (uint32_t)ly, (uint32_t)rx,
+        (uint32_t)ry, (uint32_t)lt, (uint32_t)rt,
+    };
     NcPadState s;
-    pad_from_xgdi(&s, b, lx, ly, rx, ry, lt, rt);
+    xgrid2_pad_from_words(&s, words);
     nc_pad_set(0, &s);
 }
 
@@ -617,6 +711,43 @@ static void input_report_hook(unsigned player, NcPadState *state)
     }
 }
 
+/* Runs on the guest's controller poll for a Steel Battalion port: record what
+ * the guest reads, or replace it with the recorded sample at the same frame. */
+static void input_sbc_report_hook(unsigned player, NcSbcState *state)
+{
+    if (player >= XGRID2_INPUT_PADS || state == NULL) {
+        return;
+    }
+    const uint64_t now = mono_ns();
+    const uint64_t frame = hle_disp_stats().presented;
+    const bool pause_now = xgrid2_input_tick(frame, true, now);
+    atomic_store(&g_input_hook_last_ns, now);
+
+    Xgrid2InputPad pads[XGRID2_INPUT_PADS];
+    uint32_t words[XGRID2_PAD_WORDS];
+    if (xgrid2_input_play_read(frame, pads)) {
+        input_words_from_record(&pads[player], words);
+        uint8_t flags = 0;
+        xgrid2_sbc_from_words(state, &flags, words);
+        overlay_capture_pad(player, words[0], (int32_t)words[1],
+                            (int32_t)words[2], (int32_t)words[3],
+                            (int32_t)words[4], (int32_t)words[5],
+                            (int32_t)words[6]);
+    } else {
+        xgrid2_sbc_to_words(state, 0, words);
+        Xgrid2InputPad pad;
+        input_record_from_words(words, &pad);
+        xgrid2_input_observe_pad(player, &pad, frame, now);
+        overlay_capture_pad(player, words[0], (int32_t)words[1],
+                            (int32_t)words[2], (int32_t)words[3],
+                            (int32_t)words[4], (int32_t)words[5],
+                            (int32_t)words[6]);
+    }
+    if (pause_now) {
+        input_hook_apply_pause();
+    }
+}
+
 static uint32_t input_state_hash(void)
 {
     uint32_t size = memory_size_bytes();
@@ -630,6 +761,16 @@ static uint32_t input_state_hash(void)
 static void input_live_pads(Xgrid2InputPad pads[XGRID2_INPUT_PADS])
 {
     for (unsigned i = 0; i < XGRID2_INPUT_PADS; i++) {
+        if (g_pad_kind[i] == NC_XID_SBC) {
+            NcSbcState state;
+            if (!nc_sbc_get(i, &state)) {
+                memset(&state, 0, sizeof(state));
+            }
+            uint32_t words[XGRID2_PAD_WORDS];
+            xgrid2_sbc_to_words(&state, 0, words);
+            input_record_from_words(words, &pads[i]);
+            continue;
+        }
         NcPadState state;
         if (!nc_pad_get(i, &state)) {
             memset(&state, 0, sizeof(state));
@@ -642,6 +783,7 @@ static void input_hook_install(void)
 {
     atomic_store(&g_input_hook_last_ns, 0);
     nc_xid_set_input_hook(input_report_hook);
+    nc_xid_set_sbc_input_hook(input_sbc_report_hook);
 }
 
 /* ---------------------------------------------------------------- control */
@@ -3058,6 +3200,7 @@ static bool core_launch_run(int fd, const char *load_path, char *err,
     atomic_store(&g_title_id, 0);
     atomic_store(&g_osd_presented, 0);
     atomic_store(&g_input_hook_last_ns, 0);
+    input_reset_runtime();
     present_pace_reset();
     nc_present_run_reload_reset();
     pthread_mutex_lock(&g_cadence_lock);
@@ -3141,6 +3284,7 @@ static void handle_reload_work(bool *reload_boot)
     if (*reload_boot) {
         if (state == 1) {
             *reload_boot = false;
+            input_after_state_load();
             snapshot_complete_reload(true, NULL);
         } else if (state < 0) {
             const char *fatal = nc_hle_fatal();

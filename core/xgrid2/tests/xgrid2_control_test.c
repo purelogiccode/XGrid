@@ -12,6 +12,7 @@
 #include "xgrid2_mouse.h"
 #include "xgrid2_overlay.h"
 #include "xgrid2_pacing.h"
+#include "xgrid2_pad.h"
 #include "xgrid2_state.h"
 
 #include <dirent.h>
@@ -1599,6 +1600,232 @@ static void test_mouse_module(void)
     xgrid2_mouse_end(&bad);
 }
 
+static void test_pad_mapping(void)
+{
+    const uint32_t words[XGRID2_PAD_WORDS] = {
+        (1u << 0) | (1u << 1) | (1u << 2) | (1u << 3) | (1u << 4) |
+            (1u << 5) | (1u << 6) | (1u << 7) | (1u << 8) | (1u << 9) |
+            (1u << 10) | (1u << 11) | (1u << 12) | (1u << 13) |
+            (1u << 14),
+        (uint32_t)-1234, 5678, 40000u, (uint32_t)-40000, 32767, 255,
+    };
+    NcPadState pad;
+    xgrid2_pad_from_words(&pad, words);
+    CHECK(pad.buttons == (NC_PAD_DPAD_UP | NC_PAD_DPAD_DOWN |
+                          NC_PAD_DPAD_LEFT | NC_PAD_DPAD_RIGHT |
+                          NC_PAD_START | NC_PAD_BACK | NC_PAD_LTHUMB |
+                          NC_PAD_RTHUMB));
+    for (int i = 0; i < 6; i++) {
+        CHECK(pad.analog[i] == 0xff);
+    }
+    CHECK(pad.analog[6] == 0xff && pad.analog[7] == 1);
+    CHECK(pad.lx == -1234 && pad.ly == 5678);
+    CHECK(pad.rx == 32767 && pad.ry == -32768);
+
+    /* Guide is not part of the XID gamepad digital word. */
+    const uint32_t guide_only[XGRID2_PAD_WORDS] = {1u << 14, 0, 0, 0, 0, 0, 0};
+    xgrid2_pad_from_words(&pad, guide_only);
+    CHECK(pad.buttons == 0 && pad.analog[0] == 0);
+
+    /* Shell SBC packing round-trips through xbased's NcSbcState. */
+    const uint32_t sbc_words[XGRID2_PAD_WORDS] = {
+        (1u << 0) | (1u << 31),
+        (1u << 6) | (128u << 8) | (200u << 16) | (15u << 24),
+        (uint16_t)-12345 | ((uint32_t)(uint16_t)32767 << 16),
+        (uint16_t)-32768 | (0xfeu << 16) | (1u << 24),
+        0x56781234u,
+        0x00009abcu,
+        0xdeadbeefu,
+    };
+    NcSbcState sbc;
+    uint8_t flags = 0xff;
+    xgrid2_sbc_from_words(&sbc, &flags, sbc_words);
+    CHECK(sbc.buttons == ((1ull << 0) | (1ull << 31) | (1ull << 38)));
+    CHECK(sbc.aim_x == 128 && sbc.aim_y == 200 && sbc.tuner == 15);
+    CHECK(sbc.rotation == -12345 && sbc.sight_x == 32767);
+    CHECK(sbc.sight_y == -32768 && sbc.gear == -2);
+    CHECK(sbc.pedal[0] == 0x1234 && sbc.pedal[1] == 0x5678);
+    CHECK(sbc.pedal[2] == 0x9abc && flags == 0x01);
+    uint32_t back[XGRID2_PAD_WORDS];
+    xgrid2_sbc_to_words(&sbc, flags, back);
+    for (int i = 0; i < 6; i++) {
+        CHECK(back[i] == sbc_words[i]);
+    }
+    CHECK(back[6] == 0);
+
+    /* SBC pointer aim follows the primary core's activation/flag rules. */
+    Xgrid2SbcPointerState pointer_state = {0};
+    NcSbcState aimed = {0};
+    aimed.aim_x = 128;
+    aimed.aim_y = 128;
+    aimed.gear = -1;
+    Xgrid2PadPointer pointer;
+    memset(&pointer, 0, sizeof(pointer));
+    pointer.over_picture = true;
+    pointer.x = 0.5f;
+    pointer.y = -0.25f;
+    pointer.left = true;
+    xgrid2_sbc_apply_pointer(&pointer_state, &aimed, 0, &pointer);
+    CHECK(pointer_state.active && pointer_state.initialized);
+    CHECK(aimed.aim_x == 191 && aimed.aim_y == 96);
+    CHECK((aimed.buttons & 1u) != 0);
+
+    aimed.buttons = 0;
+    pointer.left = false;
+    pointer.middle = true;
+    pointer.right = true;
+    xgrid2_sbc_apply_pointer(&pointer_state, &aimed, 0, &pointer);
+    CHECK((aimed.buttons & 7u) == 6u);
+
+    NcSbcState pad_aim = {0};
+    pad_aim.aim_x = 200;
+    pad_aim.aim_y = 100;
+    pointer.middle = false;
+    pointer.right = false;
+    pointer.left = true;
+    pointer_state.active = false;
+    xgrid2_sbc_apply_pointer(&pointer_state, &pad_aim,
+                             XGRID_XID_SBC_FLAG_PAD_AIM, &pointer);
+    CHECK(pad_aim.aim_x == 200 && pad_aim.aim_y == 100);
+    CHECK((pad_aim.buttons & 1u) != 0);
+    CHECK(!pointer_state.active);
+
+    pointer.over_picture = false;
+    pointer.left = false;
+    xgrid2_sbc_apply_pointer(&pointer_state, &aimed, 0, &pointer);
+    CHECK(!pointer_state.active && !pointer_state.initialized);
+
+    /* Light-gun pointer aim, center disambiguation, movement and reload. */
+    Xgrid2LightgunState gun_state = {0};
+    Xgrid2LightgunSample sample;
+    memset(&sample, 0, sizeof(sample));
+    Xgrid2LightgunOutput gun;
+    sample.pointer_over_picture = true;
+    sample.pointer_x = 0.25f;
+    sample.pointer_y = -0.5f;
+    sample.pointer_trigger = true;
+    xgrid2_lightgun_update(&gun_state, 1000, &sample, &gun);
+    CHECK(gun.on_screen && gun.trigger);
+    CHECK(gun.lx == 8192 && gun.ly == 16384);
+    sample.pointer_x = 0.0f;
+    sample.pointer_y = 0.0f;
+    sample.pointer_trigger = false;
+    xgrid2_lightgun_update(&gun_state, 1016, &sample, &gun);
+    CHECK(gun.on_screen && !gun.trigger && gun.lx == 1 && gun.ly == 0);
+    sample.pointer_over_picture = false;
+    xgrid2_lightgun_update(&gun_state, 1032, &sample, &gun);
+    CHECK(!gun.on_screen && gun.lx == 0 && gun.ly == 0);
+
+    memset(&gun_state, 0, sizeof(gun_state));
+    memset(&sample, 0, sizeof(sample));
+    sample.move_x = 0.5f;
+    sample.move_y = 0.5f;
+    xgrid2_lightgun_update(&gun_state, 1000, &sample, &gun);
+    CHECK(gun.on_screen && gun.lx == 1 && gun.ly == 0);
+    for (int64_t ms = 1016; ms <= 1516; ms += 100) {
+        xgrid2_lightgun_update(&gun_state, ms, &sample, &gun);
+    }
+    xgrid2_lightgun_update(&gun_state, 1516, &sample, &gun);
+    CHECK(gun.on_screen && gun.lx == 32767 && gun.ly == -32767);
+    sample.move_x = 0.0f;
+    sample.move_y = 0.0f;
+    xgrid2_lightgun_update(&gun_state, 1548, &sample, &gun);
+    CHECK(gun.on_screen && gun.lx == 32767);
+
+    memset(&gun_state, 0, sizeof(gun_state));
+    memset(&sample, 0, sizeof(sample));
+    sample.pointer_over_picture = true;
+    sample.pointer_x = 0.2f;
+    sample.pointer_y = 0.2f;
+    xgrid2_lightgun_update(&gun_state, 1000, &sample, &gun);
+    CHECK(gun.on_screen && !gun.trigger);
+    sample.pointer_reload = true;
+    xgrid2_lightgun_update(&gun_state, 1016, &sample, &gun);
+    CHECK(!gun.on_screen && !gun.trigger && gun.lx == 0 && gun.ly == 0);
+    xgrid2_lightgun_update(&gun_state, 1046, &sample, &gun);
+    CHECK(!gun.on_screen && gun.trigger);
+    xgrid2_lightgun_update(&gun_state, 1166, &sample, &gun);
+    CHECK(!gun.on_screen && gun.trigger);
+    sample.pointer_reload = false;
+    xgrid2_lightgun_update(&gun_state, 1167, &sample, &gun);
+    CHECK(gun.on_screen && !gun.trigger);
+
+    /* xbased light-gun reports: trigger in A, B/X/Y/black/white, aim and
+     * on-screen bit, with no stick-click digital bits. */
+    const uint32_t gun_words[XGRID2_PAD_WORDS] = {
+        (1u << 1) | (1u << 2) | (1u << 3) | (1u << 4) | (1u << 5) |
+            (1u << 6) | (1u << 7) | (1u << 8) | (1u << 9) | (1u << 10) |
+            (1u << 11) | (1u << 12) | (1u << 13),
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+    };
+    memset(&gun_state, 0, sizeof(gun_state));
+    memset(&pointer, 0, sizeof(pointer));
+    pointer.over_picture = true;
+    pointer.x = 0.25f;
+    pointer.y = -0.5f;
+    pointer.left = true;
+    xgrid2_pad_lightgun_from_words(&pad, gun_words, &pointer, &gun_state,
+                                   2000);
+    CHECK(pad.buttons == (NC_PAD_DPAD_UP | NC_PAD_DPAD_DOWN |
+                          NC_PAD_DPAD_LEFT | NC_PAD_DPAD_RIGHT |
+                          NC_PAD_START | NC_PAD_BACK | NC_PAD_GUN_ONSCREEN));
+    CHECK(pad.analog[0] == 0xff && pad.analog[1] == 0xff &&
+          pad.analog[2] == 0xff && pad.analog[3] == 0xff);
+    CHECK(pad.analog[4] == 0xff && pad.analog[5] == 0xff);
+    CHECK(pad.analog[6] == 0 && pad.analog[7] == 0);
+    CHECK(pad.lx == 8192 && pad.ly == 16384 && pad.rx == 0 && pad.ry == 0);
+
+    /* Center is (1, 0); off-screen clears the bit and gives (0, 0). */
+    pointer.left = false;
+    pointer.x = 0.0f;
+    pointer.y = 0.0f;
+    xgrid2_pad_lightgun_from_words(&pad, gun_words, &pointer, &gun_state,
+                                   2016);
+    CHECK(pad.buttons == (NC_PAD_DPAD_UP | NC_PAD_DPAD_DOWN |
+                          NC_PAD_DPAD_LEFT | NC_PAD_DPAD_RIGHT |
+                          NC_PAD_START | NC_PAD_BACK | NC_PAD_GUN_ONSCREEN));
+    CHECK(pad.lx == 1 && pad.ly == 0);
+
+    /* Right stick movement aims off-picture; triggers/reloads come from the
+     * shell pad words too. */
+    const uint32_t move_words[XGRID2_PAD_WORDS] = {
+        0, 0, 0, 16384, 0, 0, 9000,
+    };
+    memset(&gun_state, 0, sizeof(gun_state));
+    memset(&pointer, 0, sizeof(pointer));
+    xgrid2_pad_lightgun_from_words(&pad, move_words, &pointer, &gun_state,
+                                   3000);
+    CHECK((pad.buttons & NC_PAD_GUN_ONSCREEN) != 0);
+    xgrid2_pad_lightgun_from_words(&pad, move_words, &pointer, &gun_state,
+                                   3030);
+    CHECK(pad.lx > 1);
+    CHECK(pad.analog[0] == 0xff); /* right trigger fires */
+
+    const uint32_t reload_words[XGRID2_PAD_WORDS] = {
+        0, 0, 0, 0, 0, 20000, 0,
+    };
+    memset(&gun_state, 0, sizeof(gun_state));
+    pointer.over_picture = true;
+    pointer.x = 0.2f;
+    pointer.y = 0.2f;
+    xgrid2_pad_lightgun_from_words(&pad, reload_words, &pointer, &gun_state,
+                                   4000);
+    CHECK((pad.buttons & NC_PAD_GUN_ONSCREEN) == 0 && pad.analog[0] == 0 &&
+          pad.lx == 0 && pad.ly == 0);
+    xgrid2_pad_lightgun_from_words(&pad, reload_words, &pointer, &gun_state,
+                                   4016);
+    CHECK((pad.buttons & NC_PAD_GUN_ONSCREEN) == 0 && pad.analog[0] == 0 &&
+          pad.lx == 0 && pad.ly == 0);
+    xgrid2_pad_lightgun_from_words(&pad, reload_words, &pointer, &gun_state,
+                                   4046);
+    CHECK((pad.buttons & NC_PAD_GUN_ONSCREEN) == 0 && pad.analog[0] == 0xff);
+}
+
 static void test_frame_hash(void)
 {
     const char *tmp = getenv("TEMP");
@@ -1740,6 +1967,7 @@ int main(void)
     test_input_parse();
     test_input_module();
     test_mouse_module();
+    test_pad_mapping();
     test_frame_hash();
     test_format_response();
     if (g_failures != 0) {

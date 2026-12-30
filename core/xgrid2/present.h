@@ -69,6 +69,9 @@ void nc_present_set_down(int k);
 void nc_present_stats(float *fps, float *avg_ms, float *last_ms);
 /* A title frame has been on screen (any thread). */
 bool nc_present_shown(void);
+/* The picture's visible rectangle inside the window as 0..1 fractions:
+ * the left and top edges and its width and height. False before a frame. */
+bool nc_present_viewport(float *x, float *y, float *w, float *h);
 
 /* vsync.c - the panel's vsyncs to the emulated display's vblank clock (hwnd:
  * the window, on Windows: the display it is on). */

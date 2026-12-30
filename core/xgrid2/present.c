@@ -310,6 +310,33 @@ static void tween(HleFit *to)
     g_cur_on = true;
 }
 
+bool nc_present_viewport(float *x, float *y, float *w, float *h)
+{
+    if (!g_cur_on) {
+        return false;
+    }
+    const float x0 = (g_cur.sight[0] + 1.0f) * 0.5f;
+    const float y0 = (g_cur.sight[1] + 1.0f) * 0.5f;
+    const float x1 = (g_cur.sight[2] + 1.0f) * 0.5f;
+    const float y1 = (g_cur.sight[3] + 1.0f) * 0.5f;
+    if (!(x1 > x0) || !(y1 > y0)) {
+        return false;
+    }
+    if (x != NULL) {
+        *x = x0;
+    }
+    if (y != NULL) {
+        *y = y0;
+    }
+    if (w != NULL) {
+        *w = x1 - x0;
+    }
+    if (h != NULL) {
+        *h = y1 - y0;
+    }
+    return true;
+}
+
 static uint64_t g_presented_ns;     /* the last picture's present */
 static uint64_t g_fresh_ns;         /* the last one with a new frame of the game's */
 static bool g_run_over;             /* the game's run ended (nc_present_run_end): no frame of its to come */

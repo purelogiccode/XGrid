@@ -177,6 +177,14 @@ typedef struct NcSbcState {
     int8_t gear;
 } NcSbcState;
 void nc_sbc_set(unsigned player, const NcSbcState *s);
+/* What the front end last set for player's SBC controller. */
+bool nc_sbc_get(unsigned player, NcSbcState *out);
+/* XGrid input hook for Steel Battalion: called on the guest's controller poll
+ * after the port's state is gathered and before the 26-byte report is
+ * encoded, so a recording samples what the guest reads and replay can replace
+ * it at the same guest frame. The hook may change *state. */
+typedef void (*NcSbcInputHook)(unsigned player, NcSbcState *state);
+void nc_xid_set_sbc_input_hook(NcSbcInputHook hook);
 /* Its lights as the title last lit them, 0..15 each, in its report's order:
  * the 30 the panel's buttons have (button bit i + 3's), one unused, then
  * the gear lever's R, N, 1-5 */

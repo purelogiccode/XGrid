@@ -527,6 +527,17 @@ releases the mouse. `XGridCore2HostTests` covers fractional motion
 accumulation, button mapping, clamping, sequence updates and invalid-section
 handling.
 
+Core2's controller-kind mapping lives in `core/xgrid2/xgrid2_pad.c`. Standard
+gamepads and steering wheels decode the seven XGDI words into `NcPadState`
+(analog face and shoulder bytes, trigger scaling, thumb clicks and clamped
+sticks). Light-gun ports use the primary core's pointer aim/reload state
+machine and report the on-screen bit and aim through the left stick; Steel
+Battalion ports decode the packed `SbcPadState` words into `NcSbcState`, apply
+pointer aim and buttons unless the pad-aim flag is set, and feed `nc_sbc_set()`.
+xbased patch 0007 adds an SBC report hook and `nc_sbc_get()` so SBC guest polls
+are recorded and replayed like standard pads. `XGridCore2HostTests` covers the
+decode/encode round trip, analogue mapping and pointer/reload rules.
+
 Presentation uses the `DISPLAY` commands: `PRESENT_FILTER`, `PRESENT_FPS_LIMIT`,
 `PRESENT_FPS_OVERLAY`, `PRESENT_DIAGNOSTIC_OVERLAY`, `PRESENT_FRAME_SKIP`,
 `PRESENT_COLOR` and `PRESENT_GEOMETRY`. Host audio uses `AUDIO`: no argument

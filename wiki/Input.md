@@ -80,6 +80,11 @@ choice is part of the global input settings and a title's input profile.
   hatch and right-stick click to ignition. Hatch, ignition and the five system
   switches latch on a press.
 
+Core2 (xbased) supports the same controller types: steering wheels use the
+standard report under the wheel subtype, light guns aim and reload from the
+pointer, and Steel Battalion ports decode the full seven-word state and accept
+pointer aim and pointer buttons when the right stick is centred.
+
 Keyboard controls need the shell window focused; gamepads keep publishing while
 the core game window has focus. See
 [Controllers and input](https://github.com/purelogiccode/XGrid/blob/master/docs/guides/input.md#controller-types)
