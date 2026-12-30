@@ -80,6 +80,9 @@ block_ss.add(files('block/xgridiso.c'))
 block_ss.add(files('block/xgridzar.c'))
 block_ss.add(files('block/xgridfolder.c'))
 
+# Optional CPU clock cap shared by the TCG budget and its unit tests.
+system_ss.add(files('cpu/xgrid-cpu-pace.c'))
+
 # Runtime settings resolver: launch > command > environment > TOML > default.
 system_ss.add(files('settings/xgrid-settings.c'))
 

@@ -98,6 +98,10 @@ See [Network play](Network-Play).
 - **Skip startup animation** - skips the full Xbox boot animation sequence.
 - **Hard FPU emulation** - hardware-accelerated floating-point emulation (on by
   default; applies on the next power-on).
+- **CPU clock** - Off (uncapped host speed), Stock Xbox (733 MHz) or 1.4 GHz
+  (modded). Caps guest instruction issue to the selected console CPU clock;
+  guest timers, the TSC and the reported CPU frequency stay unchanged. Applies
+  on the next launch. Core2 supports it when its manifest lists `cpu-clock`.
 - **Cache shaders to disk** - caches compiled shaders so later launches stutter
   less (on by default). Core2 maps this to its shader prebuild setting; the
   shell's cache size, Clear cache and per-title cache actions cover both cores'
@@ -113,7 +117,8 @@ See [Network play](Network-Play).
   it)
   provide are hidden: xemu firmware and HDD files, save-state session switches,
   audio DSP switches, Chihiro, developer/gdbstub and LAN adapter (pcap)
-  controls. Core2 supports HDR output, format, paper/peak white and tone-map
+  controls. Core2 supports **CPU clock** when its manifest lists `cpu-clock`,
+  HDR output, format, paper/peak white and tone-map
   when its manifest lists `hdr`, the
   console profile when its manifest lists `console-profile`,
   **Preferred Vulkan GPU** when it lists `vulkan-device`, **Shader runtime**
@@ -138,7 +143,7 @@ See [Network play](Network-Play).
   Player 1 Slot A are omitted for that launch, HDR (unless the manifest lists
   `hdr`) and the gdbstub are disabled, 256 MB RAM becomes 128 MB, unsupported
   audio backends fall back to **Auto**, and manifest-gated launch options (`hdr`,
-  `audio-wav`, `audio-voice-workers`,
+  `memory-units`, `cpu-clock`, `audio-wav`, `audio-voice-workers`,
   `vulkan-device`, `controller-kinds`) are omitted when the manifest does not
   list them. Per-title tuning uses the same gating. Running-core commands also
   follow the active manifest: recording, input recording/TAS, save states,

@@ -465,12 +465,37 @@ public sealed class XemuCoreHostingTests : IDisposable
         Assert.DoesNotContain(arguments, argument => argument.StartsWith("video=", StringComparison.Ordinal));
         Has(arguments, "prebuild=0");
         Has(arguments, "net=nat");
+        Assert.DoesNotContain(arguments, argument => string.Equals(argument, "--cpu-clock", StringComparison.Ordinal));
         Has(arguments, "dns=46.101.64.175");
         Has(arguments, "voice=1");
         Has(arguments, "voicemic=0");
         Has(arguments, "voicemicgain=1.5");
         Has(arguments, "voiceear=1");
         Has(arguments, "voiceeargain=0.25");
+    }
+
+    [Fact]
+    public void BuildCore2Arguments_MapsAndGatesTheCpuClockCap()
+    {
+        var settings = new XemuLaunchSettings
+        {
+            CoreFlavor = XemuLaunchSettings.CoreFlavorXBased,
+            WorkingDirectory = @"C:\xgrid\work",
+            DvdPath = @"C:\games\game.iso",
+            CpuClock = XemuCpuClock.Stock,
+            CpuClockSupported = true,
+        };
+
+        IReadOnlyList<string> arguments = XemuCoreProcess.BuildCore2Arguments(settings);
+        Assert.Contains(arguments, argument => string.Equals(argument, "--cpu-clock", StringComparison.Ordinal));
+        Assert.Contains(arguments, argument => string.Equals(argument, "stock", StringComparison.Ordinal));
+
+        IReadOnlyList<string> gated = XemuCoreProcess.BuildCore2Arguments(settings with
+        {
+            CpuClockSupported = false,
+        });
+        Assert.DoesNotContain(gated, argument => string.Equals(argument, "--cpu-clock", StringComparison.Ordinal));
+        Assert.DoesNotContain(gated, argument => string.Equals(argument, "stock", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -537,6 +562,12 @@ public sealed class XemuCoreHostingTests : IDisposable
             error => error.Contains("HDR", StringComparison.Ordinal));
         Assert.DoesNotContain((settings with { Hdr = true }).Validate(),
             error => error.Contains("HDR", StringComparison.Ordinal));
+        Assert.Contains((settings with { CpuClock = XemuCpuClock.Boost, CpuClockSupported = false }).Validate(),
+            error => error.Contains("CPU clock", StringComparison.Ordinal));
+        Assert.DoesNotContain((settings with { CpuClock = XemuCpuClock.Boost }).Validate(),
+            error => error.Contains("CPU clock", StringComparison.Ordinal));
+        Assert.Contains((settings with { CpuClock = "turbo" }).Validate(),
+            error => error.Contains("CPU clock", StringComparison.Ordinal));
         Assert.DoesNotContain((settings with { FullscreenExclusive = true }).Validate(),
             error => error.Contains("exclusive fullscreen", StringComparison.Ordinal));
         string missingCard = Path.Combine(_root, "card.bin");

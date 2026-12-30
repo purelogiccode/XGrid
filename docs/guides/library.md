@@ -336,7 +336,9 @@ image path.
 The row's quick selectors set guest memory (64, 128 or 256 MB experimental), the
 renderer, texture filtering, the presentation filter, shader preset and shader
 preset parameters. The gear button opens
-**Per-title settings**: the **Core** row can force the primary xgrid core or the
+**Per-title settings**: the **CPU clock** row caps guest instruction issue for
+this title (Off, Stock Xbox 733 MHz or 1.4 GHz modded); the **Core** row can
+force the primary xgrid core or the
 secondary xbased core (Core2) for that title or inherit the global choice.
 Every graphics field can be inherited, overridden or reset individually, the
 effective configuration can be compared with the global one and copied, and an

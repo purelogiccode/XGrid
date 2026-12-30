@@ -72,6 +72,11 @@ Known platform limits:
   blending, class `0x19` image-blit clip rectangles and fixed-function depth
   clipping implemented in the core match the hardware pgraph test images
   (within 1-level filtering rounding on edge probes).
+- Both cores offer an optional CPU clock cap in **Settings -> System** (Off,
+  Stock Xbox 733 MHz or 1.4 GHz modded), also as a per-title override. It caps
+  guest instruction issue with a 1.45-cycles-per-instruction timing model and
+  leaves guest timers, the TSC and the reported CPU frequency unchanged; Core2
+  advertises it as `cpu-clock` (patch 0026).
 - Core2 supports HDR10 and scRGB output with paper/peak white and clip/soft
   tone-mapping when its manifest lists `hdr` (patch 0024). The existing window
   passes, shader presets and overlays render into an SDR image and a final pass

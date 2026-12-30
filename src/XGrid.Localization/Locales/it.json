@@ -1509,6 +1509,9 @@
     "ui.default_emulation_core": "Nucleo di emulazione predefinito",
     "ui.explicit_core_binary_path": "Percorso del binario del nucleo esplicito",
     "ui.used_when_the_core_selection_is_explicit_core_binary": "Usato quando la selezione del nucleo è Binario del nucleo esplicito.",
-    "ui.path_to_an_emulator_binary_for_the_explicit_core_selection": "Percorso di un binario dell'emulatore per la selezione del nucleo esplicita"
+    "ui.path_to_an_emulator_binary_for_the_explicit_core_selection": "Percorso di un binario dell'emulatore per la selezione del nucleo esplicita",
+    "ui.cpu_clock": "Clock CPU",
+    "ui.cpu_clock_cap_hint": "Limita la velocità di esecuzione delle istruzioni guest al clock della console selezionata. Disattivato è senza limiti; timer guest e frequenza CPU riportata restano invariati. Si applica al prossimo avvio.",
+    "ui.choose_the_cpu_clock_cap_for_the_next_launch": "Scegli il limite di clock CPU per il prossimo avvio"
   }
 }

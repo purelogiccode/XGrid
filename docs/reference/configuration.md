@@ -46,6 +46,7 @@ platform.
 | `--aspect <mode>` | `native`, `auto`, `4x3` (or `4:3`) or `16x9` (or `16:9`). |
 | `--fit <mode>` | `center`, `scale` or `stretch`. |
 | `--ram <64\|128\|256>` | Guest RAM in megabytes; 256 is experimental. |
+| `--cpu-clock <mode>` | CPU clock cap: `off` (uncapped), `stock` (733 MHz) or `boost` (1.4 GHz). Shell session override; the core setting is `[perf] cpu_clock`. |
 | `--audio <backend>` | `auto`, `wasapi`, `dsound`, `pa`, `alsa`, `jack`, `pipewire`, `oss`, `sndio`, `sdl`, `coreaudio`, `none` or `wav`. |
 | `--audio-device <id>` | Backend-specific output device. DirectSound uses a device GUID, WASAPI an endpoint ID; the other backends use their device/server name. |
 | `--headless` | Run without the shell window; see [Command line and headless](../guides/headless.md). |
@@ -177,6 +178,7 @@ The shell writes indented JSON. The main fields are:
 | `SkipBootAnimation` | Skip the full Xbox boot animation. |
 | `HardFpu` | Use hardware-accelerated FPU emulation (default `true`). |
 | `CacheShaders` | Cache compiled shaders to disk (default `true`). |
+| `CpuClock` | Optional CPU clock cap: `off` (uncapped, default), `stock` (733 MHz) or `boost` (1.4 GHz). Caps guest instruction issue; guest timers, TSC and the reported CPU frequency stay unchanged. Applies on the next launch; Core2 requires its manifest's `cpu-clock` feature. |
 | `MediaReadahead` | Decoded disc blocks prefetched for CHD, CCI and ZArchive: 0-4, default 2. |
 | `ShowFpsOverlay` | Draw the core-side frame-rate overlay. Applies live. |
 | `ShowDiagnosticOverlay` | Draw the core-side diagnostics overlay. Applies live. |
@@ -219,7 +221,7 @@ The shell writes indented JSON. The main fields are:
 | `Netplay` | Lobby URL, display name and transport (`auto`, `direct` or `relay`) for Xbox System Link rooms and the Chihiro cabinet-link room. |
 | `Network` | Per-launch network profile (`default`, `insignia` or `lan`), the Insignia primary/secondary IPv4 resolvers, the pcap adapter name and the semicolon-separated NAT port-forward rules (`host:guest:protocol`). Invalid addresses fall back to the defaults and malformed rules are dropped. |
 | `RecentGames` | Recently launched titles (path, title and UTC time), newest first, up to 10. |
-| `TitleOverrides` | Per-title overrides keyed by `title:XXXXXXXX` or image path. Each row is a nullable delta: per-title `Core` (`xgrid` or `xbased`; null inherits `CoreSelection`), RAM, presentation filter, an expanded `Graphics` object, an optional `VideoFlags` object (video aspect plus 480p, 720p, 1080i and PAL-60 flags) and an optional `Input` profile. The original `Renderer` and `Filtering` members are read from older files and migrated into `Graphics`. |
+| `TitleOverrides` | Per-title overrides keyed by `title:XXXXXXXX` or image path. Each row is a nullable delta: per-title `Core` (`xgrid` or `xbased`; null inherits `CoreSelection`), RAM, `CpuClock` (`off`, `stock` or `boost`), presentation filter, an expanded `Graphics` object, an optional `VideoFlags` object (video aspect plus 480p, 720p, 1080i and PAL-60 flags) and an optional `Input` profile. The original `Renderer` and `Filtering` members are read from older files and migrated into `Graphics`. |
 | `DonationEmail` | Optional email used to recognize a donation; stored locally and sent only to the donation check. |
 | `HasDonated` | `true` after the donation service confirms a completed donation; hides the banner permanently. Closing the banner with its X button is per-run and is not saved. |
 | `DonationLastCheckedUtc` | Last successful or attempted donation check, in UTC. |
@@ -259,7 +261,7 @@ complete file, so two launches cannot inherit each other's state.
 | `[display.geometry]` | `integer_scale`, `overscan`, `cropl`, `cropr`, `cropt`, `cropb` |
 | `[display.window]` | `startup_size`, `last_width`, `last_height`, `vsync`, `fullscreen_on_startup`, `fullscreen_exclusive` |
 | `[display.ui]` | `show_menubar`, `show_notifications`, `fit`, `aspect_ratio` |
-| `[perf]` | `hard_fpu`, `cache_shaders` |
+| `[perf]` | `hard_fpu`, `cache_shaders`, `cpu_clock` (`off`, `stock` or `boost`) |
 | `[input.bindings]` | `port1 = 'keyboard'` when the shell supplies the pad, plus `portN_driver` selecting each port's XID device (`usb-xbox-gamepad`, `usb-xbox-gamepad-s`, `usb-xbox-wheel`, `usb-xbox-lightgun` or `usb-xbox-steel-battalion`). |
 | `[input.peripherals.portN]` | `peripheral_type_0/1` and `peripheral_param_0/1` for each of the four controller ports; type `1` is a memory unit and type `2` is an Xbox Live Communicator headset. |
 | `[audio]` | `use_dsp`, `use_dsp_jit`, `hrtf`, `surround`, `volume_limit` |
@@ -419,7 +421,7 @@ Shell-side feature keys that Core2 can add as support lands include
 `frame-rate-limit`, `frame-skip`, `overlay-diagnostics`, `overlay-stats`,
 `overlay-input`, `overlay-style`, `vulkan-device`, `shader-runtime`,
 `audio-dsp-options`, `audio-voice-workers`, `audio-wav`, `audio-device`, `soft-fpu`,
-`network-lan`, `network-lan-udp`, `network-port-forward`, `network-system-link`, `gdbstub`,
+`cpu-clock`, `network-lan`, `network-lan-udp`, `network-port-forward`, `network-system-link`, `gdbstub`,
 `console-profile`, `headless`, `media`, `media-readahead` and `ram-256`.
 `network-lan-udp` lists Core2's LAN profile over xbased's UDP broadcast
 backend (`net=lan`), distinct from the primary core's pcap `network-lan`
@@ -446,7 +448,8 @@ Core2 manifest currently advertises `playback`, `present`, `input`, `stats`,
 `audio-voice-workers`, `audio-device`, `frame-rate-limit`, `frame-skip`,
 `media`, `vulkan-device`, `shader-runtime`, `present-mode-advanced`,
 `exclusive-fullscreen`, `overlay-diagnostics`, `overlay-stats`,
-`overlay-input`, `overlay-style`, `console-profile`, `hdr` and `memory-units`.
+`overlay-input`, `overlay-style`, `console-profile`, `hdr`, `memory-units` and
+`cpu-clock`.
 `recording` lists
 Core2's MJPEG AVI video recorder with 48 kHz stereo PCM audio through the
 `RECORD` commands (patches 0018 and 0019). `vulkan-device` lists Core2's
@@ -459,7 +462,10 @@ auto|vsync|mailbox|immediate|vrr` mapping to xbased's swapchain present modes
 `--paper-white N`, `--peak-white N` and `--tone-map clip|soft` HDR output with
 SDR fallback and SDR-identical captures (patch 0024); `memory-units` lists
 Core2's eight-slot FATX memory-unit support (`--mu PLAYER:SLOT:PATH`, runtime
-`XMU` attach/detach/status/path, patch 0025); `exclusive-fullscreen` lists Core2's `--fullscreen-exclusive`
+`XMU` attach/detach/status/path, patch 0025); `cpu-clock` lists Core2's
+`--cpu-clock off|stock|boost` instruction-issue cap at 733 MHz or 1.4 GHz
+(patch 0026), with the same 1.45-cycles-per-instruction timing model as the
+primary core; `exclusive-fullscreen` lists Core2's `--fullscreen-exclusive`
 mode switch through SDL with borderless fallback; `network-port-forward` lists
 Core2's `hostfwd=HOST:GUEST:PROTO` NAT port-forward support (patch 0021, up to 32 rules);
 `network-system-link` lists Core2's `net=udp` tunnel backend (`udpbind=` and

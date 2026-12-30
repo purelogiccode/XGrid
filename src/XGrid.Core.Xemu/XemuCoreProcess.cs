@@ -358,6 +358,13 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
                 XemuControllerKinds.NormalizePorts(settings.ControllerKinds)));
         }
 
+        if (settings.CpuClockSupported
+            && !string.Equals(settings.CpuClock, XemuCpuClock.Off, StringComparison.Ordinal))
+        {
+            arguments.Add("--cpu-clock");
+            arguments.Add(XemuCpuClock.Normalize(settings.CpuClock));
+        }
+
         if (settings.VolumeLimit < 1.0)
         {
             arguments.Add("--volume");

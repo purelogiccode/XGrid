@@ -100,6 +100,11 @@ public static class TitleOverrideDescription
             Add("Guest memory", RamLabel(ram));
         }
 
+        if (normalized.CpuClock is { } cpuClock)
+        {
+            Add("CPU clock", XemuCpuClock.Label(cpuClock));
+        }
+
         if (normalized.Filter is { } filter)
         {
             Add("Presentation filter", FilterLabel(filter));
@@ -329,6 +334,11 @@ public static class TitleOverrideDescription
                 RamLabel(global.RamMb),
                 RamLabel(effective.RamMb),
                 global.RamMb != effective.RamMb),
+            new(
+                "CPU clock",
+                XemuCpuClock.Label(global.CpuClock),
+                XemuCpuClock.Label(effective.CpuClock),
+                !string.Equals(global.CpuClock, effective.CpuClock, StringComparison.Ordinal)),
             new(
                 "Renderer",
                 RendererLabel(global.Graphics.Renderer),

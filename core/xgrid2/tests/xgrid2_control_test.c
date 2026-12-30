@@ -26,6 +26,7 @@
 #include "xgrid2_xmu.h"
 #include "xgrid-core/input/xgrid-input-latency.h"
 #include "native/core/console_profile.h"
+#include "native/cpu/cpu_pace.h"
 
 #include <dirent.h>
 #include <stdio.h>
@@ -146,6 +147,7 @@ static void test_cli_parse(void)
         "--preset-params", "CRTgamma=2.4",
         "--vulkan-device=AMD Radeon RX 7900 XTX",
         "--controller-kinds", "gamepad,steering_wheel,light_gun,steel_battalion",
+        "--cpu-clock", "stock",
         "--volume", "0.5",
         "--audio-wav", "capture.wav",
         "--audio-device", "Speakers",
@@ -187,6 +189,7 @@ static void test_cli_parse(void)
           strcmp(cli.vulkan_device, "AMD Radeon RX 7900 XTX") == 0);
     CHECK(cli.controller_kinds != NULL &&
           strcmp(cli.controller_kinds, "gamepad,steering_wheel,light_gun,steel_battalion") == 0);
+    CHECK(cli.cpu_clock != NULL && strcmp(cli.cpu_clock, "stock") == 0);
     CHECK(cli.volume != NULL && strcmp(cli.volume, "0.5") == 0);
     CHECK(cli.audio_wav != NULL && strcmp(cli.audio_wav, "capture.wav") == 0);
     CHECK(cli.audio_device != NULL && strcmp(cli.audio_device, "Speakers") == 0);
@@ -219,6 +222,14 @@ static void test_cli_parse(void)
     error[0] = '\0';
     CHECK(xgrid2_cli_parse(3, bad_present, &cli, error, sizeof(error)) != 0);
     CHECK(strstr(error, "--present-mode") != NULL);
+
+    char *cpu_clock_eq[] = { "XGridCore2", "--cpu-clock=boost", "game.iso" };
+    CHECK(xgrid2_cli_parse(3, cpu_clock_eq, &cli, error, sizeof(error)) == 0);
+    CHECK(cli.cpu_clock != NULL && strcmp(cli.cpu_clock, "boost") == 0);
+    char *bad_cpu_clock[] = { "XGridCore2", "--cpu-clock", "turbo", "game.iso" };
+    error[0] = '\0';
+    CHECK(xgrid2_cli_parse(4, bad_cpu_clock, &cli, error, sizeof(error)) != 0);
+    CHECK(strstr(error, "--cpu-clock") != NULL);
 
     char *hdr_defaults[] = { "XGridCore2", "game.iso" };
     CHECK(xgrid2_cli_parse(2, hdr_defaults, &cli, error, sizeof(error)) == 0);
@@ -3235,6 +3246,51 @@ static void test_record_module(void)
     test_remove_tree(dir);
 }
 
+static void test_cpu_pace(void)
+{
+    nc_cpu_pace_set_mhz(0);
+    CHECK(nc_cpu_pace_mhz() == 0);
+    nc_cpu_pace_set_mhz(733);
+    CHECK(nc_cpu_pace_mhz() == 733);
+    nc_cpu_pace_set_mhz(1400);
+    CHECK(nc_cpu_pace_mhz() == 1400);
+    nc_cpu_pace_set_mhz(1234);
+    CHECK(nc_cpu_pace_mhz() == 0);
+
+    CHECK(nc_cpu_pace_ps_per_insn(0) == 0);
+    CHECK(nc_cpu_pace_ps_per_insn(733) == 1977);
+    CHECK(nc_cpu_pace_ps_per_insn(1400) == 1035);
+
+    NcCpuPace pace;
+    nc_cpu_pace_reset(&pace, 733);
+    CHECK(nc_cpu_pace_refill(&pace, 4096, 1000000ull) == 0);
+    uint64_t due = nc_cpu_pace_refill(&pace, 4096, 1000000ull);
+    CHECK(due == 1008097ull);
+    CHECK(pace.frac_ps == 792);
+    due = nc_cpu_pace_refill(&pace, 4096, 1008097ull);
+    CHECK(due == 1016195ull);
+    CHECK(pace.frac_ps == 584);
+
+    nc_cpu_pace_reset(&pace, 1400);
+    CHECK(nc_cpu_pace_refill(&pace, 4096, 0ull) == 0);
+    due = nc_cpu_pace_refill(&pace, 4096, 0ull);
+    CHECK(due == 4239ull);
+    CHECK(pace.frac_ps == 360);
+
+    nc_cpu_pace_reset(&pace, 733);
+    CHECK(nc_cpu_pace_refill(&pace, 4096, 0ull) == 0);
+    CHECK(nc_cpu_pace_refill(&pace, 4096, 10000000ull) == 0);
+    CHECK(pace.due_ns == 10000000ull);
+    CHECK(nc_cpu_pace_refill(&pace, 4096, 10000000ull) == 10008098ull);
+
+    nc_cpu_pace_reset(&pace, 0);
+    CHECK(nc_cpu_pace_refill(&pace, 4096, 10000000ull) == 0);
+
+    /* Leave the process-wide setting disabled for any later test. */
+    nc_cpu_pace_set_mhz(0);
+    CHECK(nc_cpu_pace_mhz() == 0);
+}
+
 static void test_format_response(void)
 {
     Xgrid2ControlRequest req;
@@ -3307,6 +3363,7 @@ int main(void)
     test_presentation_filter();
     test_record_parse();
     test_record_module();
+    test_cpu_pace();
     test_format_response();
     if (g_failures != 0) {
         fprintf(stderr, "%d control protocol check(s) failed\n", g_failures);

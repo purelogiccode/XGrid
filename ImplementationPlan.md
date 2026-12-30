@@ -1279,8 +1279,18 @@ than by release. Effort is S (days), M (weeks) or L (months).
 - [ ] **APU and Chihiro audio (M-L)** - cyclic voice-list lockup, surround hangs
       and missing Chihiro effects.
 - [x] **256 MB guest RAM (S)** - optional experimental `sys.mem_limit`.
-- [ ] **CPU clock control (M)** - optional experimental CPU frequency
-      selection; needs a tested timing model.
+- [x] **CPU clock control (M)** - optional experimental instruction-issue cap
+      (Off/uncapped, Stock Xbox 733 MHz or 1.4 GHz modded) available in Settings
+      and per-title tuning on both cores. The tested timing model charges 1.45
+      Pentium III cycles per guest instruction (1977 ps at 733 MHz, 1035 ps at
+      1.4 GHz), refills a 4096-instruction budget and drops debt beyond a 2 ms
+      lag; guest timers, the TSC and the reported CPU frequency stay unchanged.
+      The primary core implements it in `xgrid-core/cpu/xgrid-cpu-pace.c` with
+      a TCG `icount_decr` budget (patch `0259`, `[perf] cpu_clock`); Core2 uses
+      the x86-64 JIT block budget and save-wait-restore stub in xbased patch
+      `0026` (`--cpu-clock`, manifest feature `cpu-clock`). Shell launch,
+      validation, capability gating, per-title overrides and native/host tests
+      cover the setting; with the cap off no per-block work is emitted.
 - [~] **Rewind (L, research)** - Deferred by product decision; frame-accurate
       rewind is not planned.
       Input replay is the first step.
@@ -1376,7 +1386,7 @@ display.
 1. Texture packs when test packs exist.
 2. Core-native Chihiro GD-ROM mount.
 3. Disc/video accuracy and APU/Chihiro audio.
-4. CPU clock control; rewind is deferred by product decision.
+4. Rewind is deferred by product decision.
 
 ## 6. Reliability, data safety and engineering hygiene
 
@@ -1586,7 +1596,7 @@ contract, the shell never parses a frame and upstream edits need a patch
 record. Effort is S (days), M (weeks) or L (months).
 
 The automatic next-disc prompt stays in §4.5, texture packs, core-native
-Chihiro GD-ROM mounting and CPU clock control stay in §3.7/§5.3-§5.4, and
+Chihiro GD-ROM mounting stay in §3.7/§5.3-§5.4, and
 accuracy work stays in §5.4. Those are not duplicated below.
 
 | Candidate | Owner | Effort | Status |
@@ -1959,7 +1969,7 @@ security work.
   Revisit if RA adds Xbox support. A local watch/achievement engine is possible
   but is a content project, not an emulator feature.
 - **Automatic next-disc prompt** - already tracked in §4.5.
-- **Texture packs, core-native Chihiro GD-ROM, CPU clock control** - already
+- **Texture packs, core-native Chihiro GD-ROM** - already
   tracked in §3.7 and §5.3-§5.4.
 - **A new core-accuracy feature** - §5.4 remains first: APU/Chihiro audio is the remaining core-accuracy work.
 

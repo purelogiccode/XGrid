@@ -111,6 +111,7 @@ saving.
 | **Guest memory** | 64 MB (retail), 128 MB (debug kit) or 256 MB (experimental). A Chihiro launch is forced to 128 MB. |
 | **Skip startup animation** | Skips the full Xbox boot animation sequence. |
 | **Hard FPU emulation** | Uses hardware-accelerated floating-point emulation. On by default; applies on the next power-on. |
+| **CPU clock** | Off (uncapped host speed), Stock Xbox (733 MHz) or 1.4 GHz (modded). Caps guest instruction issue to the selected console CPU clock using a fixed 1.45-cycles-per-instruction timing model; guest timers, the TSC and the reported CPU frequency stay unchanged. Applies on the next launch. Core2 supports it when its manifest lists `cpu-clock`. |
 | **Cache shaders to disk** | Caches compiled shaders so later launches stutter less. On by default. Core2 maps this to its shader prebuild setting; the shell's cache size, Clear cache and per-title cache actions cover both cores' cache folders. |
 
 > Presentation filters, overlays, colour, geometry, crop, FXAA, downsampling,
@@ -123,7 +124,7 @@ of the System tab and controls for features Core2 does not provide are hidden
 instead of being offered. This includes xemu BIOS/MCPX/EEPROM and HDD files,
 save-state session switches, the audio DSP switches, Chihiro
 settings, the developer/gdbstub tab, LAN adapter (pcap) network controls and
-primary-only display controls Core2 does not list. Core2 supports **HDR output**
+primary-only display controls Core2 does not list. Core2 supports **CPU clock** when its manifest lists `cpu-clock`, **HDR output**
 (format, paper/peak white and tone-map) when its manifest lists `hdr`,
 **Preferred Vulkan GPU** when its manifest lists `vulkan-device`,
 **Shader runtime** when it lists `shader-runtime`, NAT port forwarding when it
@@ -152,7 +153,7 @@ core: memory-card images are omitted when the manifest lacks `memory-units`
 outside Player 1 Slot A is omitted for that launch, HDR (unless the manifest
 lists `hdr`) and the gdbstub are disabled, 256 MB guest memory is clamped to
 128 MB, unsupported audio backends fall back to **Auto**, and manifest-gated
-launch options (`hdr`, `memory-units`, `audio-wav`, `audio-voice-workers`,
+launch options (`hdr`, `memory-units`, `cpu-clock`, `audio-wav`, `audio-voice-workers`,
 `vulkan-device`, `controller-kinds`) are omitted when the manifest does not
 list them. Per-title tuning applies the same Core2 gating, including when the Core
 row is changed inside the dialog. Running-core commands also follow the active
@@ -346,7 +347,8 @@ Per-title overrides:
   otherwise by the image path.
 - The row's quick selectors set guest memory (64, 128, 256 experimental or
   inherit), renderer, texture filtering, the presentation filter, shader preset
-  and shader preset parameters. For a shader preset or its parameters, leaving
+  and shader preset parameters; the **CPU clock** cap is available in
+  **Per-title settings**. For a shader preset or its parameters, leaving
   the text empty inherits the global value; choosing the row's **Off**
   (preset disabled) or **Defaults** (preset parameter defaults) checkbox
   overrides the global value with that explicit empty setting for the title.
@@ -358,7 +360,8 @@ Per-title overrides:
   **Secondary core (xbased)** for this title without changing the global
   selection. The same choice is available directly from the Library context
   menu's **Core** submenu, which saves immediately.
-- The tuning surface covers the renderer, present mode, VSync, frame-rate limit
+- The tuning surface covers the CPU clock cap (Off, Stock Xbox 733 MHz or
+  1.4 GHz modded), renderer, present mode, VSync, frame-rate limit
   and frame skip, fullscreen, startup size, surface scale, texture filtering,
   anisotropic filtering, FXAA, downsampling, shader preset and parameters,
   aspect ratio, fit, overscan, per-edge crop, integer scale, colour adjustments,

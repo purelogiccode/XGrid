@@ -180,6 +180,28 @@ public sealed class LaunchArgumentsTests
     }
 
     [Fact]
+    public void Parse_ReadsAndAppliesTheCpuClockOverride()
+    {
+        LaunchArguments options = LaunchArguments.Parse(["--cpu-clock=boost"]);
+        Assert.False(options.HasErrors);
+        Assert.Equal(XemuCpuClock.Boost, options.CpuClock);
+        Assert.True(options.HasOverrides);
+
+        var settings = new EmulatorSettings();
+        options.ApplyTo(settings);
+        Assert.Equal(XemuCpuClock.Boost, settings.CpuClock);
+    }
+
+    [Fact]
+    public void Parse_RejectsAnUnknownCpuClock()
+    {
+        LaunchArguments options = LaunchArguments.Parse(["--cpu-clock", "turbo"]);
+        Assert.True(options.HasErrors);
+        Assert.Null(options.CpuClock);
+        Assert.Contains("--cpu-clock", options.Errors[0], StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Parse_ReadsTheSessionOverrides()
     {
         LaunchArguments options = LaunchArguments.Parse(

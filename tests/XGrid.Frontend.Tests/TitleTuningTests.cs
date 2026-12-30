@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
+using XGrid.Core.Xemu;
 using XGrid.Frontend.Avalonia.Models;
 using XGrid.Frontend.Avalonia.Services;
 using XGrid.Frontend.Avalonia.ViewModels;
@@ -98,6 +99,38 @@ public sealed class TitleTuningTests
     }
 
     [Fact]
+    public void CpuClockOverride_RoundTripsThroughTheEditorAndDescription()
+    {
+        var global = new EmulatorSettings { CpuClock = XemuCpuClock.Off };
+        var title = new TitleOverride { CpuClock = XemuCpuClock.Boost };
+        var editor = new TitleGraphicsEditor(title, global, ["OPENGL", "VULKAN", "NULL"]);
+
+        TitleFieldRow clock = Assert.IsType<TitleFieldRow>(editor.Find("cpu-clock"));
+        Assert.True(clock.IsVisible);
+        Assert.Equal(XemuCpuClock.Boost, clock.SelectedOption.Key);
+        Assert.True(clock.IsOverridden);
+
+        clock.SelectedOption = clock.Options.First(option => string.Equals(option.Key, XemuCpuClock.Stock, StringComparison.Ordinal));
+        Assert.Equal(XemuCpuClock.Stock, title.CpuClock);
+        Assert.Contains("CPU clock: Stock Xbox (733 MHz) (title)",
+            TitleOverrideDescription.DescribeEffective(title, global), StringComparison.Ordinal);
+        Assert.Contains("CPU clock: Stock Xbox (733 MHz) (global Off (uncapped))",
+            TitleOverrideDescription.DescribeChanges(title, global), StringComparison.Ordinal);
+        Assert.Contains("CPU clock: Stock Xbox (733 MHz)",
+            TitleOverrideDescription.DescribeDelta(title), StringComparison.Ordinal);
+
+        string image = Path.Combine(Path.GetTempPath(), "xgrid-games", "cpu-clock.iso");
+        global.TitleOverrides[image] = title;
+        Assert.Equal(XemuCpuClock.Stock, global.WithTitleOverride(image).CpuClock);
+        Assert.Equal(XemuCpuClock.Off, global.CpuClock);
+
+        var invalid = new TitleOverride { CpuClock = "turbo" };
+        invalid.Normalize();
+        Assert.Null(invalid.CpuClock);
+        Assert.True(invalid.IsEmpty || invalid.CpuClock is null);
+    }
+
+    [Fact]
     public void ExpandedGraphicsWinOverTheLegacyShortcuts()
     {
         const string json = """
@@ -130,16 +163,19 @@ public sealed class TitleTuningTests
     {
         var row = new TitleOverride
         {
+            CpuClock = XemuCpuClock.Stock,
             Graphics = new TitleGraphicsOverride { SurfaceScale = 4, VSync = true },
             Input = new InputSettings { LeftDeadZonePercent = 40, SwapSticks = true },
         };
 
         TitleOverride clone = row.Clone();
+        clone.CpuClock = XemuCpuClock.Boost;
         clone.Graphics!.SurfaceScale = 8;
         clone.Graphics.VSync = false;
         clone.Input!.LeftDeadZonePercent = 10;
         clone.Input.SwapSticks = false;
 
+        Assert.Equal(XemuCpuClock.Stock, row.CpuClock);
         Assert.Equal(4, row.Graphics.SurfaceScale);
         Assert.True(row.Graphics.VSync);
         Assert.Equal(40, row.Input.LeftDeadZonePercent);

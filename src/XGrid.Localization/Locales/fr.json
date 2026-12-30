@@ -1509,6 +1509,9 @@
     "ui.default_emulation_core": "Noyau d'émulation par défaut",
     "ui.explicit_core_binary_path": "Chemin du binaire de noyau explicite",
     "ui.used_when_the_core_selection_is_explicit_core_binary": "Utilisé lorsque le choix du noyau est Binaire de noyau explicite.",
-    "ui.path_to_an_emulator_binary_for_the_explicit_core_selection": "Chemin vers un binaire d'émulateur pour la sélection de noyau explicite"
+    "ui.path_to_an_emulator_binary_for_the_explicit_core_selection": "Chemin vers un binaire d'émulateur pour la sélection de noyau explicite",
+    "ui.cpu_clock": "Horloge CPU",
+    "ui.cpu_clock_cap_hint": "Limite la vitesse d'exécution des instructions invitées à l'horloge de la console sélectionnée. Désactivé, aucune limite ; les minuteurs invités et la fréquence CPU signalée restent inchangés. S'applique au prochain lancement.",
+    "ui.choose_the_cpu_clock_cap_for_the_next_launch": "Choisir la limite d'horloge CPU pour le prochain lancement"
   }
 }

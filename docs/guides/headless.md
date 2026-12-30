@@ -409,7 +409,7 @@ case-insensitive and accept both `--name value` and `--name=value`.
 | --- | --- |
 | Launch | `--disc`, `--core`, `--data-dir`, `--bios`, `--mcpx`, `--eeprom`, `--hdd` |
 | Graphics | `--renderer`, `--scale`, `--filtering`, `--filter`, `--aspect`, `--fit` |
-| Machine | `--ram`, `--audio`, `--audio-device` |
+| Machine | `--ram`, `--cpu-clock`, `--audio`, `--audio-device` |
 | Headless | `--headless`, `--benchmark`, `--seconds`, `--frames`, `--guest-frames`, `--screenshot`, `--screenshot-at`, `--press-at`, `--summary`, `--gdb`, `--gdb-port`, `--gdb-wait`, `--gdb-remote` |
 
 `--seconds`, `--frames`, `--guest-frames`, `--screenshot`, `--summary` and

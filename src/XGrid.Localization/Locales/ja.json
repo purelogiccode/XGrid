@@ -1509,6 +1509,9 @@
     "ui.default_emulation_core": "既定のエミュレーションコア",
     "ui.explicit_core_binary_path": "明示的なコアバイナリのパス",
     "ui.used_when_the_core_selection_is_explicit_core_binary": "コア選択が「明示的なコアバイナリ」のときに使用されます。",
-    "ui.path_to_an_emulator_binary_for_the_explicit_core_selection": "明示的なコア選択に使うエミュレータバイナリのパス"
+    "ui.path_to_an_emulator_binary_for_the_explicit_core_selection": "明示的なコア選択に使うエミュレータバイナリのパス",
+    "ui.cpu_clock": "CPU クロック",
+    "ui.cpu_clock_cap_hint": "ゲスト命令の実行速度を選択した本体の CPU クロックに制限します。オフは無制限で、ゲストのタイマーと報告される CPU 周波数は変わりません。次回起動時に適用されます。",
+    "ui.choose_the_cpu_clock_cap_for_the_next_launch": "次回起動時の CPU クロック制限を選択"
   }
 }

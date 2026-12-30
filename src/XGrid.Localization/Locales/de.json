@@ -1509,6 +1509,9 @@
     "ui.default_emulation_core": "Standard-Emulationskern",
     "ui.explicit_core_binary_path": "Pfad zur expliziten Kern-Binärdatei",
     "ui.used_when_the_core_selection_is_explicit_core_binary": "Wird verwendet, wenn als Kernauswahl Explizite Kern-Binärdatei gewählt ist.",
-    "ui.path_to_an_emulator_binary_for_the_explicit_core_selection": "Pfad zu einer Emulator-Binärdatei für die explizite Kernauswahl"
+    "ui.path_to_an_emulator_binary_for_the_explicit_core_selection": "Pfad zu einer Emulator-Binärdatei für die explizite Kernauswahl",
+    "ui.cpu_clock": "CPU-Takt",
+    "ui.cpu_clock_cap_hint": "Begrenzt die Ausführungsgeschwindigkeit von Gastbefehlen auf den Takt der ausgewählten Konsole. Aus ist unbegrenzt; Gast-Timer und die gemeldete CPU-Frequenz bleiben unverändert. Gilt ab dem nächsten Start.",
+    "ui.choose_the_cpu_clock_cap_for_the_next_launch": "CPU-Taktbegrenzung für den nächsten Start wählen"
   }
 }

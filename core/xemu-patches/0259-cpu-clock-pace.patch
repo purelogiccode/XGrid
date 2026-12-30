@@ -1,0 +1,148 @@
+diff --git a/core/accel/tcg/cpu-exec.c b/core/accel/tcg/cpu-exec.c
+index d93cd173..9ffee6ee 100644
+--- a/core/accel/tcg/cpu-exec.c
++++ b/core/accel/tcg/cpu-exec.c
+@@ -33,7 +33,9 @@
+ #include "exec/translation-block.h"
+ #include "tcg/tcg.h"
+ #include "qemu/atomic.h"
++#include "qemu/processor.h"
+ #include "qemu/rcu.h"
++#include "qemu/timer.h"
+ #include "exec/log.h"
+ #include "qemu/main-loop.h"
+ #include "exec/icount.h"
+@@ -47,6 +49,7 @@
+ #include "tb-context.h"
+ #include "tb-internal.h"
+ #include "internal-common.h"
++#include "xgrid-core/cpu/xgrid-cpu-pace.h"
+ 
+ /* -icount align implementation. */
+ 
+@@ -928,6 +931,26 @@ static inline void cpu_loop_exec_tb(CPUState *cpu, TranslationBlock *tb,
+         return;
+     }
+ 
++    if (!icount_enabled()) {
++        /* CPU clock cap: the block spent its instruction budget. Refill it
++         * once the real console clock would have run those instructions. */
++        if (xgrid_cpu_pace_on) {
++            const uint32_t left = cpu->neg.icount_decr.u16.low;
++            const uint32_t used = left <= XGRID_CPU_PACE_BUDGET
++                                      ? XGRID_CPU_PACE_BUDGET - left
++                                      : XGRID_CPU_PACE_BUDGET;
++            const uint64_t due = xgrid_cpu_pace_tcg_refill(
++                used, (uint64_t)get_clock());
++            if (due != 0) {
++                while ((uint64_t)get_clock() < due) {
++                    cpu_relax();
++                }
++            }
++            cpu->neg.icount_decr.u16.low = XGRID_CPU_PACE_BUDGET;
++        }
++        return;
++    }
++
+     /* Instruction counter expired.  */
+     assert(icount_enabled());
+ #ifndef CONFIG_USER_ONLY
+diff --git a/core/accel/tcg/translator.c b/core/accel/tcg/translator.c
+index 2fa8c484..e729e34e 100644
+--- a/core/accel/tcg/translator.c
++++ b/core/accel/tcg/translator.c
+@@ -21,6 +21,7 @@
+ #include "internal-common.h"
+ #include "disas/disas.h"
+ #include "tb-internal.h"
++#include "xgrid-core/cpu/xgrid-cpu-pace.h"
+ 
+ static void set_can_do_io(DisasContextBase *db, bool val)
+ {
+@@ -45,6 +46,10 @@ static TCGOp *gen_tb_start(DisasContextBase *db, uint32_t cflags)
+ {
+     TCGv_i32 count = NULL;
+     TCGOp *icount_start_insn = NULL;
++    /* CPU clock cap: blocks draw their instructions from the budget in
++     * icount_decr.u16.low, as with icount, and stop below when it is spent. */
++    bool budget = (cflags & CF_USE_ICOUNT) ||
++                  (xgrid_cpu_pace_on && !(cflags & CF_NOIRQ));
+ 
+     if ((cflags & CF_USE_ICOUNT) || !(cflags & CF_NOIRQ)) {
+         count = tcg_temp_new_i32();
+@@ -53,7 +58,7 @@ static TCGOp *gen_tb_start(DisasContextBase *db, uint32_t cflags)
+                        sizeof(CPUState));
+     }
+ 
+-    if (cflags & CF_USE_ICOUNT) {
++    if (budget) {
+         /*
+          * We emit a sub with a dummy immediate argument. Keep the insn index
+          * of the sub so that we later (when we know the actual insn count)
+@@ -77,7 +82,7 @@ static TCGOp *gen_tb_start(DisasContextBase *db, uint32_t cflags)
+         tcg_gen_brcondi_i32(TCG_COND_LT, count, 0, tcg_ctx->exitreq_label);
+     }
+ 
+-    if (cflags & CF_USE_ICOUNT) {
++    if (budget) {
+         tcg_gen_st16_i32(count, tcg_env,
+                          offsetof(CPUState, neg.icount_decr.u16.low) -
+                          sizeof(CPUState));
+@@ -89,7 +94,7 @@ static TCGOp *gen_tb_start(DisasContextBase *db, uint32_t cflags)
+ static void gen_tb_end(const TranslationBlock *tb, uint32_t cflags,
+                        TCGOp *icount_start_insn, int num_insns)
+ {
+-    if (cflags & CF_USE_ICOUNT) {
++    if (icount_start_insn) {
+         /*
+          * Update the num_insn immediate parameter now that we know
+          * the actual insn count.
+diff --git a/core/config_spec.yml b/core/config_spec.yml
+index 7b558d12..840275a4 100644
+--- a/core/config_spec.yml
++++ b/core/config_spec.yml
+@@ -1084,3 +1084,11 @@ perf:
+   cache_shaders:
+     type: bool
+     default: true
++  # CPU clock cap: off leaves guest instruction issue uncapped, stock models
++  # the 733 MHz Xbox CPU and boost a 1.4 GHz modded console. Caps guest
++  # instruction throughput; guest timers and the reported CPU frequency stay
++  # unchanged. Applies on the next power-on.
++  cpu_clock:
++    type: enum
++    values: ['off', 'stock', 'boost']
++    default: 'off'
+diff --git a/core/ui/xemu.c b/core/ui/xemu.c
+index c23a346d..675a4004 100644
+--- a/core/ui/xemu.c
++++ b/core/ui/xemu.c
+@@ -48,6 +48,7 @@
+ #include "system/cpu-timers.h"
+ #include "xemu-present.hh"
+ #include "../xgrid-core/events/xgrid-events.h"
++#include "../xgrid-core/cpu/xgrid-cpu-pace.h"
+ #include "../xgrid-core/display/xgrid-display.h"
+ #include "../xgrid-core/display/xgrid-speed.h"
+ #include "../xgrid-core/display/xgrid-frame-sink.h"
+@@ -3001,6 +3002,20 @@ static bool xemu_lifecycle_configure(void *opaque, char *error, size_t size)
+     xgrid_settings_load_toml();
+     xgrid_settings_parse_arguments(state->argc, state->argv);
+     xgrid_setting_emit_all();
++    {
++        unsigned cpu_clock_mhz = 0;
++        if (g_config.perf.cpu_clock == CONFIG_PERF_CPU_CLOCK_STOCK) {
++            cpu_clock_mhz = 733;
++        } else if (g_config.perf.cpu_clock == CONFIG_PERF_CPU_CLOCK_BOOST) {
++            cpu_clock_mhz = 1400;
++        }
++        xgrid_cpu_pace_configure(cpu_clock_mhz);
++        if (cpu_clock_mhz != 0) {
++            fprintf(stderr, "xgrid: CPU clock cap %u MHz (%s)\n",
++                    cpu_clock_mhz,
++                    cpu_clock_mhz == 733 ? "stock Xbox" : "modded console");
++        }
++    }
+     xgrid_display_set_counters_only(
+         xgrid_setting_get(XGRID_SETTING_PRESENT_SINK_MODE, NULL) != 0);
+ 

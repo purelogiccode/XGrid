@@ -1509,6 +1509,9 @@
     "ui.default_emulation_core": "默认模拟核心",
     "ui.explicit_core_binary_path": "显式核心二进制文件路径",
     "ui.used_when_the_core_selection_is_explicit_core_binary": "当核心选择为显式核心二进制文件时使用。",
-    "ui.path_to_an_emulator_binary_for_the_explicit_core_selection": "显式核心选择所用的模拟器二进制文件路径"
+    "ui.path_to_an_emulator_binary_for_the_explicit_core_selection": "显式核心选择所用的模拟器二进制文件路径",
+    "ui.cpu_clock": "CPU 时钟",
+    "ui.cpu_clock_cap_hint": "将客户机指令执行速度限制为所选主机的 CPU 时钟。关闭时不限制；客户机计时器和报告的 CPU 频率保持不变。将在下次启动时生效。",
+    "ui.choose_the_cpu_clock_cap_for_the_next_launch": "选择下次启动的 CPU 时钟限制"
   }
 }

@@ -105,6 +105,7 @@ public static class XemuTomlWriter
         text.Append("[perf]\n");
         text.Append("hard_fpu = ").Append(Bool(settings.HardFpu)).Append('\n');
         text.Append("cache_shaders = ").Append(Bool(settings.CacheShaders)).Append('\n');
+        text.Append("cpu_clock = '").Append(XemuCpuClock.Normalize(settings.CpuClock)).Append("'\n");
         text.Append('\n');
 
         // Bind the core's keyboard controller to port 1 when the shell supplies

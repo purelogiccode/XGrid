@@ -29,6 +29,7 @@
 #include "native/cpu/rcp_p3.h"
 #include "native/cpu/rsqrt_p3.h"
 #include "native/cpu/spin.h"
+#include "native/cpu/cpu_pace.h"
 #include "native/core/devenv.h"
 #ifdef XBASED_UWP
 #include "native/core/jit_mem.h"
@@ -79,6 +80,8 @@ struct alignas(64) NcFrame {
     uint32_t vac;            /* the guest's AC flag (the host's would check alignment in ring 3) */
     struct Block *stale;     /* the block whose guest code changed (self_check), on its way to s_lookup */
     alignas(16) uint8_t fx[512]; /* FXSAVE image: x87/MMX, MXCSR, XMM */
+    int32_t pace_budget;     /* CPU clock cap: guest instructions left in this refill */
+    uint32_t pace_pad;
 };
 
 static_assert(offsetof(NcFrame, fx) % 16 == 0, "FXSAVE needs 16-byte alignment");
@@ -178,6 +181,9 @@ struct NcCpu {
     uint8_t *s_enter = nullptr, *s_restore = nullptr, *s_exit = nullptr, *s_sysop = nullptr;
     uint8_t *s_lookup = nullptr, *s_dispatch = nullptr, *s_dispatch_rip = nullptr, *s_hlt = nullptr;
     uint8_t *s_ret_reset = nullptr;
+    uint8_t *s_pace = nullptr;
+    unsigned pace_mhz = 0;
+    NcCpuPace pace {};
     /* blocks */
     std::unordered_map<uint32_t, Block *> blocks;      /* by guest eip (not bypass) */
     std::unordered_map<uint32_t, Block *> bypass;      /* the bypass translations */
@@ -263,6 +269,13 @@ static uint64_t tsc_hz()
 static uint64_t tsc_ratio_q32()
 {
     return (uint64_t)(((unsigned __int128)733333333u << 32) / tsc_hz());
+}
+
+static uint64_t pace_mono_ns()
+{
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (uint64_t)ts.tv_sec * 1000000000ull + (uint64_t)ts.tv_nsec;
 }
 
 /* ----------------------------------------------------- register mapping */
@@ -357,6 +370,7 @@ static void call_abs(Asm &a, const void *fn)
 
 extern "C" uint8_t *nc_x86_sysop_entry(NcFrame *f);
 extern "C" uint8_t *nc_x86_lookup_entry(NcFrame *f);
+extern "C" void nc_x86_pace_refill(NcFrame *f);
 
 #ifdef XBASED_UWP
 static bool build_stubs_in(NcCpu *cpu);
@@ -480,6 +494,20 @@ static bool build_stubs(NcCpu *cpu)
     a.op(ZYDIS_MNEMONIC_FXSAVE, {M(ZYDIS_REGISTER_R15, offsetof(NcFrame, fx), 512)});
     host_env(a);
     a.jmp(cpu->s_exit);
+
+    /* pace: the CPU clock cap's instruction budget ran out (R13D holds the
+     * guest EIP, next_code is the dispatcher), wait for the refill on the
+     * guest CPU thread, then restore the guest and re-dispatch the block. */
+    a.p = (uint8_t *)(((uintptr_t)a.p + 63) & ~(uintptr_t)63);
+    cpu->s_pace = a.p;
+    save_state(a);
+    host_env(a);
+    a.op(ZYDIS_MNEMONIC_MOV, {R(ZYDIS_REGISTER_RCX), R(ZYDIS_REGISTER_R15)});
+    a.op(ZYDIS_MNEMONIC_MOV, {R(ZYDIS_REGISTER_RDI), R(ZYDIS_REGISTER_R15)}); /* System V's first argument */
+    a.op(ZYDIS_MNEMONIC_SUB, {R(ZYDIS_REGISTER_RSP), I(32)});
+    call_abs(a, (const void *)nc_x86_pace_refill);
+    a.op(ZYDIS_MNEMONIC_ADD, {R(ZYDIS_REGISTER_RSP), I(32)});
+    a.jmp(cpu->s_restore);
 
     /* sysop: rip and sysop_info stored; the core's callback, then wherever
      * the frame's EIP is (or out, for a null next) */
@@ -1892,6 +1920,29 @@ static Block *translate(NcCpu *cpu, uint32_t eip, bool bypass)
         a.op(ZYDIS_MNEMONIC_MOV, {R(ZYDIS_REGISTER_R11B), M(ZYDIS_REGISTER_R11, 0, 1)});
     }
 
+    /* CPU clock cap: take this block's guest instructions from the frame's
+     * budget before running them. The guest flags stay live in the host's
+     * RFLAGS across blocks, so save and restore them around the check. The
+     * decrement is committed only when the block fits, so the slow path's
+     * refill charges only instructions that actually ran. The immediate count
+     * is patched once translation knows the block's length. */
+    uint8_t *pace_imm = nullptr;
+    if (!bypass && cpu->pace_mhz) {
+        a.op(ZYDIS_MNEMONIC_PUSHFQ, {});
+        a.op(ZYDIS_MNEMONIC_MOV, {R(ZYDIS_REGISTER_R11D), FR4(pace_budget, 0)});
+        a.op(ZYDIS_MNEMONIC_SUB, {R(ZYDIS_REGISTER_R11D), I(0x7FFFFFFF)});
+        pace_imm = a.p - 4;
+        uint8_t *fast = a.jcc(0x9, nullptr); /* jns: block fits the budget */
+        a.op(ZYDIS_MNEMONIC_POPFQ, {});
+        a.op(ZYDIS_MNEMONIC_MOV, {R(ZYDIS_REGISTER_R11), I((int64_t)(uintptr_t)cpu->s_dispatch)});
+        a.op(ZYDIS_MNEMONIC_MOV, {FR8(next_code, 0), R(ZYDIS_REGISTER_R11)});
+        a.op(ZYDIS_MNEMONIC_MOV, {R(ZYDIS_REGISTER_R13D), I((int32_t)eip)});
+        a.jmp(cpu->s_pace);
+        patch_rel32(fast, a.p);
+        a.op(ZYDIS_MNEMONIC_MOV, {FR4(pace_budget, 0), R(ZYDIS_REGISTER_R11D)});
+        a.op(ZYDIS_MNEMONIC_POPFQ, {});
+    }
+
     const unsigned max_insns = 256;
     unsigned n = 0;
     bool ended = false;
@@ -1984,6 +2035,10 @@ static Block *translate(NcCpu *cpu, uint32_t eip, bool bypass)
         ended = r == Translator::END;
     }
     b->end = t.eip;
+    if (pace_imm) {
+        const uint32_t count = (uint32_t)n;
+        memcpy(pace_imm, &count, 4);
+    }
     if (t.eip > eip) {
         dep_end = std::max(dep_end, (uint64_t)t.eip);
     }
@@ -2673,6 +2728,12 @@ extern "C" NcCpu *nc_cpu_create(const NcCpuConfig *cfg, uint32_t fs_base)
     f->host_mxcsr = 0x1F80;
     fx_reset(f->fx);
     cpu->frame = f;
+    cpu->pace_mhz = nc_cpu_pace_mhz();
+    f->pace_budget = cpu->pace_mhz ? (int32_t)NC_CPU_PACE_BUDGET : 0;
+    nc_cpu_pace_reset(&cpu->pace, cpu->pace_mhz);
+    if (cpu->pace_mhz) {
+        nc_log("xbased-native", "cpu: clock cap %u MHz", cpu->pace_mhz);
+    }
 #ifdef NC_CPU_DIAG
     if (const char *e = nc_devenv("NC_SMC_CHECK")) {
         g_smc_check = atoi(e) != 0;
@@ -3081,6 +3142,27 @@ extern "C" void nc_cpu_tsc_rate(NcCpu *cpu, uint64_t rate)
     const uint64_t c = nc_cpu_guest_tsc(cpu, rdtsc_now());
     cpu->frame->tsc_ratio = (uint64_t)(((unsigned __int128)tsc_ratio_q32() * rate) >> 32);
     nc_cpu_guest_tsc_set(cpu, c);
+}
+
+/* Called from the pace stub after save_state: refill the guest CPU's
+ * instruction budget when a block overspent it, waiting out the real console
+ * clock before the block is re-dispatched. */
+extern "C" void nc_x86_pace_refill(NcFrame *f)
+{
+    NcCpu *cpu = f->cpu;
+    if (!cpu || !cpu->pace_mhz) {
+        f->pace_budget = (int32_t)NC_CPU_PACE_BUDGET;
+        return;
+    }
+    const int32_t consumed = (int32_t)NC_CPU_PACE_BUDGET - f->pace_budget;
+    const uint32_t insns = consumed > 0 ? (uint32_t)consumed : NC_CPU_PACE_BUDGET;
+    const uint64_t due = nc_cpu_pace_refill(&cpu->pace, insns, pace_mono_ns());
+    if (due != 0) {
+        while (pace_mono_ns() < due) {
+            _mm_pause();
+        }
+    }
+    f->pace_budget = (int32_t)NC_CPU_PACE_BUDGET;
 }
 
 extern "C" void nc_frame_clear_interrupt(NcFrame *f)

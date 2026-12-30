@@ -23,6 +23,13 @@ static bool present_mode_valid(const char *value)
             !strcmp(value, "vrr"));
 }
 
+static bool cpu_clock_valid(const char *value)
+{
+    return value != NULL &&
+           (!strcmp(value, "off") || !strcmp(value, "stock") ||
+            !strcmp(value, "boost"));
+}
+
 static bool parse_int_range(const char *text, int lo, int hi, int *out)
 {
     if (text == NULL || text[0] == '\0') {
@@ -172,6 +179,14 @@ int xgrid2_cli_parse(int argc, char *const argv[], Xgrid2CliOptions *out,
             out->vulkan_device = a + 16;
         } else if (!strcmp(a, "--controller-kinds") && i + 1 < argc) {
             out->controller_kinds = argv[++i];
+        } else if ((!strcmp(a, "--cpu-clock") && i + 1 < argc) ||
+                   !strncmp(a, "--cpu-clock=", 12)) {
+            const char *value = a[11] == '=' ? a + 12 : argv[++i];
+            if (!cpu_clock_valid(value)) {
+                cli_error(error, error_size, "invalid --cpu-clock value");
+                return -1;
+            }
+            out->cpu_clock = value;
         } else if (!strcmp(a, "--volume") && i + 1 < argc) {
             out->volume = argv[++i];
         } else if (!strcmp(a, "--audio-wav") && i + 1 < argc) {

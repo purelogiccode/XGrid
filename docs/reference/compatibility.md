@@ -32,6 +32,7 @@ did-not-launch, black-frame and no-capture outcomes.
 | Vulkan renderer | Only when the core build includes it; a device-initialization failure or device loss restarts the title with OpenGL. Settings → Graphics → Preferred Vulkan GPU selects a physical device by exact name |
 | Startup and emulator options | Skip startup animation, hard FPU emulation, shader caching to disk and disc read-ahead are exposed in Settings → System |
 | NULL/headless renderer | Supported, no picture |
+| CPU clock cap | Optional guest instruction-issue cap in Settings (Off/uncapped, Stock Xbox 733 MHz or 1.4 GHz modded), also available per title. Uses a 1.45-cycles-per-instruction timing model and leaves guest timers, the TSC and the reported CPU frequency unchanged; both cores implement it, Core2 when its manifest lists `cpu-clock` (patch 0026) |
 | Keyboard input | Supported |
 | Controllers, players 1-4 | Supported on Windows, Linux and macOS (SDL3, including DirectInput/HID PlayStation pads, with native XInput fallback on Windows) through shell mapping; a Chihiro launch reads cabinet controls in the core |
 | Shell-mapped rumble | Supported on Windows, Linux and macOS (XID output reports); a Chihiro launch uses the core's cabinet path |

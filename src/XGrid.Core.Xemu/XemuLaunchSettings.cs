@@ -500,6 +500,18 @@ public sealed record XemuLaunchSettings
     public bool CacheShaders { get; init; } = true;
 
     /// <summary>
+    /// Gets the CPU clock cap: <c>off</c> (uncapped), <c>stock</c> (733 MHz)
+    /// or <c>boost</c> (1.4 GHz).
+    /// </summary>
+    public string CpuClock { get; init; } = XemuCpuClock.Off;
+
+    /// <summary>
+    /// Gets a value indicating whether the core accepts the CPU clock cap.
+    /// Secondary-core manifests gate <c>cpu-clock</c>.
+    /// </summary>
+    public bool CpuClockSupported { get; init; } = true;
+
+    /// <summary>
     /// Gets the number of decoded disc blocks prefetched for CHD, CCI and
     /// ZArchive images; zero disables read-ahead.
     /// </summary>
@@ -780,6 +792,11 @@ public sealed record XemuLaunchSettings
                 errors.Add("The secondary xbased core does not support HDR output yet.");
             }
 
+            if (!CpuClockSupported && !string.Equals(CpuClock, XemuCpuClock.Off, StringComparison.Ordinal))
+            {
+                errors.Add("The secondary xbased core does not support the CPU clock cap yet.");
+            }
+
             if (AudioBackend is not (AudioBackends.Auto or AudioBackends.None or AudioBackends.Sdl or AudioBackends.Wav))
             {
                 errors.Add($"The secondary xbased core uses SDL audio and cannot use the {AudioBackend} backend.");
@@ -954,6 +971,11 @@ public sealed record XemuLaunchSettings
         if (MediaReadahead is < 0 or > 4)
         {
             errors.Add($"Disc read-ahead must be 0 to 4 blocks, not {MediaReadahead}.");
+        }
+
+        if (!XemuCpuClock.IsKnown(CpuClock))
+        {
+            errors.Add($"Unknown CPU clock '{CpuClock}'.");
         }
 
         if (WindowWidth < 64 || WindowHeight < 64)

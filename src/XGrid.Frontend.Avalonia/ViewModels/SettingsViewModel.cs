@@ -854,6 +854,17 @@ public sealed partial class SettingsViewModel : PageViewModel
     private bool _cacheShaders = true;
 
     [ObservableProperty]
+    private KeyedOption? _selectedCpuClock;
+
+    /// <summary>Gets the CPU clock cap choices.</summary>
+    public IReadOnlyList<KeyedOption> CpuClockOptions { get; } =
+    [
+        new(XemuCpuClock.Off, "Off (uncapped)"),
+        new(XemuCpuClock.Stock, "Stock Xbox (733 MHz)"),
+        new(XemuCpuClock.Boost, "1.4 GHz (modded)"),
+    ];
+
+    [ObservableProperty]
     private int _mediaReadahead = EmulatorSettings.DefaultMediaReadahead;
 
     [ObservableProperty]
@@ -2191,6 +2202,9 @@ public sealed partial class SettingsViewModel : PageViewModel
     /// <summary>Gets a value indicating whether software FPU selection applies.</summary>
     public bool ShowSoftFpuSettings => _coreFeatures.SupportsSoftFpu;
 
+    /// <summary>Gets a value indicating whether the CPU clock cap applies.</summary>
+    public bool ShowCpuClockSettings => _coreFeatures.SupportsCpuClock;
+
     /// <summary>Gets a value indicating whether LAN adapter settings apply.</summary>
     public bool ShowNetworkLanSettings => _coreFeatures.SupportsNetworkLan;
 
@@ -2484,6 +2498,9 @@ public sealed partial class SettingsViewModel : PageViewModel
         SkipBootAnimation = settings.SkipBootAnimation;
         HardFpu = settings.HardFpu;
         CacheShaders = settings.CacheShaders;
+        SelectedCpuClock = CpuClockOptions.FirstOrDefault(
+            option => string.Equals(option.Key, settings.CpuClock, StringComparison.Ordinal))
+            ?? CpuClockOptions[0];
         MediaReadahead = settings.MediaReadahead;
         GdbEnabled = settings.Developer.GdbEnabled;
         GdbPort = settings.Developer.GdbPort;
@@ -2826,6 +2843,7 @@ public sealed partial class SettingsViewModel : PageViewModel
             SkipBootAnimation = SkipBootAnimation,
             HardFpu = HardFpu,
             CacheShaders = CacheShaders,
+            CpuClock = SelectedCpuClock?.Key ?? XemuCpuClock.Off,
             MediaReadahead = MediaReadahead,
             Developer = new DeveloperSettings
             {
@@ -3283,6 +3301,7 @@ public sealed partial class SettingsViewModel : PageViewModel
         HighPriorityCore = true;
         HardFpu = true;
         CacheShaders = true;
+        SelectedCpuClock = CpuClockOptions[0];
         Shell.ShowFpsOverlay = false;
         Shell.ShowDiagnosticOverlay = false;
         Shell.ShowStatsOverlay = false;
@@ -4573,6 +4592,11 @@ public sealed partial class SettingsViewModel : PageViewModel
             HardFpu = true;
         }
 
+        if (!_coreFeatures.SupportsCpuClock)
+        {
+            SelectedCpuClock = CpuClockOptions[0];
+        }
+
         if (!_coreFeatures.SupportsAudioDspOptions)
         {
             UseDsp = true;
@@ -4636,6 +4660,7 @@ public sealed partial class SettingsViewModel : PageViewModel
         OnPropertyChanged(nameof(ShowVulkanDeviceSettings));
         OnPropertyChanged(nameof(ShowShaderRuntimeSettings));
         OnPropertyChanged(nameof(ShowSoftFpuSettings));
+        OnPropertyChanged(nameof(ShowCpuClockSettings));
         OnPropertyChanged(nameof(ShowNetworkLanSettings));
         OnPropertyChanged(nameof(ShowNatForwardSettings));
         OnPropertyChanged(nameof(ShowDeveloperSettings));

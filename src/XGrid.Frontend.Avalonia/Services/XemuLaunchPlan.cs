@@ -76,6 +76,7 @@ public static class XemuLaunchPlan
         bool core2SystemLinkTunnel = xbased && capabilities?.HasFeature(CoreFeature.SystemLinkTunnel) == true;
         bool core2PresentModes = xbased && capabilities?.HasFeature(CoreFeature.PresentModeAdvanced) == true;
         bool core2MemoryUnits = xbased && capabilities?.HasFeature(CoreFeature.MemoryUnits) == true;
+        bool core2CpuClock = xbased && capabilities?.HasFeature(CoreFeature.CpuClock) == true;
         string shaderRuntimePath = xbased
             ? core2ShaderRuntime ? settings.Graphics.ShaderRuntimePath : string.Empty
             : settings.Graphics.ShaderRuntimePath;
@@ -313,6 +314,10 @@ public static class XemuLaunchPlan
             SkipBootAnimation = settings.SkipBootAnimation,
             HardFpu = xbased || settings.HardFpu,
             CacheShaders = settings.CacheShaders,
+            CpuClock = xbased
+                ? core2CpuClock ? settings.CpuClock : XemuCpuClock.Off
+                : settings.CpuClock,
+            CpuClockSupported = !xbased || core2CpuClock,
             MediaReadahead = settings.MediaReadahead,
             ShowMenuBar = false,
             AudioDsp = xbased || settings.Audio.UseDsp,

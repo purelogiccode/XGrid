@@ -59,7 +59,7 @@ configuration in one step:
 - unlimited presented frame rate, frame skip on and vertical sync off;
 - Immediate Vulkan presentation when the core offers Vulkan;
 - SDR output and all core overlays off;
-- the core process at high priority.
+- CPU clock off (uncapped) and the core process at high priority.
 
 Choose **Apply**, then **Save settings**. The preset only creates a draft; you
 can change any field afterwards. **High-priority core** is also a separate
@@ -128,6 +128,22 @@ blit. It is the first setting to lower when frames are slow.
   rises.
 
 The shell only passes the choice to the core. The core owns the render target.
+
+## CPU clock cap
+
+**Settings → System → CPU clock** optionally caps how fast guest instructions
+execute, independent of the display and host speed. **Off** is the default and
+leaves the emulated CPU uncapped. **Stock Xbox (733 MHz)** and **1.4 GHz
+(modded)** cap instruction issue to the modelled console clock; this is useful
+when a title's timing runs away on a fast host or when matching a modded-console
+test. The timing model charges each guest instruction 1.45 Pentium III clock
+cycles (1977 ps at 733 MHz, 1035 ps at 1.4 GHz), refilling a 4096-instruction
+budget when the wall-clock deadline arrives. It does not change guest timers,
+the Xbox TSC, the reported CPU frequency or the vblank clock, and when the host
+cannot keep up the guest simply stays behind. The setting applies on the next
+launch and has a per-title override; both cores implement it (Core2 requires
+the manifest's `cpu-clock` feature). With the cap off there is no extra work in
+the translated-block hot path.
 
 ## Presentation pacing
 

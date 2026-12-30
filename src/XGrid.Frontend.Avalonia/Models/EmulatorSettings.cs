@@ -54,6 +54,13 @@ public sealed class EmulatorSettings
     /// <summary>Gets or sets a value indicating whether the core writes compiled shaders to disk.</summary>
     public bool CacheShaders { get; set; } = true;
 
+    /// <summary>
+    /// Gets or sets the optional CPU clock cap: <c>off</c> (uncapped host
+    /// speed), <c>stock</c> (733 MHz) or <c>boost</c> (1.4 GHz). Applies on the
+    /// next launch; guest timers and the reported CPU frequency are unchanged.
+    /// </summary>
+    public string CpuClock { get; set; } = XemuCpuClock.Off;
+
     /// <summary>Gets or sets how many decoded disc blocks the core prefetches after a sequential read.</summary>
     public int MediaReadahead { get; set; } = DefaultMediaReadahead;
 
@@ -526,6 +533,7 @@ public sealed class EmulatorSettings
             SkipBootAnimation = SkipBootAnimation,
             HardFpu = HardFpu,
             CacheShaders = CacheShaders,
+            CpuClock = CpuClock,
             MediaReadahead = MediaReadahead,
             Accent = Accent,
             Language = Language,
@@ -642,6 +650,7 @@ public sealed class EmulatorSettings
             _ => CoreSelectionAuto,
         };
         RamMb = RamMb is 128 or 256 ? RamMb : 64;
+        CpuClock = XemuCpuClock.Normalize(CpuClock);
         MediaReadahead = Math.Clamp(MediaReadahead, 0, MaxMediaReadahead);
         AutoSaveStateIntervalMinutes = Math.Clamp(
             AutoSaveStateIntervalMinutes,
