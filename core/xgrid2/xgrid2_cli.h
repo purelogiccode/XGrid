@@ -51,6 +51,10 @@ typedef struct Xgrid2CliOptions {
     const char *audio_wav;
     const char *audio_device;
     const char *voice_workers;
+    int hdr_mode;                    /* 0 SDR, 1 HDR10, 2 scRGB */
+    int paper_white;                 /* 100..1000 nits */
+    int peak_white;                  /* 400..4000 nits */
+    int tone_map;                    /* 0 clip, 1 soft */
     const char *extra[XGRID2_CLI_MAX_EXTRA_OPTIONS];
     int extra_count;
 } Xgrid2CliOptions;

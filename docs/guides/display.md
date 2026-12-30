@@ -267,6 +267,12 @@ These belong to the emulator and affect the picture before the final blit:
   the current display supports HDR, whether Windows HDR is enabled and, when
   Windows reports it, the desktop SDR white level.
   Screenshots and recordings read the SDR display image, so they are unchanged.
+  Core2 supports the same HDR controls when its manifest lists `hdr`. It
+  selects HDR10 or scRGB with the same scRGB -> HDR10 -> SDR fallback, encodes
+  an SDR window image (including filters, presets and overlays) in the final
+  presenter pass, and keeps screenshots, recordings, frame hashes and headless
+  captures on the SDR image. A manifest without `hdr` hides the controls and
+  the launch plan disables HDR for that launch.
 - **Frame-rate limit** - how often the core presents the latest guest frame.
   **Auto** is the default for new settings; it follows the active display
   refresh and re-resolves when the display or fullscreen mode changes, falling

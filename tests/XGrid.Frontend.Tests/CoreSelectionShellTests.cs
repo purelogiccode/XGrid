@@ -439,6 +439,50 @@ public sealed class CoreSelectionShellTests : IDisposable
     }
 
     [Fact]
+    public void ExplicitCore2ManifestWithHdr_KeepsHdrSettings()
+    {
+        string coreDirectory = Path.Combine(_directory, "core2-hdr");
+        Directory.CreateDirectory(coreDirectory);
+        string core = Path.Combine(coreDirectory, "XGridCore2.exe");
+        File.WriteAllBytes(core, [0]);
+        File.WriteAllText(
+            Path.Combine(coreDirectory, CoreCapabilities.FileName),
+            """{"core":"xbased","version":"1.4.10","build":"abc123","renderers":["VULKAN"],"audioDrivers":["sdl"],"features":["playback","present","input","hdr"]}""");
+        var store = new SettingsStore(_directory);
+        EmulatorSettings saved = store.Load();
+        saved.CoreSelection = EmulatorSettings.CoreSelectionExplicit;
+        saved.XemuCorePath = core;
+        saved.Graphics.Hdr = true;
+        saved.Graphics.HdrFormat = GraphicsSettings.HdrFormatScRgb;
+        saved.Graphics.HdrPaperWhiteNits = 300;
+        saved.Graphics.HdrPeakNits = 1500;
+        saved.Graphics.HdrToneMap = GraphicsSettings.ToneMapSoft;
+        store.Save(saved);
+
+        _headless.Run(() =>
+        {
+            using var shell = new MainWindowViewModel();
+            SettingsViewModel settings = shell.Settings;
+
+            Assert.True(settings.ShowHdrSettings);
+            Assert.True(settings.GraphicsHdr);
+            Assert.Equal(GraphicsSettings.HdrFormatScRgb, settings.SelectedHdrFormat?.Key);
+            Assert.Equal("300", settings.SelectedHdrPaperWhite?.Key);
+            Assert.Equal("1500", settings.SelectedHdrPeak?.Key);
+            Assert.Equal(GraphicsSettings.ToneMapSoft, settings.SelectedHdrToneMap?.Key);
+
+            settings.SaveCommand.Execute(null);
+            EmulatorSettings reloaded = new SettingsStore(_directory).Load();
+            Assert.True(reloaded.Graphics.Hdr);
+            Assert.Equal(GraphicsSettings.HdrFormatScRgb, reloaded.Graphics.HdrFormat);
+            Assert.Equal(300, reloaded.Graphics.HdrPaperWhiteNits);
+            Assert.Equal(1500, reloaded.Graphics.HdrPeakNits);
+            Assert.Equal(GraphicsSettings.ToneMapSoft, reloaded.Graphics.HdrToneMap);
+            return true;
+        });
+    }
+
+    [Fact]
     public void ExplicitCore2ManifestWithExclusiveFullscreen_KeepsExclusiveFullscreen()
     {
         string coreDirectory = Path.Combine(_directory, "core2-exclusive-fullscreen");

@@ -1667,6 +1667,50 @@ public sealed class XemuLaunchPlanTests : IDisposable
     }
 
     [Fact]
+    public void Create_GatesCore2HdrByManifestFeature()
+    {
+        string coreDirectory = Path.Combine(_root, "xbased-hdr");
+        Directory.CreateDirectory(coreDirectory);
+        string core = Path.Combine(coreDirectory, "XGridCore2.exe");
+        File.WriteAllBytes(core, [0]);
+        string manifest = Path.Combine(coreDirectory, CoreCapabilities.FileName);
+        File.WriteAllText(
+            manifest,
+            """{"core":"xbased","version":"1.4.10","renderers":["VULKAN"],"features":["playback","present","input","hdr"]}""");
+        EmulatorSettings settings = Settings();
+        settings.XemuCorePath = core;
+        settings.Graphics.Hdr = true;
+        settings.Graphics.HdrFormat = GraphicsSettings.HdrFormatScRgb;
+        settings.Graphics.HdrPaperWhiteNits = 300;
+        settings.Graphics.HdrPeakNits = 1500;
+        settings.Graphics.HdrToneMap = GraphicsSettings.ToneMapSoft;
+
+        XemuLaunchSettings enabled = XemuLaunchPlan.Create(
+            settings, null, 640, 480, Path.Combine(_root, "work"));
+        Assert.True(enabled.Hdr);
+        Assert.True(enabled.HdrSupported);
+        Assert.Empty(enabled.Validate());
+        IReadOnlyList<string> arguments = XemuCoreProcess.BuildCore2Arguments(enabled);
+        Assert.Contains(arguments, value => string.Equals(value, "--hdr-mode", StringComparison.Ordinal));
+        Assert.Contains(arguments, value => string.Equals(value, "scrg", StringComparison.Ordinal));
+        Assert.Contains(arguments, value => string.Equals(value, "300", StringComparison.Ordinal));
+        Assert.Contains(arguments, value => string.Equals(value, "1500", StringComparison.Ordinal));
+        Assert.Contains(arguments, value => string.Equals(value, "soft", StringComparison.Ordinal));
+
+        File.WriteAllText(
+            manifest,
+            """{"core":"xbased","version":"1.4.10","renderers":["VULKAN"],"features":["playback","present","input"]}""");
+        XemuLaunchSettings withoutFeature = XemuLaunchPlan.Create(
+            settings, null, 640, 480, Path.Combine(_root, "work"));
+        Assert.False(withoutFeature.Hdr);
+        Assert.False(withoutFeature.HdrSupported);
+        Assert.Empty(withoutFeature.Validate());
+        Assert.DoesNotContain(
+            XemuCoreProcess.BuildCore2Arguments(withoutFeature),
+            value => string.Equals(value, "--hdr-mode", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void Create_SanitizesPrimaryOnlySettingsForCore2()
     {
         string coreDirectory = Path.Combine(_root, "xbased-sanitized");

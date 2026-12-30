@@ -109,8 +109,9 @@ See [Network play](Network-Play).
 - **Core2 capability gating** - with the secondary xbased core selected, a
   notice appears at the top of System and controls for features Core2 does not
   provide are hidden: xemu firmware and HDD files, save-state session switches,
-  audio DSP switches, Chihiro, developer/gdbstub, LAN adapter (pcap) controls
-  and HDR output. Core2 supports the
+  audio DSP switches, Chihiro, developer/gdbstub and LAN adapter (pcap)
+  controls. Core2 supports HDR output, format, paper/peak white and tone-map
+  when its manifest lists `hdr`, the
   console profile when its manifest lists `console-profile`,
   **Preferred Vulkan GPU** when it lists `vulkan-device`, **Shader runtime**
   when it lists `shader-runtime`, NAT port forwarding when it lists
@@ -130,9 +131,10 @@ See [Network play](Network-Play).
   **Player 1 - Slot A**, and the hidden gdbstub switches are turned off. Launch
   planning drops primary-only saved settings for Core2 without removing them
   from the primary configuration: memory-card images and a Communicator outside
-  Player 1 Slot A are omitted for that launch, HDR and the gdbstub are disabled,
-  256 MB RAM becomes 128 MB, unsupported audio backends fall back to **Auto**,
-  and manifest-gated launch options (`audio-wav`, `audio-voice-workers`,
+  Player 1 Slot A are omitted for that launch, HDR (unless the manifest lists
+  `hdr`) and the gdbstub are disabled, 256 MB RAM becomes 128 MB, unsupported
+  audio backends fall back to **Auto**, and manifest-gated launch options (`hdr`,
+  `audio-wav`, `audio-voice-workers`,
   `vulkan-device`, `controller-kinds`) are omitted when the manifest does not
   list them. Per-title tuning uses the same gating. Running-core commands also
   follow the active manifest: recording, input recording/TAS, save states,
@@ -163,7 +165,8 @@ See [Network play](Network-Play).
   default).
 - **Vertical sync**, **Presentation mode**, **HDR output**,
   **HDR format**, **Tone-map**, **Start fullscreen**,
-  **Exclusive fullscreen**.
+  **Exclusive fullscreen**. Core2 supports HDR output/format/paper/peak/tone-map
+  when its manifest lists `hdr`; otherwise the HDR controls are hidden.
 - **Frame-rate overlay** - the core draws the presented frame rate and average
   present frame time over its picture. Applies live.
 - **Diagnostics Overlay** — the core draws the full diagnostics panel. Applies

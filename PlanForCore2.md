@@ -111,20 +111,32 @@ Rules for every step:
   `screenshots/` (with `--screenshot-dir`/`--state-dir` overrides);
   `docs/reference/data-folders.md` is the map and `XGridCore2HostTests` covers
   the tree, overrides and blocked-path failure.
-- [x] Explicitly report every unsupported launch combination (gdbstub, HDR,
-  custom shader runtime without the `shader-runtime` manifest feature,
-  unsupported audio backend or device, unsupported profiles, card images,
-  non-player-1 Communicator, unsupported filters) instead of silently ignoring
-  them.
+- [x] Explicitly report every unsupported launch combination (gdbstub, HDR
+  without the `hdr` manifest feature, custom shader runtime without the
+  `shader-runtime` manifest feature, unsupported audio backend or device,
+  unsupported profiles, card images, non-player-1 Communicator, unsupported
+  filters) instead of silently ignoring them.
 - [x] Sanitize saved primary-only settings for Core2 launches while keeping
   them for the primary core: memory-card images and a Communicator outside
-  Player 1 Slot A are dropped for the launch, HDR and the gdbstub are disabled,
-  256 MB RAM is clamped to 128 MB, unsupported audio backends become Auto, and
-  manifest-gated launch options (`audio-wav`, `audio-voice-workers`,
-  `vulkan-device`, `controller-kinds`) are omitted when the manifest lacks
-  them. The Settings draft filters the Communicator slots and disables the
-  hidden gdbstub switches; direct `Validate()` still reports invalid
-  combinations.
+  Player 1 Slot A are dropped for the launch, HDR and the gdbstub are disabled
+  unless the manifest lists `hdr`, 256 MB RAM is clamped to 128 MB, unsupported
+  audio backends become Auto, and manifest-gated launch options (`hdr`,
+  `audio-wav`, `audio-voice-workers`, `vulkan-device`, `controller-kinds`) are
+  omitted when the manifest lacks them. The Settings draft filters the
+  Communicator slots and disables the hidden gdbstub switches; direct
+  `Validate()` still reports invalid combinations.
+- [x] Map HDR output to Core2: `--hdr-mode off|hdr10|scrg`,
+  `--paper-white N`, `--peak-white N` and `--tone-map clip|soft` feed xbased
+  patch 0024, which checks Windows advanced colour for the game window's
+  display, selects scRGB or HDR10 with scRGB -> HDR10 -> SDR fallback, and
+  encodes an SDR window image (including filters, presets and core overlays)
+  in a final presenter pass. Screenshots, recording, frame hashes and headless
+  captures read the SDR image unchanged; `STATS` reports the active HDR mode.
+  The manifest advertises `hdr`, the launch plan and Settings keep HDR only when
+  the manifest lists it and `Validate()` rejects HDR for a manifest without it.
+  `XGridCore2HostTests`, launch-plan and shell tests cover the options and
+  gating; `scripts/core2-hdr-check.ps1` verifies the fallback and byte-identical
+  SDR captures on the non-HDR test display.
 - [x] Add shell tests for Core2 capability detection, launch planning, argument
   building, validation and window title selection.
 - [x] Add Core2 host CLI tests and renderer-choice/UI gating tests beyond the
@@ -474,6 +486,9 @@ return `ERR` with a stable status so the shell can degrade cleanly.
 - [ ] Focused performance runs (startup, first frame, steady frame time, 1%
   low, input latency, memory) with no material regression against the primary
   core where comparable; input-latency and memory measurements remain open.
+- [ ] Validate Core2 HDR10 and scRGB presentation on an HDR-enabled display;
+  the SDR fallback and byte-identical SDR capture path are covered on the
+  current non-HDR test display.
 - [ ] Crash/restart and process-job cleanup tests for Core2, including graceful
   stop timeout and orphaned-window prevention.
 
