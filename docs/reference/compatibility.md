@@ -25,7 +25,7 @@ did-not-launch, black-frame and no-capture outcomes.
 | ISO/XISO disc images | Supported, optimized or full Redump (game partition mapped automatically) |
 | Compressed CHD disc images | Supported (real-time decode, optimized or full Redump) |
 | Compressed CCI disc images | Supported (single part or split set, real-time LZ4 decode) |
-| ZArchive discs | Supported, entry form or synthesized file tree |
+| ZArchive discs | Supported on both cores, entry form or synthesized file tree real-time decode (Core2 uses the shared XGrid reader, xbased patch 0029) |
 | Multi-disc `.m3u` playlists | Supported as one library entry; launch uses the first disc and later discs use the existing disc swap |
 | 64 MB, 128 MB and experimental 256 MB guest RAM | Supported; 256 MB is outside the default compatibility matrix |
 | OpenGL renderer | Supported |

@@ -139,7 +139,7 @@ Write-Host "Configuring XGridCore2..."
 if ($LASTEXITCODE -ne 0) { throw "cmake configure failed ($LASTEXITCODE)" }
 
 $build = @('-C', $buildDir, 'XGridCore2')
-if ($HostTests) { $build += @('XGridCore2HostTests', 'udptest') }
+if ($HostTests) { $build += @('XGridCore2HostTests', 'udptest', 'zartest') }
 if ($Jobs -gt 0) { $build += @('-j', $Jobs.ToString()) }
 Write-Host 'Building XGridCore2...'
 & $ninja @build
@@ -159,6 +159,11 @@ if ($HostTests) {
     Write-Host 'Running udptest...'
     & $udpTestExe
     if ($LASTEXITCODE -ne 0) { throw "udptest failed ($LASTEXITCODE)" }
+    $zarTestExe = Join-Path $buildDir 'xbased/zartest.exe'
+    if (-not (Test-Path $zarTestExe)) { throw "The build did not produce $zarTestExe" }
+    Write-Host 'Running zartest...'
+    & $zarTestExe
+    if ($LASTEXITCODE -ne 0) { throw "zartest failed ($LASTEXITCODE)" }
 }
 
 New-Item -ItemType Directory -Force $OutputDirectory | Out-Null

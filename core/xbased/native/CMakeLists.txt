@@ -215,6 +215,7 @@ add_library(xbased_native STATIC
   core/debugopts.c
   core/cheats.c
   core/xcheat.c
+  core/zar_image.c
   core/memscan.c
   core/hostmem.c
   core/memfs.c
@@ -288,6 +289,49 @@ if(EXISTS "${NC_DEPS}/libchdr/CMakeLists.txt")
   target_compile_options(chdr-static PRIVATE -w)
   target_link_libraries(xbased_native PRIVATE chdr-static)
   target_compile_definitions(xbased_native PRIVATE NC_HAVE_CHD)
+endif()
+
+# ZArchive (core/zar_image.c): the shared XGrid reader and XDVDFS synthesizer
+# are compiled against a small QEMU/GLib compatibility subset in
+# core/xgrid2/xgrid-core-compat. libchdr's fetched zstd decoder provides
+# ZSTD_decompress; without it Core2 reads no ZArchive.
+if(TARGET zstd)
+  target_sources(xbased_native PRIVATE
+    "${CMAKE_CURRENT_LIST_DIR}/../../xgrid-core/block/xgrid-zar-image.c"
+    "${CMAKE_CURRENT_LIST_DIR}/../../xgrid-core/block/xgrid-xdvdfs-image.c"
+    "${CMAKE_CURRENT_LIST_DIR}/../../xgrid-core/block/xgrid-iso.c"
+    "${CMAKE_CURRENT_LIST_DIR}/../../xgrid-core/block/xgrid-decode-cache.c"
+    "${CMAKE_CURRENT_LIST_DIR}/../../xgrid2/xgrid-core-compat/xgrid_qemu_compat.c")
+  target_include_directories(xbased_native PRIVATE
+    "${CMAKE_CURRENT_LIST_DIR}/../../xgrid-core/block"
+    "${CMAKE_CURRENT_LIST_DIR}/../../xgrid2/xgrid-core-compat"
+    "${NC_DEPS}/libchdr/deps/zstd-1.5.7")
+  target_link_libraries(xbased_native PRIVATE zstd)
+  target_compile_definitions(xbased_native PRIVATE NC_HAVE_ZAR)
+
+  # Dependency-free host test of the same reader and its xbased wrapper.
+  add_executable(zartest EXCLUDE_FROM_ALL
+    "${NC_REPO}/tests/native/core/zar_test.c"
+    core/zar_image.c
+    "${CMAKE_CURRENT_LIST_DIR}/../../xgrid-core/block/xgrid-zar-image.c"
+    "${CMAKE_CURRENT_LIST_DIR}/../../xgrid-core/block/xgrid-xdvdfs-image.c"
+    "${CMAKE_CURRENT_LIST_DIR}/../../xgrid-core/block/xgrid-iso.c"
+    "${CMAKE_CURRENT_LIST_DIR}/../../xgrid-core/block/xgrid-decode-cache.c"
+    "${CMAKE_CURRENT_LIST_DIR}/../../xgrid2/xgrid-core-compat/xgrid_qemu_compat.c")
+  target_include_directories(zartest PRIVATE
+    "${NC_REPO}"
+    "${CMAKE_CURRENT_LIST_DIR}/../../xgrid-core/block"
+    "${CMAKE_CURRENT_LIST_DIR}/../../xgrid2/xgrid-core-compat"
+    "${NC_DEPS}/libchdr/deps/zstd-1.5.7")
+  target_compile_definitions(zartest PRIVATE NC_HAVE_ZAR)
+  target_link_libraries(zartest PRIVATE zstd ${NC_SYS_LIBS})
+  if(WIN32)
+    nc_win_compat(zartest)
+  elseif(NC_LINUX)
+    nc_linux_compat(zartest)
+  elseif(NC_MACOS)
+    nc_macos_compat(zartest)
+  endif()
 endif()
 
 # GDOX (NC_DEPS/gdox, CC0-1.0, unmodified): its optical-drive code alone,

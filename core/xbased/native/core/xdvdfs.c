@@ -16,6 +16,7 @@
 #include "native/core/nbd_image.h"
 #include "native/core/gdox_image.h"
 #include "native/core/ram_image.h"
+#include "native/core/zar_image.h"
 
 #include <ctype.h>
 #include <errno.h>
@@ -71,6 +72,9 @@ static bool file_read(int fd, void *buf, size_t len, uint64_t off)
     }
     if (nc_fold_is(fd)) {
         return nc_fold_read(fd, buf, len, off);    /* a game folder: the image it makes */
+    }
+    if (nc_zar_is(fd)) {
+        return nc_zar_read(fd, buf, len, off);     /* a ZArchive: its mapped game image */
     }
     uint8_t *p = buf;
     for (unsigned tries = 0; len;) {
@@ -362,6 +366,8 @@ bool nc_disc_open(NcDisc *d, int fd)
             nc_chd_detach(fd);      /* a Chihiro game's GD-ROM: its files read as a folder's */
             nc_fold_attach(fd);
         }
+    } else if (nc_zar_attach(fd)) {
+        /* a ZArchive: its mapped game image or synthesized XDVDFS volume */
     } else if (!nc_cci_attach(fd) && !nc_nbd_attach(fd) && !nc_gdox_attach(fd)) {
         nc_fold_attach(fd);         /* or a Chihiro game's .cue or .gdi */
     }
@@ -373,6 +379,7 @@ bool nc_disc_open(NcDisc *d, int fd)
               : nc_nbd_is(fd)  ? nc_nbd_read(fd, vd, sizeof(vd), off + 32ull * NC_XDVDFS_SECTOR)
               : nc_gdox_is(fd) ? nc_gdox_read(fd, vd, sizeof(vd), off + 32ull * NC_XDVDFS_SECTOR)
               : nc_fold_is(fd) ? nc_fold_read(fd, vd, sizeof(vd), off + 32ull * NC_XDVDFS_SECTOR)
+              : nc_zar_is(fd)  ? nc_zar_read(fd, vd, sizeof(vd), off + 32ull * NC_XDVDFS_SECTOR)
                                : pread_all(fd, vd, sizeof(vd), off + 32ull * NC_XDVDFS_SECTOR))) {
             continue;
         }
@@ -395,6 +402,7 @@ bool nc_disc_open(NcDisc *d, int fd)
     nc_nbd_detach(fd);
     nc_gdox_detach(fd);
     nc_fold_detach(fd);
+    nc_zar_detach(fd);
     return false;
 }
 
@@ -419,6 +427,9 @@ uint64_t nc_disc_image_size(const NcDisc *d)
     }
     if (nc_gdox_is(d->fd)) {
         return nc_gdox_size(d->fd);
+    }
+    if (nc_zar_is(d->fd)) {
+        return nc_zar_size(d->fd);
     }
     struct stat st;
     return fstat(d->fd, &st) == 0 ? (uint64_t)st.st_size : 0;
@@ -492,7 +503,8 @@ static int part_cmp(const void *a, const void *b)
 
 void nc_disc_load_ram(NcDisc *d)
 {
-    if (d->fd < 0 || nc_nbd_is(d->fd) || nc_gdox_is(d->fd) || nc_fold_is(d->fd) || !nc_ram_image_wanted()) {
+    if (d->fd < 0 || nc_nbd_is(d->fd) || nc_gdox_is(d->fd) || nc_fold_is(d->fd) || nc_zar_is(d->fd) ||
+        !nc_ram_image_wanted()) {
         return;     /* (a plain image or a CHD's) */
     }
     const uint64_t size = nc_disc_image_size(d);
@@ -578,6 +590,7 @@ void nc_disc_close(NcDisc *d)
         nc_nbd_detach(d->fd);
         nc_gdox_detach(d->fd);
         nc_fold_detach(d->fd);
+        nc_zar_detach(d->fd);
         close(d->fd);
     }
     d->fd = -1;

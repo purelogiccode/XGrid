@@ -504,10 +504,18 @@ The fallback core (`XGridCore2.exe -media-service`) implements the same
 machine-local protocol and machine-less lifecycle with its own dependency-free
 media parser (`core/xgrid2/xgrid2_media.c`, `xgrid2_media_path.c`) over
 xbased's ISO/XISO, CHD, CCI, folder and FATX readers. It supports ISO/XISO, CHD,
-CCI, extracted game folders, loose `.xbe` probes and XDVDFS/FATX browse;
-ZArchive is absent from xbased and returns a JSON error so the shell's managed
-reader handles it. Its manifest advertises `media`. The host unit test
-(`XGridCore2HostTests`) covers the parser and command surface, and
+CCI, extracted game folders, loose `.xbe` probes and XDVDFS/FATX browse. For
+ZArchive, Core2 compiles the shared `core/xgrid-core/block/xgrid-zar-image.c`,
+`xgrid-xdvdfs-image.c`, `xgrid-iso.c` and `xgrid-decode-cache.c` sources into
+`xbased_native` against the small QEMU/GLib compatibility headers under
+`core/xgrid2/xgrid-core-compat/` (zstd comes from libchdr's fetched decoder);
+`core/xbased/native/core/zar_image.c` registers an open descriptor and plugs
+into `xdvdfs.c`, so launch, mods, save-state identity and `xgrid2_media_path.c`
+all read entry-form and synthesized file-tree archives through the same shared
+reader as the primary core. Its manifest advertises `media`. The host unit test
+(`XGridCore2HostTests`) covers the parser and command surface, `zartest` (and
+xbased's `tests/native/core/zar_test.c` in `host-tests.sh`) covers the ZArchive
+reader/wrapper and damage refusal, and
 `scripts/media-service-check.ps1 -Core core/dist/xgrid2/XGridCore2.exe` is the
 same machine-less service gate used for the primary core.
 
@@ -621,7 +629,9 @@ the previous 16 MiB cap; still bounded to a quarter of the cache budget). The
 manifest advertises `media-readahead`, Settings shows the slider for Core2 when
 listed, and the launch plan forces the default 2 for a manifest without it.
 xbased's `disc_cache_test` pins the levels, clamping and the no-read-ahead path;
-`XGridCore2HostTests`, launch-plan and shell tests pin CLI parsing and gating.
+Core2's ZArchive reader also uses the shared decoded-block cache and reads
+`XGRID_MEDIA_READAHEAD`. `XGridCore2HostTests`, launch-plan and shell tests pin
+CLI parsing and gating.
 
 Save-state payloads on both cores use the shared versioned container in
 `xgrid-core/snapshot/xgrid-snapshot-format.c/.h`: a 64-byte header (`XGSNAP01`,

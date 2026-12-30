@@ -196,6 +196,39 @@ void nc_gdox_abort_wait(void)
 {
 }
 
+/* ZArchive images (core/xdvdfs.c): none here */
+bool nc_zar_attach(int fd)
+{
+    (void)fd;
+    return false;
+}
+
+void nc_zar_detach(int fd)
+{
+    (void)fd;
+}
+
+bool nc_zar_is(int fd)
+{
+    (void)fd;
+    return false;
+}
+
+uint64_t nc_zar_size(int fd)
+{
+    (void)fd;
+    return 0;
+}
+
+bool nc_zar_read(int fd, void *buf, size_t len, uint64_t off)
+{
+    (void)fd;
+    (void)buf;
+    (void)len;
+    (void)off;
+    return false;
+}
+
 /* the end of a run (core/xdvdfs.c nc_disc_abort and nc_disc_end, core/mods.c):
  * no network disc, RAM image or memory scan in these tests to let go of */
 void nc_nbd_abort(void)

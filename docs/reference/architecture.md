@@ -112,9 +112,8 @@ with the xemu-lineage core's HDD image or snapshots. When Core2 is selected the
 shell's Hard drive page shows that folder-backed HDD and opens it in the host
 file manager instead of editing a raw or qcow2 image. Core2 also
 serves `MEDIA PROBE`/`MEDIA BROWSE` and the machine-less `-media-service` mode
-through xbased's own ISO/XISO, CHD, CCI, folder and XBE readers; its manifest
-advertises `media`, and ZArchive reports a clear unsupported error so the shell
-uses its managed reader for `.zar` files. Core2 also draws the FPS, diagnostics,
+through xbased's own ISO/XISO, CHD, CCI, ZArchive, folder and XBE readers; its
+manifest advertises `media`. Core2 also draws the FPS, diagnostics,
 statistics and input-display overlays itself through xbased's overlay
 texture/triangle API and honours the six overlay style options; its manifest
 advertises `overlay-diagnostics`, `overlay-stats`, `overlay-input` and
@@ -622,14 +621,16 @@ touches the picture or the running machine. The shell runs one machine-less
 media service process for library scans and pre-launch identity, and a disc
 inserted during a session uses the running core's probe; both use the same
 command contract. Core2 implements the same commands and `-media-service` mode
-with xbased's readers: ISO/XISO, CHD, CCI, extracted game folders and loose
-`.xbe` files return the same response shape and certificate identity (the
-folder `streamSize` is the xbased-synthesized image length), and FATX listings
-cover memory-unit images. xbased has no ZArchive decoder, so a `.zar` request
-returns `"ok":false` with a clear error and the shell falls back to its managed
-reader for ZArchive identity and browsing. When the selected core's manifest
-lists `media`, the shell resolves its media service against that core instead
-of forcing the primary build.
+with xbased's readers plus the shared XGrid ZArchive decoder compiled against
+the `core/xgrid2/xgrid-core-compat` shim: ISO/XISO, CHD, CCI, entry-form and
+synthesized file-tree ZArchives, extracted game folders and loose `.xbe` files
+return the same response shape and certificate identity (the folder and
+file-tree ZArchive `streamSize` are the synthesized image lengths), and FATX
+listings cover memory-unit images. Both cores' disc engines map those
+containers to the same guest XDVDFS volume, and Core2's mods, disc identity and
+save-state compatibility paths use the same reader. When the selected core's
+manifest lists `media`, the shell resolves its media service against that core
+instead of forcing the primary build.
 
 ## Memory units
 

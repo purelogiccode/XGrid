@@ -179,7 +179,7 @@ The shell writes indented JSON. The main fields are:
 | `HardFpu` | Use hardware-accelerated FPU emulation (default `true`). |
 | `CacheShaders` | Cache compiled shaders to disk (default `true`). |
 | `CpuClock` | Optional CPU clock cap: `off` (uncapped, default), `stock` (733 MHz) or `boost` (1.4 GHz). Caps guest instruction issue; guest timers, TSC and the reported CPU frequency stay unchanged. Applies on the next launch; Core2 requires its manifest's `cpu-clock` feature. |
-| `MediaReadahead` | Disc read-ahead level: 0-4, default 2. On the primary core it is the number of decoded CHD/CCI/ZArchive blocks prefetched; Core2 maps 0 to read-ahead off and 1-4 to an 8/16/24/32 MiB xbased read-ahead window when its manifest lists `media-readahead`. |
+| `MediaReadahead` | Disc read-ahead level: 0-4, default 2. On the primary core it is the number of decoded CHD/CCI/ZArchive blocks prefetched; Core2 maps 0 to read-ahead off and 1-4 to an 8/16/24/32 MiB xbased read-ahead window when its manifest lists `media-readahead`, and also applies the level to its shared ZArchive decoded-block cache. |
 | `ShowFpsOverlay` | Draw the core-side frame-rate overlay. Applies live. |
 | `ShowDiagnosticOverlay` | Draw the core-side diagnostics overlay. Applies live. |
 | `ShowStatsOverlay` | Draw the core-side 5DO-style stats overlay. Applies live. |
@@ -431,9 +431,7 @@ the primary `xgrid` core is assumed to support it, and Core2 lists it when its
 counters-only `XGRID_DISPLAY_SHM` sink is available. A Core2 manifest without it
 is rejected before launch with a clear unsupported-core message. `network-nat` also enables the Insignia DNS
 profile on Core2. `media` lists the machine-less `MEDIA PROBE`/`MEDIA BROWSE`
-service (ISO/XISO, CHD, CCI, extracted folders and loose `.xbe`; ZArchive
-returns a clear unsupported error and falls back to the shell's managed
-reader). `overlay-diagnostics`, `overlay-stats`, `overlay-input` and
+service (ISO/XISO, CHD, CCI, ZArchive, extracted folders and loose `.xbe`). `overlay-diagnostics`, `overlay-stats`, `overlay-input` and
 `overlay-style` list Core2's own `DISPLAY` overlay commands and style options,
 drawn through xbased's overlay API with the counters Core2 tracks.
 `input-recording`, `tas` and `frame-hash` list Core2's `.xgin` input
@@ -510,7 +508,7 @@ selection (patch 0017).
 | `XGRID_OVERLAY_INTERVAL` | Minimum overlay update interval in milliseconds, 100-2000. |
 | `XGRID_OVERLAY_MARGIN` | Overlay margin from the picture edge in pixels, 0-96. |
 | `XGRID_FPS_LIMIT` | Presented frame-rate limit in frames per second: `-1` or `auto` follows the active display refresh (falling back to 60 fps when it is unknown) and re-resolves on display or fullscreen changes; `0` or unset is unlimited; `1..1000` is a fixed cap. |
-| `XGRID_MEDIA_READAHEAD` | Primary core: background sequential decoded-block prefetch for CHD, CCI and ZArchive: `0` disables it, `1`-`4` sets the block count (default `2`). The shell sets this from **Settings → System → Disc read-ahead**. Random seeks cancel the queued prefetch and still decode the requested block. Core2 takes `--media-readahead 0..4` instead when its manifest lists `media-readahead`. |
+| `XGRID_MEDIA_READAHEAD` | Background sequential decoded-block prefetch: `0` disables it, `1`-`4` sets the block count (default `2`). On the primary core it covers CHD, CCI and ZArchive blocks. The shell sets this from **Settings → System → Disc read-ahead**. Random seeks cancel the queued prefetch and still decode the requested block. Core2 uses it for its ZArchive decoder and also takes `--media-readahead 0..4` for xbased's disc cache when its manifest lists `media-readahead`. |
 | `XGRID_LIBRASHADER` | Explicit librashader runtime library path; the override must resolve to an existing regular file, otherwise the core falls through to the normal search. The shell sets this from **Settings → Graphics → Shader runtime** when configured (for Core2 only when its manifest lists `shader-runtime`); otherwise the core searches beside itself and the platform library path. |
 | `XGRID_FRAME_SKIP` | `1` drops missed presentation deadlines when a frame-rate limit is set; the shell sets it on by default. |
 | `XGRID_PRESENT_MODE` | Vulkan swapchain mode: `auto`, `vsync`, `mailbox`, `immediate` or `vrr`. |

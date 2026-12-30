@@ -86,7 +86,8 @@ reads on a worker thread. The same **Settings → System → Disc read-ahead**
 setting maps 0 to read-ahead off and levels 1-4 to an 8, 16, 24 or 32 MiB
 read-ahead window (default 2 = 16 MiB), still bounded by a quarter of the
 cache budget. Core2 receives the level as `--media-readahead` when its manifest
-lists `media-readahead`.
+lists `media-readahead`; Core2's ZArchive reader also uses the shared decoded
+block cache, and the shell passes the same setting in `XGRID_MEDIA_READAHEAD`.
 
 ### Chihiro netboot (`.bin`) and GD-ROM sources
 
@@ -141,11 +142,11 @@ or ZAR.
 
 When the secondary xbased core (Core2) is selected, the shell identifies and
 browses media through Core2's own machine-less `-media-service` mode. Core2
-handles ISO/XISO, CHD, CCI, extracted game folders with `default.xbe`, loose
-`.xbe` probes and FATX memory-unit listings. ZArchive has no xbased decoder, so
-a `.zar` probe returns an unsupported error on Core2 and the shell falls back to
-its managed reader for ZArchive identity and browsing; the manifest feature
-`media` gates which build serves these commands.
+handles ISO/XISO, CHD, CCI, ZArchive (entry form and file tree), extracted game
+folders with `default.xbe`, loose `.xbe` probes and FATX memory-unit listings.
+The manifest feature `media` gates which build serves these commands; if a core
+cannot start the mode or cannot read an image, the shell still falls back to its
+managed reader for identity and browsing.
 
 ## Changing discs while the console runs
 
