@@ -47,6 +47,14 @@ For a Windows core, `package-manifest.json` also records every shipped
 Verification fails when the archive and that record disagree, so the dependency
 inventory stays visible in the release artifacts.
 
+When the secondary xbased core is staged for any RID, `package-manifest.json`
+records it under `core2` (`name: xbased`, version, build, `path: core/xgrid2`
+and the RIDs that ship it). A bundle that ships Core2 carries `XGridCore2.exe`,
+`xgrid-core.json`, `librashader.dll` (or the platform library), `COPYING`,
+`LICENSE` and `shaders/` with the built-in presets; `package-verify.ps1` checks
+all of those, the Core2 manifest identity and the executable architecture.
+Archives without Core2 files must not be listed in `core2.rids`.
+
 The release workflow also generates `sbom-native.cdx.json` from the native
 manifest and host lock, runs `osv-scanner` against it, and attaches both files
 to the release. See [Native dependencies](dependencies.md).
@@ -120,6 +128,29 @@ on Apple Silicon so the archive carries the bundled Homebrew runtime dylibs;
 building on macOS also bundles the core automatically. `-SkipCore` is a
 development escape and produces bundles that cannot emulate;
 `package-verify.ps1` accepts that tree only with `-SkipCoreCheck`.
+
+The secondary xbased core is optional per RID. Stage its build output as an
+`xgrid2/` subfolder beside the primary core output, for example
+`cores/win-x64/xgrid2/` with `XGridCore2.exe`, `xgrid-core.json`,
+`librashader.dll`, `COPYING`, `LICENSE` and `shaders/`; without `-CoreRoot`, the
+host's `core/dist/xgrid2/` is used when its RID matches the bundle. A bundle
+without a staged `xgrid2/` folder does not ship Core2, and the `core2` manifest
+object lists only the RIDs that do.
+
+```text
+cores/
+  win-x64/
+    XGridCore.exe
+    xgrid-core.json
+    presets/
+    xgrid2/
+      XGridCore2.exe
+      xgrid-core.json
+      librashader.dll
+      COPYING
+      LICENSE
+      shaders/
+```
 
 ### Linux AppImage
 

@@ -259,10 +259,14 @@ core/dist/xgrid2/
   librashader.dll
   COPYING
   LICENSE
+  shaders/
 ```
 
 At runtime the packaged fallback core lives in `core/xgrid2/` beside the main
-core in `core/xgrid/`; its game window is titled `Console2`.
+core in `core/xgrid/`; its game window is titled `Console2`. `scripts/package.ps1`
+ships `core/xgrid2/` in every bundle whose staged core directory carries that
+`xgrid2/` output and `scripts/package-verify.ps1` checks its manifest identity,
+licenses, runtime library and bundled shader presets.
 
 The build needs MSYS2's **CLANG64** toolchain (`mingw-w64-clang-x86_64-clang`,
 `lld`, `compiler-rt`, `libc++`, `zlib`, `winpthreads`) and fetches its pinned

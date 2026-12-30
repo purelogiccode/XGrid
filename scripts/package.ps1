@@ -19,6 +19,13 @@ macOS portable bundle is staged on Apple Silicon with
 `scripts/stage-release-bundle.sh` (which bundles its Homebrew runtime dylibs)
 and supplied with `-MacBundleRoot` when packaging on another host.
 
+When a staged core directory carries an `xgrid2/` subfolder (or the host's
+`core/dist/xgrid2/` matches the RID), the bundle also ships the secondary
+xbased core under `core/xgrid2/` with its manifest, licenses, runtime library
+and shader presets. `package-verify.ps1` checks those files, the Core2 manifest
+identity and executable architecture for every RID listed in the package
+manifest's `core2` object.
+
 The output is a *release tree*:
 
     dist/
@@ -383,6 +390,37 @@ try {
         return (Test-Path $exe) -and (Test-Path (Join-Path $Directory 'xgrid-core.json'))
     }
 
+    function Get-Core2Executable([string]$Rid) {
+        if ($Rid.StartsWith('win-', [StringComparison]::Ordinal)) {
+            return 'XGridCore2.exe'
+        }
+
+        return 'XGridCore2'
+    }
+
+    function Get-Core2Library([string]$Rid) {
+        if ($Rid.StartsWith('win-', [StringComparison]::Ordinal)) { return 'librashader.dll' }
+        if ($Rid.StartsWith('linux-', [StringComparison]::Ordinal)) { return 'librashader.so' }
+        return 'librashader.dylib'
+    }
+
+    function Test-Core2Directory([string]$Directory, [string]$Rid) {
+        if ([string]::IsNullOrWhiteSpace($Directory) -or -not (Test-Path $Directory)) { return $false }
+        return (Test-Path (Join-Path $Directory (Get-Core2Executable $Rid))) -and
+            (Test-Path (Join-Path $Directory 'xgrid-core.json'))
+    }
+
+    function Get-HostRid {
+        $os = if ($IsWindows) { 'win' } elseif ($IsLinux) { 'linux' } elseif ($IsMacOS) { 'osx' } else { '' }
+        $arch = switch ([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString()) {
+            'X64' { 'x64' }
+            'Arm64' { 'arm64' }
+            default { '' }
+        }
+        if ($os -and $arch) { return "$os-$arch" }
+        return ''
+    }
+
     function Find-StripTool {
         foreach ($candidate in @('C:\msys64\mingw64\bin\strip.exe', (Join-Path $env:SystemDrive 'msys64/mingw64/bin/strip.exe'))) {
             if (Test-Path $candidate) { return $candidate }
@@ -481,6 +519,39 @@ try {
         Write-Host ("  core {0} -> core/xgrid/{1} ({2:N1} MB)" -f $coreVersion, $Rid, ($bytes / 1MB))
     }
 
+    function Copy-XGridCore2([string]$Source, [string]$Destination, [string]$Rid, [string]$CoreVersion) {
+        $coreDirectory = Join-Path $Destination 'core/xgrid2'
+        New-Item -ItemType Directory -Path $coreDirectory -Force | Out-Null
+        $exeName = Get-Core2Executable $Rid
+        $libraryName = Get-Core2Library $Rid
+        foreach ($required in @($exeName, 'xgrid-core.json', 'COPYING', 'LICENSE', $libraryName)) {
+            if (-not (Test-Path (Join-Path $Source $required))) {
+                throw "the $Rid Core2 build at $Source is missing $required"
+            }
+        }
+        $shadersSource = Join-Path $Source 'shaders'
+        if (-not (Test-Path (Join-Path $shadersSource 'stock.slang'))) {
+            throw "the $Rid Core2 build at $Source is missing shaders/stock.slang; run scripts/build-native-xbased.ps1"
+        }
+
+        foreach ($file in @($exeName, 'xgrid-core.json', 'COPYING', 'LICENSE', $libraryName)) {
+            Copy-Item (Join-Path $Source $file) (Join-Path $coreDirectory $file) -Force
+        }
+        $shadersDestination = Join-Path $coreDirectory 'shaders'
+        if (Test-Path $shadersDestination) { Remove-Item -Recurse -Force $shadersDestination }
+        Copy-Item $shadersSource $shadersDestination -Recurse -Force
+
+        if (Test-HostCanStrip $Rid) {
+            $strip = Find-StripTool
+            if ($strip) {
+                & $strip --strip-all (Join-Path $coreDirectory $exeName) | Out-Null
+                if ($LASTEXITCODE -ne 0) { throw "strip failed for Core2 $exeName" }
+            }
+        }
+        $bytes = (Get-ChildItem $coreDirectory -Recurse -File | Measure-Object Length -Sum).Sum
+        Write-Host ("  core2 {0} -> core/xgrid2/{1} ({2:N1} MB)" -f $CoreVersion, $Rid, ($bytes / 1MB))
+    }
+
     function Get-CoreLibraryRecord([string]$Directory) {
         # The manifest must name every DLL the Windows archive carries; the
         # version resource and hash make an old host package visible later.
@@ -507,6 +578,11 @@ try {
 
     $coreSources = @{}
     $coreLibraryRecords = @{}
+    $core2Sources = @{}
+    $core2Versions = @{}
+    $core2Builds = @{}
+    $core2Version = ''
+    $core2Build = ''
     if (-not $SkipCore) {
         $requiredCoreRids = @($Rids | Where-Object {
                 $_.StartsWith('win-', [StringComparison]::Ordinal) -or
@@ -518,7 +594,7 @@ try {
             if ($rid -eq 'osx-arm64' -and $macBundleSource) { continue }
             $candidates = [System.Collections.Generic.List[string]]::new()
             if ($coreRootPath) { $candidates.Add((Join-Path $coreRootPath $rid)) }
-            $candidates.Add($defaultCoreDist)
+            if ((Get-HostRid) -eq $rid) { $candidates.Add($defaultCoreDist) }
             foreach ($candidate in $candidates) {
                 if (Test-CoreDirectory $candidate $rid) {
                     $coreSources[$rid] = $candidate
@@ -535,12 +611,75 @@ try {
                 "-MacBundleRoot with a staged osx-arm64 portable bundle, or pass -SkipCore for a development archive"
             throw ($message -f ($missing -join ', '))
         }
+
+        # The secondary xbased core is optional per RID; a release that stages
+        # xgrid2/ beside a primary core ships it and records the identity in
+        # package-manifest.json's core2 object.
+        foreach ($rid in $Rids) {
+            $candidates = [System.Collections.Generic.List[string]]::new()
+            if ($coreSources.ContainsKey($rid)) {
+                $candidates.Add((Join-Path $coreSources[$rid] 'xgrid2'))
+            }
+            if ($coreRootPath) { $candidates.Add((Join-Path $coreRootPath "$rid/xgrid2")) }
+            if ($rid -eq 'osx-arm64' -and $macBundleSource) {
+                $candidates.Add((Join-Path $macBundleSource 'core/xgrid2'))
+            }
+            if ((Get-HostRid) -eq $rid) { $candidates.Add((Join-Path $defaultCoreDist 'xgrid2')) }
+            foreach ($candidate in $candidates) {
+                if (Test-Core2Directory $candidate $rid) {
+                    $core2Sources[$rid] = $candidate
+                    break
+                }
+            }
+            if (-not $core2Sources.ContainsKey($rid)) { continue }
+
+            $source = $core2Sources[$rid]
+            $exeName = Get-Core2Executable $rid
+            $libraryName = Get-Core2Library $rid
+            foreach ($required in @($exeName, 'xgrid-core.json', 'COPYING', 'LICENSE', $libraryName, 'shaders/stock.slang')) {
+                if (-not (Test-Path (Join-Path $source $required))) {
+                    throw "the $rid Core2 build at $source is missing $required"
+                }
+            }
+            try {
+                $core2Document = Get-Content (Join-Path $source 'xgrid-core.json') -Raw | ConvertFrom-Json
+            }
+            catch {
+                throw "the $rid Core2 manifest at $source/xgrid-core.json is not valid JSON: $($_.Exception.Message)"
+            }
+            if ([string]$core2Document.core -ne 'xbased') {
+                throw "the $rid Core2 manifest at $source/xgrid-core.json does not name the xbased core (core='$([string]$core2Document.core)')"
+            }
+            $core2VersionValue = [string]$core2Document.version
+            if ([string]::IsNullOrWhiteSpace($core2VersionValue)) {
+                throw "the $rid Core2 manifest at $source/xgrid-core.json has no version"
+            }
+            $core2BuildValue = if ($core2Document.PSObject.Properties.Name -contains 'build') { [string]$core2Document.build } else { '' }
+            $core2Versions[$rid] = $core2VersionValue
+            $core2Builds[$rid] = $core2BuildValue
+        }
+        if ($core2Sources.Count -gt 0) {
+            $versions = @($core2Versions.Values | Sort-Object -Unique)
+            $builds = @($core2Builds.Values | Sort-Object -Unique)
+            if ($versions.Count -ne 1) {
+                throw "the staged Core2 builds report different versions: $($versions -join ', ')"
+            }
+            if ($builds.Count -gt 1) {
+                throw "the staged Core2 builds report different builds: $($builds -join ', ')"
+            }
+            $core2Version = $versions[0]
+            foreach ($key in $core2Builds.Keys) {
+                if ($core2Builds[$key]) { $core2Build = $core2Builds[$key] }
+            }
+        }
     }
     $bundleCore = $coreSources.Count -gt 0 -or -not [string]::IsNullOrWhiteSpace($macBundleSource)
+    $bundleCore2 = $core2Sources.Count -gt 0
     $coreRidList = [System.Collections.Generic.List[string]]::new()
     foreach ($key in $coreSources.Keys) { $coreRidList.Add([string]$key) }
     if ($macBundleSource) { $coreRidList.Add('osx-arm64') }
     $coreRids = @($coreRidList | Sort-Object -Unique)
+    $core2Rids = @($core2Sources.Keys | ForEach-Object { [string]$_ } | Sort-Object -Unique)
 
     $apps = @(
         [pscustomobject]@{ Name = 'cli'; Project = 'src/XGrid.Cli/XGrid.Cli.csproj'; Exe = 'XGrid.Cli' },
@@ -631,6 +770,10 @@ try {
         elseif ($fromMacBundle) {
             $executables.Add("core/xgrid/$(Get-CoreExecutable $rid)")
         }
+        if ($core2Sources.ContainsKey($rid)) {
+            Copy-XGridCore2 -Source $core2Sources[$rid] -Destination $publishDirectory -Rid $rid -CoreVersion $core2Version
+            $executables.Add("core/xgrid2/$(Get-Core2Executable $rid)")
+        }
         if ($rid -eq 'osx-arm64' -and -not $fromMacBundle -and -not $IsMacOS -and -not $SkipCore) {
             Write-Warning 'the osx-arm64 archive does not carry bundled Homebrew runtime dylibs; pass -MacBundleRoot with a staged osx-arm64 bundle'
         }
@@ -639,7 +782,8 @@ try {
             $signPaths = @(
                 (Join-Path $publishDirectory $frontendName),
                 (Join-Path $publishDirectory $cliName),
-                (Join-Path $publishDirectory 'core/xgrid/XGridCore.exe')
+                (Join-Path $publishDirectory 'core/xgrid/XGridCore.exe'),
+                (Join-Path $publishDirectory 'core/xgrid2/XGridCore2.exe')
             ) | Where-Object { Test-Path $_ }
             Write-Host ("SIGN {0}" -f $rid)
             Invoke-SignWindows $signPaths
@@ -775,6 +919,16 @@ try {
                         }
                     }
                 )
+            }
+        }
+        else { $null }
+        core2 = if ($bundleCore2) {
+            [ordered]@{
+                name = 'xbased'
+                version = $core2Version
+                build = $core2Build
+                path = 'core/xgrid2'
+                rids = $core2Rids
             }
         }
         else { $null }

@@ -133,6 +133,38 @@ try {
             }
         }
     }
+    $core2Rids = @()
+    $core2Version = ''
+    $core2Build = ''
+    if ($manifest -and $manifest.PSObject.Properties.Name -contains 'core2' -and $manifest.core2) {
+        $core2Info = $manifest.core2
+        if ([string]$core2Info.name -ne 'xbased') {
+            Fail "package-manifest.json records core2 name '$([string]$core2Info.name)', expected 'xbased'"
+        }
+        if ($core2Info.PSObject.Properties.Name -contains 'version') {
+            $core2Version = [string]$core2Info.version
+        }
+        if ($core2Info.PSObject.Properties.Name -contains 'build') {
+            $core2Build = [string]$core2Info.build
+        }
+        if ([string]::IsNullOrWhiteSpace($core2Version)) {
+            Fail 'package-manifest.json core2 entry has no version'
+        }
+        if ($core2Info.PSObject.Properties.Name -contains 'rids') {
+            $core2Rids = @($core2Info.rids | ForEach-Object { [string]$_ })
+        }
+        if ($core2Rids.Count -eq 0) {
+            Fail 'package-manifest.json core2 entry has no rids'
+        }
+        foreach ($rid in $core2Rids) {
+            if ($Rids -notcontains $rid) {
+                Fail "package-manifest.json claims Core2 for $rid, which is not in the requested RIDs"
+            }
+            if ($coreRids -notcontains $rid) {
+                Fail "package-manifest.json claims Core2 for $rid without a primary core for that RID"
+            }
+        }
+    }
 
     # --- license inputs -------------------------------------------------------
     Write-Host 'LICENSE INPUTS'
@@ -522,6 +554,118 @@ try {
                 }
                 elseif (-not (Test-ExecutableMode ($archive.Modes[$coreName]))) {
                     Fail "$file $coreName has mode $($archive.Modes[$coreName]), not executable"
+                }
+            }
+        }
+
+        $core2Entries = @($archive.Names.Keys | Where-Object { $_ -like 'core/xgrid2/*' })
+        $hasCore2 = $core2Rids -contains $rid
+        if (-not $hasCore2 -and $core2Entries.Count -gt 0) {
+            Fail "$file carries Core2 files but package-manifest.json does not list $rid"
+        }
+        elseif ($hasCore2) {
+            $core2ExeName = if ($isWindowsRid) { 'XGridCore2.exe' } else { 'XGridCore2' }
+            $core2LibraryName = if ($isWindowsRid) {
+                'librashader.dll'
+            }
+            elseif ($rid.StartsWith('linux-', [StringComparison]::Ordinal)) {
+                'librashader.so'
+            }
+            else {
+                'librashader.dylib'
+            }
+            $core2Exe = "core/xgrid2/$core2ExeName"
+            foreach ($entry in @(
+                $core2Exe,
+                'core/xgrid2/xgrid-core.json',
+                'core/xgrid2/COPYING',
+                'core/xgrid2/LICENSE',
+                "core/xgrid2/$core2LibraryName",
+                'core/xgrid2/shaders/stock.slang'
+            )) {
+                if (-not $archive.Names.ContainsKey($entry)) { Fail "$file is missing $entry" }
+            }
+            $core2Presets = @($archive.Names.Keys | Where-Object {
+                $_ -like 'core/xgrid2/shaders/*' -and $_.EndsWith('.slangp', [StringComparison]::OrdinalIgnoreCase)
+            })
+            if ($core2Presets.Count -lt 8) {
+                Fail "$file ships $($core2Presets.Count) Core2 shader presets under core/xgrid2/shaders; the Core2 bundle needs its built-in presets"
+            }
+            foreach ($entry in @(
+                'core/xgrid2/shaders/crt/crt-guest-advanced.slangp',
+                'core/xgrid2/shaders/crt/crt-lottes.slangp',
+                'core/xgrid2/shaders/crt/crt-geom.slangp',
+                'core/xgrid2/shaders/subframe-bfi/crt-beam-simulator.slangp',
+                'core/xgrid2/shaders/ntsc/decoupled-guest-advanced-ntsc 0-Svideo.slangp',
+                'core/xgrid2/shaders/ntsc/decoupled-guest-advanced-ntsc 2-RF.slangp',
+                'core/xgrid2/shaders/ntsc/shaders/decoupled-guest/decoupled-guest-advanced-ntsc 1-Composite.slangp',
+                'core/xgrid2/shaders/pal/shaders/decoupled-guest/decoupled-guest-advanced-pal 2-Composite.slangp'
+            )) {
+                if (-not $archive.Names.ContainsKey($entry)) { Fail "$file is missing $entry" }
+            }
+            if ($archive.Text.ContainsKey('core/xgrid2/xgrid-core.json')) {
+                try {
+                    $core2Manifest = $archive.Text['core/xgrid2/xgrid-core.json'] | ConvertFrom-Json
+                    if ([string]$core2Manifest.core -ne 'xbased') {
+                        Fail "$file core/xgrid2/xgrid-core.json names core '$([string]$core2Manifest.core)', expected 'xbased'"
+                    }
+                    $archiveCore2Version = if ($core2Manifest.PSObject.Properties.Name -contains 'version') {
+                        [string]$core2Manifest.version
+                    }
+                    else { '' }
+                    if ($archiveCore2Version -ne $core2Version) {
+                        Fail "$file core/xgrid2/xgrid-core.json version '$archiveCore2Version' does not match package-manifest.json '$core2Version'"
+                    }
+                    if ($core2Build) {
+                        $archiveCore2Build = if ($core2Manifest.PSObject.Properties.Name -contains 'build') {
+                            [string]$core2Manifest.build
+                        }
+                        else { '' }
+                        if ($archiveCore2Build -ne $core2Build) {
+                            Fail "$file core/xgrid2/xgrid-core.json build '$archiveCore2Build' does not match package-manifest.json '$core2Build'"
+                        }
+                    }
+                }
+                catch {
+                    Fail "$file core/xgrid2/xgrid-core.json is not valid JSON: $($_.Exception.Message)"
+                }
+            }
+            if ($archive.Head.ContainsKey($core2Exe)) {
+                $head = $archive.Head[$core2Exe]
+                $magic = if ($head.Length -ge 4) {
+                    -join ($head[0..3] | ForEach-Object { $_.ToString('x2') })
+                }
+                else { '' }
+                $matchesPlatform = if ($isWindowsRid) { $magic.StartsWith('4d5a', [StringComparison]::Ordinal) }
+                    elseif ($rid.StartsWith('linux-', [StringComparison]::Ordinal)) { $magic -eq '7f454c46' }
+                    else { @('cffaedfe', 'cafebabe', 'cefaedfe', 'feedfacf') -contains $magic }
+                if (-not $matchesPlatform) {
+                    Fail "$file $core2Exe has magic $magic, not a $rid executable"
+                }
+                elseif ($isWindowsRid) {
+                    if (-not (Test-PeMachine $head (Get-ExpectedPeMachine $rid))) {
+                        Fail "$file $core2Exe is not a $rid PE executable"
+                    }
+                }
+                elseif ($rid.StartsWith('linux-', [StringComparison]::Ordinal)) {
+                    $actualMachine = Get-ElfMachine $head
+                    $expectedElf = Get-ExpectedElfMachine $rid
+                    if ($actualMachine -ne $expectedElf) {
+                        Fail "$file $core2Exe has ELF machine 0x$($actualMachine.ToString('x2')), expected 0x$($expectedElf.ToString('x2'))"
+                    }
+                }
+                elseif ($rid -eq 'osx-arm64') {
+                    if ((Get-MachOMachine $head) -ne 0x0100000c) {
+                        Fail "$file $core2Exe is not an arm64 Mach-O executable"
+                    }
+                }
+            }
+            if (-not $isWindowsRid -and $archive.Names.ContainsKey($core2Exe)) {
+                if (-not $archive.Modes.ContainsKey($core2Exe)) {
+                    Fail "$file does not record a mode for $core2Exe"
+                }
+                elseif (-not (Test-ExecutableMode ($archive.Modes[$core2Exe]))) {
+                    Fail "$file $core2Exe has mode $($archive.Modes[$core2Exe]), not executable"
                 }
             }
         }
