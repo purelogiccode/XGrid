@@ -30,9 +30,24 @@ public partial class LibraryView : UserControl
         Resources["LibraryCardImageHeight"] = Math.Round(176 * 1.36);
         Loaded += OnLoaded;
         DataContextChanged += OnDataContextChanged;
+        // ListBoxItem marks right-button presses handled while it selects the
+        // card, so the card menu needs the handled-events path to see them.
+        GridLibraryList.AddHandler(
+            InputElement.PointerPressedEvent,
+            OnLibraryPointerPressed,
+            RoutingStrategies.Bubble,
+            handledEventsToo: true);
+        ListLibraryList.AddHandler(
+            InputElement.PointerPressedEvent,
+            OnLibraryPointerPressed,
+            RoutingStrategies.Bubble,
+            handledEventsToo: true);
         GridLibraryList.AddHandler(ScrollViewer.ScrollChangedEvent, OnLibraryScrollChanged);
         ListLibraryList.AddHandler(ScrollViewer.ScrollChangedEvent, OnLibraryScrollChanged);
     }
+
+    /// <summary>Gets the game menu most recently opened, for UI tests.</summary>
+    internal ContextMenu? LastOpenedContextMenu { get; private set; }
 
     private void OnLoaded(object? sender, RoutedEventArgs e)
     {
@@ -328,7 +343,7 @@ public partial class LibraryView : UserControl
         viewModel.SelectForContext(item);
     }
 
-    private static void ShowGameMenu(ListBox list, LibraryViewModel viewModel)
+    private void ShowGameMenu(ListBox list, LibraryViewModel viewModel)
     {
         GameListItem? game = viewModel.SelectedGame;
         if (game is null)
@@ -446,6 +461,7 @@ public partial class LibraryView : UserControl
         menu.Items.Add(Item("Create Start-menu shortcut", viewModel.CreateStartMenuShortcutCommand));
         menu.Items.Add(Item("Create Steam shortcut", viewModel.CreateSteamShortcutCommand));
 
+        LastOpenedContextMenu = menu;
         menu.Open(list);
     }
 

@@ -406,7 +406,6 @@
                SelectionMode="Multiple"
                SelectionChanged="OnLibrarySelectionChanged"
                DoubleTapped="OnGameDoubleTapped"
-               PointerPressed="OnLibraryPointerPressed"
                PointerEntered="OnLibraryPointerEntered"
                KeyDown="OnGameKeyDown"
                ScrollViewer.HorizontalScrollBarVisibility="Disabled"
@@ -530,7 +529,6 @@
                SelectionMode="Multiple"
                SelectionChanged="OnLibrarySelectionChanged"
                DoubleTapped="OnGameDoubleTapped"
-               PointerPressed="OnLibraryPointerPressed"
                PointerEntered="OnLibraryPointerEntered"
                KeyDown="OnGameKeyDown"
                ToolTip.Tip="Select a game. Double-click or press Enter to boot it. Right-click or Shift+F10 opens the game menu.">
