@@ -1279,6 +1279,13 @@ static void fill_stats(XGridCoreStatsEx *stats)
         stats->presented_p99_us = samples[(count - 1u) * 99u / 100u];
         stats->presented_max_us = samples[count - 1u];
         stats->presented_mean_us = (uint32_t)(sum / count);
+        /* Core2 presents each guest flip (frame_count = presented), so the same
+         * rolling interval window serves the guest-frame statistics the shell's
+         * benchmark, diagnostics and Activity pages read. */
+        stats->frame_time_p50_us = stats->presented_p50_us;
+        stats->frame_time_p95_us = stats->presented_p95_us;
+        stats->frame_time_p99_us = stats->presented_p99_us;
+        stats->frame_time_max_us = stats->presented_max_us;
         if (stats->presented_p99_us > 0) {
             stats->one_percent_low_fps = 1000000u / stats->presented_p99_us;
         }
