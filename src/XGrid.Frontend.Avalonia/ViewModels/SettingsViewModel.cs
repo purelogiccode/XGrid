@@ -1271,6 +1271,7 @@ public sealed partial class SettingsViewModel : PageViewModel
     private IReadOnlyList<KeyedOption> _filterOptions = [];
     private IReadOnlyList<KeyedOption> _presentModeOptions = AllPresentModeOptions;
     private IReadOnlyList<KeyedOption> _networkProfileOptions = AllNetworkProfileOptions;
+    private IReadOnlyList<KeyedOption> _communicatorSlotOptions = AllCommunicatorSlotOptions;
     private CoreCapabilities? _coreCapabilities;
     private CoreFeatureSet _coreFeatures = CoreFeatureSet.Unknown;
     private RendererState _rendererState = RendererState.Unknown;
@@ -1997,8 +1998,11 @@ public sealed partial class SettingsViewModel : PageViewModel
     public IReadOnlyList<int> VoiceWorkerOptions { get; } = [0, 1, 2, 4, 8];
 
     /// <summary>Gets the controller expansion slot choices for the headset.</summary>
-    public IReadOnlyList<KeyedOption> CommunicatorSlotOptions { get; } =
-        CreateCommunicatorSlotOptions();
+    public IReadOnlyList<KeyedOption> CommunicatorSlotOptions
+    {
+        get => _communicatorSlotOptions;
+        private set => SetProperty(ref _communicatorSlotOptions, value);
+    }
 
     [ObservableProperty]
     private KeyedOption? _selectedCommunicatorSlot;
@@ -3590,6 +3594,15 @@ public sealed partial class SettingsViewModel : PageViewModel
             new ChihiroGamepadBindingItem(name, get, set, ChihiroGamepadSourceOptions));
     }
 
+    private static readonly List<KeyedOption> AllCommunicatorSlotOptions =
+        CreateCommunicatorSlotOptions();
+
+    private static readonly List<KeyedOption> Core2CommunicatorSlotOptions =
+    [
+        AllCommunicatorSlotOptions[0],
+        AllCommunicatorSlotOptions[1],
+    ];
+
     private static List<KeyedOption> CreateCommunicatorSlotOptions()
     {
         var options = new List<KeyedOption>
@@ -4509,6 +4522,30 @@ public sealed partial class SettingsViewModel : PageViewModel
                 StringComparison.Ordinal)))
         {
             SelectedNetworkProfile = NetworkProfileOptions[0];
+        }
+
+        List<KeyedOption> communicatorOptions = _coreFeatures.IsSecondaryCore
+            ? Core2CommunicatorSlotOptions
+            : AllCommunicatorSlotOptions;
+        if (!ReferenceEquals(_communicatorSlotOptions, communicatorOptions))
+        {
+            _communicatorSlotOptions = communicatorOptions;
+            OnPropertyChanged(nameof(CommunicatorSlotOptions));
+        }
+        if (SelectedCommunicatorSlot is null
+            || !communicatorOptions.Any(option => string.Equals(
+                option.Key,
+                SelectedCommunicatorSlot.Key,
+                StringComparison.Ordinal)))
+        {
+            SelectedCommunicatorSlot = communicatorOptions[0];
+        }
+
+        if (!_coreFeatures.SupportsGdbstub)
+        {
+            GdbEnabled = false;
+            GdbStartPaused = false;
+            GdbAllowRemote = false;
         }
 
         if (!_coreFeatures.SupportsHdr)

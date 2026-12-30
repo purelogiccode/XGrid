@@ -551,6 +551,12 @@ public sealed record XemuLaunchSettings
     /// </summary>
     public string[] ControllerKinds { get; init; } = XemuControllerKinds.Defaults();
 
+    /// <summary>
+    /// Gets a value indicating whether the core accepts the controller-kind
+    /// launch option. Secondary-core manifests gate `controller-kinds`.
+    /// </summary>
+    public bool ControllerKindsSupported { get; init; } = true;
+
     /// <summary>Gets the number of memory-unit slots (four players, A and B).</summary>
     public const int MemoryCardSlotCount = 8;
 

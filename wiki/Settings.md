@@ -126,7 +126,15 @@ See [Network play](Network-Play).
   SDL/Auto/Null/WAV capture audio, 64/128 MB RAM, the supported
   Core2 presentation filters, Auto/VSync presentation and Default/Insignia
   network profiles). Unsupported draft values are repaired when Core2 is
-  selected. Per-title tuning uses the same gating. Running-core commands also
+  selected; the Communicator slot list keeps only **Not attached** and
+  **Player 1 - Slot A**, and the hidden gdbstub switches are turned off. Launch
+  planning drops primary-only saved settings for Core2 without removing them
+  from the primary configuration: memory-card images and a Communicator outside
+  Player 1 Slot A are omitted for that launch, HDR and the gdbstub are disabled,
+  256 MB RAM becomes 128 MB, unsupported audio backends fall back to **Auto**,
+  and manifest-gated launch options (`audio-wav`, `audio-voice-workers`,
+  `vulkan-device`, `controller-kinds`) are omitted when the manifest does not
+  list them. Per-title tuning uses the same gating. Running-core commands also
   follow the active manifest: recording, input recording/TAS, save states,
   guest memory, cheats and memory cards require their feature, and the Hard
   drive page switches to Core2's folder-backed HDD view. See

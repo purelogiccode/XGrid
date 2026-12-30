@@ -143,7 +143,15 @@ manifest: renderer (Auto/Vulkan), audio (SDL/Auto/Null/WAV capture), guest
 memory (64/128 MB), supported presentation filters, Auto/VSync presentation and
 the Default/Insignia network profiles. Unsupported draft values are repaired
 when Core2 is selected so saving does not leave a launch that validation would
-reject. Per-title tuning applies the same Core2 gating, including when the Core
+reject; the Communicator slot list offers only **Not attached** and **Player 1 -
+Slot A**, and the hidden gdbstub switches are turned off. Launch planning also
+drops saved settings Core2 cannot use without losing them for the primary
+core: memory-card images and a Communicator outside Player 1 Slot A are omitted
+for that launch, HDR and the gdbstub are disabled, 256 MB guest memory is
+clamped to 128 MB, unsupported audio backends fall back to **Auto**, and
+manifest-gated launch options (`audio-wav`, `audio-voice-workers`,
+`vulkan-device`, `controller-kinds`) are omitted when the manifest does not list
+them. Per-title tuning applies the same Core2 gating, including when the Core
 row is changed inside the dialog. Running-core commands also follow the active
 manifest: recording, input recording/TAS, save states, guest memory, cheats and
 memory cards are unavailable when the manifest omits their feature, and the

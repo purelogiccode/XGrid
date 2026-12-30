@@ -212,7 +212,14 @@ never overrides an explicit per-title or global choice. Settings, per-title
 tuning and option lists are gated by the selected core manifest's `features`
 (primary xgrid builds without a feature list keep the full set), while About,
 Activity, diagnostics exports, logs and save-state/session sidecars name the
-configured or active core, manifest version/build and core id.
+configured or active core, manifest version/build and core id. Launch planning
+sanitizes primary-only saved settings for Core2 while keeping them for the
+primary core: memory-card images and a Communicator outside Player 1 Slot A are
+omitted for that launch, HDR and the gdbstub are disabled, 256 MB RAM is
+clamped to 128 MB, unsupported audio backends fall back to Auto, and
+manifest-gated options (`audio-wav`, `audio-voice-workers`, `vulkan-device`,
+`controller-kinds`) are omitted when the manifest lacks them; direct launch
+validation still reports invalid combinations.
 
 ## Why the core is native
 
