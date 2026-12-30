@@ -83,14 +83,22 @@ validated and replaced atomically and are discarded when unreadable, so a
 truncated or outdated file costs a rebuild rather than a failed launch. Deleting
 a folder is safe; the next session recreates it.
 
-The shell keeps the whole `shader-cache/` tree under 2 GiB. When it grows past
-that budget, the oldest files are removed until the cache reaches 80%, so a
-large library cannot fill the data folder. **Settings → Graphics** shows the
-current size and a **Clear cache** button. **Game info** shows the selected
-title's file count, size and last use, a **This session** line with live shader
-and pipeline cache hits, misses, compile times and evictions while that title
-runs, and **Clear this title** removes only that title; the global budget and
-trim are unchanged. Expanding the cache panel reads the folder only, never the
+Core2 caches its per-title SPIR-V packs, pipeline blobs and prebuild records
+under `xemu/hle/hle_spirv/`, `hle_spirv-vk11/`, `hle_pipeline_cache/` and
+`hle_pipelines/` (plus the legacy `hle_pipeline_cache.bin`). Those cache files
+share the same 2 GiB budget, **Settings → Graphics** size and **Clear cache**
+action, and **Game info** / Library per-title statistics and clear; other
+scratch files under `hle/` are left alone.
+
+The shell keeps the combined `shader-cache/` and Core2 HLE cache files under
+2 GiB. When it grows past that budget, the oldest files are removed until the
+cache reaches 80%, so a large library cannot fill the data folder.
+**Settings → Graphics** shows the current combined size and a **Clear cache**
+button. **Game info** shows the selected title's file count, size and last use,
+a **This session** line with live shader and pipeline cache hits, misses,
+compile times and evictions while that title runs, and **Clear this title**
+removes only that title from both cores' caches; the global budget and trim
+are unchanged. Expanding the cache panel reads the folders only, never the
 game image. Activity shows the live cache line for any running title. There is
 no separate pre-warm step: the first session writes the files and later
 sessions reuse them, and the live counters show whether a title still pays for

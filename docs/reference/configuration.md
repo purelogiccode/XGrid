@@ -283,9 +283,12 @@ complete file, so two launches cannot inherit each other's state.
 `title-XXXXXXXX-<timestamp>-<size>` when the XBE certificate is readable,
 `<disc-name>-<hash>` when it is not, and `dashboard` without a disc. OpenGL
 writes its `shader_cache_list` and `shaders/` there; Vulkan writes
-`vulkan-cache/` below it. The
-shell trims the oldest files when the whole `shader-cache/` tree exceeds 2 GiB,
-stopping at 80%.
+`vulkan-cache/` below it. The shell trims the oldest files when the combined
+`shader-cache/` tree and Core2's `hle/hle_spirv`, `hle/hle_spirv-vk11`,
+`hle/hle_pipeline_cache`, `hle/hle_pipelines` and legacy
+`hle/hle_pipeline_cache.bin` cache files exceed 2 GiB, stopping at 80%;
+unrelated `hle/` scratch files are left alone. Core2 maps **Cache shaders to
+disk** to xbased's `prebuild=` option.
 
 The `[input.peripherals.*]` sections are written only when at least one memory
 card or the Xbox Live Communicator is configured. The core attaches those

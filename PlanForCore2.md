@@ -345,6 +345,12 @@ return `ERR` with a stable status so the shell can degrade cleanly.
   network profiles, guest memory, TAS/frame hash and headless options follow the
   selected/running core manifest; the Hard drive page switches to Core2's
   folder-backed view when `xemu-hdd` is absent.
+- [x] Cache management integration: the shell's combined shader-cache size,
+  2 GiB trim, Settings Clear cache, Library clear and Game info per-title cache
+  stats/clear include Core2's `hle/hle_spirv`, `hle/hle_spirv-vk11`,
+  `hle/hle_pipeline_cache`, `hle/hle_pipelines` and legacy
+  `hle/hle_pipeline_cache.bin` files without touching unrelated `hle/` scratch
+  data; `Cache shaders to disk` maps to xbased's `prebuild=` option.
 - [x] Core2 status/error reporting in Activity, diagnostics, bug reports and
   logs; manifest version/build and features shown in About/session details.
 - [x] CLI/headless flags either work with Core2 (with Core2's own capture path)
