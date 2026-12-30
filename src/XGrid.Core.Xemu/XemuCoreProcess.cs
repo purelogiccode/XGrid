@@ -224,6 +224,9 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
             arguments.Add(settings.ScreenshotDirectory);
         }
 
+        arguments.Add("--state-dir");
+        arguments.Add(settings.Core2StateDirectory);
+
         arguments.Add("--width");
         arguments.Add(settings.WindowWidth.ToString(System.Globalization.CultureInfo.InvariantCulture));
         arguments.Add("--height");

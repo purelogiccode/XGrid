@@ -115,8 +115,14 @@ public sealed record XemuLaunchSettings
     /// <summary>The xbased secondary core key.</summary>
     public const string CoreFlavorXBased = "xbased";
 
+    /// <summary>The folder name Core2 uses for its save-state files under the working directory.</summary>
+    public const string Core2StateDirectoryName = "savestates";
+
     /// <summary>Gets a value indicating whether this launch uses the xbased secondary core.</summary>
     public bool IsXBased => string.Equals(CoreFlavor, CoreFlavorXBased, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Gets the folder where Core2 keeps its save-state files.</summary>
+    public string Core2StateDirectory => Path.Combine(WorkingDirectory, Core2StateDirectoryName);
 
     /// <summary>Gets the machine: <c>xbox</c> or <c>chihiro</c>.</summary>
     public string Machine { get; init; } = MachineXbox;

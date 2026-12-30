@@ -10,6 +10,7 @@
 #include "present.h"
 #include "xgrid2_control.h"
 #include "xgrid2_events.h"
+#include "xgrid2_state.h"
 #include "xgrid-core/abi/xgrid-core.h"
 #include "xgrid-core/display/xgrid-display.h"
 #include "native/core/core.h"
@@ -20,6 +21,7 @@
 #include "native/core/xdvdfs.h"
 #include "native/dev/usb.h"
 #include "native/hle/hle_native.h"
+#include "native/state/save.h"
 #include "hw/xbox/hle/calib.h"
 #include "hw/xbox/hle/vk/back.h"
 #include "hw/xbox/hle/vk/display.h"
@@ -27,6 +29,8 @@
 #include "hw/xbox/hle/vk/window.h"
 
 #include <SDL3/SDL.h>
+#include <errno.h>
+#include <limits.h>
 #include <pthread.h>
 #include <stdarg.h>
 #include <stdatomic.h>
@@ -111,8 +115,12 @@ static void pad_from_xgdi(NcPadState *s, uint32_t b, int32_t lx, int32_t ly, int
 
 /* ------------------------------------------------------------------ shared */
 static NcCore g_core;
-static NcOptions g_opt;
 static pthread_t g_core_thread;
+static bool g_core_thread_started;
+#define XGRID2_MAX_EXTRA_OPTIONS 64
+static char *g_extra_args[XGRID2_MAX_EXTRA_OPTIONS];
+static int g_extra_argc;
+static bool g_have_pads;
 static atomic_int g_core_state; /* 0 booting, 1 running, -1 ended */
 static atomic_int g_quit;
 static atomic_int g_pause_req;
@@ -144,6 +152,9 @@ static char g_state_dir[2048];
 static char g_screenshot_dir[2048];
 static char g_core_version[64] = "1.4.10";
 static char g_core_build[64] = "";
+static int g_render_scale = 1;
+static int g_anisotropy_setting;
+static float g_audio_volume = 1.0f;
 
 /* --------------------------------------------------------- live picture */
 typedef struct HostDisplayPending {
@@ -855,7 +866,8 @@ static void apply_display_pending(void)
         nc_present_set_down(p.down);
     }
     if (p.anisotropy_set) {
-        nc_hle_set_anisotropy(p.anisotropy);
+        g_anisotropy_setting = p.anisotropy;
+        nc_hle_set_anisotropy(g_anisotropy_setting);
     }
     if (p.filter_set || p.geometry_set) {
         nc_present_set_upscale(g_integer_scale ? NC_UPSCALE_INTEGER : g_base_upscale);
@@ -886,6 +898,371 @@ static bool resolve_preset_path(const char *path, char *out, size_t out_size)
         return true;
     }
     return false;
+}
+
+/* -------------------------------------------------------------- save state */
+typedef enum Xgrid2SnapshotOp {
+    XGRID2_SNAPSHOT_OP_NONE = 0,
+    XGRID2_SNAPSHOT_OP_REFRESH,
+    XGRID2_SNAPSHOT_OP_SAVE,
+    XGRID2_SNAPSHOT_OP_LOAD,
+    XGRID2_SNAPSHOT_OP_DELETE,
+} Xgrid2SnapshotOp;
+
+static pthread_mutex_t g_snapshot_lock = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t g_snapshot_cv = PTHREAD_COND_INITIALIZER;
+static int g_snapshot_status = XGRID_SNAPSHOT_IDLE;
+static char g_snapshot_error[512];
+static Xgrid2Snapshot *g_snapshot_items;
+static size_t g_snapshot_count;
+static bool g_snapshot_busy;
+static bool g_snapshot_shutdown;
+static bool g_snapshot_worker_started;
+static pthread_t g_snapshot_worker;
+static Xgrid2SnapshotOp g_snapshot_op = XGRID2_SNAPSHOT_OP_NONE;
+static char g_snapshot_op_name[300];
+
+/* LOAD hand-off between the snapshot worker and the main thread. */
+static bool g_snapshot_reload_requested;
+static char g_snapshot_reload_request_path[2048];
+static bool g_snapshot_reload_result_ready;
+static bool g_snapshot_reload_result_ok;
+static char g_snapshot_reload_result_error[512];
+
+static int snapshot_get_status(void)
+{
+    pthread_mutex_lock(&g_snapshot_lock);
+    const int status = g_snapshot_status;
+    pthread_mutex_unlock(&g_snapshot_lock);
+    return status;
+}
+
+static int snapshot_get_count(void)
+{
+    pthread_mutex_lock(&g_snapshot_lock);
+    const size_t count = g_snapshot_count;
+    pthread_mutex_unlock(&g_snapshot_lock);
+    return count > (size_t)INT_MAX ? INT_MAX : (int)count;
+}
+
+static char *snapshot_dup_error(void)
+{
+    pthread_mutex_lock(&g_snapshot_lock);
+    char *copy = strdup(g_snapshot_error);
+    pthread_mutex_unlock(&g_snapshot_lock);
+    return copy;
+}
+
+static char *snapshot_dup_name(int index)
+{
+    char *copy = NULL;
+    pthread_mutex_lock(&g_snapshot_lock);
+    if (index >= 0 && (size_t)index < g_snapshot_count) {
+        copy = strdup(g_snapshot_items[index].name);
+    }
+    pthread_mutex_unlock(&g_snapshot_lock);
+    return copy;
+}
+
+static int snapshot_get_size(int index)
+{
+    pthread_mutex_lock(&g_snapshot_lock);
+    long long size = -1;
+    if (index >= 0 && (size_t)index < g_snapshot_count) {
+        size = g_snapshot_items[index].size;
+    }
+    pthread_mutex_unlock(&g_snapshot_lock);
+    if (size < 0) {
+        return -1;
+    }
+    return size > INT_MAX ? INT_MAX : (int)size;
+}
+
+static int snapshot_request(Xgrid2SnapshotOp op, const char *name)
+{
+    const int state = atomic_load(&g_core_state);
+    if (op == XGRID2_SNAPSHOT_OP_REFRESH) {
+        if (state < 0) {
+            return -1;
+        }
+    } else if (state != 1) {
+        return -1;
+    }
+    if (op != XGRID2_SNAPSHOT_OP_REFRESH && op != XGRID2_SNAPSHOT_OP_SAVE &&
+        op != XGRID2_SNAPSHOT_OP_LOAD && op != XGRID2_SNAPSHOT_OP_DELETE) {
+        return -2;
+    }
+    if (op != XGRID2_SNAPSHOT_OP_REFRESH &&
+        (name == NULL || !xgrid2_snapshot_name_valid(name))) {
+        return -2;
+    }
+    if (!g_snapshot_worker_started) {
+        return -1;
+    }
+
+    pthread_mutex_lock(&g_snapshot_lock);
+    if (g_snapshot_shutdown) {
+        pthread_mutex_unlock(&g_snapshot_lock);
+        return -1;
+    }
+    if (g_snapshot_busy || g_snapshot_op != XGRID2_SNAPSHOT_OP_NONE) {
+        pthread_mutex_unlock(&g_snapshot_lock);
+        return -3;
+    }
+    g_snapshot_busy = true;
+    g_snapshot_status = XGRID_SNAPSHOT_PENDING;
+    g_snapshot_error[0] = '\0';
+    g_snapshot_op = op;
+    if (op == XGRID2_SNAPSHOT_OP_REFRESH || name == NULL) {
+        g_snapshot_op_name[0] = '\0';
+    } else {
+        snprintf(g_snapshot_op_name, sizeof(g_snapshot_op_name), "%s", name);
+    }
+    pthread_cond_broadcast(&g_snapshot_cv);
+    pthread_mutex_unlock(&g_snapshot_lock);
+    return 0;
+}
+
+static bool snapshot_do_refresh(char *err, size_t err_size)
+{
+    Xgrid2Snapshot *items = NULL;
+    size_t count = 0;
+    if (xgrid2_snapshot_list(g_state_dir, &items, &count) != 0) {
+        snprintf(err, err_size, "Could not list the save states.");
+        return false;
+    }
+    pthread_mutex_lock(&g_snapshot_lock);
+    Xgrid2Snapshot *old = g_snapshot_items;
+    const size_t old_count = g_snapshot_count;
+    g_snapshot_items = items;
+    g_snapshot_count = count;
+    pthread_mutex_unlock(&g_snapshot_lock);
+    xgrid2_snapshot_list_free(old, old_count);
+    return true;
+}
+
+static bool snapshot_do_save(const char *name, char *err, size_t err_size)
+{
+    char path[2048];
+    if (g_state_dir[0] == '\0' ||
+        xgrid2_snapshot_build_path(g_state_dir, name, path, sizeof(path)) != 0) {
+        snprintf(err, err_size, "Could not save the state: the name or folder is invalid.");
+        return false;
+    }
+    if (strlen(path) >= 512) {
+        snprintf(err, err_size, "Could not save the state: the folder path is too long.");
+        return false;
+    }
+    if (atomic_load(&g_core_state) != 1) {
+        snprintf(err, err_size, "Could not save the state: no game is running.");
+        return false;
+    }
+    mkdir_p(g_state_dir);
+    const char *reason = nc_state_save_begin(path);
+    if (reason == NULL) {
+        reason = nc_state_save_finish();
+    }
+    if (reason != NULL) {
+        snprintf(err, err_size, "Could not save the state: %s", reason);
+        nc_log("xgrid-xbased", "savestate %s: %s", name, reason);
+        return false;
+    }
+    nc_log("xgrid-xbased", "savestate %s: saved", name);
+    return true;
+}
+
+static bool snapshot_do_delete(const char *name, char *err, size_t err_size)
+{
+    char path[2048];
+    if (g_state_dir[0] == '\0' ||
+        xgrid2_snapshot_build_path(g_state_dir, name, path, sizeof(path)) != 0) {
+        snprintf(err, err_size, "Could not delete the state: the name or folder is invalid.");
+        return false;
+    }
+    if (!file_exists(path)) {
+        snprintf(err, err_size, "The save state does not exist.");
+        return false;
+    }
+    if (remove(path) != 0) {
+        snprintf(err, err_size, "Could not delete the state: %s", strerror(errno));
+        return false;
+    }
+    nc_log("xgrid-xbased", "savestate %s: deleted", name);
+    return true;
+}
+
+static bool snapshot_do_load(const char *name, char *err, size_t err_size)
+{
+    char path[2048];
+    if (g_state_dir[0] == '\0' ||
+        xgrid2_snapshot_build_path(g_state_dir, name, path, sizeof(path)) != 0) {
+        snprintf(err, err_size, "Could not load the state: the name or folder is invalid.");
+        return false;
+    }
+    if (strlen(path) >= 512) {
+        snprintf(err, err_size, "Could not load the state: the folder path is too long.");
+        return false;
+    }
+    const char *reason = nc_state_compat(path);
+    if (reason != NULL) {
+        snprintf(err, err_size, "Could not load the state: %s", reason);
+        nc_log("xgrid-xbased", "savestate %s: %s", name, reason);
+        return false;
+    }
+
+    pthread_mutex_lock(&g_snapshot_lock);
+    if (g_snapshot_shutdown || atomic_load(&g_quit) ||
+        atomic_load(&g_core_state) != 1) {
+        pthread_mutex_unlock(&g_snapshot_lock);
+        snprintf(err, err_size, "Could not load the state: the game is not running.");
+        return false;
+    }
+    snprintf(g_snapshot_reload_request_path, sizeof(g_snapshot_reload_request_path),
+             "%s", path);
+    g_snapshot_reload_requested = true;
+    g_snapshot_reload_result_ready = false;
+    g_snapshot_reload_result_ok = false;
+    g_snapshot_reload_result_error[0] = '\0';
+    pthread_cond_broadcast(&g_snapshot_cv);
+    while (!g_snapshot_reload_result_ready && !g_snapshot_shutdown &&
+           !atomic_load(&g_quit)) {
+        pthread_cond_wait(&g_snapshot_cv, &g_snapshot_lock);
+    }
+    const bool ready = g_snapshot_reload_result_ready;
+    const bool ok = g_snapshot_reload_result_ok;
+    char detail[sizeof(g_snapshot_reload_result_error)];
+    snprintf(detail, sizeof(detail), "%s", g_snapshot_reload_result_error);
+    g_snapshot_reload_result_ready = false;
+    g_snapshot_reload_requested = false;
+    pthread_mutex_unlock(&g_snapshot_lock);
+
+    if (!ready) {
+        snprintf(err, err_size, "Could not load the state: the emulator is stopping.");
+        return false;
+    }
+    if (!ok) {
+        snprintf(err, err_size, "%s", detail[0] ? detail : "Could not load the state.");
+        return false;
+    }
+    nc_log("xgrid-xbased", "savestate %s: loaded", name);
+    return true;
+}
+
+static bool snapshot_run_op(Xgrid2SnapshotOp op, const char *name,
+                            char *err, size_t err_size)
+{
+    switch (op) {
+    case XGRID2_SNAPSHOT_OP_REFRESH:
+        return snapshot_do_refresh(err, err_size);
+    case XGRID2_SNAPSHOT_OP_SAVE:
+        return snapshot_do_save(name, err, err_size);
+    case XGRID2_SNAPSHOT_OP_LOAD:
+        return snapshot_do_load(name, err, err_size);
+    case XGRID2_SNAPSHOT_OP_DELETE:
+        return snapshot_do_delete(name, err, err_size);
+    case XGRID2_SNAPSHOT_OP_NONE:
+    default:
+        snprintf(err, err_size, "The save-state request is invalid.");
+        return false;
+    }
+}
+
+static void *snapshot_worker_main(void *arg)
+{
+    (void)arg;
+    for (;;) {
+        pthread_mutex_lock(&g_snapshot_lock);
+        while (!g_snapshot_shutdown && g_snapshot_op == XGRID2_SNAPSHOT_OP_NONE) {
+            pthread_cond_wait(&g_snapshot_cv, &g_snapshot_lock);
+        }
+        if (g_snapshot_shutdown && g_snapshot_op == XGRID2_SNAPSHOT_OP_NONE) {
+            pthread_mutex_unlock(&g_snapshot_lock);
+            break;
+        }
+        const Xgrid2SnapshotOp op = g_snapshot_op;
+        char name[sizeof(g_snapshot_op_name)];
+        snprintf(name, sizeof(name), "%s", g_snapshot_op_name);
+        pthread_mutex_unlock(&g_snapshot_lock);
+
+        char err[512] = "";
+        const bool ok = snapshot_run_op(op, name, err, sizeof(err));
+        if (!ok && op != XGRID2_SNAPSHOT_OP_REFRESH) {
+            xgrid2_event_emit(XGRID_EVENT_LOG, XGRID_EVENT_ERROR,
+                              XGRID_EVENT_CODE_SNAPSHOT_MISMATCH, "snapshot",
+                              XGRID_SNAPSHOT_FAILED, err);
+        }
+
+        pthread_mutex_lock(&g_snapshot_lock);
+        g_snapshot_status = ok ? XGRID_SNAPSHOT_COMPLETED : XGRID_SNAPSHOT_FAILED;
+        snprintf(g_snapshot_error, sizeof(g_snapshot_error), "%s", ok ? "" : err);
+        g_snapshot_op = XGRID2_SNAPSHOT_OP_NONE;
+        g_snapshot_op_name[0] = '\0';
+        g_snapshot_busy = false;
+        pthread_cond_broadcast(&g_snapshot_cv);
+        pthread_mutex_unlock(&g_snapshot_lock);
+    }
+    return NULL;
+}
+
+static void snapshot_worker_start(void)
+{
+    if (pthread_create(&g_snapshot_worker, NULL, snapshot_worker_main, NULL) == 0) {
+        g_snapshot_worker_started = true;
+    } else {
+        nc_log("xgrid-xbased", "snapshot worker failed to start");
+    }
+}
+
+static void snapshot_worker_stop(void)
+{
+    pthread_mutex_lock(&g_snapshot_lock);
+    g_snapshot_shutdown = true;
+    if (g_snapshot_op == XGRID2_SNAPSHOT_OP_LOAD) {
+        g_snapshot_reload_requested = false;
+        g_snapshot_reload_result_ok = false;
+        snprintf(g_snapshot_reload_result_error,
+                 sizeof(g_snapshot_reload_result_error),
+                 "Could not load the state: the emulator is stopping.");
+        g_snapshot_reload_result_ready = true;
+    }
+    pthread_cond_broadcast(&g_snapshot_cv);
+    pthread_mutex_unlock(&g_snapshot_lock);
+    if (g_snapshot_worker_started) {
+        pthread_join(g_snapshot_worker, NULL);
+        g_snapshot_worker_started = false;
+    }
+    pthread_mutex_lock(&g_snapshot_lock);
+    Xgrid2Snapshot *old = g_snapshot_items;
+    const size_t old_count = g_snapshot_count;
+    g_snapshot_items = NULL;
+    g_snapshot_count = 0;
+    pthread_mutex_unlock(&g_snapshot_lock);
+    xgrid2_snapshot_list_free(old, old_count);
+}
+
+static bool snapshot_take_reload_request(char *path, size_t path_size)
+{
+    bool have = false;
+    pthread_mutex_lock(&g_snapshot_lock);
+    if (g_snapshot_reload_requested) {
+        snprintf(path, path_size, "%s", g_snapshot_reload_request_path);
+        g_snapshot_reload_requested = false;
+        have = true;
+    }
+    pthread_mutex_unlock(&g_snapshot_lock);
+    return have;
+}
+
+static void snapshot_complete_reload(bool ok, const char *error)
+{
+    pthread_mutex_lock(&g_snapshot_lock);
+    g_snapshot_reload_result_ok = ok;
+    snprintf(g_snapshot_reload_result_error,
+             sizeof(g_snapshot_reload_result_error), "%s",
+             error != NULL ? error : "");
+    g_snapshot_reload_result_ready = true;
+    pthread_cond_broadcast(&g_snapshot_cv);
+    pthread_mutex_unlock(&g_snapshot_lock);
 }
 
 /* ---------------------------------------------------------------- control */
@@ -1105,6 +1482,49 @@ static bool control_apply_command(const char *line, char **reply, bool *close_co
                  req.text != NULL ? req.text : "");
         break;
     }
+    case XGRID_CMD_SNAPSHOT_REFRESH:
+        resp.status = snapshot_request(XGRID2_SNAPSHOT_OP_REFRESH, NULL);
+        break;
+    case XGRID_CMD_SNAPSHOT_STATUS:
+        resp.value = snapshot_get_status();
+        break;
+    case XGRID_CMD_SNAPSHOT_COUNT:
+        resp.value = snapshot_get_count();
+        break;
+    case XGRID_CMD_SNAPSHOT_ERROR:
+        owned_json = snapshot_dup_error();
+        if (owned_json == NULL) {
+            resp.status = -1;
+        } else {
+            resp.text = owned_json;
+        }
+        break;
+    case XGRID_CMD_SNAPSHOT_NAME:
+        owned_json = snapshot_dup_name(req.args[0]);
+        if (owned_json == NULL) {
+            resp.status = -2;
+        } else {
+            resp.text = owned_json;
+        }
+        break;
+    case XGRID_CMD_SNAPSHOT_SIZE: {
+        const int size = snapshot_get_size(req.args[0]);
+        if (size < 0) {
+            resp.status = -2;
+        } else {
+            resp.value = size;
+        }
+        break;
+    }
+    case XGRID_CMD_SNAPSHOT_SAVE:
+        resp.status = snapshot_request(XGRID2_SNAPSHOT_OP_SAVE, req.text);
+        break;
+    case XGRID_CMD_SNAPSHOT_LOAD:
+        resp.status = snapshot_request(XGRID2_SNAPSHOT_OP_LOAD, req.text);
+        break;
+    case XGRID_CMD_SNAPSHOT_DELETE:
+        resp.status = snapshot_request(XGRID2_SNAPSHOT_OP_DELETE, req.text);
+        break;
     default:
         resp.status = -2;
         break;
@@ -1306,6 +1726,165 @@ static void *core_thread(void *arg)
     return NULL;
 }
 
+static void core_apply_options(const char *load_path)
+{
+    NcOptions opt;
+    nc_options_init(&opt);
+    for (int i = 0; i < g_extra_argc; i++) {
+        if (!nc_option(&opt, g_extra_args[i])) {
+            nc_log("xgrid-xbased", "ignoring unknown option %s", g_extra_args[i]);
+        }
+    }
+    if (!g_have_pads) {
+        nc_option(&opt, "pads=f");
+    }
+    if (load_path != NULL && load_path[0] != '\0') {
+        nc_core_set_loadstate(load_path);
+    }
+    nc_state_set_core_version(g_core_version[0] ? g_core_version : "1.4.10");
+    nc_options_apply(&opt);
+    nc_present_set_widescreen(opt.video >= 0 && (opt.video & NC_VIDEO_WIDESCREEN));
+    const char *ram = getenv("NC_RAM_MB");
+    g_ram_mb = ram != NULL && atoi(ram) == 128 ? 128 : 64;
+}
+
+static int core_open_disc_fd(void)
+{
+    char xbe[2400];
+    const char *open_path = nc_fold_xbe_path(g_disc, xbe, sizeof(xbe)) ? xbe : g_disc;
+#ifdef _WIN32
+    return _open(open_path, _O_RDONLY | _O_BINARY);
+#else
+    return open(open_path, O_RDONLY);
+#endif
+}
+
+static bool core_launch_run(int fd, const char *load_path, char *err,
+                            size_t err_size)
+{
+    core_apply_options(load_path);
+    atomic_store(&g_core_state, 0);
+    atomic_store(&g_paused_applied, 0);
+    atomic_store(&g_step_req, 0);
+    atomic_store(&g_title_id, 0);
+    atomic_store(&g_osd_presented, 0);
+    nc_present_run_reload_reset();
+    pthread_mutex_lock(&g_cadence_lock);
+    g_cadence_count = 0;
+    g_cadence_next = 0;
+    g_cadence_last_ns = 0;
+    g_cadence_last_presented = 0;
+    pthread_mutex_unlock(&g_cadence_lock);
+    nc_hle_set_render_scale(g_render_scale);
+    nc_hle_set_anisotropy(g_anisotropy_setting);
+    nc_audio_set_volume(g_audio_volume);
+    nc_io_set_hdd_root(g_hdd);
+    nc_audio_set_paused(false);
+    nc_speed_set((unsigned)atomic_load(&g_speed_req));
+
+    g_fd = fd;
+    nc_core_fault_install(&g_core);
+    pthread_attr_t attr;
+    pthread_attr_init(&attr);
+    pthread_attr_setstacksize(&attr, 16u << 20);
+    const int rc = pthread_create(&g_core_thread, &attr, core_thread, NULL);
+    pthread_attr_destroy(&attr);
+    if (rc != 0) {
+#ifdef _WIN32
+        _close(fd);
+#else
+        close(fd);
+#endif
+        g_fd = -1;
+        atomic_store(&g_core_state, -1);
+        snprintf(err, err_size, "The game process could not start.");
+        return false;
+    }
+    g_core_thread_started = true;
+    nc_osd_set_vcpu(g_core_thread);
+    return true;
+}
+
+static void core_teardown_run(const char *why)
+{
+    if (!g_core_thread_started) {
+        return;
+    }
+    nc_core_stop(&g_core, why);
+    pthread_join(g_core_thread, NULL);
+    g_core_thread_started = false;
+    nc_core_end(&g_core, false);
+    nc_io_closes_wait(-1);
+    nc_core_left_wait();
+}
+
+static bool core_restart_run(const char *load_path, char *err, size_t err_size)
+{
+    const int fd = core_open_disc_fd();
+    if (fd < 0) {
+        snprintf(err, err_size, "Could not reopen the game image: %s",
+                 strerror(errno));
+        return false;
+    }
+    core_teardown_run(load_path != NULL && load_path[0] != '\0'
+                          ? "a state to load"
+                          : "a restart");
+    return core_launch_run(fd, load_path, err, err_size);
+}
+
+static void handle_reload_work(bool *reload_boot)
+{
+    const int state = atomic_load(&g_core_state);
+    if (*reload_boot) {
+        if (state == 1) {
+            *reload_boot = false;
+            snapshot_complete_reload(true, NULL);
+        } else if (state < 0) {
+            const char *fatal = nc_hle_fatal();
+            char reason[512];
+            snprintf(reason, sizeof(reason), "%s",
+                     fatal != NULL && fatal[0] != '\0'
+                         ? fatal
+                         : "The save state could not be loaded.");
+            *reload_boot = false;
+            core_teardown_run("a state to load");
+            snapshot_complete_reload(false, reason);
+            char recover_err[512];
+            const int fd = core_open_disc_fd();
+            if (fd < 0) {
+                snprintf(recover_err, sizeof(recover_err),
+                         "Could not reopen the game image: %s", strerror(errno));
+                nc_log("xgrid-xbased", "state load recovery failed: %s", recover_err);
+                xgrid2_event_log(XGRID_EVENT_ERROR, "core", "The core stopped: %s",
+                                 recover_err);
+                atomic_store(&g_quit, 1);
+            } else if (!core_launch_run(fd, NULL, recover_err, sizeof(recover_err))) {
+                nc_log("xgrid-xbased", "state load recovery failed: %s", recover_err);
+                xgrid2_event_log(XGRID_EVENT_ERROR, "core", "The core stopped: %s",
+                                 recover_err);
+                atomic_store(&g_quit, 1);
+            }
+        }
+        return;
+    }
+
+    char path[2048];
+    if (!snapshot_take_reload_request(path, sizeof(path))) {
+        return;
+    }
+    if (state != 1) {
+        snapshot_complete_reload(false,
+                                 "Could not load the state: the game is not running.");
+        return;
+    }
+    char err[512];
+    if (!core_restart_run(path, err, sizeof(err))) {
+        snapshot_complete_reload(false, err);
+        return;
+    }
+    *reload_boot = true;
+}
+
 /* ------------------------------------------------------------------- main */
 static void usage(void)
 {
@@ -1370,7 +1949,6 @@ int main(int argc, char *argv[])
     const char *preset_params_opt = NULL;
     const char *controller_kinds_opt = NULL;
     const char *volume_opt = NULL;
-    bool have_pads = false;
 
     for (int i = 1; i < argc; i++) {
         const char *a = argv[i];
@@ -1448,11 +2026,18 @@ int main(int argc, char *argv[])
         } else {
             /* xbased core options, e.g. pads=f audio=5.1 video=0x... */
             if (!strncmp(a, "pads=", 5)) {
-                have_pads = true;
+                g_have_pads = true;
             }
-            if (!nc_option(&g_opt, a)) {
-                nc_log("xgrid-xbased", "ignoring unknown option %s", a);
+            if (g_extra_argc >= XGRID2_MAX_EXTRA_OPTIONS) {
+                fprintf(stderr, "too many core options\n");
+                return 2;
             }
+            g_extra_args[g_extra_argc] = strdup(a);
+            if (g_extra_args[g_extra_argc] == NULL) {
+                fprintf(stderr, "out of memory\n");
+                return 1;
+            }
+            g_extra_argc++;
         }
     }
     if (!disc) {
@@ -1580,10 +2165,6 @@ int main(int argc, char *argv[])
         if (limit != NULL && limit[0] != '\0') {
             atomic_store(&g_frame_rate_limit, atoi(limit));
         }
-        const char *ram = getenv("NC_RAM_MB");
-        if (ram != NULL && atoi(ram) == 128) {
-            g_ram_mb = 128;
-        }
     }
     gpu_base();
 
@@ -1634,8 +2215,7 @@ int main(int argc, char *argv[])
     nc_vsync_start(g_win.hwnd);
 
     if (scale_opt) {
-        int scale = atoi(scale_opt);
-        nc_hle_set_render_scale(scale);
+        g_render_scale = atoi(scale_opt);
     }
     if (aspect) {
         nc_present_set_aspect(!strcmp(aspect, "4:3")       ? NC_ASPECT_4_3
@@ -1677,7 +2257,7 @@ int main(int argc, char *argv[])
         hle_present_set_calib(&calib);
     }
     if (anisotropy_set) {
-        nc_hle_set_anisotropy(anisotropy_val);
+        g_anisotropy_setting = anisotropy_val;
     }
     if (have_resolved_preset) {
         hle_present_set_presets(NULL, resolved_preset);
@@ -1691,52 +2271,39 @@ int main(int argc, char *argv[])
     if (down) {
         nc_present_set_down(atoi(down));
     }
-    if (!have_pads) {
-        char pads[32];
-        snprintf(pads, sizeof(pads), "pads=f");
-        nc_option(&g_opt, pads);
-    }
-    nc_options_apply(&g_opt);
-    nc_present_set_widescreen(g_opt.video >= 0 && (g_opt.video & NC_VIDEO_WIDESCREEN));
-    nc_audio_set_volume((float)volume_val);
-    nc_audio_set_paused(false);
-    nc_speed_set(1);
+    g_audio_volume = (float)volume_val;
 
     /* The hard disk folder (xbased's memfs), memory unit and cache drives. */
     nc_io_cache_drives_begin(g_hdd, false);
-    nc_io_set_hdd_root(g_hdd);
 
     /* The title's disc: a folder opens its default.xbe. */
-    {
-        char xbe[2400];
-        const char *open_path = nc_fold_xbe_path(g_disc, xbe, sizeof(xbe)) ? xbe : g_disc;
-#ifdef _WIN32
-        g_fd = _open(open_path, _O_RDONLY | _O_BINARY);
-#else
-        g_fd = open(open_path, O_RDONLY);
-#endif
-        if (g_fd < 0) {
-            nc_log("xgrid-xbased", "cannot open disc %s", open_path);
-            nc_present_run_end();
-            SDL_DestroyWindow(win);
-            SDL_Quit();
-            return 1;
-        }
+    g_fd = core_open_disc_fd();
+    if (g_fd < 0) {
+        nc_log("xgrid-xbased", "cannot open disc %s", g_disc);
+        nc_present_run_end();
+        SDL_DestroyWindow(win);
+        SDL_Quit();
+        return 1;
     }
 
     nc_log("xgrid-xbased", "disc %s, hdd %s", g_disc, g_hdd);
-    nc_present_run_reset();
     input_open();
+    snapshot_worker_start();
     control_start();
+    char launch_err[512];
+    if (!core_launch_run(g_fd, NULL, launch_err, sizeof(launch_err))) {
+        nc_log("xgrid-xbased", "core: %s", launch_err);
+        control_stop();
+        snapshot_worker_stop();
+        input_close();
+        nc_io_cache_drives_end();
+        nc_present_run_end();
+        SDL_DestroyWindow(win);
+        SDL_Quit();
+        return 1;
+    }
 
-    nc_core_fault_install(&g_core);
-    pthread_attr_t attr;
-    pthread_attr_init(&attr);
-    pthread_attr_setstacksize(&attr, 16u << 20);
-    pthread_create(&g_core_thread, &attr, core_thread, NULL);
-    pthread_attr_destroy(&attr);
-    nc_osd_set_vcpu(g_core_thread);
-
+    bool reload_boot = false;
     while (!atomic_load(&g_quit)) {
         SDL_Event ev;
         while (SDL_PollEvent(&ev)) {
@@ -1784,6 +2351,14 @@ int main(int argc, char *argv[])
         }
         apply_display_pending();
         screenshot_poll();
+
+        if (atomic_load(&g_quit)) {
+            break;
+        }
+        handle_reload_work(&reload_boot);
+        if (atomic_load(&g_quit)) {
+            break;
+        }
 
         const int stats_interval = atomic_load(&g_stats_interval_ms);
         if (stats_interval > 0) {
@@ -1856,14 +2431,17 @@ int main(int argc, char *argv[])
 
     nc_log("xgrid-xbased", "native core: the run ends");
     nc_hle_save_caches();
-    nc_core_stop(&g_core, "xgrid fallback close");
-    pthread_join(g_core_thread, NULL);
-    nc_core_end(&g_core, false);
-    nc_core_left_wait();
+    control_stop();
+    snapshot_worker_stop();
+    core_teardown_run("xgrid fallback close");
     nc_io_cache_drives_end();
     nc_present_run_end();
     input_close();
-    control_stop();
+    for (int i = 0; i < g_extra_argc; i++) {
+        free(g_extra_args[i]);
+        g_extra_args[i] = NULL;
+    }
+    g_extra_argc = 0;
     SDL_DestroyWindow(win);
     SDL_Quit();
     return 0;

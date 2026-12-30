@@ -113,9 +113,13 @@ return `ERR` with a stable status so the shell can degrade cleanly.
   frame-skip, diagnostics/stats/input overlays, overlay style options.
 - [x] Screenshots: `SCREENSHOT` writes a core-side PNG to the configured
   directory, emits `Screenshot Saved: <name>` and reports failures.
-- [ ] Save states: `SNAPSHOT REFRESH/STATUS/COUNT/NAME/SIZE/SAVE/LOAD/DELETE`
+- [x] Save states: `SNAPSHOT REFRESH/STATUS/COUNT/NAME/SIZE/SAVE/LOAD/DELETE`
   over xbased's native state store, including automatic/session snapshots and
-  state compatibility rules.
+  state compatibility rules. Core2 stores `<name>.hxs` files in the shell
+  `xemu/savestates/` folder (passed with `--state-dir`), performs saves on a
+  worker thread while the window keeps presenting, and loads by checking
+  compatibility and restarting the run with the state's XBE and `loadstate`;
+  the manifest advertises `save-states`.
 - [ ] Disc operations: `DISC LOAD/EJECT/STATUS/ERROR` or a documented
   unsupported result where the xbased core cannot swap a disc live.
 - [ ] Guest memory: `MEMORY SIZE/READ/WRITE/HASH`, frame hash and the

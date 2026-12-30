@@ -4,10 +4,25 @@
  * Standalone test for the dependency-free line parser/response encoder.
  */
 #include "xgrid2_control.h"
+#include "xgrid2_state.h"
 
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+#ifdef _WIN32
+#include <direct.h>
+#include <process.h>
+#define TEST_MKDIR(path) _mkdir(path)
+#define TEST_RMDIR(path) _rmdir(path)
+#define TEST_PID() ((unsigned)_getpid())
+#else
+#include <sys/stat.h>
+#include <unistd.h>
+#define TEST_MKDIR(path) mkdir(path, 0700)
+#define TEST_RMDIR(path) rmdir(path)
+#define TEST_PID() ((unsigned)getpid())
+#endif
 
 static int g_failures;
 
@@ -122,6 +137,119 @@ static void test_display(void)
     }
 }
 
+static void test_snapshot(void)
+{
+    Xgrid2ControlRequest req;
+    CHECK(xgrid2_control_parse_line("SNAPSHOT REFRESH", &req) == 0);
+    CHECK(req.id == XGRID_CMD_SNAPSHOT_REFRESH && req.result == XGRID2_RESULT_PLAIN);
+    xgrid2_control_request_clear(&req);
+    CHECK(xgrid2_control_parse_line("SNAPSHOT STATUS", &req) == 0);
+    CHECK(req.id == XGRID_CMD_SNAPSHOT_STATUS && req.result == XGRID2_RESULT_INT);
+    xgrid2_control_request_clear(&req);
+    CHECK(xgrid2_control_parse_line("SNAPSHOT COUNT", &req) == 0);
+    CHECK(req.id == XGRID_CMD_SNAPSHOT_COUNT && req.result == XGRID2_RESULT_INT);
+    xgrid2_control_request_clear(&req);
+    CHECK(xgrid2_control_parse_line("SNAPSHOT ERROR", &req) == 0);
+    CHECK(req.id == XGRID_CMD_SNAPSHOT_ERROR && req.result == XGRID2_RESULT_STRING);
+    xgrid2_control_request_clear(&req);
+    CHECK(xgrid2_control_parse_line("SNAPSHOT NAME 3", &req) == 0);
+    CHECK(req.id == XGRID_CMD_SNAPSHOT_NAME && req.argc == 1 && req.args[0] == 3 &&
+          req.result == XGRID2_RESULT_STRING);
+    xgrid2_control_request_clear(&req);
+    CHECK(xgrid2_control_parse_line("SNAPSHOT SIZE 2", &req) == 0);
+    CHECK(req.id == XGRID_CMD_SNAPSHOT_SIZE && req.args[0] == 2 &&
+          req.result == XGRID2_RESULT_INT);
+    xgrid2_control_request_clear(&req);
+    CHECK(xgrid2_control_parse_line("SNAPSHOT NAME -1", &req) != 0);
+
+    char *encoded = xgrid2_base64_encode("xgrid-slot-4D530002-1", strlen("xgrid-slot-4D530002-1"));
+    CHECK(encoded != NULL);
+    if (encoded != NULL) {
+        char line[256];
+        snprintf(line, sizeof(line), "SNAPSHOT SAVE %s", encoded);
+        CHECK(xgrid2_control_parse_line(line, &req) == 0);
+        CHECK(req.id == XGRID_CMD_SNAPSHOT_SAVE && req.text != NULL);
+        CHECK(req.text != NULL && strcmp(req.text, "xgrid-slot-4D530002-1") == 0);
+        xgrid2_control_request_clear(&req);
+
+        snprintf(line, sizeof(line), "SNAPSHOT LOAD %s", encoded);
+        CHECK(xgrid2_control_parse_line(line, &req) == 0);
+        CHECK(req.id == XGRID_CMD_SNAPSHOT_LOAD && req.text != NULL);
+        xgrid2_control_request_clear(&req);
+
+        snprintf(line, sizeof(line), "SNAPSHOT DELETE %s", encoded);
+        CHECK(xgrid2_control_parse_line(line, &req) == 0);
+        CHECK(req.id == XGRID_CMD_SNAPSHOT_DELETE && req.text != NULL);
+        xgrid2_control_request_clear(&req);
+        free(encoded);
+    }
+    CHECK(xgrid2_control_parse_line("SNAPSHOT SAVE not-base64", &req) != 0);
+    CHECK(xgrid2_control_parse_line("SNAPSHOT UNKNOWN", &req) != 0);
+
+    CHECK(xgrid2_snapshot_name_valid("xgrid-slot-4D530002-1"));
+    CHECK(xgrid2_snapshot_name_valid("xgrid-session_backup.1"));
+    CHECK(!xgrid2_snapshot_name_valid(""));
+    CHECK(!xgrid2_snapshot_name_valid("../escape"));
+    CHECK(!xgrid2_snapshot_name_valid("a/b"));
+    CHECK(!xgrid2_snapshot_name_valid("a b"));
+    CHECK(!xgrid2_snapshot_name_valid(".hidden"));
+    char path[128];
+    CHECK(xgrid2_snapshot_build_path("/data/states", "xgrid-session", path, sizeof(path)) == 0);
+    CHECK(strcmp(path, "/data/states/xgrid-session.hxs") == 0);
+    CHECK(xgrid2_snapshot_build_path("/data/states/", "xgrid-session", path, sizeof(path)) == 0);
+    CHECK(strcmp(path, "/data/states/xgrid-session.hxs") == 0);
+    CHECK(xgrid2_snapshot_build_path("/data/states", "../escape", path, sizeof(path)) != 0);
+
+    const char *tmp = getenv("TEMP");
+    if (tmp == NULL || tmp[0] == '\0') {
+        tmp = getenv("TMPDIR");
+    }
+    if (tmp == NULL || tmp[0] == '\0') {
+        tmp = ".";
+    }
+    char dir[512];
+    snprintf(dir, sizeof(dir), "%s/xgrid2-state-test-%u", tmp, TEST_PID());
+    if (TEST_MKDIR(dir) == 0) {
+        static const char *const files[][2] = { { "b-slot", "12345" },
+                                                { "a-slot", "x" } };
+        char full[1024];
+        for (size_t i = 0; i < 2; i++) {
+            CHECK(xgrid2_snapshot_build_path(dir, files[i][0], full, sizeof(full)) == 0);
+            FILE *f = fopen(full, "wb");
+            CHECK(f != NULL);
+            if (f != NULL) {
+                CHECK(fwrite(files[i][1], 1, strlen(files[i][1]), f) == strlen(files[i][1]));
+                fclose(f);
+            }
+        }
+        char note[640];
+        snprintf(note, sizeof(note), "%s/notes.txt", dir);
+        FILE *other = fopen(note, "wb");
+        CHECK(other != NULL);
+        if (other != NULL) {
+            fputs("ignore", other);
+            fclose(other);
+        }
+
+        Xgrid2Snapshot *items = NULL;
+        size_t count = 0;
+        CHECK(xgrid2_snapshot_list(dir, &items, &count) == 0);
+        CHECK(count == 2);
+        if (count == 2) {
+            CHECK(strcmp(items[0].name, "a-slot") == 0 && items[0].size == 1);
+            CHECK(strcmp(items[1].name, "b-slot") == 0 && items[1].size == 5);
+        }
+        xgrid2_snapshot_list_free(items, count);
+
+        for (size_t i = 0; i < 2; i++) {
+            CHECK(xgrid2_snapshot_build_path(dir, files[i][0], full, sizeof(full)) == 0);
+            remove(full);
+        }
+        remove(note);
+        TEST_RMDIR(dir);
+    }
+}
+
 static void test_format_response(void)
 {
     Xgrid2ControlRequest req;
@@ -166,6 +294,7 @@ int main(void)
     test_parse_simple();
     test_stats_and_events();
     test_display();
+    test_snapshot();
     test_format_response();
     if (g_failures != 0) {
         fprintf(stderr, "%d control protocol check(s) failed\n", g_failures);
