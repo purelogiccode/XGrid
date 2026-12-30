@@ -408,6 +408,10 @@ Per-title patches:
 - **Community mods** reads user-supplied `.ips`/`.JMP` patches and `mod.txt` +
   `files/` overlays from `<data>/mods/` in the core when a disc opens.
   **Mods folder** opens the folder; see [Community mods](community-mods.md).
+- **Console trainers** (`.etm`/`.xbtf`) are managed in **Memory and cheats**,
+  not here: put files under `trainers/<TITLEID>/` and enable their options in
+  the workbench. Both cores run armed trainers before the title's entry point;
+  see [Memory and cheats](memory-cheats.md#xbox-console-trainer-files).
 
 ## Library
 

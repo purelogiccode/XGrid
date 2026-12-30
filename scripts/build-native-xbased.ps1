@@ -139,7 +139,7 @@ Write-Host "Configuring XGridCore2..."
 if ($LASTEXITCODE -ne 0) { throw "cmake configure failed ($LASTEXITCODE)" }
 
 $build = @('-C', $buildDir, 'XGridCore2')
-if ($HostTests) { $build += @('XGridCore2HostTests', 'udptest', 'zartest') }
+if ($HostTests) { $build += @('XGridCore2HostTests', 'udptest', 'zartest', 'xcheattest') }
 if ($Jobs -gt 0) { $build += @('-j', $Jobs.ToString()) }
 Write-Host 'Building XGridCore2...'
 & $ninja @build
@@ -164,6 +164,11 @@ if ($HostTests) {
     Write-Host 'Running zartest...'
     & $zarTestExe
     if ($LASTEXITCODE -ne 0) { throw "zartest failed ($LASTEXITCODE)" }
+    $xcheatTestExe = Join-Path $buildDir 'xbased/xcheattest.exe'
+    if (-not (Test-Path $xcheatTestExe)) { throw "The build did not produce $xcheatTestExe" }
+    Write-Host 'Running xcheattest...'
+    & $xcheatTestExe
+    if ($LASTEXITCODE -ne 0) { throw "xcheattest failed ($LASTEXITCODE)" }
 }
 
 New-Item -ItemType Directory -Force $OutputDirectory | Out-Null
@@ -189,7 +194,7 @@ $manifest = [ordered]@{
         'events', 'diagnostics', 'screenshots', 'controller-kinds', 'network-nat',
         'network-lan-udp', 'network-port-forward', 'network-system-link',
         'headless',
-        'save-states', 'guest-memory', 'cheats', 'mods',
+        'save-states', 'guest-memory', 'cheats', 'mods', 'trainers',
         'input-recording', 'tas', 'frame-hash', 'audio-wav',
         'audio-voice-workers', 'audio-device', 'recording',
         'frame-rate-limit', 'frame-skip', 'media', 'vulkan-device',

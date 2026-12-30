@@ -72,6 +72,14 @@ Known platform limits:
   blending, class `0x19` image-blit clip rectangles and fixed-function depth
   clipping implemented in the core match the hardware pgraph test images
   (within 1-level filtering rounding on edge probes).
+- Both cores support Xbox console trainers (`.etm`/`.xbtf`) through the
+  **Memory and cheats** workbench: put files under
+  `trainers/<TITLEID>/`, enable options there and restart the title. Up to
+  eight armed files (100 options each) run before the game's entry point; the
+  primary core injects them through the in-memory disc overlay and Core2 uses
+  xbased's native loader (`xcheat=<path>|<states>`, manifest feature
+  `trainers`). The disc image is never modified. Wrong or mismatched trainers
+  can crash or corrupt a title.
 - Both cores offer an optional CPU clock cap in **Settings -> System** (Off,
   Stock Xbox 733 MHz or 1.4 GHz modded), also as a per-title override. It caps
   guest instruction issue with a 1.45-cycles-per-instruction timing model and

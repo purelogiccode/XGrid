@@ -11,6 +11,7 @@ using CommunityToolkit.Mvvm.Input;
 using XGrid.Core.Xemu;
 using XGrid.Frontend.Avalonia.Models;
 using XGrid.Frontend.Avalonia.Services.Memory;
+using XGrid.Frontend.Avalonia.Services.Trainers;
 
 namespace XGrid.Frontend.Avalonia.ViewModels;
 
@@ -399,6 +400,134 @@ public sealed class MemoryCheatScriptItem : ObservableObject
     }
 }
 
+/// <summary>One option toggled in an Xbox console trainer file.</summary>
+public sealed class MemoryTrainerOptionItem : ObservableObject
+{
+    private readonly MemoryWorkbenchViewModel _owner;
+    private bool _enabled;
+
+    /// <summary>Creates a trainer option row.</summary>
+    /// <param name="owner">Workbench that owns the row.</param>
+    /// <param name="file">Trainer file the option belongs to.</param>
+    /// <param name="index">Option index in the trainer.</param>
+    /// <param name="label">Option label.</param>
+    /// <param name="enabled">Whether the option is armed.</param>
+    internal MemoryTrainerOptionItem(
+        MemoryWorkbenchViewModel owner,
+        MemoryTrainerFileItem file,
+        int index,
+        string label,
+        bool enabled)
+    {
+        _owner = owner;
+        File = file;
+        Index = index;
+        Label = label;
+        _enabled = enabled;
+    }
+
+    /// <summary>Gets the owning trainer file.</summary>
+    internal MemoryTrainerFileItem File { get; }
+
+    /// <summary>Gets the option index.</summary>
+    internal int Index { get; }
+
+    /// <summary>Gets the option label.</summary>
+    public string Label { get; }
+
+    /// <summary>Gets the option toggle tooltip.</summary>
+    public string EnabledTooltip { get; } = "Enable this trainer option for the next launch";
+
+    /// <summary>Gets or sets whether the option is armed for the next launch.</summary>
+    public bool Enabled
+    {
+        get => _enabled;
+        set
+        {
+            if (Approving || value == _enabled)
+            {
+                return;
+            }
+
+            _ = _owner.SetTrainerOptionAsync(this, value);
+        }
+    }
+
+    internal bool Approving { get; set; }
+
+    internal void SetEnabledState(bool enabled)
+    {
+        _enabled = enabled;
+        OnPropertyChanged(nameof(Enabled));
+    }
+}
+
+/// <summary>One Xbox console trainer file and its option toggles.</summary>
+public sealed class MemoryTrainerFileItem
+{
+    /// <summary>Creates a trainer file row.</summary>
+    /// <param name="entry">Discovered trainer file.</param>
+    /// <param name="states">Normalized saved option states.</param>
+    /// <param name="owner">Workbench that owns the row.</param>
+    internal MemoryTrainerFileItem(
+        TrainerFileEntry entry,
+        string states,
+        MemoryWorkbenchViewModel owner)
+    {
+        Entry = entry;
+        FileName = entry.FileName;
+        Name = string.IsNullOrWhiteSpace(entry.Trainer.Name)
+            ? entry.FileName
+            : entry.Trainer.Name;
+        FormatText = entry.Trainer.IsXbtf ? "XBTF" : "ETM";
+        OptionCountText = entry.Trainer.Labels.Count == 1
+            ? "1 option"
+            : entry.Trainer.Labels.Count.ToString(CultureInfo.InvariantCulture) + " options";
+        CompatibilityText = entry.Trainer.BuildTimes.Count > 0
+            ? "Build check: " + string.Join(
+                ", ",
+                entry.Trainer.BuildTimes.Select(XboxTrainerParser.FormatTimestamp))
+            : entry.Trainer.ChecksBuild
+                ? "Checks the XBE build timestamp"
+                : "No build timestamp check";
+        for (int index = 0; index < entry.Trainer.Labels.Count; index++)
+        {
+            string label = entry.Trainer.Labels[index];
+            if (string.IsNullOrWhiteSpace(label))
+            {
+                label = "Option " + (index + 1).ToString(CultureInfo.InvariantCulture);
+            }
+
+            bool enabled = index < states.Length && states[index] == '1';
+            Options.Add(new MemoryTrainerOptionItem(owner, this, index, label, enabled));
+        }
+    }
+
+    /// <summary>Gets the discovered trainer file.</summary>
+    internal TrainerFileEntry Entry { get; }
+
+    /// <summary>Gets the file name.</summary>
+    public string FileName { get; }
+
+    /// <summary>Gets the trainer's own title.</summary>
+    public string Name { get; }
+
+    /// <summary>Gets the file format label.</summary>
+    public string FormatText { get; }
+
+    /// <summary>Gets the option count text.</summary>
+    public string OptionCountText { get; }
+
+    /// <summary>Gets the build-check description.</summary>
+    public string CompatibilityText { get; }
+
+    /// <summary>Gets the option toggles in option order.</summary>
+    public ObservableCollection<MemoryTrainerOptionItem> Options { get; } = [];
+
+    /// <summary>Gets a value indicating whether the trainer has any options.</summary>
+    public bool HasOptions => Options.Count > 0;
+}
+
 /// <summary>
 /// Memory and cheat workbench page: hex viewer with address jump and live
 /// refresh, exact/changed value scans, watch list, freeze toggles and
@@ -408,6 +537,7 @@ public sealed partial class MemoryWorkbenchViewModel : PageViewModel
 {
     private readonly IMemoryWorkbenchHost _host;
     private readonly MemoryCheatStore _store;
+    private readonly TrainerCatalog _trainerCatalog;
     private uint _titleId;
     private uint _titleVersion;
     private string _titleName = string.Empty;
@@ -442,6 +572,7 @@ public sealed partial class MemoryWorkbenchViewModel : PageViewModel
         ArgumentNullException.ThrowIfNull(host);
         _host = host;
         _store = new MemoryCheatStore(host.DataDirectory);
+        _trainerCatalog = new TrainerCatalog(host.DataDirectory);
     }
 
     /// <summary>Gets or sets the hex viewer's jump address text.</summary>
@@ -496,6 +627,14 @@ public sealed partial class MemoryWorkbenchViewModel : PageViewModel
     [ObservableProperty]
     private string _cheatStatus = "No per-title cheat file loaded.";
 
+    /// <summary>Gets or sets the trainer files summary status.</summary>
+    [ObservableProperty]
+    private string _trainerStatus = "No trainer files loaded.";
+
+    /// <summary>Gets or sets the trainer scan warning, or an empty string.</summary>
+    [ObservableProperty]
+    private string _trainerWarning = string.Empty;
+
     /// <summary>Gets or sets the file or import warning, or an empty string.</summary>
     [ObservableProperty]
     private string _warning = string.Empty;
@@ -530,6 +669,35 @@ public sealed partial class MemoryWorkbenchViewModel : PageViewModel
 
     /// <summary>Gets the scripted cheats loaded for the title.</summary>
     public ObservableCollection<MemoryCheatScriptItem> Scripts { get; } = [];
+
+    /// <summary>Gets the Xbox console trainer files discovered for the title.</summary>
+    public ObservableCollection<MemoryTrainerFileItem> Trainers { get; } = [];
+
+    /// <summary>Gets the trainer card title.</summary>
+    public string TrainersTitle { get; } = "Trainer files (.etm / .xbtf)";
+
+    /// <summary>Gets the trainer card help text.</summary>
+    public string TrainersHelpText { get; } =
+        "Xbox scene trainer files run their guest x86 code once before the game's entry point. "
+        + "Set them per title: put .etm or .xbtf files in trainers/<TITLEID>/ and toggle options here; "
+        + "changes apply on the next launch. The game image is never modified. "
+        + "Trainers can patch the game in ways that crash or corrupt a title; use files from a source you trust.";
+
+    /// <summary>Gets a value indicating whether any trainer files are loaded.</summary>
+    public bool HasTrainers => Trainers.Count > 0;
+
+    /// <summary>Gets a value indicating whether the empty trainer state is shown.</summary>
+    public bool HasNoTrainers => Trainers.Count == 0;
+
+    /// <summary>Gets the empty-state text for trainer files.</summary>
+    public string TrainersEmptyText => _titleId == 0
+        ? "Load a title to discover its trainer files."
+        : string.Create(
+            CultureInfo.InvariantCulture,
+            $"No trainer files for 0x{_titleId:X8}. Put .etm or .xbtf files in trainers/{_titleId:X8}/, then choose Refresh trainers.");
+
+    /// <summary>Gets a value indicating whether a trainer warning is shown.</summary>
+    public bool HasTrainerWarning => TrainerWarning.Length > 0;
 
     /// <summary>Gets the scripted cheats card title.</summary>
     public string ScriptsTitle { get; } = "Scripted cheats";
@@ -607,6 +775,12 @@ public sealed partial class MemoryWorkbenchViewModel : PageViewModel
     {
         _ = value;
         OnPropertyChanged(nameof(HasWarning));
+    }
+
+    partial void OnTrainerWarningChanged(string value)
+    {
+        _ = value;
+        OnPropertyChanged(nameof(HasTrainerWarning));
     }
 
     /// <summary>Refreshes the page when navigation selects it.</summary>
@@ -997,6 +1171,7 @@ public sealed partial class MemoryWorkbenchViewModel : PageViewModel
         _titleVersion = version;
         _titleName = name.Trim();
         UpdateTitleText();
+        LoadTrainers(log);
         Watches.Clear();
         Scripts.Clear();
         _scriptsNeedUpload = false;
@@ -1090,6 +1265,164 @@ public sealed partial class MemoryWorkbenchViewModel : PageViewModel
             : string.Create(
                 CultureInfo.InvariantCulture,
                 $"0x{_titleId:X8} - {(_titleName.Length > 0 ? _titleName : "Unnamed title")}");
+    }
+
+    private void LoadTrainers(bool log)
+    {
+        Trainers.Clear();
+        TrainerWarning = string.Empty;
+        if (_titleId == 0)
+        {
+            TrainerStatus = "No trainer files loaded.";
+            OnPropertyChanged(nameof(HasTrainers));
+            OnPropertyChanged(nameof(HasNoTrainers));
+            OnPropertyChanged(nameof(TrainersEmptyText));
+            return;
+        }
+
+        TrainerScanResult scan = _trainerCatalog.ScanTitle(_titleId);
+        foreach (TrainerFileEntry entry in scan.Files)
+        {
+            string states = scan.States.TryGetValue(entry.FileName, out string? saved)
+                ? saved
+                : TrainerCatalog.NormalizeStates(null, entry.Trainer.Labels.Count);
+            Trainers.Add(new MemoryTrainerFileItem(entry, states, this));
+        }
+
+        if (scan.Problems.Count > 0)
+        {
+            TrainerWarning = string.Join(" ", scan.Problems);
+            if (log)
+            {
+                _host.LogWarning("Trainer files: " + TrainerWarning);
+            }
+        }
+
+        UpdateTrainerSummary();
+        OnPropertyChanged(nameof(HasTrainers));
+        OnPropertyChanged(nameof(HasNoTrainers));
+        OnPropertyChanged(nameof(TrainersEmptyText));
+        if (log && Trainers.Count > 0)
+        {
+            _host.LogInfo("Trainers: " + TrainerStatus);
+        }
+    }
+
+    private void UpdateTrainerSummary()
+    {
+        int options = 0;
+        int armedFiles = 0;
+        foreach (MemoryTrainerFileItem file in Trainers)
+        {
+            int fileOptions = 0;
+            bool armed = false;
+            foreach (MemoryTrainerOptionItem option in file.Options)
+            {
+                if (option.Enabled)
+                {
+                    fileOptions++;
+                    armed = true;
+                }
+            }
+
+            options += fileOptions;
+            if (armed)
+            {
+                armedFiles++;
+            }
+        }
+
+        string prefix = _host.SupportsTrainers
+            ? string.Empty
+            : "The active core does not list trainer support. ";
+        if (Trainers.Count == 0)
+        {
+            TrainerStatus = _titleId == 0
+                ? prefix + "No trainer files loaded."
+                : string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"{prefix}No trainer files found for 0x{_titleId:X8}.");
+        }
+        else
+        {
+            TrainerStatus = string.Create(
+                CultureInfo.InvariantCulture,
+                $"{prefix}{Trainers.Count} trainer file(s), {options} option(s) enabled in {armedFiles} file(s). Changes apply on the next launch.");
+        }
+    }
+
+    internal Task SetTrainerOptionAsync(MemoryTrainerOptionItem item, bool enabled)
+    {
+        if (_shutDown || item.Approving || _titleId == 0 || !Trainers.Contains(item.File))
+        {
+            return Task.CompletedTask;
+        }
+
+        item.Approving = true;
+        try
+        {
+            bool previous = item.Enabled;
+            item.SetEnabledState(enabled);
+            var statesByFile = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (MemoryTrainerFileItem file in Trainers)
+            {
+                var states = new char[file.Options.Count];
+                for (int index = 0; index < file.Options.Count; index++)
+                {
+                    states[index] = file.Options[index].Enabled ? '1' : '0';
+                }
+
+                statesByFile[file.FileName] = new string(states);
+            }
+
+            if (!_trainerCatalog.SaveSelections(_titleId, statesByFile, out string problem))
+            {
+                item.SetEnabledState(previous);
+                _host.LogWarning("Trainer selection: " + problem);
+                _host.ShowToast("Could not save the trainer selection.");
+                return Task.CompletedTask;
+            }
+
+            UpdateTrainerSummary();
+            if (enabled)
+            {
+                _host.LogInfo(
+                    $"Trainer '{item.File.Name}' option '{item.Label}' enabled for the next launch.");
+            }
+            else
+            {
+                _host.LogInfo(
+                    $"Trainer '{item.File.Name}' option '{item.Label}' disabled.");
+            }
+        }
+        finally
+        {
+            item.Approving = false;
+        }
+
+        return Task.CompletedTask;
+    }
+
+    /// <summary>Public command: re-scans the title's trainer folder.</summary>
+    [RelayCommand]
+    private void RefreshTrainers()
+    {
+        if (_shutDown)
+        {
+            return;
+        }
+
+        LoadTrainers(log: false);
+    }
+
+    /// <summary>Public command: opens the title's trainer folder.</summary>
+    [RelayCommand]
+    private async Task OpenTrainersFolderAsync()
+    {
+        if (!_shutDown)
+        {
+            await _host.OpenTrainersFolderAsync().ConfigureAwait(true);
+        }
     }
 
     private bool PersistWatches(out string problem)

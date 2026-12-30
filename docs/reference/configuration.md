@@ -135,8 +135,12 @@ Exit codes are:
   chihiro-cache/         prepared Chihiro GD-ROM FATX images (safe to delete)
   patches/               user-supplied per-title JSON patches
     catalog/             optional signed patch catalog (manifest + verified patches)
+  mods/                  user-supplied community mods (.ips/.JMP/mod.txt + files/)
+  cheats/                per-title cheats (<TITLEID>.json) and scripted cheats
+  trainers/              user-supplied Xbox console trainers (<TITLEID>/*.etm|*.xbtf)
   xemu/
     xemu.toml            generated core configuration
+    xgrid-trainers.txt   primary-core trainer selection for the current launch
     xgrid.log             core log
     xgrid-session.json   session sidecar: current generation and compatibility
     xgrid-slots.json     per-title save-state sidecar: title, store, preview and label
@@ -416,7 +420,7 @@ reports and hides controls for features Core2 does not list. Primary `xgrid`
 manifests predate the `features` list and keep the full primary capability set.
 Shell-side feature keys that Core2 can add as support lands include
 `save-states`, `disc-swap`, `guest-memory`, `memory-units`, `cheats`, `mods`,
-`recording`, `input-recording`, `tas`, `frame-hash`, `xemu-firmware`,
+`trainers`, `recording`, `input-recording`, `tas`, `frame-hash`, `xemu-firmware`,
 `xemu-hdd`, `chihiro`, `hdr`, `present-mode-advanced`, `exclusive-fullscreen`,
 `frame-rate-limit`, `frame-skip`, `overlay-diagnostics`, `overlay-stats`,
 `overlay-input`, `overlay-style`, `vulkan-device`, `shader-runtime`,
@@ -441,13 +445,18 @@ headers, so recordings are not interchangeable with the primary core. The built
 Core2 manifest currently advertises `playback`, `present`, `input`, `stats`,
 `stats-basic`, `events`, `diagnostics`, `screenshots`, `controller-kinds`,
 `network-nat`, `network-lan-udp`, `network-port-forward`, `network-system-link`, `headless`, `save-states`,
-`guest-memory`, `cheats`, `mods`,
+`guest-memory`, `cheats`, `mods`, `trainers`,
 `recording`, `input-recording`, `tas`, `frame-hash`, `audio-wav`,
 `audio-voice-workers`, `audio-device`, `frame-rate-limit`, `frame-skip`,
 `media`, `vulkan-device`, `shader-runtime`, `present-mode-advanced`,
 `exclusive-fullscreen`, `overlay-diagnostics`, `overlay-stats`,
 `overlay-input`, `overlay-style`, `console-profile`, `hdr`, `memory-units`,
 `cpu-clock` and `media-readahead`.
+`trainers` lists the shell's Xbox console trainer support on Core2: the launch
+planner passes each armed `.etm`/`.xbtf` file as
+`xcheat=<path>|<states>` to xbased's native loader, and a manifest without the
+feature launches without trainers (the primary core reads the selection from
+`xgrid-trainers.txt` and injects it into the in-memory executable overlay).
 `recording` lists
 Core2's MJPEG AVI video recorder with 48 kHz stereo PCM audio through the
 `RECORD` commands (patches 0018 and 0019). `vulkan-device` lists Core2's
@@ -510,6 +519,7 @@ selection (patch 0017).
 | `XGRID_FPS_LIMIT` | Presented frame-rate limit in frames per second: `-1` or `auto` follows the active display refresh (falling back to 60 fps when it is unknown) and re-resolves on display or fullscreen changes; `0` or unset is unlimited; `1..1000` is a fixed cap. |
 | `XGRID_MEDIA_READAHEAD` | Background sequential decoded-block prefetch: `0` disables it, `1`-`4` sets the block count (default `2`). On the primary core it covers CHD, CCI and ZArchive blocks. The shell sets this from **Settings → System → Disc read-ahead**. Random seeks cancel the queued prefetch and still decode the requested block. Core2 uses it for its ZArchive decoder and also takes `--media-readahead 0..4` for xbased's disc cache when its manifest lists `media-readahead`. |
 | `XGRID_LIBRASHADER` | Explicit librashader runtime library path; the override must resolve to an existing regular file, otherwise the core falls through to the normal search. The shell sets this from **Settings → Graphics → Shader runtime** when configured (for Core2 only when its manifest lists `shader-runtime`); otherwise the core searches beside itself and the platform library path. |
+| `XGRID_TRAINERS_FILE` | Primary-core trainer selection file written per launch (`xemu/xgrid-trainers.txt`): each line is `<absolute path>|<states>`. The block overlay injects the listed `.etm`/`.xbtf` files into the in-memory `default.xbe`. Core2 receives armed trainers as `xcheat=<path>|<states>` core options instead. |
 | `XGRID_FRAME_SKIP` | `1` drops missed presentation deadlines when a frame-rate limit is set; the shell sets it on by default. |
 | `XGRID_PRESENT_MODE` | Vulkan swapchain mode: `auto`, `vsync`, `mailbox`, `immediate` or `vrr`. |
 | `XGRID_PRESENT_HDR` | `1` requests HDR10 output; older alias for `present.hdr-mode=1`. |

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading;
 using Serilog;
@@ -85,12 +86,64 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
         Directory.CreateDirectory(settings.WorkingDirectory);
         string path = Path.Combine(settings.WorkingDirectory, "xemu.toml");
         File.WriteAllText(path, XemuTomlWriter.Build(settings));
+        WriteTrainerSelections(settings);
         return path;
     }
 
     /// <summary>
+    /// Writes the primary core's trainer selection file (<c>xgrid-trainers.txt</c>)
+    /// in the working directory, or removes a stale one when no trainer is armed.
+    /// Each line is <c>&lt;absolute path&gt;|&lt;states&gt;</c>; the primary
+    /// block overlay injects the listed trainers into <c>default.xbe</c>.
+    /// </summary>
+    /// <param name="settings">Launch settings.</param>
+    internal static void WriteTrainerSelections(XemuLaunchSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        string path = Path.Combine(settings.WorkingDirectory, "xgrid-trainers.txt");
+        var lines = new List<string>();
+        foreach (XemuTrainerSelection trainer in settings.TrainerSelections)
+        {
+            if (string.IsNullOrWhiteSpace(trainer.Path)
+                || trainer.Path.Contains('|')
+                || trainer.Path.Contains('\n')
+                || trainer.Path.Contains('\r')
+                || trainer.States.Length == 0
+                || trainer.States.Any(static c => c is not ('0' or '1')))
+            {
+                continue;
+            }
+
+            lines.Add(trainer.Path + "|" + trainer.States);
+            if (lines.Count == TrainerSelectionLimit)
+            {
+                break;
+            }
+        }
+
+        if (lines.Count == 0)
+        {
+            try
+            {
+                File.Delete(path);
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                Log.Debug(exception, "Could not remove the previous trainer selection file");
+            }
+
+            return;
+        }
+
+        File.WriteAllLines(path, lines, new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+    }
+
+    private const int TrainerSelectionLimit = 8;
+
+    /// <summary>
     /// Applies the optional runtime environment overrides that have no TOML
-    /// key: the media read-ahead depth and an explicit librashader library.
+    /// key: the media read-ahead depth, an explicit librashader library and
+    /// the primary core's armed trainer selection file.
     /// </summary>
     /// <param name="startInfo">Process start information to update.</param>
     /// <param name="settings">Launch settings.</param>
@@ -105,6 +158,16 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
         if (!string.IsNullOrWhiteSpace(settings.ShaderRuntimePath))
         {
             startInfo.Environment["XGRID_LIBRASHADER"] = settings.ShaderRuntimePath;
+        }
+
+        if (!settings.IsXBased && settings.TrainerSelections.Count > 0)
+        {
+            startInfo.Environment["XGRID_TRAINERS_FILE"] =
+                Path.Combine(settings.WorkingDirectory, "xgrid-trainers.txt");
+        }
+        else
+        {
+            _ = startInfo.Environment.Remove("XGRID_TRAINERS_FILE");
         }
     }
 
@@ -554,6 +617,31 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
                     + (index % 2).ToString(System.Globalization.CultureInfo.InvariantCulture)
                     + ":"
                     + path.Trim());
+            }
+        }
+
+        if (settings.TrainersSupported)
+        {
+            int selected = 0;
+            foreach (XemuTrainerSelection trainer in settings.TrainerSelections)
+            {
+                if (selected >= TrainerSelectionLimit)
+                {
+                    break;
+                }
+
+                if (string.IsNullOrWhiteSpace(trainer.Path)
+                    || trainer.Path.Contains('|')
+                    || trainer.Path.Contains('\n')
+                    || trainer.Path.Contains('\r')
+                    || trainer.States.Length == 0
+                    || !trainer.States.All(static c => c is '0' or '1'))
+                {
+                    continue;
+                }
+
+                arguments.Add("xcheat=" + trainer.Path + "|" + trainer.States);
+                selected++;
             }
         }
 

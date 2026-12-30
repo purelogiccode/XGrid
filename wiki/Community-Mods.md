@@ -86,8 +86,9 @@ same formats. Core2 stages patched executables and its xbased manifest in a
 transient `.xgrid2-mods-<pid>/` folder under `<data>/` and removes it on a
 clean exit; the Mods folder control appears when the active core manifest
 lists `mods`. Messages and skipped records go to the core log
-(`xemu/xgrid.log`) under `xgrid-mods:`. `.etm`/`.xbtf` console trainers are not
-supported yet.
+(`xemu/xgrid.log`) under `xgrid-mods:`. Console trainer files (`.etm`/`.xbtf`)
+live separately in `trainers/<TITLEID>/` and are managed from the Memory and
+cheats workbench; see [Memory and cheats](Memory-Cheats).
 
 A wrong byte or offset can crash or corrupt a game; use trusted mod sources.
 See [Per-title patches](Patches), [Memory and cheats](Memory-Cheats) and

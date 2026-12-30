@@ -321,6 +321,76 @@
         </Border>
 
         <Border Classes="card">
+          <StackPanel Spacing="10">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+              <StackPanel Spacing="4">
+                <TextBlock Text="{Binding TrainersTitle}" Classes="h3" />
+                <TextBlock Text="{Binding TrainerStatus}" Classes="hint" TextWrapping="Wrap" />
+              </StackPanel>
+              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Top">
+                <Button Classes="ghost"
+                        Content="Refresh trainers"
+                        Command="{Binding RefreshTrainersCommand}"
+                        ToolTip.Tip="Re-read this title's trainer folder" />
+                <Button Classes="ghost"
+                        Content="Open trainers folder"
+                        Command="{Binding OpenTrainersFolderCommand}"
+                        ToolTip.Tip="Show the folder that holds this title's .etm and .xbtf trainer files" />
+              </StackPanel>
+            </Grid>
+            <TextBlock Classes="hint"
+                       TextWrapping="Wrap"
+                       Text="{Binding TrainersHelpText}" />
+            <TextBlock Classes="hint"
+                       Foreground="{DynamicResource XgWarningBrush}"
+                       TextWrapping="Wrap"
+                       Text="{Binding TrainerWarning}"
+                       IsVisible="{Binding HasTrainerWarning}" />
+            <TextBlock Classes="hint"
+                       TextWrapping="Wrap"
+                       Text="{Binding TrainersEmptyText}"
+                       IsVisible="{Binding HasNoTrainers}" />
+            <ItemsControl ItemsSource="{Binding Trainers}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:MemoryTrainerFileItem">
+                  <Border Classes="inset" Margin="0,0,0,8">
+                    <StackPanel Spacing="6">
+                      <StackPanel Spacing="2">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                          <TextBlock Text="{Binding Name}" Classes="mono" />
+                          <TextBlock Text="{Binding FileName}" Classes="hint" />
+                          <TextBlock Text="{Binding FormatText}" Classes="hint" />
+                          <TextBlock Text="{Binding OptionCountText}" Classes="hint" />
+                        </StackPanel>
+                        <TextBlock Text="{Binding CompatibilityText}" Classes="hint" TextWrapping="Wrap" />
+                      </StackPanel>
+                      <ItemsControl ItemsSource="{Binding Options}" IsVisible="{Binding HasOptions}">
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate x:DataType="vm:MemoryTrainerOptionItem">
+                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10" Margin="0,2,0,2">
+                              <ToggleSwitch IsChecked="{Binding Enabled, Mode=TwoWay}"
+                                            OnContent=""
+                                            OffContent=""
+                                            VerticalAlignment="Center"
+                                            ToolTip.Tip="{Binding EnabledTooltip}" />
+                              <TextBlock Grid.Column="1"
+                                         Text="{Binding Label}"
+                                         Classes="body"
+                                         VerticalAlignment="Center"
+                                         TextWrapping="Wrap" />
+                            </Grid>
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                    </StackPanel>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </Border>
+
+        <Border Classes="card">
           <StackPanel Spacing="3">
             <TextBlock Text="Safety" Classes="h3" />
             <TextBlock Classes="hint"

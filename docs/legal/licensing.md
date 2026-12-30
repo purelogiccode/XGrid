@@ -51,6 +51,7 @@ files under `core/xbased/` are recorded in `core/xbased-patches/`.
 | librashader runtime | MPL-2.0 | Dynamically loaded Vulkan shader-preset runtime (`.dll`/`.so`/`.dylib`); shipped in official Windows packages, optional elsewhere, and always a separate replaceable library. |
 | libretro slang-shaders presets | GPL-2.0-or-later, public domain and MIT per file | Bundled CRT and video-signal presets under `core/xgrid-core/presets/`; notices and provenance in `core/xgrid-core/presets/README.md`. |
 | AMD FidelityFX Super Resolution 1.0 | MIT | EASU/RCAS shader algorithms adapted for the GPU final blit. |
+| XBMC4Xbox trainer helpers (Team XBMC / Team Xored) | GPL-2.0-or-later | Guest x86 `.xbtf` helper routines in `core/xgrid-core/trainers/xgrid-trainer-helpers.h` (and xbased's existing `core/xbased/native/core/xcheat_toys.h`); copied as-is with provenance, GPL-2.0-or-later compatible with both cores. |
 | Bochs SSE reciprocal tables | LGPL-2.1-or-later | Pentium III `RCPSS/RCPPS/RSQRTSS/RSQRTPS` approximation tables in `core/xgrid-core/cpu/xgrid-p3-tables.h`; the XGrid model in `xgrid-p3-approx.h` is GPL-2.0-or-later. |
 | xemu-Playtest-v2 / XPSemu-Chihiro | GPL-2.0 overall; LGPL-2.0/2.1-or-later and BSD-3-Clause per file | Sega Chihiro machine under `hw/xbox/chihiro/`, the memory-backed block driver and their integration. |
 | LZ4 | BSD-2-Clause | CCI block compression (host library). |

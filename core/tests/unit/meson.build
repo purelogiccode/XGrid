@@ -127,7 +127,11 @@ tests = {
     '../../xgrid-core/block/xgrid-title-update.c',
     '../../xgrid-core/media/xgrid-media.c',
     '../../xgrid-core/media/xgrid-media-fatx.c',
+    '../../xgrid-core/trainers/xgrid-trainers.c',
     xgrid_core_dep,
+  ],
+  'test-xgrid-trainers': [
+    '../../xgrid-core/trainers/xgrid-trainers.c',
   ],
   'test-xgrid-hdd-mods': [
     testblock,

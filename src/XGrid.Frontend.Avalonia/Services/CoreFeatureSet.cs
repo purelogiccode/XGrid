@@ -67,6 +67,9 @@ public static class CoreFeature
     /// <summary>Disc mods applied by the core.</summary>
     public const string Mods = "mods";
 
+    /// <summary>Xbox console trainer files (.etm and .xbtf).</summary>
+    public const string Trainers = "trainers";
+
     /// <summary>Core-side video recording.</summary>
     public const string Recording = "recording";
 
@@ -290,6 +293,9 @@ public sealed class CoreFeatureSet
 
     /// <summary>Gets a value indicating whether the core supports mods.</summary>
     public bool SupportsMods => Has(CoreFeature.Mods);
+
+    /// <summary>Gets a value indicating whether the core supports Xbox console trainer files.</summary>
+    public bool SupportsTrainers => Has(CoreFeature.Trainers);
 
     /// <summary>Gets a value indicating whether the core supports video recording.</summary>
     public bool SupportsRecording => Has(CoreFeature.Recording);

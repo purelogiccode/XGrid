@@ -267,6 +267,15 @@ return `ERR` with a stable status so the shell can degrade cleanly.
   `mod.txt`/`files/` (including `refresh:` and `[$u\...]`), stages patched
   files, and passes an xbased manifest; the manifest advertises `mods`. A
   recorded upstream patch makes the `refresh:` rate exact across 20-480 Hz.
+- [x] Xbox console trainers: the shell's Memory and cheats workbench discovers
+  `.etm`/`.xbtf` files under `<data>/trainers/<TITLEID>/`, parses their titles,
+  option labels and build checks, and saves enabled option states in
+  `selected.json`. `BuildCore2Arguments` passes each armed trainer as
+  `xcheat=<path>|<states>` to xbased's native loader (the manifest advertises
+  `trainers`), while the primary core injects the same selections into the
+  in-memory XBE overlay before entry. Both cores skip damaged or other-title
+  files; `xcheattest`, `test-xgrid-trainers`, launch-plan/shell tests and live
+  headless smoke runs on both cores cover the path.
 - [x] Input recording/replay and TAS commands, plus frame-hash verification.
   Core2 implements `.xgin` v2 recording/replay (`INPUT RECORD/PLAY/UNTIL/
   RERECORD/INFO/ERROR/STATE`), applies samples at the guest's controller read
@@ -454,10 +463,10 @@ return `ERR` with a stable status so the shell can degrade cleanly.
 - [x] Per-title core override in the game info/title tuning UI, with a
   recommended-core/catalog hook for titles that need Core2.
 - [x] Capability gating across Library/Game/Settings: renderer choices, audio
-  backends, save states, screenshots, recording, cheats, memory cards, mods,
-  network profiles, guest memory, TAS/frame hash and headless options follow the
-  selected/running core manifest; the Hard drive page switches to Core2's
-  folder-backed view when `xemu-hdd` is absent.
+  backends, save states, screenshots, recording, cheats, trainers, memory cards,
+  mods, network profiles, guest memory, TAS/frame hash and headless options
+  follow the selected/running core manifest; the Hard drive page switches to
+  Core2's folder-backed view when `xemu-hdd` is absent.
 - [x] Cache management integration: the shell's combined shader-cache size,
   2 GiB trim, Settings Clear cache, Library clear and Game info per-title cache
   stats/clear include Core2's `hle/hle_spirv`, `hle/hle_spirv-vk11`,

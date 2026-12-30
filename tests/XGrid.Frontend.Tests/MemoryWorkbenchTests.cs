@@ -10,6 +10,7 @@ using XGrid.Core.Xemu;
 using XGrid.Frontend.Avalonia.Models;
 using XGrid.Frontend.Avalonia.Services.Memory;
 using XGrid.Frontend.Avalonia.Services.Patches;
+using XGrid.Frontend.Avalonia.Services.Trainers;
 using XGrid.Frontend.Avalonia.ViewModels;
 using Xunit;
 
@@ -758,6 +759,61 @@ public sealed class MemoryWorkbenchTests : IDisposable
     }
 
     [Fact]
+    public async Task Workbench_LoadsTrainerFilesAndPersistsOptionToggles()
+    {
+        PrepareDirectory();
+        var catalog = new TrainerCatalog(_directory);
+        string titleDirectory = catalog.TitleDirectory(TitleId);
+        _ = TrainerTestData.WriteEtm(titleDirectory, "alpha.etm", TitleId);
+        _ = TrainerTestData.WriteEtm(titleDirectory, "other.etm", 0x12345678u);
+        var memory = new FakeMemory(64 * 1024);
+        var host = new FakeHost(_directory, memory) { IsRunning = false };
+        var vm = new MemoryWorkbenchViewModel(host);
+        GameEntry game = GameEntry.FromCache(
+            "game.iso",
+            "Cached Title",
+            GameFormat.Iso,
+            1024,
+            null,
+            TitleId);
+
+        vm.FilterTo(game);
+
+        Assert.True(vm.HasTrainers);
+        Assert.False(vm.HasNoTrainers);
+        Assert.True(vm.HasTrainerWarning);
+        Assert.Contains("other.etm", vm.TrainerWarning, StringComparison.Ordinal);
+        MemoryTrainerFileItem file = Assert.Single(vm.Trainers);
+        Assert.Equal("alpha.etm", file.FileName);
+        Assert.Equal("Test Trainer", file.Name);
+        Assert.Equal("ETM", file.FormatText);
+        Assert.Equal(2, file.Options.Count);
+        Assert.False(file.Options[0].Enabled);
+        Assert.Contains("1 trainer file", vm.TrainerStatus, StringComparison.Ordinal);
+        Assert.Contains("next launch", vm.TrainerStatus, StringComparison.Ordinal);
+
+        await vm.SetTrainerOptionAsync(file.Options[0], true);
+
+        Assert.True(file.Options[0].Enabled);
+        Assert.Contains("1 option(s) enabled in 1 file(s)", vm.TrainerStatus, StringComparison.Ordinal);
+        TrainerScanResult scan = catalog.ScanTitle(TitleId);
+        Assert.Equal("10", scan.States["alpha.etm"]);
+        Assert.Contains(host.Infos, message =>
+            message.Contains("option 'Infinite Health' enabled", StringComparison.Ordinal));
+
+        var reopenedHost = new FakeHost(_directory, memory) { IsRunning = false };
+        var reopened = new MemoryWorkbenchViewModel(reopenedHost);
+        reopened.FilterTo(game);
+        Assert.True(Assert.Single(reopened.Trainers).Options[0].Enabled);
+
+        host.SupportsTrainers = false;
+        vm.RefreshTrainersCommand.Execute(null);
+        Assert.Contains("does not list trainer support", vm.TrainerStatus, StringComparison.Ordinal);
+        await vm.OpenTrainersFolderCommand.ExecuteAsync(null);
+        Assert.True(host.TrainersFolderOpened);
+    }
+
+    [Fact]
     public async Task Workbench_ScanFlowReportsCapsAndValidatesInputs()
     {
         using TestContext context = CreateSession(ramSize: 64 * 1024);
@@ -1499,6 +1555,10 @@ public sealed class MemoryWorkbenchTests : IDisposable
 
         public ICoreCheats? Cheats { get; set; }
 
+        public bool SupportsTrainers { get; set; } = true;
+
+        public bool TrainersFolderOpened { get; private set; }
+
         public FakeCheats CoreCheats { get; } = new();
 
         public uint CurrentTitleId { get; set; } = TitleId;
@@ -1553,6 +1613,12 @@ public sealed class MemoryWorkbenchTests : IDisposable
 
         public Task OpenCheatsFolderAsync()
         {
+            return Task.CompletedTask;
+        }
+
+        public Task OpenTrainersFolderAsync()
+        {
+            TrainersFolderOpened = true;
             return Task.CompletedTask;
         }
 

@@ -26,6 +26,7 @@ did-not-launch, black-frame and no-capture outcomes.
 | Compressed CHD disc images | Supported (real-time decode, optimized or full Redump) |
 | Compressed CCI disc images | Supported (single part or split set, real-time LZ4 decode) |
 | ZArchive discs | Supported on both cores, entry form or synthesized file tree real-time decode (Core2 uses the shared XGrid reader, xbased patch 0029) |
+| Xbox console trainers (`.etm`/`.xbtf`) | Supported on both cores through the Memory and cheats workbench: per-title files under `trainers/<TITLEID>/`, up to eight armed files with 100 options each; the primary core injects them before the XBE entry point through the in-memory disc overlay and Core2 passes `xcheat=<path>|<states>` to xbased's native loader (manifest feature `trainers`). |
 | Multi-disc `.m3u` playlists | Supported as one library entry; launch uses the first disc and later discs use the existing disc swap |
 | 64 MB, 128 MB and experimental 256 MB guest RAM | Supported; 256 MB is outside the default compatibility matrix |
 | OpenGL renderer | Supported |

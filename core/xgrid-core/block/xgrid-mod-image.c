@@ -15,6 +15,7 @@
 #include "xgrid-mod-image.h"
 #include "xgrid-mods.h"
 #include "xgrid-xdvdfs-image.h"
+#include "../trainers/xgrid-trainers.h"
 
 #define XGRID_MOD_SECTOR 2048u
 #define XGRID_MOD_DESCRIPTOR_SECTOR 32u
@@ -977,6 +978,8 @@ bool xgrid_mod_image_open(XGridModBaseReadFn base_read, void *base_opaque,
 {
     XGridModImage *image;
     XGridModsPlan *plan = NULL;
+    XGridTrainerSelection *trainers = NULL;
+    size_t trainer_count = 0;
     uint32_t title_id;
     uint32_t version;
     uint32_t game_region;
@@ -990,28 +993,29 @@ bool xgrid_mod_image_open(XGridModBaseReadFn base_read, void *base_opaque,
     if (root == NULL) {
         root = getenv("XGRID_MODS_DIR");
     }
-    if (base_read == NULL || root == NULL || root[0] == '\0' ||
-        g_file_test(root, G_FILE_TEST_IS_SYMLINK)) {
-        return true;
-    }
-    GStatBuf root_st;
-    if (g_stat(root, &root_st) != 0 || !S_ISDIR(root_st.st_mode)) {
-        return true;
-    }
-    GDir *root_dir = g_dir_open(root, 0, NULL);
-    if (root_dir == NULL) {
-        return true;
-    }
     bool root_has_entries = false;
-    const char *root_entry;
-    while ((root_entry = g_dir_read_name(root_dir)) != NULL) {
-        if (strcmp(root_entry, ".") != 0 && strcmp(root_entry, "..") != 0) {
-            root_has_entries = true;
-            break;
+    if (base_read != NULL && root != NULL && root[0] != '\0' &&
+        !g_file_test(root, G_FILE_TEST_IS_SYMLINK)) {
+        GStatBuf root_st;
+        if (g_stat(root, &root_st) == 0 && S_ISDIR(root_st.st_mode)) {
+            GDir *root_dir = g_dir_open(root, 0, NULL);
+            if (root_dir != NULL) {
+                const char *root_entry;
+                while ((root_entry = g_dir_read_name(root_dir)) != NULL) {
+                    if (strcmp(root_entry, ".") != 0 &&
+                        strcmp(root_entry, "..") != 0) {
+                        root_has_entries = true;
+                        break;
+                    }
+                }
+                g_dir_close(root_dir);
+            }
         }
     }
-    g_dir_close(root_dir);
-    if (!root_has_entries) {
+    trainers = xgrid_trainer_selections_load(getenv("XGRID_TRAINERS_FILE"),
+                                             &trainer_count);
+    if (base_read == NULL || (!root_has_entries && trainer_count == 0)) {
+        xgrid_trainer_selections_free(trainers, trainer_count);
         return true;
     }
 
@@ -1026,8 +1030,10 @@ bool xgrid_mod_image_open(XGridModBaseReadFn base_read, void *base_opaque,
 
     if (!mod_probe_default_xbe(image, &title_id, &version, &game_region,
                                errp) ||
-        !xgrid_mods_plan_build(root, title_id, version, game_region, &plan)) {
-        g_free(plan);
+        !xgrid_mods_plan_build(root_has_entries ? root : NULL, title_id,
+                               version, game_region, &plan)) {
+        xgrid_mods_plan_free(plan);
+        xgrid_trainer_selections_free(trainers, trainer_count);
         mod_image_free(image);
         return false;
     }
@@ -1040,14 +1046,17 @@ bool xgrid_mod_image_open(XGridModBaseReadFn base_read, void *base_opaque,
             break;
         }
     }
-    if (xgrid_mods_plan_file_count(plan) == 0 && !have_disc_patch) {
+    if (xgrid_mods_plan_file_count(plan) == 0 && !have_disc_patch &&
+        trainer_count == 0) {
         xgrid_mods_plan_free(plan);
+        xgrid_trainer_selections_free(trainers, trainer_count);
         mod_image_free(image);
         return true;
     }
 
     if (!mod_load_base_tree(image, errp)) {
         xgrid_mods_plan_free(plan);
+        xgrid_trainer_selections_free(trainers, trainer_count);
         mod_image_free(image);
         return false;
     }
@@ -1056,6 +1065,7 @@ bool xgrid_mod_image_open(XGridModBaseReadFn base_read, void *base_opaque,
         const XGridModFileOp *op = xgrid_mods_plan_file(plan, i);
         if (!mod_apply_file_op(image, op, &changed, errp)) {
             xgrid_mods_plan_free(plan);
+            xgrid_trainer_selections_free(trainers, trainer_count);
             mod_image_free(image);
             return false;
         }
@@ -1065,11 +1075,41 @@ bool xgrid_mod_image_open(XGridModBaseReadFn base_read, void *base_opaque,
         const XGridModPatchOp *op = xgrid_mods_plan_patch(plan, i);
         if (!mod_apply_patch_op(image, op, title_id, game_region, &changed)) {
             xgrid_mods_plan_free(plan);
+            xgrid_trainer_selections_free(trainers, trainer_count);
             mod_image_free(image);
             return false;
         }
     }
     xgrid_mods_plan_free(plan);
+
+    if (trainer_count > 0) {
+        XGridModEntry *entry = mod_find_entry(image, "default.xbe");
+        if (entry == NULL || entry->is_dir) {
+            fprintf(stderr,
+                    "xgrid-trainers: default.xbe is missing on the disc; "
+                    "trainers skipped\n");
+        } else if (!mod_entry_ensure_memory(image, entry)) {
+            fprintf(stderr, "xgrid-trainers: cannot read default.xbe; trainers "
+                            "skipped\n");
+        } else {
+            uint8_t *xbe = entry->source->data;
+            size_t xbe_len = entry->source->length;
+            size_t injected = 0;
+            char why[256] = "";
+            if (!xgrid_trainers_inject_xbe(&xbe, &xbe_len, title_id, trainers,
+                                           trainer_count, &injected, why,
+                                           sizeof(why))) {
+                fprintf(stderr, "xgrid-trainers: %s\n",
+                        why[0] != '\0' ? why : "trainer injection failed");
+            } else if (injected > 0) {
+                entry->source->data = xbe;
+                entry->source->length = xbe_len;
+                entry->size = (uint32_t)xbe_len;
+                changed = true;
+            }
+        }
+    }
+    xgrid_trainer_selections_free(trainers, trainer_count);
 
     if (!changed) {
         mod_image_free(image);

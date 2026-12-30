@@ -291,6 +291,10 @@
                          IsVisible="{Binding TitleCheats.HasScripts, ElementName=GameInfoRoot}" />
               <TextBlock Classes="hint"
                          TextWrapping="Wrap"
+                         Text="{Binding TitleCheats.TrainersSummary, ElementName=GameInfoRoot}"
+                         IsVisible="{Binding TitleCheats.HasTrainers, ElementName=GameInfoRoot}" />
+              <TextBlock Classes="hint"
+                         TextWrapping="Wrap"
                          Foreground="{DynamicResource XgWarningBrush}"
                          Text="{Binding TitleCheats.Warning, ElementName=GameInfoRoot}"
                          IsVisible="{Binding TitleCheats.HasWarning, ElementName=GameInfoRoot}" />
@@ -341,6 +345,10 @@
                       Content="Open cheats folder"
                       Command="{Binding TitleCheats.OpenFolderCommand, ElementName=GameInfoRoot}"
                       ToolTip.Tip="Show the folder that holds per-title cheat files" />
+              <Button Classes="ghost"
+                      Content="Open trainers folder"
+                      Command="{Binding TitleCheats.OpenTrainersFolderCommand, ElementName=GameInfoRoot}"
+                      ToolTip.Tip="Show the folder that holds this title's .etm and .xbtf trainer files" />
             </StackPanel>
           </StackPanel>
         </Border>

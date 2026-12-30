@@ -5,6 +5,7 @@ using System.IO;
 using System.Text;
 using XGrid.Core.Xemu;
 using XGrid.Frontend.Avalonia.Models;
+using XGrid.Frontend.Avalonia.Services.Trainers;
 using XGrid.Localization;
 
 namespace XGrid.Frontend.Avalonia.Services;
@@ -78,6 +79,7 @@ public static class XemuLaunchPlan
         bool core2MemoryUnits = xbased && capabilities?.HasFeature(CoreFeature.MemoryUnits) == true;
         bool core2CpuClock = xbased && capabilities?.HasFeature(CoreFeature.CpuClock) == true;
         bool core2MediaReadahead = xbased && capabilities?.HasFeature(CoreFeature.MediaReadahead) == true;
+        bool trainersSupported = !xbased || capabilities?.HasFeature(CoreFeature.Trainers) == true;
         string shaderRuntimePath = xbased
             ? core2ShaderRuntime ? settings.Graphics.ShaderRuntimePath : string.Empty
             : settings.Graphics.ShaderRuntimePath;
@@ -213,6 +215,10 @@ public static class XemuLaunchPlan
                 : Path.Combine(workingDirectory, "xbox_snapshots.qcow2"),
             DvdPath = dvd,
             ModsDirectory = Path.Combine(shellDataDirectory, "mods"),
+            TrainerSelections = trainersSupported && gameTitleId != 0
+                ? TrainerCatalog.LoadSelectionsForLaunch(shellDataDirectory, gameTitleId)
+                : [],
+            TrainersSupported = trainersSupported,
             ChihiroBiosPath = chihiro
                 ? ResolveChihiro(chihiroDirectory, ChihiroSettings.BiosFileName, firmwareDirectory)
                 : string.Empty,

@@ -617,10 +617,14 @@ style ranges, panel text and rasteriser.
 when that local sample is present.
 
 For Core2 itself, `pwsh -File scripts/build-native-xbased.ps1 -HostTests`
-builds the core and runs `XGridCore2HostTests`, `udptest` and `zartest` (the
+builds the core and runs `XGridCore2HostTests`, `udptest`, `zartest` (the
 shared ZArchive reader, xbased wrapper, entry/file-tree synthesis and damage
-refusal). xbased's host test suite also compiles `tests/native/core/zar_test.c`
-as `native/zar_test`. The xbased HLE host tests build
+refusal) and `xcheattest` (Xbox `.etm`/`.xbtf` trainer parsing and option
+metadata). xbased's host test suite also compiles `tests/native/core/zar_test.c`
+as `native/zar_test` and `tests/native/core/xcheat_test.c` as
+`native/xcheat_test`. The primary core's trainer parser, option application
+and XBE injection have the native `tests/unit/test-xgrid-trainers.exe` unit
+test (`test-xgrid-trainers` in meson; `test-xgrid-mods` also links the module). The xbased HLE host tests build
 and run with `cmake`/`ctest` over `core/xbased/tests/hle`, and
 `pwsh -File scripts/core2-smoke.ps1 -Disc <bootable-disc>` performs a live
 Vulkan smoke launch (control handshake, screenshot and clean quit). The

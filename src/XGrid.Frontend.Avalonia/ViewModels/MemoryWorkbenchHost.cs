@@ -24,6 +24,9 @@ internal interface IMemoryWorkbenchHost
     /// <summary>Gets the running core's scripted cheat service, or null.</summary>
     ICoreCheats? Cheats { get; }
 
+    /// <summary>Gets a value indicating whether the active core supports trainer files.</summary>
+    bool SupportsTrainers { get; }
+
     /// <summary>Gets the running title id, or 0 when unknown.</summary>
     uint CurrentTitleId { get; }
 
@@ -63,6 +66,10 @@ internal interface IMemoryWorkbenchHost
     /// <returns>A task that completes when the launcher request finishes.</returns>
     Task OpenCheatsFolderAsync();
 
+    /// <summary>Creates and opens the per-title trainer folder.</summary>
+    /// <returns>A task that completes when the launcher request finishes.</returns>
+    Task OpenTrainersFolderAsync();
+
     /// <summary>Lets the user choose a cheat or patch JSON file to import.</summary>
     /// <returns>The chosen path, or null when cancelled.</returns>
     Task<string?> PickImportFileAsync();
@@ -87,6 +94,9 @@ internal sealed class MemoryWorkbenchHost(MainWindowViewModel shell) : IMemoryWo
 
     /// <inheritdoc />
     public ICoreCheats? Cheats => shell.ActiveCheats;
+
+    /// <inheritdoc />
+    public bool SupportsTrainers => shell.SupportsTrainers;
 
     /// <inheritdoc />
     public uint CurrentTitleId => shell.CurrentTitleId;
@@ -134,6 +144,12 @@ internal sealed class MemoryWorkbenchHost(MainWindowViewModel shell) : IMemoryWo
     public Task OpenCheatsFolderAsync()
     {
         return shell.OpenMemoryCheatsFolderAsync();
+    }
+
+    /// <inheritdoc />
+    public Task OpenTrainersFolderAsync()
+    {
+        return shell.OpenMemoryTrainersFolderAsync();
     }
 
     /// <inheritdoc />
