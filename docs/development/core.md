@@ -565,23 +565,41 @@ boot and has no live block-backend replacement, so its manifest omits
 `disc-swap` and the shell disables live disc-change controls while Core2 runs.
 `XGridCore2HostTests` covers the command parser shapes.
 
-Core2's `XMU` commands use the same stable unsupported contract because xbased's
-single folder-backed memory unit is not an 8 MiB FATX image: `XMU STATUS`
-returns `Failed` (3), `XMU ERROR` explains the unsupported operation,
-`XMU ATTACH`/`DETACH` return `ERR -2`, `ATTACHED` returns 0 and `PATH` returns
-empty. The manifest omits `memory-units`; `SupportsMemoryUnits` resolves the
-selected or running core and the Memory cards page disables attach/create/edit
-while a core without support is active. `XGridCore2HostTests` covers the XMU
-parser shapes.
+Core2's memory units live in `core/xgrid2/xgrid2_xmu.c` and implement the
+primary core's `XMU STATUS/ERROR/ATTACH/DETACH/ATTACHED/PATH` contract across
+the eight player-major expansion slots. An attached card is an 8 MiB FATX image
+(2 KiB or 16 KiB clusters): Core2 validates the superblock and tree, extracts
+its files into `<data>/xemu/mu/slotN` (using xbased's host-name escaping), seeds
+`slotN.raw` with the volume metadata, and writes the folder back into the FATX
+image through a temporary file and replace when ejected or when the core stops
+cleanly (`xgrid2_xmu_sync_all` on state restarts and final shutdown). Launch
+cards arrive as repeatable `--mu PLAYER:SLOT:PATH` options (parsed by
+`xgrid2_cli.c`, validated in `XGridCore2HostTests`); runtime requests are
+serialized on a worker thread. xbased patch 0025 adds eight memory-unit
+partitions (`PART_MU`..`PART_MU+7`) with configured folders and per-slot raw
+heads to `native/kernel/io.c`, `nc_io_mu_attach`/`nc_io_mu_detach`, image-backed
+`nc_xmu_new()`/`nc_xmu_put()`, and runtime controller-hub plug/eject through
+`nc_dev_ohci_set_mu()` and `nc_usb_hub_set()`. The legacy `mu=1` folder unit
+still works. The manifest advertises `memory-units`; `BuildCore2Arguments`
+emits `--mu` only when the manifest lists it, and `XemuLaunchSettings.Validate`
+checks card paths and duplicates for supported Core2 builds. The shell's
+`Memory cards` page stays gated by `SupportsMemoryUnits` for older manifests;
+edits remain blocked while a card is attached. `XGridCore2HostTests` covers
+FATX validation, extraction/writeback round trips (both cluster sizes), slot
+conflicts, async requests and errors; xbased's `io_test` covers per-slot
+`\Device\MU_n` folders and the legacy single-unit fallback; a live smoke covers
+launch attach, runtime detach/reattach and clean shutdown. `SupportsMemoryUnits`
+still resolves the selected or running core for the shell.
 
 Core2's launch plan sanitizes primary-only saved settings for a secondary-core
 launch while leaving the saved configuration intact for the primary core:
-memory cards and a Communicator outside Player 1 Slot A are dropped, HDR
-(unless the manifest lists `hdr`) and the gdbstub are disabled, 256 MB RAM is
-clamped to 128 MB, unsupported audio backends become Auto, and manifest-gated
-options (`hdr`, `audio-wav`, `audio-voice-workers`, `vulkan-device`,
-`controller-kinds`) are omitted when the selected manifest does not advertise
-them. The Settings draft filters the
+memory cards are dropped when the manifest lacks `memory-units`, a Communicator
+outside Player 1 Slot A is dropped, HDR (unless the manifest lists `hdr`) and
+the gdbstub are disabled, 256 MB RAM is clamped to 128 MB, unsupported audio
+backends become Auto, and manifest-gated options (`hdr`, `memory-units`,
+`audio-wav`, `audio-voice-workers`, `vulkan-device`, `controller-kinds`) are
+omitted when the selected manifest does not advertise them. The Settings draft
+filters the
 Communicator slots to Detached and Player 1 Slot A and disables the hidden
 gdbstub switches; direct `XemuLaunchSettings.Validate()` still rejects invalid
 combinations.
@@ -777,9 +795,9 @@ mapping.
 
 Core2's data folder layout lives in `core/xgrid2/xgrid2_layout.c`. Before the
 core starts, `xgrid2_layout_prepare()` resolves and creates the data folder,
-`hdd/Partition0..2`, `hle/`, `mu/`, `savestates/`, `shaders/` and the
-`screenshots/` folder (with `--screenshot-dir` and `--state-dir` overriding
-their defaults). `XGridCore2HostTests` checks the created tree, custom folders
+`hdd/Partition0..2`, `hle/`, `mu/` (memory-unit working folders),
+`savestates/`, `shaders/` and the `screenshots/` folder (with
+`--screenshot-dir` and `--state-dir` overriding their defaults). `XGridCore2HostTests` checks the created tree, custom folders
 and failure when a path is blocked by a regular file. The shell's
 `ShaderCacheMaintenance` includes xbased's `hle/hle_spirv`,
 `hle/hle_spirv-vk11`, `hle/hle_pipeline_cache`, `hle/hle_pipelines` and legacy
@@ -788,11 +806,12 @@ cache panels without touching other `hle/` scratch files; the `Cache shaders to
 disk` setting maps to xbased's `prebuild=` option.
 
 Core2's host command line is parsed by `core/xgrid2/xgrid2_cli.c` without SDL
-or xbased dependencies: its own window/presentation options, help and media
-service flags, the positional disc, and the following xbased core options are
-collected in a plain structure for `main`. `XGridCore2HostTests` covers the
-default launch, every option, `--` handling, help, media service and rejected
-command lines.
+or xbased dependencies: its own window/presentation options, `--mu
+PLAYER:SLOT:PATH` memory-unit cards, help and media service flags, the
+positional disc, and the following xbased core options are collected in a plain
+structure for `main`. `XGridCore2HostTests` covers the default launch, every
+option, `--mu` parsing, `--` handling, help, media service and rejected command
+lines.
 
 Presentation uses the `DISPLAY` commands: `PRESENT_FILTER`, `PRESENT_FPS_LIMIT`,
 `PRESENT_FPS_OVERLAY`, `PRESENT_DIAGNOSTIC_OVERLAY`, `PRESENT_FRAME_SKIP`,

@@ -108,6 +108,9 @@ See [Network play](Network-Play).
   through the local control channel.
 - **Core2 capability gating** - with the secondary xbased core selected, a
   notice appears at the top of System and controls for features Core2 does not
+  list are hidden. Core2 supports memory cards (`memory-units`, passed as
+  `--mu PLAYER:SLOT:PATH`; the card page stays disabled for a manifest without
+  it)
   provide are hidden: xemu firmware and HDD files, save-state session switches,
   audio DSP switches, Chihiro, developer/gdbstub and LAN adapter (pcap)
   controls. Core2 supports HDR output, format, paper/peak white and tone-map
@@ -130,7 +133,8 @@ See [Network play](Network-Play).
   selected; the Communicator slot list keeps only **Not attached** and
   **Player 1 - Slot A**, and the hidden gdbstub switches are turned off. Launch
   planning drops primary-only saved settings for Core2 without removing them
-  from the primary configuration: memory-card images and a Communicator outside
+  from the primary configuration: memory-card images (when the manifest lacks
+  `memory-units`) and a Communicator outside
   Player 1 Slot A are omitted for that launch, HDR (unless the manifest lists
   `hdr`) and the gdbstub are disabled, 256 MB RAM becomes 128 MB, unsupported
   audio backends fall back to **Auto**, and manifest-gated launch options (`hdr`,

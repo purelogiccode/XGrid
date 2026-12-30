@@ -1033,6 +1033,50 @@ static void test_state(void)
     printf("%s a state's file outside the hard disk folder is refused\n", g_fail == before ? "PASS" : "FAIL");
 }
 
+#ifndef CACHE_DRIVE
+/* Memory-unit slots: each configured slot's own folder, addressed as
+ * \Device\MU_<slot>; one configured unit still answers any index (legacy). */
+static void test_memory_units(void)
+{
+    const int before = g_fail;
+    char dir2[512], dir5[512];
+    snprintf(dir2, sizeof(dir2), "%s/mu-slot2", g_root);
+    snprintf(dir5, sizeof(dir5), "%s/mu-slot5", g_root);
+    mkdir(dir2, 0775);
+    mkdir(dir5, 0775);
+    nc_io_mu_attach(2, dir2);
+    nc_io_mu_attach(5, dir5);
+    uint32_t h, n = 0;
+    CHECK(nt_create("\\Device\\MU_2\\save.dat", GENERIC_WRITE, 0, FILE_CREATE, SYNC | NOT_DIR, &h) == ST_OK);
+    memcpy(g_mem + BUF, "slot two", 8);
+    CHECK(nt_io("NtWriteFile", h, BUF, 8, 0, &n) == ST_OK && n == 8);
+    CHECK(nt_close(h) == ST_OK);
+    CHECK(nt_create("\\Device\\MU_5\\save.dat", GENERIC_WRITE, 0, FILE_CREATE, SYNC | NOT_DIR, &h) == ST_OK);
+    memcpy(g_mem + BUF, "slot five", 9);
+    CHECK(nt_io("NtWriteFile", h, BUF, 9, 0, &n) == ST_OK && n == 9);
+    CHECK(nt_close(h) == ST_OK);
+    CHECK(exists("%s/save.dat", dir2));
+    CHECK(exists("%s/save.dat", dir5));
+    /* Unconfigured index with two units present: no such device. */
+    CHECK(nt_create("\\Device\\MU_0\\save.dat", GENERIC_READ, 1, FILE_OPEN, SYNC | NOT_DIR, &h) != ST_OK);
+    CHECK(nt_create("\\Device\\MU_2\\SAVE.DAT", GENERIC_READ, 1, FILE_OPEN, SYNC | NOT_DIR, &h) == ST_OK);
+    memset(g_mem + BUF, 0, 32);
+    CHECK(nt_io("NtReadFile", h, BUF, 32, 0, &n) == ST_OK && n == 8 && !memcmp(g_mem + BUF, "slot two", 8));
+    CHECK(nt_close(h) == ST_OK);
+    /* One configured unit answers any MU_n (as the old single folder did). */
+    nc_io_mu_detach(5);
+    CHECK(nt_create("\\Device\\MU_0\\save.dat", GENERIC_READ, 1, FILE_OPEN, SYNC | NOT_DIR, &h) == ST_OK);
+    memset(g_mem + BUF, 0, 32);
+    CHECK(nt_io("NtReadFile", h, BUF, 32, 0, &n) == ST_OK && n == 8 && !memcmp(g_mem + BUF, "slot two", 8));
+    CHECK(nt_close(h) == ST_OK);
+    nc_io_mu_detach(2);
+    CHECK(nt_create("\\Device\\MU_2\\save.dat", GENERIC_READ, 1, FILE_OPEN, SYNC | NOT_DIR, &h) != ST_OK);
+    remove_tree(dir2);
+    remove_tree(dir5);
+    printf("%s memory-unit slots keep separate folders\n", g_fail == before ? "PASS" : "FAIL");
+}
+#endif
+
 int main(void)
 {
     setvbuf(stdout, NULL, _IONBF, 0);   /* a line is out before the sanitizer may stop the program */
@@ -1091,6 +1135,7 @@ int main(void)
 #else
     test_save_dates();
     test_long_path();
+    test_memory_units();
     test_state_while_saving();
 #endif
     test_handle_order();

@@ -5,10 +5,11 @@ unit is an 8 MB FATX card that appears as USB storage in one of the two
 expansion slots on a controller. It is separate from VM snapshots; see
 [Save States](Save-States).
 
-The secondary xbased core (Core2) does not support memory cards yet. Its
-manifest omits `memory-units`, the page disables attach/create/edit and
-memory-card image paths are rejected at launch; select the primary core to use
-memory cards.
+Both the primary core and the secondary xbased core (Core2) support memory
+cards. Core2 extracts an attached image into `xemu/mu/slotN` and writes the
+folder back into the 8 MiB FATX image on eject or clean shutdown. A Core2
+manifest without `memory-units` still disables the controls and rejects card
+paths at launch.
 
 > The Xbox Live Communicator (XBLC) is a headset, not storage. Configure it
 > under **Settings > Audio** instead; a slot holds either the headset or a
@@ -28,7 +29,9 @@ two slots at once.
 Choose **Eject** to remove a card. Eject before attaching a different card to
 the same slot; replacing a mounted card in place is refused because the old
 file must be released first. Ejecting while the console is writing can corrupt
-a save, so power off first when possible.
+a save, so power off first when possible. Core2 writes its working folder back
+into the card's FATX image when the card is ejected or the console stops
+cleanly; copy or browse the image file after that.
 
 ## Browse and manage saves
 
@@ -56,11 +59,11 @@ The backup is kept, so the restore can be repeated.
 
 ## Card attachment
 
-Configured cards are written to the generated `xemu.toml` and restored at the
-next launch. While a console runs, the core attaches and ejects cards through
-the local control channel. Browsing uses the shell's FATX reader; import rewrites
-a detached image through
-a verified temporary copy.
+Configured cards are written to the generated `xemu.toml` for the primary core,
+and passed as `--mu PLAYER:SLOT:PATH` options for Core2; both restore them at
+the next launch. While a console runs, the core attaches and ejects cards
+through the local control channel. Browsing uses the shell's FATX reader;
+import rewrites a detached image through a verified temporary copy.
 
 ## Format
 

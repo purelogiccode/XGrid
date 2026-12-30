@@ -269,3 +269,17 @@ void nc_usb_hub_port_changed(NcUsbDev *hub, unsigned port)
         h->change[port] |= C_CONNECTION;
     }
 }
+
+void nc_usb_hub_set(NcUsbDev *hub, unsigned port, NcUsbDev *child)
+{
+    Hub *h = (Hub *)hub;
+    if (!port || port > h->nports) {
+        return;
+    }
+    h->child[port] = child;
+    h->status[port] = (uint16_t)(PORT_POWER | (child ? (PORT_CONNECTION | (child->low_speed ? PORT_LOW_SPEED : 0)) : 0));
+    h->change[port] |= C_CONNECTION;
+    if (child) {
+        nc_usb_reset(child);
+    }
+}

@@ -69,6 +69,9 @@ NcUsbDev *nc_usb_find(NcUsbDev *d, uint8_t addr);
 /* usb_hub.c: a hub with nports downstream ports (1-based). */
 NcUsbDev *nc_usb_hub_new(unsigned nports);
 void nc_usb_hub_attach(NcUsbDev *hub, unsigned port, NcUsbDev *child);
+/* A device plugged in or pulled out of a port while the bus runs: only that
+ * port reports a connection change. */
+void nc_usb_hub_set(NcUsbDev *hub, unsigned port, NcUsbDev *child);
 /* the run ended (nc_dev_ohci_end): every hub it made freed */
 void nc_usb_hub_end(void);
 
@@ -93,8 +96,11 @@ void nc_comm_stop(void);
 void nc_comm_end(void);
 
 /* xmu.c: an Xbox memory unit (#533), USB mass storage, its files the
- * kernel's (native/kernel/io.c). */
-NcUsbDev *nc_xmu_new(void);
+ * kernel's (native/kernel/io.c). image_path is an 8 MiB FATX image (NULL
+ * formats an empty volume). */
+NcUsbDev *nc_xmu_new(const char *image_path);
+/* Pull one unit off the bus: its buffer freed. */
+void nc_xmu_put(NcUsbDev *dev);
 /* the run ended (nc_dev_ohci_end): its memory units freed */
 void nc_xmu_end(void);
 
@@ -201,6 +207,10 @@ void nc_dev_ohci_init(struct NcVm *vm);
 /* The players with a controller now (bit n: player n + 1): the others'
  * controllers pulled out, theirs plugged in, as the title would see it. */
 void nc_dev_ohci_set_pads(unsigned mask);
+/* A memory unit in slot 0..7 (player-major, slot A then B): image_path is
+ * its 8 MiB FATX image, or NULL to pull the unit out. Applied to the
+ * controller's hub (before boot, the boot attaches it). */
+void nc_dev_ohci_set_mu(int slot, const char *image_path);
 /* The run's end (nc_dev_stop / nc_dev_end): the frame thread joined (stop);
  * the controller's registers and its devices let go of, freed (end). Its
  * lock stays for the process: nc_dev_ohci_set_pads may come between runs

@@ -185,6 +185,37 @@ public sealed class Core2ShellIntegrationTests : IDisposable
     }
 
     [Fact]
+    public async Task Core2Launch_PassesMemoryUnitArguments()
+    {
+        using var environment = new EnvironmentScope(
+            ("XGRID_FAKE_IGNORE_STOP", null),
+            ("XGRID_FAKE_EXIT_AFTER_MS", null),
+            ("XGRID_FAKE_REFUSE_COMMAND", null));
+        string card = Path.Combine(_root, "player1-b.img");
+        File.WriteAllBytes(card, [0]);
+        XemuLaunchSettings launch = CreateLaunch("memory-units") with
+        {
+            MemoryCards =
+            [
+                string.Empty, card, string.Empty, string.Empty,
+                string.Empty, string.Empty, string.Empty, string.Empty,
+            ],
+            MemoryUnitsSupported = true,
+        };
+        using var session = new XemuCoreSession();
+        Task<XemuCoreStoppedEventArgs> stopped = NextStop(session);
+        session.Start(launch);
+        WaitForControlPort(launch);
+        WaitForText(
+            Path.Combine(launch.WorkingDirectory, "xgrid.log"),
+            "--mu 0:1:" + card);
+        session.Stop();
+        XemuCoreStoppedEventArgs stop = await stopped.WaitAsync(TimeSpan.FromSeconds(8));
+        Assert.False(stop.Faulted);
+        Assert.Equal(0, stop.ExitCode);
+    }
+
+    [Fact]
     public void Core2Process_StopTimeoutKillsACoreThatIgnoresStop()
     {
         using var environment = new EnvironmentScope(

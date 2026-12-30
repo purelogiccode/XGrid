@@ -276,14 +276,29 @@ static void reset(NcUsbDev *d)
     m->st = ST_CBW;
 }
 
-NcUsbDev *nc_xmu_new(void)
+NcUsbDev *nc_xmu_new(const char *image_path)
 {
     Xmu *m = calloc(1, sizeof(*m));
     if (!m || !(m->img = malloc((size_t)SECTORS * SECTOR))) {
         free(m);
         return NULL;
     }
-    format_image(m->img, 0x5842534Du);
+    bool loaded = false;
+    if (image_path != NULL && image_path[0] != '\0') {
+        FILE *f = fopen(image_path, "rb");
+        if (f != NULL) {
+            const size_t want = (size_t)SECTORS * SECTOR;
+            const size_t got = fread(m->img, 1, want, f);
+            fclose(f);
+            loaded = got == want;
+        }
+        if (!loaded) {
+            nc_log("xbased-native-usb", "memory unit: cannot read %s; an empty volume", image_path);
+        }
+    }
+    if (!loaded) {
+        format_image(m->img, 0x5842534Du);
+    }
     m->dev.name = "memory unit";
     m->dev.dev_desc = k_dev_desc;
     m->dev.dev_desc_len = sizeof(k_dev_desc);
@@ -297,6 +312,23 @@ NcUsbDev *nc_xmu_new(void)
     m->next = g_xmus;
     g_xmus = m;
     return &m->dev;
+}
+
+void nc_xmu_put(NcUsbDev *dev)
+{
+    Xmu *m = (Xmu *)dev;
+    if (m == NULL) {
+        return;
+    }
+    Xmu **pp = &g_xmus;
+    while (*pp != NULL && *pp != m) {
+        pp = &(*pp)->next;
+    }
+    if (*pp == m) {
+        *pp = m->next;
+    }
+    free(m->img);
+    free(m);
 }
 
 /* The run ended (ohci.c nc_dev_ohci_end): its memory units and their

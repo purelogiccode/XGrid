@@ -474,6 +474,35 @@ public sealed class XemuCoreHostingTests : IDisposable
     }
 
     [Fact]
+    public void BuildCore2Arguments_MapsMemoryUnitImages()
+    {
+        string first = Path.Combine(_root, "cards", "player1-a.img");
+        string second = Path.Combine(_root, "cards", "player3-b.img");
+        var settings = new XemuLaunchSettings
+        {
+            CoreFlavor = XemuLaunchSettings.CoreFlavorXBased,
+            WorkingDirectory = _root,
+            DvdPath = Path.Combine(_root, "game.iso"),
+            MemoryCards = [first, string.Empty, string.Empty, string.Empty,
+                string.Empty, second, string.Empty, string.Empty],
+            MemoryUnitsSupported = true,
+        };
+        IReadOnlyList<string> arguments = XemuCoreProcess.BuildCore2Arguments(settings);
+        Assert.Equal(2, arguments.Count(argument => string.Equals(argument, "--mu", StringComparison.Ordinal)));
+        Assert.Contains(arguments, argument => string.Equals(argument, "0:0:" + first, StringComparison.Ordinal));
+        Assert.Contains(arguments, argument => string.Equals(argument, "2:1:" + second, StringComparison.Ordinal));
+
+        settings = settings with
+        {
+            MemoryCards = [first, string.Empty, string.Empty, string.Empty,
+                string.Empty, second, string.Empty, string.Empty],
+            MemoryUnitsSupported = false,
+        };
+        arguments = XemuCoreProcess.BuildCore2Arguments(settings);
+        Assert.DoesNotContain(arguments, argument => string.Equals(argument, "--mu", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void Validate_RejectsUnsupportedCore2LaunchCombinations()
     {
         string disc = Path.Combine(_root, "game.iso");
@@ -510,11 +539,30 @@ public sealed class XemuCoreHostingTests : IDisposable
             error => error.Contains("HDR", StringComparison.Ordinal));
         Assert.DoesNotContain((settings with { FullscreenExclusive = true }).Validate(),
             error => error.Contains("exclusive fullscreen", StringComparison.Ordinal));
+        string missingCard = Path.Combine(_root, "card.bin");
         Assert.Contains((settings with
         {
-            MemoryCards = [Path.Combine(_root, "card.bin"), string.Empty, string.Empty, string.Empty,
+            MemoryCards = [missingCard, string.Empty, string.Empty, string.Empty,
                 string.Empty, string.Empty, string.Empty, string.Empty],
+        }).Validate(), error => error.Contains("memory card", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains((settings with
+        {
+            MemoryCards = [missingCard, string.Empty, string.Empty, string.Empty,
+                string.Empty, string.Empty, string.Empty, string.Empty],
+            MemoryUnitsSupported = false,
         }).Validate(), error => error.Contains("memory-card", StringComparison.Ordinal));
+        string existingCard = Path.Combine(_root, "existing-card.img");
+        File.WriteAllBytes(existingCard, [1]);
+        Assert.DoesNotContain((settings with
+        {
+            MemoryCards = [existingCard, string.Empty, string.Empty, string.Empty,
+                string.Empty, string.Empty, string.Empty, string.Empty],
+        }).Validate(), error => error.Contains("memory card", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains((settings with
+        {
+            MemoryCards = [existingCard, existingCard, string.Empty, string.Empty,
+                string.Empty, string.Empty, string.Empty, string.Empty],
+        }).Validate(), error => error.Contains("same memory card", StringComparison.OrdinalIgnoreCase));
         Assert.Contains((settings with { CommunicatorSlot = 1 }).Validate(),
             error => error.Contains("Communicator", StringComparison.Ordinal));
         Assert.Contains((settings with { EepromRegion = "mars" }).Validate(),

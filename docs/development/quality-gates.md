@@ -584,7 +584,8 @@ library and pre-launch identity, so this gate covers the contract the shell
 depends on. Run the same gate against the fallback core with
 `pwsh -File scripts/media-service-check.ps1 -Core core/dist/xgrid2/XGridCore2.exe`;
 the native `XGridCore2HostTests` target covers the Core2 `MEDIA` command
-parser, XDVDFS/XBE/FATX JSON builders, and the `DISPLAY` overlay commands,
+parser, XMU memory-unit FATX validation/attach/writeback, the `--mu` CLI
+options, XDVDFS/XBE/FATX JSON builders, and the `DISPLAY` overlay commands,
 style ranges, panel text and rasteriser.
 
 For Core2 itself, `pwsh -File scripts/build-native-xbased.ps1 -HostTests`
@@ -594,11 +595,11 @@ and run with `cmake`/`ctest` over `core/xbased/tests/hle`, and
 Vulkan smoke launch (control handshake, screenshot and clean quit). The
 managed `XGrid.Core.Tests` `Core2ShellIntegrationTests` launch
 `tests/XGrid.FakeCore` — a protocol-faithful fake Core2 process — through
-`XemuCoreSession`/`XemuCoreProcess` to cover the Core2 launch arguments and
-input-sink environment, pause/step/speed, pad writes, screenshot requests, save
-states, memory cards, statistics, refused command errors, graceful stop,
-graceful-stop timeout kill, crash log/fault reporting, restart and Windows
-process-job cleanup. CI runs the
+`XemuCoreSession`/`XemuCoreProcess` to cover the Core2 launch arguments
+(including `--mu` memory-unit paths) and input-sink environment,
+pause/step/speed, pad writes, screenshot requests, save states, memory cards,
+statistics, refused command errors, graceful stop, graceful-stop timeout kill,
+crash log/fault reporting, restart and Windows process-job cleanup. CI runs the
 Windows CLANG64 build, manifest/CLI checks and both test suites in
 `native-core2-windows`, and the GPU smoke in `native-core2-windows-smoke` when
 `XGRID_RENDER_PARITY_DISC` is configured. On the Windows build host,

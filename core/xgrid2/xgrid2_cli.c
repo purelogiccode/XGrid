@@ -38,6 +38,24 @@ static bool parse_int_range(const char *text, int lo, int hi, int *out)
     return true;
 }
 
+/* --mu PLAYER:SLOT:PATH (the image path may itself contain colons). */
+static bool parse_memory_unit(const char *text, int *player, int *slot,
+                              const char **path)
+{
+    if (text == NULL || text[0] < '0' || text[0] > '3' || text[1] != ':' ||
+        text[2] < '0' || text[2] > '1' || text[3] != ':' ||
+        text[4] == '\0') {
+        return false;
+    }
+    if (strlen(text) >= 1900u) {
+        return false;
+    }
+    *player = text[0] - '0';
+    *slot = text[2] - '0';
+    *path = text + 4;
+    return true;
+}
+
 int xgrid2_cli_parse(int argc, char *const argv[], Xgrid2CliOptions *out,
                      char *error, size_t error_size)
 {
@@ -206,6 +224,34 @@ int xgrid2_cli_parse(int argc, char *const argv[], Xgrid2CliOptions *out,
                 cli_error(error, error_size, "invalid --tone-map value");
                 return -1;
             }
+        } else if (!strcmp(a, "--mu") || !strncmp(a, "--mu=", 5)) {
+            if (i + 1 >= argc && !strncmp(a, "--mu", 4) && a[4] == '\0') {
+                cli_error(error, error_size, "missing --mu value");
+                return -1;
+            }
+            const char *value = a[4] == '=' ? a + 5 : argv[++i];
+            int player = 0;
+            int slot = 0;
+            const char *path = NULL;
+            if (!parse_memory_unit(value, &player, &slot, &path)) {
+                cli_error(error, error_size, "invalid --mu value (expected PLAYER:SLOT:PATH)");
+                return -1;
+            }
+            if (out->memory_unit_count >= XGRID2_CLI_MAX_MEMORY_UNITS) {
+                cli_error(error, error_size, "too many --mu values");
+                return -1;
+            }
+            for (int m = 0; m < out->memory_unit_count; m++) {
+                if (out->memory_units[m].player == player &&
+                    out->memory_units[m].slot == slot) {
+                    cli_error(error, error_size, "duplicate --mu slot");
+                    return -1;
+                }
+            }
+            out->memory_units[out->memory_unit_count].player = player;
+            out->memory_units[out->memory_unit_count].slot = slot;
+            out->memory_units[out->memory_unit_count].path = path;
+            out->memory_unit_count++;
         } else if (a[0] == '-' && a[1] == '-') {
             if (error != NULL && error_size > 0) {
                 snprintf(error, error_size, "unknown option %s", a);

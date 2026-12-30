@@ -573,6 +573,12 @@ public sealed record XemuLaunchSettings
     public string[] MemoryCards { get; init; } = new string[MemoryCardSlotCount];
 
     /// <summary>
+    /// Gets a value indicating whether the core accepts memory-unit image
+    /// paths. Secondary-core manifests gate `memory-units`.
+    /// </summary>
+    public bool MemoryUnitsSupported { get; init; } = true;
+
+    /// <summary>
     /// Gets the player-major controller expansion slot that holds an Xbox Live
     /// Communicator, or -1 when no headset is attached.
     /// </summary>
@@ -805,12 +811,15 @@ public sealed record XemuLaunchSettings
                 errors.Add($"The secondary xbased core does not implement the '{PresentationFilter}' presentation filter.");
             }
 
-            for (int index = 0; index < MemoryCards.Length; index++)
+            if (!MemoryUnitsSupported)
             {
-                if (!string.IsNullOrWhiteSpace(MemoryCards[index]))
+                for (int index = 0; index < MemoryCards.Length; index++)
                 {
-                    errors.Add("The secondary xbased core does not support memory-card image paths yet.");
-                    break;
+                    if (!string.IsNullOrWhiteSpace(MemoryCards[index]))
+                    {
+                        errors.Add("The secondary xbased core does not support memory-card image paths yet.");
+                        break;
+                    }
                 }
             }
 
@@ -1300,7 +1309,7 @@ public sealed record XemuLaunchSettings
                 $"Communicator earpiece gain must be between 0 and 2, not {CommunicatorEarpieceGain}.");
         }
 
-        if (!IsXBased)
+        if (!IsXBased || MemoryUnitsSupported)
         {
             var cards = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             for (int i = 0; i < MemoryCards.Length; i++)

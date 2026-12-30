@@ -75,6 +75,7 @@ public static class XemuLaunchPlan
         bool core2ExclusiveFullscreen = xbased && capabilities?.HasFeature(CoreFeature.ExclusiveFullscreen) == true;
         bool core2SystemLinkTunnel = xbased && capabilities?.HasFeature(CoreFeature.SystemLinkTunnel) == true;
         bool core2PresentModes = xbased && capabilities?.HasFeature(CoreFeature.PresentModeAdvanced) == true;
+        bool core2MemoryUnits = xbased && capabilities?.HasFeature(CoreFeature.MemoryUnits) == true;
         string shaderRuntimePath = xbased
             ? core2ShaderRuntime ? settings.Graphics.ShaderRuntimePath : string.Empty
             : settings.Graphics.ShaderRuntimePath;
@@ -343,7 +344,8 @@ public static class XemuLaunchPlan
                 ? XemuControllerKinds.Defaults()
                 : XemuControllerKinds.NormalizePorts(settings.Input.ControllerKinds),
             ControllerKindsSupported = controllerKindsSupported,
-            MemoryCards = chihiro || xbased ? [] : [.. settings.MemoryCards],
+            MemoryCards = chihiro || (xbased && !core2MemoryUnits) ? [] : [.. settings.MemoryCards],
+            MemoryUnitsSupported = !xbased || core2MemoryUnits,
             CommunicatorSlot = chihiro
                 ? CommunicatorSettings.DetachedSlot
                 : xbased && communicator.Slot != 0

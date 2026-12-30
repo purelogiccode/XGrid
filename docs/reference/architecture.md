@@ -92,7 +92,8 @@ commands return `ERR -2` so the shell degrades cleanly. Screenshots are written
 as PNG by the core's own presenter. The Avalonia shell recognises Core2's
 `core: "xbased"` manifest and
 launches it through its own argument contract (`--data-dir`, window geometry,
-disc, picture options, shader preset, controller kinds and xbased core options,
+disc, picture options, shader preset, controller kinds, `--mu PLAYER:SLOT:PATH`
+memory cards and xbased core options,
 parsed by `core/xgrid2/xgrid2_cli.c`) without writing a xemu-only `xemu.toml`
 or requiring xemu firmware images; a
 launch needs a disc image or game folder and rejects Chihiro until Core2
@@ -222,13 +223,13 @@ tuning and option lists are gated by the selected core manifest's `features`
 Activity, diagnostics exports, logs and save-state/session sidecars name the
 configured or active core, manifest version/build and core id. Launch planning
 sanitizes primary-only saved settings for Core2 while keeping them for the
-primary core: memory-card images and a Communicator outside Player 1 Slot A are
-omitted for that launch, HDR (unless the manifest lists `hdr`) and the gdbstub
-are disabled, 256 MB RAM is clamped to 128 MB, unsupported audio backends fall
-back to Auto, and manifest-gated options (`hdr`, `audio-wav`,
-`audio-voice-workers`, `vulkan-device`, `controller-kinds`) are omitted when
-the manifest lacks them; direct launch
-validation still reports invalid combinations.
+primary core: a Communicator outside Player 1 Slot A is omitted and memory-card
+paths are omitted for a Core2 manifest without `memory-units`, HDR (unless the
+manifest lists `hdr`) and the gdbstub are disabled, 256 MB RAM is clamped to
+128 MB, unsupported audio backends fall back to Auto, and manifest-gated
+options (`hdr`, `memory-units`, `audio-wav`, `audio-voice-workers`,
+`vulkan-device`, `controller-kinds`) are omitted when the manifest lacks them;
+direct launch validation still reports invalid combinations.
 
 ## Why the core is native
 
@@ -639,15 +640,22 @@ write a temporary copy of a detached card, verify the result, and only then
 replace the image; a card mounted on a running core cannot be edited. Creating
 a blank card is likewise a host-side image write before attachment.
 
-The secondary xbased core (Core2) manifest does not advertise `memory-units`:
-xbased has one folder-backed unit under `mu/`, not per-slot 8 MiB FATX images,
-and its launch validation rejects memory-card image paths. Core2 recognises the
-`XMU` commands with a stable unsupported result instead of an unknown-command
-error: `XMU STATUS` returns `Failed` (3), `XMU ERROR` explains the unsupported
-change, `XMU ATTACH`/`XMU DETACH` return `ERR -2`, `XMU ATTACHED` returns 0 and
-`XMU PATH` returns an empty string. The shell disables memory-card attach,
-create and edit controls while a core without `memory-units` is selected or
-running.
+Core2 implements the same eight memory-unit slots through
+`core/xgrid2/xgrid2_xmu.c` and xbased patch 0025. Each attached card is an
+8 MiB FATX image; Core2 validates it, extracts its files into
+`xemu/mu/slotN` for xbased's kernel folder file layer, and writes the folder
+back into the FATX image (temporary file, geometry validation, atomic replace)
+when the card is ejected or the core stops cleanly. Patch 0025 adds eight
+memory-unit partitions (`\Device\MU_0`..`MU_7`), per-slot raw volume metadata,
+image-backed USB memory units and runtime plug/eject on each controller hub
+port; the legacy xbased `mu=1` folder unit remains accepted. `BuildCore2Arguments`
+passes saved cards as `--mu PLAYER:SLOT:PATH`; the control channel runs
+`XMU ATTACH/DETACH` on a worker with the same `PENDING`/`COMPLETED`/`FAILED`
+status and error text as the primary core. The Core2 manifest advertises
+`memory-units`; a manifest without it still gets the stable unsupported
+contract and the shell disables attach/create/edit while that core is selected
+or running. The shell reads and edits the image file only while the card is
+detached; edits stay blocked while a running core has it attached.
 
 ## Xbox Live Communicator
 
