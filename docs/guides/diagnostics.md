@@ -18,6 +18,11 @@ slider or toggle to read what it does before changing it.
 - process start/stop and exit codes;
 - warnings and errors from the shell and hosting layer.
 
+The Activity header names the active core session and its manifest
+version/build, and each launch logs the resolved core identity and executable
+path. The **About** page shows the configured core, its path, manifest feature
+list and the active session core identity.
+
 While a machine runs, the Activity header also shows the core's live
 diagnostics: XBE title ID, guest flip rate, last frame time, total flips, draw
 calls, emulated VRAM and the monitor refresh rate, plus the configured and
@@ -33,9 +38,13 @@ thread count and working set.
 Use the severity and category filters to narrow the list. **Copy selected** copies
 only the lines selected in the text box; **Copy all** copies every visible line.
 **Open log folder** opens the rolling-log directory. **Export diagnostics**
-writes a text bundle with host identity, the live core snapshot, the current
-activity log and the core diagnostics snapshot; it is safe to attach to an
-issue. The log is selectable: drag over one or more lines and press `Ctrl+C`.
+writes a text bundle with host identity, the configured and active core
+identities (including manifest version/build and feature lists), the live core
+snapshot, the current activity log and the core diagnostics snapshot; it is safe
+to attach to an issue. Save-state and automatic-session sidecars also record the
+core id, version and build so a state written by the primary xgrid core is
+rejected by Core2 and vice versa. The log is selectable: drag over one or more
+lines and press `Ctrl+C`.
 **Select all** selects the whole visible log. The view follows the newest line
 while **Auto-scroll** is on. The log dock at the bottom of the main window shows
 the newest lines while you play and behaves the same way.
@@ -150,9 +159,11 @@ Source
 StackTrace
 ```
 
-A faulted core adds a `=== Core Details ===` block with the core version,
-commit, renderer, graphics device, exit code, uptime, the newest crash report
-path, recent core events and the tail of the core log. The exception section
+A faulted core adds a `=== Core Details ===` block with the core identity
+(primary xgrid or secondary xbased), version, commit, renderer, graphics device,
+exit code, uptime, the newest crash report path, recent core events and the tail
+of the core log. The shell's fault summary also names the active core identity
+and executable path. The exception section
 then uses `Type: XGridCoreFault`, `Source: xgrid-core` and the native backtrace
 instead of a managed exception. The minidump or crash dump file is never
 uploaded. The core log tail can contain local file paths that appeared in the

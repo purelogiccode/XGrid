@@ -484,6 +484,32 @@ public sealed class XemuCoreHostingTests : IDisposable
     }
 
     [Fact]
+    public void Validate_AcceptsEveryFilterTheCore2HostReportsAsSupported()
+    {
+        string disc = Path.Combine(_root, "game.iso");
+        File.WriteAllBytes(disc, [0]);
+        string core = Path.Combine(_root, "XGridCore2.exe");
+        File.WriteAllBytes(core, [0]);
+        var settings = new XemuLaunchSettings
+        {
+            CoreFlavor = XemuLaunchSettings.CoreFlavorXBased,
+            CorePath = core,
+            WorkingDirectory = _root,
+            DvdPath = disc,
+        };
+
+        foreach (string filter in XemuPresentationFilter.Core2Supported)
+        {
+            Assert.DoesNotContain(
+                (settings with { PresentationFilter = filter }).Validate(),
+                error => error.Contains("presentation filter", StringComparison.Ordinal));
+        }
+
+        Assert.True(XemuPresentationFilter.IsCore2Supported("CRT-SLOT"));
+        Assert.False(XemuPresentationFilter.IsCore2Supported(XemuPresentationFilter.Cas));
+    }
+
+    [Fact]
     public void BuildCore2Arguments_DefaultsToStereoBilinearAndNoFullscreen()
     {
         var settings = new XemuLaunchSettings

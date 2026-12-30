@@ -51,13 +51,15 @@ Rules for every step:
   game-info panel. The bundled list starts empty; entries are added
   progressively after verified title checks and never override an explicit user
   or per-title choice.
-- [ ] Gate Settings and title-override controls by the selected core's features
-  (renderer, audio backend, save states, recording, cheats, memory cards,
-  network, …) instead of showing xemu-only options for Core2.
+- [x] Gate Settings and title-override controls by the selected core's features
+  (renderer, audio backend, save states, recording, cheats/mods, network,
+  HDR/pacing/overlays and other primary-only controls) instead of showing
+  xemu-only options for Core2, and repair unsupported draft values.
 - [x] Make renderer choices understand the Core2 manifest (Vulkan-only
   secondary core).
-- [ ] Make diagnostics, session metadata and logs name the active core and its
-  manifest version/build.
+- [x] Make diagnostics, session metadata and logs name the active core and its
+  manifest version/build; reject cross-core save-state/session sidecars by core
+  id.
 
 ## 3. Launch contract
 
@@ -163,8 +165,8 @@ return `ERR` with a stable status so the shell can degrade cleanly.
   flags, DVD region) onto xbased core options without conflicting settings.
 - [ ] Decide and document Chihiro support for Core2; until then reject Chihiro
   launches with a clear message.
-- [ ] Ensure xbased save-state format/version checks and build identity are
-  surfaced in the shell (no cross-core state confusion).
+- [x] Ensure save-state format/version checks and build identity are surfaced
+  in the shell with a core id so xgrid and xbased states cannot be confused.
 
 ## 7. Shell integration and UX
 
@@ -175,8 +177,8 @@ return `ERR` with a stable status so the shell can degrade cleanly.
 - [ ] Capability gating across Library/Game/Settings: renderer choices, audio
   backends, save states, screenshots, recording, cheats, memory cards, mods,
   network profiles and headless options.
-- [ ] Core2 status/error reporting in Activity, diagnostics, bug reports and
-  logs; manifest version/build shown in About/session details.
+- [x] Core2 status/error reporting in Activity, diagnostics, bug reports and
+  logs; manifest version/build and features shown in About/session details.
 - [ ] CLI/headless flags either work with Core2 (with Core2's own capture path)
   or fail early with a clear unsupported-core message.
 - [ ] Keep user documentation and wiki in sync for every user-visible Core2

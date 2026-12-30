@@ -43,6 +43,9 @@ public sealed class SaveStateEntry
     /// <summary>Gets or sets the core source commit that wrote the snapshot.</summary>
     public string CoreBuild { get; set; } = string.Empty;
 
+    /// <summary>Gets or sets the core id that wrote the snapshot (<c>xgrid</c> or <c>xbased</c>).</summary>
+    public string CoreId { get; set; } = string.Empty;
+
     /// <summary>Gets or sets the disc image path, or an empty string for the dashboard.</summary>
     public string DiscPath { get; set; } = string.Empty;
 
@@ -85,6 +88,7 @@ public sealed class SaveStateEntry
     /// <param name="storeFingerprint">Current snapshot store fingerprint, or an empty string.</param>
     /// <param name="storePath">Current snapshot store path, or an empty string.</param>
     /// <param name="xbeVersion">Current XBE certificate version, or 0 when unknown.</param>
+    /// <param name="coreId">Current core id, or an empty string when unknown.</param>
     /// <returns>A readable mismatch description, or null when compatible.</returns>
     public string? DescribeIncompatibility(
         string coreVersion,
@@ -92,11 +96,19 @@ public sealed class SaveStateEntry
         uint titleId,
         string storeFingerprint,
         string storePath = "",
-        uint xbeVersion = 0)
+        uint xbeVersion = 0,
+        string coreId = "")
     {
         if (string.IsNullOrWhiteSpace(SnapshotName))
         {
             return "the state metadata has no snapshot name";
+        }
+
+        if (!string.IsNullOrWhiteSpace(CoreId)
+            && !string.IsNullOrWhiteSpace(coreId)
+            && !string.Equals(CoreId, coreId, StringComparison.OrdinalIgnoreCase))
+        {
+            return $"the state was written by the {CoreIdentity.Label(null, CoreId)} core, this launch uses {CoreIdentity.Label(null, coreId)}";
         }
 
         if (!string.IsNullOrWhiteSpace(CoreVersion)

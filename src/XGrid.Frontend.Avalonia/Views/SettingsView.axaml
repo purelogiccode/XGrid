@@ -57,7 +57,13 @@
         <ScrollViewer>
           <StackPanel Spacing="16" MaxWidth="1040" HorizontalAlignment="Stretch">
 
-            <Border Classes="card">
+            <Border Classes="card warning" IsVisible="{Binding HasCoreRestrictions}">
+              <TextBlock Text="{Binding CoreSupportNoticeText}"
+                         Classes="hint"
+                         TextWrapping="Wrap" />
+            </Border>
+
+            <Border Classes="card" IsVisible="{Binding ShowXemuFirmware}">
               <StackPanel Spacing="16">
                 <StackPanel Spacing="3">
                   <TextBlock Text="Firmware" Classes="h3" />
@@ -152,7 +158,7 @@
                 </StackPanel>
                 <Border Classes="divider" />
 
-                <StackPanel Spacing="7">
+                <StackPanel Spacing="7" IsVisible="{Binding ShowXemuHdd}">
                   <StackPanel Spacing="2">
                     <TextBlock Text="Hard-disk image" Classes="label" />
                     <TextBlock Text="Optional Xbox HDD image (raw or qcow2). Boots the dashboard when no disc is inserted."
@@ -198,7 +204,8 @@
                   </Grid>
                 </StackPanel>
 
-                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
+                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10"
+                      IsVisible="{Binding ShowMediaReadaheadSettings}">
                   <StackPanel Spacing="2" VerticalAlignment="Center">
                     <TextBlock Text="Disc read-ahead" Classes="label" />
                     <TextBlock Text="Background prefetch for CHD, CCI and ZArchive images, in decoded blocks. Zero disables it."
@@ -224,7 +231,7 @@
                 </StackPanel>
                 <Border Classes="divider" />
 
-                <Grid ColumnDefinitions="*,Auto">
+                <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding ShowConsoleProfilePrimary}">
                   <StackPanel Spacing="2" VerticalAlignment="Center">
                     <TextBlock Text="Region" Classes="label" />
                     <TextBlock Text="Auto reads the game's XBE certificate and keeps the EEPROM's existing region when no readable disc is available."
@@ -261,7 +268,7 @@
                   </ComboBox>
                 </Grid>
 
-                <Grid ColumnDefinitions="*,Auto">
+                <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding ShowConsoleProfilePrimary}">
                   <StackPanel Spacing="2" VerticalAlignment="Center">
                     <TextBlock Text="Video standard" Classes="label" />
                     <TextBlock Text="Auto follows the region (NTSC-M, NTSC-J or PAL-I). PAL-M is available for Brazil."
@@ -365,8 +372,10 @@
                         </DataTemplate>
                       </ComboBox.ItemTemplate>
                     </ComboBox>
-                    <TextBlock Grid.Row="1" Grid.Column="0" Text="Dolby Digital (AC-3)" Classes="caption" VerticalAlignment="Center" />
+                    <TextBlock Grid.Row="1" Grid.Column="0" Text="Dolby Digital (AC-3)" Classes="caption" VerticalAlignment="Center"
+                               IsVisible="{Binding ShowConsoleProfilePrimary}" />
                     <ComboBox Grid.Row="1" Grid.Column="1" HorizontalAlignment="Stretch"
+                              IsVisible="{Binding ShowConsoleProfilePrimary}"
                               ItemsSource="{Binding EepromFlagOptions}"
                               SelectedItem="{Binding SelectedEepromAudioAc3, Mode=TwoWay}"
                               ToolTip.Tip="Report Dolby Digital support to games">
@@ -376,8 +385,10 @@
                         </DataTemplate>
                       </ComboBox.ItemTemplate>
                     </ComboBox>
-                    <TextBlock Grid.Row="2" Grid.Column="0" Text="DTS" Classes="caption" VerticalAlignment="Center" />
+                    <TextBlock Grid.Row="2" Grid.Column="0" Text="DTS" Classes="caption" VerticalAlignment="Center"
+                               IsVisible="{Binding ShowConsoleProfilePrimary}" />
                     <ComboBox Grid.Row="2" Grid.Column="1" HorizontalAlignment="Stretch"
+                              IsVisible="{Binding ShowConsoleProfilePrimary}"
                               ItemsSource="{Binding EepromFlagOptions}"
                               SelectedItem="{Binding SelectedEepromAudioDts, Mode=TwoWay}"
                               ToolTip.Tip="Report DTS support to games">
@@ -390,7 +401,7 @@
                   </Grid>
                 </StackPanel>
 
-                <Grid ColumnDefinitions="*,220">
+                <Grid ColumnDefinitions="*,220" IsVisible="{Binding ShowConsoleProfilePrimary}">
                   <StackPanel Spacing="2" VerticalAlignment="Center">
                     <TextBlock Text="DVD region" Classes="label" />
                     <TextBlock Text="DVD playback kit zone stored in the EEPROM." Classes="hint" TextWrapping="Wrap" />
@@ -412,7 +423,7 @@
               </StackPanel>
             </Border>
 
-            <Border Classes="card">
+            <Border Classes="card" IsVisible="{Binding ShowChihiroSettings}">
               <StackPanel Spacing="16">
                 <StackPanel Spacing="3">
                   <TextBlock Text="Sega Chihiro" Classes="h3" />
@@ -827,7 +838,7 @@
                                 ToolTip.Tip="Keep the shell open when the console powers off" />
                 </Grid>
 
-                <Grid ColumnDefinitions="*,Auto">
+                <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding ShowSaveStateSettings}">
                   <StackPanel Spacing="2">
                     <TextBlock Text="Save state before power off" Classes="label" />
                     <TextBlock Text="Write the automatic session snapshot when you power off or close XGrid. Requires a running core."
@@ -838,7 +849,7 @@
                                 ToolTip.Tip="Save the machine to the automatic session snapshot before stopping" />
                 </Grid>
 
-                <Grid ColumnDefinitions="*,Auto">
+                <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding ShowSaveStateSettings}">
                   <StackPanel Spacing="2">
                     <TextBlock Text="Resume the saved session" Classes="label" />
                     <TextBlock Text="Load the automatic session snapshot when Power On / Off starts the dashboard. Launching a game from the library starts it fresh."
@@ -849,7 +860,7 @@
                                 ToolTip.Tip="Restore the automatic session snapshot on power-on" />
                 </Grid>
 
-                <Grid ColumnDefinitions="*,Auto">
+                <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding ShowSaveStateSettings}">
                   <StackPanel Spacing="2">
                     <TextBlock Text="Autosave when paused" Classes="label" />
                     <TextBlock Text="Write the automatic session snapshot when you pause, so an unexpected exit does not lose the last play session."
@@ -860,7 +871,8 @@
                                 ToolTip.Tip="Save the automatic session snapshot when the console pauses" />
                 </Grid>
 
-                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
+                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10"
+                      IsVisible="{Binding ShowSaveStateSettings}">
                   <StackPanel Spacing="2">
                     <TextBlock Text="Autosave interval" Classes="label" />
                     <TextBlock Text="Write the automatic session snapshot periodically while the console runs. Off disables the timer; 1 to 120 minutes."
@@ -976,7 +988,7 @@
                                 ToolTip.Tip="Skip the full Xbox boot animation" />
                 </Grid>
 
-                <Grid ColumnDefinitions="*,Auto">
+                <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding ShowSoftFpuSettings}">
                   <StackPanel Spacing="2">
                     <TextBlock Text="Hard FPU emulation" Classes="label" />
                     <TextBlock Text="Uses hardware-accelerated floating-point emulation. Applies on the next power-on." Classes="hint" />
@@ -1044,7 +1056,7 @@
                   </ComboBox>
                 </Grid>
 
-                <Grid ColumnDefinitions="*,Auto">
+                <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding ShowVulkanDeviceSettings}">
                   <StackPanel Spacing="2" VerticalAlignment="Center">
                     <TextBlock Text="Preferred Vulkan GPU" Classes="label" />
                     <TextBlock Text="Vulkan only. Exact GPU name from the core log; empty picks the first compatible GPU."
@@ -1162,7 +1174,8 @@
                            ToolTip.Tip="Override parameters declared by the selected shader preset" />
                 </Grid>
 
-                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8"
+                      IsVisible="{Binding ShowShaderRuntimeSettings}">
                   <StackPanel Spacing="2" VerticalAlignment="Center">
                     <TextBlock Text="Shader runtime" Classes="label" />
                     <TextBlock Text="Optional librashader library for Vulkan shader presets. Empty looks beside the core."
@@ -1236,7 +1249,7 @@
                   </ComboBox>
                 </Grid>
 
-                <Grid ColumnDefinitions="*,Auto">
+                <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding ShowHdrSettings}">
                   <StackPanel Spacing="2">
                     <TextBlock Text="HDR output" Classes="label" />
                     <TextBlock Text="Vulkan HDR10 on a capable display with Windows HDR enabled; SDR captures are unchanged."
@@ -1334,7 +1347,7 @@
                                 ToolTip.Tip="Show the core-drawn frame rate overlay" />
                 </Grid>
 
-                <Grid ColumnDefinitions="*,Auto">
+                <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding ShowDiagnosticsOverlaySettings}">
                   <StackPanel Spacing="2">
                     <TextBlock Text="Diagnostics Overlay" Classes="label" />
                     <TextBlock Text="The core draws guest and output frame rates, frame times, draw calls, VRAM and audio statistics over the picture."
@@ -1345,7 +1358,7 @@
                                 ToolTip.Tip="Show the core-drawn diagnostics overlay" />
                 </Grid>
 
-                <Grid ColumnDefinitions="*,Auto">
+                <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding ShowStatsOverlaySettings}">
                   <StackPanel Spacing="2">
                     <TextBlock Text="Stats Overlay" Classes="label" />
                     <TextBlock Text="The core draws the 5DO-style statistics panel: frame rate, cadence percentiles, a rolling frame-time graph, stage timing and audio counters over the picture."
@@ -1356,7 +1369,7 @@
                                 ToolTip.Tip="Show the core-drawn stats overlay" />
                 </Grid>
 
-                <Grid ColumnDefinitions="*,Auto">
+                <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding ShowOverlayStyleSettings}">
                   <StackPanel Spacing="2">
                     <TextBlock Text="Overlay corner" Classes="label" />
                     <TextBlock Text="Where the core draws the panel over its own picture."
@@ -1372,7 +1385,7 @@
                   </ComboBox>
                 </Grid>
 
-                <Grid ColumnDefinitions="*,Auto">
+                <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding ShowOverlayStyleSettings}">
                   <StackPanel Spacing="2">
                     <TextBlock Text="Overlay scale" Classes="label" />
                     <TextBlock Text="Automatic follows the game window height; 1x is the native 8x16 font."
@@ -1389,7 +1402,7 @@
                   </ComboBox>
                 </Grid>
 
-                <Grid ColumnDefinitions="*,Auto">
+                <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding ShowOverlayStyleSettings}">
                   <StackPanel Spacing="2">
                     <TextBlock Text="Overlay detail" Classes="label" />
                     <TextBlock Text="Compact prints the headline counters, Standard adds the frame-time graph and Full adds the frame-rate graph."
@@ -1404,7 +1417,8 @@
                   </ComboBox>
                 </Grid>
 
-                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
+                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10"
+                      IsVisible="{Binding ShowOverlayStyleSettings}">
                   <StackPanel Spacing="2" VerticalAlignment="Center">
                     <TextBlock Text="Overlay opacity" Classes="label" />
                     <TextBlock Text="Background opacity of the overlay panel; the text stays opaque."
@@ -1418,7 +1432,8 @@
                              Text="{Binding Shell.OverlayOpacity, StringFormat={}{0}%}" />
                 </Grid>
 
-                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
+                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10"
+                      IsVisible="{Binding ShowOverlayStyleSettings}">
                   <StackPanel Spacing="2" VerticalAlignment="Center">
                     <TextBlock Text="Overlay update interval" Classes="label" />
                     <TextBlock Text="How often the core may rebuild the panel; the counters still update at this interval."
@@ -1432,7 +1447,8 @@
                              Text="{Binding Shell.OverlayUpdateMilliseconds, StringFormat={}{0} ms}" />
                 </Grid>
 
-                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
+                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10"
+                      IsVisible="{Binding ShowOverlayStyleSettings}">
                   <StackPanel Spacing="2" VerticalAlignment="Center">
                     <TextBlock Text="Overlay margin" Classes="label" />
                     <TextBlock Text="Distance from the picture edge in pixels."
@@ -1446,7 +1462,7 @@
                              Text="{Binding Shell.OverlayMargin, StringFormat={}{0} px}" />
                 </Grid>
 
-                <Grid ColumnDefinitions="*,Auto">
+                <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding ShowFrameRateLimitSettings}">
                   <StackPanel Spacing="2" VerticalAlignment="Center">
                     <TextBlock Text="Frame-rate limit" Classes="label" />
                     <TextBlock Text="Caps how often the core presents the latest frame. Auto follows the active display refresh and re-resolves on display or fullscreen changes; Unlimited keeps the historical behavior; fast-forward scales the chosen limit."
@@ -1465,7 +1481,7 @@
                   </ComboBox>
                 </Grid>
 
-                <Grid ColumnDefinitions="*,Auto">
+                <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding ShowFrameSkipSettings}">
                   <StackPanel Spacing="2">
                     <TextBlock Text="Skip missed frames" Classes="label" />
                     <TextBlock Text="When the host cannot keep up with the limit, drop the missed presentations instead of showing them in a burst. Applies only with a limit."
@@ -1486,7 +1502,7 @@
                                 ToolTip.Tip="Start the console in fullscreen" />
                 </Grid>
 
-                <Grid ColumnDefinitions="*,Auto">
+                <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding ShowExclusiveFullscreenSettings}">
                   <StackPanel Spacing="2">
                     <TextBlock Text="Exclusive fullscreen" Classes="label" />
                     <TextBlock Text="Only used when fullscreen starts." Classes="hint" />
@@ -1752,7 +1768,7 @@
               </StackPanel>
             </Border>
 
-            <Border Classes="card">
+            <Border Classes="card" IsVisible="{Binding ShowRecordingSettings}">
               <StackPanel Spacing="16">
                 <StackPanel Spacing="3">
                   <TextBlock Text="Video recording" Classes="h3" />
@@ -1912,7 +1928,7 @@
                   </ComboBox>
                 </Grid>
 
-                <Grid ColumnDefinitions="*,Auto">
+                <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding ShowAudioDspSettings}">
                   <StackPanel Spacing="2">
                     <TextBlock Text="Guest DSP" Classes="label" />
                     <TextBlock Text="Runs the APU's GP/EP microcode. Required for game audio." Classes="hint" />
@@ -1922,7 +1938,8 @@
                                 ToolTip.Tip="Enable the guest DSP for game audio" />
                 </Grid>
 
-                <Grid ColumnDefinitions="*,Auto" IsEnabled="{Binding UseDsp}">
+                <Grid ColumnDefinitions="*,Auto" IsEnabled="{Binding UseDsp}"
+                      IsVisible="{Binding ShowAudioDspSettings}">
                   <StackPanel Spacing="2">
                     <TextBlock Text="DSP JIT" Classes="label" />
                     <TextBlock Text="Native code generation for the DSP. Off keeps the interpreter." Classes="hint" />
@@ -1965,7 +1982,7 @@
                              Text="{Binding VolumeLimit, StringFormat={}{0:P0}}" />
                 </Grid>
 
-                <Grid ColumnDefinitions="*,Auto">
+                <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding ShowVoiceWorkerSettings}">
                   <StackPanel Spacing="2" VerticalAlignment="Center">
                     <TextBlock Text="Voice workers" Classes="label" />
                     <TextBlock Text="0 lets the core choose; higher values parallelize the voice processor." Classes="hint" />
@@ -2449,7 +2466,7 @@
               </StackPanel>
             </Border>
 
-            <Border Classes="card">
+            <Border Classes="card" IsVisible="{Binding ShowChihiroSettings}">
               <StackPanel Spacing="16">
                 <StackPanel Spacing="3">
                   <TextBlock Text="Sega Chihiro cabinet keys" Classes="h3" />
@@ -2773,7 +2790,7 @@
               </StackPanel>
             </Border>
 
-            <Border Classes="card">
+            <Border Classes="card" IsVisible="{Binding ShowNatForwardSettings}">
               <StackPanel Spacing="16">
                 <StackPanel Spacing="3">
                   <TextBlock Text="NAT port forwarding" Classes="h3" />
@@ -2966,7 +2983,7 @@
               </StackPanel>
             </Border>
 
-            <Border Classes="card">
+            <Border Classes="card" IsVisible="{Binding ShowGuestMemorySettings}">
               <StackPanel Spacing="14">
                 <StackPanel Spacing="3">
                   <TextBlock Text="Per-title patches" Classes="h3" />
@@ -3007,7 +3024,7 @@
               </StackPanel>
             </Border>
 
-            <Border Classes="card">
+            <Border Classes="card" IsVisible="{Binding ShowModSettings}">
               <StackPanel Spacing="14">
                 <StackPanel Spacing="3">
                   <TextBlock Text="{Binding CommunityModsTitle}" Classes="h3" />
@@ -3203,7 +3220,8 @@
       </TabItem>
 
       <!-- ===================== Developer ===================== -->
-      <TabItem Header="Developer" ToolTip.Tip="QEMU gdbstub and developer tools">
+      <TabItem Header="Developer" ToolTip.Tip="QEMU gdbstub and developer tools"
+               IsVisible="{Binding ShowDeveloperSettings}">
         <ScrollViewer>
           <StackPanel Spacing="16" MaxWidth="1040" HorizontalAlignment="Stretch">
             <Border Classes="card">

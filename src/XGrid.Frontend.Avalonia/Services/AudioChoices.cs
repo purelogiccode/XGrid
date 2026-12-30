@@ -58,7 +58,11 @@ public static class AudioChoices
         }
 
         keys.Add(AudioBackends.None);
-        keys.Add(AudioBackends.Wav);
+        if (CoreFeatureSet.For(capabilities).SupportsAudioWav)
+        {
+            keys.Add(AudioBackends.Wav);
+        }
+
         return keys;
     }
 

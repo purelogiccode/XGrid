@@ -6,9 +6,15 @@ service. The **Activity** page shows the same events in the app.
 
 ## Activity
 
-**Activity** records the launch plan, renderer, scale, RAM, disc, audio backend,
-core start/stop and failures. While a machine runs, the header also shows the
-guest title ID, flip rate, frame time, flips, draw calls, emulated VRAM, the
+**Activity** records the launch plan, resolved core identity and path,
+renderer, scale, RAM, disc, audio backend, core start/stop and failures. The
+header names the active core session with its manifest version/build. The
+**About** page shows the configured core, path, manifest features and active
+session core identity; **Export diagnostics** includes both configured and
+active core identities plus their feature lists. Save-state and automatic
+session sidecars record the core id, version and build, so states cannot be
+mixed between the primary xgrid core and secondary xbased Core2. While a machine
+runs, the header also shows the guest title ID, flip rate, frame time, flips, draw calls, emulated VRAM, the
 monitor refresh rate, the configured and resolved frame-rate limits and the
 active Vulkan presentation/HDR mode from the core's profiling state. Separate
 lines show shader and pipeline cache hits, misses, last compile time and

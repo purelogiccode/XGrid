@@ -35,6 +35,27 @@ public sealed partial class AboutViewModel : PageViewModel
     /// <summary>Gets the settings file path.</summary>
     public string SettingsPath => Shell.SettingsPath;
 
+    /// <summary>Gets the configured core identity and manifest version/build.</summary>
+    public string ConfiguredCoreLine => Shell.ConfiguredCoreSummary;
+
+    /// <summary>Gets the configured core executable path.</summary>
+    public string ConfiguredCorePathLine => "Path: " + Shell.ConfiguredCorePathText;
+
+    /// <summary>Gets the configured core manifest feature list.</summary>
+    public string ConfiguredCoreFeaturesLine => Shell.ConfiguredCoreFeatures;
+
+    /// <summary>Gets the running session core identity, or the idle state.</summary>
+    public string ActiveCoreLine => Shell.ActiveCoreSummary;
+
+    /// <summary>Refreshes the core identity rows when About opens.</summary>
+    public void Refresh()
+    {
+        OnPropertyChanged(nameof(ConfiguredCoreLine));
+        OnPropertyChanged(nameof(ConfiguredCorePathLine));
+        OnPropertyChanged(nameof(ConfiguredCoreFeaturesLine));
+        OnPropertyChanged(nameof(ActiveCoreLine));
+    }
+
     /// <summary>Gets the shared signed-update surface shown on this page.</summary>
     public UpdatesViewModel Updates => Shell.Updates;
 

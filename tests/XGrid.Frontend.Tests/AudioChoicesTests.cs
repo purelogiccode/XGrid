@@ -34,6 +34,22 @@ public sealed class AudioChoicesTests : IDisposable
     }
 
     [Fact]
+    public void Keys_ForTheXBasedCoreOmitWavWithoutItsFeature()
+    {
+        File.WriteAllText(
+            Path.Combine(_root, CoreCapabilities.FileName),
+            """{"core":"xbased","renderers":["VULKAN"],"audioDrivers":["sdl"],"features":["playback","present","input"]}""");
+        CoreCapabilities? capabilities = CoreCapabilities.ReadFromDirectory(_root);
+
+        IReadOnlyList<string> keys = AudioChoices.Keys(capabilities);
+
+        Assert.Equal(
+            [AudioBackends.Auto, AudioBackends.Sdl, AudioBackends.None],
+            keys);
+        Assert.DoesNotContain(AudioBackends.Wav, keys, StringComparer.Ordinal);
+    }
+
+    [Fact]
     public void Keys_AddsLinuxBackendsWithoutDuplicatingTheNullSink()
     {
         if (!OperatingSystem.IsLinux() && !OperatingSystem.IsFreeBSD())

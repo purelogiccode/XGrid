@@ -697,6 +697,7 @@ public sealed partial class SaveStatesViewModel : PageViewModel, IDisposable
                 Label = "Automatic session state",
                 CoreVersion = metadata.CoreVersion,
                 CoreBuild = metadata.CoreBuild,
+                CoreId = metadata.CoreId,
                 DiscPath = metadata.DiscPath,
                 HddPath = metadata.HddPath,
                 SavedAtUtc = metadata.SavedAtUtc,

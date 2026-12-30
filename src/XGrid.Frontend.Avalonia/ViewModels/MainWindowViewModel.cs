@@ -149,6 +149,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private string _activeCorePath = string.Empty;
     private string _activeCoreVersion = string.Empty;
     private string _activeCoreBuild = string.Empty;
+    private string _activeCoreId = CoreCapabilities.CoreXGrid;
+    private CoreCapabilities? _activeCoreCapabilities;
     private string _activeHddPath = string.Empty;
     private string _activeSnapshotStorePath = string.Empty;
     private uint _lastTitleId;
@@ -431,6 +433,57 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     /// <summary>Gets the newest core diagnostics snapshot, or null.</summary>
     public CoreDiagnostics? LastCoreDiagnostics => _coreDiagnostics;
+
+    /// <summary>Gets the configured core identity and manifest version/build.</summary>
+    public string ConfiguredCoreSummary =>
+        "Configured core: " + CoreIdentity.Describe(ConfiguredCoreCapabilities(), ConfiguredCoreId);
+
+    /// <summary>Gets the configured core executable path, or a missing-path notice.</summary>
+    public string ConfiguredCorePathText =>
+        XemuPaths.ResolveCore(Config.XemuCorePath, Config.CoreSelection) ?? "not found";
+
+    /// <summary>Gets the configured core manifest feature list.</summary>
+    public string ConfiguredCoreFeatures =>
+        "Features: " + CoreIdentity.Features(ConfiguredCoreCapabilities());
+
+    private CoreCapabilities? ConfiguredCoreCapabilities()
+    {
+        return _coreCapabilities
+               ?? CoreCapabilities.Read(XemuPaths.ResolveCore(Config.XemuCorePath, Config.CoreSelection));
+    }
+
+    /// <summary>Gets the active session core identity and manifest version/build.</summary>
+    public string ActiveCoreSummary => IsRunning
+        ? "Active core: " + CoreIdentity.Describe(_activeCoreCapabilities, _activeCoreId)
+        : "No active core session.";
+
+    /// <summary>Gets the active session core executable path.</summary>
+    public string ActiveCorePathText => _activeCorePath.Length > 0 ? _activeCorePath : "not resolved";
+
+    private string ConfiguredCoreId
+    {
+        get
+        {
+            if (string.Equals(
+                    Config.CoreSelection,
+                    EmulatorSettings.CoreSelectionSecondary,
+                    StringComparison.Ordinal))
+            {
+                return CoreCapabilities.CoreXBased;
+            }
+
+            CoreCapabilities? capabilities = ConfiguredCoreCapabilities();
+            if (string.Equals(
+                    Config.CoreSelection,
+                    EmulatorSettings.CoreSelectionExplicit,
+                    StringComparison.Ordinal))
+            {
+                return capabilities?.Core ?? string.Empty;
+            }
+
+            return capabilities?.Core ?? CoreCapabilities.CoreXGrid;
+        }
+    }
 
     /// <summary>Gets the dock's selectable plain-text log (newest last).</summary>
     [ObservableProperty]
@@ -1528,6 +1581,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     {
         _coreCapabilities = CoreCapabilities.Read(
             XemuPaths.ResolveCore(Config.XemuCorePath, Config.CoreSelection));
+        OnPropertyChanged(nameof(ConfiguredCoreSummary));
+        OnPropertyChanged(nameof(ConfiguredCorePathText));
+        OnPropertyChanged(nameof(ConfiguredCoreFeatures));
         RefreshMediaService();
         _rendererState = RendererStateStore.Load();
         string requested = _launchOptions.Renderer ?? Config.Graphics.Renderer;
@@ -1780,7 +1836,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             ReadInputPreview,
             TryPulseRumble,
             CoreRecommendationCatalog.Find(game.TitleId),
-            core => RendererChoices.KeysForSelection(Config, core));
+            core => RendererChoices.KeysForSelection(Config, core),
+            core => CoreFeatureSet.Resolve(Config, core));
         bool saved = await TitleTuningWindow.ShowAsync(owner, tuning).ConfigureAwait(true);
         if (!saved)
         {
@@ -2937,10 +2994,20 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
         _activeCorePath = launch.CorePath;
         CoreCapabilities? capabilities = CoreCapabilities.Read(launch.CorePath);
+        _activeCoreCapabilities = capabilities;
+        _activeCoreId = capabilities?.Core
+                        ?? (launch.IsXBased ? CoreCapabilities.CoreXBased : CoreCapabilities.CoreXGrid);
         _activeCoreVersion = capabilities?.Version ?? string.Empty;
         _activeCoreBuild = capabilities?.Build ?? string.Empty;
         _activeHddPath = launch.HddPath;
         _activeSnapshotStorePath = SaveStateStoreFingerprint.ResolveStorePath(launch);
+        OnPropertyChanged(nameof(ActiveCoreSummary));
+        OnPropertyChanged(nameof(ActiveCorePathText));
+        AddLog(
+            LogLevel.Info,
+            "Core: " + CoreIdentity.Describe(capabilities, _activeCoreId) + " - " + launch.CorePath,
+            reportBug: false,
+            category: LogCategory.Core);
         BeginTitlePatches(game, effective);
         _saveStates = new SaveStateRunner(_core.SaveStates);
         _saveStatesNeedRefresh = _saveStates.IsSupported;
@@ -5345,7 +5412,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             CurrentTitleId,
             SaveStateStoreFingerprint.Compute(_activeSnapshotStorePath),
             _activeSnapshotStorePath,
-            xbeVersion: CurrentXbeVersion);
+            xbeVersion: CurrentXbeVersion,
+            coreId: _activeCoreId);
     }
 
     /// <summary>Finds the library title a managed save state belongs to.</summary>
@@ -5972,6 +6040,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             StorePath = _activeSnapshotStorePath,
             CoreVersion = _activeCoreVersion,
             CoreBuild = _activeCoreBuild,
+            CoreId = _activeCoreId,
             DiscPath = session?.LaunchPath ?? string.Empty,
             HddPath = _activeHddPath,
             PreviewPath = existing?.PreviewPath ?? string.Empty,
@@ -6021,7 +6090,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             CurrentTitleId,
             SaveStateStoreFingerprint.Compute(_activeSnapshotStorePath),
             _activeSnapshotStorePath,
-            xbeVersion: CurrentXbeVersion);
+            xbeVersion: CurrentXbeVersion,
+            coreId: _activeCoreId);
         if (mismatch is null)
         {
             return false;
@@ -6588,6 +6658,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         {
             RefreshActivityHeader();
         }
+        else if (value?.Kind == PageKind.About)
+        {
+            About.Refresh();
+        }
     }
 
     // ReSharper disable once UnusedParameterInPartialMethod
@@ -6860,6 +6934,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             _gameFocused = false;
             _gameMinimized = false;
             _autoPause.Reset();
+            OnPropertyChanged(nameof(ActiveCoreSummary));
             OnPropertyChanged(nameof(NetworkProfileText));
             OnPropertyChanged(nameof(ShowInsigniaSystemLinkWarning));
             SetPlaylistContext(null, 0);
@@ -6981,6 +7056,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private string BuildCoreFaultSummary(XemuCoreStoppedEventArgs stop, CoreCrashDetails? crash)
     {
         var builder = new StringBuilder();
+        _ = builder.Append("Core: ")
+            .AppendLine(CoreIdentity.Describe(_activeCoreCapabilities, _activeCoreId));
+        _ = builder.Append("Core path: ").AppendLine(_activeCorePath);
         _ = builder.Append("Exit code: ")
             .AppendLine(stop.ExitCode.ToString(CultureInfo.InvariantCulture));
         _ = builder.Append("Uptime: ")
@@ -7042,8 +7120,15 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _ = builder.Append("Settings: ").AppendLine(SettingsPath);
         _ = builder.Append("Log directory: ").AppendLine(logDirectory);
         _ = builder.Append("Data directory: ").AppendLine(SettingsStore.ResolveDirectory());
-        _ = builder.Append("Core: ").AppendLine(_activeCoreVersion.Length > 0 ? _activeCoreVersion : "not selected");
+        CoreCapabilities? configured = ConfiguredCoreCapabilities();
+        _ = builder.Append("Configured core: ").AppendLine(CoreIdentity.Describe(configured, ConfiguredCoreId));
+        _ = builder.Append("Configured core features: ").AppendLine(CoreIdentity.Features(configured));
+        _ = builder.Append("Core: ")
+            .AppendLine(_activeCorePath.Length > 0
+                ? CoreIdentity.Describe(_activeCoreCapabilities, _activeCoreId)
+                : "not selected");
         _ = builder.Append("Core path: ").AppendLine(_activeCorePath.Length > 0 ? _activeCorePath : "not resolved");
+        _ = builder.Append("Core features: ").AppendLine(CoreIdentity.Features(_activeCoreCapabilities));
         _ = builder.Append("Running: ").AppendLine(IsRunning ? CurrentGameTitle : "no");
         if (HostLoadText.Length > 0)
         {
@@ -7596,6 +7681,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             StorePath = _activeSnapshotStorePath,
             CoreVersion = _activeCoreVersion,
             CoreBuild = _activeCoreBuild,
+            CoreId = _activeCoreId,
             DiscPath = session?.LaunchPath ?? string.Empty,
             HddPath = _activeHddPath,
             PreviewPath = existing?.PreviewPath ?? string.Empty,
@@ -7688,7 +7774,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 CurrentTitleId,
                 SaveStateStoreFingerprint.Compute(_activeSnapshotStorePath),
                 _activeSnapshotStorePath,
-                xbeVersion: CurrentXbeVersion);
+                xbeVersion: CurrentXbeVersion,
+            coreId: _activeCoreId);
             if (mismatch is not null)
             {
                 AddLog(
@@ -7892,7 +7979,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private static string DescribeLaunch(XemuLaunchSettings launch, GameEntry? game)
     {
         string title = game?.Title ?? "Xbox dashboard";
-        return $"{title}; renderer={launch.Renderer}; audio={launch.AudioBackend}; network={launch.NetworkProfile}";
+        return $"{title}; core={launch.CoreFlavor}; renderer={launch.Renderer}; audio={launch.AudioBackend}; network={launch.NetworkProfile}";
     }
 
     private SessionStateMetadata BuildSessionStateMetadata(string snapshotName)
@@ -7902,6 +7989,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         {
             CoreVersion = _activeCoreVersion,
             CoreBuild = _activeCoreBuild,
+            CoreId = _activeCoreId,
             CorePath = _activeCorePath,
             TitleId = titleId,
             Title = CurrentGame?.Title
@@ -8010,7 +8098,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             _activeCoreVersion,
             CurrentGame?.TitleId ?? 0,
             _activeHddPath,
-            _activeCoreBuild);
+            _activeCoreBuild,
+            _activeCoreId);
     }
 
     private static bool CoverSettingsChanged(CoverSettings previous, CoverSettings current)
