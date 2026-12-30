@@ -2685,10 +2685,10 @@ static bool control_apply_command(const char *line, char **reply, bool *close_co
         }
         HleCalib calib = {
             .limited = 0,
-            .bright = brightness / 2,
-            .contrast = contrast / 2,
-            .sat = saturation / 2,
-            .gamma = (gamma - 100) / 2,
+            .bright = brightness,
+            .contrast = contrast,
+            .sat = saturation,
+            .gamma = gamma,
         };
         hle_present_set_calib(&calib);
         break;
@@ -4075,10 +4075,10 @@ int main(int argc, char *argv[])
     {
         HleCalib calib = {
             .limited = 0,
-            .bright = color_vals[0] / 2,
-            .contrast = color_vals[1] / 2,
-            .sat = color_vals[2] / 2,
-            .gamma = (color_vals[3] - 100) / 2,
+            .bright = color_vals[0],
+            .contrast = color_vals[1],
+            .sat = color_vals[2],
+            .gamma = color_vals[3],
         };
         hle_present_set_calib(&calib);
     }

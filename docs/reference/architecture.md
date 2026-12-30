@@ -140,9 +140,12 @@ distinctly; unsupported filters return `ERR -2` and are gated out by the
 shell. Core2 maps the shell's VSync toggle and Auto/VSync presentation mode to
 xbased's presenter (`--vsync 0|1`): Auto follows the toggle and an explicit
 VSync mode forces FIFO, while other presentation modes are rejected by launch
-validation. Core2 passes the shell's aspect ratio and fit mode with
-`--aspect auto|native|4:3|16:9` and `--fit scale|center|stretch`; patch 0012
-adds xbased's centered one-line-per-pixel fit and native aspect handling.
+validation. Core2's brightness, contrast, saturation and gamma use the same
+formulas as the primary core's final-blit adjustment through xbased's
+calibration curve (patch 0013). Core2 passes the shell's aspect ratio and fit
+mode with `--aspect auto|native|4:3|16:9` and `--fit scale|center|stretch`;
+patch 0012 adds xbased's centered one-line-per-pixel fit and native aspect
+handling.
 Core2 also schedules the CRT beam simulator's 2-8 display-refresh subframes
 through xbased's presenter when the emulated vblank fits the display, falling
 back to single-subframe with a warning during fast-forward or on a display

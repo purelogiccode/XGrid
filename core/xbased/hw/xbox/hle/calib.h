@@ -1,8 +1,13 @@
 /*
- * xbased — the picture's calibration (#692): RGB range, brightness,
+ * xbased - the picture's calibration (#692): RGB range, brightness,
  * contrast, saturation and gamma, as a display's own settings would make
- * them, after the game's gamma ramp. Each -50 to +50, 0 the picture as the
- * game makes it (Original). The presenter's ramp takes the curve
+ * them, after the game's gamma ramp. Brightness, contrast and saturation
+ * are -100 to +100 (0 neutral) and gamma is 50 to 300 percent (100
+ * neutral), matching the XGrid shell's final-blit adjustments: gamma applies
+ * level^(100/gamma), contrast 1 + contrast/100 around middle grey,
+ * brightness adds up to the full level, and saturation goes from 0 (grey) to
+ * twice as vivid. A zeroed HleCalib (gamma 0) stays neutral for callers that
+ * predate the gamma range. The presenter's ramp takes the curve
  * (hle_calib_curve: gamma, contrast, brightness, range, a channel at a
  * time) and its shaders the saturation (hle_calib_sat: each colour away
  * from or towards its own grey); the calibration screen's patterns go
@@ -20,28 +25,36 @@ typedef struct HleCalib {
     int bright, contrast, sat, gamma;
 } HleCalib;
 
-static inline int hle_calib_clamp(int v)
+static inline int hle_calib_clamp(int v, int lo, int hi)
 {
-    return v < -50 ? -50 : v > 50 ? 50 : v;
+    return v < lo ? lo : v > hi ? hi : v;
+}
+
+static inline int hle_calib_gamma(const HleCalib *c)
+{
+    return c->gamma == 0 ? 100 : hle_calib_clamp(c->gamma, 50, 300);
 }
 
 static inline bool hle_calib_original(const HleCalib *c)
 {
-    return !c->limited && !c->bright && !c->contrast && !c->sat && !c->gamma;
+    return !c->limited && !hle_calib_clamp(c->bright, -100, 100) &&
+           !hle_calib_clamp(c->contrast, -100, 100) &&
+           !hle_calib_clamp(c->sat, -100, 100) && hle_calib_gamma(c) == 100;
 }
 
-/* A channel's level through the curve: gamma (level^e, e from 2 at -50 to
- * 1/2 at +50, black and white kept), contrast (round the middle grey,
- * x1/2 to x2), brightness (up or down by up to a fifth), then into 16-235
- * when limited. */
+/* A channel's level through the curve: gamma (level^e, e from 2 at 50 to
+ * 1/3 at 300, black and white kept), contrast (round the middle grey,
+ * x0 to x2), brightness (up or down by up to 1.0), then into 16-235 when
+ * limited. */
 static inline void hle_calib_curve(const HleCalib *c, uint8_t out[256])
 {
-    const double e = pow(2.0, -(double)hle_calib_clamp(c->gamma) / 50.0);
-    const double k = pow(2.0, (double)hle_calib_clamp(c->contrast) / 50.0);
-    const double b = (double)hle_calib_clamp(c->bright) / 50.0 * 0.2;
+    const int gamma = hle_calib_gamma(c);
+    const double e = 100.0 / (double)gamma;
+    const double k = 1.0 + (double)hle_calib_clamp(c->contrast, -100, 100) / 100.0;
+    const double b = (double)hle_calib_clamp(c->bright, -100, 100) / 100.0;
     for (unsigned i = 0; i < 256; i++) {
         double x = (double)i / 255.0;
-        x = c->gamma ? pow(x, e) : x;
+        x = gamma != 100 ? pow(x, e) : x;
         x = 0.5 + (x - 0.5) * k + b;
         x = x < 0.0 ? 0.0 : x > 1.0 ? 1.0 : x;
         x = c->limited ? (16.0 + x * 219.0) / 255.0 : x;
@@ -49,10 +62,10 @@ static inline void hle_calib_curve(const HleCalib *c, uint8_t out[256])
     }
 }
 
-/* The saturation: 0 grey (-50) to twice as vivid (+50), 1 none. */
+/* The saturation: 0 grey (-100) to twice as vivid (+100), 1 none. */
 static inline float hle_calib_sat(const HleCalib *c)
 {
-    return 1.0f + (float)hle_calib_clamp(c->sat) / 50.0f;
+    return 1.0f + (float)hle_calib_clamp(c->sat, -100, 100) / 100.0f;
 }
 
 /* A pixel through both, as the presenter makes it (its shaders' ramp()) */
