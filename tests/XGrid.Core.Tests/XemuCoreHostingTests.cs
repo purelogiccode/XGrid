@@ -358,6 +358,7 @@ public sealed class XemuCoreHostingTests : IDisposable
         Assert.Equal(
             [
                 "--data-dir", @"C:\xgrid\work",
+                "--state-dir", @"C:\xgrid\work\savestates",
                 "--width", "1280",
                 "--height", "720",
                 "--fullscreen",

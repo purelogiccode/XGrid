@@ -165,7 +165,8 @@ $manifest = [ordered]@{
     audioDrivers = @('sdl')
     features = @(
         'playback', 'present', 'input', 'stats', 'stats-basic',
-        'events', 'diagnostics', 'screenshots', 'controller-kinds', 'network-nat'
+        'events', 'diagnostics', 'screenshots', 'controller-kinds', 'network-nat',
+        'save-states'
     )
 }
 $manifest | ConvertTo-Json -Depth 4 | Set-Content -Path (Join-Path $OutputDirectory 'xgrid-core.json') -Encoding utf8

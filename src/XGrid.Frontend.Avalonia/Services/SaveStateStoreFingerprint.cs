@@ -55,6 +55,11 @@ public static class SaveStateStoreFingerprint
     public static string ResolveStorePath(XemuLaunchSettings launch)
     {
         ArgumentNullException.ThrowIfNull(launch);
+        if (launch.IsXBased)
+        {
+            return launch.Core2StateDirectory;
+        }
+
         if (launch.IsChihiro)
         {
             return launch.ChihiroSnapshotStorePath;

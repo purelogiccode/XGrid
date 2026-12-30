@@ -21,6 +21,8 @@ void nc_present_run_reset(void);
 int nc_win_top(void);
 /* A game's run over: the overlay's changes no longer held for its next frame */
 void nc_present_run_end(void);
+/* A savestate reload restarts the core run but keeps the picture settings. */
+void nc_present_run_reload_reset(void);
 /* Once per display refresh: the newest frame (or the last one) letterboxed
  * into win, waiting for the panel; false when nothing could be presented
  * (the HLE GPU not up yet, no window). */

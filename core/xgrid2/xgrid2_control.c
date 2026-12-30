@@ -338,6 +338,60 @@ static int parse_display(char **parts, int count,
     return -1;
 }
 
+static int parse_snapshot(char **parts, int count,
+                          Xgrid2ControlRequest *request)
+{
+    if (count == 2 && strcmp(parts[1], "REFRESH") == 0) {
+        return parse_simple(request, XGRID_CMD_SNAPSHOT_REFRESH, XGRID2_RESULT_PLAIN);
+    }
+    if (count == 2 && strcmp(parts[1], "STATUS") == 0) {
+        return parse_simple(request, XGRID_CMD_SNAPSHOT_STATUS, XGRID2_RESULT_INT);
+    }
+    if (count == 2 && strcmp(parts[1], "COUNT") == 0) {
+        return parse_simple(request, XGRID_CMD_SNAPSHOT_COUNT, XGRID2_RESULT_INT);
+    }
+    if (count == 2 && strcmp(parts[1], "ERROR") == 0) {
+        return parse_simple(request, XGRID_CMD_SNAPSHOT_ERROR, XGRID2_RESULT_STRING);
+    }
+    if (count == 3 &&
+        (strcmp(parts[1], "NAME") == 0 || strcmp(parts[1], "SIZE") == 0)) {
+        int32_t index;
+        if (!parse_i32(parts[2], 0, INT32_MAX, &index)) {
+            return -1;
+        }
+        request->id = strcmp(parts[1], "NAME") == 0
+                          ? XGRID_CMD_SNAPSHOT_NAME
+                          : XGRID_CMD_SNAPSHOT_SIZE;
+        request->argc = 1;
+        request->args[0] = index;
+        request->result = strcmp(parts[1], "NAME") == 0
+                              ? XGRID2_RESULT_STRING
+                              : XGRID2_RESULT_INT;
+        return 0;
+    }
+    if (count == 3 &&
+        (strcmp(parts[1], "SAVE") == 0 || strcmp(parts[1], "LOAD") == 0 ||
+         strcmp(parts[1], "DELETE") == 0)) {
+        char *name = decode_arg(parts[2]);
+        if (name == NULL) {
+            return -1;
+        }
+        if (name[0] == '\0') {
+            free(name);
+            return -1;
+        }
+        request->text = name;
+        request->id = strcmp(parts[1], "SAVE") == 0
+                          ? XGRID_CMD_SNAPSHOT_SAVE
+                          : strcmp(parts[1], "LOAD") == 0
+                                ? XGRID_CMD_SNAPSHOT_LOAD
+                                : XGRID_CMD_SNAPSHOT_DELETE;
+        request->result = XGRID2_RESULT_PLAIN;
+        return 0;
+    }
+    return -1;
+}
+
 static int parse_command(char **parts, int count,
                          Xgrid2ControlRequest *request)
 {
@@ -445,6 +499,9 @@ static int parse_command(char **parts, int count,
     }
     if (strcmp(parts[0], "DISPLAY") == 0) {
         return parse_display(parts, count, request);
+    }
+    if (strcmp(parts[0], "SNAPSHOT") == 0) {
+        return parse_snapshot(parts, count, request);
     }
 
     return -1;

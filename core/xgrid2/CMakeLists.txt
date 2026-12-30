@@ -23,6 +23,7 @@ add_executable(XGridCore2
   xgrid_main.c
   xgrid2_control.c
   xgrid2_events.c
+  xgrid2_state.c
   present.c
   vsync.c)
 if(WIN32)
@@ -45,7 +46,8 @@ target_link_libraries(XGridCore2 PRIVATE xbased_native xbased_hle SDL3::SDL3)
 # `ninja -C <build> XGridCore2HostTests` (not part of the default target).
 add_executable(XGridCore2HostTests EXCLUDE_FROM_ALL
   tests/xgrid2_control_test.c
-  xgrid2_control.c)
+  xgrid2_control.c
+  xgrid2_state.c)
 target_include_directories(XGridCore2HostTests PRIVATE
   "${CMAKE_CURRENT_LIST_DIR}"
   "${CMAKE_CURRENT_LIST_DIR}/..")

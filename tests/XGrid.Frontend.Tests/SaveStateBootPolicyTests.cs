@@ -92,11 +92,21 @@ public sealed class SaveStateBootPolicyTests
             Machine = XemuLaunchSettings.MachineChihiro,
             ChihiroSnapshotStorePath = @"D:\Data\chihiro_snapshots.qcow2",
         };
+        var core2 = new XemuLaunchSettings
+        {
+            CoreFlavor = XemuLaunchSettings.CoreFlavorXBased,
+            WorkingDirectory = @"D:\Data\xemu",
+            HddPath = @"D:\Games\xbox_hdd.qcow2",
+            HddFormat = "qcow2",
+        };
 
         Assert.Equal(qcow2.HddPath, SaveStateStoreFingerprint.ResolveStorePath(qcow2));
         Assert.Equal(raw.SnapshotStorePath, SaveStateStoreFingerprint.ResolveStorePath(raw));
         Assert.Equal(
             chihiro.ChihiroSnapshotStorePath,
             SaveStateStoreFingerprint.ResolveStorePath(chihiro));
+        Assert.Equal(
+            System.IO.Path.Combine(core2.WorkingDirectory, XemuLaunchSettings.Core2StateDirectoryName),
+            SaveStateStoreFingerprint.ResolveStorePath(core2));
     }
 }

@@ -1,9 +1,14 @@
 # Save states
 
-XGrid exposes xemu/QEMU snapshots as four quick slots per title. There is no
-private XGrid snapshot format. Xbox snapshots live in the qcow2 HDD image, or in
-`xbox_snapshots.qcow2` when the HDD is raw or read-only; Chihiro snapshots live
-in `chihiro_snapshots.qcow2`.
+XGrid exposes save states as four quick slots per title through the selected
+emulation core. There is no private XGrid snapshot format.
+
+- The **primary core** uses xemu/QEMU snapshots. Xbox snapshots live in the
+  qcow2 HDD image, or in `xbox_snapshots.qcow2` when the HDD is raw or
+  read-only; Chihiro snapshots live in `chihiro_snapshots.qcow2`.
+- **Core2** (xbased) writes its native `<snapshot-name>.hxs` files under
+  `<data>/xemu/savestates/`. Core2 and primary-core states are not
+  interchangeable; the shell rejects a cross-core load.
 
 A snapshot is not a game save. In-game saves live on the HDD or a memory unit;
 see [Memory cards and save data](Memory-Cards) for browsing and exporting
@@ -108,14 +113,28 @@ records the current generation.
   skips automatic resume with an Activity warning; the snapshot stays for a
   later launch with a matching configuration.
 
+## Core2 (xbased)
+
+Core2 stores its states in `<data>/xemu/savestates/` and advertises the
+`save-states` feature in its `xgrid-core.json` manifest. Saving captures the
+running xbased machine on a worker thread while the `Console2` window keeps
+presenting. Loading checks the state against the current disc and memory size,
+then restarts the Core2 run from the saved state; the picture and window stay
+up, and an incompatible state is refused with the reason in Activity without
+stopping the current game. The slot sidecar's store fingerprint and core id
+keep Core2 states and primary-core snapshots apart.
+
 ## Caveats
 
 - Load with the same HDD image (or netboot `.bin`) and core version and source
-  commit that wrote the state.
+  commit that wrote the state. For Core2, load with the same disc image, memory
+  size and Core2 build.
 - Snapshots are not portable between different emulator implementations or core
-  versions.
+  versions. A primary-core snapshot cannot load in Core2, and a Core2 state
+  cannot load in the primary core.
 - **Delete State** removes a slot permanently.
-- Chihiro save states are rejected while a cabinet link is active.
+- Chihiro save states are rejected while a cabinet link is active. Core2 does
+  not accept Chihiro launches.
 - Active [Memory and cheats](Memory-Cheats) freeze toggles stay enabled after
   a successful load: polling pauses for the save-state operation and then
   immediately re-writes the frozen bytes over the restored RAM.

@@ -1,10 +1,17 @@
 # Save states
 
-XGrid exposes **xemu/QEMU snapshots** as four quick slots per title. There is no
-private XGrid snapshot format; the machine's state is written into the core's
-snapshot store using its own snapshot support. An Xbox uses its qcow2 hard-disk
-image, or `xbox_snapshots.qcow2` when the HDD is raw or read-only; a Sega
-Chihiro uses a dedicated qcow2 file.
+XGrid exposes save states as four quick slots per title through the selected
+emulation core. There is no private XGrid snapshot format; the machine's state
+is written using the core's own save-state support.
+
+- The **primary core** (xemu lineage) uses **xemu/QEMU snapshots** inside its
+  snapshot store. An Xbox uses its qcow2 hard-disk image, or
+  `xbox_snapshots.qcow2` when the HDD is raw or read-only; a Sega Chihiro uses
+  a dedicated qcow2 file.
+- **Core2** (xbased) uses xbased's native state files under
+  `<data>/xemu/savestates/`, one `<snapshot-name>.hxs` file per state. Core2
+  states and primary-core snapshots are not interchangeable; the shell rejects
+  a cross-core load with the sidecar's core id check.
 
 > A snapshot is not a game save. In-game saves live on the HDD or a memory unit;
 > see [Memory cards and save data](memory-cards.md) for browsing and exporting
@@ -14,12 +21,15 @@ Chihiro uses a dedicated qcow2 file.
 
 - **A core with save-state control.** The separate process queues the request
   through the local control channel. If the channel cannot start (an older core
-  or a blocked port), the menu reports that save states are unavailable.
+  or a blocked port), the menu reports that save states are unavailable. Core2
+  advertises save states through the `save-states` feature in its
+  `xgrid-core.json` manifest.
 - A running console for saving; loading or booting also needs the matching
   title in the library.
-- A writable HDD image for Xbox. A raw or read-only HDD gets a dedicated
-  `xbox_snapshots.qcow2` store automatically; a qcow2 HDD keeps the snapshots
-  inside the image. Chihiro uses its own snapshot store.
+- Primary core only: a writable HDD image for Xbox. A raw or read-only HDD gets
+  a dedicated `xbox_snapshots.qcow2` store automatically; a qcow2 HDD keeps the
+  snapshots inside the image. Chihiro uses its own snapshot store. Core2 saves
+  state files in `<data>/xemu/savestates/` and does not use a qcow2 store.
 
 ## Per-title slots
 
@@ -211,6 +221,38 @@ image, so a slot is typically tens of megabytes.
 Load a Chihiro slot with the same `.bin` image; the core rejects a snapshot
 taken with a different game. Save states are refused while a cabinet link is
 enabled.
+
+## Core2 (xbased)
+
+Core2 stores each state as `<data>/xemu/savestates/<snapshot-name>.hxs`. The
+shell launches it with `--state-dir` pointing at that folder and records the
+folder's fingerprint in `xemu/xgrid-slots.json`, so switching between the
+primary core and Core2 shows the states as belonging to a different snapshot
+store. The sidecar's core id check also refuses loading a primary-core state
+with Core2 and vice versa.
+
+Saving uses xbased's push-buffer savestate capture on a worker thread while the
+`Console2` window keeps presenting; the request reports pending and then
+completed or failed over the normal `SNAPSHOT` control commands. Loading checks
+the state against the current disc and memory size, then restarts the Core2 run
+from the state's XBE with the saved state loaded; the picture stays on screen
+during the short restart and the current picture settings are kept. A state
+for another game, another disc copy or another memory size is refused with the
+reason shown in Activity and in the toast, leaving the running game alone.
+
+Core2 does not need the primary core's EEPROM/HDD firmware files for save
+states; its own I/O data lives under `xemu/hdd/` and `xemu/mu/`. Because the
+xbased state format differs from xemu/QEMU snapshots, do not expect a Core2
+state to load in the primary core or to survive a change to a different
+xbased Core2 build.
+
+## Loading states in the running flow
+
+For Core2, loading a slot queues the same one-at-a-time request as saving and
+restarts the emulated run once the compatibility check passes. The shell keeps
+the game window and session open, refreshes the title id and statistics from
+the new run, and records the load in Activity. The automatic session state uses
+the same Core2 store and restart path.
 
 ## Loading caveats
 

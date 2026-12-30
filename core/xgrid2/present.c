@@ -1234,3 +1234,18 @@ void nc_present_run_reset(void)
     g_fronts = 0;
 #endif
 }
+
+void nc_present_run_reload_reset(void)
+{
+    g_run_over = false;
+    __atomic_store_n(&g_shown, false, __ATOMIC_RELAXED);
+    g_win_presented = g_win_start_ns = g_last_present_ns = g_seen_presented = 0;
+    g_fps = g_avg_ms = g_last_ms = 0.0f;
+    g_cur_on = false;
+    g_tween_t0 = 0;
+    g_shape = ~0ull;
+    g_presented_ns = g_fresh_ns = g_turn_ns = 0;
+#ifdef XBASED_UWP
+    g_fronts = 0;
+#endif
+}
