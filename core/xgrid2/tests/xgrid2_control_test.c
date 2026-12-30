@@ -9,6 +9,7 @@
 #include "xgrid2_media.h"
 #include "xgrid2_memory.h"
 #include "xgrid2_mods.h"
+#include "xgrid2_mouse.h"
 #include "xgrid2_overlay.h"
 #include "xgrid2_pacing.h"
 #include "xgrid2_state.h"
@@ -1486,6 +1487,118 @@ static void test_input_module(void)
     TEST_RMDIR(dir);
 }
 
+static uint32_t test_window_u32(const void *base, size_t offset)
+{
+    uint32_t value;
+    memcpy(&value, (const uint8_t *)base + offset, sizeof(value));
+    return value;
+}
+
+static void test_mouse_module(void)
+{
+    union {
+        uint8_t bytes[XGRID_INPUT_SIZE];
+        uint32_t words[XGRID_INPUT_SIZE / sizeof(uint32_t)];
+    } section;
+    memset(&section, 0, sizeof(section));
+    section.bytes[0] = 'X';
+    section.bytes[1] = 'G';
+    section.bytes[2] = 'D';
+    section.bytes[3] = 'I';
+    uint32_t version = XGRID_INPUT_VERSION;
+    memcpy(section.bytes + 4, &version, sizeof(version));
+
+    Xgrid2Mouse mouse;
+    xgrid2_mouse_init(&mouse, section.bytes);
+    CHECK(!xgrid2_mouse_capture_requested(&mouse));
+    CHECK(!mouse.held);
+    CHECK(test_window_u32(section.bytes, XGRID_INPUT_MOUSE_OFFSET + 12) == 0);
+
+    uint32_t capture = XGRID_INPUT_MOUSE_CAPTURE;
+    memcpy(section.bytes + XGRID_INPUT_MOUSE_FLAGS_OFFSET, &capture,
+           sizeof(capture));
+    CHECK(xgrid2_mouse_capture_requested(&mouse));
+
+    /* Motion while released is ignored. */
+    xgrid2_mouse_move(&mouse, 4.0f, -2.0f);
+    CHECK(test_window_u32(section.bytes, XGRID_INPUT_MOUSE_OFFSET) == 0);
+    CHECK(test_window_u32(section.bytes, XGRID_INPUT_MOUSE_OFFSET + 4) == 0);
+    CHECK(test_window_u32(section.bytes, XGRID_INPUT_MOUSE_OFFSET + 12) == 0);
+
+    xgrid2_mouse_begin(&mouse);
+    CHECK(mouse.held);
+    xgrid2_mouse_move(&mouse, 0.5f, 0.25f);
+    CHECK(test_window_u32(section.bytes, XGRID_INPUT_MOUSE_OFFSET + 12) == 0);
+    xgrid2_mouse_move(&mouse, 0.75f, 0.5f);
+    CHECK((int32_t)test_window_u32(section.bytes, XGRID_INPUT_MOUSE_OFFSET) == 1);
+    CHECK((int32_t)test_window_u32(section.bytes, XGRID_INPUT_MOUSE_OFFSET + 4) == 0);
+    CHECK(test_window_u32(section.bytes, XGRID_INPUT_MOUSE_OFFSET + 12) == 2);
+
+    xgrid2_mouse_move(&mouse, -3.25f, 1.0f);
+    CHECK((int32_t)test_window_u32(section.bytes, XGRID_INPUT_MOUSE_OFFSET) == -2);
+    CHECK((int32_t)test_window_u32(section.bytes, XGRID_INPUT_MOUSE_OFFSET + 4) == 1);
+    CHECK(test_window_u32(section.bytes, XGRID_INPUT_MOUSE_OFFSET + 12) == 4);
+
+    /* Fractions carry across calls; NaN is ignored; large input clamps. */
+    xgrid2_mouse_move(&mouse, 0.5f, 0.5f);
+    CHECK((int32_t)test_window_u32(section.bytes, XGRID_INPUT_MOUSE_OFFSET) == -2);
+    xgrid2_mouse_move(&mouse, 0.5f, 0.5f);
+    CHECK((int32_t)test_window_u32(section.bytes, XGRID_INPUT_MOUSE_OFFSET) == -1);
+    CHECK((int32_t)test_window_u32(section.bytes, XGRID_INPUT_MOUSE_OFFSET + 4) == 2);
+    volatile float zero = 0.0f;
+    xgrid2_mouse_move(&mouse, zero / zero, 1.0f);
+    CHECK((int32_t)test_window_u32(section.bytes, XGRID_INPUT_MOUSE_OFFSET) == -1);
+    xgrid2_mouse_move(&mouse, 20000.0f, -20000.0f);
+    CHECK((int32_t)test_window_u32(section.bytes, XGRID_INPUT_MOUSE_OFFSET) == 9999);
+    CHECK((int32_t)test_window_u32(section.bytes, XGRID_INPUT_MOUSE_OFFSET + 4) == -9997);
+
+    /* Buttons: 1..5 map to bits 0..4; out-of-range and released ignored. */
+    xgrid2_mouse_button(&mouse, 0, true);
+    xgrid2_mouse_button(&mouse, 6, true);
+    CHECK(test_window_u32(section.bytes, XGRID_INPUT_MOUSE_OFFSET + 8) == 0);
+    xgrid2_mouse_button(&mouse, 1, true);
+    CHECK(test_window_u32(section.bytes, XGRID_INPUT_MOUSE_OFFSET + 8) == 1);
+    xgrid2_mouse_button(&mouse, 3, true);
+    CHECK(test_window_u32(section.bytes, XGRID_INPUT_MOUSE_OFFSET + 8) == 5);
+    xgrid2_mouse_button(&mouse, 5, true);
+    CHECK(test_window_u32(section.bytes, XGRID_INPUT_MOUSE_OFFSET + 8) == 0x15);
+    xgrid2_mouse_button(&mouse, 1, false);
+    CHECK(test_window_u32(section.bytes, XGRID_INPUT_MOUSE_OFFSET + 8) == 0x14);
+
+    /* End releases and clears buttons; totals stay cumulative and floor. */
+    xgrid2_mouse_end(&mouse);
+    CHECK(!mouse.held);
+    CHECK(test_window_u32(section.bytes, XGRID_INPUT_MOUSE_OFFSET + 8) == 0);
+    CHECK((int32_t)test_window_u32(section.bytes, XGRID_INPUT_MOUSE_OFFSET) == 9999);
+    CHECK((int32_t)test_window_u32(section.bytes, XGRID_INPUT_MOUSE_OFFSET + 4) == -9997);
+    const uint32_t stopped = test_window_u32(section.bytes, XGRID_INPUT_MOUSE_OFFSET + 12);
+    xgrid2_mouse_move(&mouse, 5.0f, 5.0f);
+    xgrid2_mouse_button(&mouse, 2, true);
+    CHECK(test_window_u32(section.bytes, XGRID_INPUT_MOUSE_OFFSET + 8) == 0);
+    CHECK(test_window_u32(section.bytes, XGRID_INPUT_MOUSE_OFFSET + 12) == stopped);
+
+    /* Re-entering capture starts with no held buttons or carried fraction. */
+    xgrid2_mouse_begin(&mouse);
+    xgrid2_mouse_move(&mouse, 0.5f, 0.0f);
+    CHECK(test_window_u32(section.bytes, XGRID_INPUT_MOUSE_OFFSET + 12) == stopped);
+    xgrid2_mouse_move(&mouse, 0.5f, 0.0f);
+    CHECK((int32_t)test_window_u32(section.bytes, XGRID_INPUT_MOUSE_OFFSET) == 10000);
+    CHECK(test_window_u32(section.bytes, XGRID_INPUT_MOUSE_OFFSET + 12) == stopped + 2);
+
+    /* A wrong magic or version makes the writer and flag reader inert. */
+    Xgrid2Mouse bad;
+    xgrid2_mouse_init(&bad, section.bytes);
+    uint32_t bad_magic = 0;
+    memcpy(section.bytes, &bad_magic, sizeof(bad_magic));
+    CHECK(!xgrid2_mouse_capture_requested(&bad));
+    xgrid2_mouse_begin(&bad);
+    xgrid2_mouse_move(&bad, 1.0f, 1.0f);
+    CHECK(test_window_u32(section.bytes, XGRID_INPUT_MOUSE_OFFSET + 12) == stopped + 2);
+    xgrid2_mouse_init(&bad, NULL);
+    CHECK(!xgrid2_mouse_capture_requested(&bad));
+    xgrid2_mouse_end(&bad);
+}
+
 static void test_frame_hash(void)
 {
     const char *tmp = getenv("TEMP");
@@ -1626,6 +1739,7 @@ int main(void)
     test_overlay();
     test_input_parse();
     test_input_module();
+    test_mouse_module();
     test_frame_hash();
     test_format_response();
     if (g_failures != 0) {

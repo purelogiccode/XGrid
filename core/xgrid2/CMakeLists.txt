@@ -31,6 +31,7 @@ add_executable(XGridCore2
   xgrid2_media_path.c
   xgrid2_memory.c
   xgrid2_mods.c
+  xgrid2_mouse.c
   xgrid2_overlay.c
   xgrid2_pacing.c
   xgrid2_state.c
@@ -62,6 +63,7 @@ add_executable(XGridCore2HostTests EXCLUDE_FROM_ALL
   xgrid2_media.c
   xgrid2_memory.c
   xgrid2_mods.c
+  xgrid2_mouse.c
   xgrid2_overlay.c
   xgrid2_pacing.c
   xgrid2_state.c)

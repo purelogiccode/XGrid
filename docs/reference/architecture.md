@@ -81,7 +81,8 @@ exists for titles that do not run well on the xemu-lineage core. It is not
 linked with `XGridCore.exe`: it maps the guest's low 4 GiB at host address 0
 with its own fault handlers and owns its own `Console2` window, swapchain and
 every emulated pixel, like the main core. It
-reads the XGrid XGDI input section on Windows and POSIX hosts and exposes the
+reads the XGrid XGDI input section on Windows and POSIX hosts, including the
+core-to-shell mouse record and click-to-capture flag, and exposes the
 loopback control channel (`HELLO`, `PING`, `PAUSE`, `STEP`, `SPEED`,
 `SPEED_GET`, `SPEED_SET`, `STOP`, `QUIT`, `WINDOW FULLSCREEN`, `STATS`,
 `STATS_EXT`, `STATS_SUBSCRIBE`, `EVENTS`, `DIAGNOSTICS`, `SCREENSHOT`, `AUDIO`,

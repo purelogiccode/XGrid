@@ -171,8 +171,13 @@ return `ERR` with a stable status so the shell can degrade cleanly.
 
 - [x] Read the XGDI v4 shared-input section on Windows: four pads, speed and
   rumble return.
-- [ ] Read the XGDI v4 shared-input section on POSIX hosts and add the mouse
-  record and capture flag on every host.
+- [ ] Read and verify the XGDI v4 shared-input section on POSIX hosts (the
+  host has the shared-memory-file path; the Windows host carries the verified
+  gate).
+- [x] Mouse record and capture flag on the XGDI section: click-to-capture
+  relative mouse mode in the `Console2` window, accumulated relative motion and
+  five buttons in the record, consumed capture click, and release on Esc, focus
+  loss or the shell clearing the request.
 - [ ] Map the shell pad buttons/sticks/triggers exactly to xbased's `NcPadState`
   including black/white, thumb clicks and controller-kind differences.
 - [ ] Keep the standalone keyboard fallback and SDL controller path when no

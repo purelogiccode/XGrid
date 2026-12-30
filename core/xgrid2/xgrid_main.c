@@ -15,6 +15,7 @@
 #include "xgrid2_media_path.h"
 #include "xgrid2_memory.h"
 #include "xgrid2_mods.h"
+#include "xgrid2_mouse.h"
 #include "xgrid2_overlay.h"
 #include "xgrid2_pacing.h"
 #include "xgrid2_state.h"
@@ -72,10 +73,6 @@ void nc_audio_set_channels(int n);
 void nc_audio_set_volume(float v);
 void nc_audio_set_paused(bool on);
 
-#define XGRID_INPUT_HEADER 16u
-#define XGRID_INPUT_STRIDE 48u
-#define XGRID_INPUT_PADS 4u
-#define XGRID_INPUT_VERSION 4u
 #define XGRID_INPUT_MAGIC 0x49444758u /* 'XGDI' */
 
 static int g_pad_kind[4]; /* NC_XID_* per player, set before boot */
@@ -347,6 +344,7 @@ static uint8_t *g_input_buf;
 static uint32_t g_rumble_seq[4];
 static bool g_input_ready;
 static uint32_t g_rumble_l[4], g_rumble_r[4];
+static Xgrid2Mouse g_mouse;
 #ifdef _WIN32
 static HANDLE g_input_map;
 #else
@@ -379,13 +377,13 @@ static void input_open(void)
         return;
     }
     struct stat st;
-    if (fstat(g_input_fd, &st) != 0 || st.st_size < 240) {
+    if (fstat(g_input_fd, &st) != 0 || st.st_size < XGRID_INPUT_SIZE) {
         close(g_input_fd);
         g_input_fd = -1;
         nc_log("xgrid-xbased", "input: section %s is too small", name);
         return;
     }
-    void *view = mmap(NULL, 240, PROT_READ | PROT_WRITE, MAP_SHARED, g_input_fd, 0);
+    void *view = mmap(NULL, XGRID_INPUT_SIZE, PROT_READ | PROT_WRITE, MAP_SHARED, g_input_fd, 0);
     if (view == MAP_FAILED) {
         close(g_input_fd);
         g_input_fd = -1;
@@ -395,16 +393,62 @@ static void input_open(void)
     g_input_buf = (uint8_t *)view;
 #endif
     g_input_ready = true;
+    xgrid2_mouse_init(&g_mouse, g_input_buf);
     nc_log("xgrid-xbased", "input: XGDI section %s", name);
+}
+
+static void mouse_capture_begin(SDL_Window *win)
+{
+    if (win == NULL) {
+        return;
+    }
+    SDL_SetWindowRelativeMouseMode(win, true);
+    xgrid2_mouse_begin(&g_mouse);
+}
+
+static void mouse_capture_release(SDL_Window *win)
+{
+    if (!g_mouse.held) {
+        return;
+    }
+    if (win != NULL) {
+        SDL_SetWindowRelativeMouseMode(win, false);
+    }
+    xgrid2_mouse_end(&g_mouse);
+}
+
+static void mouse_button_event(const SDL_Event *ev, bool down, SDL_Window *win)
+{
+    if (win == NULL || ev->button.windowID != SDL_GetWindowID(win)) {
+        return;
+    }
+    if (g_mouse.held) {
+        xgrid2_mouse_button(&g_mouse, ev->button.button, down);
+        return;
+    }
+    if (down && xgrid2_mouse_capture_requested(&g_mouse)) {
+        mouse_capture_begin(win);
+    }
+}
+
+static void mouse_motion_event(const SDL_Event *ev, SDL_Window *win)
+{
+    if (win == NULL || !g_mouse.held ||
+        ev->motion.windowID != SDL_GetWindowID(win)) {
+        return;
+    }
+    xgrid2_mouse_move(&g_mouse, ev->motion.xrel, ev->motion.yrel);
 }
 
 static void input_close(void)
 {
+    mouse_capture_release(NULL);
+    xgrid2_mouse_init(&g_mouse, NULL);
     if (g_input_buf) {
 #ifdef _WIN32
         UnmapViewOfFile(g_input_buf);
 #else
-        munmap(g_input_buf, 240);
+        munmap(g_input_buf, XGRID_INPUT_SIZE);
 #endif
         g_input_buf = NULL;
     }
@@ -3620,7 +3664,25 @@ int main(int argc, char *argv[])
                 nc_vsync_look();
                 break;
 #endif
+            case SDL_EVENT_WINDOW_FOCUS_LOST:
+                mouse_capture_release(win);
+                break;
+            case SDL_EVENT_MOUSE_BUTTON_DOWN:
+                mouse_button_event(&ev, true, win);
+                break;
+            case SDL_EVENT_MOUSE_BUTTON_UP:
+                mouse_button_event(&ev, false, win);
+                break;
+            case SDL_EVENT_MOUSE_MOTION:
+                mouse_motion_event(&ev, win);
+                break;
             case SDL_EVENT_KEY_DOWN:
+                if (ev.key.key == SDLK_ESCAPE && g_mouse.held) {
+                    if (!ev.key.repeat) {
+                        mouse_capture_release(win);
+                    }
+                    break;
+                }
                 if (ev.key.key == SDLK_ESCAPE && (ev.key.mod & SDL_KMOD_CTRL)) {
                     atomic_store(&g_quit, 1);
                 }
@@ -3631,6 +3693,9 @@ int main(int argc, char *argv[])
         }
         if (atomic_load(&g_quit)) {
             break;
+        }
+        if (g_mouse.held && !xgrid2_mouse_capture_requested(&g_mouse)) {
+            mouse_capture_release(win);
         }
 
         int fs = atomic_exchange(&g_fullscreen_req, -1);
@@ -3751,6 +3816,7 @@ int main(int argc, char *argv[])
         cadence_observe();
     }
 
+    mouse_capture_release(win);
     nc_log("xgrid-xbased", "native core: the run ends");
     nc_hle_save_caches();
     control_stop();

@@ -518,6 +518,15 @@ environment variables `XGRID_FPS_OVERLAY`, `XGRID_DIAGNOSTIC_OVERLAY`,
 initial state. `XGridCore2HostTests` covers the option ranges, text formatting,
 rasterisation, placement and command parsing.
 
+Core2's XGDI input host implements the core-to-shell mouse record and capture
+flag in `core/xgrid2/xgrid2_mouse.c`. When the shell sets the capture request, a
+click in the `Console2` window takes relative mouse mode and is consumed;
+relative motion and the five buttons are written with the primary core's
+seqlock layout at offset 208, and Esc, focus loss or clearing the request
+releases the mouse. `XGridCore2HostTests` covers fractional motion
+accumulation, button mapping, clamping, sequence updates and invalid-section
+handling.
+
 Presentation uses the `DISPLAY` commands: `PRESENT_FILTER`, `PRESENT_FPS_LIMIT`,
 `PRESENT_FPS_OVERLAY`, `PRESENT_DIAGNOSTIC_OVERLAY`, `PRESENT_FRAME_SKIP`,
 `PRESENT_COLOR` and `PRESENT_GEOMETRY`. Host audio uses `AUDIO`: no argument
