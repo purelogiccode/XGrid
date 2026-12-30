@@ -142,8 +142,9 @@ additional upscale shaders and pipelines. Out-of-range filter ids return
 xbased's presenter (`--vsync 0|1`): Auto follows the toggle and an explicit
 VSync mode forces FIFO. Core2 also maps `--present-mode
 auto|vsync|mailbox|immediate|vrr` to xbased's swapchain selection (patch 0022,
-manifest feature `present-mode-advanced`) with mailbox/immediate/FIFO fallback,
-and reports the active mode in `STATS`. Core2 maps fullscreen entry to SDL:
+manifest feature `present-mode-advanced`) with mailbox/immediate/FIFO fallback
+(the launch plan forces Auto and omits `--present-mode` for a manifest without
+the feature), and reports the active mode in `STATS`. Core2 maps fullscreen entry to SDL:
 `--fullscreen` enters borderless fullscreen and `--fullscreen-exclusive`
 (manifest feature `exclusive-fullscreen`) selects the display's largest mode
 through `SDL_SetWindowFullscreenMode()`, falling back to borderless fullscreen

@@ -1412,6 +1412,18 @@ public sealed class XemuLaunchPlanTests : IDisposable
         Assert.Empty(launch.Validate());
         IReadOnlyList<string> arguments = XemuCoreProcess.BuildCore2Arguments(launch);
         Assert.Contains(arguments, value => string.Equals(value, "immediate", StringComparison.Ordinal));
+
+        File.WriteAllText(
+            Path.Combine(coreDirectory, CoreCapabilities.FileName),
+            """{"core":"xbased","version":"1.4.10","features":["playback","present","input"]}""");
+        XemuLaunchSettings withoutFeature = XemuLaunchPlan.Create(
+            settings, null, 640, 480, Path.Combine(_root, "work"));
+        Assert.Equal(GraphicsSettings.PresentModeAuto, withoutFeature.PresentMode);
+        Assert.Empty(withoutFeature.Validate());
+        IReadOnlyList<string> defaultArguments = XemuCoreProcess.BuildCore2Arguments(withoutFeature);
+        Assert.DoesNotContain(
+            defaultArguments,
+            value => string.Equals(value, "--present-mode", StringComparison.Ordinal));
     }
 
     [Fact]

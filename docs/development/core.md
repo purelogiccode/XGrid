@@ -661,7 +661,9 @@ mailbox -> FIFO fallbacks (beam subframes still force FIFO); `STATS` reports the
 active mode from `hle_present_get_present_mode()`. The manifest advertises
 `present-mode-advanced`, Settings offers the full mode list for Core2 when
 listed, and `XGridCore2HostTests`, launch-plan and shell tests pin the parsing
-and mapping.
+and mapping. The launch plan forces Auto for a Core2 manifest without the
+feature and `--present-mode` is omitted for Auto, so older Core2 builds do not
+receive an option they do not know.
 
 Core2 maps **Exclusive fullscreen** through `--fullscreen-exclusive`
 (`Xgrid2CliOptions.fullscreen_exclusive`, manifest feature
