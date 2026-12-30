@@ -713,7 +713,12 @@ core starts, `xgrid2_layout_prepare()` resolves and creates the data folder,
 `hdd/Partition0..2`, `hle/`, `mu/`, `savestates/`, `shaders/` and the
 `screenshots/` folder (with `--screenshot-dir` and `--state-dir` overriding
 their defaults). `XGridCore2HostTests` checks the created tree, custom folders
-and failure when a path is blocked by a regular file.
+and failure when a path is blocked by a regular file. The shell's
+`ShaderCacheMaintenance` includes xbased's `hle/hle_spirv`,
+`hle/hle_spirv-vk11`, `hle/hle_pipeline_cache`, `hle/hle_pipelines` and legacy
+`hle/hle_pipeline_cache.bin` files in its stats, 2 GiB trim, clear and per-title
+cache panels without touching other `hle/` scratch files; the `Cache shaders to
+disk` setting maps to xbased's `prebuild=` option.
 
 Core2's host command line is parsed by `core/xgrid2/xgrid2_cli.c` without SDL
 or xbased dependencies: its own window/presentation options, help and media

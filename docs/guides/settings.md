@@ -111,7 +111,7 @@ saving.
 | **Guest memory** | 64 MB (retail), 128 MB (debug kit) or 256 MB (experimental). A Chihiro launch is forced to 128 MB. |
 | **Skip startup animation** | Skips the full Xbox boot animation sequence. |
 | **Hard FPU emulation** | Uses hardware-accelerated floating-point emulation. On by default; applies on the next power-on. |
-| **Cache shaders to disk** | Caches compiled shaders so later launches stutter less. On by default. |
+| **Cache shaders to disk** | Caches compiled shaders so later launches stutter less. On by default. Core2 maps this to its shader prebuild setting; the shell's cache size, Clear cache and per-title cache actions cover both cores' cache folders. |
 
 > Presentation filters, overlays, colour, geometry, crop, FXAA, downsampling,
 > host anisotropy, shader preset/parameters and pacing apply live through the

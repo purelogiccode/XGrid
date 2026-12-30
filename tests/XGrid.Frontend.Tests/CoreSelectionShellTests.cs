@@ -423,6 +423,26 @@ public sealed class CoreSelectionShellTests : IDisposable
     }
 
     [Fact]
+    public void SettingsClearCache_IncludesCore2HleCacheFiles()
+    {
+        string cacheFile = Path.Combine(_directory, "xemu", "hle", "hle_spirv", "4d530002.pack");
+        _ = Directory.CreateDirectory(Path.GetDirectoryName(cacheFile)!);
+        File.WriteAllBytes(cacheFile, new byte[512]);
+
+        _headless.Run(() =>
+        {
+            using var shell = new MainWindowViewModel();
+            SettingsViewModel settings = shell.Settings;
+
+            Assert.Contains("1 files", settings.ShaderCacheText, StringComparison.Ordinal);
+            settings.ClearShaderCacheCommand.Execute(null);
+            Assert.False(File.Exists(cacheFile));
+            Assert.Equal("No shader cache.", settings.ShaderCacheText);
+            return true;
+        });
+    }
+
+    [Fact]
     public void ExplicitCore2RecordingManifest_OffersMjpegRecordingSettings()
     {
         string coreDirectory = Path.Combine(_directory, "core2-recording");

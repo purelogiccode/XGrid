@@ -112,8 +112,8 @@ Override the log folder with `XGRID_LOG_DIRECTORY`. See
 | `xemu/save-state-previews/` | Yes | Recreated on the next save; at most 64 files and 64 MiB. |
 | `xemu/xgrid-crash.json` | Yes, resets safe-mode tracking | Records an in-progress launch and the consecutive-crash count. |
 | `xemu/audio.wav` | Only if you do not need the capture | Written when the WAV backend is selected. |
-| `xemu/shader-cache/` | Yes | Per-title OpenGL and Vulkan shader/pipeline caches; rebuilt on first use, trimmed to 80% of a 2 GiB budget. |
-| `xemu/hle/` | Yes | Core2 HLE shader/pipeline caches and scratch data; rebuilt on first use. |
+| `xemu/shader-cache/` | Yes | Per-title primary-core OpenGL and Vulkan shader/pipeline caches; rebuilt on first use, included in the shell's 2 GiB cache budget and clear actions. |
+| `xemu/hle/` | Yes | Core2 HLE shader/pipeline caches and scratch data; the `hle_spirv/`, `hle_spirv-vk11/`, `hle_pipeline_cache/`, `hle_pipelines/` and legacy `hle_pipeline_cache.bin` cache files share the shell's 2 GiB budget, size readout, clear actions and per-title cache panel; other scratch files are left alone. |
 | `xemu/hdd/` | No, unless you accept losing Core2 saves | Core2 memory filesystem (`Partition0`..`Partition2`, EEPROM). Not interchangeable with the primary core's HDD image. |
 | `xemu/mu/` | Only if you do not need the files | Core2 memory-unit files. |
 | `xemu/savestates/` | No, unless you accept losing Core2 save states | Core2 save states; not readable by the primary core. |

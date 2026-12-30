@@ -182,6 +182,101 @@ public sealed class ShaderCacheMaintenanceTests : IDisposable
             new ShaderCacheMaintenance(_working).GetTitleStats(0x4D530002, null));
     }
 
+    [Fact]
+    public void GetStats_IncludesCore2HleCachesWithoutOtherHleFiles()
+    {
+        _ = Write(Path.Combine(_working, "shader-cache", "title-a"), "a.bin", 100, -2);
+        _ = Write(Path.Combine(_working, "hle", "hle_spirv"), "4d530002.pack", 200, -2);
+        _ = Write(Path.Combine(_working, "hle", "hle_spirv-vk11"), "4d530004.pack", 300, -2);
+        _ = Write(Path.Combine(_working, "hle", "hle_pipeline_cache"), "4d530002.bin", 400, -2);
+        _ = Write(Path.Combine(_working, "hle", "hle_pipelines"), "4d530002-11223344.bin", 500, -2);
+        _ = Write(Path.Combine(_working, "hle"), "hle_pipeline_cache.bin", 600, -2);
+        _ = Write(Path.Combine(_working, "hle"), "shapes.txt", 900, -2);
+        _ = Write(Path.Combine(_working, "hle", "hle_shadow"), "rt.raw", 700, -2);
+
+        ShaderCacheStats stats = new ShaderCacheMaintenance(_working).GetStats();
+
+        Assert.Equal(new ShaderCacheStats(6, 2100), stats);
+    }
+
+    [Fact]
+    public void Clear_RemovesCore2HleCachesAndKeepsOtherHleFiles()
+    {
+        string oldRoot = Path.Combine(_working, "shader-cache", "title-a");
+        _ = Write(oldRoot, "a.bin", 100, -2);
+        string spirv = Path.Combine(_working, "hle", "hle_spirv");
+        string spirvVk11 = Path.Combine(_working, "hle", "hle_spirv-vk11");
+        string pipelineCache = Path.Combine(_working, "hle", "hle_pipeline_cache");
+        string pipelines = Path.Combine(_working, "hle", "hle_pipelines");
+        _ = Write(spirv, "4d530002.pack", 200, -2);
+        _ = Write(spirvVk11, "4d530004.pack", 300, -2);
+        _ = Write(pipelineCache, "4d530002.bin", 400, -2);
+        _ = Write(pipelines, "4d530002-11223344.bin", 500, -2);
+        string legacy = Write(Path.Combine(_working, "hle"), "hle_pipeline_cache.bin", 600, -2);
+        string shapes = Write(Path.Combine(_working, "hle"), "shapes.txt", 900, -2);
+        string shadow = Write(Path.Combine(_working, "hle", "hle_shadow"), "rt.raw", 700, -2);
+
+        long freed = new ShaderCacheMaintenance(_working).Clear();
+
+        Assert.Equal(2100, freed);
+        Assert.False(Directory.Exists(oldRoot));
+        Assert.False(Directory.Exists(spirv));
+        Assert.False(Directory.Exists(spirvVk11));
+        Assert.False(Directory.Exists(pipelineCache));
+        Assert.False(Directory.Exists(pipelines));
+        Assert.False(File.Exists(legacy));
+        Assert.True(File.Exists(shapes));
+        Assert.True(File.Exists(shadow));
+        Assert.Equal(new ShaderCacheStats(0, 0), new ShaderCacheMaintenance(_working).GetStats());
+    }
+
+    [Fact]
+    public void GetAndClearTitle_CoverCore2HleCaches()
+    {
+        string oldTitle = Path.Combine(_working, "shader-cache", "title-4D530002");
+        _ = Write(oldTitle, "a.bin", 100, -3);
+        string spirvNewest = Write(Path.Combine(_working, "hle", "hle_spirv"), "4d530002.pack", 200, -1);
+        _ = Write(Path.Combine(_working, "hle", "hle_spirv-vk11"), "4d530002.pack", 300, -2);
+        _ = Write(Path.Combine(_working, "hle", "hle_pipeline_cache"), "4d530002.bin", 400, -2);
+        _ = Write(Path.Combine(_working, "hle", "hle_pipelines"), "4d530002-11223344.bin", 500, -2);
+        string otherTitle = Write(Path.Combine(_working, "hle", "hle_spirv"), "4d530004.pack", 900, -2);
+        string legacy = Write(Path.Combine(_working, "hle", "hle_spirv"), "legacy.pack", 700, -2);
+        string shared = Write(Path.Combine(_working, "hle", "hle_pipeline_cache"), "interpreters-1234.bin", 800, -2);
+
+        var cache = new ShaderCacheMaintenance(_working);
+        ShaderCacheTitleStats stats = cache.GetTitleStats(0x4D530002, null);
+
+        Assert.Equal(5, stats.FileCount);
+        Assert.Equal(1500, stats.Bytes);
+        Assert.NotNull(stats.LastUsedUtc);
+        Assert.Equal(File.GetLastWriteTimeUtc(spirvNewest), stats.LastUsedUtc);
+
+        long freed = cache.ClearTitle(0x4D530002, null);
+
+        Assert.Equal(1500, freed);
+        Assert.False(Directory.Exists(oldTitle));
+        Assert.False(File.Exists(spirvNewest));
+        Assert.True(File.Exists(otherTitle));
+        Assert.True(File.Exists(legacy));
+        Assert.True(File.Exists(shared));
+        Assert.Equal(new ShaderCacheTitleStats(0, 0, null), cache.GetTitleStats(0x4D530002, null));
+    }
+
+    [Fact]
+    public void Trim_RemovesTheOldestFilesAcrossPrimaryAndCore2Caches()
+    {
+        string oldFile = Write(Path.Combine(_working, "shader-cache", "title-a"), "old.bin", 500, -3);
+        string middle = Write(Path.Combine(_working, "hle", "hle_spirv"), "4d530002.pack", 400, -2);
+        string newest = Write(Path.Combine(_working, "hle", "hle_pipelines"), "4d530002-1.bin", 300, -1);
+
+        long freed = new ShaderCacheMaintenance(_working).Trim(1000);
+
+        Assert.Equal(500, freed);
+        Assert.False(File.Exists(oldFile));
+        Assert.True(File.Exists(middle));
+        Assert.True(File.Exists(newest));
+    }
+
     private static string Write(string directory, string name, int size, int daysOld)
     {
         _ = Directory.CreateDirectory(directory);

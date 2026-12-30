@@ -51,6 +51,35 @@ public sealed class TitleShaderCacheViewModelTests : IDisposable
         Assert.Equal("Not running this title.", viewModel.RuntimeText);
     }
 
+    [Fact]
+    public void RefreshAndClear_IncludeCore2HleCacheFiles()
+    {
+        string first = Path.Combine(_working, "hle", "hle_spirv", "4d530002.pack");
+        string second = Path.Combine(_working, "hle", "hle_pipelines", "4d530002-1.bin");
+        _ = Directory.CreateDirectory(Path.GetDirectoryName(first)!);
+        _ = Directory.CreateDirectory(Path.GetDirectoryName(second)!);
+        File.WriteAllBytes(first, new byte[300]);
+        File.WriteAllBytes(second, new byte[700]);
+        string? message = null;
+        var viewModel = new TitleShaderCacheViewModel(
+            0x4D530002,
+            null,
+            new ShaderCacheMaintenance(_working),
+            () => false,
+            text => message = text);
+
+        Assert.True(viewModel.HasCache);
+        Assert.Contains("2 files", viewModel.StatsText, StringComparison.Ordinal);
+
+        viewModel.ClearCommand.Execute(null);
+
+        Assert.False(File.Exists(first));
+        Assert.False(File.Exists(second));
+        Assert.False(viewModel.HasCache);
+        Assert.NotNull(message);
+        Assert.Contains("Cleared", message, StringComparison.Ordinal);
+    }
+
     public void Dispose()
     {
         try

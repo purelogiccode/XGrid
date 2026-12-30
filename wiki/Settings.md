@@ -99,7 +99,9 @@ See [Network play](Network-Play).
 - **Hard FPU emulation** - hardware-accelerated floating-point emulation (on by
   default; applies on the next power-on).
 - **Cache shaders to disk** - caches compiled shaders so later launches stutter
-  less (on by default).
+  less (on by default). Core2 maps this to its shader prebuild setting; the
+  shell's cache size, Clear cache and per-title cache actions cover both cores'
+  cache folders.
 - **Core process** - the core always runs in its own process. It can start a new
   machine every time, isolates a crash, and reaches pause/step, speed, save
   states, disc changes, screenshots, video/input recording and guest memory

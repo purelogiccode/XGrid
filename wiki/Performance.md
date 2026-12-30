@@ -41,11 +41,16 @@ shaders and pipeline caches. The folder key includes the XBE
 timestamp and image size, so an updated executable starts with a fresh cache.
 The first session compiles; later sessions reuse the files. A damaged or
 outdated cache file is ignored and rebuilt, and deleting the folder is safe.
-The shell trims the oldest files when the whole cache exceeds 2 GiB, stopping
-at 80% of the budget. **Settings → Graphics** shows the current size and a
-**Clear cache** button. **Game info** adds a **This session** line with live
-shader and pipeline cache hits, misses, compile times and evictions while that
-title runs; Activity shows the same cache line for any running title. On
+Core2 keeps its per-title SPIR-V packs, pipeline blobs and prebuild records
+under `xemu/hle/hle_spirv/`, `hle_spirv-vk11/`, `hle_pipeline_cache/` and
+`hle_pipelines/` plus the legacy `hle_pipeline_cache.bin`. Those files share the
+same budget, **Settings → Graphics** size and **Clear cache** action, and the
+**Game info** / Library per-title statistics and clear; other scratch files
+under `hle/` are untouched. The shell trims the oldest files when the combined
+cache exceeds 2 GiB, stopping at 80% of the budget. **Game info** adds a
+**This session** line with live shader and pipeline cache hits, misses, compile
+times and evictions while that title runs; Activity shows the same cache line
+for any running title. On
 OpenGL, cached programs are prewarmed in the background on a shared context and
 one bounded worker writes updated binaries, so warm sessions do not load shader
 files on the render thread. The OpenGL core also remembers each program's
