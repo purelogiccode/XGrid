@@ -677,6 +677,42 @@ public sealed class XemuCoreHostingTests : IDisposable
     }
 
     [Fact]
+    public void BuildCore2Arguments_MapsVoiceWorkers()
+    {
+        var settings = new XemuLaunchSettings
+        {
+            CoreFlavor = XemuLaunchSettings.CoreFlavorXBased,
+            WorkingDirectory = @"C:\xgrid\work",
+            DvdPath = @"C:\games\game.iso",
+            VoiceWorkers = 4,
+        };
+
+        IReadOnlyList<string> arguments = XemuCoreProcess.BuildCore2Arguments(settings);
+        int index = -1;
+        for (int i = 0; i < arguments.Count; i++)
+        {
+            if (string.Equals(arguments[i], "--voice-workers", StringComparison.Ordinal))
+            {
+                index = i;
+                break;
+            }
+        }
+
+        Assert.True(index >= 0 && index + 1 < arguments.Count);
+        Assert.Equal("4", arguments[index + 1]);
+        Assert.DoesNotContain(
+            settings.Validate(),
+            error => error.Contains("Audio worker count", StringComparison.Ordinal));
+
+        Assert.DoesNotContain(
+            XemuCoreProcess.BuildCore2Arguments(settings with { VoiceWorkers = 0 }),
+            argument => string.Equals(argument, "--voice-workers", StringComparison.Ordinal));
+        Assert.Contains(
+            (settings with { VoiceWorkers = 17 }).Validate(),
+            error => error.Contains("Audio worker count", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void BuildCore2Arguments_MapsTheLanProfileWithoutAnAdapterName()
     {
         var settings = new XemuLaunchSettings

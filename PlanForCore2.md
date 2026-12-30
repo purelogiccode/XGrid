@@ -165,6 +165,11 @@ return `ERR` with a stable status so the shell can degrade cleanly.
   dummy driver, the header sizes finalize at exit, and the manifest advertises
   `audio-wav` so Settings offers **WAV capture** for Core2. Launch validation,
   argument mapping, CLI parsing and a stereo/5.1 live smoke cover it.
+- [x] Voice-processor workers: `--voice-workers N` passes xbased's `workers=`
+  option (patch 0016; the existing `NC_APU_WORKERS` environment is compiled out
+  in release builds); the manifest advertises `audio-voice-workers`, Settings
+  offers **Voice workers** (0-16) for Core2, and the launch plan/argument tests
+  cover the mapping.
 - [ ] Memory units: image-backed `XMU` attach/detach/status/path. Core2 returns
   a stable unsupported command result (`XMU STATUS` Failed, `XMU ERROR` message,
   `XMU ATTACH`/`DETACH` `ERR -2`, `ATTACHED` 0, `PATH` empty) and the manifest

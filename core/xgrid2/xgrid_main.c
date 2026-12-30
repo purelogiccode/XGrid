@@ -206,6 +206,7 @@ static char g_core_build[64] = "";
 static int g_render_scale = 1;
 static int g_anisotropy_setting;
 static float g_audio_volume = 1.0f;
+static int g_voice_workers = -1;
 static Xgrid2ModsResult g_mods;
 
 /* --------------------------------------------------------- live picture */
@@ -3423,6 +3424,11 @@ static void core_apply_options(const char *load_path)
     if (!g_have_pads) {
         nc_option(&opt, "pads=f");
     }
+    if (g_voice_workers >= 0) {
+        char worker_option[32];
+        snprintf(worker_option, sizeof(worker_option), "workers=%d", g_voice_workers);
+        nc_option(&opt, worker_option);
+    }
     if (load_path != NULL && load_path[0] != '\0') {
         nc_core_set_loadstate(load_path);
     }
@@ -3749,7 +3755,7 @@ static void usage(void)
             "                       [--overscan N] [--anisotropy N] [--preset PATH]\n"
             "                       [--preset-params TEXT] [--vulkan-device NAME]\n"
             "                       [--controller-kinds K,K,K,K] [--volume 0..1]\n"
-            "                       [--audio-wav PATH]\n"
+            "                       [--audio-wav PATH] [--voice-workers N]\n"
             "                       <disc.iso|.chd|.cci|folder> [xbased options: scale=2 audio=5.1 ...]\n"
             "       XGridCore2 -media-service (XGRID_CONTROL_FILE/TOKEN in the environment)\n");
 }
@@ -3828,6 +3834,7 @@ int main(int argc, char *argv[])
     const char *controller_kinds_opt = cli.controller_kinds;
     const char *volume_opt = cli.volume;
     const char *audio_wav_opt = cli.audio_wav;
+    const char *voice_workers_opt = cli.voice_workers;
 
     g_have_pads = cli.have_pads;
     for (int i = 0; i < cli.extra_count; i++) {
@@ -3924,6 +3931,16 @@ int main(int argc, char *argv[])
 #endif
         }
         nc_audio_set_wav(audio_wav_opt);
+    }
+    if (voice_workers_opt != NULL) {
+        char *end = NULL;
+        errno = 0;
+        const long value = strtol(voice_workers_opt, &end, 10);
+        if (errno != 0 || end == voice_workers_opt || *end != '\0' || value < 0 || value > 64) {
+            fprintf(stderr, "invalid --voice-workers value\n");
+            return 2;
+        }
+        g_voice_workers = (int)value;
     }
     char resolved_preset[2400] = "";
     bool have_resolved_preset = false;

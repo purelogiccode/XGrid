@@ -113,7 +113,7 @@ public sealed class CoreFeatureSetTests : IDisposable
     public void Core2ManifestWithAddedFeaturesUnlocksThem()
     {
         CoreCapabilities capabilities = Read(
-            """{"core":"xbased","version":"1.4.10","features":["save-states","disc-swap","memory-units","guest-memory","cheats","mods","input-recording","tas","frame-hash","hdr","frame-rate-limit","frame-skip","network-lan","network-lan-udp","audio-wav","ram-256","shader-runtime","vulkan-device","media","overlay-diagnostics","overlay-stats","overlay-input","overlay-style","console-profile","headless"]}""");
+            """{"core":"xbased","version":"1.4.10","features":["save-states","disc-swap","memory-units","guest-memory","cheats","mods","input-recording","tas","frame-hash","hdr","frame-rate-limit","frame-skip","network-lan","network-lan-udp","audio-wav","audio-voice-workers","ram-256","shader-runtime","vulkan-device","media","overlay-diagnostics","overlay-stats","overlay-input","overlay-style","console-profile","headless"]}""");
         CoreFeatureSet features = CoreFeatureSet.For(capabilities);
 
         Assert.True(features.SupportsInputRecording);
@@ -134,6 +134,7 @@ public sealed class CoreFeatureSetTests : IDisposable
         Assert.True(features.SupportsNetworkLan);
         Assert.True(features.SupportsNetworkLanUdp);
         Assert.True(features.SupportsAudioWav);
+        Assert.True(features.SupportsAudioVoiceWorkers);
         Assert.True(features.SupportsRam256);
         Assert.True(features.SupportsShaderRuntime);
         Assert.True(features.SupportsVulkanDevice);

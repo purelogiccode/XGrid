@@ -737,6 +737,19 @@ void nc_apu_set_hrtf(bool on)
     __atomic_store_n(&g_apu_config.hrtf, on, __ATOMIC_RELAXED);
 }
 
+/* Voice-processor workers (the workers= option): 0 chooses by CPU count. */
+void nc_apu_set_workers(int n)
+{
+    if (n < 0) {
+        n = 0;
+    }
+    if (n > 64) {
+        n = 64;
+    }
+    g_apu_config.num_workers = n;
+    nc_log("xbased-app", "voice workers %d%s", n, n == 0 ? " (auto)" : "");
+}
+
 /* The app's audio settings: the defaults above; NC_APU_DSP=1 runs the GP and
  * EP frames to completion, NC_APU_HRTF=0 turns the 3D voices' filters off,
  * NC_APU_WORKERS=n sets the voice workers (0: by the CPU count),

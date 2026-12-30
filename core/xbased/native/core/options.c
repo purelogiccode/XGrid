@@ -17,6 +17,7 @@
 
 void nc_audio_set_channels(int n);  /* dev/apu/out.c */
 void nc_apu_set_hrtf(bool on);      /* dev/apu/apu.c */
+void nc_apu_set_workers(int n);     /* dev/apu/apu.c */
 
 /* The variables the options set for the parts that read them at boot (and
  * nc_options_apply's), as the process found them: each run's options start
@@ -180,6 +181,8 @@ bool nc_option(NcOptions *o, const char *arg)
     } else if ((v = value(arg, "hrtf="))) {
         nc_apu_set_hrtf(atoi(v) != 0);          /* the 3D voices' HRTF filters (on by default) */
         nc_log("xbased-app", "HRTF filtering %s", atoi(v) ? "on" : "off");
+    } else if ((v = value(arg, "workers="))) {
+        nc_apu_set_workers(atoi(v));            /* 0: by the CPU count */
     } else if ((v = value(arg, "lang="))) {
         nc_kernel_set_language(atoi(v));
         nc_log("xbased-app", "console language %s", v);
