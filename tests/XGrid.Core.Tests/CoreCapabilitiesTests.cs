@@ -29,11 +29,30 @@ public sealed class CoreCapabilitiesTests : IDisposable
         CoreCapabilities? capabilities = CoreCapabilities.Read(core);
 
         Assert.NotNull(capabilities);
+        Assert.Equal(CoreCapabilities.CoreXGrid, capabilities.Core);
+        Assert.False(capabilities.IsXBased);
         Assert.Equal("0.8.139", capabilities.Version);
         Assert.Equal("abc123", capabilities.Build);
         Assert.False(capabilities.SupportsVulkan);
         Assert.True(capabilities.Has(CoreCapabilities.RendererOpenGl));
         Assert.True(capabilities.Has(CoreCapabilities.RendererNull));
+    }
+
+    [Fact]
+    public void Read_ReportsTheXBasedCoreAndFeatures()
+    {
+        string core = Core();
+        Manifest("""{"core":"xbased","version":"1.4.10","build":"abc123","renderers":["VULKAN"],"audioDrivers":["sdl"],"features":["playback","present","Input"]}""");
+
+        CoreCapabilities? capabilities = CoreCapabilities.Read(core);
+
+        Assert.NotNull(capabilities);
+        Assert.Equal(CoreCapabilities.CoreXBased, capabilities.Core);
+        Assert.True(capabilities.IsXBased);
+        Assert.True(capabilities.SupportsVulkan);
+        Assert.Equal(["playback", "present", "input"], capabilities.Features);
+        Assert.True(capabilities.HasFeature("PLAYBACK"));
+        Assert.False(capabilities.HasFeature("save-states"));
     }
 
     [Fact]
@@ -44,7 +63,9 @@ public sealed class CoreCapabilitiesTests : IDisposable
         CoreCapabilities? capabilities = CoreCapabilities.ReadFromDirectory(_directory);
 
         Assert.NotNull(capabilities);
+        Assert.Equal(CoreCapabilities.CoreXGrid, capabilities.Core);
         Assert.Equal(string.Empty, capabilities.Build);
+        Assert.Empty(capabilities.Features);
     }
 
     [Fact]

@@ -321,9 +321,135 @@ public sealed class XemuCoreHostingTests : IDisposable
     }
 
     [Fact]
-    public void CoreWindowTitle_IsConsole()
+    public void CoreWindowTitle_IsConsoleForPrimaryAndConsole2ForCore2()
     {
         Assert.Equal("Console", XemuWindowLocator.CoreTitle);
+        Assert.Equal("Console2", XemuWindowLocator.SecondaryCoreTitle);
+        Assert.Equal("Console", XemuWindowLocator.TitleFor(false));
+        Assert.Equal("Console2", XemuWindowLocator.TitleFor(true));
+    }
+
+    [Fact]
+    public void BuildCore2Arguments_MapsTheLaunchContract()
+    {
+        var settings = new XemuLaunchSettings
+        {
+            CoreFlavor = XemuLaunchSettings.CoreFlavorXBased,
+            WorkingDirectory = @"C:\xgrid\work",
+            WindowWidth = 1280,
+            WindowHeight = 720,
+            FullscreenOnStartup = true,
+            SurfaceScale = 2,
+            AspectRatio = "16x9",
+            Fit = "scale",
+            PresentationFilter = "fsr",
+            Filtering = "linear",
+            Fxaa = true,
+            Downsample = 2,
+            DvdPath = @"C:\games\game.iso",
+            RamMb = 128,
+            AudioSurround = true,
+            Hrtf = false,
+            AvPack = "composite",
+            EepromLanguage = "japanese",
+            EepromVideoPal60 = "off",
+        };
+
+        Assert.Equal(
+            [
+                "--data-dir", @"C:\xgrid\work",
+                "--width", "1280",
+                "--height", "720",
+                "--fullscreen",
+                "--scale", "2",
+                "--aspect", "16:9",
+                "--upscale", "fsr",
+                "--fxaa", "1",
+                "--downsample", "2",
+                @"C:\games\game.iso",
+                "ram=128",
+                "audio=5.1",
+                "hrtf=0",
+                "avpack=standard",
+                "lang=2",
+                "pal60=0",
+            ],
+            XemuCoreProcess.BuildCore2Arguments(settings));
+    }
+
+    [Fact]
+    public void BuildCore2Arguments_DefaultsToStereoBilinearAndNoFullscreen()
+    {
+        var settings = new XemuLaunchSettings
+        {
+            CoreFlavor = XemuLaunchSettings.CoreFlavorXBased,
+            WorkingDirectory = @"C:\xgrid\work",
+            WindowWidth = 640,
+            WindowHeight = 480,
+            PresentationFilter = "bilinear",
+            DvdPath = @"C:\games\game.iso",
+        };
+
+        IReadOnlyList<string> arguments = XemuCoreProcess.BuildCore2Arguments(settings);
+
+        Assert.DoesNotContain(arguments, argument => string.Equals(argument, "--fullscreen", StringComparison.Ordinal));
+        Assert.Contains(arguments, argument => string.Equals(argument, "--aspect", StringComparison.Ordinal));
+        Assert.Contains(arguments, argument => string.Equals(argument, "bilinear", StringComparison.Ordinal));
+        Assert.Contains(arguments, argument => string.Equals(argument, "ram=64", StringComparison.Ordinal));
+        Assert.Contains(arguments, argument => string.Equals(argument, "audio=stereo", StringComparison.Ordinal));
+        Assert.Contains(arguments, argument => string.Equals(argument, "hrtf=1", StringComparison.Ordinal));
+        int aspectIndex = -1;
+        for (int index = 0; index < arguments.Count; index++)
+        {
+            if (string.Equals(arguments[index], "--aspect", StringComparison.Ordinal))
+            {
+                aspectIndex = index;
+                break;
+            }
+        }
+
+        Assert.True(aspectIndex >= 0);
+        Assert.Equal("auto", arguments[aspectIndex + 1]);
+    }
+
+    [Fact]
+    public void Validate_XBasedDoesNotNeedXemuFirmwareOrHdd()
+    {
+        string disc = Path.Combine(_root, "game.iso");
+        File.WriteAllBytes(disc, [0]);
+        var settings = new XemuLaunchSettings
+        {
+            CoreFlavor = XemuLaunchSettings.CoreFlavorXBased,
+            CorePath = Path.Combine(_root, "XGridCore2.exe"),
+            WorkingDirectory = _root,
+            DvdPath = disc,
+        };
+        File.WriteAllBytes(settings.CorePath, [0]);
+
+        Assert.Empty(settings.Validate());
+
+        XemuLaunchSettings tooMuchRam = settings with { RamMb = 256 };
+        Assert.Contains(
+            tooMuchRam.Validate(),
+            error => error.Contains("secondary xbased core", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Validate_XBasedRejectsChihiro()
+    {
+        string disc = Path.Combine(_root, "game.iso");
+        File.WriteAllBytes(disc, [0]);
+        var settings = new XemuLaunchSettings
+        {
+            CoreFlavor = XemuLaunchSettings.CoreFlavorXBased,
+            CorePath = Path.Combine(_root, "XGridCore2.exe"),
+            Machine = XemuLaunchSettings.MachineChihiro,
+            WorkingDirectory = _root,
+            DvdPath = disc,
+        };
+        File.WriteAllBytes(settings.CorePath, [0]);
+
+        Assert.Contains(settings.Validate(), error => error.Contains("Chihiro", StringComparison.Ordinal));
     }
 
     [Fact]

@@ -205,6 +205,103 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
     }
 
     /// <summary>
+    /// Returns the Core2 host arguments for an xbased launch. Core2 has no
+    /// xemu.toml: its host consumes the data directory, window geometry,
+    /// picture options, disc path and xbased core options directly.
+    /// </summary>
+    /// <param name="settings">Validated launch settings.</param>
+    public static IReadOnlyList<string> BuildCore2Arguments(XemuLaunchSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        var arguments = new List<string>
+        {
+            "--data-dir",
+            settings.WorkingDirectory,
+            "--width",
+            settings.WindowWidth.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            "--height",
+            settings.WindowHeight.ToString(System.Globalization.CultureInfo.InvariantCulture),
+        };
+        if (settings.FullscreenOnStartup)
+        {
+            arguments.Add("--fullscreen");
+        }
+
+        arguments.Add("--scale");
+        arguments.Add(settings.SurfaceScale.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        arguments.Add("--aspect");
+        arguments.Add(string.Equals(settings.Fit, "stretch", StringComparison.Ordinal)
+            ? "stretch"
+            : settings.AspectRatio switch
+            {
+                "4x3" => "4:3",
+                "16x9" => "16:9",
+                _ => "auto",
+            });
+        arguments.Add("--upscale");
+        arguments.Add(settings.IntegerScale
+            ? "integer"
+            : settings.PresentationFilter switch
+            {
+                "nearest" => "nearest",
+                "fsr" => "fsr",
+                _ => string.Equals(settings.Filtering, "nearest", StringComparison.Ordinal) ? "nearest" : "bilinear",
+            });
+        arguments.Add("--fxaa");
+        arguments.Add(settings.Fxaa ? "1" : "0");
+        arguments.Add("--downsample");
+        arguments.Add(settings.Downsample.ToString(System.Globalization.CultureInfo.InvariantCulture));
+
+        if (string.IsNullOrWhiteSpace(settings.DvdPath))
+        {
+            arguments.Add("none");
+        }
+        else
+        {
+            arguments.Add(settings.DvdPath);
+        }
+
+        arguments.Add("ram=" + (settings.RamMb == 128 ? "128" : "64"));
+        arguments.Add(settings.AudioSurround ? "audio=5.1" : "audio=stereo");
+        arguments.Add(settings.Hrtf ? "hrtf=1" : "hrtf=0");
+        arguments.Add("avpack=" + (settings.AvPack switch
+        {
+            "scart" => "scart",
+            "svideo" => "svideo",
+            "hdtv" or "vga" => "hdtv",
+            _ => "standard",
+        }));
+        string? language = settings.EepromLanguage switch
+        {
+            "english" => "lang=1",
+            "japanese" => "lang=2",
+            "german" => "lang=3",
+            "french" => "lang=4",
+            "spanish" => "lang=5",
+            "italian" => "lang=6",
+            "korean" => "lang=7",
+            "chinese" => "lang=8",
+            "portuguese" => "lang=9",
+            _ => null,
+        };
+        if (language is not null)
+        {
+            arguments.Add(language);
+        }
+
+        if (string.Equals(settings.EepromVideoPal60, "on", StringComparison.Ordinal))
+        {
+            arguments.Add("pal60=1");
+        }
+        else if (string.Equals(settings.EepromVideoPal60, "off", StringComparison.Ordinal))
+        {
+            arguments.Add("pal60=0");
+        }
+
+        return arguments;
+    }
+
+    /// <summary>
     /// Bridges the Chihiro network board's hub 0 to the linked cabinets over
     /// TCP. The host listens on port + each other cabinet's number; a client
     /// connects to the host on port + its own number. QEMU's socket netdev
@@ -674,7 +771,14 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
             throw new InvalidOperationException("The core process was already started.");
         }
 
-        _ = WriteConfiguration(_settings);
+        if (_settings.IsXBased)
+        {
+            _settings.EnsureValid();
+        }
+        else
+        {
+            _ = WriteConfiguration(_settings);
+        }
 
         try
         {
@@ -688,10 +792,24 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
             Log.Debug(exception, "Could not remove the previous control port file");
         }
 
-        string arguments = "-config_path " + Quote(ConfigPath);
-        foreach (string argument in BuildExtraArguments(_settings))
+        string arguments;
+        if (_settings.IsXBased)
         {
-            arguments += " " + Quote(argument);
+            var parts = new List<string>();
+            foreach (string argument in BuildCore2Arguments(_settings))
+            {
+                parts.Add(Quote(argument));
+            }
+
+            arguments = string.Join(' ', parts);
+        }
+        else
+        {
+            arguments = "-config_path " + Quote(ConfigPath);
+            foreach (string argument in BuildExtraArguments(_settings))
+            {
+                arguments += " " + Quote(argument);
+            }
         }
 
         var startInfo = new ProcessStartInfo
@@ -852,12 +970,14 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
 
         if (_window == IntPtr.Zero && IsRunning)
         {
-            // The core titles its console window Console; fall back to the
-            // largest visible window for an older core.
-            _window = XemuWindowLocator.FindTitled(ProcessId, XemuWindowLocator.CoreTitle);
+            // The primary core titles its console window Console and Core2
+            // titles its window Console2; fall back to the largest visible
+            // window for an older core.
+            string title = XemuWindowLocator.TitleFor(_settings.IsXBased);
+            _window = XemuWindowLocator.FindTitled(ProcessId, title);
             if (_window == IntPtr.Zero)
             {
-                _window = XemuWindowLocator.Find(ProcessId);
+                _window = XemuWindowLocator.Find(ProcessId, title);
             }
         }
 
@@ -887,7 +1007,8 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
                 window = TryFindWindow();
                 if (window == IntPtr.Zero)
                 {
-                    window = XemuWindowLocator.FindAnyWindow(ProcessId);
+                    window = XemuWindowLocator.FindAnyWindow(
+                        ProcessId, XemuWindowLocator.TitleFor(_settings.IsXBased));
                 }
 
                 _window = window;

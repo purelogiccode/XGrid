@@ -15,6 +15,9 @@ public static class XemuPaths
     /// <summary>Environment variable that overrides the core executable path.</summary>
     public const string CorePathVariable = "XGRID_CORE";
 
+    /// <summary>Environment variable that overrides the secondary Core2 executable path.</summary>
+    public const string SecondaryCorePathVariable = "XGRID_CORE2";
+
     /// <summary>Legacy environment variable kept as a fallback for older scripts.</summary>
     public const string LegacyCorePathVariable = "XGRID_XEMU_CORE";
 
@@ -24,10 +27,22 @@ public static class XemuPaths
         get { return Path.Combine("core", "xgrid", CoreExecutableName); }
     }
 
+    /// <summary>Relative path of the packaged secondary Core2.</summary>
+    public static string PackagedSecondaryCoreRelativePath
+    {
+        get { return Path.Combine("core", "xgrid2", SecondaryCoreExecutableName); }
+    }
+
     /// <summary>Relative path of the core built from the tracked <c>core/</c> tree.</summary>
     public static string BuiltCoreRelativePath
     {
         get { return Path.Combine("core", "dist", CoreExecutableName); }
+    }
+
+    /// <summary>Relative path of the secondary Core2 built from the tracked tree.</summary>
+    public static string BuiltSecondaryCoreRelativePath
+    {
+        get { return Path.Combine("core", "dist", "xgrid2", SecondaryCoreExecutableName); }
     }
 
     /// <summary>Relative path of the development core (repository layout).</summary>
@@ -37,6 +52,8 @@ public static class XemuPaths
     }
 
     private static string CoreExecutableName => OperatingSystem.IsWindows() ? "XGridCore.exe" : "XGridCore";
+
+    private static string SecondaryCoreExecutableName => OperatingSystem.IsWindows() ? "XGridCore2.exe" : "XGridCore2";
 
     private static string LegacyCoreExecutableName => OperatingSystem.IsWindows() ? "xemu.exe" : "xemu";
 
@@ -101,6 +118,37 @@ public static class XemuPaths
     }
 
     /// <summary>
+    /// Returns the secondary Core2 executable to launch: the explicit path
+    /// when it exists, then the <c>XGRID_CORE2</c> override, then the packaged
+    /// <c>core/xgrid2/XGridCore2.exe</c> layout, then the build output under
+    /// <c>core/dist/xgrid2</c> found by walking up from the application and the
+    /// current directory.
+    /// </summary>
+    /// <param name="explicitPath">A Core2 path the user configured, or null.</param>
+    /// <returns>The absolute path, or null when no secondary core was found.</returns>
+    public static string? FindSecondaryCore(string? explicitPath = null)
+    {
+        if (!string.IsNullOrWhiteSpace(explicitPath) && File.Exists(explicitPath))
+        {
+            return Path.GetFullPath(explicitPath);
+        }
+
+        string? fromEnvironment = FindEnvironmentPath(SecondaryCorePathVariable);
+        if (fromEnvironment is not null)
+        {
+            return fromEnvironment;
+        }
+
+        string packaged = Path.Combine(AppContext.BaseDirectory, PackagedSecondaryCoreRelativePath);
+        if (File.Exists(packaged))
+        {
+            return Path.GetFullPath(packaged);
+        }
+
+        return FindFirstUpwards(BuiltSecondaryCoreRelativePath);
+    }
+
+    /// <summary>
     /// Returns the directory that holds the development firmware images
     /// (<c>data/xemu</c> with the MCPX ROM, flash ROM, EEPROM and HDD), or null.
     /// </summary>
@@ -123,13 +171,15 @@ public static class XemuPaths
 
     private static string? FindEnvironmentCore()
     {
-        foreach (string name in new[] { CorePathVariable, LegacyCorePathVariable })
+        return FindEnvironmentPath(CorePathVariable) ?? FindEnvironmentPath(LegacyCorePathVariable);
+    }
+
+    private static string? FindEnvironmentPath(string variable)
+    {
+        string? value = Environment.GetEnvironmentVariable(variable);
+        if (!string.IsNullOrWhiteSpace(value) && File.Exists(value))
         {
-            string? value = Environment.GetEnvironmentVariable(name);
-            if (!string.IsNullOrWhiteSpace(value) && File.Exists(value))
-            {
-                return Path.GetFullPath(value);
-            }
+            return Path.GetFullPath(value);
         }
 
         return null;

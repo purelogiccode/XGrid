@@ -23,6 +23,17 @@ public static class RendererChoices
             return [CoreCapabilities.RendererAuto, CoreCapabilities.RendererOpenGl, CoreCapabilities.RendererVulkan, CoreCapabilities.RendererNull];
         }
 
+        if (capabilities.IsXBased)
+        {
+            var xbasedKeys = new List<string> { CoreCapabilities.RendererAuto };
+            if (capabilities.SupportsVulkan)
+            {
+                xbasedKeys.Add(CoreCapabilities.RendererVulkan);
+            }
+
+            return xbasedKeys;
+        }
+
         var keys = new List<string> { CoreCapabilities.RendererAuto, CoreCapabilities.RendererOpenGl };
         if (capabilities.SupportsVulkan)
         {
@@ -123,6 +134,11 @@ public static class RendererChoices
         if (capabilities is null)
         {
             return "This emulator does not report which renderers it has. Auto uses Vulkan when it starts; a failed device falls back to OpenGL.";
+        }
+
+        if (capabilities.IsXBased)
+        {
+            return "The secondary xbased core renders with Vulkan.";
         }
 
         if (!capabilities.SupportsVulkan)

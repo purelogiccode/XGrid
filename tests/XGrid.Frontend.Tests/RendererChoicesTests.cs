@@ -50,6 +50,17 @@ public sealed class RendererChoicesTests : IDisposable
     }
 
     [Fact]
+    public void Keys_ForTheXBasedCoreOfferOnlyVulkanAndAuto()
+    {
+        CoreCapabilities xbased = Read("""{"core":"xbased","renderers":["VULKAN"]}""");
+
+        Assert.Equal(
+            [CoreCapabilities.RendererAuto, CoreCapabilities.RendererVulkan],
+            RendererChoices.Keys(xbased));
+        Assert.Contains("Vulkan", RendererChoices.Hint(xbased), StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public void Keys_KeepVulkanWhenTheCoreDoesNotReport()
     {
         // No manifest: the shell cannot prove Vulkan is missing, so an older

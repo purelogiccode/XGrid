@@ -272,7 +272,10 @@ its own `Console2` window, reads the XGrid input section, exposes the loopback
 control channel (`HELLO`, `PAUSE`, `STEP`, `SPEED`, `STOP`, window fullscreen
 and a subset of picture options) and draws every pixel itself. The tracked
 `core/xbased/` tree has no xbased executable target or UI code; only the core
-libraries, core tests and dependency fetcher remain.
+libraries, core tests and dependency fetcher remain. Point **Settings → Emulator
+binary** at `XGridCore2.exe` to launch it from the shell; its manifest
+(`core: "xbased"`) selects Core2's launch contract, which needs a disc image or
+game folder but no xemu firmware/HDD image.
 
 ## Run the shell
 

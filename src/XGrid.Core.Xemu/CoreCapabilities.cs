@@ -19,6 +19,12 @@ public sealed class CoreCapabilities
     /// <summary>File name of the manifest beside the core executable.</summary>
     public const string FileName = "xgrid-core.json";
 
+    /// <summary>Manifest core id for the xemu-lineage primary core.</summary>
+    public const string CoreXGrid = "xgrid";
+
+    /// <summary>Manifest core id for the xbased secondary core.</summary>
+    public const string CoreXBased = "xbased";
+
     /// <summary>Renderer key the manifest and the shell share for OpenGL.</summary>
     public const string RendererOpenGl = "OPENGL";
 
@@ -31,14 +37,25 @@ public sealed class CoreCapabilities
     /// <summary>Renderer key that selects Vulkan when the build has it.</summary>
     public const string RendererAuto = "AUTO";
 
-    private CoreCapabilities(string version, string build, IReadOnlyList<string> renderers, IReadOnlyList<string> audioDrivers)
+    private CoreCapabilities(
+        string core,
+        string version,
+        string build,
+        IReadOnlyList<string> renderers,
+        IReadOnlyList<string> audioDrivers,
+        IReadOnlyList<string> features)
     {
+        Core = core;
         Version = version;
         Build = build;
         Renderers = renderers;
         AudioDrivers = audioDrivers;
+        Features = features;
         SupportsVulkan = renderers.Contains(RendererVulkan, StringComparer.OrdinalIgnoreCase);
     }
+
+    /// <summary>Gets the core id the manifest describes (<c>xgrid</c> or <c>xbased</c>).</summary>
+    public string Core { get; }
 
     /// <summary>Gets the emulator version the manifest describes.</summary>
     public string Version { get; }
@@ -52,6 +69,12 @@ public sealed class CoreCapabilities
     /// <summary>Gets the audio driver keys the build registered.</summary>
     public IReadOnlyList<string> AudioDrivers { get; }
 
+    /// <summary>Gets the feature keys the build reports.</summary>
+    public IReadOnlyList<string> Features { get; }
+
+    /// <summary>Gets a value indicating whether the manifest describes the xbased secondary core.</summary>
+    public bool IsXBased => string.Equals(Core, CoreXBased, StringComparison.OrdinalIgnoreCase);
+
     /// <summary>Gets a value indicating whether the build has the Vulkan renderer.</summary>
     public bool SupportsVulkan { get; }
 
@@ -61,6 +84,14 @@ public sealed class CoreCapabilities
     public bool Has(string renderer)
     {
         return Renderers.Contains(renderer, StringComparer.OrdinalIgnoreCase);
+    }
+
+    /// <summary>Returns whether the manifest reports one feature key.</summary>
+    /// <param name="feature">Feature key, such as <c>save-states</c>.</param>
+    /// <returns><see langword="true"/> when the key is listed.</returns>
+    public bool HasFeature(string feature)
+    {
+        return Features.Contains(feature, StringComparer.OrdinalIgnoreCase);
     }
 
     /// <summary>
@@ -105,6 +136,15 @@ public sealed class CoreCapabilities
                 return null;
             }
 
+            string core = root.TryGetProperty("core", out JsonElement coreElement)
+                && coreElement.ValueKind == JsonValueKind.String
+                    ? coreElement.GetString()?.Trim().ToLowerInvariant() ?? string.Empty
+                    : string.Empty;
+            if (core.Length == 0)
+            {
+                core = CoreXGrid;
+            }
+
             string version = root.TryGetProperty("version", out JsonElement versionElement)
                 && versionElement.ValueKind == JsonValueKind.String
                     ? versionElement.GetString() ?? string.Empty
@@ -140,7 +180,21 @@ public sealed class CoreCapabilities
                 }
             }
 
-            return new CoreCapabilities(version, build, renderers, audioDrivers);
+            var features = new List<string>();
+            if (root.TryGetProperty("features", out JsonElement featureElement)
+                && featureElement.ValueKind == JsonValueKind.Array)
+            {
+                foreach (JsonElement entry in featureElement.EnumerateArray())
+                {
+                    if (entry.ValueKind == JsonValueKind.String
+                        && entry.GetString()?.Trim() is { Length: > 0 } feature)
+                    {
+                        features.Add(feature.ToLowerInvariant());
+                    }
+                }
+            }
+
+            return new CoreCapabilities(core, version, build, renderers, audioDrivers, features);
         }
         catch (Exception exception) when (exception is IOException or JsonException or UnauthorizedAccessException)
         {
