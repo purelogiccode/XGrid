@@ -631,6 +631,143 @@ jobs:
           retention-days: 3
 
   # ---------------------------------------------------------------------------
+  # Secondary xbased core (Core2) on Windows x64. Builds with the MSYS2 CLANG64
+  # toolchain, runs the host protocol tests and the xbased HLE host tests, and
+  # checks the manifest/CLI. Nightly and manual dispatch, like the primary
+  # Windows native job; the GPU smoke job below consumes the uploaded build.
+  # ---------------------------------------------------------------------------
+  native-core2-windows:
+    name: Core2 build (Windows x64)
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install MSYS2 CLANG64 toolchain
+        id: msys2
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: CLANG64
+          update: false
+          install: >-
+            mingw-w64-clang-x86_64-clang
+            mingw-w64-clang-x86_64-lld
+            mingw-w64-clang-x86_64-compiler-rt
+            mingw-w64-clang-x86_64-libc++
+            mingw-w64-clang-x86_64-zlib
+            mingw-w64-clang-x86_64-winpthreads
+            mingw-w64-clang-x86_64-cmake
+            mingw-w64-clang-x86_64-ninja
+            git
+
+      - name: Export the MSYS2 root
+        shell: pwsh
+        run: |
+          $root = '${{ steps.msys2.outputs.msys2-location }}'
+          if ([string]::IsNullOrWhiteSpace($root)) {
+            throw 'The MSYS2 setup action did not report its location.'
+          }
+          "MSYS2_ROOT=$root" >> $env:GITHUB_ENV
+
+      - name: Build Core2 and run its host tests
+        shell: pwsh
+        run: pwsh -File scripts/build-native-xbased.ps1 -HostTests
+
+      - name: Check the Core2 manifest and CLI
+        shell: pwsh
+        run: |
+          $dist = 'core/dist/xgrid2'
+          $manifest = Get-Content "$dist/xgrid-core.json" -Raw | ConvertFrom-Json
+          if ([string]$manifest.core -ne 'xbased') {
+            throw "Unexpected Core2 manifest core '$([string]$manifest.core)'."
+          }
+          if ([string]$manifest.version -ne '1.4.10') {
+            throw "Unexpected Core2 manifest version '$([string]$manifest.version)'."
+          }
+          if (@($manifest.renderers) -notcontains 'VULKAN') {
+            throw 'The Core2 manifest does not list VULKAN.'
+          }
+          foreach ($feature in @(
+              'playback', 'present', 'input', 'stats', 'diagnostics', 'events',
+              'screenshots', 'save-states', 'guest-memory', 'cheats', 'mods',
+              'input-recording', 'tas', 'frame-hash', 'network-nat',
+              'network-lan-udp', 'console-profile', 'vulkan-device')) {
+            if (@($manifest.features) -notcontains $feature) {
+              throw "The Core2 manifest is missing feature '$feature'."
+            }
+          }
+          & "$dist/XGridCore2.exe" --help 2>&1 | Out-Null
+          if ($LASTEXITCODE -ne 0) {
+            throw "XGridCore2 --help failed ($LASTEXITCODE)."
+          }
+          foreach ($file in @(
+              'XGridCore2.exe', 'xgrid-core.json', 'COPYING', 'LICENSE',
+              'librashader.dll', 'shaders/stock.slang')) {
+            if (-not (Test-Path "$dist/$file")) {
+              throw "The Core2 build is missing $file."
+            }
+          }
+
+      - name: Build and run the xbased HLE host tests
+        shell: pwsh
+        run: |
+          $env:PATH = (Join-Path $env:MSYS2_ROOT 'clang64/bin') + ';' + $env:PATH
+          $deps = (Join-Path (Get-Location) 'wt-data/xbased-deps').Replace('\', '/')
+          cmake -S core/xbased/tests/hle -B wt-data/xbased-hle-tests -G Ninja `
+            -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang "-DNC_DEPS=$deps"
+          if ($LASTEXITCODE -ne 0) { throw "CMake configure failed ($LASTEXITCODE)." }
+          ninja -C wt-data/xbased-hle-tests
+          if ($LASTEXITCODE -ne 0) { throw "Building the xbased host tests failed ($LASTEXITCODE)." }
+          ctest --test-dir wt-data/xbased-hle-tests --output-on-failure -j 4
+          if ($LASTEXITCODE -ne 0) { throw "The xbased host tests failed ($LASTEXITCODE)." }
+
+      - name: Upload the Core2 build
+        uses: actions/upload-artifact@v7
+        with:
+          name: native-core2-win-x64
+          path: core/dist/xgrid2
+          if-no-files-found: error
+          retention-days: 3
+
+  # ---------------------------------------------------------------------------
+  # Core2 GPU smoke launch on the self-hosted Windows Vulkan host. Needs a
+  # bootable disc; uses the same XGRID_RENDER_PARITY_DISC variable as the
+  # render-parity job and is skipped until it is configured.
+  # ---------------------------------------------------------------------------
+  native-core2-windows-smoke:
+    name: Core2 smoke (Windows x64 GPU)
+    if: >
+      (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule') &&
+      vars.XGRID_RENDER_PARITY_DISC != ''
+    needs: [native-core2-windows]
+    runs-on: [self-hosted, Windows, X64, repofleet-ci, gpu]
+    timeout-minutes: 20
+    env:
+      XGRID_RENDER_PARITY_DISC: ${{ vars.XGRID_RENDER_PARITY_DISC }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: native-core2-win-x64
+          path: core/dist/xgrid2
+
+      - name: Smoke-launch the built Core2
+        shell: pwsh
+        run: pwsh -File scripts/core2-smoke.ps1 -Exe core/dist/xgrid2/XGridCore2.exe -Disc "$env:XGRID_RENDER_PARITY_DISC"
+
+      - name: Upload the smoke log
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v7
+        with:
+          name: core2-smoke-log
+          path: wt-data/core2-smoke/core2-smoke.log
+          if-no-files-found: ignore
+          retention-days: 3
+
+  # ---------------------------------------------------------------------------
   # Native core on Windows ARM64. Separate from the x64 job so a CLANGARM64
   # failure is reported on its own and does not skip the GPU parity jobs.
   # ---------------------------------------------------------------------------

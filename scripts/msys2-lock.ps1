@@ -6,12 +6,15 @@
 # describe it.
 #
 # Usage:
-#   pwsh -File scripts/msys2-lock.ps1            # compare installed packages
-#   pwsh -File scripts/msys2-lock.ps1 -Write     # refresh the lock after review
+#   pwsh -File scripts/msys2-lock.ps1              # compare installed MINGW64 packages
+#   pwsh -File scripts/msys2-lock.ps1 -Write       # refresh the lock after review
+#   pwsh -File scripts/msys2-lock.ps1 -Core2       # compare installed CLANG64 packages
+#   pwsh -File scripts/msys2-lock.ps1 -Core2 -Write
 #
 # Run this on the Windows build host, not on a Linux CI runner.
 param(
     [switch]$Write,
+    [switch]$Core2,
     [string]$Pacman = '',
     [string]$Lock = ''
 )
@@ -20,8 +23,9 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
 $root = Split-Path -Parent $PSScriptRoot
+$defaultLock = if ($Core2) { 'core/xbased-clang64-packages.lock' } else { 'core/msys2-packages.lock' }
 $lockPath = if ([string]::IsNullOrWhiteSpace($Lock)) {
-    Join-Path $root 'core/msys2-packages.lock'
+    Join-Path $root $defaultLock
 }
 elseif ([System.IO.Path]::IsPathRooted($Lock)) {
     $Lock
@@ -29,6 +33,9 @@ elseif ([System.IO.Path]::IsPathRooted($Lock)) {
 else {
     Join-Path $root $Lock
 }
+$toolchain = if ($Core2) { 'CLANG64' } else { 'MINGW64' }
+$product = if ($Core2) { 'Core2 (xbased) build' } else { 'Windows XGrid core' }
+$verifyCommand = if ($Core2) { 'pwsh -File scripts/msys2-lock.ps1 -Core2' } else { 'pwsh -File scripts/msys2-lock.ps1' }
 
 $pacmanPath = if (-not [string]::IsNullOrWhiteSpace($Pacman)) {
     $Pacman
@@ -47,7 +54,7 @@ if (-not $pacmanPath -or -not (Test-Path $pacmanPath)) {
 # Build tools and the direct runtime libraries that the Windows core links or
 # redistributes. Transitive packages (nghttp2, idn2, brotli, ...) ship too, so
 # they are recorded as well.
-$packages = @(
+$packagesPrimary = @(
     'mingw-w64-x86_64-brotli'
     'mingw-w64-x86_64-cmake'
     'mingw-w64-x86_64-curl'
@@ -82,7 +89,66 @@ $packages = @(
     'mingw-w64-x86_64-xxhash'
     'mingw-w64-x86_64-zlib'
     'mingw-w64-x86_64-zstd'
-) | Sort-Object -Unique
+)
+
+# The CLANG64 toolchain and CMake closure that builds Core2; xbased vendors
+# its SDL3 and libs, so the C/C++ toolchain, ninja and CMake's zlib/runtime
+# dependencies are the host packages it relies on.
+$packagesCore2 = @(
+    'mingw-w64-clang-x86_64-brotli'
+    'mingw-w64-clang-x86_64-bzip2'
+    'mingw-w64-clang-x86_64-ca-certificates'
+    'mingw-w64-clang-x86_64-clang'
+    'mingw-w64-clang-x86_64-clang-libs'
+    'mingw-w64-clang-x86_64-cmake'
+    'mingw-w64-clang-x86_64-compiler-rt'
+    'mingw-w64-clang-x86_64-cppdap'
+    'mingw-w64-clang-x86_64-crt'
+    'mingw-w64-clang-x86_64-curl'
+    'mingw-w64-clang-x86_64-expat'
+    'mingw-w64-clang-x86_64-gettext-runtime'
+    'mingw-w64-clang-x86_64-gmp'
+    'mingw-w64-clang-x86_64-gnutls'
+    'mingw-w64-clang-x86_64-headers'
+    'mingw-w64-clang-x86_64-jsoncpp'
+    'mingw-w64-clang-x86_64-libarchive'
+    'mingw-w64-clang-x86_64-libb2'
+    'mingw-w64-clang-x86_64-libc++'
+    'mingw-w64-clang-x86_64-libc++-runtime'
+    'mingw-w64-clang-x86_64-libffi'
+    'mingw-w64-clang-x86_64-libiconv'
+    'mingw-w64-clang-x86_64-libidn2'
+    'mingw-w64-clang-x86_64-libpsl'
+    'mingw-w64-clang-x86_64-libssh2'
+    'mingw-w64-clang-x86_64-libtasn1'
+    'mingw-w64-clang-x86_64-libunistring'
+    'mingw-w64-clang-x86_64-libunwind'
+    'mingw-w64-clang-x86_64-libuv'
+    'mingw-w64-clang-x86_64-libwinpthread'
+    'mingw-w64-clang-x86_64-libxml2'
+    'mingw-w64-clang-x86_64-lld'
+    'mingw-w64-clang-x86_64-llvm-libs'
+    'mingw-w64-clang-x86_64-llvm-tools'
+    'mingw-w64-clang-x86_64-lz4'
+    'mingw-w64-clang-x86_64-nettle'
+    'mingw-w64-clang-x86_64-nghttp2'
+    'mingw-w64-clang-x86_64-nghttp3'
+    'mingw-w64-clang-x86_64-ngtcp2'
+    'mingw-w64-clang-x86_64-ninja'
+    'mingw-w64-clang-x86_64-openssl'
+    'mingw-w64-clang-x86_64-p11-kit'
+    'mingw-w64-clang-x86_64-pcre2'
+    'mingw-w64-clang-x86_64-pkgconf'
+    'mingw-w64-clang-x86_64-rhash'
+    'mingw-w64-clang-x86_64-wineditline'
+    'mingw-w64-clang-x86_64-winpthreads'
+    'mingw-w64-clang-x86_64-xz'
+    'mingw-w64-clang-x86_64-zlib'
+    'mingw-w64-clang-x86_64-zstd'
+)
+
+$packages = if ($Core2) { $packagesCore2 } else { $packagesPrimary }
+$packages = $packages | Sort-Object -Unique
 
 $query = & $pacmanPath -Q 2>&1
 if ($LASTEXITCODE -ne 0) {
@@ -103,10 +169,10 @@ if ($Write) {
     }
 
     $lines = [System.Collections.Generic.List[string]]::new()
-    $lines.Add('# MSYS2 MINGW64 package lock for the Windows XGrid core.')
+    $lines.Add("# MSYS2 $toolchain package lock for the $product.")
     $lines.Add('# Generated ' + (Get-Date -Format 'yyyy-MM-dd') + ' by scripts/msys2-lock.ps1 -Write.')
     $lines.Add('# This is the build-host package set; it is not a Meson dependency lock.')
-    $lines.Add('# Verify with: pwsh -File scripts/msys2-lock.ps1')
+    $lines.Add("# Verify with: $verifyCommand")
     $lines.Add('# Format: <package> <version>')
     foreach ($name in $packages) {
         $lines.Add("$name $($installed[$name])")
@@ -123,7 +189,8 @@ if ($Write) {
 }
 
 if (-not (Test-Path $lockPath)) {
-    throw "missing $lockPath; run 'pwsh -File scripts/msys2-lock.ps1 -Write' on the build host."
+    $writeCommand = if ($Core2) { 'pwsh -File scripts/msys2-lock.ps1 -Core2 -Write' } else { 'pwsh -File scripts/msys2-lock.ps1 -Write' }
+    throw "missing $lockPath; run '$writeCommand' on the build host."
 }
 
 $expected = @{}
@@ -164,4 +231,4 @@ if ($problems.Count -gt 0) {
     exit 1
 }
 
-Write-Host ("MSYS2 lock OK: {0} packages match {1}" -f $packages.Count, $lockPath)
+Write-Host ("MSYS2 $toolchain lock OK: {0} packages match {1}" -f $packages.Count, $lockPath)

@@ -29,7 +29,8 @@ core/
   XEMU_VERSION, XEMU_COMMIT   lineage base markers
   XEMU_REVIEWED_COMMIT        selective-port review watermark
   dependencies.json           native dependency inventory
-  msys2-packages.lock         Windows build-host package lock
+  msys2-packages.lock         Windows build-host package lock (MINGW64)
+  xbased-clang64-packages.lock Windows Core2 build-host package lock (CLANG64)
   XGrid.Xemu.Tree.csproj      solution anchor for the native build
   dist/                       native build output (git-ignored)
 tests/                        unit, integration and compatibility tests

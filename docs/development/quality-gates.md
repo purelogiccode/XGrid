@@ -568,6 +568,16 @@ the native `XGridCore2HostTests` target covers the Core2 `MEDIA` command
 parser, XDVDFS/XBE/FATX JSON builders, and the `DISPLAY` overlay commands,
 style ranges, panel text and rasteriser.
 
+For Core2 itself, `pwsh -File scripts/build-native-xbased.ps1 -HostTests`
+builds the core and runs `XGridCore2HostTests`, the xbased HLE host tests build
+and run with `cmake`/`ctest` over `core/xbased/tests/hle`, and
+`pwsh -File scripts/core2-smoke.ps1 -Disc <bootable-disc>` performs a live
+Vulkan smoke launch (control handshake, screenshot and clean quit). CI runs the
+Windows CLANG64 build, manifest/CLI checks and both test suites in
+`native-core2-windows`, and the GPU smoke in `native-core2-windows-smoke` when
+`XGRID_RENDER_PARITY_DISC` is configured. On the Windows build host,
+`pwsh -File scripts/msys2-lock.ps1 -Core2` verifies the CLANG64 package lock.
+
 The probe cache has its own native test:
 
 ```powershell

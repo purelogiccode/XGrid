@@ -268,10 +268,25 @@ ships `core/xgrid2/` in every bundle whose staged core directory carries that
 `xgrid2/` output and `scripts/package-verify.ps1` checks its manifest identity,
 licenses, runtime library and bundled shader presets.
 
-The build needs MSYS2's **CLANG64** toolchain (`mingw-w64-clang-x86_64-clang`,
-`lld`, `compiler-rt`, `libc++`, `zlib`, `winpthreads`) and fetches its pinned
-third-party sources into `wt-data/xbased-deps` with
-`core/xbased/tools/fetch_deps.sh`. The host has no dashboard or menus: it opens
+The build needs MSYS2's **CLANG64** toolchain: the `mingw-w64-clang-x86_64-`
+packages `clang`, `lld`, `compiler-rt`, `libc++`, `zlib`, `winpthreads`,
+`cmake` and `ninja` (plus MSYS `git` for the dependency fetch). The tested host
+package closure is recorded in `core/xbased-clang64-packages.lock`; verify or
+refresh it after updating MSYS2:
+
+```powershell
+pwsh -File scripts/msys2-lock.ps1 -Core2
+pwsh -File scripts/msys2-lock.ps1 -Core2 -Write
+```
+
+`core/xbased/tools/fetch_deps.sh` clones the pinned xbased third-party sources
+(SDL3, Zydis, libslirp, xxHash, volk, glslang, SPIRV-Reflect, Vulkan-Headers,
+nv2a_vsh_cpu, libchdr, gdox, libusb, libsmb2) at their exact commits into
+`wt-data/xbased-deps`, and the build script fetches librashader 0.12.0
+(`librashader.dll`) once from its release archive with a SHA-256 check. Existing
+matching checkouts are reused; pass `-Clean` to rebuild from scratch and
+`-NoLto` for a faster non-LTO build while iterating. The host has no dashboard
+or menus: it opens
 its own `Console2` window, reads the XGrid input section, exposes the loopback
 control channel (`HELLO`, `PING`, playback, statistics/events/diagnostics,
 PNG screenshots, audio query and the supported picture options; unsupported
@@ -283,13 +298,37 @@ at `XGridCore2.exe`, to launch it from the shell; its manifest
 (`core: "xbased"`) selects Core2's launch contract, which needs a disc image or
 game folder but no xemu firmware/HDD image.
 
-The host protocol parser has a dependency-free test target; build and run it
-after the normal build:
+The host protocol parser has a dependency-free test target; `-HostTests` builds
+and runs it after the build, or run it explicitly:
 
 ```powershell
+pwsh -File scripts/build-native-xbased.ps1 -HostTests
 & 'C:\msys64\clang64\bin\ninja.exe' -C wt-data\xgrid-xbased-build XGridCore2HostTests
 .\wt-data\xgrid-xbased-build\XGridCore2HostTests.exe
 ```
+
+The xbased core's own HLE host tests build with the same CLANG64 toolchain and
+dependency checkout:
+
+```powershell
+$env:PATH = "C:\msys64\clang64\bin;$env:PATH"
+cmake -S core/xbased/tests/hle -B wt-data/xbased-hle-tests -G Ninja `
+  -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang `
+  "-DNC_DEPS=$((Get-Location).Path.Replace('\', '/'))/wt-data/xbased-deps"
+ninja -C wt-data/xbased-hle-tests
+ctest --test-dir wt-data/xbased-hle-tests --output-on-failure
+```
+
+The GPU smoke launch starts the built core against a bootable disc, waits for
+the loopback control channel, takes a screenshot and quits cleanly:
+
+```powershell
+pwsh -File scripts/core2-smoke.ps1 -Disc "E:\path\to\disc.iso"
+```
+
+CI runs the Windows CLANG64 build, manifest/CLI checks and both test suites in
+`native-core2-windows` (manual and nightly dispatch), and the GPU smoke in
+`native-core2-windows-smoke` when `XGRID_RENDER_PARITY_DISC` is configured.
 
 ## Run the shell
 
