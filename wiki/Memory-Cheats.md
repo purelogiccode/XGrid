@@ -8,7 +8,11 @@ files. Open it from **View > Memory and cheats**, the library context menu's
 The shell never maps emulator memory. Reads, writes and hashes go through the
 separate core's control channel; only guest physical RAM is accepted, so MMIO,
 ROM and device registers are refused. A core transfer is capped at 1 MiB and
-the scanner chunks its work to stay under that limit.
+the scanner chunks its work to stay under that limit. Both cores implement
+these `MEMORY` commands; Core2 advertises `guest-memory` in its manifest, so
+the hex viewer, scans, freezes and patch writes work on Core2 too. Scripted
+cheats still use the separate `CHEAT` commands that Core2 does not yet
+advertise.
 
 ## Hex viewer
 

@@ -27,12 +27,14 @@ typedef enum Xgrid2ControlResultKind {
     XGRID2_RESULT_DATA = 3,
 } Xgrid2ControlResultKind;
 
-/** One parsed control request. `text` is owned by the request. */
+/** One parsed control request. `text` and `data` are owned by the request. */
 typedef struct Xgrid2ControlRequest {
     uint32_t id;
     uint32_t argc;
     int32_t args[XGRID_COMMAND_MAX_ARGS];
     char *text;
+    unsigned char *data;
+    size_t data_length;
     Xgrid2ControlResultKind result;
     int quit_connection;
 } Xgrid2ControlRequest;
