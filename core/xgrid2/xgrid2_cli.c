@@ -125,6 +125,10 @@ int xgrid2_cli_parse(int argc, char *const argv[], Xgrid2CliOptions *out,
             out->audio_wav = argv[++i];
         } else if (!strncmp(a, "--audio-wav=", 12)) {
             out->audio_wav = a + 12;
+        } else if (!strcmp(a, "--audio-device") && i + 1 < argc) {
+            out->audio_device = argv[++i];
+        } else if (!strncmp(a, "--audio-device=", 15)) {
+            out->audio_device = a + 15;
         } else if (!strcmp(a, "--voice-workers") && i + 1 < argc) {
             out->voice_workers = argv[++i];
         } else if (!strncmp(a, "--voice-workers=", 16)) {

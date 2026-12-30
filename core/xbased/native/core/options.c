@@ -16,6 +16,7 @@
 #include <string.h>
 
 void nc_audio_set_channels(int n);  /* dev/apu/out.c */
+void nc_audio_set_device(const char *name); /* dev/apu/out.c */
 void nc_apu_set_hrtf(bool on);      /* dev/apu/apu.c */
 void nc_apu_set_workers(int n);     /* dev/apu/apu.c */
 
@@ -178,6 +179,8 @@ bool nc_option(NcOptions *o, const char *arg)
         nc_kernel_set_audio(surround);
         nc_audio_set_channels(surround ? 6 : 2);
         nc_log("xbased-app", "audio %s", surround ? "5.1 (Dolby Digital)" : "stereo");
+    } else if ((v = value(arg, "audio-device="))) {
+        nc_audio_set_device(v);
     } else if ((v = value(arg, "hrtf="))) {
         nc_apu_set_hrtf(atoi(v) != 0);          /* the 3D voices' HRTF filters (on by default) */
         nc_log("xbased-app", "HRTF filtering %s", atoi(v) ? "on" : "off");

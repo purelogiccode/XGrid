@@ -46,6 +46,8 @@ static bool audio_up(void)
     }
     return g_audio_up;
 }
+
+static SDL_AudioDeviceID selected_device(bool *missing);
 #endif
 
 /* 5.1 on a device of one or two speakers (headphones, a TV): the APU's own
@@ -61,8 +63,8 @@ void apu_out_fit_channels(void)
         return;
     }
     SDL_AudioSpec dev = {0};
-    if (SDL_GetAudioDeviceFormat(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &dev, NULL) &&
-        dev.channels > 0 && dev.channels <= 2) {
+    const SDL_AudioDeviceID dev_id = selected_device(NULL);
+    if (SDL_GetAudioDeviceFormat(dev_id, &dev, NULL) && dev.channels > 0 && dev.channels <= 2) {
         g_apu_out_channels = 2;
         nc_log("xbased-apu", "5.1: the device has %d channel%s, the six folded to stereo here",
                dev.channels, dev.channels == 1 ? "" : "s");
@@ -102,6 +104,46 @@ static struct {
  * padded with silence. The volume is the front end's, kept too. */
 static SDL_AudioStream *g_sdl;
 static float g_volume = 1.0f;
+static char g_device[256];
+
+void nc_audio_set_device(const char *name)
+{
+    snprintf(g_device, sizeof(g_device), "%s", name != NULL ? name : "");
+    if (g_device[0] != '\0') {
+        nc_log("xbased-apu", "audio device: %s", g_device);
+    }
+}
+
+#ifndef XBASED_UWP
+/* The named SDL playback device, or the default; *missing is set when a name
+ * was asked for and no playback device carries it. */
+static SDL_AudioDeviceID selected_device(bool *missing)
+{
+    if (missing != NULL) {
+        *missing = false;
+    }
+    if (g_device[0] == '\0') {
+        return SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK;
+    }
+    int count = 0;
+    SDL_AudioDeviceID *ids = SDL_GetAudioPlaybackDevices(&count);
+    SDL_AudioDeviceID found = 0;
+    for (int i = 0; ids != NULL && i < count; i++) {
+        const char *name = SDL_GetAudioDeviceName(ids[i]);
+        if (name != NULL && SDL_strcasecmp(name, g_device) == 0) {
+            found = ids[i];
+            break;
+        }
+    }
+    if (ids != NULL) {
+        SDL_free(ids);
+    }
+    if (found == 0 && missing != NULL) {
+        *missing = true;
+    }
+    return found != 0 ? found : SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK;
+}
+#endif
 
 /* WAV capture (XGrid): the mixed ring written to a 48 kHz 16-bit PCM file,
  * opened when the APU starts and finalized when the front end closes it. */
@@ -569,7 +611,17 @@ int apu_out_open(int capacity_bytes, int samples, pthread_cond_t *wake)
         g_sdl = uwp_audio_open(&spec, samples, on_sdl, NULL);
 #else
         if (up) {
-            g_sdl = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, on_sdl, NULL);
+            bool missing = false;
+            const SDL_AudioDeviceID dev_id = selected_device(&missing);
+            if (missing) {
+                nc_log("xbased-apu", "audio device %s not found; using the system default", g_device);
+            }
+            g_sdl = SDL_OpenAudioDeviceStream(dev_id, &spec, on_sdl, NULL);
+            if (g_sdl == NULL && dev_id != SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK) {
+                nc_log("xbased-apu", "audio device %s could not open (%s); using the system default",
+                       g_device, SDL_GetError());
+                g_sdl = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, on_sdl, NULL);
+            }
         }
 #endif
     }

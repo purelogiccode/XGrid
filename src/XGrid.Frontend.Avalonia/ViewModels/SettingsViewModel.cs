@@ -1938,12 +1938,21 @@ public sealed partial class SettingsViewModel : PageViewModel
     /// <summary>Gets a value indicating whether the device is a free-form backend name.</summary>
     public bool ShowAudioDeviceText => SelectedAudioBackend?.Key is
         AudioBackends.PulseAudio or AudioBackends.Alsa or AudioBackends.Jack
-        or AudioBackends.PipeWire or AudioBackends.Oss or AudioBackends.Sndio;
+        or AudioBackends.PipeWire or AudioBackends.Oss or AudioBackends.Sndio
+        || UsesCore2SdlDevice(SelectedAudioBackend?.Key);
 
     private static bool IsDeviceListBackend(string? backend)
     {
         return string.Equals(backend, AudioBackends.DirectSound, StringComparison.Ordinal)
                || string.Equals(backend, AudioBackends.Wasapi, StringComparison.Ordinal);
+    }
+
+    private bool UsesCore2SdlDevice(string? backend)
+    {
+        return _coreFeatures.IsSecondaryCore
+               && _coreFeatures.SupportsAudioDevice
+               && (string.Equals(backend, AudioBackends.Auto, StringComparison.Ordinal)
+                   || string.Equals(backend, AudioBackends.Sdl, StringComparison.Ordinal));
     }
 
     /// <summary>Gets a value indicating whether the device row is informational only.</summary>
@@ -1953,7 +1962,9 @@ public sealed partial class SettingsViewModel : PageViewModel
     public string AudioBackendHint => AudioChoices.Hint(_coreCapabilities);
 
     /// <summary>Gets the hint under the device row.</summary>
-    public string AudioDeviceHint => AudioChoices.DeviceHint(SelectedAudioBackend?.Key);
+    public string AudioDeviceHint => AudioChoices.DeviceHint(
+        SelectedAudioBackend?.Key,
+        _coreFeatures.IsSecondaryCore && _coreFeatures.SupportsAudioDevice);
 
     /// <summary>Gets the selectable voice-worker counts (0 = auto).</summary>
     public IReadOnlyList<int> VoiceWorkerOptions { get; } = [0, 1, 2, 4, 8];
@@ -2607,9 +2618,9 @@ public sealed partial class SettingsViewModel : PageViewModel
                 settings.Audio.LatencyMs.ToString(CultureInfo.InvariantCulture),
                 StringComparison.Ordinal))
             ?? AudioLatencyOptions[2];
-        _loadingAudioSettings = false;
         AudioDevice = settings.Audio.Device;
         RefreshAudioDevices();
+        _loadingAudioSettings = false;
         CommunicatorSettings communicator =
             NullSafe.Value(settings.Communicator, new CommunicatorSettings()).Clone();
         communicator.Normalize();
@@ -3161,7 +3172,7 @@ public sealed partial class SettingsViewModel : PageViewModel
         string backend = SelectedAudioBackend?.Key ?? AudioBackends.Auto;
         string device = IsDeviceListBackend(backend)
             ? SelectedAudioDevice?.Key ?? string.Empty
-            : AudioBackends.SupportsDevice(backend)
+            : AudioBackends.SupportsDevice(backend) || UsesCore2SdlDevice(backend)
                 ? AudioDevice.Trim()
                 : string.Empty;
         var audio = new AudioSettings
@@ -4508,6 +4519,11 @@ public sealed partial class SettingsViewModel : PageViewModel
             VoiceWorkers = 0;
         }
 
+        if (_coreFeatures.IsSecondaryCore && !_coreFeatures.SupportsAudioDevice)
+        {
+            AudioDevice = string.Empty;
+        }
+
         OnPropertyChanged(nameof(HasCoreRestrictions));
         OnPropertyChanged(nameof(CoreSupportNoticeText));
         OnPropertyChanged(nameof(ShowXemuFirmware));
@@ -4696,7 +4712,7 @@ public sealed partial class SettingsViewModel : PageViewModel
 
     partial void OnSelectedAudioDeviceChanged(KeyedOption? value)
     {
-        if (value is not null)
+        if (!_loadingAudioSettings && value is not null)
         {
             AudioDevice = value.Key;
         }

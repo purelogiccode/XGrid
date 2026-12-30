@@ -65,6 +65,14 @@ public static class XemuLaunchPlan
         string? core = XemuPaths.ResolveCore(settings.XemuCorePath, settings.CoreSelection);
         CoreCapabilities? capabilities = CoreCapabilities.Read(core);
         bool xbased = capabilities?.IsXBased == true;
+        bool core2AudioDevice = xbased && capabilities?.HasFeature(CoreFeature.AudioDevice) == true;
+        string audioDevice = xbased
+            ? core2AudioDevice
+              && (string.Equals(settings.Audio.Backend, AudioBackends.Auto, StringComparison.Ordinal)
+                  || string.Equals(settings.Audio.Backend, AudioBackends.Sdl, StringComparison.Ordinal))
+                ? settings.Audio.Device
+                : string.Empty
+            : settings.Audio.Device;
         string? firmwareDirectory = XemuPaths.FindFirmwareDirectory(core);
 
         string dvd = discPath ?? settings.DvdPath;
@@ -278,7 +286,7 @@ public static class XemuLaunchPlan
             VolumeLimit = settings.Audio.VolumeLimit,
             VoiceWorkers = settings.Audio.VoiceWorkers,
             AudioBackend = settings.Audio.Backend,
-            AudioDevice = settings.Audio.Device,
+            AudioDevice = audioDevice,
             AudioLatencyMilliseconds = settings.Audio.LatencyMs,
             AudioWavPath = string.Equals(settings.Audio.Backend, AudioSettings.BackendWav, StringComparison.Ordinal)
                 ? Path.Combine(workingDirectory, "audio.wav")

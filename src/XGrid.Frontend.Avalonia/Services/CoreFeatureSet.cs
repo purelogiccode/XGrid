@@ -130,6 +130,9 @@ public static class CoreFeature
     /// <summary>WAV audio capture.</summary>
     public const string AudioWav = "audio-wav";
 
+    /// <summary>Optional SDL playback device selection by name (Core2).</summary>
+    public const string AudioDevice = "audio-device";
+
     /// <summary>Software FPU option.</summary>
     public const string SoftFpu = "soft-fpu";
 
@@ -335,6 +338,9 @@ public sealed class CoreFeatureSet
 
     /// <summary>Gets a value indicating whether the core supports WAV audio capture.</summary>
     public bool SupportsAudioWav => Has(CoreFeature.AudioWav);
+
+    /// <summary>Gets a value indicating whether the core supports SDL playback device selection.</summary>
+    public bool SupportsAudioDevice => Has(CoreFeature.AudioDevice);
 
     /// <summary>Gets a value indicating whether the core supports the software FPU option.</summary>
     public bool SupportsSoftFpu => Has(CoreFeature.SoftFpu);

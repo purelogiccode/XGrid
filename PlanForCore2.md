@@ -170,6 +170,12 @@ return `ERR` with a stable status so the shell can degrade cleanly.
   in release builds); the manifest advertises `audio-voice-workers`, Settings
   offers **Voice workers** (0-16) for Core2, and the launch plan/argument tests
   cover the mapping.
+- [x] SDL playback device selection: `--audio-device NAME` passes xbased's
+  `audio-device=` option (patch 0017), resolving the name against SDL's playback
+  list with default fallback and selected-device 5.1 fitting; the manifest
+  advertises `audio-device`, Settings offers a free-form device field for
+  Core2's Auto/SDL backends, and launch/validation tests cover gating and
+  argument mapping.
 - [ ] Memory units: image-backed `XMU` attach/detach/status/path. Core2 returns
   a stable unsupported command result (`XMU STATUS` Failed, `XMU ERROR` message,
   `XMU ATTACH`/`DETACH` `ERR -2`, `ATTACHED` 0, `PATH` empty) and the manifest

@@ -97,6 +97,7 @@ public sealed class CoreSelectionShellTests : IDisposable
         saved.Audio.Backend = AudioBackends.Wasapi;
         saved.Graphics.Renderer = GraphicsSettings.RendererOpenGl;
         saved.Filter = "vhs";
+        saved.Audio.Device = "Old primary device";
         saved.Graphics.Hdr = true;
         saved.Graphics.PresentMode = GraphicsSettings.PresentModeMailbox;
         saved.Graphics.FullscreenExclusive = true;
@@ -200,6 +201,7 @@ public sealed class CoreSelectionShellTests : IDisposable
             Assert.Equal(NetworkSettings.ProfileDefault, reloaded.Network.Profile);
             Assert.Equal(string.Empty, reloaded.Graphics.ShaderRuntimePath);
             Assert.Equal(string.Empty, reloaded.Graphics.PreferredVulkanDevice);
+            Assert.Equal(string.Empty, reloaded.Audio.Device);
             Assert.False(reloaded.Graphics.Hdr);
             Assert.False(reloaded.Graphics.FullscreenExclusive);
             return true;
@@ -274,6 +276,41 @@ public sealed class CoreSelectionShellTests : IDisposable
             EmulatorSettings reloaded = new SettingsStore(_directory).Load();
             Assert.Equal(AudioBackends.Wav, reloaded.Audio.Backend);
             Assert.Equal(4, reloaded.Audio.VoiceWorkers);
+            return true;
+        });
+    }
+
+    [Fact]
+    public void ExplicitCore2ManifestWithAudioDevice_OffersSdlDeviceText()
+    {
+        string coreDirectory = Path.Combine(_directory, "core2-audio-device");
+        Directory.CreateDirectory(coreDirectory);
+        string core = Path.Combine(coreDirectory, "XGridCore2.exe");
+        File.WriteAllBytes(core, [0]);
+        File.WriteAllText(
+            Path.Combine(coreDirectory, CoreCapabilities.FileName),
+            """{"core":"xbased","version":"1.4.10","build":"abc123","renderers":["VULKAN"],"audioDrivers":["sdl"],"features":["playback","present","input","audio-device"]}""");
+        var store = new SettingsStore(_directory);
+        EmulatorSettings saved = store.Load();
+        saved.CoreSelection = EmulatorSettings.CoreSelectionExplicit;
+        saved.XemuCorePath = core;
+        saved.Audio.Backend = AudioBackends.Sdl;
+        saved.Audio.Device = "Speakers (USB Audio)";
+        store.Save(saved);
+
+        _headless.Run(() =>
+        {
+            using var shell = new MainWindowViewModel();
+            SettingsViewModel settings = shell.Settings;
+
+            Assert.True(settings.ShowAudioDeviceText);
+            Assert.False(settings.ShowAudioDeviceHint);
+            Assert.Contains("SDL", settings.AudioDeviceHint, StringComparison.Ordinal);
+            Assert.Equal("Speakers (USB Audio)", settings.AudioDevice);
+            settings.SaveCommand.Execute(null);
+            EmulatorSettings reloaded = new SettingsStore(_directory).Load();
+            Assert.Equal(AudioBackends.Sdl, reloaded.Audio.Backend);
+            Assert.Equal("Speakers (USB Audio)", reloaded.Audio.Device);
             return true;
         });
     }

@@ -1445,6 +1445,41 @@ public sealed class XemuLaunchPlanTests : IDisposable
     }
 
     [Fact]
+    public void Create_GatesTheCore2SdlAudioDeviceByManifestFeature()
+    {
+        string coreDirectory = Path.Combine(_root, "xbased-audio-device");
+        Directory.CreateDirectory(coreDirectory);
+        string core = Path.Combine(coreDirectory, "XGridCore2.exe");
+        File.WriteAllBytes(core, [0]);
+        string manifest = Path.Combine(coreDirectory, CoreCapabilities.FileName);
+        File.WriteAllText(
+            manifest,
+            """{"core":"xbased","version":"1.4.10","renderers":["VULKAN"],"audioDrivers":["sdl"],"features":["playback","present","input","audio-device"]}""");
+        var settings = Settings();
+        settings.XemuCorePath = core;
+        settings.Audio.Backend = AudioBackends.Sdl;
+        settings.Audio.Device = "Speakers (USB Audio)";
+
+        XemuLaunchSettings enabled = XemuLaunchPlan.Create(
+            settings, null, 640, 480, Path.Combine(_root, "work"));
+        Assert.Equal("Speakers (USB Audio)", enabled.AudioDevice);
+        Assert.Empty(enabled.Validate());
+
+        settings.Audio.Backend = AudioBackends.Wav;
+        XemuLaunchSettings wav = XemuLaunchPlan.Create(
+            settings, null, 640, 480, Path.Combine(_root, "work"));
+        Assert.Empty(wav.AudioDevice);
+
+        settings.Audio.Backend = AudioBackends.Sdl;
+        File.WriteAllText(
+            manifest,
+            """{"core":"xbased","version":"1.4.10","renderers":["VULKAN"],"audioDrivers":["sdl"],"features":["playback","present","input"]}""");
+        XemuLaunchSettings withoutFeature = XemuLaunchPlan.Create(
+            settings, null, 640, 480, Path.Combine(_root, "work"));
+        Assert.Empty(withoutFeature.AudioDevice);
+    }
+
+    [Fact]
     public void DescribeProblem_ReportsAMissingExplicitCore()
     {
         var settings = Settings();

@@ -494,6 +494,8 @@ public sealed class XemuCoreHostingTests : IDisposable
             error => error.Contains("presentation filter", StringComparison.Ordinal));
         Assert.Contains((settings with { AudioBackend = AudioBackends.Wasapi }).Validate(),
             error => error.Contains("SDL audio", StringComparison.Ordinal));
+        Assert.DoesNotContain((settings with { AudioDevice = "Speakers" }).Validate(),
+            error => error.Contains("audio device", StringComparison.OrdinalIgnoreCase));
         Assert.DoesNotContain((settings with { NetworkProfile = XemuLaunchSettings.NetworkProfileLan }).Validate(),
             error => error.Contains("LAN adapter", StringComparison.Ordinal));
         Assert.Contains((settings with { PcapInterface = @"\Device\NPF_{1234}" }).Validate(),
@@ -674,6 +676,44 @@ public sealed class XemuCoreHostingTests : IDisposable
         Assert.Contains(
             missingPath.Validate(),
             error => error.Contains("WAV", StringComparison.OrdinalIgnoreCase) || error.Contains("output path", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public void BuildCore2Arguments_MapsTheSdlAudioDevice()
+    {
+        var settings = new XemuLaunchSettings
+        {
+            CoreFlavor = XemuLaunchSettings.CoreFlavorXBased,
+            WorkingDirectory = @"C:\xgrid\work",
+            DvdPath = @"C:\games\game.iso",
+            AudioBackend = AudioBackends.Sdl,
+            AudioDevice = "Speakers (USB Audio)",
+        };
+
+        IReadOnlyList<string> arguments = XemuCoreProcess.BuildCore2Arguments(settings);
+        int index = -1;
+        for (int i = 0; i < arguments.Count; i++)
+        {
+            if (string.Equals(arguments[i], "--audio-device", StringComparison.Ordinal))
+            {
+                index = i;
+                break;
+            }
+        }
+
+        Assert.True(index >= 0 && index + 1 < arguments.Count);
+        Assert.Equal("Speakers (USB Audio)", arguments[index + 1]);
+        Assert.DoesNotContain(
+            settings.Validate(),
+            error => error.Contains("audio device", StringComparison.OrdinalIgnoreCase));
+
+        Assert.Contains(
+            (settings with { AudioBackend = AudioBackends.Wav, AudioWavPath = @"C:\xgrid\work\audio.wav" })
+                .Validate(),
+            error => error.Contains("output device", StringComparison.Ordinal));
+        Assert.Contains(
+            (settings with { AudioDevice = new string('x', 256) }).Validate(),
+            error => error.Contains("audio device", StringComparison.OrdinalIgnoreCase));
     }
 
     [Fact]

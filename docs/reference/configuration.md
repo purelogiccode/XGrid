@@ -410,7 +410,7 @@ Shell-side feature keys that Core2 can add as support lands include
 `xemu-hdd`, `chihiro`, `hdr`, `present-mode-advanced`, `exclusive-fullscreen`,
 `frame-rate-limit`, `frame-skip`, `overlay-diagnostics`, `overlay-stats`,
 `overlay-input`, `overlay-style`, `vulkan-device`, `shader-runtime`,
-`audio-dsp-options`, `audio-voice-workers`, `audio-wav`, `soft-fpu`,
+`audio-dsp-options`, `audio-voice-workers`, `audio-wav`, `audio-device`, `soft-fpu`,
 `network-lan`, `network-lan-udp`, `network-port-forward`, `gdbstub`,
 `console-profile`, `headless`, `media`, `media-readahead` and `ram-256`.
 `network-lan-udp` lists Core2's LAN profile over xbased's UDP broadcast
@@ -433,14 +433,15 @@ Core2 manifest currently advertises `playback`, `present`, `input`, `stats`,
 `stats-basic`, `events`, `diagnostics`, `screenshots`, `controller-kinds`,
 `network-nat`, `network-lan-udp`, `save-states`, `guest-memory`, `cheats`, `mods`,
 `input-recording`, `tas`, `frame-hash`, `audio-wav`, `audio-voice-workers`,
-`frame-rate-limit`, `frame-skip`, `media`, `vulkan-device`,
+`audio-device`, `frame-rate-limit`, `frame-skip`, `media`, `vulkan-device`,
 `overlay-diagnostics`, `overlay-stats`, `overlay-input`, `overlay-style` and
 `console-profile`. `vulkan-device` lists Core2's `--vulkan-device NAME` launch
 option and xbased's exact-name Vulkan physical device selection (patch 0009);
 `console-profile` lists Core2's console-profile options (patch 0010);
 `audio-wav` lists Core2's `--audio-wav PATH` WAV capture backend (patch 0015);
 `audio-voice-workers` lists Core2's `--voice-workers N` mapping to xbased's
-voice-processor `workers=` option (patch 0016).
+voice-processor `workers=` option (patch 0016); `audio-device` lists Core2's
+`--audio-device NAME` SDL playback device selection (patch 0017).
 
 ## Environment variables
 
