@@ -75,7 +75,9 @@ through the optional MPL-2.0 [librashader](https://github.com/SnowflakePowered/l
 runtime instead of the built-in filter. The runtime is loaded dynamically from
 **Settings → Graphics → Shader runtime** (`XGRID_LIBRASHADER`), beside the core
 (`librashader.dll`, `librashader.so` or `librashader.dylib`), or the platform
-library search; it is not linked or committed. Official Windows packages ship
+library search; it is not linked or committed. An explicit override must
+resolve to an existing regular file; an invalid path falls through to the
+beside-the-core and platform search. Official Windows packages ship
 `librashader.dll` beside the core;
 source builds can run `pwsh -File scripts/fetch-librashader.ps1` (with
 `-Rid win-arm64` for ARM64) to download the pinned release with SHA-256

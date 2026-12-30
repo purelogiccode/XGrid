@@ -112,7 +112,9 @@ runtime (MPL-2.0). The runtime is not linked or committed to the repository: the
 core loads it from **Settings → Graphics → Shader runtime**
 (`XGRID_LIBRASHADER`), from beside the core (`librashader.dll`,
 `librashader.so` or `librashader.dylib`), or through the platform library
-search. Official Windows packages ship `librashader.dll` beside
+search. An explicit override must resolve to an existing regular file; an
+invalid path falls through to the beside-the-core and platform search. Official
+Windows packages ship `librashader.dll` beside
 `XGridCore.exe`; source builds can run `pwsh -File scripts/fetch-librashader.ps1`
 (pass `-Rid win-arm64` for the ARM64 build) to download the pinned Windows
 release with SHA-256 verification into `core/dist/`. On Linux and macOS, build
