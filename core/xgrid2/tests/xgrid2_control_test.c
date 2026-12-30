@@ -13,6 +13,7 @@
 #include "xgrid2_overlay.h"
 #include "xgrid2_pacing.h"
 #include "xgrid2_pad.h"
+#include "xgrid2_standalone.h"
 #include "xgrid2_state.h"
 
 #include <dirent.h>
@@ -1913,6 +1914,83 @@ static void test_pad_mapping(void)
     CHECK((pad.buttons & NC_PAD_GUN_ONSCREEN) == 0 && pad.analog[0] == 0xff);
 }
 
+static void test_standalone_mapping(void)
+{
+    uint32_t words[XGRID2_PAD_WORDS];
+    Xgrid2GamepadSample sample;
+    memset(&sample, 0, sizeof(sample));
+    xgrid2_standalone_pad_words(&sample, words);
+    for (unsigned i = 0; i < XGRID2_PAD_WORDS; i++) {
+        CHECK(words[i] == 0);
+    }
+    xgrid2_standalone_pad_words(NULL, words);
+    CHECK(words[0] == 0 && words[6] == 0);
+
+    sample.a = true;
+    sample.y = true;
+    sample.dpad_left = true;
+    sample.dpad_down = true;
+    sample.back = true;
+    sample.start = true;
+    sample.white = true;
+    sample.black = true;
+    sample.left_stick = true;
+    sample.right_stick = true;
+    sample.lx = -12345;
+    sample.ly = 23456;
+    sample.rx = -32768;
+    sample.ry = 32767;
+    sample.lt = 0;
+    sample.rt = 32767;
+    xgrid2_standalone_pad_words(&sample, words);
+
+    const uint32_t expected_buttons = (1u << 0) | (1u << 3) | (1u << 4) |
+                                      (1u << 7) | (1u << 8) | (1u << 9) |
+                                      (1u << 10) | (1u << 11) | (1u << 12) |
+                                      (1u << 13);
+    CHECK(words[0] == expected_buttons);
+    CHECK((int32_t)words[1] == -12345);
+    CHECK((int32_t)words[2] == 23456);
+    CHECK((int32_t)words[3] == -32768);
+    CHECK((int32_t)words[4] == 32767);
+    CHECK(words[5] == 0);
+    CHECK(words[6] == 32767);
+
+    NcPadState pad;
+    xgrid2_pad_from_words(&pad, words);
+    CHECK(pad.buttons == (NC_PAD_DPAD_LEFT | NC_PAD_DPAD_DOWN |
+                          NC_PAD_START | NC_PAD_BACK | NC_PAD_LTHUMB |
+                          NC_PAD_RTHUMB));
+    CHECK(pad.analog[0] == 0xff && pad.analog[3] == 0xff);
+    CHECK(pad.analog[4] == 0xff && pad.analog[5] == 0xff);
+    CHECK(pad.analog[6] == 0 && pad.analog[7] == 0xff);
+    CHECK(pad.lx == -12345 && pad.ly == 23456);
+    CHECK(pad.rx == -32768 && pad.ry == 32767);
+
+    sample.lt = -10;
+    sample.rt = -1;
+    xgrid2_standalone_pad_words(&sample, words);
+    CHECK(words[5] == 0 && words[6] == 0);
+
+    uint32_t target[XGRID2_PAD_WORDS] = {
+        1u << 0, 1000, (uint32_t)(int32_t)-8000, 0, 0, 5000, 0,
+    };
+    const uint32_t source[XGRID2_PAD_WORDS] = {
+        1u << 1, (uint32_t)(int32_t)-3000, 12000,
+        (uint32_t)(int32_t)-1, (uint32_t)(int32_t)-32768, 4000, 32767,
+    };
+    xgrid2_standalone_pad_merge(target, source);
+    CHECK(target[0] == ((1u << 0) | (1u << 1)));
+    CHECK((int32_t)target[1] == -3000);
+    CHECK((int32_t)target[2] == 12000);
+    CHECK((int32_t)target[3] == -1);
+    CHECK((int32_t)target[4] == -32768);
+    CHECK(target[5] == 5000);
+    CHECK(target[6] == 32767);
+    xgrid2_standalone_pad_merge(NULL, source);
+    xgrid2_standalone_pad_merge(target, NULL);
+}
+
 static void test_frame_hash(void)
 {
     const char *tmp = getenv("TEMP");
@@ -2057,6 +2135,7 @@ int main(void)
     test_input_module();
     test_mouse_module();
     test_pad_mapping();
+    test_standalone_mapping();
     test_frame_hash();
     test_format_response();
     if (g_failures != 0) {

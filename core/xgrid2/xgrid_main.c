@@ -19,6 +19,7 @@
 #include "xgrid2_overlay.h"
 #include "xgrid2_pacing.h"
 #include "xgrid2_pad.h"
+#include "xgrid2_standalone.h"
 #include "xgrid2_state.h"
 #include "xgrid-core/abi/xgrid-core.h"
 #include "xgrid-core/display/xgrid-display.h"
@@ -329,6 +330,16 @@ static uint32_t g_rumble_l[4], g_rumble_r[4];
 static Xgrid2Mouse g_mouse;
 static Xgrid2LightgunState g_lightgun[XGRID_INPUT_PADS];
 static Xgrid2SbcPointerState g_sbc_pointer[XGRID_INPUT_PADS];
+
+typedef struct StandaloneGamepad {
+    SDL_Gamepad *handle;
+    SDL_JoystickID id;
+    uint16_t rumble_l, rumble_r;
+    uint64_t rumble_at_ns;
+} StandaloneGamepad;
+
+static StandaloneGamepad g_standalone_gamepads[XGRID_INPUT_PADS];
+static bool g_standalone_gamepads_ready;
 #ifdef _WIN32
 static HANDLE g_input_map;
 #else
@@ -630,10 +641,11 @@ static void input_set_speed(unsigned speed)
     }
 }
 
-static void input_keyboard(void)
+static void input_keyboard_words(const bool *k,
+                                 uint32_t words[XGRID2_PAD_WORDS])
 {
     /* Default xbased keyboard layout, for running the host without the shell. */
-    const bool *k = SDL_GetKeyboardState(NULL);
+    memset(words, 0, XGRID2_PAD_WORDS * sizeof(uint32_t));
     if (!k) {
         return;
     }
@@ -652,19 +664,199 @@ static void input_keyboard(void)
     if (k[SDL_SCANCODE_E]) b |= 1u << 11;
     if (k[SDL_SCANCODE_LSHIFT]) b |= 1u << 12;
     if (k[SDL_SCANCODE_SPACE]) b |= 1u << 13;
-    int lx = (k[SDL_SCANCODE_D] ? 32767 : 0) - (k[SDL_SCANCODE_A] ? 32767 : 0);
-    int ly = (k[SDL_SCANCODE_W] ? 32767 : 0) - (k[SDL_SCANCODE_S] ? 32767 : 0);
-    int rx = (k[SDL_SCANCODE_H] ? 32767 : 0) - (k[SDL_SCANCODE_F] ? 32767 : 0);
-    int ry = (k[SDL_SCANCODE_T] ? 32767 : 0) - (k[SDL_SCANCODE_G] ? 32767 : 0);
-    int lt = k[SDL_SCANCODE_U] ? 32767 : 0;
-    int rt = k[SDL_SCANCODE_O] ? 32767 : 0;
-    const uint32_t words[XGRID2_PAD_WORDS] = {
-        b, (uint32_t)lx, (uint32_t)ly, (uint32_t)rx,
-        (uint32_t)ry, (uint32_t)lt, (uint32_t)rt,
-    };
-    NcPadState s;
-    xgrid2_pad_from_words(&s, words);
-    nc_pad_set(0, &s);
+    const int32_t lx =
+        (k[SDL_SCANCODE_D] ? 32767 : 0) - (k[SDL_SCANCODE_A] ? 32767 : 0);
+    const int32_t ly =
+        (k[SDL_SCANCODE_W] ? 32767 : 0) - (k[SDL_SCANCODE_S] ? 32767 : 0);
+    const int32_t rx =
+        (k[SDL_SCANCODE_H] ? 32767 : 0) - (k[SDL_SCANCODE_F] ? 32767 : 0);
+    const int32_t ry =
+        (k[SDL_SCANCODE_T] ? 32767 : 0) - (k[SDL_SCANCODE_G] ? 32767 : 0);
+    words[0] = b;
+    words[1] = (uint32_t)lx;
+    words[2] = (uint32_t)ly;
+    words[3] = (uint32_t)rx;
+    words[4] = (uint32_t)ry;
+    words[5] = k[SDL_SCANCODE_U] ? 32767u : 0u;
+    words[6] = k[SDL_SCANCODE_O] ? 32767u : 0u;
+}
+
+static void standalone_gamepad_close(unsigned slot)
+{
+    StandaloneGamepad *gamepad = &g_standalone_gamepads[slot];
+    if (gamepad->handle != NULL) {
+        SDL_CloseGamepad(gamepad->handle);
+    }
+    memset(gamepad, 0, sizeof(*gamepad));
+}
+
+static void input_standalone_scan(void)
+{
+    if (!g_standalone_gamepads_ready) {
+        return;
+    }
+    for (unsigned i = 0; i < XGRID_INPUT_PADS; i++) {
+        StandaloneGamepad *gamepad = &g_standalone_gamepads[i];
+        if (gamepad->handle != NULL && !SDL_GamepadConnected(gamepad->handle)) {
+            standalone_gamepad_close(i);
+        }
+    }
+
+    int count = 0;
+    SDL_JoystickID *ids = SDL_GetGamepads(&count);
+    if (ids == NULL) {
+        return;
+    }
+    for (int n = 0; n < count; n++) {
+        bool known = false;
+        for (unsigned i = 0; i < XGRID_INPUT_PADS; i++) {
+            if (g_standalone_gamepads[i].handle != NULL &&
+                g_standalone_gamepads[i].id == ids[n]) {
+                known = true;
+                break;
+            }
+        }
+        if (known) {
+            continue;
+        }
+
+        unsigned slot = XGRID_INPUT_PADS;
+        for (unsigned i = 0; i < XGRID_INPUT_PADS; i++) {
+            if (g_pad_kind[i] != NC_XID_SBC &&
+                g_standalone_gamepads[i].handle == NULL) {
+                slot = i;
+                break;
+            }
+        }
+        if (slot == XGRID_INPUT_PADS) {
+            continue;
+        }
+
+        SDL_Gamepad *handle = SDL_OpenGamepad(ids[n]);
+        if (handle == NULL) {
+            nc_log("xgrid-xbased", "input: gamepad %d could not open: %s",
+                   (int)ids[n], SDL_GetError());
+            continue;
+        }
+        StandaloneGamepad *gamepad = &g_standalone_gamepads[slot];
+        gamepad->handle = handle;
+        gamepad->id = ids[n];
+        const char *name = SDL_GetGamepadName(handle);
+        nc_log("xgrid-xbased", "input: gamepad %u: %s", slot + 1,
+               name != NULL ? name : "unknown");
+    }
+    SDL_free(ids);
+}
+
+static void input_standalone_open(void)
+{
+    if (g_input_buf != NULL) {
+        return;
+    }
+    if (!SDL_InitSubSystem(SDL_INIT_GAMEPAD)) {
+        nc_log("xgrid-xbased", "input: SDL gamepads unavailable (%s)",
+               SDL_GetError());
+        return;
+    }
+    g_standalone_gamepads_ready = true;
+    input_standalone_scan();
+}
+
+static void input_standalone_close(void)
+{
+    for (unsigned i = 0; i < XGRID_INPUT_PADS; i++) {
+        standalone_gamepad_close(i);
+    }
+    if (g_standalone_gamepads_ready) {
+        SDL_QuitSubSystem(SDL_INIT_GAMEPAD);
+        g_standalone_gamepads_ready = false;
+    }
+}
+
+static void standalone_gamepad_read(const StandaloneGamepad *gamepad,
+                                    Xgrid2GamepadSample *sample)
+{
+    SDL_Gamepad *g = gamepad->handle;
+    memset(sample, 0, sizeof(*sample));
+    sample->a = SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_SOUTH);
+    sample->b = SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_EAST);
+    sample->x = SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_WEST);
+    sample->y = SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_NORTH);
+    sample->dpad_up = SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_DPAD_UP);
+    sample->dpad_down = SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_DPAD_DOWN);
+    sample->dpad_left = SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_DPAD_LEFT);
+    sample->dpad_right = SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_DPAD_RIGHT);
+    sample->back = SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_BACK);
+    sample->start = SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_START);
+    sample->white = SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_LEFT_SHOULDER);
+    sample->black = SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER);
+    sample->left_stick =
+        SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_LEFT_STICK);
+    sample->right_stick =
+        SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_RIGHT_STICK);
+    sample->lx = SDL_GetGamepadAxis(g, SDL_GAMEPAD_AXIS_LEFTX);
+    sample->ly = SDL_GetGamepadAxis(g, SDL_GAMEPAD_AXIS_LEFTY);
+    sample->rx = SDL_GetGamepadAxis(g, SDL_GAMEPAD_AXIS_RIGHTX);
+    sample->ry = SDL_GetGamepadAxis(g, SDL_GAMEPAD_AXIS_RIGHTY);
+    sample->lt = SDL_GetGamepadAxis(g, SDL_GAMEPAD_AXIS_LEFT_TRIGGER);
+    sample->rt = SDL_GetGamepadAxis(g, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER);
+}
+
+static void input_standalone_poll(void)
+{
+    const bool *keys = SDL_GetKeyboardState(NULL);
+    uint32_t keyboard_words[XGRID2_PAD_WORDS];
+    input_keyboard_words(keys, keyboard_words);
+
+    Xgrid2PadPointer pointer;
+    if (input_wants_pointer()) {
+        input_pointer_sample(&pointer);
+    } else {
+        memset(&pointer, 0, sizeof(pointer));
+    }
+
+    const uint64_t now_ns = mono_ns();
+    const int64_t now_ms = (int64_t)(now_ns / 1000000ull);
+    for (unsigned p = 0; p < XGRID_INPUT_PADS; p++) {
+        if (g_pad_kind[p] == NC_XID_SBC) {
+            continue;
+        }
+
+        uint32_t words[XGRID2_PAD_WORDS];
+        if (p == 0) {
+            memcpy(words, keyboard_words, sizeof(words));
+        } else {
+            memset(words, 0, sizeof(words));
+        }
+
+        StandaloneGamepad *gamepad = &g_standalone_gamepads[p];
+        if (gamepad->handle != NULL) {
+            Xgrid2GamepadSample sample;
+            standalone_gamepad_read(gamepad, &sample);
+            uint32_t pad_words[XGRID2_PAD_WORDS];
+            xgrid2_standalone_pad_words(&sample, pad_words);
+            if (p == 0) {
+                xgrid2_standalone_pad_merge(words, pad_words);
+            } else {
+                memcpy(words, pad_words, sizeof(pad_words));
+            }
+        }
+        input_apply_words(p, words, &pointer, now_ms);
+
+        if (gamepad->handle != NULL) {
+            uint16_t l = 0, r = 0;
+            nc_pad_rumble(p, &l, &r);
+            if (l != gamepad->rumble_l || r != gamepad->rumble_r ||
+                ((l != 0 || r != 0) &&
+                 now_ns - gamepad->rumble_at_ns >= 500000000ull)) {
+                SDL_RumbleGamepad(gamepad->handle, l, r,
+                                  (l != 0 || r != 0) ? 1000 : 0);
+                gamepad->rumble_l = l;
+                gamepad->rumble_r = r;
+                gamepad->rumble_at_ns = now_ns;
+            }
+        }
+    }
 }
 
 /* --------------------------------------------------- input record/replay */
@@ -3805,6 +3997,7 @@ int main(int argc, char *argv[])
     nc_log("xgrid-xbased", "disc %s, hdd %s", g_disc, g_hdd);
     mods_prepare_for_disc(mods_opt != NULL ? mods_opt : getenv("XGRID_MODS_DIR"));
     input_open();
+    input_standalone_open();
     input_hook_install();
     snapshot_worker_start();
     (void)control_start();
@@ -3815,6 +4008,7 @@ int main(int argc, char *argv[])
         control_stop();
         snapshot_worker_stop();
         input_close();
+        input_standalone_close();
         nc_io_cache_drives_end();
         nc_present_run_end();
         SDL_DestroyWindow(win);
@@ -3847,6 +4041,10 @@ int main(int argc, char *argv[])
                 nc_vsync_look();
                 break;
 #endif
+            case SDL_EVENT_GAMEPAD_ADDED:
+            case SDL_EVENT_GAMEPAD_REMOVED:
+                input_standalone_scan();
+                break;
             case SDL_EVENT_WINDOW_FOCUS_LOST:
                 mouse_capture_release(win);
                 break;
@@ -3959,11 +4157,11 @@ int main(int argc, char *argv[])
             }
         }
 
-        /* pads: the shell's section when present, else the keyboard */
+        /* pads: the shell's section when present, else keyboard and SDL pads */
         if (g_input_buf) {
             input_read_xgdi();
         } else {
-            input_keyboard();
+            input_standalone_poll();
         }
         if (state == 1 && !atomic_load(&g_paused_applied)) {
             const uint64_t now = mono_ns();
@@ -4010,6 +4208,7 @@ int main(int argc, char *argv[])
     overlay_runtime_shutdown();
     nc_present_run_end();
     input_close();
+    input_standalone_close();
     for (int i = 0; i < g_extra_argc; i++) {
         free(g_extra_args[i]);
         g_extra_args[i] = NULL;

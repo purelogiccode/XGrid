@@ -83,7 +83,10 @@ choice is part of the global input settings and a title's input profile.
 Core2 (xbased) supports the same controller types: steering wheels use the
 standard report under the wheel subtype, light guns aim and reload from the
 pointer, and Steel Battalion ports decode the full seven-word state and accept
-pointer aim and pointer buttons when the right stick is centred.
+pointer aim and pointer buttons when the right stick is centred. Run directly
+without the shell input section, Core2 keeps xbased's default keyboard layout
+for player 1 and hot-plugs up to four SDL gamepads into the non-Steel-Battalion
+ports with rumble output; their shoulder buttons act as White and Black.
 
 Keyboard controls need the shell window focused; gamepads keep publishing while
 the core game window has focus. See
