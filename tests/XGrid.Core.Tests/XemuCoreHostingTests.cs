@@ -368,6 +368,7 @@ public sealed class XemuCoreHostingTests : IDisposable
                 "--filter", "12",
                 "--fxaa", "1",
                 "--downsample", "2",
+                "--vsync", "0",
                 "--controller-kinds", "gamepad,gamepad,gamepad,gamepad",
                 @"C:\games\game.iso",
                 "ram=128",
@@ -612,6 +613,39 @@ public sealed class XemuCoreHostingTests : IDisposable
             error => error.Contains("Vulkan device", StringComparison.Ordinal));
         Assert.True(XemuPresentationFilter.IsCore2Supported("CRT-SLOT"));
         Assert.False(XemuPresentationFilter.IsCore2Supported(XemuPresentationFilter.Cas));
+    }
+
+    [Fact]
+    public void BuildCore2Arguments_MapsVSyncAndPresentationMode()
+    {
+        var settings = new XemuLaunchSettings
+        {
+            CoreFlavor = XemuLaunchSettings.CoreFlavorXBased,
+            WorkingDirectory = @"C:\xgrid\work",
+            DvdPath = @"C:\games\game.iso",
+        };
+
+        static string VSyncArgument(XemuLaunchSettings value)
+        {
+            IReadOnlyList<string> arguments = XemuCoreProcess.BuildCore2Arguments(value);
+            int index = -1;
+            for (int i = 0; i < arguments.Count; i++)
+            {
+                if (string.Equals(arguments[i], "--vsync", StringComparison.Ordinal))
+                {
+                    index = i;
+                    break;
+                }
+            }
+
+            Assert.True(index >= 0);
+            return arguments[index + 1];
+        }
+
+        Assert.Equal("0", VSyncArgument(settings));
+        Assert.Equal("1", VSyncArgument(settings with { VSync = true }));
+        Assert.Equal("1", VSyncArgument(settings with { PresentMode = "vsync" }));
+        Assert.Equal("0", VSyncArgument(settings with { VSync = false, PresentMode = "auto" }));
     }
 
     [Fact]

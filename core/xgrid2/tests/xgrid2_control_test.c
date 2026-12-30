@@ -101,6 +101,7 @@ static void test_cli_parse(void)
     CHECK(cli.disc != NULL && strcmp(cli.disc, "game.iso") == 0);
     CHECK(cli.width == 1280 && cli.height == 720);
     CHECK(!cli.help && !cli.media_service && !cli.fullscreen);
+    CHECK(cli.vsync == NULL);
     CHECK(cli.extra_count == 0 && !cli.have_pads);
 
     char *all[] = {
@@ -117,6 +118,7 @@ static void test_cli_parse(void)
         "--upscale=fsr",
         "--fxaa", "1",
         "--downsample=2",
+        "--vsync", "0",
         "--filter", "5",
         "--color", "10", "-20", "30", "140",
         "--crop", "4", "5", "6", "7",
@@ -143,6 +145,7 @@ static void test_cli_parse(void)
     CHECK(cli.upscale != NULL && strcmp(cli.upscale, "fsr") == 0);
     CHECK(cli.fxaa != NULL && strcmp(cli.fxaa, "1") == 0);
     CHECK(cli.downsample != NULL && strcmp(cli.downsample, "2") == 0);
+    CHECK(cli.vsync != NULL && strcmp(cli.vsync, "0") == 0);
     CHECK(cli.filter != NULL && strcmp(cli.filter, "5") == 0);
     CHECK(cli.color[0] != NULL && strcmp(cli.color[0], "10") == 0);
     CHECK(cli.color[3] != NULL && strcmp(cli.color[3], "140") == 0);
@@ -162,6 +165,16 @@ static void test_cli_parse(void)
     CHECK(strcmp(cli.extra[0], "ram=128") == 0);
     CHECK(strcmp(cli.extra[1], "pads=f") == 0);
     CHECK(cli.have_pads);
+
+    char *vsync_eq[] = { "XGridCore2", "--vsync=1", "game.iso" };
+    CHECK(xgrid2_cli_parse(3, vsync_eq, &cli, error, sizeof(error)) == 0);
+    CHECK(cli.vsync != NULL && strcmp(cli.vsync, "1") == 0);
+    CHECK(cli.disc != NULL && strcmp(cli.disc, "game.iso") == 0);
+
+    char *bad_vsync[] = { "XGridCore2", "--vsync=2", "game.iso" };
+    error[0] = '\0';
+    CHECK(xgrid2_cli_parse(3, bad_vsync, &cli, error, sizeof(error)) != 0);
+    CHECK(strstr(error, "--vsync") != NULL);
 
     char *dashdash[] = { "XGridCore2", "--", "game.iso", "ram=64" };
     CHECK(xgrid2_cli_parse(4, dashdash, &cli, error, sizeof(error)) == 0);

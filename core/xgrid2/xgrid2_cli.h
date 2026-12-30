@@ -34,6 +34,7 @@ typedef struct Xgrid2CliOptions {
     const char *upscale;
     const char *fxaa;
     const char *downsample;
+    const char *vsync;
     const char *filter;
     const char *color[4];
     const char *crop[4];

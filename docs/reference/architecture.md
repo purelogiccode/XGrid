@@ -137,7 +137,10 @@ scanlines, CRT, CRT curved and CRT slot/shadow masks. Patch 0011 adds the
 slot and shadow mask kinds to xbased's CRT shader and Core2 sets the beam,
 mask, curvature and corner look per filter, so the four CRT profiles render
 distinctly; unsupported filters return `ERR -2` and are gated out by the
-shell. Core2 implements
+shell. Core2 maps the shell's VSync toggle and Auto/VSync presentation mode to
+xbased's presenter (`--vsync 0|1`): Auto follows the toggle and an explicit
+VSync mode forces FIFO, while other presentation modes are rejected by launch
+validation. Core2 implements
 the `.xgin` input recorder and replayer (`INPUT RECORD/PLAY/RERECORD`,
 `INPUT INFO`, `INPUT ERROR`) with small xbased input-report hooks (patches 0006
 and 0007) so samples are taken at the guest's controller poll with the guest

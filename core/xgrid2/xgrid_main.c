@@ -3523,7 +3523,7 @@ static void usage(void)
             "                       [--mods-dir DIR]\n"
             "                       [--width W] [--height H] [--fullscreen] [--scale N]\n"
             "                       [--aspect auto|4:3|16:9|stretch] [--upscale NAME]\n"
-            "                       [--fxaa 0|1] [--downsample 0|1|2|4]\n"
+            "                       [--fxaa 0|1] [--downsample 0|1|2|4] [--vsync 0|1]\n"
             "                       [--filter ID] [--color B C S G] [--crop L R T B]\n"
             "                       [--overscan N] [--anisotropy N] [--preset PATH]\n"
             "                       [--preset-params TEXT] [--vulkan-device NAME]\n"
@@ -3593,6 +3593,7 @@ int main(int argc, char *argv[])
     const char *upscale = cli.upscale;
     const char *fxaa = cli.fxaa;
     const char *down = cli.downsample;
+    const char *vsync_opt = cli.vsync;
     const char *filter_opt = cli.filter;
     const char *color_opt[4] = { cli.color[0], cli.color[1], cli.color[2], cli.color[3] };
     const char *crop_opt[4] = { cli.crop[0], cli.crop[1], cli.crop[2], cli.crop[3] };
@@ -3639,6 +3640,7 @@ int main(int argc, char *argv[])
             return 2;
         }
     }
+    const int vsync_val = vsync_opt != NULL && !strcmp(vsync_opt, "0") ? 0 : 1;
     if (color_opt[0] != NULL) {
         for (int i = 0; i < 4; i++) {
             color_vals[i] = atoi(color_opt[i]);
@@ -3799,6 +3801,8 @@ int main(int argc, char *argv[])
         SDL_Quit();
         return 1;
     }
+    hle_present_set_vsync(vsync_val);
+    nc_log("xgrid-xbased", "present: vsync %s", vsync_val ? "on" : "off");
     nc_present_prepare_start(&g_win);
     nc_vsync_start(g_win.hwnd);
 

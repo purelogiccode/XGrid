@@ -60,7 +60,10 @@ With the secondary xbased core (Core2), nearest, bilinear, scanlines, CRT mask,
 CRT curved, CRT slot mask, CRT shadow mask and FSR 1.0 are available; the
 other filters are disabled for Core2. Core2 maps the four CRT profiles to
 xbased's beam, curvature/vignette and aperture-grille, staggered slot or
-shadow-mask dot patterns, so they render as distinct filters.
+shadow-mask dot patterns, so they render as distinct filters. Core2 also
+honours the **Vertical sync** switch and the Auto/VSync presentation modes:
+Auto follows the switch and VSync forces FIFO; the other presentation modes
+are disabled for Core2.
 
 ## Shader presets
 
