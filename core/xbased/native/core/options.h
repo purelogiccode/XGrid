@@ -32,14 +32,24 @@
  *   video=FLAGS      the console's video settings (XC_VIDEO_FLAGS, hex)
  *   avpack=hdtv|standard|svideo|scart   its AV cable
  *   hrtf=0|1         the 3D voices' HRTF filters (1, the default)
- *   pal60=0|1        PAL titles at 60 Hz (1, the default: PAL-60 on) or 50
+ *   pal60=auto|0|1   PAL titles at 60 Hz (1, the default: PAL-60 on), 50 Hz
+ *                    (0), or keep the EEPROM's PAL-60 bit (auto)
  *   lang=N           its language (XC_LANGUAGE: 1 English ... 9 Portuguese)
  *   langfixed=1      that language kept on a disc that seems to lack it
  *   clock=MS         its clock's distance from the computer's time
  *   tz=MINUTES       its time zone, east of UTC
+ *   region=auto|north_america|japan|europe  console region (EEPROM)
+ *   videostd=auto|ntsc_m|ntsc_j|pal_i|pal_m  console video standard
+ *   videoaspect=auto|normal|widescreen|letterbox  user video aspect bits
+ *   p480=0|1, p720=0|1, i1080=0|1  masked user video mode flags
+ *   dvdregion=auto|free|region_1..region_8  DVD playback kit region
+ *   consoleaudio=auto|stereo|mono|surround  console audio output mode
+ *   ac3=auto|0|1, dts=auto|0|1  Dolby Digital and DTS capability bits
  *   net=off|nat|lan|kai  its network (native/net/net.h); with it dns=,
  *                    lanport=, lanbcast=, lanpeers=, kai=
  *
+ * The console profile options are parsed by console_profile.c and applied by
+ * ex.c only where given; omitted options keep the existing xbased behavior.
  * The front end's own (the picture's shape and filters, the input, the
  * Vulkan driver) stay with it.
  */
@@ -48,6 +58,8 @@
 
 #include <stdbool.h>
 #include <stdint.h>
+
+#include "native/core/console_profile.h"
 
 /* How a draw whose shaders are new is drawn (shaders=): by the interpreter
  * shaders while its own are built (hle/vk/draw.c, where the device links
@@ -61,6 +73,7 @@ typedef struct NcOptions {
     int fps_cap;                /* uncapped: frames a second at most (0: none) */
     int64_t video;              /* -1: the core's default */
     int av_pack;                /* NC_AV_PACK_* */
+    NcConsoleProfile profile;   /* region/video/audio profile overrides */
 } NcOptions;
 
 /* The app's defaults, at the start of each run's options: the environment

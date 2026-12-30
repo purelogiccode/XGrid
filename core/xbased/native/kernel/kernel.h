@@ -14,6 +14,7 @@
 
 #include <pthread.h>
 
+#include "native/core/console_profile.h"
 #include "native/core/irq.h"
 #include "native/core/vm.h"
 #include "native/cpu/cpu.h"
@@ -558,6 +559,10 @@ void nc_kernel_audio_flags_set(NcKernel *k, uint32_t flags);
 /* ex.c: PAL titles at 60 Hz (the console's PAL-60 setting, NC_VIDEO_PAL60
  * in the video flags; the default) or at 50 Hz. Before the title starts. */
 void nc_kernel_set_pal60(bool on);
+/* ex.c: the per-run console profile overrides (console_profile.h): region,
+ * video standard, user video/audio flags and DVD region. Unset options keep
+ * the existing behavior; before the title starts. */
+void nc_kernel_set_console_profile(const NcConsoleProfile *profile);
 
 /* The console's clock and time zone, before the title starts. ke.c: its
  * time at boot is the computer's (CLOCK_REALTIME) moved by offset_ms, the

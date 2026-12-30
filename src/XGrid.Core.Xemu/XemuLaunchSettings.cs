@@ -37,6 +37,12 @@ public sealed record XemuLaunchSettings
     public string EepromRegion { get; init; } = "auto";
 
     /// <summary>
+    /// Gets the configured EEPROM region choice before auto resolution, or
+    /// empty when <see cref="EepromRegion"/> is already the configured choice.
+    /// </summary>
+    public string EepromRegionChoice { get; init; } = string.Empty;
+
+    /// <summary>
     /// Gets the EEPROM language key: <c>auto</c>, <c>english</c>,
     /// <c>japanese</c>, <c>german</c>, <c>french</c>, <c>spanish</c>,
     /// <c>italian</c>, <c>korean</c>, <c>chinese</c> or <c>portuguese</c>.
@@ -48,6 +54,13 @@ public sealed record XemuLaunchSettings
     /// <c>ntsc_j</c>, <c>pal_i</c> or <c>pal_m</c>.
     /// </summary>
     public string EepromVideoStandard { get; init; } = "auto";
+
+    /// <summary>
+    /// Gets the configured EEPROM video-standard choice before auto
+    /// resolution, or empty when <see cref="EepromVideoStandard"/> is already
+    /// the configured choice.
+    /// </summary>
+    public string EepromVideoStandardChoice { get; init; } = string.Empty;
 
     /// <summary>
     /// Gets the EEPROM video-aspect key: <c>auto</c>, <c>normal</c>,
@@ -818,6 +831,8 @@ public sealed record XemuLaunchSettings
             {
                 errors.Add("The secondary xbased core does not support a pcap adapter yet.");
             }
+
+            ValidateEepromProfile(errors);
         }
         else if (IsChihiro)
         {
@@ -915,47 +930,7 @@ public sealed record XemuLaunchSettings
                 errors.Add($"The disc image or game folder does not exist: {DvdPath}");
             }
 
-            if (EepromRegion is not ("auto" or "north_america" or "japan" or "europe"))
-            {
-                errors.Add($"Unknown EEPROM region '{EepromRegion}'.");
-            }
-
-            if (EepromLanguage is not ("auto" or "english" or "japanese" or "german"
-                                       or "french" or "spanish" or "italian" or "korean"
-                                       or "chinese" or "portuguese"))
-            {
-                errors.Add($"Unknown EEPROM language '{EepromLanguage}'.");
-            }
-
-            if (EepromVideoStandard is not ("auto" or "ntsc_m" or "ntsc_j" or "pal_i" or "pal_m"))
-            {
-                errors.Add($"Unknown EEPROM video standard '{EepromVideoStandard}'.");
-            }
-
-            if (EepromVideoAspect is not ("auto" or "normal" or "widescreen" or "letterbox"))
-            {
-                errors.Add($"Unknown EEPROM video aspect '{EepromVideoAspect}'.");
-            }
-
-            RequireEepromFlag(errors, "480p", EepromVideo480p);
-            RequireEepromFlag(errors, "720p", EepromVideo720p);
-            RequireEepromFlag(errors, "1080i", EepromVideo1080i);
-            RequireEepromFlag(errors, "PAL-60", EepromVideoPal60);
-
-            if (EepromAudioMode is not ("auto" or "stereo" or "mono" or "surround"))
-            {
-                errors.Add($"Unknown EEPROM audio mode '{EepromAudioMode}'.");
-            }
-
-            RequireEepromFlag(errors, "AC-3", EepromAudioAc3);
-            RequireEepromFlag(errors, "DTS", EepromAudioDts);
-
-            if (EepromDvdRegion is not ("auto" or "free" or "region_1" or "region_2"
-                                        or "region_3" or "region_4" or "region_5"
-                                        or "region_6" or "region_7" or "region_8"))
-            {
-                errors.Add($"Unknown EEPROM DVD region '{EepromDvdRegion}'.");
-            }
+            ValidateEepromProfile(errors);
         }
 
         if (RamMb is not (64 or 128 or 256))
@@ -1367,6 +1342,59 @@ public sealed record XemuLaunchSettings
         else if (!File.Exists(path))
         {
             errors.Add($"The {name} was not found: {path}");
+        }
+    }
+
+    /// <summary>Validates the console profile values mapped by both cores.</summary>
+    /// <param name="errors">Validation messages to append to.</param>
+    private void ValidateEepromProfile(List<string> errors)
+    {
+        string regionChoice = string.IsNullOrWhiteSpace(EepromRegionChoice)
+            ? EepromRegion
+            : EepromRegionChoice;
+        if (regionChoice is not ("auto" or "north_america" or "japan" or "europe"))
+        {
+            errors.Add($"Unknown EEPROM region '{regionChoice}'.");
+        }
+
+        if (EepromLanguage is not ("auto" or "english" or "japanese" or "german"
+                                   or "french" or "spanish" or "italian" or "korean"
+                                   or "chinese" or "portuguese"))
+        {
+            errors.Add($"Unknown EEPROM language '{EepromLanguage}'.");
+        }
+
+        string videoStandardChoice = string.IsNullOrWhiteSpace(EepromVideoStandardChoice)
+            ? EepromVideoStandard
+            : EepromVideoStandardChoice;
+        if (videoStandardChoice is not ("auto" or "ntsc_m" or "ntsc_j" or "pal_i" or "pal_m"))
+        {
+            errors.Add($"Unknown EEPROM video standard '{videoStandardChoice}'.");
+        }
+
+        if (EepromVideoAspect is not ("auto" or "normal" or "widescreen" or "letterbox"))
+        {
+            errors.Add($"Unknown EEPROM video aspect '{EepromVideoAspect}'.");
+        }
+
+        RequireEepromFlag(errors, "480p", EepromVideo480p);
+        RequireEepromFlag(errors, "720p", EepromVideo720p);
+        RequireEepromFlag(errors, "1080i", EepromVideo1080i);
+        RequireEepromFlag(errors, "PAL-60", EepromVideoPal60);
+
+        if (EepromAudioMode is not ("auto" or "stereo" or "mono" or "surround"))
+        {
+            errors.Add($"Unknown EEPROM audio mode '{EepromAudioMode}'.");
+        }
+
+        RequireEepromFlag(errors, "AC-3", EepromAudioAc3);
+        RequireEepromFlag(errors, "DTS", EepromAudioDts);
+
+        if (EepromDvdRegion is not ("auto" or "free" or "region_1" or "region_2"
+                                    or "region_3" or "region_4" or "region_5"
+                                    or "region_6" or "region_7" or "region_8"))
+        {
+            errors.Add($"Unknown EEPROM DVD region '{EepromDvdRegion}'.");
         }
     }
 

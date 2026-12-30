@@ -226,12 +226,12 @@
               <StackPanel Spacing="16">
                 <StackPanel Spacing="3">
                   <TextBlock Text="Console profile" Classes="h3" />
-                  <TextBlock Text="Region, language, video, audio and DVD profile written into the configured eeprom.bin. XGrid updates the profile in place and keeps the serial, MAC, HDD key and online key."
+                  <TextBlock Text="{Binding ConsoleProfileHint}"
                              Classes="hint" TextWrapping="Wrap" />
                 </StackPanel>
                 <Border Classes="divider" />
 
-                <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding ShowConsoleProfilePrimary}">
+                <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding ShowConsoleProfile}">
                   <StackPanel Spacing="2" VerticalAlignment="Center">
                     <TextBlock Text="Region" Classes="label" />
                     <TextBlock Text="Auto reads the game's XBE certificate and keeps the EEPROM's existing region when no readable disc is available."
@@ -268,7 +268,7 @@
                   </ComboBox>
                 </Grid>
 
-                <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding ShowConsoleProfilePrimary}">
+                <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding ShowConsoleProfile}">
                   <StackPanel Spacing="2" VerticalAlignment="Center">
                     <TextBlock Text="Video standard" Classes="label" />
                     <TextBlock Text="Auto follows the region (NTSC-M, NTSC-J or PAL-I). PAL-M is available for Brazil."
@@ -373,9 +373,9 @@
                       </ComboBox.ItemTemplate>
                     </ComboBox>
                     <TextBlock Grid.Row="1" Grid.Column="0" Text="Dolby Digital (AC-3)" Classes="caption" VerticalAlignment="Center"
-                               IsVisible="{Binding ShowConsoleProfilePrimary}" />
+                               IsVisible="{Binding ShowConsoleProfile}" />
                     <ComboBox Grid.Row="1" Grid.Column="1" HorizontalAlignment="Stretch"
-                              IsVisible="{Binding ShowConsoleProfilePrimary}"
+                              IsVisible="{Binding ShowConsoleProfile}"
                               ItemsSource="{Binding EepromFlagOptions}"
                               SelectedItem="{Binding SelectedEepromAudioAc3, Mode=TwoWay}"
                               ToolTip.Tip="Report Dolby Digital support to games">
@@ -386,9 +386,9 @@
                       </ComboBox.ItemTemplate>
                     </ComboBox>
                     <TextBlock Grid.Row="2" Grid.Column="0" Text="DTS" Classes="caption" VerticalAlignment="Center"
-                               IsVisible="{Binding ShowConsoleProfilePrimary}" />
+                               IsVisible="{Binding ShowConsoleProfile}" />
                     <ComboBox Grid.Row="2" Grid.Column="1" HorizontalAlignment="Stretch"
-                              IsVisible="{Binding ShowConsoleProfilePrimary}"
+                              IsVisible="{Binding ShowConsoleProfile}"
                               ItemsSource="{Binding EepromFlagOptions}"
                               SelectedItem="{Binding SelectedEepromAudioDts, Mode=TwoWay}"
                               ToolTip.Tip="Report DTS support to games">
@@ -401,7 +401,7 @@
                   </Grid>
                 </StackPanel>
 
-                <Grid ColumnDefinitions="*,220" IsVisible="{Binding ShowConsoleProfilePrimary}">
+                <Grid ColumnDefinitions="*,220" IsVisible="{Binding ShowConsoleProfile}">
                   <StackPanel Spacing="2" VerticalAlignment="Center">
                     <TextBlock Text="DVD region" Classes="label" />
                     <TextBlock Text="DVD playback kit zone stored in the EEPROM." Classes="hint" TextWrapping="Wrap" />

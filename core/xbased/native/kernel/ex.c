@@ -184,6 +184,14 @@ void nc_kernel_set_language_fixed(bool fixed)
 /* The app's audio (nc_kernel_set_audio): stereo unless 5.1 was chosen. */
 static bool g_audio_surround;
 static bool g_pal60 = true;
+/* The per-run console profile overrides (nc_kernel_set_console_profile). */
+static NcConsoleProfile g_profile = {
+    .pal60 = -1,
+    .dvd_region = -1,
+    .audio_mode = -1,
+    .ac3 = -1,
+    .dts = -1,
+};
 
 void nc_kernel_set_pal60(bool on)
 {
@@ -193,6 +201,15 @@ void nc_kernel_set_pal60(bool on)
 void nc_kernel_set_audio(bool surround)
 {
     g_audio_surround = surround;
+}
+
+void nc_kernel_set_console_profile(const NcConsoleProfile *profile)
+{
+    if (profile != NULL) {
+        g_profile = *profile;
+    } else {
+        nc_console_profile_init(&g_profile);
+    }
 }
 
 /* A time zone given (tz=, nc_kernel_set_time_zone): minutes east of UTC. */
@@ -400,14 +417,16 @@ static void eeprom_reidentify(void)
     saves_follow_mac(mac, hd_key);
 }
 
-/* The video standard of a console the running title is for (the EEPROM's word:
+/* The video standard of a console region (the EEPROM's word:
  * XGetVideoStandard reads its second byte): PAL-I for a PAL disc, NTSC-J for a
  * disc for Japan alone (a Japanese console's: NTSC-M there had a Japanese
  * title on a console it never runs on, the XDK's XGetVideoStandard), NTSC-M
  * else; 60 Hz but PAL. */
-static uint32_t video_standard(const NcKernel *k)
+static uint32_t video_standard(uint32_t region)
 {
-    return k->game_region == 4 ? 0x00800300u : k->game_region == 2 ? 0x00400200u : 0x00400100u;
+    return region == NC_CONSOLE_REGION_EU   ? NC_CONSOLE_VIDEO_PAL_I
+           : region == NC_CONSOLE_REGION_JP ? NC_CONSOLE_VIDEO_NTSC_J
+                                            : NC_CONSOLE_VIDEO_NTSC_M;
 }
 
 static void planned_mac_path(char *p, size_t len)
@@ -447,13 +466,19 @@ static void eeprom_planned_mac(void)
  * app gave it, if it did) but the HD key all have. */
 static void eeprom_create(NcKernel *k)
 {
-    const bool pal = k->game_region == 4;
+    const uint32_t region = g_profile.region
+                                ? g_profile.region
+                                : (k->game_region ? k->game_region : NC_CONSOLE_REGION_NA);
+    const bool pal = region == NC_CONSOLE_REGION_EU;
+    const uint32_t standard =
+        g_profile.video_standard ? g_profile.video_standard : video_standard(region);
     memset(g_eeprom, 0, sizeof(g_eeprom));
     memset(g_sec, 0, sizeof(g_sec));
-    nc_wr32(g_sec + 0x2C, k->game_region ? k->game_region : 1);
-    nc_wr32(g_eeprom + 0x58, video_standard(k)); /* PAL-I / NTSC-J / NTSC-M */
+    nc_wr32(g_sec + 0x2C, region);
+    nc_wr32(g_eeprom + 0x58, standard); /* PAL-I / NTSC-J / NTSC-M / PAL-M */
     nc_wr32(g_eeprom + 0x90, 1);                                 /* English */
-    nc_wr32(g_eeprom + 0xBC, pal ? 2 : 1);                       /* DVD region */
+    nc_wr32(g_eeprom + 0xBC,
+            nc_console_profile_dvd_region(&g_profile, 0, pal, true)); /* DVD region */
     eeprom_identity(k_legacy_hd_key);
     eeprom_planned_mac();
 }
@@ -592,6 +617,17 @@ static uint8_t *eeprom(NcKernel *k)
             if (g_video_flags >= 0) {
                 nc_wr32(g_eeprom + 0x94, (uint32_t)g_video_flags & 0x001F0000u);
             }
+            if (g_profile.video_flags_mask != 0) {
+                nc_wr32(g_eeprom + 0x94,
+                        nc_console_profile_video_flags(&g_profile,
+                                                       nc_rd32(g_eeprom + 0x94)) &
+                            0x001F0000u);
+            }
+            if (g_profile.pal60 == 0 || g_profile.pal60 == 1) {
+                const uint32_t v = nc_rd32(g_eeprom + 0x94);
+                nc_wr32(g_eeprom + 0x94,
+                        g_profile.pal60 ? v | NC_VIDEO_PAL60 : v & ~NC_VIDEO_PAL60);
+            }
             eeprom_seal();
             eeprom_store();
             eeprom_sync_record();
@@ -626,30 +662,67 @@ static uint8_t *eeprom(NcKernel *k)
          *   only for the two that need it (title_pal_language). */
         const uint32_t lang = g_language ? (uint32_t)g_language : nc_rd32(g_eeprom + 0x90);
         bool video_stays = false;
-        if (k->game_region == 1 && (k->game_regions & 2) && (lang == 2 || lang == 7 || lang == 8)) {
-            k->game_region = 2;
-            video_stays = true;
-            nc_log("xbased-native", "ex: a disc for several regions, the language %u's: Japan", lang);
-        } else if (k->game_region == 1 && (k->game_regions & 4) && ((lang >= 3 && lang <= 6) || lang == 9)) {
-            k->game_region = 4;
-            video_stays = !title_pal_language(k->title_id, lang);
-            nc_log("xbased-native", "ex: a disc for several regions, the language %u's: Europe", lang);
+        if (!g_profile.region) {
+            if (k->game_region == 1 && (k->game_regions & 2) && (lang == 2 || lang == 7 || lang == 8)) {
+                k->game_region = 2;
+                video_stays = true;
+                nc_log("xbased-native", "ex: a disc for several regions, the language %u's: Japan", lang);
+            } else if (k->game_region == 1 && (k->game_regions & 4) && ((lang >= 3 && lang <= 6) || lang == 9)) {
+                k->game_region = 4;
+                video_stays = !title_pal_language(k->title_id, lang);
+                nc_log("xbased-native", "ex: a disc for several regions, the language %u's: Europe", lang);
+            }
         }
-        const bool pal = k->game_region == 4 && !video_stays;
-        nc_wr32(g_sec + 0x2C, k->game_region ? k->game_region : 1);
+        const uint32_t region =
+            g_profile.region ? g_profile.region
+                             : (k->game_region ? k->game_region : NC_CONSOLE_REGION_NA);
+        const uint32_t standard =
+            g_profile.video_standard
+                ? g_profile.video_standard
+                : (video_stays ? NC_CONSOLE_VIDEO_NTSC_M : video_standard(region));
+        const bool pal = standard == NC_CONSOLE_VIDEO_PAL_I;
+        const uint32_t stored_dvd = nc_rd32(g_eeprom + 0xBC);
+        nc_wr32(g_sec + 0x2C, region);
         if (g_sec_plain) {
             memcpy(g_eeprom + 0x2C, g_sec + 0x2C, 4);
         }
-        nc_wr32(g_eeprom + 0x58, video_stays ? 0x00400100u : video_standard(k));
-        nc_wr32(g_eeprom + 0xBC, pal ? 2 : 1);
+        nc_wr32(g_eeprom + 0x58, standard);
+        nc_wr32(g_eeprom + 0xBC,
+                nc_console_profile_dvd_region(&g_profile, stored_dvd, pal, false));
         /* So do the video settings: the app's (widescreen, 480p...). */
         if (g_video_flags >= 0) {
             nc_wr32(g_eeprom + 0x94, (uint32_t)g_video_flags);
         }
+        if (g_profile.video_flags_mask != 0) {
+            nc_wr32(g_eeprom + 0x94,
+                    nc_console_profile_video_flags(&g_profile, nc_rd32(g_eeprom + 0x94)));
+        }
         /* PAL titles at 60 Hz, as a PAL console with PAL-60 on runs them
          * (the app's default; 50 Hz the other choice): the flag the console's
-         * dashboard sets, which the titles read to offer or take 60 Hz. */
-        if (pal) {
+         * dashboard sets, which the titles read to offer or take 60 Hz.
+         * A profile's auto keeps the stored bit; explicit on/off sets it even
+         * on an NTSC console so the EEPROM word matches the profile. */
+        if (g_profile.pal60 == 2) {
+            /* Keep the stored PAL-60 bit; a PAL title that paces itself by it
+             * still gets the compatibility override when the bit is on. */
+            const uint32_t v = nc_rd32(g_eeprom + 0x94);
+            if (pal && (v & NC_VIDEO_PAL60) && title_pal50(k->title_id)) {
+                nc_log("xbased-native", "ex: PAL-60's flag off for %08x (it paces itself by it), its 50 Hz "
+                       "mode's vblank at 60 Hz", k->title_id);
+                nc_dev_nv2a_pal60_vblank(true);
+                nc_wr32(g_eeprom + 0x94, v & ~NC_VIDEO_PAL60);
+            }
+        } else if (g_profile.pal60 >= 0) {
+            bool pal60 = g_profile.pal60 != 0;
+            if (pal && pal60 && title_pal50(k->title_id)) {
+                nc_log("xbased-native", "ex: PAL-60's flag off for %08x (it paces itself by it), its 50 Hz "
+                       "mode's vblank at 60 Hz", k->title_id);
+                nc_dev_nv2a_pal60_vblank(true);
+                pal60 = false;
+            }
+            const uint32_t v = nc_rd32(g_eeprom + 0x94);
+            nc_wr32(g_eeprom + 0x94, pal60 ? v | NC_VIDEO_PAL60 : v & ~NC_VIDEO_PAL60);
+        } else if (pal) {
             const bool pal60 = g_pal60 && !title_pal50(k->title_id);
             const uint32_t v = nc_rd32(g_eeprom + 0x94);
             nc_wr32(g_eeprom + 0x94, pal60 ? v | NC_VIDEO_PAL60 : v & ~NC_VIDEO_PAL60);
@@ -673,8 +746,11 @@ static uint8_t *eeprom(NcKernel *k)
          * XDK's XGetAudioFlags has AC3 only with SURROUND, and a title that
          * offers its 5.1 options on a SURROUND basic mode saw stereo.
          * Not what an EEPROM kept: one left at surround or mono by another
-         * console played that way without a word in the settings. */
-        nc_wr32(g_eeprom + 0x98, g_audio_surround ? 0x00010002u : 0);
+         * console played that way without a word in the settings. A profile's
+         * consoleaudio/ac3/dts options replace that legacy default. */
+        nc_wr32(g_eeprom + 0x98,
+                nc_console_profile_audio_flags(&g_profile, nc_rd32(g_eeprom + 0x98),
+                                               g_audio_surround));
         /* And the time zone: the one the dashboard set, kept with its
          * daylight saving rules, as the console keeps it. None set (a new
          * EEPROM's zeros), or one given (tz=): the computer's offset from UTC
@@ -695,8 +771,12 @@ static uint8_t *eeprom(NcKernel *k)
         }
         eeprom_seal();
         g_eeprom_ready = true;
-        nc_log("xbased-native", "ex: video flags %08x, AV pack %d, language %u, time zone bias %d min (%s)",
-               nc_rd32(g_eeprom + 0x94), g_av_pack, nc_rd32(g_eeprom + 0x90), (int32_t)nc_rd32(g_eeprom + 0x64),
+        nc_log("xbased-native",
+               "ex: region %u, video standard %08x, video flags %08x, AV pack %d, language %u, audio flags %08x, "
+               "DVD region %u, time zone bias %d min (%s)",
+               nc_rd32(g_sec + 0x2C), nc_rd32(g_eeprom + 0x58), nc_rd32(g_eeprom + 0x94), g_av_pack,
+               nc_rd32(g_eeprom + 0x90), nc_rd32(g_eeprom + 0x98), nc_rd32(g_eeprom + 0xBC),
+               (int32_t)nc_rd32(g_eeprom + 0x64),
                g_tz_given ? "given" : tz_set ? "the dashboard's" : "the computer's");
         nc_log("xbased-native", "ex: console serial %.12s, MAC %02x:%02x:%02x:%02x:%02x:%02x%s", g_eeprom + 0x34,
                g_eeprom[0x40], g_eeprom[0x41], g_eeprom[0x42], g_eeprom[0x43], g_eeprom[0x44], g_eeprom[0x45],
@@ -1821,6 +1901,7 @@ void nc_ex_end(bool relaunch)
     g_language_fixed = false;
     g_audio_surround = false;
     g_pal60 = true;
+    nc_console_profile_init(&g_profile);
     g_tz_minutes = 0;
     g_tz_given = false;
     g_nv_no_sections = -1;

@@ -3307,7 +3307,11 @@ static void core_apply_options(const char *load_path)
     }
     nc_state_set_core_version(g_core_version[0] ? g_core_version : "1.4.10");
     nc_options_apply(&opt);
-    nc_present_set_widescreen(opt.video >= 0 && (opt.video & NC_VIDEO_WIDESCREEN));
+    bool widescreen = opt.video >= 0 && (opt.video & NC_VIDEO_WIDESCREEN);
+    if (opt.profile.video_flags_mask & NC_CONSOLE_FLAG_WIDESCREEN) {
+        widescreen = (opt.profile.video_flags & NC_CONSOLE_FLAG_WIDESCREEN) != 0;
+    }
+    nc_present_set_widescreen(widescreen);
     const char *ram = getenv("NC_RAM_MB");
     g_ram_mb = ram != NULL && atoi(ram) == 128 ? 128 : 64;
 }

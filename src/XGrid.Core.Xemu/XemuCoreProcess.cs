@@ -363,21 +363,51 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
             arguments.Add(language);
         }
 
-        if (string.Equals(settings.EepromVideoPal60, "on", StringComparison.Ordinal))
+        // xbased's auto region and video standard follow the disc and keep
+        // its multi-region language handling. The shell's resolved values are
+        // used only when the profile choice was explicit.
+        string regionChoice = string.IsNullOrWhiteSpace(settings.EepromRegionChoice)
+            ? settings.EepromRegion
+            : settings.EepromRegionChoice;
+        if (!string.IsNullOrWhiteSpace(regionChoice))
         {
-            arguments.Add("pal60=1");
-        }
-        else if (string.Equals(settings.EepromVideoPal60, "off", StringComparison.Ordinal))
-        {
-            arguments.Add("pal60=0");
+            arguments.Add("region=" + regionChoice);
         }
 
-        string? videoFlags = BuildCore2VideoFlags(settings.EepromVideoAspect, settings.EepromVideo480p,
-            settings.EepromVideo720p, settings.EepromVideo1080i);
-        if (videoFlags is not null)
+        string videoStandardChoice = string.IsNullOrWhiteSpace(settings.EepromVideoStandardChoice)
+            ? settings.EepromVideoStandard
+            : settings.EepromVideoStandardChoice;
+        if (!string.IsNullOrWhiteSpace(videoStandardChoice))
         {
-            arguments.Add(videoFlags);
+            arguments.Add("videostd=" + videoStandardChoice);
         }
+
+        if (settings.EepromVideoAspect is "normal" or "widescreen" or "letterbox")
+        {
+            arguments.Add("videoaspect=" + settings.EepromVideoAspect);
+        }
+
+        AddCore2FlagOption(arguments, "p480", settings.EepromVideo480p);
+        AddCore2FlagOption(arguments, "p720", settings.EepromVideo720p);
+        AddCore2FlagOption(arguments, "i1080", settings.EepromVideo1080i);
+        arguments.Add("pal60=" + settings.EepromVideoPal60 switch
+        {
+            "on" => "1",
+            "off" => "0",
+            _ => "auto",
+        });
+        arguments.Add("consoleaudio=" + settings.EepromAudioMode switch
+        {
+            "stereo" => "stereo",
+            "mono" => "mono",
+            "surround" => "surround",
+            _ => "auto",
+        });
+        arguments.Add("ac3=" + Core2FlagMode(settings.EepromAudioAc3));
+        arguments.Add("dts=" + Core2FlagMode(settings.EepromAudioDts));
+        arguments.Add("dvdregion=" + (string.IsNullOrWhiteSpace(settings.EepromDvdRegion)
+            ? "auto"
+            : settings.EepromDvdRegion));
 
         arguments.Add("prebuild=" + (settings.CacheShaders ? "1" : "0"));
         if (string.Equals(settings.NetworkProfile, XemuLaunchSettings.NetworkProfileLan, StringComparison.Ordinal)
@@ -419,48 +449,26 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
         return arguments;
     }
 
-    private static string? BuildCore2VideoFlags(
-        string aspect,
-        string video480p,
-        string video720p,
-        string video1080i)
+    private static void AddCore2FlagOption(List<string> arguments, string name, string value)
     {
-        const uint Widescreen = 0x00010000u;
-        const uint Mode720p = 0x00020000u;
-        const uint Mode1080i = 0x00040000u;
-        const uint Mode480p = 0x00080000u;
-        const uint Letterbox = 0x00100000u;
-        if (string.Equals(aspect, "auto", StringComparison.Ordinal)
-            && string.Equals(video480p, "auto", StringComparison.Ordinal)
-            && string.Equals(video720p, "auto", StringComparison.Ordinal)
-            && string.Equals(video1080i, "auto", StringComparison.Ordinal))
+        if (string.Equals(value, "on", StringComparison.Ordinal))
         {
-            return null;
+            arguments.Add(name + "=1");
         }
-
-        uint flags = 0;
-        flags |= aspect switch
+        else if (string.Equals(value, "off", StringComparison.Ordinal))
         {
-            "widescreen" => Widescreen,
-            "letterbox" => Letterbox,
-            _ => 0u,
+            arguments.Add(name + "=0");
+        }
+    }
+
+    private static string Core2FlagMode(string value)
+    {
+        return value switch
+        {
+            "on" => "on",
+            "off" => "off",
+            _ => "auto",
         };
-        if (string.Equals(video480p, "on", StringComparison.Ordinal))
-        {
-            flags |= Mode480p;
-        }
-
-        if (string.Equals(video720p, "on", StringComparison.Ordinal))
-        {
-            flags |= Mode720p;
-        }
-
-        if (string.Equals(video1080i, "on", StringComparison.Ordinal))
-        {
-            flags |= Mode1080i;
-        }
-
-        return "video=0x" + flags.ToString("x", System.Globalization.CultureInfo.InvariantCulture);
     }
 
     /// <summary>

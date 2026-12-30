@@ -60,6 +60,7 @@ void nc_options_init(NcOptions *o)
     /* (1.1.2: the cached shaders built before the game by default, in both
      * precisions: a game's second run starts without its first one's builds) */
     *o = (NcOptions){ .shaders = NC_SHADERS_HYBRID, .prebuild = true, .video = -1, .av_pack = NC_AV_PACK_HDTV };
+    nc_console_profile_init(&o->profile);
 }
 
 static const char *value(const char *arg, const char *name)
@@ -71,7 +72,10 @@ static const char *value(const char *arg, const char *name)
 bool nc_option(NcOptions *o, const char *arg)
 {
     const char *v;
-    if (nc_net_option(arg)) {
+    if (nc_console_profile_option(&o->profile, arg)) {
+        /* region=, videostd=, videoaspect=, p480=, p720=, i1080=, pal60=,
+         * dvdregion=, consoleaudio=, ac3=, dts= (console_profile.h) */
+    } else if (nc_net_option(arg)) {
         /* net=, dns=, lanport=, lanbcast=, lanpeers=, kai= (native/net/net.h) */
     } else if (!strcmp(arg, "uncap")) {
         o->uncap = true;
@@ -176,8 +180,6 @@ bool nc_option(NcOptions *o, const char *arg)
     } else if ((v = value(arg, "hrtf="))) {
         nc_apu_set_hrtf(atoi(v) != 0);          /* the 3D voices' HRTF filters (on by default) */
         nc_log("xbased-app", "HRTF filtering %s", atoi(v) ? "on" : "off");
-    } else if ((v = value(arg, "pal60="))) {
-        nc_kernel_set_pal60(atoi(v) != 0);      /* PAL titles at 60 Hz (default) or 50 */
     } else if ((v = value(arg, "lang="))) {
         nc_kernel_set_language(atoi(v));
         nc_log("xbased-app", "console language %s", v);
@@ -198,6 +200,7 @@ void nc_options_apply(const NcOptions *o)
     /* The console's video settings: what the title may show (widescreen,
      * 480p/720p/1080i) and the cable it finds (HD modes need component). */
     nc_kernel_set_video(o->video, o->av_pack);
+    nc_kernel_set_console_profile(&o->profile);
     if (o->video >= 0) {
         nc_log("xbased-app", "video flags %08llx, AV pack %d", (unsigned long long)o->video, o->av_pack);
     }

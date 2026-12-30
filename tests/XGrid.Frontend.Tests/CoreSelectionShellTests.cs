@@ -114,7 +114,8 @@ public sealed class CoreSelectionShellTests : IDisposable
             Assert.Contains("Core2", settings.CoreSupportNoticeText, StringComparison.Ordinal);
             Assert.False(settings.ShowXemuFirmware);
             Assert.False(settings.ShowXemuHdd);
-            Assert.False(settings.ShowConsoleProfilePrimary);
+            Assert.False(settings.ShowConsoleProfile);
+            Assert.DoesNotContain("Core2 applies this profile", settings.ConsoleProfileHint, StringComparison.Ordinal);
             Assert.False(settings.ShowChihiroSettings);
             Assert.False(settings.ShowSaveStateSettings);
             Assert.False(settings.ShowRecordingSettings);
@@ -214,7 +215,7 @@ public sealed class CoreSelectionShellTests : IDisposable
         File.WriteAllBytes(core, [0]);
         File.WriteAllText(
             Path.Combine(coreDirectory, CoreCapabilities.FileName),
-            """{"core":"xbased","version":"1.4.10","build":"abc123","renderers":["VULKAN"],"audioDrivers":["sdl"],"features":["playback","present","input","vulkan-device"]}""");
+            """{"core":"xbased","version":"1.4.10","build":"abc123","renderers":["VULKAN"],"audioDrivers":["sdl"],"features":["playback","present","input","vulkan-device","console-profile"]}""");
         var store = new SettingsStore(_directory);
         EmulatorSettings saved = store.Load();
         saved.CoreSelection = EmulatorSettings.CoreSelectionExplicit;
@@ -228,6 +229,8 @@ public sealed class CoreSelectionShellTests : IDisposable
             SettingsViewModel settings = shell.Settings;
 
             Assert.True(settings.ShowVulkanDeviceSettings);
+            Assert.True(settings.ShowConsoleProfile);
+            Assert.Contains("Core2 applies this profile", settings.ConsoleProfileHint, StringComparison.Ordinal);
             Assert.False(settings.ShowShaderRuntimeSettings);
             Assert.Equal("AMD Radeon RX 7900 XTX", settings.PreferredVulkanDevice);
 
@@ -303,7 +306,8 @@ public sealed class CoreSelectionShellTests : IDisposable
             Assert.Equal(string.Empty, settings.CoreSupportNoticeText);
             Assert.True(settings.ShowXemuFirmware);
             Assert.True(settings.ShowXemuHdd);
-            Assert.True(settings.ShowConsoleProfilePrimary);
+            Assert.True(settings.ShowConsoleProfile);
+            Assert.Contains("updates the profile in place", settings.ConsoleProfileHint, StringComparison.Ordinal);
             Assert.True(settings.ShowChihiroSettings);
             Assert.True(settings.ShowSaveStateSettings);
             Assert.True(settings.ShowRecordingSettings);

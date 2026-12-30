@@ -169,7 +169,8 @@ $manifest = [ordered]@{
         'save-states', 'guest-memory', 'cheats', 'mods',
         'input-recording', 'tas', 'frame-hash',
         'frame-rate-limit', 'frame-skip', 'media', 'vulkan-device',
-        'overlay-diagnostics', 'overlay-stats', 'overlay-input', 'overlay-style'
+        'overlay-diagnostics', 'overlay-stats', 'overlay-input', 'overlay-style',
+        'console-profile'
     )
 }
 $manifest | ConvertTo-Json -Depth 4 | Set-Content -Path (Join-Path $OutputDirectory 'xgrid-core.json') -Encoding utf8

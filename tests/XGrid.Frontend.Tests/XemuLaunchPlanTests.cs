@@ -738,8 +738,10 @@ public sealed class XemuLaunchPlanTests : IDisposable
             gameRegion: 0x00000004u);
 
         Assert.Equal(EepromSettings.RegionEurope, launch.EepromRegion);
+        Assert.Equal(EepromSettings.RegionAuto, launch.EepromRegionChoice);
         Assert.Equal(EepromSettings.LanguageGerman, launch.EepromLanguage);
         Assert.Equal(EepromSettings.VideoPalI, launch.EepromVideoStandard);
+        Assert.Equal(EepromSettings.VideoAuto, launch.EepromVideoStandardChoice);
     }
 
     [Fact]
@@ -768,8 +770,10 @@ public sealed class XemuLaunchPlanTests : IDisposable
             gameRegion: 0x00000001u);
 
         Assert.Equal(EepromSettings.RegionJapan, launch.EepromRegion);
+        Assert.Equal(EepromSettings.RegionJapan, launch.EepromRegionChoice);
         Assert.Equal(EepromSettings.LanguageFrench, launch.EepromLanguage);
         Assert.Equal(EepromSettings.VideoPalM, launch.EepromVideoStandard);
+        Assert.Equal(EepromSettings.VideoPalM, launch.EepromVideoStandardChoice);
         Assert.Equal(EepromSettings.VideoAspectWidescreen, launch.EepromVideoAspect);
         Assert.Equal(EepromSettings.FlagOn, launch.EepromVideo480p);
         Assert.Equal(EepromSettings.FlagOff, launch.EepromVideo720p);
