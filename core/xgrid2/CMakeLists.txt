@@ -23,6 +23,8 @@ add_executable(XGridCore2
   xgrid_main.c
   xgrid2_control.c
   xgrid2_events.c
+  xgrid2_media.c
+  xgrid2_media_path.c
   xgrid2_memory.c
   xgrid2_mods.c
   xgrid2_pacing.c
@@ -50,6 +52,7 @@ target_link_libraries(XGridCore2 PRIVATE xbased_native xbased_hle SDL3::SDL3)
 add_executable(XGridCore2HostTests EXCLUDE_FROM_ALL
   tests/xgrid2_control_test.c
   xgrid2_control.c
+  xgrid2_media.c
   xgrid2_memory.c
   xgrid2_mods.c
   xgrid2_pacing.c

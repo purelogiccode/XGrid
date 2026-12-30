@@ -589,6 +589,15 @@ bool nc_fold_is(int fd)
     return r;
 }
 
+uint64_t nc_fold_size(int fd)
+{
+    pthread_mutex_lock(&g_mu);
+    const Fold *f = find(fd);
+    const uint64_t size = f ? f->size : 0;
+    pthread_mutex_unlock(&g_mu);
+    return size;
+}
+
 /* f->mu held: file i's descriptor, opened if it isn't */
 static int file_fd(Fold *f, unsigned i)
 {

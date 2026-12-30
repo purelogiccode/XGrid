@@ -406,11 +406,15 @@ Shell-side feature keys that Core2 can add as support lands include
 `overlay-input`, `overlay-style`, `vulkan-device`, `shader-runtime`,
 `audio-dsp-options`, `audio-voice-workers`, `audio-wav`, `soft-fpu`,
 `network-lan`, `network-port-forward`, `gdbstub`, `console-profile-primary`,
-`media-readahead` and `ram-256`. `network-nat` also enables the Insignia DNS
-profile on Core2. The built Core2 manifest currently advertises `playback`,
+`media`, `media-readahead` and `ram-256`. `network-nat` also enables the Insignia DNS
+profile on Core2. `media` lists the machine-less `MEDIA PROBE`/`MEDIA BROWSE`
+service (ISO/XISO, CHD, CCI, extracted folders and loose `.xbe`; ZArchive
+returns a clear unsupported error and falls back to the shell's managed
+reader). The built Core2 manifest currently advertises `playback`,
 `present`, `input`, `stats`, `stats-basic`, `events`, `diagnostics`,
 `screenshots`, `controller-kinds`, `network-nat`, `save-states`,
-`guest-memory`, `cheats`, `mods`, `frame-rate-limit` and `frame-skip`.
+`guest-memory`, `cheats`, `mods`, `frame-rate-limit`, `frame-skip` and
+`media`.
 
 ## Environment variables
 

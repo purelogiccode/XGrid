@@ -496,6 +496,17 @@ memory-card browsing and falls back to the managed reader when the core lacks
 the mode or cannot start; the CLI's `disc title` and `disc browse` start one
 for their single operation.
 
+The fallback core (`XGridCore2.exe -media-service`) implements the same
+machine-local protocol and machine-less lifecycle with its own dependency-free
+media parser (`core/xgrid2/xgrid2_media.c`, `xgrid2_media_path.c`) over
+xbased's ISO/XISO, CHD, CCI, folder and FATX readers. It supports ISO/XISO, CHD,
+CCI, extracted game folders, loose `.xbe` probes and XDVDFS/FATX browse;
+ZArchive is absent from xbased and returns a JSON error so the shell's managed
+reader handles it. Its manifest advertises `media`. The host unit test
+(`XGridCore2HostTests`) covers the parser and command surface, and
+`scripts/media-service-check.ps1 -Core core/dist/xgrid2/XGridCore2.exe` is the
+same machine-less service gate used for the primary core.
+
 Presentation uses the `DISPLAY` commands: `PRESENT_FILTER`, `PRESENT_FPS_LIMIT`,
 `PRESENT_FPS_OVERLAY`, `PRESENT_DIAGNOSTIC_OVERLAY`, `PRESENT_FRAME_SKIP`,
 `PRESENT_COLOR` and `PRESENT_GEOMETRY`. Host audio uses `AUDIO`: no argument

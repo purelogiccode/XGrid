@@ -177,10 +177,14 @@ return `ERR` with a stable status so the shell can degrade cleanly.
 
 ## 6. Media, saves and compatibility
 
-- [ ] Confirm and expose Core2 media support for ISO/XISO, CHD, CCI, ZArchive
-  and extracted game folders, including folder `default.xbe` discovery.
-- [ ] Implement `MEDIA PROBE` and `MEDIA BROWSE` or keep the shell's managed
-  readers as the fallback while clearly marking Core2 media limits.
+- [x] Confirm and expose Core2 media support for ISO/XISO, CHD, CCI and
+  extracted game folders, including folder `default.xbe` discovery. xbased has
+  no ZArchive reader, so a `.zar` path reports a clear error and the shell's
+  managed reader remains its fallback.
+- [x] Implement `MEDIA PROBE` and `MEDIA BROWSE` in the Core2 control channel
+  and a `-media-service` machine-less mode with the same JSON response shapes
+  as the primary core; the manifest advertises `media` and the shell selects
+  Core2's media service when it is active.
 - [ ] Define save-data location and persistence for Core2 (HDD memory filesystem
   and memory units) and connect it to the shell's hard-drive/memory-card flows,
   or provide an explicit import/export path.

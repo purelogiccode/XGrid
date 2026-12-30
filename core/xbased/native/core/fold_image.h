@@ -24,6 +24,8 @@ bool nc_fold_attach(int fd);
 void nc_fold_detach(int fd);
 /* fd registered as a folder */
 bool nc_fold_is(int fd);
+/* The image's bytes (0: not a folder). Any thread. */
+uint64_t nc_fold_size(int fd);
 /* len bytes of the image at off; zeros past its end. False: a file that
  * can't be read. Any thread. */
 bool nc_fold_read(int fd, void *buf, size_t len, uint64_t off);

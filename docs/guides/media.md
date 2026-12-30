@@ -130,6 +130,16 @@ list it and read its certificate title, but it is **not a disc** and cannot boot
 on its own. Use its folder if it is `default.xbe`, or wrap it in an ISO, CHD, CCI
 or ZAR.
 
+## Core2 media service
+
+When the secondary xbased core (Core2) is selected, the shell identifies and
+browses media through Core2's own machine-less `-media-service` mode. Core2
+handles ISO/XISO, CHD, CCI, extracted game folders with `default.xbe`, loose
+`.xbe` probes and FATX memory-unit listings. ZArchive has no xbased decoder, so
+a `.zar` probe returns an unsupported error on Core2 and the shell falls back to
+its managed reader for ZArchive identity and browsing; the manifest feature
+`media` gates which build serves these commands.
+
 ## Changing discs while the console runs
 
 **File → Open Disc** (`Ctrl+O`), the toolbar **Open** button, or clicking another

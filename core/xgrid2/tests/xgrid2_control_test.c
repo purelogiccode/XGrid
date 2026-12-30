@@ -4,6 +4,7 @@
  * Standalone test for the dependency-free line parser/response encoder.
  */
 #include "xgrid2_control.h"
+#include "xgrid2_media.h"
 #include "xgrid2_memory.h"
 #include "xgrid2_mods.h"
 #include "xgrid2_pacing.h"
@@ -797,6 +798,236 @@ static void test_pacing(void)
     CHECK(xgrid2_present_interval_ns(-1, 0, 1) == 1000000000ull / 60u);
 }
 
+typedef struct TestMediaStream {
+    const uint8_t *data;
+    size_t size;
+} TestMediaStream;
+
+static bool test_media_read(void *opaque, uint64_t offset, void *buffer,
+                            size_t size)
+{
+    const TestMediaStream *stream = opaque;
+    if (offset > stream->size || size > stream->size - offset) {
+        return false;
+    }
+    memcpy(buffer, stream->data + offset, size);
+    return true;
+}
+
+static void test_put_u16(uint8_t *p, uint16_t value)
+{
+    p[0] = (uint8_t)(value & 0xFFu);
+    p[1] = (uint8_t)((value >> 8) & 0xFFu);
+}
+
+static void test_media_parse(void)
+{
+    Xgrid2ControlRequest req;
+    const char *path = "C:/games/Test Disc.iso";
+    char *encoded = xgrid2_base64_encode(path, strlen(path));
+    CHECK(encoded != NULL);
+    if (encoded != NULL) {
+        char line[512];
+        snprintf(line, sizeof(line), "MEDIA PROBE %s", encoded);
+        CHECK(xgrid2_control_parse_line(line, &req) == 0);
+        CHECK(req.id == XGRID_CMD_MEDIA_PROBE && req.argc == 0 &&
+              req.result == XGRID2_RESULT_STRING);
+        CHECK(req.text != NULL && strcmp(req.text, path) == 0);
+        xgrid2_control_request_clear(&req);
+
+        snprintf(line, sizeof(line), "MEDIA BROWSE %s 0 2 1", encoded);
+        CHECK(xgrid2_control_parse_line(line, &req) == 0);
+        CHECK(req.id == XGRID_CMD_MEDIA_BROWSE && req.argc == 3 &&
+              req.args[0] == 0 && req.args[1] == 2 && req.args[2] == 1);
+        CHECK(req.result == XGRID2_RESULT_STRING);
+        CHECK(req.text != NULL && strcmp(req.text, path) == 0);
+        xgrid2_control_request_clear(&req);
+
+        snprintf(line, sizeof(line), "MEDIA BROWSE %s -1", encoded);
+        CHECK(xgrid2_control_parse_line(line, &req) != 0);
+        snprintf(line, sizeof(line), "MEDIA BROWSE %s 0 1 2 3 4", encoded);
+        CHECK(xgrid2_control_parse_line(line, &req) != 0);
+        snprintf(line, sizeof(line), "MEDIA PROBE %s extra", encoded);
+        CHECK(xgrid2_control_parse_line(line, &req) != 0);
+        snprintf(line, sizeof(line), "MEDIA UNKNOWN %s", encoded);
+        CHECK(xgrid2_control_parse_line(line, &req) != 0);
+        free(encoded);
+    }
+    CHECK(xgrid2_control_parse_line("MEDIA PROBE", &req) != 0);
+    CHECK(xgrid2_control_parse_line("MEDIA PROBE not-base64", &req) != 0);
+}
+
+static void test_media(void)
+{
+    uint8_t xbe[0x400];
+    test_build_xbe(xbe, sizeof(xbe), 0x4D530002u, 1u, 1u);
+    test_put_u32(xbe + 0x108, 0x300);
+    test_put_u32(xbe + 0x10C, 0x10000);
+    test_put_u32(xbe + 0x114, 0x12345678u);
+    test_put_u32(xbe + 0x21C, 2u);
+    test_put_u32(xbe + 0x228, 0u);
+    memset(xbe + 0x18C, 0, 80);
+    memcpy(xbe + 0x18C, "H\0a\0l\0o\0", 8);
+
+    TestMediaStream stream = { .data = xbe, .size = sizeof(xbe) };
+    size_t length = 0;
+    char *json = xgrid2_media_probe_json(test_media_read, &stream, stream.size,
+                                         "xbe", &length);
+    CHECK(json != NULL);
+    if (json != NULL) {
+        CHECK(length == strlen(json));
+        CHECK(strstr(json, "\"ok\":true") != NULL);
+        CHECK(strstr(json, "\"format\":\"xbe\"") != NULL);
+        CHECK(strstr(json, "\"titleName\":\"Halo\"") != NULL);
+        char expected_title[64];
+        snprintf(expected_title, sizeof(expected_title), "\"titleId\":%u",
+                 0x4D530002u);
+        CHECK(strstr(json, expected_title) != NULL);
+        CHECK(strstr(json, "\"allowedMedia\":2") != NULL);
+        CHECK(strstr(json, "\"multiDisc\":false") != NULL);
+        free(json);
+    }
+    json = xgrid2_media_browse_json(test_media_read, &stream, stream.size,
+                                    "xbe", NULL, 0, &length);
+    CHECK(json != NULL);
+    if (json != NULL) {
+        CHECK(strstr(json, "\"ok\":false") != NULL);
+        CHECK(strstr(json, "no directory to browse") != NULL);
+        free(json);
+    }
+    uint8_t bad[0x200];
+    memset(bad, 0, sizeof(bad));
+    TestMediaStream bad_stream = { .data = bad, .size = sizeof(bad) };
+    json = xgrid2_media_probe_json(test_media_read, &bad_stream,
+                                   bad_stream.size, "iso", &length);
+    CHECK(json != NULL);
+    if (json != NULL) {
+        CHECK(strstr(json, "\"ok\":false") != NULL);
+        CHECK(strstr(json, "\"error\"") != NULL);
+        free(json);
+    }
+
+    /* A minimal XISO with default.xbe in the root directory. */
+    const size_t sectors = 40;
+    const size_t image_size = sectors * 2048u;
+    uint8_t *image = calloc(1, image_size);
+    CHECK(image != NULL);
+    if (image != NULL) {
+        uint8_t *descriptor = image + 32u * 2048u;
+        memcpy(descriptor, "MICROSOFT*XBOX*MEDIA", 20);
+        test_put_u32(descriptor + 20, 33);
+        test_put_u32(descriptor + 24, 2048);
+        memcpy(descriptor + 0x7EC, "MICROSOFT*XBOX*MEDIA", 20);
+        uint8_t *root = image + 33u * 2048u;
+        test_put_u32(root + 4, 34);
+        test_put_u32(root + 8, sizeof(xbe));
+        root[12] = 0;
+        root[13] = 11;
+        memcpy(root + 14, "default.xbe", 11);
+        memcpy(image + 34u * 2048u, xbe, sizeof(xbe));
+
+        TestMediaStream iso = { .data = image, .size = image_size };
+        json = xgrid2_media_probe_json(test_media_read, &iso, iso.size, "iso",
+                                       &length);
+        CHECK(json != NULL);
+        if (json != NULL) {
+            CHECK(strstr(json, "\"ok\":true") != NULL);
+            CHECK(strstr(json, "\"format\":\"iso\"") != NULL);
+            CHECK(strstr(json, "\"streamSize\":81920") != NULL);
+            CHECK(strstr(json, "\"partitionOffset\":0") != NULL);
+            CHECK(strstr(json, "\"leadingPartition\":false") != NULL);
+            CHECK(strstr(json, "\"titleName\":\"Halo\"") != NULL);
+            free(json);
+        }
+        json = xgrid2_media_browse_json(test_media_read, &iso, iso.size, "iso",
+                                        NULL, 0, &length);
+        CHECK(json != NULL);
+        if (json != NULL) {
+            CHECK(strstr(json, "\"ok\":true") != NULL);
+            CHECK(strstr(json, "\"fileSystem\":\"xdvdfs\"") != NULL);
+            CHECK(strstr(json, "\"count\":1") != NULL);
+            CHECK(strstr(json, "\"entries\":[{\"name\":\"default.xbe\"") != NULL);
+            CHECK(strstr(json, "\"start\":34") != NULL);
+            CHECK(strstr(json, "\"directory\":false") != NULL);
+            free(json);
+        }
+        const int32_t zero[1] = { 0 };
+        json = xgrid2_media_browse_json(test_media_read, &iso, iso.size, "iso",
+                                        zero, 1, &length);
+        CHECK(json != NULL);
+        if (json != NULL) {
+            CHECK(strstr(json, "\"ok\":false") != NULL);
+            CHECK(strstr(json, "not a directory") != NULL);
+            free(json);
+        }
+        const int32_t missing[1] = { 5 };
+        json = xgrid2_media_browse_json(test_media_read, &iso, iso.size, "iso",
+                                        missing, 1, &length);
+        CHECK(json != NULL);
+        if (json != NULL) {
+            CHECK(strstr(json, "\"ok\":false") != NULL);
+            CHECK(strstr(json, "out of range") != NULL);
+            free(json);
+        }
+        free(image);
+    }
+
+    /* A minimal FATX volume with a root directory and one subdirectory. */
+    const size_t fatx_size = 24u * 512u;
+    uint8_t *fatx = calloc(1, fatx_size);
+    CHECK(fatx != NULL);
+    if (fatx != NULL) {
+        test_put_u32(fatx, 0x58544146u);
+        test_put_u32(fatx + 8, 1);
+        test_put_u16(fatx + 8u * 512u + 2, 0xFFFFu);
+        uint8_t *root = fatx + 16u * 512u;
+        root[0] = 9;
+        root[1] = 0;
+        memcpy(root + 2, "hello.txt", 9);
+        test_put_u32(root + 44, 2);
+        test_put_u32(root + 48, 5);
+        uint8_t *sub_entry = root + 64;
+        sub_entry[0] = 3;
+        sub_entry[1] = 0x10;
+        memcpy(sub_entry + 2, "sub", 3);
+        test_put_u32(sub_entry + 44, 3);
+        sub_entry[64] = 0;
+        root[128] = 0xFF;
+        uint8_t *sub = fatx + (16u + 2u) * 512u;
+        sub[0] = 9;
+        sub[1] = 0;
+        memcpy(sub + 2, "inner.bin", 9);
+        sub[64] = 0xFF;
+
+        TestMediaStream fatx_stream = { .data = fatx, .size = fatx_size };
+        json = xgrid2_media_browse_json(test_media_read, &fatx_stream,
+                                        fatx_stream.size, "raw", NULL, 0,
+                                        &length);
+        CHECK(json != NULL);
+        if (json != NULL) {
+            CHECK(strstr(json, "\"ok\":true") != NULL);
+            CHECK(strstr(json, "\"fileSystem\":\"fatx\"") != NULL);
+            CHECK(strstr(json, "\"count\":2") != NULL);
+            CHECK(strstr(json, "\"name\":\"hello.txt\"") != NULL);
+            CHECK(strstr(json, "\"name\":\"sub\"") != NULL);
+            CHECK(strstr(json, "\"directory\":true") != NULL);
+            free(json);
+        }
+        const int32_t sub_index[1] = { 1 };
+        json = xgrid2_media_browse_json(test_media_read, &fatx_stream,
+                                        fatx_stream.size, "raw", sub_index, 1,
+                                        &length);
+        CHECK(json != NULL);
+        if (json != NULL) {
+            CHECK(strstr(json, "\"ok\":true") != NULL);
+            CHECK(strstr(json, "\"count\":1") != NULL);
+            CHECK(strstr(json, "\"name\":\"inner.bin\"") != NULL);
+            free(json);
+        }
+        free(fatx);
+    }
+}
+
 static void test_format_response(void)
 {
     Xgrid2ControlRequest req;
@@ -847,6 +1078,8 @@ int main(void)
     test_cheat();
     test_mods();
     test_pacing();
+    test_media_parse();
+    test_media();
     test_format_response();
     if (g_failures != 0) {
         fprintf(stderr, "%d control protocol check(s) failed\n", g_failures);

@@ -1638,14 +1638,21 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 return null;
             }
 
-            // The machine-less media service is a primary-core feature; when
-            // Core2 is selected, resolve the primary build instead.
-            string? corePath = string.Equals(
+            string? corePath = XemuPaths.ResolveCore(Config.XemuCorePath, Config.CoreSelection);
+            CoreCapabilities? capabilities = CoreCapabilities.Read(corePath);
+            bool xbasedWithoutMedia = capabilities is { IsXBased: true }
+                                      && !CoreFeatureSet.For(capabilities).Has(CoreFeature.Media);
+            bool secondarySelected = string.Equals(
                 Config.CoreSelection,
                 EmulatorSettings.CoreSelectionSecondary,
-                StringComparison.Ordinal)
-                ? XemuPaths.FindCore()
-                : XemuPaths.ResolveCore(Config.XemuCorePath, Config.CoreSelection);
+                StringComparison.Ordinal);
+            if (xbasedWithoutMedia || (secondarySelected && string.IsNullOrWhiteSpace(corePath)))
+            {
+                // Older Core2 builds and a missing secondary fall back to the
+                // primary build for library scans; a Core2 manifest that lists
+                // `media` serves probes and browses itself.
+                corePath = XemuPaths.FindCore();
+            }
             if (string.IsNullOrWhiteSpace(corePath))
             {
                 _mediaServiceUnavailable = true;

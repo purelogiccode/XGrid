@@ -80,6 +80,16 @@ While the console runs, `Ctrl+O`, the toolbar **Open** button or another Library
 game inserts a new disc. `Ctrl+E` ejects. Both go through the core's local
 control channel.
 
+## Core2 media service
+
+When the secondary xbased core (Core2) is selected, the library probe and
+browse run through Core2's own machine-less media service. It identifies
+ISO/XISO, CHD, CCI, extracted folders with `default.xbe` and loose `.xbe`
+executables, and lists XDVDFS discs and FATX memory-unit images. ZArchive is
+not decoded by Core2; a `.zar` probe reports an unsupported error and the shell
+falls back to its managed reader, so ZArchive files are still identified in the
+library.
+
 ## Format matrix
 
 | Format | Library | Launch | Notes |

@@ -562,7 +562,10 @@ It starts the core with `-media-service`, authenticates to the loopback
 channel, probes and browses a still sample, and asserts that a machine command
 such as `PAUSE` is rejected. The shell starts one such process lazily for
 library and pre-launch identity, so this gate covers the contract the shell
-depends on.
+depends on. Run the same gate against the fallback core with
+`pwsh -File scripts/media-service-check.ps1 -Core core/dist/xgrid2/XGridCore2.exe`;
+the native `XGridCore2HostTests` target covers the Core2 `MEDIA` command
+parser and XDVDFS/XBE/FATX JSON builders.
 
 The probe cache has its own native test:
 
