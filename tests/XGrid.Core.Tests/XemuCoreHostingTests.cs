@@ -731,6 +731,38 @@ public sealed class XemuCoreHostingTests : IDisposable
     }
 
     [Fact]
+    public void BuildCore2Arguments_MapsSystemLinkUdpTunnel()
+    {
+        string disc = Path.Combine(_root, "game.iso");
+        string core = Path.Combine(_root, "XGridCore2.exe");
+        File.WriteAllBytes(disc, [0]);
+        File.WriteAllBytes(core, [0]);
+        var settings = new XemuLaunchSettings
+        {
+            CoreFlavor = XemuLaunchSettings.CoreFlavorXBased,
+            CorePath = core,
+            WorkingDirectory = _root,
+            DvdPath = disc,
+            NetworkProfile = XemuLaunchSettings.NetworkProfileSystemLink,
+            NetplayEnabled = true,
+            NetplayBindPort = 9368,
+            NetplayBridgePort = 9369,
+        };
+
+        IReadOnlyList<string> arguments = XemuCoreProcess.BuildCore2Arguments(settings);
+
+        Assert.Contains(arguments, value => string.Equals(value, "net=udp", StringComparison.Ordinal));
+        Assert.Contains(arguments, value => string.Equals(value, "udpbind=127.0.0.1:9368", StringComparison.Ordinal));
+        Assert.Contains(arguments, value => string.Equals(value, "udpremote=127.0.0.1:9369", StringComparison.Ordinal));
+        Assert.DoesNotContain(arguments, value => string.Equals(value, "net=lan", StringComparison.Ordinal));
+        Assert.DoesNotContain(arguments, value => string.Equals(value, "net=nat", StringComparison.Ordinal));
+        Assert.Empty(settings.Validate());
+        Assert.Contains(
+            (settings with { SystemLinkTunnelSupported = false }).Validate(),
+            error => error.Contains("System Link tunnel", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void BuildCore2Arguments_MapsWavAudioCapture()
     {
         var settings = new XemuLaunchSettings

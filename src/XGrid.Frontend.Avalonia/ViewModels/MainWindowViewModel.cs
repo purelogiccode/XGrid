@@ -4861,7 +4861,15 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             return;
         }
 
-        if (!IsBiosReadyForSession)
+        Library.ResolveLibraryIdentity(game);
+        CoreFeatureSet features = CoreFeatureSet.Resolve(ResolveEffectiveSettings(game, consumeRestartRenderer: false));
+        if (kind == NetplayKind.XboxSystemLink && !features.SupportsSystemLinkTunnel)
+        {
+            ShowToast("The selected core does not support System Link network play. Select the primary core.");
+            return;
+        }
+
+        if (!features.IsSecondaryCore && !IsBiosReadyForSession)
         {
             ShowToast("Choose a BIOS image first.");
             NavigateTo(PageKind.Settings);
@@ -4874,7 +4882,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             return;
         }
 
-        Library.ResolveLibraryIdentity(game);
         NetplaySettings settings = Config.Netplay.Clone();
         settings.Normalize();
         bool insigniaConfigured = string.Equals(

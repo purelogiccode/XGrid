@@ -145,6 +145,9 @@ public static class CoreFeature
     /// <summary>NAT port forwarding.</summary>
     public const string NetworkPortForward = "network-port-forward";
 
+    /// <summary>System Link network-play tunnel to the shell's bridge.</summary>
+    public const string SystemLinkTunnel = "network-system-link";
+
     /// <summary>QEMU gdbstub.</summary>
     public const string Gdbstub = "gdbstub";
 
@@ -356,6 +359,9 @@ public sealed class CoreFeatureSet
 
     /// <summary>Gets a value indicating whether the core supports NAT port forwarding.</summary>
     public bool SupportsNetworkPortForward => Has(CoreFeature.NetworkPortForward);
+
+    /// <summary>Gets a value indicating whether the core supports the System Link tunnel.</summary>
+    public bool SupportsSystemLinkTunnel => Has(CoreFeature.SystemLinkTunnel);
 
     /// <summary>Gets a value indicating whether the core supports the QEMU gdbstub.</summary>
     public bool SupportsGdbstub => Has(CoreFeature.Gdbstub);

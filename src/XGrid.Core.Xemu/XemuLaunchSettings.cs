@@ -254,6 +254,12 @@ public sealed record XemuLaunchSettings
     /// <summary>Gets the loopback UDP port the shell's netplay bridge listens on.</summary>
     public int NetplayBridgePort { get; init; }
 
+    /// <summary>
+    /// Gets a value indicating whether the selected core manifest supports the
+    /// shell's System Link Ethernet tunnel.
+    /// </summary>
+    public bool SystemLinkTunnelSupported { get; init; } = true;
+
     /// <summary>The ordinary direct/core-NAT network profile.</summary>
     public const string NetworkProfileDefault = "default";
 
@@ -806,7 +812,8 @@ public sealed record XemuLaunchSettings
                 errors.Add("The secondary xbased core supports the Communicator only in player 1 slot A.");
             }
 
-            if (NetplayEnabled || string.Equals(NetworkProfile, NetworkProfileSystemLink, StringComparison.Ordinal))
+            if (!SystemLinkTunnelSupported
+                && (NetplayEnabled || string.Equals(NetworkProfile, NetworkProfileSystemLink, StringComparison.Ordinal)))
             {
                 errors.Add("The secondary xbased core does not support the shell's System Link tunnel yet.");
             }

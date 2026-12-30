@@ -128,7 +128,8 @@ primary-only display controls such as HDR output. Core2 supports
 **Shader runtime** when it lists `shader-runtime`, NAT port forwarding when it
 lists `network-port-forward`, advanced **Presentation mode** choices (Mailbox,
 Immediate and VRR) when it lists `present-mode-advanced`, **Exclusive
-fullscreen** when it lists `exclusive-fullscreen`, and video recording
+fullscreen** when it lists `exclusive-fullscreen`, System Link rooms when it
+lists `network-system-link`, and video recording
 (MJPEG AVI with 48 kHz stereo PCM audio) when it lists `recording`. Core2 draws
 the diagnostics and stats
 overlays and honours the overlay style options when its manifest lists the

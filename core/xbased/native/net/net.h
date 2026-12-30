@@ -14,6 +14,8 @@
  *   kai  system link over the Internet through XLink Kai: frames to and from
  *        a Kai engine on the local network (a PC, a Raspberry Pi), the
  *        emulator protocol Dolphin speaks to it
+ *   udp  a raw Ethernet tunnel to one loopback UDP peer (the XGrid shell's
+ *        System Link bridge, as xemu's UDP netdev carries it)
  *
  * The network thread never touches guest memory: frames go through two
  * queues, guest to network (nc_net_send, any thread) and network to guest
@@ -55,12 +57,12 @@ int nc_sock_udp_quiet(unsigned long long s);
 extern "C" {
 #endif
 
-typedef enum NcNetMode { NC_NET_OFF, NC_NET_NAT, NC_NET_LAN, NC_NET_KAI } NcNetMode;
+typedef enum NcNetMode { NC_NET_OFF, NC_NET_NAT, NC_NET_LAN, NC_NET_KAI, NC_NET_UDP } NcNetMode;
 
 #define NC_NET_FRAME_MAX 1536           /* an Ethernet frame, header included, no FCS */
 
 /* Options (native/core/options.c), before the boot:
- *   net=off|nat|lan|kai
+ *   net=off|nat|lan|kai|udp
  *   dns=A.B.C.D[,A.B.C.D]   nat: the DNS servers DHCP gives the guest
  *   lanport=N               lan: the UDP port (all consoles the same)
  *   lanbcast=A.B.C.D[/BITS] lan: the local network's broadcast address
@@ -70,6 +72,8 @@ typedef enum NcNetMode { NC_NET_OFF, NC_NET_NAT, NC_NET_LAN, NC_NET_KAI } NcNetM
  *   hostfwd=HOST:GUEST:PROTO  nat: forward a host TCP/UDP port to the
  *                           console's DHCP address (10.0.2.15); repeatable
  *   kai=HOST[:PORT]         kai: the XLink Kai engine (port 34523)
+ *   udpbind=IP:PORT         udp: the local address and port the tunnel binds
+ *   udpremote=IP:PORT       udp: the only peer frames go to and are read from
  *   pcap=PATH               debug: every frame sent and received, to a
  *                           capture file (Wireshark's)
  * True if arg is one of them. */
@@ -139,7 +143,7 @@ typedef struct NcNetBackend {
     void (*end)(void);
 } NcNetBackend;
 
-extern const NcNetBackend nc_net_nat, nc_net_lan, nc_net_kai;
+extern const NcNetBackend nc_net_nat, nc_net_lan, nc_net_kai, nc_net_udp;
 
 /* A backend, on the network thread: a frame for the guest. */
 void nc_net_deliver(const uint8_t *frame, size_t len);
@@ -165,6 +169,10 @@ typedef struct NcNetConfig {
     char kai_host[64];                  /* as given, "" none */
     uint32_t kai_ip;                    /* network order, 0: kai_host is a name */
     uint16_t kai_port;
+    uint32_t udp_bind_ip;               /* network order, 0: any */
+    uint16_t udp_bind_port;
+    uint32_t udp_remote_ip;             /* network order, 0: unset */
+    uint16_t udp_remote_port;
 } NcNetConfig;
 const NcNetConfig *nc_net_config(void);
 

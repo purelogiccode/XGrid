@@ -1415,6 +1415,54 @@ public sealed class XemuLaunchPlanTests : IDisposable
     }
 
     [Fact]
+    public void Create_MapsCore2SystemLinkTunnelAndGatesByManifestFeature()
+    {
+        string coreDirectory = Path.Combine(_root, "xbased-system-link");
+        Directory.CreateDirectory(coreDirectory);
+        string core = Path.Combine(coreDirectory, "XGridCore2.exe");
+        File.WriteAllBytes(core, [0]);
+        string manifest = Path.Combine(coreDirectory, CoreCapabilities.FileName);
+        File.WriteAllText(
+            manifest,
+            """{"core":"xbased","version":"1.4.10","features":["playback","present","input","network-nat","network-system-link"]}""");
+        EmulatorSettings settings = Settings();
+        settings.XemuCorePath = core;
+        settings.Normalize();
+
+        XemuLaunchSettings enabled = XemuLaunchPlan.Create(
+            settings,
+            null,
+            640,
+            480,
+            Path.Combine(_root, "work"),
+            new XemuNetplayTunnel(9368, 9369));
+        Assert.True(enabled.IsXBased);
+        Assert.True(enabled.NetplayEnabled);
+        Assert.Equal(XemuLaunchSettings.NetworkProfileSystemLink, enabled.NetworkProfile);
+        Assert.True(enabled.SystemLinkTunnelSupported);
+        Assert.Empty(enabled.Validate());
+        IReadOnlyList<string> arguments = XemuCoreProcess.BuildCore2Arguments(enabled);
+        Assert.Contains(arguments, value => string.Equals(value, "net=udp", StringComparison.Ordinal));
+        Assert.Contains(arguments, value => string.Equals(value, "udpbind=127.0.0.1:9368", StringComparison.Ordinal));
+        Assert.Contains(arguments, value => string.Equals(value, "udpremote=127.0.0.1:9369", StringComparison.Ordinal));
+
+        File.WriteAllText(
+            manifest,
+            """{"core":"xbased","version":"1.4.10","features":["playback","present","input","network-nat"]}""");
+        XemuLaunchSettings disabled = XemuLaunchPlan.Create(
+            settings,
+            null,
+            640,
+            480,
+            Path.Combine(_root, "work"),
+            new XemuNetplayTunnel(9368, 9369));
+        Assert.False(disabled.SystemLinkTunnelSupported);
+        Assert.Contains(
+            disabled.Validate(),
+            error => error.Contains("System Link tunnel", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void Create_GatesCore2ExclusiveFullscreenByManifestFeature()
     {
         string coreDirectory = Path.Combine(_root, "xbased-exclusive-fullscreen");

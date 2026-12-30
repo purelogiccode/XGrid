@@ -445,11 +445,17 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
             : settings.EepromDvdRegion));
 
         arguments.Add("prebuild=" + (settings.CacheShaders ? "1" : "0"));
-        if (string.Equals(settings.NetworkProfile, XemuLaunchSettings.NetworkProfileLan, StringComparison.Ordinal)
-            || string.Equals(
-                settings.NetworkProfile,
-                XemuLaunchSettings.NetworkProfileSystemLink,
-                StringComparison.Ordinal))
+        if (settings.NetplayEnabled)
+        {
+            arguments.Add("net=udp");
+            arguments.Add(
+                "udpbind=127.0.0.1:"
+                + settings.NetplayBindPort.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            arguments.Add(
+                "udpremote=127.0.0.1:"
+                + settings.NetplayBridgePort.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        }
+        else if (string.Equals(settings.NetworkProfile, XemuLaunchSettings.NetworkProfileLan, StringComparison.Ordinal))
         {
             arguments.Add("net=lan");
         }

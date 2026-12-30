@@ -139,7 +139,7 @@ Write-Host "Configuring XGridCore2..."
 if ($LASTEXITCODE -ne 0) { throw "cmake configure failed ($LASTEXITCODE)" }
 
 $build = @('-C', $buildDir, 'XGridCore2')
-if ($HostTests) { $build += 'XGridCore2HostTests' }
+if ($HostTests) { $build += @('XGridCore2HostTests', 'udptest') }
 if ($Jobs -gt 0) { $build += @('-j', $Jobs.ToString()) }
 Write-Host 'Building XGridCore2...'
 & $ninja @build
@@ -154,6 +154,11 @@ if ($HostTests) {
     Write-Host 'Running XGridCore2HostTests...'
     & $hostTestsExe
     if ($LASTEXITCODE -ne 0) { throw "XGridCore2HostTests failed ($LASTEXITCODE)" }
+    $udpTestExe = Join-Path $buildDir 'xbased/udptest.exe'
+    if (-not (Test-Path $udpTestExe)) { throw "The build did not produce $udpTestExe" }
+    Write-Host 'Running udptest...'
+    & $udpTestExe
+    if ($LASTEXITCODE -ne 0) { throw "udptest failed ($LASTEXITCODE)" }
 }
 
 New-Item -ItemType Directory -Force $OutputDirectory | Out-Null
@@ -177,7 +182,7 @@ $manifest = [ordered]@{
     features = @(
         'playback', 'present', 'input', 'stats', 'stats-basic',
         'events', 'diagnostics', 'screenshots', 'controller-kinds', 'network-nat',
-        'network-lan-udp', 'network-port-forward',
+        'network-lan-udp', 'network-port-forward', 'network-system-link',
         'save-states', 'guest-memory', 'cheats', 'mods',
         'input-recording', 'tas', 'frame-hash', 'audio-wav',
         'audio-voice-workers', 'audio-device', 'recording',

@@ -69,6 +69,7 @@ public static class XemuLaunchPlan
         bool core2ShaderRuntime = xbased && capabilities?.HasFeature(CoreFeature.ShaderRuntime) == true;
         bool core2PortForward = xbased && capabilities?.HasFeature(CoreFeature.NetworkPortForward) == true;
         bool core2ExclusiveFullscreen = xbased && capabilities?.HasFeature(CoreFeature.ExclusiveFullscreen) == true;
+        bool core2SystemLinkTunnel = xbased && capabilities?.HasFeature(CoreFeature.SystemLinkTunnel) == true;
         string shaderRuntimePath = xbased
             ? core2ShaderRuntime ? settings.Graphics.ShaderRuntimePath : string.Empty
             : settings.Graphics.ShaderRuntimePath;
@@ -233,6 +234,7 @@ public static class XemuLaunchPlan
             NetplayEnabled = netplayEnabled,
             NetplayBindPort = netplay?.CorePort ?? 0,
             NetplayBridgePort = netplay?.BridgePort ?? 0,
+            SystemLinkTunnelSupported = !xbased || core2SystemLinkTunnel,
             NetworkProfile = networkProfile,
             NetworkDns = networkDns,
             PcapInterface = pcapInterface,

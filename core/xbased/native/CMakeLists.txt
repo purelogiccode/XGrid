@@ -232,6 +232,7 @@ add_library(xbased_native STATIC
   dev/nvnet.c
   net/net.c
   net/lan.c
+  net/udp.c
   net/share.c
   net/kai.c
   net/nat.c
@@ -441,6 +442,14 @@ target_link_libraries(nettest PRIVATE xbased_native)
 if(WIN32)
   target_link_libraries(nettest PRIVATE ws2_32)
 endif()
+
+#   udptest: the UDP tunnel backend over loopback (tests/native/net/udptest.c)
+add_executable(udptest EXCLUDE_FROM_ALL "${NC_REPO}/tests/native/net/udptest.c")
+target_include_directories(udptest PRIVATE "${NC_REPO}")
+target_link_libraries(udptest PRIVATE xbased_native)
+if(WIN32)
+  target_link_libraries(udptest PRIVATE ws2_32)
+endif()
 # The translator's diagnostics in the app itself (NC_SMC_CHECK): off, and
 # never in a release; -DXBASED_CPU_DIAG=ON for a build to investigate a title.
 option(XBASED_CPU_DIAG "the translator's diagnostics in the app (not for releases)" OFF)
@@ -461,12 +470,12 @@ else()
 endif()
 
 if(WIN32)
-  nc_win_compat(xbased_native xbased_hle xbased_apu nc_glib nc_slirp nettest dsptest)
+  nc_win_compat(xbased_native xbased_hle xbased_apu nc_glib nc_slirp nettest udptest dsptest)
   if(TARGET a64diff)
     nc_win_compat(a64diff)
   endif()
 elseif(NC_LINUX)
-  nc_linux_compat(xbased_native xbased_hle xbased_apu nc_glib nc_slirp nettest dsptest)
+  nc_linux_compat(xbased_native xbased_hle xbased_apu nc_glib nc_slirp nettest udptest dsptest)
 elseif(NC_MACOS)
-  nc_macos_compat(xbased_native xbased_hle xbased_apu nc_glib nc_slirp a64diff nettest dsptest)
+  nc_macos_compat(xbased_native xbased_hle xbased_apu nc_glib nc_slirp a64diff nettest udptest dsptest)
 endif()
