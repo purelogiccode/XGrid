@@ -93,7 +93,8 @@ add_executable(XGridCore2HostTests EXCLUDE_FROM_ALL
   xgrid2_state.c
   xgrid2_xmu.c
   "${CMAKE_CURRENT_LIST_DIR}/../xgrid-core/input/xgrid-input-latency.c"
-  "${XB}/native/core/console_profile.c")
+  "${XB}/native/core/console_profile.c"
+  "${XB}/native/cpu/cpu_pace.c")
 target_include_directories(XGridCore2HostTests PRIVATE
   "${CMAKE_CURRENT_LIST_DIR}"
   "${CMAKE_CURRENT_LIST_DIR}/.."

@@ -38,6 +38,7 @@
 #include "native/core/fold_image.h"
 #include "native/core/irq.h"
 #include "native/core/options.h"
+#include "native/cpu/cpu_pace.h"
 #include "native/core/vm.h"
 #include "native/core/xdvdfs.h"
 #include "native/dev/dev.h"
@@ -165,6 +166,7 @@ static bool g_core_thread_started;
 static char *g_extra_args[XGRID2_MAX_EXTRA_OPTIONS];
 static int g_extra_argc;
 static bool g_have_pads;
+static unsigned g_cpu_clock_mhz;
 static atomic_int g_core_state; /* 0 booting, 1 running, -1 ended */
 static atomic_int g_quit;
 static atomic_int g_pause_req;
@@ -3636,6 +3638,13 @@ static void core_apply_options(const char *load_path)
     NcOptions opt;
     bool have_mods = false;
     nc_options_init(&opt);
+    if (g_cpu_clock_mhz != 0) {
+        nc_log("xgrid-xbased", "CPU clock cap: %u MHz (%s)",
+               g_cpu_clock_mhz,
+               g_cpu_clock_mhz == 733 ? "stock Xbox" : "modded console");
+    } else {
+        nc_log("xgrid-xbased", "CPU clock cap: off");
+    }
     for (int i = 0; i < g_extra_argc; i++) {
         if (!nc_option(&opt, g_extra_args[i])) {
             nc_log("xgrid-xbased", "ignoring unknown option %s", g_extra_args[i]);
@@ -3999,7 +4008,8 @@ static void usage(void)
             "                       [--filter ID] [--color B C S G] [--crop L R T B]\n"
             "                       [--overscan N] [--anisotropy N] [--preset PATH]\n"
             "                       [--preset-params TEXT] [--vulkan-device NAME]\n"
-            "                       [--controller-kinds K,K,K,K] [--volume 0..1]\n"
+            "                       [--controller-kinds K,K,K,K] [--cpu-clock off|stock|boost]\n"
+            "                       [--volume 0..1]\n"
             "                       [--mu PLAYER:SLOT:PATH] (repeatable; 8 MiB FATX card)\n"
             "                       [--audio-wav PATH] [--audio-device NAME] [--voice-workers N]\n"
             "                       <disc.iso|.chd|.cci|folder> [xbased options: scale=2 audio=5.1 ...]\n"
@@ -4080,12 +4090,19 @@ int main(int argc, char *argv[])
     const char *preset_params_opt = cli.preset_params;
     const char *vulkan_device_opt = cli.vulkan_device;
     const char *controller_kinds_opt = cli.controller_kinds;
+    const char *cpu_clock_opt = cli.cpu_clock;
     const char *volume_opt = cli.volume;
     const char *audio_wav_opt = cli.audio_wav;
     const char *audio_device_opt = cli.audio_device;
     const char *voice_workers_opt = cli.voice_workers;
 
     g_have_pads = cli.have_pads;
+    if (cpu_clock_opt != NULL && strcmp(cpu_clock_opt, "stock") == 0) {
+        g_cpu_clock_mhz = 733;
+    } else if (cpu_clock_opt != NULL && strcmp(cpu_clock_opt, "boost") == 0) {
+        g_cpu_clock_mhz = 1400;
+    }
+    nc_cpu_pace_set_mhz(g_cpu_clock_mhz);
     for (int i = 0; i < cli.extra_count; i++) {
         if (g_extra_argc >= XGRID2_MAX_EXTRA_OPTIONS) {
             fprintf(stderr, "too many core options\n");

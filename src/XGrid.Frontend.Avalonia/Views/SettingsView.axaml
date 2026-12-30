@@ -998,6 +998,25 @@
                                 ToolTip.Tip="Use hardware-accelerated floating-point emulation" />
                 </Grid>
 
+                <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding ShowCpuClockSettings}">
+                  <StackPanel Spacing="2">
+                    <TextBlock Text="CPU clock" Classes="label" />
+                    <TextBlock Text="Caps how fast guest instructions execute to the selected console CPU clock. Off is uncapped; guest timers and the reported CPU frequency stay unchanged. Applies on the next launch."
+                               Classes="hint" TextWrapping="Wrap" />
+                  </StackPanel>
+                  <ComboBox Grid.Column="1" Width="220"
+                            ItemsSource="{Binding CpuClockOptions}"
+                            SelectedItem="{Binding SelectedCpuClock, Mode=TwoWay}"
+                            VerticalAlignment="Center"
+                            ToolTip.Tip="Choose the CPU clock cap for the next launch">
+                    <ComboBox.ItemTemplate>
+                      <DataTemplate DataType="vm:KeyedOption">
+                        <TextBlock Text="{Binding Label}" />
+                      </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                  </ComboBox>
+                </Grid>
+
                 <Grid ColumnDefinitions="*,Auto">
                   <StackPanel Spacing="2">
                     <TextBlock Text="Cache shaders to disk" Classes="label" />

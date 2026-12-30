@@ -33,7 +33,9 @@
 #include "exec/translation-block.h"
 #include "tcg/tcg.h"
 #include "qemu/atomic.h"
+#include "qemu/processor.h"
 #include "qemu/rcu.h"
+#include "qemu/timer.h"
 #include "exec/log.h"
 #include "qemu/main-loop.h"
 #include "exec/icount.h"
@@ -47,6 +49,7 @@
 #include "tb-context.h"
 #include "tb-internal.h"
 #include "internal-common.h"
+#include "xgrid-core/cpu/xgrid-cpu-pace.h"
 
 /* -icount align implementation. */
 
@@ -925,6 +928,26 @@ static inline void cpu_loop_exec_tb(CPUState *cpu, TranslationBlock *tb,
          * cpu_handle_interrupt.  cpu_handle_interrupt will also
          * clear cpu->icount_decr.u16.high.
          */
+        return;
+    }
+
+    if (!icount_enabled()) {
+        /* CPU clock cap: the block spent its instruction budget. Refill it
+         * once the real console clock would have run those instructions. */
+        if (xgrid_cpu_pace_on) {
+            const uint32_t left = cpu->neg.icount_decr.u16.low;
+            const uint32_t used = left <= XGRID_CPU_PACE_BUDGET
+                                      ? XGRID_CPU_PACE_BUDGET - left
+                                      : XGRID_CPU_PACE_BUDGET;
+            const uint64_t due = xgrid_cpu_pace_tcg_refill(
+                used, (uint64_t)get_clock());
+            if (due != 0) {
+                while ((uint64_t)get_clock() < due) {
+                    cpu_relax();
+                }
+            }
+            cpu->neg.icount_decr.u16.low = XGRID_CPU_PACE_BUDGET;
+        }
         return;
     }
 

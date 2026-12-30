@@ -204,6 +204,7 @@ list(APPEND NC_PLATFORM_SOURCES ${NC_CPU_SOURCES})
 
 add_library(xbased_native STATIC
   ${NC_PLATFORM_SOURCES}
+  cpu/cpu_pace.c
   core/log.c
   core/xdvdfs.c
   core/xbe_load.c
@@ -389,7 +390,8 @@ target_link_libraries(nc_slirp PRIVATE xbased_native)   # nc_log
 #   32-bit code run in compatibility mode and translated, results compared
 #   (tests/native/cpu/cputest.cpp)
 if((WIN32 AND NOT NC_WIN_A64) OR NC_LINUX_X64)
-  add_executable(cputest EXCLUDE_FROM_ALL "${NC_REPO}/tests/native/cpu/cputest.cpp" cpu/cpu_x86.cpp cpu/spin.c)
+  add_executable(cputest EXCLUDE_FROM_ALL "${NC_REPO}/tests/native/cpu/cputest.cpp" cpu/cpu_x86.cpp cpu/cpu_pace.c
+                 cpu/spin.c)
   target_include_directories(cputest PRIVATE "${NC_REPO}")
   target_link_libraries(cputest PRIVATE nc_zydis)
   target_compile_options(cputest PRIVATE -Wall -Wno-unused-parameter)

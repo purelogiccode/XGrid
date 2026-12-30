@@ -1509,6 +1509,9 @@
     "ui.default_emulation_core": "Núcleo de emulação padrão",
     "ui.explicit_core_binary_path": "Caminho do binário do núcleo explícito",
     "ui.used_when_the_core_selection_is_explicit_core_binary": "Usado quando a seleção de núcleo é Binário do núcleo explícito.",
-    "ui.path_to_an_emulator_binary_for_the_explicit_core_selection": "Caminho para um binário do emulador na seleção de núcleo explícita"
+    "ui.path_to_an_emulator_binary_for_the_explicit_core_selection": "Caminho para um binário do emulador na seleção de núcleo explícita",
+    "ui.cpu_clock": "Relógio da CPU",
+    "ui.cpu_clock_cap_hint": "Limita a velocidade de execução das instruções do convidado ao relógio do console selecionado. Desativado fica sem limite; temporizadores do convidado e a frequência da CPU informada não mudam. Aplica-se na próxima inicialização.",
+    "ui.choose_the_cpu_clock_cap_for_the_next_launch": "Escolher o limite de relógio da CPU para a próxima inicialização"
   }
 }

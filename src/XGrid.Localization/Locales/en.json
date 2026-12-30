@@ -1509,6 +1509,9 @@
     "ui.default_emulation_core": "Default emulation core",
     "ui.explicit_core_binary_path": "Explicit core binary path",
     "ui.used_when_the_core_selection_is_explicit_core_binary": "Used when the core selection is Explicit core binary.",
-    "ui.path_to_an_emulator_binary_for_the_explicit_core_selection": "Path to an emulator binary for the explicit core selection"
+    "ui.path_to_an_emulator_binary_for_the_explicit_core_selection": "Path to an emulator binary for the explicit core selection",
+    "ui.cpu_clock": "CPU clock",
+    "ui.cpu_clock_cap_hint": "Caps how fast guest instructions execute to the selected console CPU clock. Off is uncapped; guest timers and the reported CPU frequency stay unchanged. Applies on the next launch.",
+    "ui.choose_the_cpu_clock_cap_for_the_next_launch": "Choose the CPU clock cap for the next launch"
   }
 }

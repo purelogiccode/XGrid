@@ -46,6 +46,7 @@ public sealed class EmulatorSettingsTests
         Assert.False(settings.SkipBootAnimation);
         Assert.True(settings.HardFpu);
         Assert.True(settings.CacheShaders);
+        Assert.Equal(XemuCpuClock.Off, settings.CpuClock);
         Assert.Equal(EmulatorSettings.DefaultMediaReadahead, settings.MediaReadahead);
         Assert.Empty(settings.Graphics.PreferredVulkanDevice);
         Assert.Empty(settings.Graphics.ShaderRuntimePath);
@@ -88,6 +89,23 @@ public sealed class EmulatorSettingsTests
         Assert.Equal(NetworkSettings.ProfileLan, copy.Network.Profile);
         Assert.Equal(@"\Device\NPF_{1234}", copy.Network.PcapInterface);
         Assert.Equal("3074:3074:udp; 80:8080:tcp", copy.Network.NatForwardPorts);
+    }
+
+    [Fact]
+    public void CpuClockNormalizesAndCopies()
+    {
+        var invalid = new EmulatorSettings { CpuClock = "turbo" };
+        invalid.Normalize();
+        Assert.Equal(XemuCpuClock.Off, invalid.CpuClock);
+
+        var settings = new EmulatorSettings { CpuClock = XemuCpuClock.Stock };
+        EmulatorSettings copy = settings.Clone();
+        copy.CpuClock = XemuCpuClock.Boost;
+        Assert.Equal(XemuCpuClock.Stock, settings.CpuClock);
+        Assert.Equal(XemuCpuClock.Boost, copy.CpuClock);
+        Assert.Equal(733, XemuCpuClock.Mhz(settings.CpuClock));
+        Assert.Equal(1400, XemuCpuClock.Mhz(copy.CpuClock));
+        Assert.Equal(0, XemuCpuClock.Mhz(XemuCpuClock.Off));
     }
 
     [Fact]

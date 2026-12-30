@@ -136,6 +136,9 @@ public static class CoreFeature
     /// <summary>Software FPU option.</summary>
     public const string SoftFpu = "soft-fpu";
 
+    /// <summary>Optional CPU clock cap (off, 733 MHz stock or 1.4 GHz modded).</summary>
+    public const string CpuClock = "cpu-clock";
+
     /// <summary>LAN adapter (pcap) network profile.</summary>
     public const string NetworkLan = "network-lan";
 
@@ -347,6 +350,9 @@ public sealed class CoreFeatureSet
 
     /// <summary>Gets a value indicating whether the core supports the software FPU option.</summary>
     public bool SupportsSoftFpu => Has(CoreFeature.SoftFpu);
+
+    /// <summary>Gets a value indicating whether the core supports the CPU clock cap.</summary>
+    public bool SupportsCpuClock => Has(CoreFeature.CpuClock);
 
     /// <summary>Gets a value indicating whether the core supports the LAN adapter profile.</summary>
     public bool SupportsNetworkLan => Has(CoreFeature.NetworkLan);

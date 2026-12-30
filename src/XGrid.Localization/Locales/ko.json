@@ -1509,6 +1509,9 @@
     "ui.default_emulation_core": "기본 에뮬레이션 코어",
     "ui.explicit_core_binary_path": "명시적 코어 바이너리 경로",
     "ui.used_when_the_core_selection_is_explicit_core_binary": "코어 선택이 명시적 코어 바이너리일 때 사용됩니다.",
-    "ui.path_to_an_emulator_binary_for_the_explicit_core_selection": "명시적 코어 선택에 사용할 에뮬레이터 바이너리 경로"
+    "ui.path_to_an_emulator_binary_for_the_explicit_core_selection": "명시적 코어 선택에 사용할 에뮬레이터 바이너리 경로",
+    "ui.cpu_clock": "CPU 클럭",
+    "ui.cpu_clock_cap_hint": "게스트 명령 실행 속도를 선택한 콘솔의 CPU 클럭으로 제한합니다. 끄면 무제한이며 게스트 타이머와 보고되는 CPU 주파수는 그대로 유지됩니다. 다음 실행에 적용됩니다.",
+    "ui.choose_the_cpu_clock_cap_for_the_next_launch": "다음 실행에 사용할 CPU 클럭 제한 선택"
   }
 }

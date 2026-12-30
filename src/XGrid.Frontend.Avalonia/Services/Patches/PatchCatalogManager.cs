@@ -336,6 +336,7 @@ internal sealed class PatchCatalogManager
         TitleOverride rec = recommended.Clone();
         rec.Normalize();
         result.RamMb ??= rec.RamMb;
+        result.CpuClock ??= rec.CpuClock;
         result.Filter ??= rec.Filter;
         if (rec.Graphics is not null)
         {

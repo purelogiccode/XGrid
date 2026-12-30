@@ -46,6 +46,7 @@ core/
 | `audio/xgrid-host-audio-device.c` | Host output-device interface over the selected QEMU audio backend; the APU monitor uses it instead of QEMU audio types. |
 | `audio/xgrid-xblc.c`, `.h` | Xbox Live Communicator helpers: frame sample counts for 8-24 kHz, vendor sample-rate lookup and gain clamping; covered by `test-xgrid-xblc`. |
 | `cpu/xgrid-p3-approx.h`, `cpu/xgrid-p3-tables.h` | Pentium III SSE reciprocal/reciprocal-square-root table approximation for the TCG i386 helpers (`target/i386/ops_sse.h`, patch `0233`), with Bochs LGPL-2.1-or-later tables and the `test-xgrid-p3-approx` unit test. |
+| `cpu/xgrid-cpu-pace.c`, `cpu/xgrid-cpu-pace.h` | Optional CPU clock cap shared by the TCG instruction-budget refill and its unit test: 1.45-cycle average per guest instruction (1977 ps at 733 MHz, 1035 ps at 1.4 GHz), a 4096-instruction budget and a 2 ms maximum debt lag; `test-xgrid-cpu-pace` covers the schedule, lag and configuration state. |
 | `window/xgrid-host-window.h` | Host window contract: native handles, size, visibility, fullscreen and focus; `ui/xemu.c` implements it for SDL, the presenters consume it, and the shell only locates/focuses the separate game window. |
 | `gl/xgrid-host-gl.h` | Host GL entry-point contract used by the macOS debug loader; `ui/xemu-gl-context.c` implements it and owns the SDL offscreen context behind `gloffscreen.h`. |
 | `gl/xgrid-shader-cache.c`, `.h` | Bounded serializer/parser for the OpenGL shader cache file format. Rejects corrupt, oversized or mismatched records before allocation; covered by `test-xgrid-shader-cache`. |
@@ -594,13 +595,28 @@ conflicts, async requests and errors; xbased's `io_test` covers per-slot
 launch attach, runtime detach/reattach and clean shutdown. `SupportsMemoryUnits`
 still resolves the selected or running core for the shell.
 
+The optional CPU clock cap caps guest instruction issue at the stock 733 MHz
+or 1.4 GHz modded Xbox clock using the same 1.45-cycles-per-instruction timing
+model in both cores. On the primary core, patch `0259` gives TCG blocks an
+`icount_decr` instruction budget and refills it from the wall-clock deadline in
+`cpu_exec_loop`; on Core2, xbased patch `0026` adds
+`native/cpu/cpu_pace.c/.h` and makes the x86-64 JIT subtract each block's
+instruction count from a frame budget, branching to a save-wait-restore stub
+when spent. Guest timers, TSC and the reported CPU frequency are unchanged;
+with the cap off neither path adds per-block work. `config_spec.yml` adds
+`[perf] cpu_clock = 'off'|'stock'|'boost'`, Core2 takes `--cpu-clock`, and the
+shell gates Core2 on the manifest's `cpu-clock` feature. `test-xgrid-cpu-pace`
+and `XGridCore2HostTests` pin the schedule and lag behavior; Settings,
+per-title tuning and launch-plan tests pin the shell gating.
+
 Core2's launch plan sanitizes primary-only saved settings for a secondary-core
 launch while leaving the saved configuration intact for the primary core:
 memory cards are dropped when the manifest lacks `memory-units`, a Communicator
 outside Player 1 Slot A is dropped, HDR (unless the manifest lists `hdr`) and
-the gdbstub are disabled, 256 MB RAM is clamped to 128 MB, unsupported audio
+the gdbstub are disabled, the CPU clock cap is forced off when the manifest
+lacks `cpu-clock`, 256 MB RAM is clamped to 128 MB, unsupported audio
 backends become Auto, and manifest-gated options (`hdr`, `memory-units`,
-`audio-wav`, `audio-voice-workers`, `vulkan-device`, `controller-kinds`) are
+`cpu-clock`, `audio-wav`, `audio-voice-workers`, `vulkan-device`, `controller-kinds`) are
 omitted when the selected manifest does not advertise them. The Settings draft
 filters the
 Communicator slots to Detached and Player 1 Slot A and disables the hidden

@@ -48,6 +48,7 @@
 #include "system/cpu-timers.h"
 #include "xemu-present.hh"
 #include "../xgrid-core/events/xgrid-events.h"
+#include "../xgrid-core/cpu/xgrid-cpu-pace.h"
 #include "../xgrid-core/display/xgrid-display.h"
 #include "../xgrid-core/display/xgrid-speed.h"
 #include "../xgrid-core/display/xgrid-frame-sink.h"
@@ -3001,6 +3002,20 @@ static bool xemu_lifecycle_configure(void *opaque, char *error, size_t size)
     xgrid_settings_load_toml();
     xgrid_settings_parse_arguments(state->argc, state->argv);
     xgrid_setting_emit_all();
+    {
+        unsigned cpu_clock_mhz = 0;
+        if (g_config.perf.cpu_clock == CONFIG_PERF_CPU_CLOCK_STOCK) {
+            cpu_clock_mhz = 733;
+        } else if (g_config.perf.cpu_clock == CONFIG_PERF_CPU_CLOCK_BOOST) {
+            cpu_clock_mhz = 1400;
+        }
+        xgrid_cpu_pace_configure(cpu_clock_mhz);
+        if (cpu_clock_mhz != 0) {
+            fprintf(stderr, "xgrid: CPU clock cap %u MHz (%s)\n",
+                    cpu_clock_mhz,
+                    cpu_clock_mhz == 733 ? "stock Xbox" : "modded console");
+        }
+    }
     xgrid_display_set_counters_only(
         xgrid_setting_get(XGRID_SETTING_PRESENT_SINK_MODE, NULL) != 0);
 

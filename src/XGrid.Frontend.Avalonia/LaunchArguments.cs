@@ -184,6 +184,9 @@ public sealed record LaunchArguments
     /// <summary>Gets the guest RAM size in megabytes (64, 128 or 256), or null.</summary>
     public int? RamMb { get; init; }
 
+    /// <summary>Gets the CPU clock cap (<c>off</c>, <c>stock</c> or <c>boost</c>), or null.</summary>
+    public string? CpuClock { get; init; }
+
     /// <summary>Gets the host audio backend, or null for the configured one.</summary>
     public string? AudioBackend { get; init; }
 
@@ -214,6 +217,7 @@ public sealed record LaunchArguments
         || AspectRatio is not null
         || Fit is not null
         || RamMb is not null
+        || CpuClock is not null
         || AudioBackend is not null
         || AudioDevice is not null;
 
@@ -248,6 +252,7 @@ public sealed record LaunchArguments
           --aspect <mode>             native, auto, 4x3 or 16x9.
           --fit <mode>                center, scale or stretch.
           --ram <64|128|256>          Guest RAM in megabytes (256 is experimental).
+          --cpu-clock <mode>          CPU clock cap: off, stock (733 MHz) or boost (1.4 GHz).
           --audio <backend>           auto, dsound, pa, alsa, jack, pipewire, none or wav.
           --audio-device <id>         Backend-specific output device (GUID for dsound).
 
@@ -396,6 +401,11 @@ public sealed record LaunchArguments
             settings.RamMb = ram;
         }
 
+        if (CpuClock is not null)
+        {
+            settings.CpuClock = CpuClock;
+        }
+
         if (AudioBackend is not null)
         {
             settings.Audio.Backend = AudioBackend;
@@ -448,6 +458,7 @@ public sealed record LaunchArguments
         private string? _aspectRatio;
         private string? _fit;
         private int? _ramMb;
+        private string? _cpuClock;
         private string? _audioBackend;
         private string? _audioDevice;
         private List<string>? _errors;
@@ -565,6 +576,8 @@ public sealed record LaunchArguments
                     return ReadValue(args, ref index, inline, "--fit", SetFit);
                 case "--ram":
                     return ReadValue(args, ref index, inline, "--ram", SetRam);
+                case "--cpu-clock":
+                    return ReadValue(args, ref index, inline, "--cpu-clock", SetCpuClock);
                 case "--audio":
                     return ReadValue(args, ref index, inline, "--audio", SetAudioBackend);
                 case "--audio-device":
@@ -668,6 +681,7 @@ public sealed record LaunchArguments
                 AspectRatio = _aspectRatio,
                 Fit = _fit,
                 RamMb = _ramMb,
+                CpuClock = _cpuClock,
                 AudioBackend = _audioBackend,
                 AudioDevice = _audioDevice,
                 Remaining = remaining,
@@ -1389,6 +1403,18 @@ public sealed record LaunchArguments
             }
 
             _ramMb = ram;
+        }
+
+        private void SetCpuClock(string value)
+        {
+            string clock = value.Trim().ToLowerInvariant();
+            if (!XemuCpuClock.IsKnown(clock))
+            {
+                Errors.Add($"--cpu-clock must be off, stock or boost, not '{value}'.");
+                return;
+            }
+
+            _cpuClock = clock;
         }
 
         private void SetAudioBackend(string value)

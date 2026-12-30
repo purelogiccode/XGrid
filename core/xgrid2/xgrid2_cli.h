@@ -54,6 +54,7 @@ typedef struct Xgrid2CliOptions {
     const char *preset_params;
     const char *vulkan_device;
     const char *controller_kinds;
+    const char *cpu_clock;           /* off, stock or boost */
     const char *volume;
     const char *audio_wav;
     const char *audio_device;

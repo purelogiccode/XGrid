@@ -1084,3 +1084,11 @@ perf:
   cache_shaders:
     type: bool
     default: true
+  # CPU clock cap: off leaves guest instruction issue uncapped, stock models
+  # the 733 MHz Xbox CPU and boost a 1.4 GHz modded console. Caps guest
+  # instruction throughput; guest timers and the reported CPU frequency stay
+  # unchanged. Applies on the next power-on.
+  cpu_clock:
+    type: enum
+    values: ['off', 'stock', 'boost']
+    default: 'off'

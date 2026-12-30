@@ -375,6 +375,13 @@ public sealed class TitleGraphicsEditor
             .. XemuPresentationFilter.All.Select(filter => new KeyedOption(filter.Key, filter.Label)),
         ];
         _allFilterOptions = filterOptions;
+        KeyedOption[] cpuClockOptions =
+        [
+            new(string.Empty, "Inherit (" + XemuCpuClock.Label(global.CpuClock) + ")"),
+            new(XemuCpuClock.Off, "Off (uncapped)"),
+            new(XemuCpuClock.Stock, "Stock Xbox (733 MHz)"),
+            new(XemuCpuClock.Boost, "1.4 GHz (modded)"),
+        ];
         KeyedOption[] RendererOptionsFor(IReadOnlyList<string> keys) =>
         [
             new(string.Empty, "Inherit (" + RendererLabel(global.Graphics.Renderer) + ")"),
@@ -522,6 +529,13 @@ public sealed class TitleGraphicsEditor
                         filterOptions,
                         () => _value.Filter,
                         key => _value.Filter = key),
+                    ChoiceRow(
+                        "cpu-clock",
+                        "CPU clock",
+                        "Caps guest instruction issue to the selected console clock; Off runs uncapped.",
+                        cpuClockOptions,
+                        () => _value.CpuClock,
+                        key => _value.CpuClock = key),
                 ]),
             new(
                 "Renderer and frame pacing",
@@ -840,6 +854,7 @@ public sealed class TitleGraphicsEditor
         Show("hdr-paper-white", features.SupportsHdr);
         Show("hdr-peak", features.SupportsHdr);
         Show("hdr-tone-map", features.SupportsHdr);
+        Show("cpu-clock", features.SupportsCpuClock);
 
         if (_rows.TryGetValue("ram", out TitleFieldRow? ramRow))
         {

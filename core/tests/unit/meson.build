@@ -94,6 +94,9 @@ tests = {
   'test-xgrid-input-latency': [
     '../../xgrid-core/input/xgrid-input-latency.c',
   ],
+  'test-xgrid-cpu-pace': [
+    '../../xgrid-core/cpu/xgrid-cpu-pace.c',
+  ],
   'test-xgrid-xid': [
     '../../xgrid-core/input/xgrid-xid.c',
   ],

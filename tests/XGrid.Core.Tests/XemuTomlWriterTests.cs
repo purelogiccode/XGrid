@@ -285,6 +285,7 @@ public sealed class XemuTomlWriterTests
             SkipBootAnimation = true,
             HardFpu = false,
             CacheShaders = false,
+            CpuClock = XemuCpuClock.Stock,
         };
 
         string toml = XemuTomlWriter.Build(settings);
@@ -293,6 +294,11 @@ public sealed class XemuTomlWriterTests
         Assert.Contains("[perf]", toml, StringComparison.Ordinal);
         Assert.Contains("hard_fpu = false", toml, StringComparison.Ordinal);
         Assert.Contains("cache_shaders = false", toml, StringComparison.Ordinal);
+        Assert.Contains("cpu_clock = 'stock'", toml, StringComparison.Ordinal);
+        Assert.Contains(
+            "cpu_clock = 'off'",
+            XemuTomlWriter.Build(CreateSettings()),
+            StringComparison.Ordinal);
     }
 
     [Fact]

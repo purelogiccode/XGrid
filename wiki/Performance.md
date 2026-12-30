@@ -35,8 +35,8 @@ under `benchmarks/core-performance/` in the repository.
 
 **Settings → Graphics → Maximum performance** applies 1x resolution, nearest
 filtering, no anisotropic filtering, FXAA, downsampling or shader preset,
-unlimited frames, no vertical sync, HDR or overlays, Immediate Vulkan
-presentation and a high-priority core. Choose **Apply**, then **Save settings**.
+unlimited frames, no vertical sync, HDR, overlays or CPU clock cap, Immediate
+Vulkan presentation and a high-priority core. Choose **Apply**, then **Save settings**.
 **High-priority core** is also a separate toggle.
 
 ## Renderer
@@ -77,6 +77,18 @@ Lower **Internal resolution scale** first when frames are slow:
 - Vulkan shader presets add a prepass plus the preset's own passes, so try a
   simpler preset or the built-in filters if frame time rises.
 
+## CPU clock cap
+
+**Settings → System → CPU clock** caps guest instruction issue to **Stock Xbox
+(733 MHz)** or a **1.4 GHz (modded)** console clock, or leaves it **Off** (the
+default, uncapped). The timing model charges 1.45 Pentium III cycles per guest
+instruction (1977 ps at 733 MHz, 1035 ps at 1.4 GHz) and refills a
+4096-instruction budget when the wall-clock deadline arrives. Guest timers, the
+TSC, the reported CPU frequency and the vblank clock are unchanged; a slower host
+simply falls behind. Applies on the next launch and is available per title.
+Both cores implement it, with Core2 gating it on the manifest's `cpu-clock`
+feature; the cap off adds no work to translated blocks.
+
 ## Pacing
 
 - **Frame-rate limit**: **Auto** is the default for new settings; it follows
@@ -95,7 +107,9 @@ Lower **Internal resolution scale** first when frames are slow:
 **Settings → System → Emulator**; turn them off only when troubleshooting an
 emulation or cache problem. **Preferred Vulkan GPU** under
 **Settings → Graphics** selects a physical device by exact name on multi-GPU
-systems; empty picks the first compatible GPU.
+systems; empty picks the first compatible GPU. **CPU clock** starts at Off
+(uncapped); choose Stock Xbox (733 MHz) or 1.4 GHz (modded) to cap guest
+instruction issue.
 
 The core applies pacing live through the control channel. Activity and the
 diagnostics overlay show the configured limit and any resolved Auto cap.

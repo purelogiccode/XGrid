@@ -33,6 +33,12 @@ public sealed class TitleOverride
     /// <summary>Gets or sets the per-title guest RAM size in megabytes.</summary>
     public int? RamMb { get; set; }
 
+    /// <summary>
+    /// Gets or sets the per-title CPU clock cap: <c>off</c>, <c>stock</c> or
+    /// <c>boost</c>. Null inherits the global setting.
+    /// </summary>
+    public string? CpuClock { get; set; }
+
     /// <summary>Gets or sets the per-title presentation filter.</summary>
     public string? Filter { get; set; }
 
@@ -74,6 +80,7 @@ public sealed class TitleOverride
         {
             Core = Core,
             RamMb = RamMb,
+            CpuClock = CpuClock,
             Filter = Filter,
             Renderer = Renderer,
             Filtering = Filtering,
@@ -87,6 +94,7 @@ public sealed class TitleOverride
     public bool IsEmpty =>
         Core is null
         && RamMb is null
+        && CpuClock is null
         && Filter is null
         && Renderer is null
         && Filtering is null
@@ -111,6 +119,7 @@ public sealed class TitleOverride
             _ => null,
         };
         RamMb = RamMb is 64 or 128 or 256 ? RamMb : null;
+        CpuClock = XemuCpuClock.IsKnown(CpuClock) ? XemuCpuClock.Normalize(CpuClock) : null;
 
         string? filter = Filter?.Trim().ToLowerInvariant();
         Filter = null;
@@ -156,6 +165,11 @@ public sealed class TitleOverride
             target.RamMb = ram;
         }
 
+        if (CpuClock is { } cpuClock)
+        {
+            target.CpuClock = cpuClock;
+        }
+
         if (Filter is { } filter)
         {
             target.Filter = filter;
@@ -183,6 +197,11 @@ public sealed class TitleOverride
         if (RamMb is not null)
         {
             parts.Add(RamMb.Value + " MB");
+        }
+
+        if (CpuClock is not null)
+        {
+            parts.Add("CPU clock " + XemuCpuClock.Label(CpuClock));
         }
 
         string? renderer = Graphics?.Renderer ?? Renderer;

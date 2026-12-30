@@ -93,6 +93,7 @@ public sealed class CoreSelectionShellTests : IDisposable
         saved.XemuCorePath = core;
         saved.RamMb = 256;
         saved.HardFpu = false;
+        saved.CpuClock = XemuCpuClock.Stock;
         saved.Audio.UseDsp = false;
         saved.Audio.Backend = AudioBackends.Wasapi;
         saved.Communicator.Slot = 3;
@@ -138,6 +139,8 @@ public sealed class CoreSelectionShellTests : IDisposable
             Assert.False(settings.ShowVulkanDeviceSettings);
             Assert.False(settings.ShowShaderRuntimeSettings);
             Assert.False(settings.ShowSoftFpuSettings);
+            Assert.False(settings.ShowCpuClockSettings);
+            Assert.Equal(XemuCpuClock.Off, settings.SelectedCpuClock?.Key);
             Assert.False(settings.ShowNetworkLanSettings);
             Assert.False(settings.ShowNatForwardSettings);
             Assert.False(settings.ShowDeveloperSettings);
@@ -208,6 +211,7 @@ public sealed class CoreSelectionShellTests : IDisposable
             EmulatorSettings reloaded = new SettingsStore(_directory).Load();
             Assert.Equal(128, reloaded.RamMb);
             Assert.True(reloaded.HardFpu);
+            Assert.Equal(XemuCpuClock.Off, reloaded.CpuClock);
             Assert.True(reloaded.Audio.UseDsp);
             Assert.Equal(GraphicsSettings.PresentModeAuto, reloaded.Graphics.PresentMode);
             Assert.Equal(XemuPresentationFilter.Nearest, reloaded.Filter);
@@ -221,6 +225,37 @@ public sealed class CoreSelectionShellTests : IDisposable
             Assert.False(reloaded.Developer.GdbAllowRemote);
             Assert.False(reloaded.Graphics.Hdr);
             Assert.False(reloaded.Graphics.FullscreenExclusive);
+            return true;
+        });
+    }
+
+    [Fact]
+    public void ExplicitCore2ManifestWithCpuClock_KeepsTheClockCap()
+    {
+        string coreDirectory = Path.Combine(_directory, "core2-cpu-clock");
+        Directory.CreateDirectory(coreDirectory);
+        string core = Path.Combine(coreDirectory, "XGridCore2.exe");
+        File.WriteAllBytes(core, [0]);
+        File.WriteAllText(
+            Path.Combine(coreDirectory, CoreCapabilities.FileName),
+            """{"core":"xbased","version":"1.4.10","build":"abc123","renderers":["VULKAN"],"audioDrivers":["sdl"],"features":["playback","present","input","cpu-clock"]}""");
+        var store = new SettingsStore(_directory);
+        EmulatorSettings saved = store.Load();
+        saved.CoreSelection = EmulatorSettings.CoreSelectionExplicit;
+        saved.XemuCorePath = core;
+        saved.CpuClock = XemuCpuClock.Boost;
+        store.Save(saved);
+
+        _headless.Run(() =>
+        {
+            using var shell = new MainWindowViewModel();
+            SettingsViewModel settings = shell.Settings;
+
+            Assert.True(settings.ShowCpuClockSettings);
+            Assert.Equal(XemuCpuClock.Boost, settings.SelectedCpuClock?.Key);
+            settings.SaveCommand.Execute(null);
+            EmulatorSettings reloaded = new SettingsStore(_directory).Load();
+            Assert.Equal(XemuCpuClock.Boost, reloaded.CpuClock);
             return true;
         });
     }

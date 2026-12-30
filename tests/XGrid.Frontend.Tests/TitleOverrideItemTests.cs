@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using XGrid.Core.Xemu;
 using XGrid.Frontend.Avalonia.Models;
 using XGrid.Frontend.Avalonia.ViewModels;
 using Xunit;
@@ -38,6 +39,7 @@ public sealed class TitleOverrideItemTests
             new TitleOverride
             {
                 RamMb = 128,
+                CpuClock = XemuCpuClock.Stock,
                 Renderer = GraphicsSettings.RendererVulkan,
                 Filtering = GraphicsSettings.FilterNearest,
                 Filter = "crt",
@@ -48,6 +50,7 @@ public sealed class TitleOverrideItemTests
         TitleOverride value = item.ToOverride();
 
         Assert.Equal(128, value.RamMb);
+        Assert.Equal(XemuCpuClock.Stock, value.CpuClock);
         Assert.NotNull(value.Graphics);
         Assert.Equal(GraphicsSettings.RendererVulkan, value.Graphics.Renderer);
         Assert.Equal(GraphicsSettings.FilterNearest, value.Graphics.Filtering);

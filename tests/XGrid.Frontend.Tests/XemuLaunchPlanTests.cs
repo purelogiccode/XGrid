@@ -1711,6 +1711,51 @@ public sealed class XemuLaunchPlanTests : IDisposable
     }
 
     [Fact]
+    public void Create_GatesTheCore2CpuClockCapByManifestFeature()
+    {
+        string coreDirectory = Path.Combine(_root, "xbased-cpu-clock");
+        Directory.CreateDirectory(coreDirectory);
+        string core = Path.Combine(coreDirectory, "XGridCore2.exe");
+        File.WriteAllBytes(core, [0]);
+        string manifest = Path.Combine(coreDirectory, CoreCapabilities.FileName);
+        File.WriteAllText(
+            manifest,
+            """{"core":"xbased","version":"1.4.10","renderers":["VULKAN"],"features":["playback","present","input","cpu-clock"]}""");
+        EmulatorSettings settings = Settings();
+        settings.XemuCorePath = core;
+        settings.CpuClock = XemuCpuClock.Stock;
+
+        XemuLaunchSettings enabled = XemuLaunchPlan.Create(
+            settings, null, 640, 480, Path.Combine(_root, "work"));
+        Assert.True(enabled.CpuClockSupported);
+        Assert.Equal(XemuCpuClock.Stock, enabled.CpuClock);
+        Assert.Empty(enabled.Validate());
+        IReadOnlyList<string> arguments = XemuCoreProcess.BuildCore2Arguments(enabled);
+        Assert.Contains(arguments, value => string.Equals(value, "--cpu-clock", StringComparison.Ordinal));
+        Assert.Contains(arguments, value => string.Equals(value, "stock", StringComparison.Ordinal));
+
+        File.WriteAllText(
+            manifest,
+            """{"core":"xbased","version":"1.4.10","renderers":["VULKAN"],"features":["playback","present","input"]}""");
+        XemuLaunchSettings withoutFeature = XemuLaunchPlan.Create(
+            settings, null, 640, 480, Path.Combine(_root, "work"));
+        Assert.False(withoutFeature.CpuClockSupported);
+        Assert.Equal(XemuCpuClock.Off, withoutFeature.CpuClock);
+        Assert.Empty(withoutFeature.Validate());
+        Assert.DoesNotContain(
+            XemuCoreProcess.BuildCore2Arguments(withoutFeature),
+            value => string.Equals(value, "--cpu-clock", StringComparison.Ordinal));
+
+        settings.CpuClock = XemuCpuClock.Boost;
+        settings.XemuCorePath = Path.Combine(_root, "firmware", "XGridCore.exe");
+        XemuLaunchSettings primary = XemuLaunchPlan.Create(
+            settings, null, 640, 480, Path.Combine(_root, "work"));
+        Assert.Equal(XemuCpuClock.Boost, primary.CpuClock);
+        Assert.True(primary.CpuClockSupported);
+        Assert.Contains("cpu_clock = 'boost'", XemuTomlWriter.Build(primary), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Create_SanitizesPrimaryOnlySettingsForCore2()
     {
         string coreDirectory = Path.Combine(_root, "xbased-sanitized");

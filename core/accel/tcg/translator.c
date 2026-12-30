@@ -21,6 +21,7 @@
 #include "internal-common.h"
 #include "disas/disas.h"
 #include "tb-internal.h"
+#include "xgrid-core/cpu/xgrid-cpu-pace.h"
 
 static void set_can_do_io(DisasContextBase *db, bool val)
 {
@@ -45,6 +46,10 @@ static TCGOp *gen_tb_start(DisasContextBase *db, uint32_t cflags)
 {
     TCGv_i32 count = NULL;
     TCGOp *icount_start_insn = NULL;
+    /* CPU clock cap: blocks draw their instructions from the budget in
+     * icount_decr.u16.low, as with icount, and stop below when it is spent. */
+    bool budget = (cflags & CF_USE_ICOUNT) ||
+                  (xgrid_cpu_pace_on && !(cflags & CF_NOIRQ));
 
     if ((cflags & CF_USE_ICOUNT) || !(cflags & CF_NOIRQ)) {
         count = tcg_temp_new_i32();
@@ -53,7 +58,7 @@ static TCGOp *gen_tb_start(DisasContextBase *db, uint32_t cflags)
                        sizeof(CPUState));
     }
 
-    if (cflags & CF_USE_ICOUNT) {
+    if (budget) {
         /*
          * We emit a sub with a dummy immediate argument. Keep the insn index
          * of the sub so that we later (when we know the actual insn count)
@@ -77,7 +82,7 @@ static TCGOp *gen_tb_start(DisasContextBase *db, uint32_t cflags)
         tcg_gen_brcondi_i32(TCG_COND_LT, count, 0, tcg_ctx->exitreq_label);
     }
 
-    if (cflags & CF_USE_ICOUNT) {
+    if (budget) {
         tcg_gen_st16_i32(count, tcg_env,
                          offsetof(CPUState, neg.icount_decr.u16.low) -
                          sizeof(CPUState));
@@ -89,7 +94,7 @@ static TCGOp *gen_tb_start(DisasContextBase *db, uint32_t cflags)
 static void gen_tb_end(const TranslationBlock *tb, uint32_t cflags,
                        TCGOp *icount_start_insn, int num_insns)
 {
-    if (cflags & CF_USE_ICOUNT) {
+    if (icount_start_insn) {
         /*
          * Update the num_insn immediate parameter now that we know
          * the actual insn count.

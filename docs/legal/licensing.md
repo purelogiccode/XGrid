@@ -40,6 +40,7 @@ files under `core/xbased/` are recorded in `core/xbased-patches/`.
 | --- | --- | --- |
 | xemu / QEMU | GPL-2.0 family, LGPL, MIT per file | Emulation core. |
 | xbased 1.4.10 | GPL-3.0-or-later; LGPL-2.1+/GPL-2.0+/BSD-3-Clause/MIT per file | Fallback emulation core under `core/xbased/` (trimmed to the core; dashboard/UI removed), built as a separate executable. |
+| xemu-modern-gui 2.6 | GPL-2.0 overall; per-file LGPL-2.1+/GPL-2.0+ (compatible) | Reference only for the optional CPU clock cap concept and its 1.45-cycles-per-instruction timing heuristic; XGrid's pacing implementations in `core/xgrid-core/cpu/` and `core/xbased/native/cpu/` are independent. |
 | libchdr | BSD-3-Clause | CHD decoding (`block/xgridchd.c`). |
 | libCCI | GPL-2.0-or-later | CCI header/index and LZ4 sector decoding (`block/xgridcci.c`). |
 | NVIDIA NVENC API header (`ffnvcodec` 13.0) | MIT | Runtime-loaded NVENC interface definitions for hardware H.264/AV1 recording (`record/xgrid-record-nvenc.c`); no NVIDIA runtime is redistributed. |
