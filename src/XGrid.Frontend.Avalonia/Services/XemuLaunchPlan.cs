@@ -109,7 +109,7 @@ public static class XemuLaunchPlan
                     ? XemuLaunchSettings.NetworkProfileInsignia
                     : XemuLaunchSettings.NetworkProfileDefault;
         string networkDns = insignia ? settings.Network.InsigniaPrimaryDns : string.Empty;
-        string pcapInterface = lan ? settings.Network.PcapInterface : string.Empty;
+        string pcapInterface = lan && !xbased ? settings.Network.PcapInterface : string.Empty;
         var natForwardPorts = new List<XemuPortForward>();
         if (!chihiro && !netplayEnabled && !lan)
         {

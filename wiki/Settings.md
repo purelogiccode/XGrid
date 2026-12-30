@@ -218,7 +218,9 @@ settings. See [Input recording and replay](Input-Recording).
 - **Network profile** - **Default (core NAT, no DNS override)**, **Xbox Live
   (Insignia)** or **LAN adapter (pcap)**. Insignia uses the core NAT with a
   guest DNS override. The LAN profile bridges the console NIC through a host
-  pcap adapter (Npcap on Windows, libpcap on Unix) and needs its device name.
+  pcap adapter (Npcap on Windows, libpcap on Unix) and needs its device name;
+  on Core2 it appears as **LAN (UDP broadcast)** and uses xbased's UDP LAN
+  backend without an adapter field.
 - **Primary DNS resolver** - default `46.101.64.175` (Insignia resolver).
 - **Secondary DNS resolver** - default `8.8.8.8` (public fallback for manual
   dashboard setup).

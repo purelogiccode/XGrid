@@ -1348,6 +1348,27 @@ public sealed class XemuLaunchPlanTests : IDisposable
         Assert.Empty(lan.NatForwardPorts);
         Assert.Empty(lan.Validate());
 
+        string coreDirectory = Path.Combine(_root, "lan-xbased-core");
+        Directory.CreateDirectory(coreDirectory);
+        string core = Path.Combine(coreDirectory, "XGridCore2.exe");
+        File.WriteAllBytes(core, [0]);
+        File.WriteAllText(
+            Path.Combine(coreDirectory, CoreCapabilities.FileName),
+            """{"core":"xbased","version":"1.4.10","features":["playback","network-nat","network-lan-udp"]}""");
+        EmulatorSettings core2Settings = Settings();
+        core2Settings.XemuCorePath = core;
+        core2Settings.Network.Profile = NetworkSettings.ProfileLan;
+        core2Settings.Network.PcapInterface = @"\Device\NPF_{1234}";
+        XemuLaunchSettings core2Lan = XemuLaunchPlan.Create(
+            core2Settings, null, 640, 480, Path.Combine(_root, "work"));
+        Assert.True(core2Lan.IsXBased);
+        Assert.Equal(XemuLaunchSettings.NetworkProfileLan, core2Lan.NetworkProfile);
+        Assert.Empty(core2Lan.PcapInterface);
+        Assert.Empty(core2Lan.Validate());
+        Assert.Contains(
+            XemuCoreProcess.BuildCore2Arguments(core2Lan),
+            argument => string.Equals(argument, "net=lan", StringComparison.Ordinal));
+
         XemuLaunchSettings netplay = XemuLaunchPlan.Create(
             settings,
             null,

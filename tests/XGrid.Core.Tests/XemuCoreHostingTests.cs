@@ -494,8 +494,10 @@ public sealed class XemuCoreHostingTests : IDisposable
             error => error.Contains("presentation filter", StringComparison.Ordinal));
         Assert.Contains((settings with { AudioBackend = AudioBackends.Wasapi }).Validate(),
             error => error.Contains("SDL audio", StringComparison.Ordinal));
-        Assert.Contains((settings with { NetworkProfile = XemuLaunchSettings.NetworkProfileLan }).Validate(),
+        Assert.DoesNotContain((settings with { NetworkProfile = XemuLaunchSettings.NetworkProfileLan }).Validate(),
             error => error.Contains("LAN adapter", StringComparison.Ordinal));
+        Assert.Contains((settings with { PcapInterface = @"\Device\NPF_{1234}" }).Validate(),
+            error => error.Contains("pcap adapter", StringComparison.Ordinal));
         Assert.Contains((settings with { Hdr = true }).Validate(),
             error => error.Contains("HDR", StringComparison.Ordinal));
         Assert.Contains((settings with
@@ -646,6 +648,26 @@ public sealed class XemuCoreHostingTests : IDisposable
         Assert.Equal("1", VSyncArgument(settings with { VSync = true }));
         Assert.Equal("1", VSyncArgument(settings with { PresentMode = "vsync" }));
         Assert.Equal("0", VSyncArgument(settings with { VSync = false, PresentMode = "auto" }));
+    }
+
+    [Fact]
+    public void BuildCore2Arguments_MapsTheLanProfileWithoutAnAdapterName()
+    {
+        var settings = new XemuLaunchSettings
+        {
+            CoreFlavor = XemuLaunchSettings.CoreFlavorXBased,
+            WorkingDirectory = @"C:\xgrid\work",
+            DvdPath = @"C:\games\game.iso",
+            NetworkProfile = XemuLaunchSettings.NetworkProfileLan,
+        };
+
+        IReadOnlyList<string> arguments = XemuCoreProcess.BuildCore2Arguments(settings);
+        Assert.Contains(arguments, argument => string.Equals(argument, "net=lan", StringComparison.Ordinal));
+        Assert.DoesNotContain(arguments, argument => argument.StartsWith("dns=", StringComparison.Ordinal));
+        Assert.DoesNotContain(
+            settings.Validate(),
+            error => error.Contains("LAN adapter", StringComparison.Ordinal)
+                     || error.Contains("pcap", StringComparison.Ordinal));
     }
 
     [Fact]

@@ -250,8 +250,8 @@ Choose the per-launch network profile and Insignia resolvers:
 
 | Setting | Meaning |
 | --- | --- |
-| **Network profile** | **Default (core NAT, no DNS override)**, **Xbox Live (Insignia)** or **LAN adapter (pcap)**. Insignia writes the core NAT with a guest DNS override. The LAN profile bridges the console NIC through a host adapter without the core NAT. |
-| **Network interface** | LAN adapter profile only: the pcap adapter device name, such as `\Device\NPF_{...}` on Windows. Needs Npcap on Windows or libpcap on Unix. |
+| **Network profile** | **Default (core NAT, no DNS override)**, **Xbox Live (Insignia)** or **LAN adapter (pcap)**. Insignia writes the core NAT with a guest DNS override. The LAN profile bridges the console NIC through a host adapter without the core NAT. Core2 offers the profile as **LAN (UDP broadcast)** over xbased's UDP LAN backend, with no adapter field. |
+| **Network interface** | Primary LAN adapter profile only: the pcap adapter device name, such as `\Device\NPF_{...}` on Windows. Needs Npcap on Windows or libpcap on Unix. |
 | **Primary DNS resolver** | Insignia resolver handed to the guest by the core NAT DHCP (default `46.101.64.175`). |
 | **Secondary DNS resolver** | Public fallback for manual dashboard setup (default `8.8.8.8`). |
 | **Open Insignia account page** | Opens <https://insignia.live/connect/xbox> in the browser. |

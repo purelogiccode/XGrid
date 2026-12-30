@@ -148,7 +148,10 @@ through xbased's presenter when the emulated vblank fits the display, falling
 back to single-subframe with a warning during fast-forward or on a display
 that does not fit. Core2 maps the shell's bundled `signal/` preset names to
 xbased's shipped NTSC/PAL presets in its video-signal slot, while CRT and beam
-presets load in the tube slot. Core2's `Console2` window forwards the F6/F7/F9/P/F10 shortcuts and Esc as
+presets load in the tube slot. Core2 maps the shell's LAN network profile to
+xbased's UDP LAN backend (`net=lan`, manifest feature `network-lan-udp`) and
+omits the primary pcap adapter field; NAT port forwarding and the System Link
+tunnel remain rejected. Core2's `Console2` window forwards the F6/F7/F9/P/F10 shortcuts and Esc as
 coded host events, handles F8, F11, Alt+Enter and Space locally, and emits
 focus/minimize events for auto-pause, matching the primary core's game window.
 Core2 implements

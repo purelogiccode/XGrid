@@ -99,7 +99,9 @@ link uses two slots and hides the console options.
 **Settings → Network** also has a **LAN adapter (pcap)** profile for direct host
 adapter play (Npcap on Windows, libpcap on Unix) and semicolon-separated
 `host:guest:protocol` **NAT port forwarding** rules for the Default and Insignia
-profiles. A System Link room overrides the selected profile for its launch.
+profiles. With Core2 selected, the LAN profile appears as **LAN (UDP
+broadcast)** and uses xbased's UDP LAN backend without a pcap adapter field. A
+System Link room overrides the selected profile for its launch.
 
 ## Stopping and limits
 

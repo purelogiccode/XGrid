@@ -22,7 +22,7 @@ public sealed class NetworkSettings
     /// <summary>The Xbox Live through Insignia profile.</summary>
     public const string ProfileInsignia = "insignia";
 
-    /// <summary>The LAN adapter profile using the core's pcap backend.</summary>
+    /// <summary>The LAN adapter profile using the core's pcap backend, or xbased's UDP LAN backend on Core2.</summary>
     public const string ProfileLan = "lan";
 
     /// <summary>The Insignia discovery resolver address.</summary>

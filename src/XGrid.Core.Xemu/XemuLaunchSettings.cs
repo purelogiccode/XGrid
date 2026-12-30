@@ -817,11 +817,6 @@ public sealed record XemuLaunchSettings
                 errors.Add("The secondary xbased core does not support the shell's System Link tunnel yet.");
             }
 
-            if (string.Equals(NetworkProfile, NetworkProfileLan, StringComparison.Ordinal))
-            {
-                errors.Add("The secondary xbased core does not support the LAN adapter (pcap) profile yet.");
-            }
-
             if (NatForwardPorts.Count > 0)
             {
                 errors.Add("The secondary xbased core does not support NAT port forwarding yet.");
@@ -990,7 +985,7 @@ public sealed record XemuLaunchSettings
                 errors.Add("System Link and LAN adapter are mutually exclusive for one launch.");
             }
 
-            if (string.IsNullOrWhiteSpace(PcapInterface))
+            if (!IsXBased && string.IsNullOrWhiteSpace(PcapInterface))
             {
                 errors.Add("The LAN adapter network profile needs an adapter name.");
             }
