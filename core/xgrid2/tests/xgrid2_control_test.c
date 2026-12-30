@@ -134,6 +134,7 @@ static void test_cli_parse(void)
         "--controller-kinds", "gamepad,steering_wheel,light_gun,steel_battalion",
         "--volume", "0.5",
         "--audio-wav", "capture.wav",
+        "--audio-device", "Speakers",
         "--voice-workers", "4",
         "game.chd",
         "ram=128",
@@ -168,6 +169,7 @@ static void test_cli_parse(void)
           strcmp(cli.controller_kinds, "gamepad,steering_wheel,light_gun,steel_battalion") == 0);
     CHECK(cli.volume != NULL && strcmp(cli.volume, "0.5") == 0);
     CHECK(cli.audio_wav != NULL && strcmp(cli.audio_wav, "capture.wav") == 0);
+    CHECK(cli.audio_device != NULL && strcmp(cli.audio_device, "Speakers") == 0);
     CHECK(cli.voice_workers != NULL && strcmp(cli.voice_workers, "4") == 0);
     CHECK(cli.disc != NULL && strcmp(cli.disc, "game.chd") == 0);
     CHECK(cli.extra_count == 2);

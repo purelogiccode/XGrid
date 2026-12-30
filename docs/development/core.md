@@ -594,6 +594,13 @@ smoke checks stereo and 5.1 WAV output. `--voice-workers N` passes xbased's
 existing `NC_APU_WORKERS` environment is compiled out in release builds), and
 the manifest advertises `audio-voice-workers` so the shell's **Voice workers**
 setting maps 0-16 workers to the APU's voice-processor worker count.
+`--audio-device NAME` passes xbased's `audio-device=` option (patch 0017):
+`out.c` resolves the name case-insensitively against SDL's playback devices,
+falls back to the system default when absent or unopened, and uses the selected
+device's format for 5.1 channel fitting. The manifest advertises `audio-device`;
+Settings shows the free-form device field for Core2's Auto/SDL backends, and
+the launch plan clears a device that the manifest does not advertise or that
+does not apply to Null/WAV capture.
 
 The preferred Vulkan GPU maps to Core2's `--vulkan-device NAME` launch option.
 The host sets `XBASED_GPU` before `nc_hle_gpu_init()` so device enumeration uses

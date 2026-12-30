@@ -778,9 +778,15 @@ public sealed record XemuLaunchSettings
                 errors.Add($"The secondary xbased core uses SDL audio and cannot use the {AudioBackend} backend.");
             }
 
-            if (!string.IsNullOrWhiteSpace(AudioDevice))
+            if (!string.IsNullOrWhiteSpace(AudioDevice)
+                && (AudioBackend is AudioBackends.None or AudioBackends.Wav))
             {
-                errors.Add("The secondary xbased core does not support choosing an audio device yet.");
+                errors.Add("The secondary xbased core uses no output device with the Null or WAV audio backend.");
+            }
+
+            if (AudioDevice.Length > 255)
+            {
+                errors.Add("The secondary xbased core audio device name cannot exceed 255 characters.");
             }
 
             if (!HardFpu)

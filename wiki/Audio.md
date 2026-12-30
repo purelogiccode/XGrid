@@ -25,8 +25,10 @@ manifest; `AUDIO` reports `sdl`, backend/device changes are stored for the next
 launch, and SDL uses the system default device with the launch volume and
 normal `PAUSE` control. WAV capture writes `<data>/xemu/audio.wav` at 48 kHz
 16-bit stereo, or six channels when **5.1 surround (Dolby Digital)** is on,
-instead of playing to speakers. **Voice workers** maps 1 to 16 workers to
-xbased's voice-processor `workers=` option; 0 lets the core choose.
+instead of playing to speakers. **Output device** takes an optional SDL
+playback device name (empty uses the system default; a missing device falls back
+to it). **Voice workers** maps 1 to 16 workers to xbased's voice-processor
+`workers=` option; 0 lets the core choose.
 
 Null discards host audio; headless runs use it automatically. WAV capture writes
 `<data>/xemu/audio.wav`. Neither leaks through the APU monitor's host stream,

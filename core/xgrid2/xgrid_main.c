@@ -206,6 +206,7 @@ static char g_core_build[64] = "";
 static int g_render_scale = 1;
 static int g_anisotropy_setting;
 static float g_audio_volume = 1.0f;
+static const char *g_audio_device = NULL;
 static int g_voice_workers = -1;
 static Xgrid2ModsResult g_mods;
 
@@ -3429,6 +3430,11 @@ static void core_apply_options(const char *load_path)
         snprintf(worker_option, sizeof(worker_option), "workers=%d", g_voice_workers);
         nc_option(&opt, worker_option);
     }
+    if (g_audio_device != NULL && g_audio_device[0] != '\0') {
+        char device_option[300];
+        snprintf(device_option, sizeof(device_option), "audio-device=%s", g_audio_device);
+        nc_option(&opt, device_option);
+    }
     if (load_path != NULL && load_path[0] != '\0') {
         nc_core_set_loadstate(load_path);
     }
@@ -3755,7 +3761,7 @@ static void usage(void)
             "                       [--overscan N] [--anisotropy N] [--preset PATH]\n"
             "                       [--preset-params TEXT] [--vulkan-device NAME]\n"
             "                       [--controller-kinds K,K,K,K] [--volume 0..1]\n"
-            "                       [--audio-wav PATH] [--voice-workers N]\n"
+            "                       [--audio-wav PATH] [--audio-device NAME] [--voice-workers N]\n"
             "                       <disc.iso|.chd|.cci|folder> [xbased options: scale=2 audio=5.1 ...]\n"
             "       XGridCore2 -media-service (XGRID_CONTROL_FILE/TOKEN in the environment)\n");
 }
@@ -3834,6 +3840,7 @@ int main(int argc, char *argv[])
     const char *controller_kinds_opt = cli.controller_kinds;
     const char *volume_opt = cli.volume;
     const char *audio_wav_opt = cli.audio_wav;
+    const char *audio_device_opt = cli.audio_device;
     const char *voice_workers_opt = cli.voice_workers;
 
     g_have_pads = cli.have_pads;
@@ -3931,6 +3938,14 @@ int main(int argc, char *argv[])
 #endif
         }
         nc_audio_set_wav(audio_wav_opt);
+    }
+    if (audio_device_opt != NULL) {
+        if (audio_device_opt[0] == '\0' || strlen(audio_device_opt) > 255 ||
+            strpbrk(audio_device_opt, ",\r\n") != NULL) {
+            fprintf(stderr, "invalid --audio-device value\n");
+            return 2;
+        }
+        g_audio_device = audio_device_opt;
     }
     if (voice_workers_opt != NULL) {
         char *end = NULL;

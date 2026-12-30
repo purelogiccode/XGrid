@@ -140,6 +140,14 @@ public sealed class AudioChoicesTests : IDisposable
         Assert.Contains("DirectSound", AudioChoices.DeviceHint(AudioBackends.DirectSound), StringComparison.Ordinal);
         Assert.Contains("WASAPI", AudioChoices.DeviceHint(AudioBackends.Wasapi), StringComparison.Ordinal);
         Assert.Contains("sink", AudioChoices.DeviceHint(AudioBackends.PulseAudio), StringComparison.OrdinalIgnoreCase);
+        Assert.Contains(
+            "SDL output device",
+            AudioChoices.DeviceHint(AudioBackends.Sdl, sdlDevice: true),
+            StringComparison.Ordinal);
+        Assert.DoesNotContain(
+            "SDL output device",
+            AudioChoices.DeviceHint(AudioBackends.Sdl),
+            StringComparison.Ordinal);
     }
 
     public void Dispose()

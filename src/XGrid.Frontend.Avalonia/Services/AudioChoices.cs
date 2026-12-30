@@ -101,7 +101,9 @@ public static class AudioChoices
     }
 
     /// <summary>Returns the hint under the device row for a backend.</summary>
-    public static string DeviceHint(string? backend)
+    /// <param name="backend">Selected backend key.</param>
+    /// <param name="sdlDevice">True when the core accepts an SDL device name for this backend.</param>
+    public static string DeviceHint(string? backend, bool sdlDevice = false)
     {
         return backend?.ToLowerInvariant() switch
         {
@@ -114,6 +116,8 @@ public static class AudioChoices
             AudioBackends.Jack => "Optional JACK server name. Empty uses the default server.",
             AudioBackends.None => "The null sink discards audio and has no output device.",
             AudioBackends.Wav => "WAV capture writes audio.wav in the core working directory.",
+            AudioBackends.Sdl or AudioBackends.Auto when sdlDevice =>
+                "Optional SDL output device name. Empty follows the system default.",
             _ => "This backend uses the system default device.",
         };
     }
