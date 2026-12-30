@@ -167,10 +167,16 @@ static XGridLibraryHandle xgrid_librashader_open(void)
     XGridLibraryHandle handle;
 
     if (override_path != NULL && override_path[0] != '\0') {
-        handle = xgrid_library_load(override_path);
-        if (handle != NULL) {
-            return handle;
+        gchar *canonical = g_canonicalize_filename(override_path, NULL);
+        if (canonical != NULL &&
+            g_file_test(canonical, G_FILE_TEST_IS_REGULAR)) {
+            handle = xgrid_library_load(canonical);
+            if (handle != NULL) {
+                g_free(canonical);
+                return handle;
+            }
         }
+        g_free(canonical);
     }
 
     std::string executable_dir = xgrid_executable_directory();

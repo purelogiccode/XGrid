@@ -19,7 +19,7 @@ described in the guides.
 | Recorded upstream commit | `aa54c34cae1c09410d74c69a44210a9867fe2d16` (`core/XEMU_COMMIT`) |
 | Reviewed upstream commit | `9896f073e739a46102d8f4b97c7eaa3bac54c1aa` (`core/XEMU_REVIEWED_COMMIT`) |
 | XGrid-native code | `core/xgrid-core/` |
-| Upstream edit record | `core/xemu-patches/` (retained patches through `0257`) |
+| Upstream edit record | `core/xemu-patches/` (retained patches through `0258`) |
 | Ported arcade machine | `core/hw/xbox/chihiro/` |
 | Third-party notices | `THIRD_PARTY_NOTICES.md`, `docs/legal/licensing.md` |
 
@@ -32,7 +32,7 @@ comparison, not a claim that every changed line is listed.
 | Measure | Count |
 | --- | --- |
 | Existing upstream source/build files changed | 162 |
-| Patch files in the current record | 251 |
+| Patch files in the current record | 253 |
 | New Sega Chihiro files | 34 |
 | Files under `core/xgrid-core/` (including vendored libraries and presets) | 269 |
 
@@ -282,6 +282,7 @@ read the current location from the map at the end of this page.
 | `0255-console-window-title.patch` | Title the separate core window `Console` so the shell can locate and keep it above the frontend | `ui/xemu.c` |
 | `0256-core-review-fixes.patch` | Publish the pointer viewport only from the on-screen GL/Vulkan present paths so screenshots and recordings do not overwrite it; report the true length of XBLC capture IN packets and bound the unread capture queue with a timer; scale both halves of a mono mix sample by the mono volume; centre and add ignition/gears to the SBC fallback mapping and distinguish shared-sink data from fallback host pads | `audio/mixeng.c`, `hw/xbox/xblc.c`, `hw/xbox/xid.c`, `hw/xbox/xid.h`, `hw/xbox/xid-gamepad.c`, `ui/xemu-present.cc`, `ui/xemu-vk-present.cc` |
 | `0257-input-mouse-capture.patch` | Add click-to-capture relative mouse mode for the core game window when the shell's mouse stick or mouse button bindings ask for it: forward relative motion and five button states through the shared input section's mouse record, consume the capturing click, release on Esc, focus loss or when the shell clears the request | `ui/xemu.c` |
+| `0258-ui-shader-runtime-path-validation.patch` | Canonicalize the explicit `XGRID_LIBRASHADER` runtime path and require it to name an existing regular file before loading it, falling back to the beside-core and platform library search when the override is invalid | `ui/xemu-vk-present.cc` |
 
 Later patch records are kept in the same directory; this table is selective and
 the patch files are the authoritative provenance record.

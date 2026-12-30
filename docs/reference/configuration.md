@@ -474,7 +474,7 @@ voice-processor `workers=` option (patch 0016); `audio-device` lists Core2's
 | `XGRID_OVERLAY_MARGIN` | Overlay margin from the picture edge in pixels, 0-96. |
 | `XGRID_FPS_LIMIT` | Presented frame-rate limit in frames per second: `-1` or `auto` follows the active display refresh (falling back to 60 fps when it is unknown) and re-resolves on display or fullscreen changes; `0` or unset is unlimited; `1..1000` is a fixed cap. |
 | `XGRID_MEDIA_READAHEAD` | Background sequential decoded-block prefetch for CHD, CCI and ZArchive: `0` disables it, `1`-`4` sets the block count (default `2`). The shell sets this from **Settings → System → Disc read-ahead**. Random seeks cancel the queued prefetch and still decode the requested block. |
-| `XGRID_LIBRASHADER` | Explicit librashader runtime library path. The shell sets this from **Settings → Graphics → Shader runtime** when configured; otherwise the core searches beside itself and the platform library path. |
+| `XGRID_LIBRASHADER` | Explicit librashader runtime library path; the override must resolve to an existing regular file, otherwise the core falls through to the normal search. The shell sets this from **Settings → Graphics → Shader runtime** when configured; otherwise the core searches beside itself and the platform library path. |
 | `XGRID_FRAME_SKIP` | `1` drops missed presentation deadlines when a frame-rate limit is set; the shell sets it on by default. |
 | `XGRID_PRESENT_MODE` | Vulkan swapchain mode: `auto`, `vsync`, `mailbox`, `immediate` or `vrr`. |
 | `XGRID_PRESENT_HDR` | `1` requests HDR10 output; older alias for `present.hdr-mode=1`. |

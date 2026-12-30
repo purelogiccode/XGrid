@@ -60,7 +60,7 @@ Full page: [XGrid core vs upstream xemu](https://github.com/purelogiccode/XGrid/
 
 ## Upstream files changed
 
-The patch record is `core/xemu-patches/0007`-`0256`:
+The patch record is `core/xemu-patches/0007`-`0258`:
 
 | Patch | Area |
 | --- | --- |
@@ -187,6 +187,8 @@ The patch record is `core/xemu-patches/0007`-`0256`:
 | 0254 | Add six-channel `[audio] surround` output through the APU monitor ring, mixer and audio backends with stereo fallback, and register the mixeng test |
 | 0255 | Title the separate core window `Console` |
 | 0256 | Keep capture readbacks from overwriting the pointer viewport, publish the Vulkan viewport, bound XBLC capture packets and queue, fix mono volume scaling, and complete the SBC fallback mapping |
+| 0257 | Add click-to-capture relative mouse mode for the core game window when the shell's mouse bindings ask for it |
+| 0258 | Canonicalize the explicit `XGRID_LIBRASHADER` runtime path and require an existing regular file before loading it |
 
 162 existing source/build files are changed; `ui/xemu-input.c` carries
 the largest share because of Chihiro JVS, gun, card and force-feedback input.
