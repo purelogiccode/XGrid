@@ -220,6 +220,10 @@ return `ERR` with a stable status so the shell can degrade cleanly.
   the orientation-consistent mask track, so the four CRT profiles render
   distinctly; `XGridCore2HostTests` covers the mapping and unsupported ids
   return `ERR -2`.
+- [x] Map the shell's VSync setting and Auto/VSync presentation mode to
+  Core2: `--vsync 0|1` calls xbased's `hle_present_set_vsync()` before the
+  presenter starts (Auto follows the toggle, explicit VSync forces FIFO);
+  `XGridCore2HostTests` and the shell launch-argument tests cover both.
 - [x] Core-drawn overlays (FPS, diagnostics, statistics, input display) and
   frame-rate limit/frame-skip pacing, with the manifest advertising the
   supported overlay features.

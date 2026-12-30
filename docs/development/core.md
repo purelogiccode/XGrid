@@ -603,6 +603,13 @@ CRT curved differ in curvature/vignette and the slot and shadow filters have
 distinct masks. `XGridCore2HostTests` covers the mapping table and unsupported
 ids.
 
+Core2 maps the shell's VSync toggle and its Auto/VSync presentation mode to
+`--vsync 0|1`, calling xbased's `hle_present_set_vsync()` before the presenter
+starts: Auto follows the VSync toggle and an explicit `vsync` mode forces FIFO
+even when the toggle is off. Other presentation modes are rejected by launch
+validation. `XGridCore2HostTests` covers `--vsync` parsing and the shell
+launch-argument tests pin both the toggle and the explicit mode.
+
 Core2's data folder layout lives in `core/xgrid2/xgrid2_layout.c`. Before the
 core starts, `xgrid2_layout_prepare()` resolves and creates the data folder,
 `hdd/Partition0..2`, `hle/`, `mu/`, `savestates/`, `shaders/` and the

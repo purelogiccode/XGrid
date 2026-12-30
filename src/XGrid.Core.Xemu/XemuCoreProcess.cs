@@ -263,6 +263,12 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
         arguments.Add(settings.Fxaa ? "1" : "0");
         arguments.Add("--downsample");
         arguments.Add(settings.Downsample.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        arguments.Add("--vsync");
+        arguments.Add(
+            settings.VSync
+            || string.Equals(settings.PresentMode, "vsync", StringComparison.Ordinal)
+                ? "1"
+                : "0");
 
         if (settings.Brightness != 0 || settings.Contrast != 0 || settings.Saturation != 0 || settings.Gamma != 100)
         {

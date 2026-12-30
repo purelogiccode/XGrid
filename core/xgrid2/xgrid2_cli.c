@@ -75,6 +75,18 @@ int xgrid2_cli_parse(int argc, char *const argv[], Xgrid2CliOptions *out,
             out->downsample = argv[++i];
         } else if (!strncmp(a, "--downsample=", 13)) {
             out->downsample = a + 13;
+        } else if (!strcmp(a, "--vsync") && i + 1 < argc) {
+            out->vsync = argv[++i];
+            if (strcmp(out->vsync, "0") && strcmp(out->vsync, "1")) {
+                cli_error(error, error_size, "invalid --vsync value");
+                return -1;
+            }
+        } else if (!strncmp(a, "--vsync=", 8)) {
+            out->vsync = a + 8;
+            if (strcmp(out->vsync, "0") && strcmp(out->vsync, "1")) {
+                cli_error(error, error_size, "invalid --vsync value");
+                return -1;
+            }
         } else if (!strcmp(a, "--filter") && i + 1 < argc) {
             out->filter = argv[++i];
         } else if (!strcmp(a, "--color") && i + 4 < argc) {
