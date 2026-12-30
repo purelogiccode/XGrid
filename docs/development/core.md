@@ -684,6 +684,15 @@ NTSC/PAL decoupled-guest presets and routes them to xbased's signal slot;
 CRT and beam presets continue to load in the tube slot.
 `XGridCore2HostTests` covers every alias.
 
+Core2 loads the optional librashader runtime from `XGRID_LIBRASHADER` through
+xbased patch 0020: the override must name an existing regular file (UTF-8 to
+UTF-16 path conversion and `GetFileAttributesW` on Windows, `g_file_test` on
+POSIX), otherwise it falls through to the program folder and platform search.
+The manifest advertises `shader-runtime`; Settings keeps **Shader runtime**
+available for Core2, and the launch plan clears the path when a secondary
+manifest omits the feature. Shell and launch-plan tests cover the gating and
+environment mapping.
+
 Core2 maps the shell's final-blit colour adjustments onto xbased's display
 calibration (patch 0013): brightness, contrast and saturation in -100..100 and
 gamma in 50..300 use the primary core's formulas (`level^(100/gamma)`,

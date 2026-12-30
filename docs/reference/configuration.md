@@ -434,12 +434,14 @@ Core2 manifest currently advertises `playback`, `present`, `input`, `stats`,
 `network-nat`, `network-lan-udp`, `save-states`, `guest-memory`, `cheats`, `mods`,
 `recording`, `input-recording`, `tas`, `frame-hash`, `audio-wav`,
 `audio-voice-workers`, `audio-device`, `frame-rate-limit`, `frame-skip`,
-`media`, `vulkan-device`, `overlay-diagnostics`, `overlay-stats`,
+`media`, `vulkan-device`, `shader-runtime`, `overlay-diagnostics`, `overlay-stats`,
 `overlay-input`, `overlay-style` and `console-profile`. `recording` lists
 Core2's MJPEG AVI video recorder with 48 kHz stereo PCM audio through the
 `RECORD` commands (patches 0018 and 0019). `vulkan-device` lists Core2's
 `--vulkan-device NAME` launch option and xbased's exact-name Vulkan physical
-device selection (patch 0009); `console-profile` lists Core2's console-profile
+device selection (patch 0009); `shader-runtime` lists Core2's custom
+`XGRID_LIBRASHADER` librashader runtime path support (patch 0020);
+`console-profile` lists Core2's console-profile
 options (patch 0010); `audio-wav` lists Core2's `--audio-wav PATH` WAV capture
 backend (patch 0015); `audio-voice-workers` lists Core2's `--voice-workers N`
 mapping to xbased's voice-processor `workers=` option (patch 0016);
@@ -477,7 +479,7 @@ selection (patch 0017).
 | `XGRID_OVERLAY_MARGIN` | Overlay margin from the picture edge in pixels, 0-96. |
 | `XGRID_FPS_LIMIT` | Presented frame-rate limit in frames per second: `-1` or `auto` follows the active display refresh (falling back to 60 fps when it is unknown) and re-resolves on display or fullscreen changes; `0` or unset is unlimited; `1..1000` is a fixed cap. |
 | `XGRID_MEDIA_READAHEAD` | Background sequential decoded-block prefetch for CHD, CCI and ZArchive: `0` disables it, `1`-`4` sets the block count (default `2`). The shell sets this from **Settings → System → Disc read-ahead**. Random seeks cancel the queued prefetch and still decode the requested block. |
-| `XGRID_LIBRASHADER` | Explicit librashader runtime library path; the override must resolve to an existing regular file, otherwise the core falls through to the normal search. The shell sets this from **Settings → Graphics → Shader runtime** when configured; otherwise the core searches beside itself and the platform library path. |
+| `XGRID_LIBRASHADER` | Explicit librashader runtime library path; the override must resolve to an existing regular file, otherwise the core falls through to the normal search. The shell sets this from **Settings → Graphics → Shader runtime** when configured (for Core2 only when its manifest lists `shader-runtime`); otherwise the core searches beside itself and the platform library path. |
 | `XGRID_FRAME_SKIP` | `1` drops missed presentation deadlines when a frame-rate limit is set; the shell sets it on by default. |
 | `XGRID_PRESENT_MODE` | Vulkan swapchain mode: `auto`, `vsync`, `mailbox`, `immediate` or `vrr`. |
 | `XGRID_PRESENT_HDR` | `1` requests HDR10 output; older alias for `present.hdr-mode=1`. |

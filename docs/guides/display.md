@@ -108,18 +108,19 @@ filtering** setting is separate.
 On the Vulkan path, **Shader preset** selects a libretro/Vulkan `.slangp` shader
 preset instead of the selected built-in presentation filter. The preset runs in
 the core through the optional [librashader](https://github.com/SnowflakePowered/librashader)
-runtime (MPL-2.0). The runtime is not linked or committed to the repository: the
-core loads it from **Settings → Graphics → Shader runtime**
+runtime (MPL-2.0). The runtime is not linked or committed to the repository:
+both cores load it from **Settings → Graphics → Shader runtime**
 (`XGRID_LIBRASHADER`), from beside the core (`librashader.dll`,
 `librashader.so` or `librashader.dylib`), or through the platform library
 search. An explicit override must resolve to an existing regular file; an
-invalid path falls through to the beside-the-core and platform search. Official
-Windows packages ship `librashader.dll` beside
-`XGridCore.exe`; source builds can run `pwsh -File scripts/fetch-librashader.ps1`
+invalid path falls through to the beside-the-core and platform search. Core2
+uses the same override when its manifest lists `shader-runtime`. Official
+Windows packages ship `librashader.dll` beside `XGridCore.exe` and
+`XGridCore2.exe`; source builds can run `pwsh -File scripts/fetch-librashader.ps1`
 (pass `-Rid win-arm64` for the ARM64 build) to download the pinned Windows
 release with SHA-256 verification into `core/dist/`. On Linux and macOS, build
-librashader from source and place the library beside `XGridCore` (or select it
-in **Shader runtime**).
+librashader from source and place the library beside `XGridCore` / `XGridCore2`
+(or select it in **Shader runtime**).
 
 The core prepass converts the display image through the Xbox DAC palette, active
 crop and signed overscan into a console-resolution RGBA8 target; librashader runs
@@ -212,6 +213,9 @@ These belong to the emulator and affect the picture before the final blit:
 - **Preferred Vulkan GPU** - exact physical device name from the core log;
   empty selects the first compatible Vulkan GPU. Core2 supports this when its
   manifest lists `vulkan-device`.
+- **Shader runtime** - optional librashader library path; empty looks beside
+  the core and then on the platform library path. Core2 supports this when its
+  manifest lists `shader-runtime`.
 - **Internal resolution scale** - 1, 2, 3, 4, 5, 6 or 8 times the guest
   resolution. Higher scales cost GPU time and memory.
 - **Texture filtering** - linear or nearest.

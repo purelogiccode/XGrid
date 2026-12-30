@@ -266,7 +266,9 @@ At runtime the packaged fallback core lives in `core/xgrid2/` beside the main
 core in `core/xgrid/`; its game window is titled `Console2`. `scripts/package.ps1`
 ships `core/xgrid2/` in every bundle whose staged core directory carries that
 `xgrid2/` output and `scripts/package-verify.ps1` checks its manifest identity,
-licenses, runtime library and bundled shader presets.
+licenses, runtime library and bundled shader presets. Core2 loads the optional
+librashader runtime from `XGRID_LIBRASHADER`, beside `XGridCore2.exe` or the
+platform library search; it is not linked into the core.
 
 The build needs MSYS2's **CLANG64** toolchain: the `mingw-w64-clang-x86_64-`
 packages `clang`, `lld`, `compiler-rt`, `libc++`, `zlib`, `winpthreads`,

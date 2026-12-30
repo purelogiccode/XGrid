@@ -1480,6 +1480,35 @@ public sealed class XemuLaunchPlanTests : IDisposable
     }
 
     [Fact]
+    public void Create_GatesTheCore2ShaderRuntimeByManifestFeature()
+    {
+        string coreDirectory = Path.Combine(_root, "xbased-shader-runtime");
+        Directory.CreateDirectory(coreDirectory);
+        string core = Path.Combine(coreDirectory, "XGridCore2.exe");
+        File.WriteAllBytes(core, [0]);
+        string manifest = Path.Combine(coreDirectory, CoreCapabilities.FileName);
+        File.WriteAllText(
+            manifest,
+            """{"core":"xbased","version":"1.4.10","renderers":["VULKAN"],"features":["playback","present","input","shader-runtime"]}""");
+        var settings = Settings();
+        settings.XemuCorePath = core;
+        settings.Graphics.ShaderRuntimePath = @"C:\shaders\librashader.dll";
+
+        XemuLaunchSettings enabled = XemuLaunchPlan.Create(
+            settings, null, 640, 480, Path.Combine(_root, "work"));
+        Assert.Equal(@"C:\shaders\librashader.dll", enabled.ShaderRuntimePath);
+        Assert.Empty(enabled.Validate());
+
+        File.WriteAllText(
+            manifest,
+            """{"core":"xbased","version":"1.4.10","renderers":["VULKAN"],"features":["playback","present","input"]}""");
+        XemuLaunchSettings withoutFeature = XemuLaunchPlan.Create(
+            settings, null, 640, 480, Path.Combine(_root, "work"));
+        Assert.Empty(withoutFeature.ShaderRuntimePath);
+        Assert.Empty(withoutFeature.Validate());
+    }
+
+    [Fact]
     public void DescribeProblem_ReportsAMissingExplicitCore()
     {
         var settings = Settings();

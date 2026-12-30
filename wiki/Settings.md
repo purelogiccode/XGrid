@@ -108,9 +108,10 @@ See [Network play](Network-Play).
   notice appears at the top of System and controls for features Core2 does not
   provide are hidden: xemu firmware and HDD files, save-state session switches,
   audio DSP switches, Chihiro, developer/gdbstub, LAN/NAT forwarding,
-  HDR, exclusive fullscreen and custom shader runtime. Core2 supports the
+  HDR and exclusive fullscreen. Core2 supports the
   console profile when its manifest lists `console-profile`,
-  **Preferred Vulkan GPU** when it lists `vulkan-device`, and video recording
+  **Preferred Vulkan GPU** when it lists `vulkan-device`, **Shader runtime**
+  when it lists `shader-runtime`, and video recording
   (MJPEG AVI with 48 kHz stereo PCM audio) when it lists `recording`.
   Core2 draws the diagnostics/stats overlays and honours overlay style when its
   manifest lists those features, and provides input recording, TAS studio and
@@ -137,11 +138,13 @@ See [Network play](Network-Play).
 - **Presentation FXAA** - on/off.
 - **Downsampling** - Off, 1x, 2x or 4x.
 - **Shader preset** - Vulkan only `.slangp` path or bundled name; empty uses the
-  built-in filter. Needs the optional librashader runtime beside the core.
+  built-in filter. Needs the optional librashader runtime (beside the core or
+  named in **Shader runtime**).
 - **Shader preset parameters** - semicolon-separated `name=value` tuning for the
   active preset; empty restores the preset defaults.
 - **Shader runtime** - optional librashader library path for Vulkan presets;
-  empty searches beside the core and the platform library path.
+  empty searches beside the core and the platform library path. Core2 supports
+  this when its manifest lists `shader-runtime`.
 - **Window startup size** - the core game window's startup size (`640x480` by
   default).
 - **Vertical sync**, **Presentation mode**, **HDR output**,
