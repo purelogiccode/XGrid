@@ -73,7 +73,11 @@ enum { SET_WINDOW, SET_FXAA, SET_EASU, SET_OSD, SET_DOWN, PS_SETS };  /* a frame
 #define PS_RAMP 1024            /* a frame's share of the ramp buffer (816 used) */
 
 /* the window's pipelines, then those into images of ours (R8G8B8A8) */
-enum { P_BILINEAR, P_AREA, P_RCAS, P_CRT, P_OSD, P_KDOWN, P_KUP, P_FXAA, P_EASU, P_DOWN, P_SLIN, P_COUNT };
+enum {
+    P_BILINEAR, P_AREA, P_RCAS, P_CRT, P_OSD,
+    P_SHARP, P_BICUBIC, P_LANCZOS, P_SCALE2X, P_CAS,
+    P_KDOWN, P_KUP, P_FXAA, P_EASU, P_DOWN, P_SLIN, P_COUNT
+};
 
 /* An image of ours a pass draws into and the window's pass samples. */
 typedef struct PsImg {
@@ -278,6 +282,127 @@ static const char k_fs_bilinear[] =
     "void main() {\n"
     "  o = ramp(texture(u_tex, v_uv).rgb);\n"
     "}\n";
+/* The extra upscale filters mirror the primary core's final-blit filters:
+ * sharp-bilinear, bicubic, Lanczos-2, Scale2x and CAS, over the same frame
+ * image and display ramp. */
+#define K_CLAMP_UV \
+    "vec2 clamp_uv(vec2 uv, vec2 size) {\n" \
+    "  vec2 half_texel = vec2(0.5) / size;\n" \
+    "  return clamp(uv, half_texel, vec2(1.0) - half_texel);\n" \
+    "}\n"
+static const char k_fs_sharp[] =
+    K_CLAMP_UV
+    "void main() {\n"
+    "  vec2 size = vec2(textureSize(u_tex, 0));\n"
+    "  vec2 texel = v_uv * size;\n"
+    "  vec2 center = floor(texel) + 0.5;\n"
+    "  vec2 off = clamp((texel - center) * 1.5, vec2(-0.5), vec2(0.5));\n"
+    "  o = ramp(texture(u_tex, clamp_uv((center + off) / size, size)).rgb);\n"
+    "}\n";
+static const char k_fs_bicubic[] =
+    K_CLAMP_UV
+    "float weight(float x) {\n"
+    "  x = abs(x);\n"
+    "  if (x <= 1.0) return (1.5 * x - 2.5) * x * x + 1.0;\n"
+    "  if (x < 2.0) return ((-0.5 * x + 2.5) * x - 4.0) * x + 2.0;\n"
+    "  return 0.0;\n"
+    "}\n"
+    "void main() {\n"
+    "  vec2 size = vec2(textureSize(u_tex, 0));\n"
+    "  vec2 pos = v_uv * size - 0.5;\n"
+    "  vec2 base = floor(pos);\n"
+    "  vec2 frac = pos - base;\n"
+    "  vec3 sum = vec3(0.0);\n"
+    "  float total = 0.0;\n"
+    "  for (int y = 0; y < 4; ++y) {\n"
+    "    float dy = frac.y - float(y - 1);\n"
+    "    float wy = weight(dy);\n"
+    "    for (int x = 0; x < 4; ++x) {\n"
+    "      float dx = frac.x - float(x - 1);\n"
+    "      float wgt = weight(dx) * wy;\n"
+    "      vec2 uv = (base + vec2(float(x - 1), float(y - 1)) + 0.5) / size;\n"
+    "      sum += texture(u_tex, clamp_uv(uv, size)).rgb * wgt;\n"
+    "      total += wgt;\n"
+    "    }\n"
+    "  }\n"
+    "  vec3 c = total > 0.0 ? sum / total : texture(u_tex, clamp_uv(v_uv, size)).rgb;\n"
+    "  o = ramp(c);\n"
+    "}\n";
+static const char k_fs_lanczos[] =
+    K_CLAMP_UV
+    "float weight(float x) {\n"
+    "  const float a = 2.0;\n"
+    "  x = abs(x);\n"
+    "  if (x < 0.0001) return 1.0;\n"
+    "  if (x >= a) return 0.0;\n"
+    "  float px = 3.14159265358979323846 * x;\n"
+    "  return a * sin(px) * sin(px / a) / (px * px);\n"
+    "}\n"
+    "void main() {\n"
+    "  vec2 size = vec2(textureSize(u_tex, 0));\n"
+    "  vec2 pos = v_uv * size - 0.5;\n"
+    "  vec2 base = floor(pos);\n"
+    "  vec2 frac = pos - base;\n"
+    "  vec3 sum = vec3(0.0);\n"
+    "  float total = 0.0;\n"
+    "  for (int y = 0; y < 4; ++y) {\n"
+    "    float dy = frac.y - float(y - 1);\n"
+    "    float wy = weight(dy);\n"
+    "    for (int x = 0; x < 4; ++x) {\n"
+    "      float dx = frac.x - float(x - 1);\n"
+    "      float wgt = weight(dx) * wy;\n"
+    "      vec2 uv = (base + vec2(float(x - 1), float(y - 1)) + 0.5) / size;\n"
+    "      sum += texture(u_tex, clamp_uv(uv, size)).rgb * wgt;\n"
+    "      total += wgt;\n"
+    "    }\n"
+    "  }\n"
+    "  vec3 c = total > 0.0 ? sum / total : texture(u_tex, clamp_uv(v_uv, size)).rgb;\n"
+    "  o = ramp(c);\n"
+    "}\n";
+static const char k_fs_scale2x[] =
+    K_CLAMP_UV
+    "vec3 texel4(vec2 p, vec2 size) {\n"
+    "  return texture(u_tex, clamp_uv((p + 0.5) / size, size)).rgb;\n"
+    "}\n"
+    "void main() {\n"
+    "  vec2 size = vec2(textureSize(u_tex, 0));\n"
+    "  vec2 pos = v_uv * size - 0.5;\n"
+    "  vec2 base = floor(pos);\n"
+    "  vec2 frac = pos - base;\n"
+    "  vec3 b = texel4(base + vec2(0.0, -1.0), size);\n"
+    "  vec3 d = texel4(base + vec2(-1.0, 0.0), size);\n"
+    "  vec3 e = texel4(base, size);\n"
+    "  vec3 f = texel4(base + vec2(1.0, 0.0), size);\n"
+    "  vec3 h = texel4(base + vec2(0.0, 1.0), size);\n"
+    "  bool left = frac.x < 0.5;\n"
+    "  bool bottom = frac.y < 0.5;\n"
+    "  bool split = any(notEqual(b, h)) && any(notEqual(d, f));\n"
+    "  vec3 c = e;\n"
+    "  if (split) {\n"
+    "    if (left && bottom) c = any(notEqual(d, b)) ? e : d;\n"
+    "    else if (!left && bottom) c = any(notEqual(b, f)) ? e : f;\n"
+    "    else if (left && !bottom) c = any(notEqual(d, h)) ? e : d;\n"
+    "    else c = any(notEqual(h, f)) ? e : f;\n"
+    "  }\n"
+    "  o = ramp(c);\n"
+    "}\n";
+static const char k_fs_cas[] =
+    K_CLAMP_UV
+    "void main() {\n"
+    "  vec2 size = vec2(textureSize(u_tex, 0));\n"
+    "  vec2 texel = 1.0 / size;\n"
+    "  vec3 center = ramp(texture(u_tex, clamp_uv(v_uv, size)).rgb).rgb;\n"
+    "  vec3 north = ramp(texture(u_tex, clamp_uv(v_uv + vec2(0.0, texel.y), size)).rgb).rgb;\n"
+    "  vec3 south = ramp(texture(u_tex, clamp_uv(v_uv - vec2(0.0, texel.y), size)).rgb).rgb;\n"
+    "  vec3 east = ramp(texture(u_tex, clamp_uv(v_uv + vec2(texel.x, 0.0), size)).rgb).rgb;\n"
+    "  vec3 west = ramp(texture(u_tex, clamp_uv(v_uv - vec2(texel.x, 0.0), size)).rgb).rgb;\n"
+    "  vec3 low = min(min(north, south), min(east, west));\n"
+    "  vec3 high = max(max(north, south), max(east, west));\n"
+    "  vec3 blur = (north + south + east + west) * 0.25;\n"
+    "  vec3 sharpened = center + (center - blur) * 0.35;\n"
+    "  o = vec4(clamp(sharpened, low, high), 1.0);\n"
+    "}\n";
+#undef K_CLAMP_UV
 /* Down: each window pixel covers extra.xy frame pixels (at most 6 a side
  * counted), each weighted by how much of it it covers: a box filter (on an
  * axis scaled up, 1 pixel wide: the same as bilinear). */
@@ -686,6 +811,9 @@ static struct PsText {
     { HLE_SHADER_VERTEX, k_vs, "" }, { HLE_SHADER_FRAGMENT, k_fs_head, k_fs_bilinear },
     { HLE_SHADER_FRAGMENT, k_fs_head, k_fs_area }, { HLE_SHADER_FRAGMENT, k_fs_head, k_fs_rcas },
     { HLE_SHADER_FRAGMENT, k_fs_head, k_fs_crt }, { HLE_SHADER_FRAGMENT, k_fs_head, k_fs_osd },
+    { HLE_SHADER_FRAGMENT, k_fs_head, k_fs_sharp }, { HLE_SHADER_FRAGMENT, k_fs_head, k_fs_bicubic },
+    { HLE_SHADER_FRAGMENT, k_fs_head, k_fs_lanczos }, { HLE_SHADER_FRAGMENT, k_fs_head, k_fs_scale2x },
+    { HLE_SHADER_FRAGMENT, k_fs_head, k_fs_cas },
     { HLE_SHADER_FRAGMENT, k_fs_head, k_fs_kdown }, { HLE_SHADER_FRAGMENT, k_fs_head, k_fs_kup },
     { HLE_SHADER_FRAGMENT, k_fs_head, k_fs_fxaa }, { HLE_SHADER_FRAGMENT, k_fs_head, k_fs_easu },
     { HLE_SHADER_FRAGMENT, k_fs_head, k_fs_down }, { HLE_SHADER_FRAGMENT, k_fs_head, k_fs_slin },
@@ -900,9 +1028,11 @@ static bool init(void)
         f->ramp_stale = true;
     }
     g_ps.vs = module(HLE_SHADER_VERTEX, k_vs, "");
-    static const char *const body[P_COUNT] = { k_fs_bilinear, k_fs_area, k_fs_rcas, k_fs_crt, k_fs_osd,
-                                               k_fs_kdown, k_fs_kup, k_fs_fxaa, k_fs_easu, k_fs_down,
-                                               k_fs_slin };
+    static const char *const body[P_COUNT] = {
+        k_fs_bilinear, k_fs_area, k_fs_rcas, k_fs_crt, k_fs_osd,
+        k_fs_sharp, k_fs_bicubic, k_fs_lanczos, k_fs_scale2x, k_fs_cas,
+        k_fs_kdown, k_fs_kup, k_fs_fxaa, k_fs_easu, k_fs_down, k_fs_slin
+    };
     for (unsigned i = 0; i < P_COUNT; i++) {
         g_ps.fs[i] = module(HLE_SHADER_FRAGMENT, k_fs_head, body[i]);
     }
@@ -2899,8 +3029,16 @@ static void log_path(unsigned p, bool fxaa, uint32_t dw, uint32_t dh, uint32_t v
     if (dw) {
         snprintf(d, sizeof(d), ", downsampled to %ux%u", dw, dh);
     }
+    const char *pass = p == P_AREA       ? "averaged down"
+                       : p == P_RCAS     ? "scaled up by FSR"
+                       : p == P_SHARP    ? "sharp bilinear"
+                       : p == P_BICUBIC  ? "bicubic"
+                       : p == P_LANCZOS  ? "lanczos"
+                       : p == P_SCALE2X  ? "scale2x"
+                       : p == P_CAS      ? "CAS"
+                                         : "bilinear";
     hle_log("xbased-hle-back", "present: %ux%u%s%s into %ux%u: %s", s_w, s_h, fxaa ? " after FXAA" : "", d, vw, vh,
-            p == P_AREA ? "averaged down" : p == P_RCAS ? "scaled up by FSR" : "bilinear");
+            pass);
 }
 
 /* ---- the overlay (swapchain.h) ----
@@ -4037,8 +4175,12 @@ void hle_present_end(const HleFitIn *want, const HleFit *fit, bool fxaa, int ups
      * the picture scaled up bilinearly or by FSR; nearest and integer
      * scaling keep the console's pixels square, the presets and the CRT
      * filter take the console's lines, downsampling to 1x too. */
-    __atomic_store_n(&g_smooth2d_draw, (upscale == HLE_UPSCALE_BILINEAR || upscale == HLE_UPSCALE_FSR) &&
-                     !presets && !crt && down != 1, __ATOMIC_RELAXED);
+    __atomic_store_n(&g_smooth2d_draw,
+                     (upscale == HLE_UPSCALE_BILINEAR || upscale == HLE_UPSCALE_FSR ||
+                      upscale == HLE_UPSCALE_SHARP_BILINEAR || upscale == HLE_UPSCALE_BICUBIC ||
+                      upscale == HLE_UPSCALE_LANCZOS || upscale == HLE_UPSCALE_CAS) &&
+                         !presets && !crt && down != 1,
+                     __ATOMIC_RELAXED);
     if (g_ps.have && fxaa && g_ps.pipe[P_FXAA]) {
         if (img_target(&g_ps.fx, g_ps.f.w, g_ps.f.h, VK_FORMAT_R8G8B8A8_UNORM, "FXAA")) {
             if (g_ps.fx.serial != g_ps.serial) {
@@ -4138,6 +4280,18 @@ void hle_present_end(const HleFitIn *want, const HleFit *fit, bool fxaa, int ups
         p = P_RCAS;
         pc[4] = 0.8705506f;                 /* sharpness 0.2 stops: 2^-0.2 (FsrRcasCon, AMD's sample's) */
         from = g_ps.up.view;
+    } else {
+        switch (upscale) {
+        case HLE_UPSCALE_SHARP_BILINEAR: p = P_SHARP; break;
+        case HLE_UPSCALE_BICUBIC:        p = P_BICUBIC; break;
+        case HLE_UPSCALE_LANCZOS:        p = P_LANCZOS; break;
+        case HLE_UPSCALE_SCALE2X:        p = P_SCALE2X; break;
+        case HLE_UPSCALE_CAS:            p = P_CAS; break;
+        default:                         p = P_BILINEAR; break;
+        }
+        if (!g_ps.pipe[p]) {
+            p = P_BILINEAR;
+        }
     }
     if (crt && g_ps.pipe[P_CRT]) {
         p = P_CRT;
@@ -4217,7 +4371,8 @@ void hle_present_end(const HleFitIn *want, const HleFit *fit, bool fxaa, int ups
     rendering_op(cb, g_ps.view[g_ps.idx], iw, ih, tube_drawn ? VK_ATTACHMENT_LOAD_OP_LOAD : VK_ATTACHMENT_LOAD_OP_CLEAR);
     if (g_ps.have && !cover && !black) {
         if (!tube_drawn) {
-            g_smp_near = p == P_BILINEAR && (upscale == HLE_UPSCALE_NEAREST || upscale == HLE_UPSCALE_INTEGER);
+            g_smp_near = (p == P_BILINEAR && (upscale == HLE_UPSCALE_NEAREST || upscale == HLE_UPSCALE_INTEGER)) ||
+                         p == P_BICUBIC || p == P_LANCZOS || p == P_SCALE2X || p == P_CAS;
             quad_sight(cb, f, SET_WINDOW, g_ps.pipe[p], from, pc, iw, ih, at.sight);
             g_smp_near = false;
         }

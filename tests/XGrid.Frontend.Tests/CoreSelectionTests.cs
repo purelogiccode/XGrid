@@ -394,14 +394,14 @@ public sealed class CoreSelectionTests : IDisposable
         Assert.Equal(
             [string.Empty, "64", "128"],
             ram.Options.Select(option => option.Key).ToArray());
-        Assert.DoesNotContain(
+        Assert.Contains(
             filter.Options,
             option => string.Equals(option.Key, XemuPresentationFilter.Cas, StringComparison.Ordinal));
         Assert.Equal(
             [string.Empty, GraphicsSettings.PresentModeAuto, GraphicsSettings.PresentModeVsync],
             present.Options.Select(option => option.Key).ToArray());
         Assert.Null(title.RamMb);
-        Assert.Null(title.Filter);
+        Assert.Equal(XemuPresentationFilter.Cas, title.Filter);
         Assert.Null(title.Graphics?.Hdr);
         Assert.Null(title.Graphics?.PresentMode);
         Assert.Null(title.Graphics?.FrameRateLimit);

@@ -17,7 +17,8 @@ extern "C" {
 #endif
 
 typedef struct Xgrid2PresentFilter {
-    /* Matches NC_UPSCALE_*: 0 bilinear, 1 FSR, 2 nearest, 3 integer. */
+    /* Matches NC_UPSCALE_*: 0 bilinear, 1 FSR, 2 nearest, 3 integer,
+       4 sharp bilinear, 5 bicubic, 6 lanczos, 7 scale2x, 8 CAS. */
     int base_upscale;
     /* 0 off, 1 soft scanlines, 2 TV, 3 arcade monitor. */
     int crt_kind;

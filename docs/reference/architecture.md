@@ -131,13 +131,14 @@ shell's console profile to `region`, `videostd`, `videoaspect`, `p480`/`p720`/
 `i1080`, `pal60`, `consoleaudio`, `ac3`/`dts` and `dvdregion` core options
 (patch 0010): masked flags touch only their own bits, Auto keeps xbased's
 automatic region/video behavior or the stored EEPROM values, and the manifest
-advertises `console-profile`. Core2 maps the shell's built-in presentation
-filters to xbased's Vulkan presenter: nearest, bilinear, FSR 1.0, soft
-scanlines, CRT, CRT curved and CRT slot/shadow masks. Patch 0011 adds the
-slot and shadow mask kinds to xbased's CRT shader and Core2 sets the beam,
-mask, curvature and corner look per filter, so the four CRT profiles render
-distinctly; unsupported filters return `ERR -2` and are gated out by the
-shell. Core2 maps the shell's VSync toggle and Auto/VSync presentation mode to
+advertises `console-profile`. Core2 maps every shell built-in presentation
+filter to xbased's Vulkan presenter: nearest, bilinear, FSR 1.0, soft
+scanlines, CRT, CRT curved, sharp bilinear, bicubic, Lanczos, Scale2x, CRT
+slot/shadow masks and CAS. Patch 0011 adds the slot and shadow mask kinds to
+xbased's CRT shader and Core2 sets the beam, mask, curvature and corner look
+per filter, so the four CRT profiles render distinctly; patch 0014 adds the
+additional upscale shaders and pipelines. Out-of-range filter ids return
+`ERR -2`. Core2 maps the shell's VSync toggle and Auto/VSync presentation mode to
 xbased's presenter (`--vsync 0|1`): Auto follows the toggle and an explicit
 VSync mode forces FIFO, while other presentation modes are rejected by launch
 validation. Core2's brightness, contrast, saturation and gamma use the same

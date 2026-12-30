@@ -73,9 +73,14 @@ public static class XemuPresentationFilter
         Bilinear,
         Scanline,
         Crt,
+        SharpBilinear,
         CrtCurved,
+        Bicubic,
+        Lanczos,
+        Scale2x,
         CrtSlot,
         CrtShadow,
+        Cas,
         Fsr,
     ];
 

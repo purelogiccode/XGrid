@@ -56,12 +56,25 @@ void nc_present_set_fxaa(bool on);
 int nc_osd_level(void);
 void nc_osd_tick(uint64_t presented);
 float nc_osd_fps(void);
-/* A frame smaller than its place in the window: scaled up bilinearly, or by
- * AMD FidelityFX Super Resolution 1 (a larger one is always averaged down). */
-enum { NC_UPSCALE_BILINEAR, NC_UPSCALE_FSR, NC_UPSCALE_NEAREST, NC_UPSCALE_INTEGER };
+/* A frame smaller than its place in the window: scaled up bilinearly, by AMD
+ * FidelityFX Super Resolution 1, nearest, whole-multiple integer, sharp
+ * bilinear, bicubic, Lanczos, Scale2x or CAS (a larger one is always averaged
+ * down). */
+enum {
+    NC_UPSCALE_BILINEAR,
+    NC_UPSCALE_FSR,
+    NC_UPSCALE_NEAREST,
+    NC_UPSCALE_INTEGER,
+    NC_UPSCALE_SHARP_BILINEAR,
+    NC_UPSCALE_BICUBIC,
+    NC_UPSCALE_LANCZOS,
+    NC_UPSCALE_SCALE2X,
+    NC_UPSCALE_CAS,
+};
 void nc_present_set_upscale(int mode);
 /* An "upscale=" value: "fsr", and "sgsr" (an older setting FSR replaced) as
- * FSR; anything else bilinear. */
+ * FSR, "nearest", "integer", "sharp-bilinear" ("sharp"), "bicubic", "lanczos",
+ * "scale2x" or "cas"; anything else bilinear. */
 int nc_upscale_from_name(const char *v);
 /* Downsampling: the frame, drawn at the render scale, averaged to the
  * console's resolution times k (1, 2 or 4; 0 off) before it's scaled to the

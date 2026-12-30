@@ -490,7 +490,7 @@ public sealed class XemuCoreHostingTests : IDisposable
             error => error.Contains("headless display sink", StringComparison.Ordinal));
         Assert.Contains((settings with { GdbEnabled = true }).Validate(),
             error => error.Contains("gdbstub", StringComparison.Ordinal));
-        Assert.Contains((settings with { PresentationFilter = "bicubic" }).Validate(),
+        Assert.Contains((settings with { PresentationFilter = "vhs" }).Validate(),
             error => error.Contains("presentation filter", StringComparison.Ordinal));
         Assert.Contains((settings with { AudioBackend = AudioBackends.Wasapi }).Validate(),
             error => error.Contains("SDL audio", StringComparison.Ordinal));
@@ -614,7 +614,8 @@ public sealed class XemuCoreHostingTests : IDisposable
             (settings with { PreferredVulkanDevice = "AMD Radeon RX 7900 XTX" }).Validate(),
             error => error.Contains("Vulkan device", StringComparison.Ordinal));
         Assert.True(XemuPresentationFilter.IsCore2Supported("CRT-SLOT"));
-        Assert.False(XemuPresentationFilter.IsCore2Supported(XemuPresentationFilter.Cas));
+        Assert.True(XemuPresentationFilter.IsCore2Supported(XemuPresentationFilter.Cas));
+        Assert.Equal(XemuPresentationFilter.All.Count, XemuPresentationFilter.Core2Supported.Count);
     }
 
     [Fact]

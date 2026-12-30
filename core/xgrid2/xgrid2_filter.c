@@ -58,6 +58,22 @@ bool xgrid2_filter_map(int filter, Xgrid2PresentFilter *out)
         mapped.crt_mask = 2; /* shadow-mask dot triad */
         set_look(&mapped, 0.65f, 0.22f, 0.00f, 0.00f);
         break;
+    /* The additional upscale filters are selected by base_upscale alone. */
+    case XGRID_FILTER_SHARP_BILINEAR:
+        mapped.base_upscale = 4; /* NC_UPSCALE_SHARP_BILINEAR */
+        break;
+    case XGRID_FILTER_BICUBIC:
+        mapped.base_upscale = 5; /* NC_UPSCALE_BICUBIC */
+        break;
+    case XGRID_FILTER_LANCZOS:
+        mapped.base_upscale = 6; /* NC_UPSCALE_LANCZOS */
+        break;
+    case XGRID_FILTER_SCALE2X:
+        mapped.base_upscale = 7; /* NC_UPSCALE_SCALE2X */
+        break;
+    case XGRID_FILTER_CAS:
+        mapped.base_upscale = 8; /* NC_UPSCALE_CAS */
+        break;
     case XGRID_FILTER_FSR:
         mapped.base_upscale = 1; /* NC_UPSCALE_FSR */
         break;

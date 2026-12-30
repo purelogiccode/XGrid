@@ -96,7 +96,7 @@ public sealed class CoreSelectionShellTests : IDisposable
         saved.Audio.UseDsp = false;
         saved.Audio.Backend = AudioBackends.Wasapi;
         saved.Graphics.Renderer = GraphicsSettings.RendererOpenGl;
-        saved.Filter = "cas";
+        saved.Filter = "vhs";
         saved.Graphics.Hdr = true;
         saved.Graphics.PresentMode = GraphicsSettings.PresentModeMailbox;
         saved.Graphics.FullscreenExclusive = true;
