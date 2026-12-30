@@ -12,6 +12,7 @@
 #include "xgrid2_events.h"
 #include "xgrid2_memory.h"
 #include "xgrid2_mods.h"
+#include "xgrid2_pacing.h"
 #include "xgrid2_state.h"
 #include "xgrid-core/abi/xgrid-core.h"
 #include "xgrid-core/display/xgrid-display.h"
@@ -140,6 +141,9 @@ static atomic_int g_osd_level;
 static atomic_int g_stats_interval_ms;
 static atomic_uint_fast64_t g_stats_next_ns;
 static atomic_int g_frame_rate_limit = -1;
+static atomic_int g_frame_skip;
+static uint64_t g_present_next_ns;
+static uint64_t g_present_interval_ns;
 static uint32_t g_ram_mb = 64;
 static atomic_uint g_title_id;
 static atomic_uint g_display_hz;
@@ -209,6 +213,64 @@ static uint64_t mono_ns(void)
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);
     return (uint64_t)ts.tv_sec * 1000000000ull + (uint64_t)ts.tv_nsec;
+}
+
+static void present_pace_reset(void)
+{
+    g_present_next_ns = 0;
+    g_present_interval_ns = 0;
+}
+
+static bool present_pace_due(uint64_t *wait_ns)
+{
+    *wait_ns = 0;
+    const uint64_t interval = xgrid2_present_interval_ns(
+        atomic_load(&g_frame_rate_limit), atomic_load(&g_display_hz),
+        (unsigned)atomic_load(&g_speed_cur));
+    if (interval != g_present_interval_ns) {
+        g_present_interval_ns = interval;
+        g_present_next_ns = 0;
+    }
+    if (interval == 0) {
+        g_present_next_ns = 0;
+        return true;
+    }
+    const uint64_t now = mono_ns();
+    if (g_present_next_ns == 0) {
+        g_present_next_ns = now;
+    }
+    if (now < g_present_next_ns) {
+        *wait_ns = g_present_next_ns - now;
+        return false;
+    }
+    if (atomic_load(&g_frame_skip) && now >= g_present_next_ns &&
+        now - g_present_next_ns >= interval) {
+        g_present_next_ns = now;
+    }
+    return true;
+}
+
+static void present_pace_after(bool presented)
+{
+    if (g_present_interval_ns == 0) {
+        g_present_next_ns = 0;
+        return;
+    }
+    const uint64_t now = mono_ns();
+    if (!presented) {
+        if (g_present_next_ns == 0) {
+            g_present_next_ns = now;
+        }
+        g_present_next_ns += g_present_interval_ns;
+        if (g_present_next_ns <= now) {
+            g_present_next_ns = now + g_present_interval_ns;
+        }
+        return;
+    }
+    g_present_next_ns += g_present_interval_ns;
+    if (atomic_load(&g_frame_skip) && g_present_next_ns < now) {
+        g_present_next_ns = now + g_present_interval_ns;
+    }
 }
 
 /* ------------------------------------------------------------------ input */
@@ -624,7 +686,8 @@ static void fill_stats(XGridCoreStatsEx *stats)
 
     const int limit = atomic_load(&g_frame_rate_limit);
     stats->frame_rate_limit = limit;
-    stats->effective_frame_rate_limit = limit > 0 ? (uint32_t)limit : 0u;
+    stats->effective_frame_rate_limit =
+        xgrid2_frame_limit_resolve(limit, atomic_load(&g_display_hz));
 }
 
 /* --------------------------------------------------------- diagnostics JSON */
@@ -1544,6 +1607,12 @@ static bool control_apply_command(const char *line, char **reply, bool *close_co
     case XGRID_CMD_PRESENT_FPS_OVERLAY:
         atomic_store(&g_osd_level, req.args[0] != 0 ? 1 : 0);
         break;
+    case XGRID_CMD_PRESENT_FPS_LIMIT:
+        atomic_store(&g_frame_rate_limit, req.args[0]);
+        break;
+    case XGRID_CMD_PRESENT_FRAME_SKIP:
+        atomic_store(&g_frame_skip, req.args[0] != 0 ? 1 : 0);
+        break;
     case XGRID_CMD_PRESENT_PRESET: {
         char resolved[2400];
         if (req.text == NULL || req.text[0] == '\0') {
@@ -2072,6 +2141,7 @@ static bool core_launch_run(int fd, const char *load_path, char *err,
     atomic_store(&g_step_req, 0);
     atomic_store(&g_title_id, 0);
     atomic_store(&g_osd_presented, 0);
+    present_pace_reset();
     nc_present_run_reload_reset();
     pthread_mutex_lock(&g_cadence_lock);
     g_cadence_count = 0;
@@ -2476,7 +2546,22 @@ int main(int argc, char *argv[])
     {
         const char *limit = getenv("XGRID_FPS_LIMIT");
         if (limit != NULL && limit[0] != '\0') {
-            atomic_store(&g_frame_rate_limit, atoi(limit));
+            if (!strcmp(limit, "auto")) {
+                atomic_store(&g_frame_rate_limit, XGRID2_FRAME_LIMIT_AUTO);
+            } else {
+                char *end = NULL;
+                errno = 0;
+                long value = strtol(limit, &end, 10);
+                if (errno == 0 && end != limit && *end == '\0' &&
+                    value >= XGRID2_FRAME_LIMIT_AUTO && value <= XGRID2_FRAME_LIMIT_MAX) {
+                    atomic_store(&g_frame_rate_limit, (int)value);
+                }
+            }
+        }
+        const char *skip = getenv("XGRID_FRAME_SKIP");
+        if (skip != NULL &&
+            (!strcmp(skip, "1") || !strcmp(skip, "true") || !strcmp(skip, "on"))) {
+            atomic_store(&g_frame_skip, 1);
         }
     }
     gpu_base();
@@ -2738,7 +2823,24 @@ int main(int argc, char *argv[])
             input_keyboard();
         }
 
-        if (g_win.width <= 0 || !nc_present_frame(&g_win)) {
+        bool presented = false;
+        if (g_win.width > 0) {
+            uint64_t wait_ns = 0;
+            if (present_pace_due(&wait_ns)) {
+                presented = nc_present_frame(&g_win);
+                present_pace_after(presented);
+                if (!presented) {
+                    SDL_Delay(8);
+                }
+            } else {
+                if (wait_ns > 4000000ull) {
+                    wait_ns = 4000000ull;
+                }
+                const struct timespec ts = { 0, (long)wait_ns };
+                clock_nanosleep(CLOCK_MONOTONIC, 0, &ts, NULL);
+            }
+        } else {
+            present_pace_reset();
             SDL_Delay(8);
         }
         cadence_observe();

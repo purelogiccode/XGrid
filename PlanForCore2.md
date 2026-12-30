@@ -109,8 +109,12 @@ return `ERR` with a stable status so the shell can degrade cleanly.
   bilinear, scanlines, CRT, CRT curved, slot/shadow masks, FSR), core FPS
   overlay, color, geometry, crop, anisotropy, FXAA, downsample,
   preset/preset-params.
-- [ ] Presentation parity commands not yet implemented: frame-rate limit,
-  frame-skip, diagnostics/stats/input overlays, overlay style options.
+- [x] Presentation pacing commands: `DISPLAY FPS` frame-rate limit (Auto,
+  unlimited or a 1-1000 fps cap, resolved from the display refresh and scaled
+  with fast-forward) and `DISPLAY FRAMESKIP` missed-deadline dropping; the
+  manifest advertises `frame-rate-limit` and `frame-skip`.
+- [ ] Presentation overlay parity commands not yet implemented:
+  diagnostics/stats/input overlays and overlay style options.
 - [x] Screenshots: `SCREENSHOT` writes a core-side PNG to the configured
   directory, emits `Screenshot Saved: <name>` and reports failures.
 - [x] Save states: `SNAPSHOT REFRESH/STATUS/COUNT/NAME/SIZE/SAVE/LOAD/DELETE`

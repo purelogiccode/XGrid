@@ -266,10 +266,13 @@ These belong to the emulator and affect the picture before the final blit:
   continuous presentation pace for throughput comparisons.
   At normal speed the guest clock is unchanged; fast-forward scales both the
   guest virtual clock and the limit. The core also draws a speed badge
-  (`Fast-forward x4`/`x8` and a brief `Normal speed (1x)` on return).
+  (`Fast-forward x4`/`x8` and a brief `Normal speed (1x)` on return). Core2
+  supports the same limit through the manifest feature `frame-rate-limit`;
+  its host paces its own Vulkan presentation while the guest keeps its clock.
 - **Skip missed frames** — on by default; when an effective frame-rate limit is
   set and the host is late, drop the missed presentations instead of showing
-  them in a burst.
+  them in a burst. Core2 supports this through the manifest feature
+  `frame-skip`.
 - **Start fullscreen** and **Exclusive fullscreen**.
 - **Aspect ratio** — auto, native, 4:3 or 16:9.
 - **Fit mode** — scale, center or stretch.
