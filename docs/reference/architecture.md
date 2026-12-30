@@ -97,9 +97,10 @@ without writing a xemu-only `xemu.toml` or requiring xemu firmware images; a
 launch needs a disc image or game folder and rejects Chihiro until Core2
 supports it. The Avalonia shell owns the interface. Core2 keeps its memfs HDD,
 memory-unit folder, shader/HLE caches and save-state folder under the shell
-working directory (`hdd/`, `mu/`, `hle/`, `savestates/`) and writes screenshots
-to the shared `screenshots/` folder; its save files and save states are not
-interchangeable with the xemu-lineage core's HDD image or snapshots. Core2 also
+working directory (`hdd/` with `Partition0..2`, `mu/`, `hle/`, `savestates/`
+and the preset lookup folder `shaders/`) and writes screenshots to the shared
+`screenshots/` folder; its save files and save states are not interchangeable
+with the xemu-lineage core's HDD image or snapshots. Core2 also
 serves `MEDIA PROBE`/`MEDIA BROWSE` and the machine-less `-media-service` mode
 through xbased's own ISO/XISO, CHD, CCI, folder and XBE readers; its manifest
 advertises `media`, and ZArchive reports a clear unsupported error so the shell

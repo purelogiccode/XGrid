@@ -6,6 +6,7 @@
 #include "xgrid2_control.h"
 #include "xgrid2_frame_hash.h"
 #include "xgrid2_input.h"
+#include "xgrid2_layout.h"
 #include "xgrid2_media.h"
 #include "xgrid2_memory.h"
 #include "xgrid2_mods.h"
@@ -945,6 +946,74 @@ static void test_put_u16(uint8_t *p, uint16_t value)
 {
     p[0] = (uint8_t)(value & 0xFFu);
     p[1] = (uint8_t)((value >> 8) & 0xFFu);
+}
+
+static bool test_dir_exists(const char *path)
+{
+    char copy[1024];
+    snprintf(copy, sizeof(copy), "%s", path);
+    size_t length = strlen(copy);
+    while (length > 1 && (copy[length - 1] == '/' || copy[length - 1] == '\\')) {
+        copy[--length] = '\0';
+    }
+    struct stat st;
+    return stat(copy, &st) == 0 && S_ISDIR(st.st_mode);
+}
+
+static void test_layout(void)
+{
+    const char *tmp = getenv("TEMP");
+    if (tmp == NULL || tmp[0] == '\0') {
+        tmp = getenv("TMPDIR");
+    }
+    if (tmp == NULL || tmp[0] == '\0') {
+        tmp = ".";
+    }
+    char root[1024];
+    snprintf(root, sizeof(root), "%s/xgrid2-layout-test-%u", tmp, TEST_PID());
+    test_remove_tree(root);
+    test_mkdir_p(root);
+
+    char data[1024], screenshot[1024], state[1024];
+    snprintf(data, sizeof(data), "%s/data", root);
+    snprintf(screenshot, sizeof(screenshot), "%s/captures", root);
+    snprintf(state, sizeof(state), "%s/states", root);
+
+    Xgrid2Layout layout;
+    char error[256] = "";
+    CHECK(xgrid2_layout_prepare(data, NULL, NULL, &layout, error, sizeof(error)) == 0);
+    CHECK(error[0] == '\0');
+    CHECK(test_dir_exists(layout.data_dir));
+    CHECK(test_dir_exists(layout.screenshot_dir));
+    CHECK(test_dir_exists(layout.state_dir));
+    CHECK(test_dir_exists(layout.mu_dir));
+    CHECK(test_dir_exists(layout.hdd_dir));
+    CHECK(test_dir_exists(layout.hle_dir));
+    CHECK(test_dir_exists(layout.shaders_dir));
+    CHECK(strstr(layout.screenshot_dir, "screenshots") != NULL);
+    CHECK(strstr(layout.state_dir, "savestates") != NULL);
+
+    char partition[1024];
+    for (int i = 0; i <= 2; i++) {
+        snprintf(partition, sizeof(partition), "%s/Partition%d", layout.hdd_dir, i);
+        CHECK(test_dir_exists(partition));
+    }
+
+    CHECK(xgrid2_layout_prepare(data, screenshot, state, &layout, error, sizeof(error)) == 0);
+    CHECK(strcmp(layout.screenshot_dir, screenshot) == 0);
+    CHECK(strcmp(layout.state_dir, state) == 0);
+    CHECK(test_dir_exists(screenshot));
+    CHECK(test_dir_exists(state));
+
+    /* A regular file where the data folder belongs is a clear error. */
+    char blocking[1024];
+    snprintf(blocking, sizeof(blocking), "%s/not-a-folder", root);
+    test_write_text(blocking, "x");
+    CHECK(xgrid2_layout_prepare(blocking, NULL, NULL, &layout, error, sizeof(error)) != 0);
+    CHECK(error[0] != '\0');
+    CHECK(xgrid2_layout_prepare("", NULL, NULL, &layout, error, sizeof(error)) != 0);
+
+    test_remove_tree(root);
 }
 
 static void test_media_parse(void)
@@ -2128,6 +2197,7 @@ int main(void)
     test_cheat();
     test_mods();
     test_pacing();
+    test_layout();
     test_media_parse();
     test_media();
     test_overlay();

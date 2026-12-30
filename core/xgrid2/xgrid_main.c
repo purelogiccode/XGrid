@@ -12,6 +12,7 @@
 #include "xgrid2_events.h"
 #include "xgrid2_frame_hash.h"
 #include "xgrid2_input.h"
+#include "xgrid2_layout.h"
 #include "xgrid2_media_path.h"
 #include "xgrid2_memory.h"
 #include "xgrid2_mods.h"
@@ -1022,54 +1023,15 @@ static void join_path(char *out, size_t n, const char *base, const char *leaf)
     snprintf(out, n, "%s%s%s", base, sep ? "" : "/", leaf);
 }
 
-static void mkdir_one(const char *path)
-{
-#ifdef _WIN32
-    _mkdir(path);
-#else
-    mkdir(path, 0775);
-#endif
-}
-
-static void make_dirs(const char *root)
-{
-    char p[2400];
-    mkdir_one(root);
-    for (int i = 0; i <= 2; i++) {
-        snprintf(p, sizeof(p), "%s/Partition%d", root, i);
-        mkdir_one(p);
-    }
-}
-
 static void gpu_base(void)
 {
     char base[2400];
     join_path(base, sizeof(base), g_data_dir, "hle");
-    mkdir_one(g_data_dir);
-    mkdir_one(base);
 #ifdef _WIN32
     _putenv_s("XBASED_NATIVE_BASE", base);
 #else
     setenv("XBASED_NATIVE_BASE", base, 1);
 #endif
-}
-
-static void mkdir_p(const char *path)
-{
-    if (path == NULL || path[0] == '\0') {
-        return;
-    }
-    char tmp[2400];
-    snprintf(tmp, sizeof(tmp), "%s", path);
-    for (char *p = tmp + 1; *p != '\0'; p++) {
-        if (*p == '/' || *p == '\\') {
-            const char sep = *p;
-            *p = '\0';
-            mkdir_one(tmp);
-            *p = sep;
-        }
-    }
-    mkdir_one(tmp);
 }
 
 static bool file_exists(const char *path)
@@ -1634,7 +1596,10 @@ static int screenshot_request(void)
         pthread_mutex_unlock(&g_shot_lock);
         return -2;
     }
-    mkdir_p(g_screenshot_dir);
+    if (!xgrid2_layout_mkdir_p(g_screenshot_dir, NULL, 0)) {
+        pthread_mutex_unlock(&g_shot_lock);
+        return -2;
+    }
 
     const time_t now = time(NULL);
     struct tm tmv;
@@ -2120,7 +2085,11 @@ static bool snapshot_do_save(const char *name, char *err, size_t err_size)
         snprintf(err, err_size, "Could not save the state: no game is running.");
         return false;
     }
-    mkdir_p(g_state_dir);
+    if (!xgrid2_layout_mkdir_p(g_state_dir, NULL, 0)) {
+        snprintf(err, err_size,
+                 "Could not save the state: the save-state folder is unavailable.");
+        return false;
+    }
     const char *reason = nc_state_save_begin(path);
     if (reason == NULL) {
         reason = nc_state_save_finish();
@@ -3824,30 +3793,19 @@ int main(int argc, char *argv[])
     if (!data || !data[0]) {
         data = g_exe_dir[0] ? g_exe_dir : ".";
     }
-    snprintf(g_data_dir, sizeof(g_data_dir), "%s", data);
-    {
-        size_t dn = strlen(g_data_dir);
-        if (dn && g_data_dir[dn - 1] != '/' && g_data_dir[dn - 1] != '\\') {
-            snprintf(g_data_dir + dn, sizeof(g_data_dir) - dn, "/");
-        }
+    Xgrid2Layout layout;
+    char layout_error[512] = "";
+    if (xgrid2_layout_prepare(data, screenshot_opt, state_opt, &layout,
+                              layout_error, sizeof(layout_error)) != 0) {
+        fprintf(stderr, "data folder: %s\n",
+                layout_error[0] ? layout_error : "could not prepare the Core2 data folder");
+        return 1;
     }
-    mkdir_p(g_data_dir);
-    if (screenshot_opt != NULL && screenshot_opt[0] != '\0') {
-        snprintf(g_screenshot_dir, sizeof(g_screenshot_dir), "%s", screenshot_opt);
-    } else {
-        join_path(g_screenshot_dir, sizeof(g_screenshot_dir), g_data_dir, "screenshots");
-    }
-    if (state_opt != NULL && state_opt[0] != '\0') {
-        snprintf(g_state_dir, sizeof(g_state_dir), "%s", state_opt);
-    } else {
-        join_path(g_state_dir, sizeof(g_state_dir), g_data_dir, "savestates");
-    }
-    join_path(g_mu_dir, sizeof(g_mu_dir), g_data_dir, "mu");
-    join_path(g_hdd, sizeof(g_hdd), g_data_dir, "hdd");
-    mkdir_p(g_screenshot_dir);
-    mkdir_p(g_state_dir);
-    mkdir_p(g_mu_dir);
-    make_dirs(g_hdd);
+    snprintf(g_data_dir, sizeof(g_data_dir), "%s", layout.data_dir);
+    snprintf(g_screenshot_dir, sizeof(g_screenshot_dir), "%s", layout.screenshot_dir);
+    snprintf(g_state_dir, sizeof(g_state_dir), "%s", layout.state_dir);
+    snprintf(g_mu_dir, sizeof(g_mu_dir), "%s", layout.mu_dir);
+    snprintf(g_hdd, sizeof(g_hdd), "%s", layout.hdd_dir);
     load_manifest_identity();
     xgrid2_input_configure(g_core_version, g_core_build);
     if (preset_opt != NULL && preset_opt[0] != '\0') {
