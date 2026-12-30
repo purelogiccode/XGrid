@@ -63,6 +63,18 @@ trainer loader (`core/xbased/native/core/xcheat.c`) and the same XBMC4Xbox
 helper routines already present in `core/xbased/native/core/xcheat_toys.h`.
 All tests use synthetic trainer files; no trainer or game data is bundled.
 
+### Texture packs
+
+`core/xgrid-core/textures/xgrid-texture-packs.c`, `xgrid-texture-packs.h` and
+`stb_image_impl.c` implement the shared per-title PNG/DDS replacement texture
+loader, canonical Xbox format decoder, FNV-1a texture identity and canonical
+PNG dumps used by both cores' texture upload paths. The XGrid implementation is
+GPL-2.0-or-later. PNG decoding uses the vendored **stb_image 2.30** single
+header (`core/xgrid-core/thirdparty/stb_image/stb_image.h`, public domain or MIT,
+Copyright Sean Barrett); PNG dumping uses the existing stb_image_write 1.16
+header. DDS mask and DXT1/3/5 decoding is independent XGrid code. All tests use
+synthetic images and pack fixtures; no texture pack or game data is bundled.
+
 ### Save and content import
 
 The managed EEPROM and BIOS certificate-key readers, save signature
@@ -118,7 +130,8 @@ Vendored inside the core additions:
 |---|---|---|---|
 | libchdr | 0.3.0 | BSD-3-Clause (Copyright Romain Tisserand) | CHD hunk decoding behind `block/xgridchd.c`; ships its LZMA decoder, zlib/zstd come from the host. |
 | libCCI | 0.1.0 | GPL-2.0-or-later (Copyright Team-Resurgent) | CCI header/index and LZ4 sector decoding behind `block/xgridcci.c`; built against the host LZ4. |
-| stb_image_write | 1.16 | Public domain OR MIT (Copyright Sean Barrett) | Baseline JPEG encoding for the MJPEG AVI fallback recorder and instant replay (`xgrid-core/record/`); vendored as a single header. |
+| stb_image_write | 1.16 | Public domain OR MIT (Copyright Sean Barrett) | Baseline JPEG encoding for the MJPEG AVI fallback recorder and canonical PNG texture dumps (`xgrid-core/record/`, `xgrid-core/textures/`); vendored as a single header. |
+| stb_image | 2.30 | Public domain OR MIT (Copyright Sean Barrett) | PNG decoding for replacement texture packs (`xgrid-core/thirdparty/stb_image/`, `xgrid-core/textures/`); vendored as a single header with PNG-only build flags. |
 | x264 | 0.165.r3222.b35605a (host) | GPL-2.0-or-later | H.264 encoding for MP4 recording and instant replay (`xgrid-core/record/`); detected by pkg-config and linked from the host. |
 | LZ4 | 1.10.0 (host) | BSD-2-Clause | CCI block decode/encode; linked from the host. |
 | NVIDIA NVENC API header (`ffnvcodec`) | 13.0 (2024 header) | MIT (Copyright 2010-2024 NVIDIA Corporation) | Runtime-loaded NVENC interface definitions for the core hardware encoder (`xgrid-core/record/xgrid-record-nvenc.c`); `nvEncodeAPI.h` and its `LICENSE` are vendored under `core/xgrid-core/thirdparty/ffnvcodec/`. |

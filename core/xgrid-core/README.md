@@ -24,6 +24,8 @@ is a patch rebase, not a re-port.
 | `block/xgridfolder.c` | QEMU block driver for extracted game folders (`xgridfolder`). |
 | `media/xgrid-media.c`, `media/xgrid-media-path.c`, `media/xgrid-media-image.c`, `media/xgrid-media-worker.c`, `media/xgrid-media-fatx.c` | Media probe and browser: direct ISO/XISO/XBE/CHD/CCI/ZArchive/folder readers, XDVDFS root/XBE identity, FATX directory listings and a one-thread worker. |
 | `media/xgrid-dvd-auth.c`, `media/xgrid-dvd-auth-core.c`, `media/xgrid-dvd-auth.h` | Xbox DVD authentication: MODE SENSE(10)/MODE SELECT(10) page `0x3e` challenge state, the synthetic Sphinx challenge table and signed READ DVD STRUCTURE security sector, and the guest kernel public-key replacement. |
+| `trainers/xgrid-trainers.c`, `.h`, `trainers/xgrid-trainer-helpers.h` | Xbox scene `.etm`/`.xbtf` trainer parsing, `.xbtf` unscrambling, option states and start-stub injection into the in-memory XBE overlay; guest helper bytes from XBMC4Xbox. |
+| `textures/xgrid-texture-packs.c`, `.h`, `textures/stb_image_impl.c` | Shared PNG/DDS replacement texture pack loader, canonical Xbox RGB/RGBA/DXT/P8 decoder, FNV-1a 64 texture identity, generated mip chains and canonical PNG dumps; compiled into both cores. |
 | `display/xgrid-video-timing.c`, `.h` | Guest VGA vertical-total and vblank refresh interval helpers (50 Hz for 625-line PAL50 modes, 60 Hz otherwise). |
 | `display/xgrid-pvideo.c`, `.h` | PVIDEO overlay register decoding and reset for both overlay buffers (geometry, scale, format and the shared color key) shared by the GL and Vulkan display paths. |
 | `display/xgrid-subframe.c`, `.h` | CRT beam simulator subframe scheduler: detects the bundled beam preset, derives 2-8 refreshes per console frame from the display refresh and guest vblank interval, and chooses new-frame, next-subframe, rescan and hold actions; covered by `test-xgrid-subframe`. |
@@ -45,7 +47,8 @@ is a patch rebase, not a re-port.
 | `thirdparty/libchdr/` | libchdr 0.3.0 (BSD-3-Clause, Copyright Romain Tisserand) and its small LZMA decoder, vendored so the build never fetches the network. |
 | `thirdparty/libcci/` | libCCI 0.1 (GPL-2.0-or-later, Copyright Team-Resurgent), vendored and built against the host LZ4. |
 | `thirdparty/librashader/` | librashader 0.12.0 C headers (`librashader.h`, `librashader_ld.h`, MIT) used to load and drive the optional runtime; the runtime itself (MPL-2.0) is never linked or committed. |
-| `thirdparty/stb_image_write/` | stb_image_write 1.16 (public domain or MIT, Copyright Sean Barrett), used by the AVI fallback encoder. |
+| `thirdparty/stb_image_write/` | stb_image_write 1.16 (public domain or MIT, Copyright Sean Barrett), used by the AVI fallback encoder and canonical texture dumps. |
+| `thirdparty/stb_image/` | stb_image 2.30 (public domain or MIT, Copyright Sean Barrett), PNG-only PNG decoder for replacement texture packs. |
 
 ## Host command contract
 
@@ -432,8 +435,8 @@ alone for a headless or diagnostic launch.
 ## Dependency inventory
 
 `core/dependencies.json` records the version, upstream and license of every
-native component, including the vendored libchdr/libCCI and stb_image_write
-trees and their nested codecs. `core/msys2-packages.lock` records the Windows build-host package set.
+native component, including the vendored libchdr/libCCI, stb_image and
+stb_image_write trees and their nested codecs. `core/msys2-packages.lock` records the Windows build-host package set.
 `scripts/package.ps1` copies each shipped DLL's name, version and SHA-256 into
 `package-manifest.json`. Verify the records with:
 
@@ -463,5 +466,7 @@ used by the Pentium III SSE reciprocal/reciprocal-square-root approximation
 results and every table index. libchdr is BSD-3-Clause and is recorded in
 `THIRD_PARTY_NOTICES.md`; its licence text ships
 in `thirdparty/libchdr/LICENSE.txt`. stb_image_write is public domain or MIT;
-`THIRD_PARTY_NOTICES.md` and `licenses/MIT.txt` record the MIT option. The
-release ships the core source, our additions and `core/xemu-patches/`.
+`THIRD_PARTY_NOTICES.md` and `licenses/MIT.txt` record the MIT option. stb_image
+is public domain or MIT under the same terms; its header is in
+`thirdparty/stb_image/` and is used only for PNG replacement texture decoding.
+The release ships the core source, our additions and `core/xemu-patches/`.

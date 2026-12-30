@@ -412,6 +412,10 @@ Per-title patches:
   not here: put files under `trainers/<TITLEID>/` and enable their options in
   the workbench. Both cores run armed trainers before the title's entry point;
   see [Memory and cheats](memory-cheats.md#xbox-console-trainer-files).
+- **Texture packs** (PNG/DDS) are managed per title in **Game info > Texture
+  packs**, not here: pack folders live under `texture-packs/<TITLEID>/` and can
+  also dump canonical textures for authoring. Both cores load enabled packs on
+  the next launch; see [Texture packs](texture-packs.md).
 
 ## Library
 

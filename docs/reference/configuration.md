@@ -138,9 +138,14 @@ Exit codes are:
   mods/                  user-supplied community mods (.ips/.JMP/mod.txt + files/)
   cheats/                per-title cheats (<TITLEID>.json) and scripted cheats
   trainers/              user-supplied Xbox console trainers (<TITLEID>/*.etm|*.xbtf)
+  texture-packs/         user-supplied PNG/DDS replacement texture packs
+    <TITLEID>/           <pack-folder>/<hash>.png|.dds, pack.json and selected.json
+  texture-dumps/         canonical RGBA texture dumps written by the core
+    <TITLEID>/           <hash>.png dumped for pack authoring
   xemu/
     xemu.toml            generated core configuration
     xgrid-trainers.txt   primary-core trainer selection for the current launch
+    xgrid-texture-packs.txt  enabled texture pack folders for the current launch
     xgrid.log             core log
     xgrid-session.json   session sidecar: current generation and compatibility
     xgrid-slots.json     per-title save-state sidecar: title, store, preview and label
@@ -248,6 +253,10 @@ parsed value and path keys are made absolute.
 
 A corrupt settings file is moved to `settings.json.bak` and defaults are used.
 A file from a newer schema is moved to `settings.json.newer` and is not loaded.
+
+Per-title texture pack selection is separate from `settings.json`: each title's
+`texture-packs/<TITLEID>/selected.json` records its enabled pack folder names
+(sorted) and the `dump` switch; see [Texture packs](../guides/texture-packs.md).
 
 ### Generated `xemu.toml`
 
@@ -420,7 +429,7 @@ reports and hides controls for features Core2 does not list. Primary `xgrid`
 manifests predate the `features` list and keep the full primary capability set.
 Shell-side feature keys that Core2 can add as support lands include
 `save-states`, `disc-swap`, `guest-memory`, `memory-units`, `cheats`, `mods`,
-`trainers`, `recording`, `input-recording`, `tas`, `frame-hash`, `xemu-firmware`,
+`trainers`, `texture-packs`, `recording`, `input-recording`, `tas`, `frame-hash`, `xemu-firmware`,
 `xemu-hdd`, `chihiro`, `hdr`, `present-mode-advanced`, `exclusive-fullscreen`,
 `frame-rate-limit`, `frame-skip`, `overlay-diagnostics`, `overlay-stats`,
 `overlay-input`, `overlay-style`, `vulkan-device`, `shader-runtime`,
@@ -445,7 +454,7 @@ headers, so recordings are not interchangeable with the primary core. The built
 Core2 manifest currently advertises `playback`, `present`, `input`, `stats`,
 `stats-basic`, `events`, `diagnostics`, `screenshots`, `controller-kinds`,
 `network-nat`, `network-lan-udp`, `network-port-forward`, `network-system-link`, `headless`, `save-states`,
-`guest-memory`, `cheats`, `mods`, `trainers`,
+`guest-memory`, `cheats`, `mods`, `trainers`, `texture-packs`,
 `recording`, `input-recording`, `tas`, `frame-hash`, `audio-wav`,
 `audio-voice-workers`, `audio-device`, `frame-rate-limit`, `frame-skip`,
 `media`, `vulkan-device`, `shader-runtime`, `present-mode-advanced`,
@@ -457,6 +466,14 @@ planner passes each armed `.etm`/`.xbtf` file as
 `xcheat=<path>|<states>` to xbased's native loader, and a manifest without the
 feature launches without trainers (the primary core reads the selection from
 `xgrid-trainers.txt` and injects it into the in-memory executable overlay).
+`texture-packs` lists the shared PNG/DDS replacement texture support on Core2:
+the shell writes enabled pack folders to `xgrid-texture-packs.txt`, sets
+`XGRID_TEXTURE_PACKS_FILE` and optionally `XGRID_TEXTURE_DUMP_DIR`, and Core2's
+HLE texture upload substitutes canonical RGBA8 replacements and mip chains;
+Core2 also accepts standalone `--texture-packs FILE` and `--texture-dump-dir
+DIR` host options. The primary core uses the same module through its OpenGL
+and Vulkan NV2A texture paths; a manifest without `texture-packs` launches
+without pack files or dump output.
 `recording` lists
 Core2's MJPEG AVI video recorder with 48 kHz stereo PCM audio through the
 `RECORD` commands (patches 0018 and 0019). `vulkan-device` lists Core2's
@@ -520,6 +537,8 @@ selection (patch 0017).
 | `XGRID_MEDIA_READAHEAD` | Background sequential decoded-block prefetch: `0` disables it, `1`-`4` sets the block count (default `2`). On the primary core it covers CHD, CCI and ZArchive blocks. The shell sets this from **Settings → System → Disc read-ahead**. Random seeks cancel the queued prefetch and still decode the requested block. Core2 uses it for its ZArchive decoder and also takes `--media-readahead 0..4` for xbased's disc cache when its manifest lists `media-readahead`. |
 | `XGRID_LIBRASHADER` | Explicit librashader runtime library path; the override must resolve to an existing regular file, otherwise the core falls through to the normal search. The shell sets this from **Settings → Graphics → Shader runtime** when configured (for Core2 only when its manifest lists `shader-runtime`); otherwise the core searches beside itself and the platform library path. |
 | `XGRID_TRAINERS_FILE` | Primary-core trainer selection file written per launch (`xemu/xgrid-trainers.txt`): each line is `<absolute path>|<states>`. The block overlay injects the listed `.etm`/`.xbtf` files into the in-memory `default.xbe`. Core2 receives armed trainers as `xcheat=<path>|<states>` core options instead. |
+| `XGRID_TEXTURE_PACKS_FILE` | Enabled texture pack folder list written per launch (`xemu/xgrid-texture-packs.txt`), one absolute pack folder per line. Both cores index `<16-hex-hash>.png`/`.dds` replacements from these folders in order; see [Texture packs](../guides/texture-packs.md). |
+| `XGRID_TEXTURE_DUMP_DIR` | Folder where both cores write canonical `<hash>.png` RGBA dumps when texture dumping is enabled for a title (`texture-dumps/<TITLEID>`); set only while the workbench/Games info dump switch is on for the launch. |
 | `XGRID_FRAME_SKIP` | `1` drops missed presentation deadlines when a frame-rate limit is set; the shell sets it on by default. |
 | `XGRID_PRESENT_MODE` | Vulkan swapchain mode: `auto`, `vsync`, `mailbox`, `immediate` or `vrr`. |
 | `XGRID_PRESENT_HDR` | `1` requests HDR10 output; older alias for `present.hdr-mode=1`. |

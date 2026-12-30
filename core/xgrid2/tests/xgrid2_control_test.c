@@ -123,6 +123,8 @@ static void test_cli_parse(void)
         "--screenshot-dir", "shots",
         "--state-dir", "states",
         "--mods-dir", "mods",
+        "--texture-packs", "packs.txt",
+        "--texture-dump-dir=dumps",
         "--width", "960",
         "--height", "540",
         "--fullscreen",
@@ -166,6 +168,8 @@ static void test_cli_parse(void)
     CHECK(cli.screenshot_dir != NULL && strcmp(cli.screenshot_dir, "shots") == 0);
     CHECK(cli.state_dir != NULL && strcmp(cli.state_dir, "states") == 0);
     CHECK(cli.mods_dir != NULL && strcmp(cli.mods_dir, "mods") == 0);
+    CHECK(cli.texture_packs != NULL && strcmp(cli.texture_packs, "packs.txt") == 0);
+    CHECK(cli.texture_dump_dir != NULL && strcmp(cli.texture_dump_dir, "dumps") == 0);
     CHECK(cli.width == 960 && cli.height == 540 && cli.fullscreen);
     CHECK(cli.fullscreen_exclusive);
     CHECK(cli.scale != NULL && strcmp(cli.scale, "2") == 0);

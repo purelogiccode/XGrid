@@ -42,6 +42,7 @@ edits are recorded in `core/xbased-patches/`.
 | librashader runtime | MPL-2.0 (loaded dynamically, not linked; shipped in Windows packages) |
 | libretro slang-shaders CRT presets | GPL-2.0-or-later, MIT and public domain per file |
 | XBMC4Xbox trainer helpers (Team XBMC / Team Xored) | GPL-2.0-or-later (guest `.xbtf` helper routines in both cores) |
+| stb_image 2.30 (Sean Barrett) | Public domain or MIT (PNG decode for replacement texture packs) |
 
 The complete list is `THIRD_PARTY_NOTICES.md`.
 

@@ -1242,9 +1242,16 @@ than by release. Effort is S (days), M (weeks) or L (months).
 
 - [x] **Core-side recording (M-L)** - frame-sink sampling, MP4/AVI writers,
       PCM audio and the encode worker.
-- [ ] **Texture pack injection (L)** - hash uploaded textures after unswizzle
-      and substitute per-title DDS/PNG packs across GL and Vulkan. Deferred
-      until test packs are available.
+- [x] **Texture pack injection (L)** - canonical RGBA8 hashing after unswizzle
+      and per-title PNG/DDS replacement packs across the primary core's OpenGL
+      and Vulkan renderers and Core2's xbased HLE path, sharing
+      `core/xgrid-core/textures/`. The Game info **Texture packs** card manages
+      pack folders (`texture-packs/<TITLEID>/`), `pack.json` metadata,
+      `selected.json` toggles and guest texture dumps; up to 32 packs apply on
+      the next launch with replacement-resolution mip chains. Focused native
+      tests (`test-xgrid-texture-packs`, Core2 `texpacktest`), shell/launch-plan
+      tests and live headless dump/replacement runs on primary OpenGL, primary
+      Vulkan and Core2 cover the feature.
 - [x] **Direct Chihiro GD-ROM launch (M)** - cue/bin, CHD, ZIP, XBOXOG ISO and
       FATX `.bin`; converts on first launch with the saved MAME key and caches
       the FATX image.
@@ -1391,10 +1398,9 @@ frame time, diagnostics v2 and the surface-to-texture/state-pruning work are in.
 The next validation target is visual HDR colour calibration on the enabled HDR
 display.
 
-1. Texture packs when test packs exist.
-2. Core-native Chihiro GD-ROM mount.
-3. Disc/video accuracy and APU/Chihiro audio.
-4. Rewind is deferred by product decision.
+1. Core-native Chihiro GD-ROM mount.
+2. Disc/video accuracy and APU/Chihiro audio.
+3. Rewind is deferred by product decision.
 
 ## 6. Reliability, data safety and engineering hygiene
 

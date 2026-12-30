@@ -27,13 +27,16 @@
 #include "hw/xbox/nv2a/pgraph/swizzle.h"
 #include "hw/xbox/nv2a/pgraph/s3tc.h"
 #include "hw/xbox/nv2a/pgraph/texture.h"
+#include "hw/xbox/nv2a/pgraph/texture-packs.h"
 #include "debug.h"
 #include "renderer.h"
 #include "xgrid-core/display/xgrid-display.h"
 
 #define TEXTURE_HASH_CHANGE_LIMIT 2
 
-static TextureBinding* generate_texture(PGRAPHGLState *r, const TextureShape s, const uint8_t *texture_data, const uint8_t *palette_data);
+static TextureBinding *generate_texture(
+    PGRAPHGLState *r, const TextureShape s, const uint8_t *texture_data,
+    const uint8_t *palette_data, const XGridTextureImage *override_image);
 static void texture_binding_destroy(PGRAPHGLState *r, gpointer data);
 
 static const GLenum pgraph_gl_texture_targets[PGRAPH_GL_TEXTURE_TARGET_COUNT] = {
@@ -650,8 +653,13 @@ void pgraph_gl_bind_textures(NV2AState *d)
 
         if (key_out->binding == NULL) {
             // Must create the texture
+            const XGridTextureImage *override_image = NULL;
+            (void)pgraph_texture_pack_identity(
+                &state, texture_data, palette_data,
+                is_indexed ? palette_length : 0, &override_image);
             pgraph_gl_active_texture(r, i);
-            key_out->binding = generate_texture(r, state, texture_data, palette_data);
+            key_out->binding = generate_texture(r, state, texture_data,
+                                                palette_data, override_image);
             key_out->binding->data_hash = next_hash;
             key_out->binding->content_hash_misses = next_misses;
             key_out->binding->skip_content_hash = next_skip;
@@ -962,10 +970,9 @@ static void upload_gl_texture(PGRAPHGLState *r, GLenum gl_target,
     }
 }
 
-static TextureBinding* generate_texture(PGRAPHGLState *r,
-                                        const TextureShape s,
-                                        const uint8_t *texture_data,
-                                        const uint8_t *palette_data)
+static TextureBinding *generate_texture(
+    PGRAPHGLState *r, const TextureShape s, const uint8_t *texture_data,
+    const uint8_t *palette_data, const XGridTextureImage *override_image)
 {
     ColorFormatInfo f = kelvin_color_format_gl_map[s.color_format];
 
@@ -974,6 +981,32 @@ static TextureBinding* generate_texture(PGRAPHGLState *r,
     glGenTextures(1, &gl_texture);
 
     GLenum gl_target = GL_TEXTURE_2D;
+    if (override_image != NULL) {
+        pgraph_gl_bind_texture(r, gl_target, gl_texture);
+        for (uint32_t level = 0; level < override_image->levels; level++) {
+            const XGridTextureLevel *layer = &override_image->level[level];
+            glTexImage2D(GL_TEXTURE_2D, (GLint)level, GL_RGBA8,
+                         (GLsizei)layer->width, (GLsizei)layer->height, 0,
+                         GL_RGBA, GL_UNSIGNED_BYTE, layer->pixels);
+        }
+        glTexParameteri(gl_target, GL_TEXTURE_BASE_LEVEL, 0);
+        glTexParameteri(gl_target, GL_TEXTURE_MAX_LEVEL,
+                        (GLint)override_image->levels - 1);
+        glTexParameteriv(gl_target, GL_TEXTURE_SWIZZLE_RGBA,
+                         (const GLint[]){GL_RED, GL_GREEN, GL_BLUE,
+                                         GL_ALPHA});
+        TextureBinding *ret = (TextureBinding *)g_malloc0(sizeof(TextureBinding));
+        ret->gl_target = gl_target;
+        ret->gl_texture = gl_texture;
+        ret->refcnt = 1;
+        ret->min_filter = 0xFFFFFFFF;
+        ret->mag_filter = 0xFFFFFFFF;
+        ret->lod_bias = 0xFFFFFFFF;
+        ret->addru = 0xFFFFFFFF;
+        ret->addrv = 0xFFFFFFFF;
+        ret->addrp = 0xFFFFFFFF;
+        return ret;
+    }
     if (s.cubemap) {
         assert(f.linear == false);
         assert(s.dimensionality == 2);

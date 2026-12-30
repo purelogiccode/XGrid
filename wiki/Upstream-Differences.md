@@ -41,6 +41,10 @@ Full page: [XGrid core vs upstream xemu](https://github.com/purelogiccode/XGrid/
 - `core/xgrid-core/trainers/` - per-title `.etm`/`.xbtf` console trainer
   parsing, `.xbtf` unscrambling and XBE section injection before the title's
   entry point.
+- `core/xgrid-core/textures/` - shared PNG/DDS replacement texture pack loader,
+  canonical Xbox format decode, FNV-1a texture identity, mip generation and
+  canonical PNG dumps used by both cores, backed by vendored stb_image 2.30 and
+  stb_image_write 1.16.
 - `core/xgrid-core/media/` - direct media readers, XDVDFS/XBE/FATX identity
   parsing, the one-thread media worker, the probe cache and Xbox DVD
   authentication.
@@ -51,7 +55,7 @@ Full page: [XGrid core vs upstream xemu](https://github.com/purelogiccode/XGrid/
 - `core/xgrid-core/record/` - H.264 MP4 writer with x264, MJPEG AVI fallback, PCM audio,
   asynchronous capture leases, the recording encoder and one bounded encode worker.
 - `core/xgrid-core/thirdparty/` - libchdr 0.3.0, libCCI 0.1,
-  stb_image_write 1.16, librashader 0.12.0 C headers (MIT; optional runtime
+  stb_image 2.30, stb_image_write 1.16, librashader 0.12.0 C headers (MIT; optional runtime
   MPL-2.0 loaded dynamically, not linked) and the bundled libretro CRT shader
   presets under `core/xgrid-core/presets/`.
 - host `x264` - optional H.264 encoder for MP4 recording; without it the core

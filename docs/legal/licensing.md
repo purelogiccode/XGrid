@@ -49,6 +49,7 @@ files under `core/xbased/` are recorded in `core/xbased-patches/`.
 | RenderDoc in-application API header (1.6.0) | MIT | Opt-in RenderDoc frame-capture API declarations for the core renderer hook (`hw/xbox/nv2a/pgraph/debug_renderdoc.c`); no RenderDoc runtime is linked or redistributed. |
 | librashader C headers (0.12.0) | MIT | Runtime-loaded Vulkan shader-preset interface definitions under `core/xgrid-core/thirdparty/librashader/`; no librashader runtime is committed or linked. |
 | librashader runtime | MPL-2.0 | Dynamically loaded Vulkan shader-preset runtime (`.dll`/`.so`/`.dylib`); shipped in official Windows packages, optional elsewhere, and always a separate replaceable library. |
+| stb_image | 2.30 (public domain or MIT; Copyright Sean Barrett) | PNG decoding for PNG/DDS replacement texture packs in `core/xgrid-core/textures/xgrid-texture-packs.c`; vendored under `core/xgrid-core/thirdparty/stb_image/`. |
 | libretro slang-shaders presets | GPL-2.0-or-later, public domain and MIT per file | Bundled CRT and video-signal presets under `core/xgrid-core/presets/`; notices and provenance in `core/xgrid-core/presets/README.md`. |
 | AMD FidelityFX Super Resolution 1.0 | MIT | EASU/RCAS shader algorithms adapted for the GPU final blit. |
 | XBMC4Xbox trainer helpers (Team XBMC / Team Xored) | GPL-2.0-or-later | Guest x86 `.xbtf` helper routines in `core/xgrid-core/trainers/xgrid-trainer-helpers.h` (and xbased's existing `core/xbased/native/core/xcheat_toys.h`); copied as-is with provenance, GPL-2.0-or-later compatible with both cores. |

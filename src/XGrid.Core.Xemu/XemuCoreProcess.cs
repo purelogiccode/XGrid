@@ -87,6 +87,7 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
         string path = Path.Combine(settings.WorkingDirectory, "xemu.toml");
         File.WriteAllText(path, XemuTomlWriter.Build(settings));
         WriteTrainerSelections(settings);
+        WriteTexturePackSelections(settings);
         return path;
     }
 
@@ -141,6 +142,57 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
     private const int TrainerSelectionLimit = 8;
 
     /// <summary>
+    /// Writes the enabled texture pack folders to
+    /// <c>xgrid-texture-packs.txt</c> in the working directory, or removes a
+    /// stale file when no pack is enabled. Each line is one absolute folder
+    /// path; both cores read it through <c>XGRID_TEXTURE_PACKS_FILE</c>.
+    /// </summary>
+    /// <param name="settings">Launch settings.</param>
+    internal static void WriteTexturePackSelections(XemuLaunchSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        string path = Path.Combine(settings.WorkingDirectory, "xgrid-texture-packs.txt");
+        var lines = new List<string>();
+        foreach (string directory in settings.TexturePackDirectories)
+        {
+            string trimmed = directory.Trim();
+            if (trimmed.Length == 0
+                || trimmed.Contains('\r')
+                || trimmed.Contains('\n'))
+            {
+                continue;
+            }
+
+            lines.Add(trimmed);
+            if (lines.Count == TexturePackSelectionLimit)
+            {
+                break;
+            }
+        }
+
+        if (lines.Count == 0)
+        {
+            try
+            {
+                File.Delete(path);
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                Log.Debug(exception, "Could not remove the previous texture pack selection file");
+            }
+
+            return;
+        }
+
+        File.WriteAllLines(
+            path,
+            lines,
+            new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+    }
+
+    private const int TexturePackSelectionLimit = 64;
+
+    /// <summary>
     /// Applies the optional runtime environment overrides that have no TOML
     /// key: the media read-ahead depth, an explicit librashader library and
     /// the primary core's armed trainer selection file.
@@ -168,6 +220,26 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
         else
         {
             _ = startInfo.Environment.Remove("XGRID_TRAINERS_FILE");
+        }
+
+        if (settings.TexturePacksSupported && settings.TexturePackDirectories.Count > 0)
+        {
+            startInfo.Environment["XGRID_TEXTURE_PACKS_FILE"] =
+                Path.Combine(settings.WorkingDirectory, "xgrid-texture-packs.txt");
+        }
+        else
+        {
+            _ = startInfo.Environment.Remove("XGRID_TEXTURE_PACKS_FILE");
+        }
+
+        if (settings.TexturePacksSupported
+            && !string.IsNullOrWhiteSpace(settings.TextureDumpDirectory))
+        {
+            startInfo.Environment["XGRID_TEXTURE_DUMP_DIR"] = settings.TextureDumpDirectory;
+        }
+        else
+        {
+            _ = startInfo.Environment.Remove("XGRID_TEXTURE_DUMP_DIR");
         }
     }
 
@@ -1143,6 +1215,7 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
         if (_settings.IsXBased)
         {
             _settings.EnsureValid();
+            WriteTexturePackSelections(_settings);
         }
         else
         {

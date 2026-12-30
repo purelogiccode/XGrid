@@ -19,7 +19,7 @@ described in the guides.
 | Recorded upstream commit | `aa54c34cae1c09410d74c69a44210a9867fe2d16` (`core/XEMU_COMMIT`) |
 | Reviewed upstream commit | `9896f073e739a46102d8f4b97c7eaa3bac54c1aa` (`core/XEMU_REVIEWED_COMMIT`) |
 | XGrid-native code | `core/xgrid-core/` |
-| Upstream edit record | `core/xemu-patches/` (retained patches through `0260`) |
+| Upstream edit record | `core/xemu-patches/` (retained patches through `0261`) |
 | Ported arcade machine | `core/hw/xbox/chihiro/` |
 | Third-party notices | `THIRD_PARTY_NOTICES.md`, `docs/legal/licensing.md` |
 
@@ -31,10 +31,10 @@ comparison, not a claim that every changed line is listed.
 
 | Measure | Count |
 | --- | --- |
-| Existing upstream source/build files changed | 165 |
-| Patch files in the current record | 255 |
+| Existing upstream source/build files changed | 166 |
+| Patch files in the current record | 256 |
 | New Sega Chihiro files | 34 |
-| Files under `core/xgrid-core/` (including vendored libraries and presets) | 293 |
+| Files under `core/xgrid-core/` (including vendored libraries and presets) | 297 |
 
 `ui/xemu-input.c` alone accounts for 2,720 added lines because it carries the
 Chihiro JVS, gun, card and force-feedback input paths as well as the shell pad
@@ -285,6 +285,7 @@ read the current location from the map at the end of this page.
 | `0258-ui-shader-runtime-path-validation.patch` | Canonicalize the explicit `XGRID_LIBRASHADER` runtime path and require it to name an existing regular file before loading it, falling back to the beside-core and platform library search when the override is invalid | `ui/xemu-vk-present.cc` |
 | `0259-cpu-clock-pace.patch` | Add the optional CPU clock cap (`[perf] cpu_clock = 'off'|'stock'|'boost'`) and its TCG instruction-budget path: translated blocks draw instructions from `icount_decr` and `cpu_loop_exec_tb` refills the budget against the 733 MHz or 1.4 GHz wall-clock deadline | `config_spec.yml`, `accel/tcg/translator.c`, `accel/tcg/cpu-exec.c`, `ui/xemu.c` |
 | `0260-snapshot-container.patch` | Wrap the snapshot VM-state stream in XGrid's versioned compressed container (zlib + SHA-256 header) on save and decode/integrity-check it on load, falling back to raw streams for older snapshots; record the stored byte count and load snapshot metadata from the backing qcow2 file | `migration/savevm.c`, `ui/xemu-snapshots.c`, `ui/xemu-snapshots.h` |
+| `0261-texture-packs.patch` | Add the NV2A texture-pack identity helper to the PGRAPH build and substitute replacement RGBA8 images/mip chains in the OpenGL and Vulkan texture paths, including a pack hash in the Vulkan texture key and identity view/shader component swizzles for overridden bindings; register the shared texture-pack unit test | `hw/xbox/nv2a/pgraph/gl/texture.c`, `hw/xbox/nv2a/pgraph/vk/texture.c`, `hw/xbox/nv2a/pgraph/vk/renderer.h`, `hw/xbox/nv2a/pgraph/vk/shaders.c`, `hw/xbox/nv2a/pgraph/meson.build`, `tests/unit/meson.build` |
 
 Later patch records are kept in the same directory; this table is selective and
 the patch files are the authoritative provenance record.
@@ -318,6 +319,7 @@ upstream files; new XGrid-native files are ordinary commits in this repository.
 | `block/xgrid-title-update.c`, `.h` | Resolves `[$u\...]` mod lines against the title-update XBE in the hard disk's E: FATX partition and maps changed bytes to hard-disk offsets. |
 | `cheats/xgrid-cheats.c`, `.h`, `cheats/xgrid-cheat-runtime.c`, `.h` | Per-title scripted cheat parsing, condition and pointer-expression evaluation, and core-side memory writes. |
 | `trainers/xgrid-trainers.c`, `.h`, `trainers/xgrid-trainer-helpers.h` | Xbox scene `.etm`/`.xbtf` trainer parsing, `.xbtf` unscrambling, option states and injection into a new preloaded XBE section before entry; guest `.xbtf` helper bytes from XBMC4Xbox (GPL-2.0-or-later). |
+| `textures/xgrid-texture-packs.c`, `.h`, `textures/stb_image_impl.c` | Shared PNG/DDS replacement texture pack loader, canonical Xbox color format decoder, FNV-1a 64 identity, generated mip chains and canonical PNG dumps; compiled into both cores, with stb_image 2.30 vendored under `thirdparty/stb_image/`. |
 | `media/` | Direct media readers, XDVDFS/XBE/FATX identity parsing, the one-thread media worker and the probe cache. |
 | `media/xgrid-dvd-auth.c`, `media/xgrid-dvd-auth-core.c`, `media/xgrid-dvd-auth.h` | Xbox DVD authentication: MODE SENSE(10)/MODE SELECT(10) page `0x3e` challenge state, the encrypted synthetic Sphinx challenge table, the signed READ DVD STRUCTURE security sector, and the guest kernel public-key replacement. |
 | `audio/xgrid-xblc.c`, `.h` | Xbox Live Communicator helpers: 1 ms frame sample counts for 8-24 kHz, vendor sample-rate lookup and gain clamping. |
@@ -338,7 +340,8 @@ upstream files; new XGrid-native files are ordinary commits in this repository.
 | `thirdparty/libchdr/` | Vendored libchdr 0.3.0 and its LZMA decoder (BSD-3-Clause). |
 | `thirdparty/libcci/` | Vendored libCCI 0.1, built against the host LZ4 (GPL-2.0-or-later). |
 | `thirdparty/librashader/` | Vendored librashader 0.12.0 C headers (`librashader.h`, `librashader_ld.h`, MIT) for the dynamically loaded optional runtime (MPL-2.0; not linked or committed). |
-| `thirdparty/stb_image_write/` | Vendored stb_image_write 1.16 baseline JPEG encoder (public domain or MIT). |
+| `thirdparty/stb_image_write/` | Vendored stb_image_write 1.16 baseline JPEG encoder and PNG writer (public domain or MIT). |
+| `thirdparty/stb_image/` | Vendored stb_image 2.30 PNG decoder (public domain or MIT). |
 | `meson.build` | Wires the drivers, display, input, recording and command channel into the same object set as the emulator. |
 
 The block drivers share one game-partition detector. It probes offset `0` first
@@ -391,6 +394,7 @@ and Vulkan) instead of maintaining a Windows-only third one; patch
 | `hw/xbox/nv2a/pgraph/vk/cache.c` | Digest-checked on-disk cache for Vulkan pipelines and generated SPIR-V modules. |
 | `hw/xbox/nv2a/pgraph/glsl/interp.c`, `.h` | Generic NV2A shader interpreter config packing and GLSL generators used for the Vulkan hybrid pipeline fallback. |
 | `hw/xbox/nv2a/pgraph/vk/overrides.c`, `.h` | Debug-only Vulkan capability and driver-quirk override parser, defaults/override masks and log formatting. |
+| `hw/xbox/nv2a/pgraph/texture-packs.c`, `.h` | NV2A canonical texture identity, optional canonical dump and replacement lookup shared by the OpenGL and Vulkan texture paths. |
 | `tests/unit/test-xgrid-vk-overrides.c` | Unit test for the Vulkan debug override parser. |
 | `tests/unit/test-xgrid-xblc.c` | Unit test for the Xbox Live Communicator sample-rate table, 1 ms frame sample counts and gain clamping. |
 | `tests/unit/test-xgrid-xid.c` | Unit test for gamepad, light-gun and Steel Battalion report encoding and SBC input-record words. |
@@ -399,6 +403,7 @@ and Vulkan) instead of maintaining a Windows-only third one; patch
 | `tests/unit/test-xgrid-subframe.c` | Unit test for CRT beam simulator subframe scheduling and display-refresh fitting. |
 | `tests/unit/test-xgrid-mods.c` | Unit test for community mod overlay parsing (IPS, JMP with `APPEND:`, `mod.txt` with `refresh:` and `[$u\...]`), patch validation, in-memory disc overlay, the hard-disk patch store and title-update resolution. |
 | `tests/unit/test-xgrid-trainers.c` | Unit test for `.etm`/`.xbtf` trainer parsing, `.xbtf` unscrambling, option states, helper-table patching and XBE entry/section injection. |
+| `tests/unit/test-xgrid-texture-packs.c` | Unit test for canonical Xbox texture format decode, the FNV-1a RGBA texture hash, PNG/DDS loading with mip generation, pack priority, lazy damage handling and canonical dumps. |
 | `tests/unit/test-xgrid-hdd-mods.c` | Unit test for the `xgridhddmods` block filter over a raw image: JSON drive option, node registration, read overlay, raw reads, partial reads and write trimming. |
 | `tests/unit/test-xgrid-cheats.c` | Unit test for scripted cheat syntax, condition evaluation and core-side cheat execution. |
 | `XEMU_VERSION`, `XEMU_COMMIT` | Lineage base release and commit markers. |
@@ -640,7 +645,11 @@ because they carry more than one feature.
 | `hw/xbox/nv2a/nv2a.c` | Renderer `post_load` hook; Chihiro shader-cache game-name hook (currently a no-op). |
 | `hw/xbox/nv2a/nv2a.h` | Declares the hooks above. |
 | `hw/xbox/nv2a/pgraph/gl/display.c` | Black out rows below the guest surface and clamp presentation edge sampling. |
-| `hw/xbox/nv2a/pgraph/gl/texture.c` | Upload texture rows at byte alignment for narrow 1 BPP formats. |
+| `hw/xbox/nv2a/pgraph/gl/texture.c` | Upload texture rows at byte alignment for narrow 1 BPP formats; create replacement RGBA8 texture bindings with identity swizzle and pack mip chains. |
+| `hw/xbox/nv2a/pgraph/vk/texture.c` | Use pack hashes in the texture key and upload replacement RGBA8 images/mip chains with identity view swizzle. |
+| `hw/xbox/nv2a/pgraph/vk/shaders.c` | Skip original format component swizzles for overridden texture stages. |
+| `hw/xbox/nv2a/pgraph/vk/renderer.h` | Add the pack hash to `TextureKey` and the replacement image pointer to `TextureBinding`. |
+| `hw/xbox/nv2a/pgraph/meson.build` | Build the NV2A texture-pack identity helper into PGRAPH. |
 | `hw/xbox/nv2a/pgraph/glsl/psh.c` | Use the orientation-corrected point-sprite coordinate. |
 | `hw/xbox/nv2a/pgraph/glsl/psh.h` | Emit a vertically flipped `gl_PointCoord` for point sprites. |
 | `hw/xbox/nv2a/pgraph/glsl/vsh.c` | Apply the resolution scale at the shared `gl_PointSize` assignment. |

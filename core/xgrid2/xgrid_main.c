@@ -3997,7 +3997,8 @@ static void usage(void)
 {
     fprintf(stderr,
             "usage: XGridCore2 [--data-dir DIR] [--screenshot-dir DIR] [--state-dir DIR]\n"
-            "                       [--mods-dir DIR]\n"
+            "                       [--mods-dir DIR] [--texture-packs FILE]\n"
+            "                       [--texture-dump-dir DIR]\n"
             "                       [--width W] [--height H] [--fullscreen]\n"
             "                       [--fullscreen-exclusive] [--scale N]\n"
             "                       [--aspect auto|native|4:3|16:9|stretch]\n"
@@ -4074,6 +4075,22 @@ int main(int argc, char *argv[])
     const char *screenshot_opt = cli.screenshot_dir;
     const char *state_opt = cli.state_dir;
     const char *mods_opt = cli.mods_dir;
+    const char *texture_packs_opt = cli.texture_packs;
+    const char *texture_dump_dir_opt = cli.texture_dump_dir;
+    if (texture_packs_opt != NULL) {
+#ifdef _WIN32
+        _putenv_s("XGRID_TEXTURE_PACKS_FILE", texture_packs_opt);
+#else
+        setenv("XGRID_TEXTURE_PACKS_FILE", texture_packs_opt, 1);
+#endif
+    }
+    if (texture_dump_dir_opt != NULL) {
+#ifdef _WIN32
+        _putenv_s("XGRID_TEXTURE_DUMP_DIR", texture_dump_dir_opt);
+#else
+        setenv("XGRID_TEXTURE_DUMP_DIR", texture_dump_dir_opt, 1);
+#endif
+    }
     const char *scale_opt = cli.scale;
     const char *aspect = cli.aspect;
     const char *fit = cli.fit;

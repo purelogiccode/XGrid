@@ -30,6 +30,7 @@
 #include "hw/xbox/nv2a/pgraph/texture-bounds.h"
 #include "qemu/fast-hash.h"
 #include "qemu/lru.h"
+#include "hw/xbox/nv2a/pgraph/texture-packs.h"
 #include "renderer.h"
 #include "xgrid-core/display/xgrid-display.h"
 
@@ -451,9 +452,92 @@ static bool check_texture_possibly_dirty(NV2AState *d,
     return possibly_dirty;
 }
 
+static void upload_override_texture_image(PGRAPHState *pg,
+                                          TextureBinding *binding,
+                                          const XGridTextureImage *image)
+{
+    PGRAPHVkState *r = pg->vk_renderer_state;
+    nv2a_profile_inc_counter(NV2A_PROF_TEX_UPLOAD);
+
+    size_t texture_data_size = 0;
+    for (uint32_t level = 0; level < image->levels; level++) {
+        texture_data_size += (size_t)image->level[level].width *
+                             image->level[level].height * 4;
+    }
+    VkDeviceSize staging_offset =
+        pgraph_vk_alloc_aux_staging(pg, texture_data_size);
+    assert(r->storage_buffers[BUFFER_STAGING_SRC].mapped);
+    uint8_t *mapped_memory_ptr =
+        r->storage_buffers[BUFFER_STAGING_SRC].mapped;
+
+    VkBufferImageCopy regions[16];
+    assert(image->levels <= ARRAY_SIZE(regions));
+    VkDeviceSize buffer_offset = 0;
+    for (uint32_t level = 0; level < image->levels; level++) {
+        const XGridTextureLevel *source = &image->level[level];
+        size_t bytes = (size_t)source->width * source->height * 4;
+        memcpy(mapped_memory_ptr + staging_offset + buffer_offset,
+               source->pixels, bytes);
+        regions[level] = (VkBufferImageCopy){
+            .bufferOffset = staging_offset + buffer_offset,
+            .bufferRowLength = 0,
+            .bufferImageHeight = 0,
+            .imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT,
+            .imageSubresource.mipLevel = level,
+            .imageSubresource.baseArrayLayer = 0,
+            .imageSubresource.layerCount = 1,
+            .imageOffset = (VkOffset3D){ 0, 0, 0 },
+            .imageExtent = (VkExtent3D){ source->width, source->height, 1 },
+        };
+        buffer_offset += bytes;
+    }
+    assert(staging_offset + buffer_offset <=
+           r->storage_buffers[BUFFER_STAGING_SRC].buffer_size);
+    vmaFlushAllocation(r->allocator,
+                       r->storage_buffers[BUFFER_STAGING_SRC].allocation,
+                       staging_offset, texture_data_size);
+
+    VkCommandBuffer cmd = pgraph_vk_begin_single_time_commands(pg);
+    pgraph_vk_begin_debug_marker(r, cmd, RGBA_GREEN, __func__);
+
+    VkBufferMemoryBarrier host_barrier = {
+        .sType = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER,
+        .srcAccessMask = VK_ACCESS_HOST_WRITE_BIT,
+        .dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT,
+        .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+        .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+        .buffer = r->storage_buffers[BUFFER_STAGING_SRC].buffer,
+        .size = VK_WHOLE_SIZE,
+    };
+    vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_HOST_BIT,
+                         VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, NULL, 1,
+                         &host_barrier, 0, NULL);
+
+    pgraph_vk_transition_image_layout(
+        pg, cmd, binding->image, VK_FORMAT_R8G8B8A8_UNORM,
+        binding->current_layout, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+    binding->current_layout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+    vkCmdCopyBufferToImage(cmd, r->storage_buffers[BUFFER_STAGING_SRC].buffer,
+                           binding->image, binding->current_layout,
+                           image->levels, regions);
+    pgraph_vk_transition_image_layout(
+        pg, cmd, binding->image, VK_FORMAT_R8G8B8A8_UNORM,
+        binding->current_layout, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+    binding->current_layout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+
+    nv2a_profile_inc_counter(NV2A_PROF_QUEUE_SUBMIT_4);
+    pgraph_vk_end_debug_marker(r, cmd);
+    pgraph_vk_end_single_time_commands(pg, cmd);
+}
+
 static void upload_texture_image(PGRAPHState *pg, int texture_idx,
                                  TextureBinding *binding)
 {
+    if (binding->override_image != NULL) {
+        upload_override_texture_image(pg, binding,
+                                      binding->override_image);
+        return;
+    }
     PGRAPHVkState *r = pg->vk_renderer_state;
     TextureShape *state = &binding->key.state;
     VkColorFormatInfo vkf = kelvin_color_format_vk_map[state->color_format];
@@ -1245,23 +1329,6 @@ static void create_texture(PGRAPHState *pg, int texture_idx)
         return;
     }
 
-    TextureKey key;
-    memset(&key, 0, sizeof(key));
-    key.state = state;
-    key.texture_vram_offset = texture_vram_offset;
-    key.texture_length = texture_length;
-    if (is_indexed) {
-        key.palette_vram_offset = texture_palette_vram_offset;
-        key.palette_length = texture_palette_data_size;
-    }
-    key.scale = 1;
-
-    // FIXME: Separate sampler from texture
-    key.filter = filter;
-    key.address = address;
-    key.border_color = border_color_pack32;
-    key.max_anisotropy = max_anisotropy;
-
     bool possibly_dirty = false;
     bool possibly_dirty_checked = false;
     bool surface_to_texture = false;
@@ -1290,6 +1357,33 @@ static void create_texture(PGRAPHState *pg, int texture_idx)
         pgraph_vk_download_surfaces_in_range_if_dirty(
             pg, texture_vram_offset, texture_length);
     }
+
+    const XGridTextureImage *override_image = NULL;
+    uint64_t pack_hash = 0;
+    if (!surface_to_texture) {
+        pack_hash = pgraph_texture_pack_identity(
+            &state, (const uint8_t *)d->vram_ptr + texture_vram_offset,
+            (const uint8_t *)d->vram_ptr + texture_palette_vram_offset,
+            texture_palette_data_size, &override_image);
+    }
+
+    TextureKey key;
+    memset(&key, 0, sizeof(key));
+    key.state = state;
+    key.texture_vram_offset = texture_vram_offset;
+    key.texture_length = texture_length;
+    if (is_indexed) {
+        key.palette_vram_offset = texture_palette_vram_offset;
+        key.palette_length = texture_palette_data_size;
+    }
+    key.scale = 1;
+
+    // FIXME: Separate sampler from texture
+    key.filter = filter;
+    key.address = address;
+    key.border_color = border_color_pack32;
+    key.max_anisotropy = max_anisotropy;
+    key.pack_hash = pack_hash;
 
     if (surface_to_texture && pg->surface_scale_factor > 1) {
         key.scale = pg->surface_scale_factor;
@@ -1368,6 +1462,7 @@ static void create_texture(PGRAPHState *pg, int texture_idx)
 
     memcpy(&snode->key, &key, sizeof(key));
     snode->current_layout = VK_IMAGE_LAYOUT_UNDEFINED;
+    snode->override_image = override_image;
     snode->possibly_dirty = false;
     snode->hash = 0;
     snode->content_hash_misses = 0;
@@ -1382,19 +1477,26 @@ static void create_texture(PGRAPHState *pg, int texture_idx)
 
     VkImageCreateInfo image_create_info = {
         .sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
-        .imageType = dimensionality_to_vk_image_type[state.dimensionality],
-        .extent.width = state.width, // FIXME: Use adjusted size?
-        .extent.height = state.height,
-        .extent.depth = state.depth,
-        .mipLevels = f_basic.linear ? 1 : state.levels,
-        .arrayLayers = state.cubemap ? 6 : 1,
-        .format = vkf.vk_format,
+        .imageType = override_image
+                         ? VK_IMAGE_TYPE_2D
+                         : dimensionality_to_vk_image_type[state.dimensionality],
+        .extent.width = override_image ? override_image->width : state.width,
+        .extent.height = override_image ? override_image->height : state.height,
+        .extent.depth = override_image ? 1 : state.depth,
+        .mipLevels = override_image
+                         ? override_image->levels
+                         : (f_basic.linear ? 1 : state.levels),
+        .arrayLayers = override_image ? 1 : (state.cubemap ? 6 : 1),
+        .format = override_image ? VK_FORMAT_R8G8B8A8_UNORM : vkf.vk_format,
         .tiling = VK_IMAGE_TILING_OPTIMAL,
         .initialLayout = VK_IMAGE_LAYOUT_UNDEFINED,
         .usage = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
         .samples = VK_SAMPLE_COUNT_1_BIT,
         .sharingMode = VK_SHARING_MODE_EXCLUSIVE,
-        .flags = (state.cubemap ? VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT : 0),
+        .flags = (override_image
+                      ? 0
+                      : (state.cubemap ? VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT
+                                       : 0)),
     };
 
     if (surface_to_texture) {
@@ -1413,10 +1515,13 @@ static void create_texture(PGRAPHState *pg, int texture_idx)
     VkImageViewCreateInfo image_view_create_info = {
         .sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,
         .image = snode->image,
-        .viewType = state.cubemap ?
-            VK_IMAGE_VIEW_TYPE_CUBE :
-            dimensionality_to_vk_image_view_type[state.dimensionality],
-        .format = vkf.vk_format,
+        .viewType = override_image
+                        ? VK_IMAGE_VIEW_TYPE_2D
+                        : (state.cubemap
+                               ? VK_IMAGE_VIEW_TYPE_CUBE
+                               : dimensionality_to_vk_image_view_type
+                                     [state.dimensionality]),
+        .format = image_create_info.format,
         .subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT,
         .subresourceRange.baseMipLevel = 0,
         .subresourceRange.levelCount = image_create_info.mipLevels,
@@ -1426,14 +1531,14 @@ static void create_texture(PGRAPHState *pg, int texture_idx)
          * The portability subset may disallow component remapping on the image
          * view. The pixel shader then applies the mapping from PshState.
          */
-        .components = r->image_view_format_swizzle
-            ? vkf.component_map
-            : (VkComponentMapping){
+        .components = (override_image || !r->image_view_format_swizzle)
+            ? (VkComponentMapping){
                   VK_COMPONENT_SWIZZLE_IDENTITY,
                   VK_COMPONENT_SWIZZLE_IDENTITY,
                   VK_COMPONENT_SWIZZLE_IDENTITY,
                   VK_COMPONENT_SWIZZLE_IDENTITY,
-              },
+              }
+            : vkf.component_map,
     };
 
     VK_CHECK(vkCreateImageView(r->device, &image_view_create_info, NULL,
@@ -1445,7 +1550,7 @@ static void create_texture(PGRAPHState *pg, int texture_idx)
     VkSamplerCustomBorderColorCreateInfoEXT custom_border_color_create_info;
     VkBorderColor vk_border_color;
 
-    bool is_integer_type = vkf.vk_format == VK_FORMAT_R32_UINT;
+    bool is_integer_type = image_create_info.format == VK_FORMAT_R32_UINT;
 
     if (r->custom_border_color_extension_enabled) {
         vk_border_color = is_integer_type ? VK_BORDER_COLOR_INT_CUSTOM_EXT :
@@ -1500,15 +1605,19 @@ static void create_texture(PGRAPHState *pg, int texture_idx)
     unsigned int min_filter = GET_MASK(filter, NV_PGRAPH_TEXFILTER0_MIN);
     assert(min_filter < ARRAY_SIZE(pgraph_texture_min_filter_vk_map));
 
-    if (is_linear_filter_supported_for_format(r, state.color_format)) {
+    if (override_image != NULL ||
+        is_linear_filter_supported_for_format(r, state.color_format)) {
         vk_mag_filter = pgraph_texture_min_filter_vk_map[mag_filter];
         vk_min_filter = pgraph_texture_min_filter_vk_map[min_filter];
     } else {
         vk_mag_filter = vk_min_filter = VK_FILTER_NEAREST;
     }
 
+    const uint32_t effective_levels =
+        override_image != NULL ? override_image->levels : state.levels;
     bool mipmap_en =
-        !f_basic.linear &&
+        !f_basic.linear && (override_image == NULL || state.levels > 1) &&
+        effective_levels > 1 &&
         !(min_filter == NV_PGRAPH_TEXFILTER0_MIN_BOX_LOD0 ||
           min_filter == NV_PGRAPH_TEXFILTER0_MIN_TENT_LOD0 ||
           min_filter == NV_PGRAPH_TEXFILTER0_MIN_CONVOLUTION_2D_LOD0);
@@ -1547,8 +1656,14 @@ static void create_texture(PGRAPHState *pg, int texture_idx)
         .compareOp = VK_COMPARE_OP_ALWAYS,
         .mipmapMode = mipmap_nearest ? VK_SAMPLER_MIPMAP_MODE_NEAREST :
                                        VK_SAMPLER_MIPMAP_MODE_LINEAR,
-        .minLod = mipmap_en ? MIN(state.min_mipmap_level, state.levels - 1) : 0.0,
-        .maxLod = mipmap_en ? MIN(state.max_mipmap_level, state.levels - 1) : 0.0,
+        .minLod = mipmap_en
+                      ? MIN(state.min_mipmap_level, effective_levels - 1)
+                      : 0.0,
+        .maxLod = mipmap_en
+                      ? (override_image != NULL
+                             ? effective_levels - 1
+                             : MIN(state.max_mipmap_level, effective_levels - 1))
+                      : 0.0,
         .mipLodBias = lod_bias,
         .pNext = sampler_next_struct,
     };

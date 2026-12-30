@@ -98,6 +98,20 @@ int xgrid2_cli_parse(int argc, char *const argv[], Xgrid2CliOptions *out,
             out->state_dir = argv[++i];
         } else if (!strcmp(a, "--mods-dir") && i + 1 < argc) {
             out->mods_dir = argv[++i];
+        } else if ((!strcmp(a, "--texture-packs") && i + 1 < argc) ||
+                   !strncmp(a, "--texture-packs=", 16)) {
+            out->texture_packs = a[15] == '=' ? a + 16 : argv[++i];
+            if (out->texture_packs[0] == '\0') {
+                cli_error(error, error_size, "invalid --texture-packs path");
+                return -1;
+            }
+        } else if ((!strcmp(a, "--texture-dump-dir") && i + 1 < argc) ||
+                   !strncmp(a, "--texture-dump-dir=", 19)) {
+            out->texture_dump_dir = a[18] == '=' ? a + 19 : argv[++i];
+            if (out->texture_dump_dir[0] == '\0') {
+                cli_error(error, error_size, "invalid --texture-dump-dir path");
+                return -1;
+            }
         } else if (!strcmp(a, "--width") && i + 1 < argc) {
             out->width = atoi(argv[++i]);
         } else if (!strcmp(a, "--height") && i + 1 < argc) {

@@ -11,6 +11,7 @@
   * [Per-title patches](Patches)
   * [Community mods](Community-Mods)
   * [Memory and cheats](Memory-Cheats)
+  * [Texture packs](Texture-Packs)
   * [Display and filters](Display-and-Filters)
   * [Performance and pacing](Performance)
   * [Screenshots](Screenshots)

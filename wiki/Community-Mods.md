@@ -88,7 +88,9 @@ clean exit; the Mods folder control appears when the active core manifest
 lists `mods`. Messages and skipped records go to the core log
 (`xemu/xgrid.log`) under `xgrid-mods:`. Console trainer files (`.etm`/`.xbtf`)
 live separately in `trainers/<TITLEID>/` and are managed from the Memory and
-cheats workbench; see [Memory and cheats](Memory-Cheats).
+cheats workbench; see [Memory and cheats](Memory-Cheats). PNG/DDS replacement
+texture packs live under `texture-packs/<TITLEID>/`; see
+[Texture packs](Texture-Packs).
 
 A wrong byte or offset can crash or corrupt a game; use trusted mod sources.
 See [Per-title patches](Patches), [Memory and cheats](Memory-Cheats) and

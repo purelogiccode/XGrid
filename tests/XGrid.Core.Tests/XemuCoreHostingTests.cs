@@ -169,6 +169,70 @@ public sealed class XemuCoreHostingTests : IDisposable
     }
 
     [Fact]
+    public void ApplyOptionalEnvironment_MapsTexturePacksAndDumpFolder()
+    {
+        var startInfo = new System.Diagnostics.ProcessStartInfo();
+        XemuCoreProcess.ApplyOptionalEnvironment(
+            startInfo,
+            new XemuLaunchSettings
+            {
+                WorkingDirectory = @"C:\work",
+                TexturePackDirectories = [@"C:\packs\a", @"C:\packs\b"],
+                TextureDumpDirectory = @"C:\dumps\43610001",
+            });
+
+        Assert.Equal(
+            Path.Combine(@"C:\work", "xgrid-texture-packs.txt"),
+            startInfo.Environment["XGRID_TEXTURE_PACKS_FILE"]);
+        Assert.Equal(@"C:\dumps\43610001", startInfo.Environment["XGRID_TEXTURE_DUMP_DIR"]);
+
+        var disabled = new System.Diagnostics.ProcessStartInfo();
+        disabled.Environment["XGRID_TEXTURE_PACKS_FILE"] = "stale";
+        disabled.Environment["XGRID_TEXTURE_DUMP_DIR"] = "stale";
+        XemuCoreProcess.ApplyOptionalEnvironment(
+            disabled,
+            new XemuLaunchSettings
+            {
+                TexturePacksSupported = false,
+                TexturePackDirectories = [@"C:\packs\a"],
+                TextureDumpDirectory = @"C:\dumps\43610001",
+            });
+        Assert.False(disabled.Environment.ContainsKey("XGRID_TEXTURE_PACKS_FILE"));
+        Assert.False(disabled.Environment.ContainsKey("XGRID_TEXTURE_DUMP_DIR"));
+    }
+
+    [Fact]
+    public void WriteTexturePackSelections_WritesValidPathsAndRemovesStaleFile()
+    {
+        string working = Path.Combine(
+            Path.GetTempPath(),
+            "xgrid-texture-packs-host-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(working);
+        try
+        {
+            string path = Path.Combine(working, "xgrid-texture-packs.txt");
+            var settings = new XemuLaunchSettings
+            {
+                WorkingDirectory = working,
+                TexturePackDirectories = [" C:\\packs\\a ", "bad\nline", "C:\\packs\\b"],
+            };
+            XemuCoreProcess.WriteTexturePackSelections(settings);
+            Assert.True(File.Exists(path));
+            Assert.Equal(
+                ["C:\\packs\\a", "C:\\packs\\b"],
+                File.ReadAllLines(path));
+
+            XemuCoreProcess.WriteTexturePackSelections(
+                settings with { TexturePackDirectories = [] });
+            Assert.False(File.Exists(path));
+        }
+        finally
+        {
+            Directory.Delete(working, recursive: true);
+        }
+    }
+
+    [Fact]
     public void ApplyOptionalEnvironment_LeavesTheShaderRuntimeUnsetWhenEmpty()
     {
         var startInfo = new System.Diagnostics.ProcessStartInfo();

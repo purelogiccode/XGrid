@@ -17,6 +17,7 @@
   - [Per-title patches](guides/patches.md)
   - [Community mods](guides/community-mods.md)
   - [Memory and cheats](guides/memory-cheats.md)
+  - [Texture packs](guides/texture-packs.md)
   - [Display and filters](guides/display.md)
   - [Performance and pacing](guides/performance.md)
   - [Screenshots](guides/screenshots.md)

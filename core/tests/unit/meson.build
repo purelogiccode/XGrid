@@ -133,6 +133,10 @@ tests = {
   'test-xgrid-trainers': [
     '../../xgrid-core/trainers/xgrid-trainers.c',
   ],
+  'test-xgrid-texture-packs': [
+    '../../xgrid-core/textures/xgrid-texture-packs.c',
+    xgrid_texture_packs_dep,
+  ],
   'test-xgrid-hdd-mods': [
     testblock,
   ],

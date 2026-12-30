@@ -276,6 +276,16 @@ return `ERR` with a stable status so the shell can degrade cleanly.
   in-memory XBE overlay before entry. Both cores skip damaged or other-title
   files; `xcheattest`, `test-xgrid-trainers`, launch-plan/shell tests and live
   headless smoke runs on both cores cover the path.
+- [x] Texture packs: the shared `core/xgrid-core/textures/` module parses
+  canonical Xbox texture formats, hashes unswizzled RGBA8 level 0, loads
+  PNG/DDS replacements with generated mip chains and writes canonical PNG
+  dumps. `xgrid2` passes `XGRID_TEXTURE_PACKS_FILE`/`XGRID_TEXTURE_DUMP_DIR`
+  (and accepts standalone `--texture-packs FILE` / `--texture-dump-dir DIR`),
+  `pbres.c` substitutes replacement RGBA8 texture data in the draw arena, and
+  the manifest advertises `texture-packs`; the shell's **Game info > Texture
+  packs** card manages pack folders, metadata, enable toggles and dumping.
+  `texpacktest`, shell/launch-plan tests and live Core2 dump/replacement smoke
+  runs cover the path.
 - [x] Input recording/replay and TAS commands, plus frame-hash verification.
   Core2 implements `.xgin` v2 recording/replay (`INPUT RECORD/PLAY/UNTIL/
   RERECORD/INFO/ERROR/STATE`), applies samples at the guest's controller read
@@ -527,10 +537,12 @@ return `ERR` with a stable status so the shell can degrade cleanly.
 - [x] Core2 host unit tests: `XGridCore2HostTests` covers the control
   parser/dispatcher, data-folder layout and paths, snapshot path/list handling,
   XGDI input/mouse/pad mapping, standalone input, media probe/browse, mods,
-  cheats, console profile/options, presentation filters, recording and frame
-  hash; `zartest` covers the shared ZArchive reader/wrapper, both archive forms
-  and damage refusal; managed tests cover manifest/capability parsing, launch
-  planning and arguments, renderer/audio/network/cache/recording/shader-runtime
+  cheats, texture-pack gating, console profile/options, presentation filters,
+  recording and frame hash; `zartest` covers the shared ZArchive reader/wrapper,
+  both archive forms and damage refusal; `texpacktest` covers the shared texture
+  format decoder, FNV-1a identity, PNG/DDS replacement loader and mip chain;
+  managed tests cover manifest/capability parsing, launch planning and
+  arguments, renderer/audio/network/cache/recording/shader-runtime/texture-pack
   gating.
 - [x] Native `core/xbased` host tests (HLE, core, CPU, disc, USB, net, state)
   run locally against the trimmed tree.

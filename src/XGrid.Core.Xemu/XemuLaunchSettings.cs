@@ -130,6 +130,23 @@ public sealed record XemuLaunchSettings
     /// <summary>Gets a value indicating whether the selected core accepts trainer files.</summary>
     public bool TrainersSupported { get; init; } = true;
 
+    /// <summary>
+    /// Gets the enabled PNG/DDS texture pack folders for this launch, in
+    /// priority order. The shell writes them to <c>xgrid-texture-packs.txt</c>
+    /// and both cores load replacements through the shared texture pack module.
+    /// </summary>
+    public IReadOnlyList<string> TexturePackDirectories { get; init; } =
+        Array.Empty<string>();
+
+    /// <summary>
+    /// Gets the folder the core writes canonical texture PNG dumps into when
+    /// texture dumping is enabled for this title, or an empty string.
+    /// </summary>
+    public string TextureDumpDirectory { get; init; } = string.Empty;
+
+    /// <summary>Gets a value indicating whether the selected core accepts texture packs.</summary>
+    public bool TexturePacksSupported { get; init; } = true;
+
     /// <summary>Gets the core flavor: <c>xgrid</c> (xemu lineage) or <c>xbased</c> (Core2).</summary>
     public string CoreFlavor { get; init; } = CoreFlavorXGrid;
 

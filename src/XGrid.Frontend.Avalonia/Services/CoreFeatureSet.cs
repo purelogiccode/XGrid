@@ -70,6 +70,9 @@ public static class CoreFeature
     /// <summary>Xbox console trainer files (.etm and .xbtf).</summary>
     public const string Trainers = "trainers";
 
+    /// <summary>Per-title PNG/DDS replacement texture packs.</summary>
+    public const string TexturePacks = "texture-packs";
+
     /// <summary>Core-side video recording.</summary>
     public const string Recording = "recording";
 
@@ -296,6 +299,9 @@ public sealed class CoreFeatureSet
 
     /// <summary>Gets a value indicating whether the core supports Xbox console trainer files.</summary>
     public bool SupportsTrainers => Has(CoreFeature.Trainers);
+
+    /// <summary>Gets a value indicating whether the core supports PNG/DDS replacement texture packs.</summary>
+    public bool SupportsTexturePacks => Has(CoreFeature.TexturePacks);
 
     /// <summary>Gets a value indicating whether the core supports video recording.</summary>
     public bool SupportsRecording => Has(CoreFeature.Recording);

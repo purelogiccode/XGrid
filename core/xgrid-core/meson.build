@@ -208,6 +208,31 @@ system_ss.add(files('record/xgrid-record-queue.c'))
 # Encoder selection names are shared by the control parser even when x264 is
 # absent and recording falls back to MJPEG AVI.
 system_ss.add(files('record/xgrid-record-encoder-names.c'))
+# Vendored stb image helpers: PNG decode for texture packs and PNG/JPEG encode
+# for texture dumps and the AVI fallback recorder.
+stb_image_include = include_directories('thirdparty/stb_image')
+stb_image_write_include = include_directories('thirdparty/stb_image_write')
+libstb_image = static_library(
+  'xgrid_stb_image',
+  files('textures/stb_image_impl.c'),
+  include_directories: stb_image_include,
+  c_args: ['-Wno-missing-prototypes', '-Wno-unused-function',
+           '-Wno-unused-but-set-variable'],
+)
+libstb_image_write = static_library(
+  'xgrid_stb_image_write',
+  files('record/stb_image_write_impl.c'),
+  include_directories: stb_image_write_include,
+  # The single header exposes a few non-static helpers without prototypes;
+  # they are vendored as-is, so silence that one QEMU warning there.
+  c_args: ['-Wno-missing-prototypes'],
+)
+xgrid_texture_packs_dep = declare_dependency(
+  include_directories: [stb_image_include, stb_image_write_include],
+  link_with: [libstb_image, libstb_image_write],
+)
+system_ss.add(files('textures/xgrid-texture-packs.c'))
+system_ss.add(xgrid_texture_packs_dep)
 x264 = dependency('x264', required: false)
 if x264.found()
   system_ss.add(files(
@@ -229,20 +254,6 @@ if x264.found()
   endif
   message('XGrid recording: MP4 (x264 @ ' + x264.version() + ')')
 else
-  stb_image_write_include = include_directories('thirdparty/stb_image_write')
-  libstb_image_write = static_library(
-    'xgrid_stb_image_write',
-    files('record/stb_image_write_impl.c'),
-    include_directories: stb_image_write_include,
-    # The single header exposes a few non-static helpers without prototypes;
-    # they are vendored as-is, so silence that one QEMU warning there.
-    c_args: ['-Wno-missing-prototypes'],
-  )
-  stb_image_write_dep = declare_dependency(
-    include_directories: stb_image_write_include,
-    link_with: libstb_image_write,
-  )
-  system_ss.add(stb_image_write_dep)
   system_ss.add(files('record/xgrid-record-avi.c'))
   message('XGrid recording: MJPEG AVI (x264 not found)')
 endif

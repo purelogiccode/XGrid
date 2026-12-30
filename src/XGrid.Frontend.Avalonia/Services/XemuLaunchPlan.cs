@@ -5,6 +5,7 @@ using System.IO;
 using System.Text;
 using XGrid.Core.Xemu;
 using XGrid.Frontend.Avalonia.Models;
+using XGrid.Frontend.Avalonia.Services.TexturePacks;
 using XGrid.Frontend.Avalonia.Services.Trainers;
 using XGrid.Localization;
 
@@ -80,6 +81,7 @@ public static class XemuLaunchPlan
         bool core2CpuClock = xbased && capabilities?.HasFeature(CoreFeature.CpuClock) == true;
         bool core2MediaReadahead = xbased && capabilities?.HasFeature(CoreFeature.MediaReadahead) == true;
         bool trainersSupported = !xbased || capabilities?.HasFeature(CoreFeature.Trainers) == true;
+        bool texturePacksSupported = !xbased || capabilities?.HasFeature(CoreFeature.TexturePacks) == true;
         string shaderRuntimePath = xbased
             ? core2ShaderRuntime ? settings.Graphics.ShaderRuntimePath : string.Empty
             : settings.Graphics.ShaderRuntimePath;
@@ -111,6 +113,9 @@ public static class XemuLaunchPlan
 
         string dvd = discPath ?? settings.DvdPath;
         string shellDataDirectory = ResolveShellDataDirectory(workingDirectory);
+        TexturePackLaunchSelection texturePacks = texturePacksSupported && gameTitleId != 0
+            ? TexturePackCatalog.LoadSelectionsForLaunch(shellDataDirectory, gameTitleId)
+            : TexturePackLaunchSelection.Empty;
         bool chihiro = settings.Chihiro.Enabled || IsChihiroImage(dvd);
         string chihiroDirectory = settings.Chihiro.ResolveDirectory(settings.BiosPath);
         if (string.IsNullOrWhiteSpace(chihiroDirectory) && firmwareDirectory is not null)
@@ -219,6 +224,9 @@ public static class XemuLaunchPlan
                 ? TrainerCatalog.LoadSelectionsForLaunch(shellDataDirectory, gameTitleId)
                 : [],
             TrainersSupported = trainersSupported,
+            TexturePackDirectories = texturePacks.PackDirectories,
+            TextureDumpDirectory = texturePacks.DumpDirectory,
+            TexturePacksSupported = texturePacksSupported,
             ChihiroBiosPath = chihiro
                 ? ResolveChihiro(chihiroDirectory, ChihiroSettings.BiosFileName, firmwareDirectory)
                 : string.Empty,
