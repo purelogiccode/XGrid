@@ -57,10 +57,13 @@ Override the log folder with `XGRID_LOG_DIRECTORY`. See
     <TITLEID>/                  IPS/JMP/mod.txt + files/ for any release
     *.JMP                       root JMP patches that name this title
   cheats/                       per-title watch lists, freezes and scripted cheats (<TITLEID>.json)
+  trainers/                     user-supplied Xbox console trainers
+    <TITLEID>/                  .etm/.xbtf files and selected.json option states
   screenshots/                  F8 captures
   recordings/                   F9 videos and input recordings
   xemu/
     xemu.toml                   generated core configuration
+    xgrid-trainers.txt          primary-core armed trainer list for the current launch
     xgrid.log                    core log
     xgrid-control.port          live control-channel port while the core runs
     xgrid-session.json           session sidecar: current generation and compatibility
@@ -99,9 +102,11 @@ Override the log folder with `XGRID_LOG_DIRECTORY`. See
 | `patches/catalog/` | Only if you do not need the signed catalog | Optional offline `catalog.json`, `catalog.json.sig` and verified patch files. Never downloaded automatically; tampered or unsigned entries are refused. |
 | `mods/` | Only if you do not need your community mods | User-supplied `.ips`/`.JMP` patches and `mod.txt` + `files/` overlays under `<TITLEID>.<version>/`, `<TITLEID>/` or root `.JMP` files. Never bundled or downloaded; the core applies them in memory without editing the game image. See [Community mods](../guides/community-mods.md). |
 | `cheats/` | Only if you do not need saved watch lists, freezes or scripted cheats | One JSON file per title id (`<TITLEID>.json`) in the patch format plus optional `label`/`frozen` fields and a `scripts` array. Active freezes re-apply when that title runs and after a save-state load; enabled scripts run in the core cheat VM each frame. See [Memory and cheats](../guides/memory-cheats.md). |
+| `trainers/` | Only if you do not need your console trainers | User-supplied `.etm`/`.xbtf` trainer files under `<TITLEID>/` plus `selected.json` with the enabled option states. Never bundled or downloaded; both cores run armed trainers before the game's entry point without editing the disc image. See [Memory and cheats](../guides/memory-cheats.md#xbox-console-trainer-files). |
 | `screenshots/` | Only if you do not need the captures | PNG files only. |
 | `recordings/` | Only if you do not need the videos or input files | MP4 recordings; MJPEG AVI without x264. Input recordings use `.xgin`; TAS studio timeline markers and the bound snapshot name are stored beside them in `.xgin.tas.json`. |
 | `xemu/xemu.toml` | Yes | Regenerated on every launch. |
+| `xemu/xgrid-trainers.txt` | Yes | Generated primary-core trainer selection for the current launch (`<path>|<states>` lines); regenerated or removed on every launch. |
 | `xemu/xgrid.log` | Yes | Core log. |
 | `xemu/xgrid-control.port` | Yes | Written while the separate core runs and removed on a clean stop. |
 | `xemu/xgrid-session.json` | No, unless you accept losing the resume pointer and compatibility check | Records the core build, title, disc, HDD and current session generation that wrote the session snapshot. |
@@ -179,6 +184,7 @@ Back up:
 - the HDD image and its snapshot store for save states;
 - `covers/` if you curated local artwork;
 - `cheats/` if you want to keep saved watch lists, freezes and scripted cheats;
+- `trainers/` if you want to keep your console trainer files and option states;
 - `patches/` if you want to keep your per-title patch files;
 - `mods/` if you want to keep your community mods;
 - `screenshots/` if you want the captures;

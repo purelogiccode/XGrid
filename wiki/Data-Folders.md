@@ -42,6 +42,8 @@ folder or the application folder, so an update never replaces them.
     <TITLEID>/                  IPS/JMP/mod.txt + files/ for any release
     *.JMP                       root JMP patches naming this title
   cheats/
+  trainers/
+    <TITLEID>/                  .etm/.xbtf files and selected.json
   screenshots/
   recordings/
   xemu/
@@ -79,7 +81,10 @@ patches and `mod.txt` + `files/` overlays under `<TITLEID>.<version>/`,
 memory without editing the game image. `cheats/` holds one per-title JSON
 cheat file per title id (`<TITLEID>.json`) with watched addresses, freeze
 toggles and optional scripted cheats; it reuses the patch JSON shape plus
-optional `label`/`frozen` fields and a `scripts` array. `xgrid-control.port` is a transient
+optional `label`/`frozen` fields and a `scripts` array. `trainers/` holds
+user-supplied `.etm`/`.xbtf` console trainer files under `<TITLEID>/` and
+their `selected.json` option states; both cores run armed trainers before the
+game's entry point without editing the disc image. `xgrid-control.port` is a transient
 file that tells the shell which loopback port the core is using; it is removed
 on a clean stop. `xgrid-session.json` records the current automatic
 session generation and its compatibility, so keep it so Quick Resume restores
@@ -103,7 +108,7 @@ paths are stored in `settings.json`.
 ## Backup
 
 Back up `settings.json`, `play-history.json`, the HDD image and its snapshot store, local covers,
-`patches/`, `mods/`, `cheats/`, screenshots and recordings if you need them. You do not
+`patches/`, `mods/`, `cheats/`, `trainers/`, screenshots and recordings if you need them. You do not
 need the caches or generated core files.
 
 See the full map in the

@@ -49,6 +49,20 @@ and architecture only (`mods/README.md`, `mod_jmp.c`, `mods.c`, `win_mods.c`);
 no xbased source was copied. All tests use synthetic disc images, patches and
 memory fixtures.
 
+### Xbox console trainers
+
+`core/xgrid-core/trainers/xgrid-trainers.c`, `xgrid-trainers.h` and
+`xgrid-trainer-helpers.h` implement Xbox scene `.etm`/`.xbtf` trainer parsing
+and injection into the primary core's in-memory XBE overlay. The file format
+implementation is independent GPL-2.0-or-later XGrid code. The guest x86
+helper routines in `xgrid-trainer-helpers.h` (SMBus write, code patch and hook,
+in-game keys and LCD stubs) are the GPL-2.0-or-later guest bytes from
+XBMC4Xbox's trainer support (Team XBMC, loader donated by Team Xored), copied
+as-is with their provenance notice. Core2 uses xbased's own GPL-3.0-or-later
+trainer loader (`core/xbased/native/core/xcheat.c`) and the same XBMC4Xbox
+helper routines already present in `core/xbased/native/core/xcheat_toys.h`.
+All tests use synthetic trainer files; no trainer or game data is bundled.
+
 ### Save and content import
 
 The managed EEPROM and BIOS certificate-key readers, save signature

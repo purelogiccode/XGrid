@@ -150,7 +150,9 @@ is skipped without changing the game image; other valid mods still apply.
   a game; the error is in the core log.
 - XGrid never modifies the disc image, firmware, HDD image or saves when
   applying an overlay, and never bundles or downloads mods.
-- `.etm`/`.xbtf` console trainer files are not supported yet. Only the `.ips`,
-  `.JMP` and `mod.txt` + `files/` formats above are read.
+- Console trainer files (`.etm`/`.xbtf`) live separately in
+  `trainers/<TITLEID>/` and are managed from the Memory and cheats workbench;
+  see [Memory and cheats](memory-cheats.md#xbox-console-trainer-files). Only the
+  `.ips`, `.JMP` and `mod.txt` + `files/` formats above are read from `mods/`.
 - See [Per-title patches](patches.md), [Memory and cheats](memory-cheats.md) and
   [Data folders](../reference/data-folders.md).

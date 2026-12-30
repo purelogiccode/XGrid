@@ -123,19 +123,49 @@ public sealed class XemuCoreHostingTests : IDisposable
     }
 
     [Fact]
-    public void ApplyOptionalEnvironment_MapsReadAheadAndShaderRuntime()
+    public void ApplyOptionalEnvironment_MapsReadAheadShaderRuntimeAndTrainers()
     {
         var startInfo = new System.Diagnostics.ProcessStartInfo();
         XemuCoreProcess.ApplyOptionalEnvironment(
             startInfo,
             new XemuLaunchSettings
             {
+                WorkingDirectory = @"C:\work",
                 MediaReadahead = 4,
                 ShaderRuntimePath = @"C:\shaders\librashader.dll",
+                TrainerSelections =
+                [
+                    new XemuTrainerSelection
+                    {
+                        Path = @"C:\work\trainers\43610001\noop.etm",
+                        States = "1",
+                    },
+                ],
             });
 
         Assert.Equal("4", startInfo.Environment["XGRID_MEDIA_READAHEAD"]);
         Assert.Equal(@"C:\shaders\librashader.dll", startInfo.Environment["XGRID_LIBRASHADER"]);
+        Assert.Equal(
+            Path.Combine(@"C:\work", "xgrid-trainers.txt"),
+            startInfo.Environment["XGRID_TRAINERS_FILE"]);
+
+        var secondary = new System.Diagnostics.ProcessStartInfo();
+        secondary.Environment["XGRID_TRAINERS_FILE"] = "stale";
+        XemuCoreProcess.ApplyOptionalEnvironment(
+            secondary,
+            new XemuLaunchSettings
+            {
+                CoreFlavor = XemuLaunchSettings.CoreFlavorXBased,
+                TrainerSelections =
+                [
+                    new XemuTrainerSelection
+                    {
+                        Path = @"C:\work\trainers\43610001\noop.etm",
+                        States = "1",
+                    },
+                ],
+            });
+        Assert.False(secondary.Environment.ContainsKey("XGRID_TRAINERS_FILE"));
     }
 
     [Fact]
@@ -143,12 +173,14 @@ public sealed class XemuCoreHostingTests : IDisposable
     {
         var startInfo = new System.Diagnostics.ProcessStartInfo();
         startInfo.Environment.Remove("XGRID_LIBRASHADER");
+        startInfo.Environment.Remove("XGRID_TRAINERS_FILE");
         XemuCoreProcess.ApplyOptionalEnvironment(
             startInfo,
             new XemuLaunchSettings { MediaReadahead = 0 });
 
         Assert.Equal("0", startInfo.Environment["XGRID_MEDIA_READAHEAD"]);
         Assert.False(startInfo.Environment.ContainsKey("XGRID_LIBRASHADER"));
+        Assert.False(startInfo.Environment.ContainsKey("XGRID_TRAINERS_FILE"));
     }
 
     [Fact]
@@ -521,6 +553,32 @@ public sealed class XemuCoreHostingTests : IDisposable
         Assert.DoesNotContain(
             XemuCoreProcess.BuildCore2Arguments(settings with { MediaReadahead = 2 }),
             argument => string.Equals(argument, "--media-readahead", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void BuildCore2Arguments_MapsTrainerSelections()
+    {
+        var settings = new XemuLaunchSettings
+        {
+            TrainersSupported = true,
+            TrainerSelections =
+            [
+                new XemuTrainerSelection { Path = @"C:\data\trainers\A\test.etm", States = "10" },
+                new XemuTrainerSelection { Path = @"C:\data\trainers\A\skip.etm", States = "0x" },
+                new XemuTrainerSelection { Path = "", States = "1" },
+            ],
+        };
+
+        IReadOnlyList<string> arguments = XemuCoreProcess.BuildCore2Arguments(settings);
+
+        Assert.Equal(
+            @"xcheat=C:\data\trainers\A\test.etm|10",
+            Assert.Single(arguments, value => value.StartsWith("xcheat=", StringComparison.Ordinal)));
+        Assert.DoesNotContain(arguments, value => value.Contains("skip.etm", StringComparison.Ordinal));
+
+        IReadOnlyList<string> gated = XemuCoreProcess.BuildCore2Arguments(
+            settings with { TrainersSupported = false });
+        Assert.DoesNotContain(gated, value => value.StartsWith("xcheat=", StringComparison.Ordinal));
     }
 
     [Fact]

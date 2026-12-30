@@ -2,10 +2,12 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Globalization;
+using System.Linq;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using XGrid.Frontend.Avalonia.Models;
 using XGrid.Frontend.Avalonia.Services.Memory;
+using XGrid.Frontend.Avalonia.Services.Trainers;
 
 namespace XGrid.Frontend.Avalonia.ViewModels;
 
@@ -54,8 +56,10 @@ public sealed class TitleCheatsViewModel : ObservableObject
     private readonly GameEntry _game;
     private readonly string _titleName;
     private readonly MemoryCheatStore _store;
+    private readonly TrainerCatalog _trainers;
     private string _statusText = string.Empty;
     private string _scriptsSummary = string.Empty;
+    private string _trainersSummary = string.Empty;
     private string _warning = string.Empty;
 
     /// <summary>Creates the title-page cheat section.</summary>
@@ -69,9 +73,11 @@ public sealed class TitleCheatsViewModel : ObservableObject
         _game = game;
         _titleName = titleName;
         _store = new MemoryCheatStore(shell.MemoryDataDirectory);
+        _trainers = new TrainerCatalog(shell.MemoryDataDirectory);
         RefreshCommand = new RelayCommand(Refresh);
         OpenWorkbenchCommand = new RelayCommand(() => shell.ShowMemoryWorkbench(game));
         OpenFolderCommand = new RelayCommand(() => _ = shell.OpenMemoryCheatsFolderAsync());
+        OpenTrainersFolderCommand = new RelayCommand(() => _ = shell.OpenMemoryTrainersFolderAsync());
         Refresh();
     }
 
@@ -107,6 +113,21 @@ public sealed class TitleCheatsViewModel : ObservableObject
     /// <summary>Gets a value indicating whether the cheat file contains scripted cheats.</summary>
     public bool HasScripts => ScriptsSummary.Length > 0;
 
+    /// <summary>Gets a summary of the title's Xbox console trainer files.</summary>
+    public string TrainersSummary
+    {
+        get => _trainersSummary;
+        private set
+        {
+            _trainersSummary = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(HasTrainers));
+        }
+    }
+
+    /// <summary>Gets a value indicating whether any trainer files are available for the title.</summary>
+    public bool HasTrainers => TrainersSummary.Length > 0;
+
     /// <summary>Gets a readable cheat-file warning, or an empty string.</summary>
     public string Warning
     {
@@ -131,12 +152,16 @@ public sealed class TitleCheatsViewModel : ObservableObject
     /// <summary>Gets the command that opens the per-title cheats folder.</summary>
     public IRelayCommand OpenFolderCommand { get; }
 
+    /// <summary>Gets the command that opens the title's trainer folder.</summary>
+    public IRelayCommand OpenTrainersFolderCommand { get; }
+
     /// <summary>Re-reads the title's cheat file.</summary>
     public void Refresh()
     {
         Entries.Clear();
         Warning = string.Empty;
         ScriptsSummary = string.Empty;
+        TrainersSummary = string.Empty;
         if (_game.TitleId == 0)
         {
             StatusText = "This title has no resolved title id yet; its cheat file cannot be discovered.";
@@ -144,9 +169,10 @@ public sealed class TitleCheatsViewModel : ObservableObject
             return;
         }
 
+        RefreshTrainerSummary();
         if (!_store.TryLoadTitle(_game.TitleId, out MemoryCheatDocument document, out string problem))
         {
-            Warning = problem;
+            Warning = CombineWarning(problem, Warning);
             StatusText = "The per-title cheat file could not be read.";
             OnPropertyChanged(nameof(IsEmpty));
             return;
@@ -221,5 +247,53 @@ public sealed class TitleCheatsViewModel : ObservableObject
         }
 
         OnPropertyChanged(nameof(IsEmpty));
+    }
+
+    private void RefreshTrainerSummary()
+    {
+        TrainerScanResult trainerScan = _trainers.ScanTitle(_game.TitleId);
+        if (trainerScan.Files.Count > 0)
+        {
+            int options = 0;
+            int armedFiles = 0;
+            foreach (TrainerFileEntry file in trainerScan.Files)
+            {
+                string states = trainerScan.States.TryGetValue(file.FileName, out string? saved)
+                    ? saved
+                    : string.Empty;
+                int enabled = states.Count(static c => c == '1');
+                options += enabled;
+                if (enabled > 0)
+                {
+                    armedFiles++;
+                }
+            }
+
+            TrainersSummary = string.Create(
+                CultureInfo.InvariantCulture,
+                $"{trainerScan.Files.Count} trainer file(s) (.etm/.xbtf) for 0x{_game.TitleId:X8}; {options} option(s) enabled in {armedFiles} file(s). Trainer changes apply on the next launch.");
+        }
+
+        if (trainerScan.Problems.Count > 0)
+        {
+            Warning = CombineWarning(
+                Warning,
+                "Trainer files: " + string.Join(" ", trainerScan.Problems));
+        }
+    }
+
+    private static string CombineWarning(string first, string second)
+    {
+        if (string.IsNullOrWhiteSpace(first))
+        {
+            return second;
+        }
+
+        if (string.IsNullOrWhiteSpace(second))
+        {
+            return first;
+        }
+
+        return first + " " + second;
     }
 }

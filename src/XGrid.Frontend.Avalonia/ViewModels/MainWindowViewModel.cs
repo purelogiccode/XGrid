@@ -26,6 +26,7 @@ using XGrid.Frontend.Avalonia.Services;
 using XGrid.Frontend.Avalonia.Services.Memory;
 using XGrid.Frontend.Avalonia.Services.Netplay;
 using XGrid.Frontend.Avalonia.Services.Patches;
+using XGrid.Frontend.Avalonia.Services.Trainers;
 using XGrid.Frontend.Avalonia.Views;
 using XGrid.Input;
 using XGrid.Localization;
@@ -940,6 +941,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     /// <summary>Gets a value indicating whether the selected or running core supports memory units.</summary>
     public bool SupportsMemoryUnits => EffectiveCoreFeatures.SupportsMemoryUnits;
+
+    /// <summary>Gets a value indicating whether the selected or running core supports trainer files.</summary>
+    public bool SupportsTrainers => EffectiveCoreFeatures.SupportsTrainers;
 
     /// <summary>Gets a value indicating whether the selected or running core edits a xemu hard-disk image.</summary>
     public bool SupportsXemuHdd => EffectiveCoreFeatures.SupportsXemuHdd;
@@ -5675,6 +5679,32 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 "Could not create the cheats folder: " + exception.Message,
                 category: LogCategory.Memory);
             ShowToast("Could not create the cheats folder.");
+            return;
+        }
+
+        await Dialogs.OpenFolderAsync(directory).ConfigureAwait(true);
+    }
+
+    /// <summary>Creates and opens the folder that holds per-title trainer files.</summary>
+    /// <returns>A task that launches the platform file manager.</returns>
+    internal async Task OpenMemoryTrainersFolderAsync()
+    {
+        uint titleId = CurrentTitleId;
+        var catalog = new TrainerCatalog(MemoryDataDirectory);
+        string directory = titleId != 0
+            ? catalog.TitleDirectory(titleId)
+            : catalog.RootDirectory;
+        try
+        {
+            Directory.CreateDirectory(directory);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            AddLog(
+                LogLevel.Error,
+                "Could not create the trainers folder: " + exception.Message,
+                category: LogCategory.Memory);
+            ShowToast("Could not create the trainers folder.");
             return;
         }
 

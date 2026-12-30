@@ -38,6 +38,9 @@ Full page: [XGrid core vs upstream xemu](https://github.com/purelogiccode/XGrid/
   synthesizer, shared XDVDFS/XGD detection and community mod overlays.
 - `core/xgrid-core/cheats/` - per-title scripted cheat parsing, conditions,
   pointer chains and core-side runtime execution.
+- `core/xgrid-core/trainers/` - per-title `.etm`/`.xbtf` console trainer
+  parsing, `.xbtf` unscrambling and XBE section injection before the title's
+  entry point.
 - `core/xgrid-core/media/` - direct media readers, XDVDFS/XBE/FATX identity
   parsing, the one-thread media worker, the probe cache and Xbox DVD
   authentication.

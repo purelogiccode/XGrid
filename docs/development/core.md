@@ -655,6 +655,26 @@ and damage rejection; xbased's `cache_test` covers the Core2 file round trip,
 legacy raw readability and corruption. Costs are linear in the state size; zlib
 level 3 keeps save latency within the existing pending-state window.
 
+Xbox console trainer files (`.etm` and `.xbtf`) are handled separately from
+`mods/`. The shell scans `<data>/trainers/<TITLEID>/`, saves option states in
+`selected.json`, and arms at most eight files with at least one enabled option.
+`XemuLaunchPlan` puts those selections in `XemuLaunchSettings.TrainerSelections`;
+for the primary core `WriteConfiguration` writes `xgrid-trainers.txt` and
+`XGRID_TRAINERS_FILE` points the disc overlay at it. The new
+`core/xgrid-core/trainers/xgrid-trainers.c/.h` parses the header, unscrambles
+`.xbtf` files, applies option states, copies the `.xbtf` helper routines from
+`xgrid-trainer-helpers.h`, and injects each title-matching trainer into a new
+preloaded section of the in-memory `default.xbe` overlay with a chained start
+stub before the original entry point. Core2 passes armed trainers as
+`xcheat=<path>|<states>` core options to xbased's native loader and advertises
+`trainers` in its manifest (a manifest without it launches without trainer
+options). `test-xgrid-trainers` covers ETM/XBTF parsing, option application,
+helper-table patching and section/entry injection; xbased's `xcheattest`
+covers the Core2 loader's parsing and unscrambling; `XGridCore2HostTests`
+covers the CLI option pass-through; shell tests cover discovery, persistence,
+launch-plan gating and workbench toggles. Live headless smoke runs on both
+cores log the applied trainer and render frames normally.
+
 Core2's launch plan sanitizes primary-only saved settings for a secondary-core
 launch while leaving the saved configuration intact for the primary core:
 memory cards are dropped when the manifest lacks `memory-units`, a Communicator

@@ -1220,6 +1220,14 @@ than by release. Effort is S (days), M (weeks) or L (months).
       FNV hash; 1 MiB transfer limit and range validation.
 - [x] **Per-title patch engine (M)** - user JSON patch files keyed by title ID
       and optional certificate version.
+- [x] **Xbox console trainers (M)** - `.etm`/`.xbtf` trainer files under
+      `trainers/<TITLEID>/` with per-option toggles in the Memory and cheats
+      workbench and Game info summary. Both cores run armed trainers before the
+      title's entry point: the primary core injects them into a new preloaded
+      section of the in-memory XBE overlay through the mod block overlay, and
+      Core2 passes `xcheat=<path>|<states>` to xbased's native loader (manifest
+      feature `trainers`). Focused native/shell tests and live headless runs on
+      both cores cover parsing, option states, gating and execution.
 - [x] **Cross-platform control channel (M)** - token-authenticated loopback TCP
       for playback, snapshots, disc, memory units, recording, replay, input,
       guest memory and live presentation settings.

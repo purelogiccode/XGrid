@@ -2,7 +2,7 @@
 
 The **Memory and cheats** page turns the core's guest-RAM commands into a
 workbench: a hex viewer, first/next value and text scans, a watch list, freeze
-toggles and per-title cheat files. Open it from **View > Memory and cheats**, the
+toggles, per-title cheat files and Xbox console trainer files. Open it from **View > Memory and cheats**, the
 library context menu's **Memory and cheats**, or **Open workbench** in a
 game's information panel.
 
@@ -225,6 +225,48 @@ exact duplicates and enforcing the same limits). If imported scripts are
 enabled, XGrid asks **Import enabled scripted cheats?** before enabling them in
 a running core; cancelling imports them disabled. **Export frozen as patch...**
 still exports only frozen watch entries and never includes scripts.
+
+## Xbox console trainer files
+
+The **Trainer files (.etm / .xbtf)** card in the workbench supports the Xbox
+scene trainer files that EvolutionX, XBMC4Xbox and the Xored launcher used.
+Put each file in:
+
+```text
+<data>/trainers/<TITLEID>/
+  <name>.etm                 Xbox scene trainer
+  <name>.xbtf                scrambled Xbox scene trainer
+  selected.json              option states saved by the workbench
+```
+
+`<TITLEID>` is the eight hex-digit XBE certificate title id. **Open trainers
+folder** opens this folder for the current title and **Refresh trainers**
+re-scans it. The card shows each trainer's own title, option labels, file
+format and any XBE build-timestamp checks found in the code; a file with
+another title id or damaged headers is skipped with a warning. Each option
+toggle persists immediately in `selected.json`; only files with at least one
+option on are armed, up to eight files per title (each file up to 100 options).
+Changes apply on the next launch, not to a running title.
+
+Both cores run the armed trainers once before the game's entry point:
+
+- The primary core injects the trainer code and `.xbtf` helpers into a new
+  preloaded section of the in-memory `default.xbe` overlay and starts a stub
+  chain that calls each trainer, then jumps to the original entry point. The
+  disc image is never modified.
+- Core2 passes each armed trainer to xbased's native trainer loader as
+  `xcheat=<path>|<states>`; its manifest advertises `trainers`. A Core2 manifest
+  without that feature launches without trainers and the workbench status says
+  the active core does not list trainer support.
+
+Trainer files are x86 code for the emulated console and can patch the title
+before it starts. A wrong trainer, build or option can crash or corrupt the
+game; only use trusted files and match the title's build where the trainer
+checks it. XGrid never modifies the disc image, firmware, HDD image or memory
+cards and never bundles trainers. The game information panel's **Memory and
+cheats** card lists trainer file and option counts for the title. Core log
+messages use the `xgrid-trainers:` prefix on the primary core and
+`xbased-native: cheats:` on Core2.
 
 ## Import and export
 

@@ -119,6 +119,17 @@ public sealed record XemuLaunchSettings
     /// </summary>
     public string ModsDirectory { get; init; } = string.Empty;
 
+    /// <summary>
+    /// Gets the selected Xbox console trainer files (<c>.etm</c>/<c>.xbtf</c>)
+    /// armed for this launch. Trainers are injected before the title's entry
+    /// point (primary core) or passed to xbased's <c>xcheat=</c> option (Core2).
+    /// </summary>
+    public IReadOnlyList<XemuTrainerSelection> TrainerSelections { get; init; } =
+        Array.Empty<XemuTrainerSelection>();
+
+    /// <summary>Gets a value indicating whether the selected core accepts trainer files.</summary>
+    public bool TrainersSupported { get; init; } = true;
+
     /// <summary>Gets the core flavor: <c>xgrid</c> (xemu lineage) or <c>xbased</c> (Core2).</summary>
     public string CoreFlavor { get; init; } = CoreFlavorXGrid;
 

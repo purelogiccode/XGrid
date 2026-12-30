@@ -34,7 +34,7 @@ comparison, not a claim that every changed line is listed.
 | Existing upstream source/build files changed | 165 |
 | Patch files in the current record | 255 |
 | New Sega Chihiro files | 34 |
-| Files under `core/xgrid-core/` (including vendored libraries and presets) | 290 |
+| Files under `core/xgrid-core/` (including vendored libraries and presets) | 293 |
 
 `ui/xemu-input.c` alone accounts for 2,720 added lines because it carries the
 Chihiro JVS, gun, card and force-feedback input paths as well as the shell pad
@@ -317,6 +317,7 @@ upstream files; new XGrid-native files are ordinary commits in this repository.
 | `block/xgrid-hdd-mods.c`, `.h` | `xgridhddmods` block filter wrapping the hard disk: overlays title-update read patches, forwards writes (trimming replaced bytes), and builds the JSON `-drive` file option with a raw or qcow2 child. |
 | `block/xgrid-title-update.c`, `.h` | Resolves `[$u\...]` mod lines against the title-update XBE in the hard disk's E: FATX partition and maps changed bytes to hard-disk offsets. |
 | `cheats/xgrid-cheats.c`, `.h`, `cheats/xgrid-cheat-runtime.c`, `.h` | Per-title scripted cheat parsing, condition and pointer-expression evaluation, and core-side memory writes. |
+| `trainers/xgrid-trainers.c`, `.h`, `trainers/xgrid-trainer-helpers.h` | Xbox scene `.etm`/`.xbtf` trainer parsing, `.xbtf` unscrambling, option states and injection into a new preloaded XBE section before entry; guest `.xbtf` helper bytes from XBMC4Xbox (GPL-2.0-or-later). |
 | `media/` | Direct media readers, XDVDFS/XBE/FATX identity parsing, the one-thread media worker and the probe cache. |
 | `media/xgrid-dvd-auth.c`, `media/xgrid-dvd-auth-core.c`, `media/xgrid-dvd-auth.h` | Xbox DVD authentication: MODE SENSE(10)/MODE SELECT(10) page `0x3e` challenge state, the encrypted synthetic Sphinx challenge table, the signed READ DVD STRUCTURE security sector, and the guest kernel public-key replacement. |
 | `audio/xgrid-xblc.c`, `.h` | Xbox Live Communicator helpers: 1 ms frame sample counts for 8-24 kHz, vendor sample-rate lookup and gain clamping. |
@@ -397,6 +398,7 @@ and Vulkan) instead of maintaining a Windows-only third one; patch
 | `tests/unit/test-xgrid-mixeng.c` | Unit test for the six-channel mixing-engine conversion, unused-channel clearing and per-channel volume. |
 | `tests/unit/test-xgrid-subframe.c` | Unit test for CRT beam simulator subframe scheduling and display-refresh fitting. |
 | `tests/unit/test-xgrid-mods.c` | Unit test for community mod overlay parsing (IPS, JMP with `APPEND:`, `mod.txt` with `refresh:` and `[$u\...]`), patch validation, in-memory disc overlay, the hard-disk patch store and title-update resolution. |
+| `tests/unit/test-xgrid-trainers.c` | Unit test for `.etm`/`.xbtf` trainer parsing, `.xbtf` unscrambling, option states, helper-table patching and XBE entry/section injection. |
 | `tests/unit/test-xgrid-hdd-mods.c` | Unit test for the `xgridhddmods` block filter over a raw image: JSON drive option, node registration, read overlay, raw reads, partial reads and write trimming. |
 | `tests/unit/test-xgrid-cheats.c` | Unit test for scripted cheat syntax, condition evaluation and core-side cheat execution. |
 | `XEMU_VERSION`, `XEMU_COMMIT` | Lineage base release and commit markers. |

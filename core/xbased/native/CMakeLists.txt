@@ -497,6 +497,12 @@ target_link_libraries(udptest PRIVATE xbased_native)
 if(WIN32)
   target_link_libraries(udptest PRIVATE ws2_32)
 endif()
+
+#   xcheattest: the .etm/.xbtf trainer file loader and option metadata
+#   (tests/native/core/xcheat_test.c)
+add_executable(xcheattest EXCLUDE_FROM_ALL "${NC_REPO}/tests/native/core/xcheat_test.c" core/xcheat.c)
+target_include_directories(xcheattest PRIVATE "${NC_REPO}")
+target_link_libraries(xcheattest PRIVATE ${NC_SYS_LIBS})
 # The translator's diagnostics in the app itself (NC_SMC_CHECK): off, and
 # never in a release; -DXBASED_CPU_DIAG=ON for a build to investigate a title.
 option(XBASED_CPU_DIAG "the translator's diagnostics in the app (not for releases)" OFF)
@@ -517,12 +523,12 @@ else()
 endif()
 
 if(WIN32)
-  nc_win_compat(xbased_native xbased_hle xbased_apu nc_glib nc_slirp nettest udptest dsptest)
+  nc_win_compat(xbased_native xbased_hle xbased_apu nc_glib nc_slirp nettest udptest xcheattest dsptest)
   if(TARGET a64diff)
     nc_win_compat(a64diff)
   endif()
 elseif(NC_LINUX)
-  nc_linux_compat(xbased_native xbased_hle xbased_apu nc_glib nc_slirp nettest udptest dsptest)
+  nc_linux_compat(xbased_native xbased_hle xbased_apu nc_glib nc_slirp nettest udptest xcheattest dsptest)
 elseif(NC_MACOS)
-  nc_macos_compat(xbased_native xbased_hle xbased_apu nc_glib nc_slirp a64diff nettest udptest dsptest)
+  nc_macos_compat(xbased_native xbased_hle xbased_apu nc_glib nc_slirp a64diff nettest udptest xcheattest dsptest)
 endif()

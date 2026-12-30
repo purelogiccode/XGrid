@@ -41,6 +41,7 @@ edits are recorded in `core/xbased-patches/`.
 | librashader C headers | MIT |
 | librashader runtime | MPL-2.0 (loaded dynamically, not linked; shipped in Windows packages) |
 | libretro slang-shaders CRT presets | GPL-2.0-or-later, MIT and public domain per file |
+| XBMC4Xbox trainer helpers (Team XBMC / Team Xored) | GPL-2.0-or-later (guest `.xbtf` helper routines in both cores) |
 
 The complete list is `THIRD_PARTY_NOTICES.md`.
 

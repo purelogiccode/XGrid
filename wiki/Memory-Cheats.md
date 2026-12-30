@@ -1,8 +1,8 @@
 # Memory and cheats
 
 The **Memory and cheats** page is a guest-RAM workbench: hex viewer, exact and
-changed value or text scans, a watch list, freeze toggles and per-title cheat
-files. Open it from **View > Memory and cheats**, the library context menu's
+changed value or text scans, a watch list, freeze toggles, per-title cheat
+files and Xbox console trainer files. Open it from **View > Memory and cheats**, the library context menu's
 **Memory and cheats**, or **Open workbench** in a game's information panel.
 
 The shell never maps emulator memory. Reads, writes and hashes go through the
@@ -116,6 +116,33 @@ unfrozen; active freezes prompt before any write; enabled scripts have their
 own confirmation and cancel to import disabled. **Export frozen as patch...**
 writes frozen entries as a standard patch file for `patches/` or the patch
 manager and never includes scripts.
+
+## Xbox console trainer files
+
+The **Trainer files (.etm / .xbtf)** card in the workbench runs Xbox scene
+trainer files. Put `.etm` or `.xbtf` files in `<data>/trainers/<TITLEID>/`;
+**Open trainers folder** opens it and **Refresh trainers** re-scans it. The
+card shows each trainer's own name, option labels, format and detected XBE
+build-timestamp checks; files made for another title id or with damaged headers
+are skipped with a warning. Option toggles persist in `selected.json` beside
+the files, and only files with at least one option enabled are armed (up to
+eight files per title, each with up to 100 options). Changes apply on the next
+launch.
+
+Both cores run armed trainers once before the game's entry point. The primary
+core injects the trainer code and `.xbtf` helpers into a new preloaded section
+of the in-memory `default.xbe` overlay and calls them before the original entry
+point. Core2 passes each armed trainer to xbased's native trainer loader as
+`xcheat=<path>|<states>` and advertises `trainers` in its manifest; without that
+manifest feature it launches without trainers and the workbench says the active
+core does not list trainer support. The disc image, firmware, HDD and memory
+cards are never modified.
+
+Trainers are console x86 code that runs before the game starts; a wrong trainer
+or option can crash or corrupt the title. Use trusted files and match the
+build where the trainer checks it. Log lines use `xgrid-trainers:` on the
+primary core and `xbased-native: cheats:` on Core2, and the game information
+panel lists trainer file and option counts for the title.
 
 ## Save states and power off
 

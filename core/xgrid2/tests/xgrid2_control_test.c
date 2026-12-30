@@ -286,6 +286,16 @@ static void test_cli_parse(void)
     CHECK(cli.disc != NULL && strcmp(cli.disc, "game.iso") == 0);
     CHECK(cli.extra_count == 1 && strcmp(cli.extra[0], "ram=64") == 0);
 
+    char *xcheat[] = {
+        "XGridCore2",
+        "game.iso",
+        "xcheat=C:\\trainers\\4D530004\\test.etm|10",
+    };
+    CHECK(xgrid2_cli_parse(3, xcheat, &cli, error, sizeof(error)) == 0);
+    CHECK(cli.disc != NULL && strcmp(cli.disc, "game.iso") == 0);
+    CHECK(cli.extra_count == 1 &&
+          strcmp(cli.extra[0], "xcheat=C:\\trainers\\4D530004\\test.etm|10") == 0);
+
     char *help[] = { "XGridCore2", "--help", "--bogus" };
     CHECK(xgrid2_cli_parse(3, help, &cli, error, sizeof(error)) == 0);
     CHECK(cli.help);

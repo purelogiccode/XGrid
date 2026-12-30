@@ -5,6 +5,7 @@ using System.IO;
 using XGrid.Core.Xemu;
 using XGrid.Frontend.Avalonia.Models;
 using XGrid.Frontend.Avalonia.Services;
+using XGrid.Frontend.Avalonia.Services.Trainers;
 using XGrid.Input;
 using Xunit;
 using XGridMouseButton = XGrid.Input.MouseButton;
@@ -1753,6 +1754,71 @@ public sealed class XemuLaunchPlanTests : IDisposable
         Assert.Equal(XemuCpuClock.Boost, primary.CpuClock);
         Assert.True(primary.CpuClockSupported);
         Assert.Contains("cpu_clock = 'boost'", XemuTomlWriter.Build(primary), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Create_PassesArmedTrainersToBothCoresAndGatesCore2ByManifestFeature()
+    {
+        const uint titleId = 0x4D530004u;
+        var catalog = new TrainerCatalog(_root);
+        string trainerPath = TrainerTestData.WriteEtm(
+            catalog.TitleDirectory(titleId),
+            "test.etm");
+        Assert.True(
+            catalog.SaveSelections(
+                titleId,
+                new Dictionary<string, string>(StringComparer.Ordinal) { ["test.etm"] = "10" },
+                out string saved),
+            saved);
+
+        EmulatorSettings settings = Settings();
+        string working = Path.Combine(_root, "work-trainers");
+        XemuLaunchSettings primary = XemuLaunchPlan.Create(
+            settings, null, 640, 480, working, gameTitleId: titleId);
+        Assert.True(primary.TrainersSupported);
+        XemuTrainerSelection selection = Assert.Single(primary.TrainerSelections);
+        Assert.Equal(trainerPath, selection.Path);
+        Assert.Equal("10", selection.States);
+        _ = XemuCoreProcess.WriteConfiguration(primary);
+        string trainerFile = Path.Combine(working, "xgrid-trainers.txt");
+        Assert.True(File.Exists(trainerFile));
+        Assert.Equal(
+            trainerPath + "|10" + Environment.NewLine,
+            File.ReadAllText(trainerFile));
+
+        XemuLaunchSettings otherTitle = XemuLaunchPlan.Create(
+            settings, null, 640, 480, working, gameTitleId: 0x4D539999u);
+        Assert.Empty(otherTitle.TrainerSelections);
+        _ = XemuCoreProcess.WriteConfiguration(otherTitle);
+        Assert.False(File.Exists(trainerFile));
+
+        string coreDirectory = Path.Combine(_root, "xbased-trainers");
+        Directory.CreateDirectory(coreDirectory);
+        string core = Path.Combine(coreDirectory, "XGridCore2.exe");
+        File.WriteAllBytes(core, [0]);
+        string manifest = Path.Combine(coreDirectory, CoreCapabilities.FileName);
+        File.WriteAllText(
+            manifest,
+            """{"core":"xbased","version":"1.4.10","renderers":["VULKAN"],"features":["playback","present","input","trainers"]}""");
+        settings.XemuCorePath = core;
+        XemuLaunchSettings enabled = XemuLaunchPlan.Create(
+            settings, null, 640, 480, working, gameTitleId: titleId);
+        Assert.True(enabled.TrainersSupported);
+        Assert.Single(enabled.TrainerSelections);
+        Assert.Contains(
+            XemuCoreProcess.BuildCore2Arguments(enabled),
+            value => string.Equals(value, "xcheat=" + trainerPath + "|10", StringComparison.Ordinal));
+
+        File.WriteAllText(
+            manifest,
+            """{"core":"xbased","version":"1.4.10","renderers":["VULKAN"],"features":["playback","present","input"]}""");
+        XemuLaunchSettings disabled = XemuLaunchPlan.Create(
+            settings, null, 640, 480, working, gameTitleId: titleId);
+        Assert.False(disabled.TrainersSupported);
+        Assert.Empty(disabled.TrainerSelections);
+        Assert.DoesNotContain(
+            XemuCoreProcess.BuildCore2Arguments(disabled),
+            value => value.StartsWith("xcheat=", StringComparison.Ordinal));
     }
 
     [Fact]

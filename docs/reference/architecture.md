@@ -632,6 +632,32 @@ save-state compatibility paths use the same reader. When the selected core's
 manifest lists `media`, the shell resolves its media service against that core
 instead of forcing the primary build.
 
+## Console trainers
+
+The shell's Memory and cheats workbench manages Xbox scene trainer files
+(`.etm`/`.xbtf`) under `<data>/trainers/<TITLEID>/`, saving the enabled option
+states in `selected.json`. Both cores execute armed trainers once before the
+title's entry point without changing the disc image:
+
+- The primary core reads `XGRID_TRAINERS_FILE` (written per launch as
+  `xemu/xgrid-trainers.txt`) in the block overlay. `core/xgrid-core/trainers/`
+  parses the trainer metadata and option states, extends the highest-VA XBE
+  section with a new preloaded block per selected trainer, patches the `.xbtf`
+  helper table and rewrites the encoded XBE entry to a start stub. The stubs
+  chain the selected trainers in order, restore registers and jump to the
+  original entry point. Messages use the `xgrid-trainers:` log prefix.
+- Core2 receives each armed trainer as an `xcheat=<path>|<states>` core option
+  and passes it to xbased's native trainer loader
+  (`core/xbased/native/core/xcheat.c`), which places the block before entry and
+  runs the same `.xbtf` helper routines. Its manifest advertises `trainers`; a
+  manifest without the feature launches without trainer options. Messages log
+  under `xbased-native: cheats:`.
+
+Both cores skip files for another title id or with damaged headers; the launch
+plan arms at most eight files and only those with at least one option enabled.
+The helper routines copied into the primary core's trainer module are the
+GPL-2.0-or-later XBMC4Xbox guest bytes recorded in `THIRD_PARTY_NOTICES.md`.
+
 ## Memory units
 
 A memory unit (XMU) is an 8 MiB FATX image in one of two expansion slots on a
