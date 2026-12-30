@@ -116,8 +116,9 @@ of the System tab and controls for features Core2 does not provide are hidden
 instead of being offered. This includes xemu BIOS/MCPX/EEPROM and HDD files,
 save-state session switches, video recording, the audio DSP switches, Chihiro
 settings, the developer/gdbstub tab, LAN/NAT-forward network controls and
-primary-only display controls such as HDR, exclusive fullscreen, explicit
-Vulkan device and custom shader runtime. Core2 draws the diagnostics and stats
+primary-only display controls such as HDR, exclusive fullscreen and custom
+shader runtime. Core2 supports **Preferred Vulkan GPU** when its manifest lists
+`vulkan-device`. Core2 draws the diagnostics and stats
 overlays and honours the overlay style options when its manifest lists the
 `overlay-diagnostics`, `overlay-stats`, `overlay-input` and `overlay-style`
 features, and input recording, TAS studio and `FRAME HASH` verification when it

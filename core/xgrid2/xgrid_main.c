@@ -3574,8 +3574,8 @@ static void usage(void)
             "                       [--fxaa 0|1] [--downsample 0|1|2|4]\n"
             "                       [--filter ID] [--color B C S G] [--crop L R T B]\n"
             "                       [--overscan N] [--anisotropy N] [--preset PATH]\n"
-            "                       [--preset-params TEXT] [--controller-kinds K,K,K,K]\n"
-            "                       [--volume 0..1]\n"
+            "                       [--preset-params TEXT] [--vulkan-device NAME]\n"
+            "                       [--controller-kinds K,K,K,K] [--volume 0..1]\n"
             "                       <disc.iso|.chd|.cci|folder> [xbased options: scale=2 audio=5.1 ...]\n"
             "       XGridCore2 -media-service (XGRID_CONTROL_FILE/TOKEN in the environment)\n");
 }
@@ -3629,6 +3629,7 @@ int main(int argc, char *argv[])
     const char *anisotropy_opt = NULL;
     const char *preset_opt = NULL;
     const char *preset_params_opt = NULL;
+    const char *vulkan_device_opt = NULL;
     const char *controller_kinds_opt = NULL;
     const char *volume_opt = NULL;
 
@@ -3701,6 +3702,10 @@ int main(int argc, char *argv[])
             preset_opt = argv[++i];
         } else if (!strcmp(a, "--preset-params") && i + 1 < argc) {
             preset_params_opt = argv[++i];
+        } else if (!strcmp(a, "--vulkan-device") && i + 1 < argc) {
+            vulkan_device_opt = argv[++i];
+        } else if (!strncmp(a, "--vulkan-device=", 16)) {
+            vulkan_device_opt = a + 16;
         } else if (!strcmp(a, "--controller-kinds") && i + 1 < argc) {
             controller_kinds_opt = argv[++i];
         } else if (!strcmp(a, "--volume") && i + 1 < argc) {
@@ -3905,6 +3910,14 @@ int main(int argc, char *argv[])
     }
     SDL_ShowWindow(win);
     update_display_hz();
+
+    if (vulkan_device_opt != NULL && vulkan_device_opt[0] != '\0') {
+#ifdef _WIN32
+        _putenv_s("XBASED_GPU", vulkan_device_opt);
+#else
+        setenv("XBASED_GPU", vulkan_device_opt, 1);
+#endif
+    }
 
     char why[512] = "";
     if (!nc_hle_gpu_init(why, sizeof(why))) {

@@ -205,7 +205,8 @@ These belong to the emulator and affect the picture before the final blit:
 - **Renderer** - Auto, OpenGL, Vulkan (when compiled) or Null. Auto picks
   Vulkan when the selected core reports it and otherwise uses OpenGL.
 - **Preferred Vulkan GPU** - exact physical device name from the core log;
-  empty selects the first compatible Vulkan GPU.
+  empty selects the first compatible Vulkan GPU. Core2 supports this when its
+  manifest lists `vulkan-device`.
 - **Internal resolution scale** - 1, 2, 3, 4, 5, 6 or 8 times the guest
   resolution. Higher scales cost GPU time and memory.
 - **Texture filtering** - linear or nearest.

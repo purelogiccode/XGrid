@@ -306,6 +306,12 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
             arguments.Add(settings.ShaderPresetParams.Trim());
         }
 
+        if (!string.IsNullOrWhiteSpace(settings.PreferredVulkanDevice))
+        {
+            arguments.Add("--vulkan-device");
+            arguments.Add(settings.PreferredVulkanDevice.Trim());
+        }
+
         arguments.Add("--controller-kinds");
         arguments.Add(string.Join(
             ",",

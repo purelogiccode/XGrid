@@ -407,6 +407,7 @@ public sealed class XemuCoreHostingTests : IDisposable
             Anisotropy = 8,
             ShaderPreset = "crt/crt-geom.slangp",
             ShaderPresetParams = "CRTgamma=2.4",
+            PreferredVulkanDevice = "AMD Radeon RX 7900 XTX",
             ControllerKinds = ["gamepad", "steering_wheel", "light_gun", "steel_battalion"],
             VolumeLimit = 0.5,
             DvdPath = @"C:\games\game.iso",
@@ -442,6 +443,8 @@ public sealed class XemuCoreHostingTests : IDisposable
         Has(arguments, "--preset");
         Has(arguments, "crt/crt-geom.slangp");
         Has(arguments, "--preset-params");
+        Has(arguments, "--vulkan-device");
+        Has(arguments, "AMD Radeon RX 7900 XTX");
         Has(arguments, "gamepad,steering_wheel,light_gun,steel_battalion");
         Has(arguments, "--volume");
         Has(arguments, "0.5");
@@ -514,6 +517,9 @@ public sealed class XemuCoreHostingTests : IDisposable
                 error => error.Contains("presentation filter", StringComparison.Ordinal));
         }
 
+        Assert.DoesNotContain(
+            (settings with { PreferredVulkanDevice = "AMD Radeon RX 7900 XTX" }).Validate(),
+            error => error.Contains("Vulkan device", StringComparison.Ordinal));
         Assert.True(XemuPresentationFilter.IsCore2Supported("CRT-SLOT"));
         Assert.False(XemuPresentationFilter.IsCore2Supported(XemuPresentationFilter.Cas));
     }
@@ -534,6 +540,7 @@ public sealed class XemuCoreHostingTests : IDisposable
         IReadOnlyList<string> arguments = XemuCoreProcess.BuildCore2Arguments(settings);
 
         Assert.DoesNotContain(arguments, argument => string.Equals(argument, "--fullscreen", StringComparison.Ordinal));
+        Assert.DoesNotContain(arguments, argument => string.Equals(argument, "--vulkan-device", StringComparison.Ordinal));
         Assert.Contains(arguments, argument => string.Equals(argument, "--aspect", StringComparison.Ordinal));
         Assert.Contains(arguments, argument => string.Equals(argument, "bilinear", StringComparison.Ordinal));
         Assert.DoesNotContain(arguments, argument => argument.StartsWith("voice", StringComparison.Ordinal));

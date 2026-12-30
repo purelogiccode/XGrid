@@ -104,7 +104,8 @@ See [Network play](Network-Play).
   notice appears at the top of System and controls for features Core2 does not
   provide are hidden: xemu firmware and HDD files, save-state session switches,
   recording, audio DSP switches, Chihiro, developer/gdbstub, LAN/NAT forwarding,
-  HDR, exclusive fullscreen, explicit Vulkan device and custom shader runtime.
+  HDR, exclusive fullscreen and custom shader runtime. Core2 supports
+  **Preferred Vulkan GPU** when its manifest lists `vulkan-device`.
   Core2 draws the diagnostics/stats overlays and honours overlay style when its
   manifest lists those features, and provides input recording, TAS studio and
   `FRAME HASH` when it lists `input-recording`, `tas` and `frame-hash`. Option

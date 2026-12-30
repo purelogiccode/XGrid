@@ -168,7 +168,7 @@ $manifest = [ordered]@{
         'events', 'diagnostics', 'screenshots', 'controller-kinds', 'network-nat',
         'save-states', 'guest-memory', 'cheats', 'mods',
         'input-recording', 'tas', 'frame-hash',
-        'frame-rate-limit', 'frame-skip', 'media',
+        'frame-rate-limit', 'frame-skip', 'media', 'vulkan-device',
         'overlay-diagnostics', 'overlay-stats', 'overlay-input', 'overlay-style'
     )
 }

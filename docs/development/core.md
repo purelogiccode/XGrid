@@ -570,6 +570,13 @@ player 1 slot A is selected. xbased patch 0008 reads those options when the
 communicator opens its streams, skipping disabled devices and applying gain with
 clamping to the 16-bit mono samples.
 
+The preferred Vulkan GPU maps to Core2's `--vulkan-device NAME` launch option.
+The host sets `XBASED_GPU` before `nc_hle_gpu_init()` so device enumeration uses
+it from the start. xbased patch 0009 makes `hle_vk_init()` keep the decimal
+`XBASED_GPU` index form and also match an exact physical-device name, falling
+back to the normal discrete/integrated order and logging it when the requested
+device is absent. The manifest advertises `vulkan-device`.
+
 Presentation uses the `DISPLAY` commands: `PRESENT_FILTER`, `PRESENT_FPS_LIMIT`,
 `PRESENT_FPS_OVERLAY`, `PRESENT_DIAGNOSTIC_OVERLAY`, `PRESENT_FRAME_SKIP`,
 `PRESENT_COLOR` and `PRESENT_GEOMETRY`. Host audio uses `AUDIO`: no argument

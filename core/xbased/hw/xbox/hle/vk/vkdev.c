@@ -531,14 +531,32 @@ static int vk_init_one(void)
         vkEnumeratePhysicalDevices(v->inst, &na, all);
         int best = -1, best_rank = -1;
         const char *pick = getenv("XBASED_GPU") ? getenv("XBASED_GPU") : nc_debug_get("gpu");
+        bool pick_is_index = false;
+        long pick_index = -1;
+        if (pick && pick[0]) {
+            char *end = NULL;
+            const long value = strtol(pick, &end, 10);
+            if (end != pick && *end == '\0' && value >= 0) {
+                pick_is_index = true;
+                pick_index = value;
+            }
+        }
+        bool pick_found = pick == NULL || pick[0] == '\0';
         for (uint32_t i = 0; i < na; i++) {
             VkPhysicalDeviceProperties p;
             vkGetPhysicalDeviceProperties(all[i], &p);
-            const int rank = pick                                                ? (atoi(pick) == (int)i ? 9 : 0)
-                             : p.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU   ? 4
-                             : p.deviceType == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU ? 3
-                             : p.deviceType == VK_PHYSICAL_DEVICE_TYPE_VIRTUAL_GPU    ? 2
-                                                                                      : 1;
+            int rank = p.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU   ? 4
+                       : p.deviceType == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU ? 3
+                       : p.deviceType == VK_PHYSICAL_DEVICE_TYPE_VIRTUAL_GPU    ? 2
+                                                                                : 1;
+            if (pick && pick[0]) {
+                const bool match = pick_is_index ? pick_index == (long)i
+                                                 : strcmp(p.deviceName, pick) == 0;
+                if (match) {
+                    rank = 9;
+                    pick_found = true;
+                }
+            }
             hle_log("xbased-hle-back", "vk: GPU %u: %s (type %d)", i, p.deviceName, p.deviceType);
             if (rank > best_rank) {
                 best = (int)i;
@@ -546,8 +564,12 @@ static int vk_init_one(void)
             }
         }
         v->phys = all[best];
+        vkGetPhysicalDeviceProperties(v->phys, &v->props);
+        if (!pick_found) {
+            hle_log("xbased-hle-back", "vk: requested GPU \"%s\" was not found; using \"%s\"",
+                    pick, v->props.deviceName);
+        }
     }
-    vkGetPhysicalDeviceProperties(v->phys, &v->props);
     vkGetPhysicalDeviceMemoryProperties(v->phys, &v->mem);
 
     VkQueueFamilyProperties qf[16];
