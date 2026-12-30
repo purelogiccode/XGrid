@@ -28,6 +28,7 @@ add_executable(XGridCore2
   xgrid2_events.c
   xgrid2_filter.c
   xgrid2_frame_hash.c
+  xgrid2_hotkeys.c
   xgrid2_input.c
   xgrid2_layout.c
   xgrid2_media.c
@@ -64,8 +65,10 @@ add_executable(XGridCore2HostTests EXCLUDE_FROM_ALL
   tests/xgrid2_control_test.c
   xgrid2_cli.c
   xgrid2_control.c
+  xgrid2_events.c
   xgrid2_filter.c
   xgrid2_frame_hash.c
+  xgrid2_hotkeys.c
   xgrid2_input.c
   xgrid2_layout.c
   xgrid2_media.c

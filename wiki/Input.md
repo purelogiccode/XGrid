@@ -51,7 +51,8 @@ action row also picks its gamepad source and an optional mouse button.
 - Assigned gamepads keep publishing while the separate game window has focus;
   keyboard mappings and shell-only shortcuts need the shell window. The game
   window forwards F6, F7, F9, P and F10 and handles F8, F11, Space, Alt+Enter
-  and Esc itself.
+  and Esc itself. The secondary xbased core's `Console2` window provides the
+  same shortcuts and reports focus/minimize changes for auto-pause.
 - Mouse stick and mouse buttons drive player 1. Click the core game window to
   capture the mouse when the mouse stick or a mouse button binding is active;
   Esc or leaving the window releases it. The core forwards relative motion and
