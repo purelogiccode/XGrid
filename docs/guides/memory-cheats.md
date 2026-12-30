@@ -15,8 +15,9 @@ chunk larger work and the hex viewer never requests more than 256 bytes.
 Both cores implement these `MEMORY` commands. Core2 advertises `guest-memory`
 in its `xgrid-core.json` manifest and exposes the same 64/128 MiB guest RAM
 window, so the hex viewer, scans, watch freezes and per-title patch writes work
-on a Core2 launch as well. Scripted cheats use separate `CHEAT` commands and
-remain limited to cores whose manifest lists `cheats`.
+on a Core2 launch as well. Both cores also implement the scripted-cheat
+`CHEAT` commands; Core2 advertises `cheats` and runs the same w8/w16/w32/wf,
+if/else/end and pointer-chain VM once per guest frame.
 
 ## Hex viewer
 
@@ -181,11 +182,12 @@ the script immediately with no confirmation. Toggles persist back to the
 per-title cheat file, and compile problems are shown on the script row so a
 broken script cannot be enabled.
 
-The core runs enabled scripts in a small VM once per published guest frame
-through a main-loop bottom half on the CPU thread under the BQL; guest memory is
-reached through the CPU's virtual-memory debug path. Disabling, changing titles, powering off or closing
-the session clears the core's script list; the next title start re-uploads the
-saved enabled scripts.
+The core runs enabled scripts in a small VM once per published guest frame:
+the primary core uses a main-loop bottom half on the CPU thread under the BQL
+and the CPU's virtual-memory debug path, while Core2 runs the same VM on its
+vblank hook with xbased's guest-memory mapping. Disabling, changing titles,
+powering off or closing the session clears the core's script list; the next
+title start re-uploads the saved enabled scripts.
 
 The line syntax is the community `cheats.txt` format:
 

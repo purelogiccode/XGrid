@@ -132,8 +132,13 @@ return `ERR` with a stable status so the shell can degrade cleanly.
   Core2 actually supports.
 - [ ] Memory units and peripherals: `XMU` attach/detach/status/path and
   controller/communicator mapping.
-- [ ] Cheats and mods: xbased core cheat/mods hooks, manifest handoff and cheat
-  runtime commands.
+- [x] Scripted cheats: `CHEAT CLEAR/ADD/LINE/SET` over xbased's native cheat
+  engine, with a recorded upstream patch making the engine safe for live host
+  commands while the guest CPU thread runs its vblank cheat pass; the manifest
+  advertises `cheats` and the shell's scripted-cheat workbench uploads and
+  toggles scripts on Core2.
+- [ ] Mods: xbased mods manifest handoff, disc file overlays and XBE patches
+  driven by the shell's community-mod manager.
 - [ ] Input recording/replay and TAS commands, plus frame-hash verification.
 - [ ] Video/audio recording where Core2 can capture its own Vulkan picture and
   mixed audio; otherwise report the capability as absent.

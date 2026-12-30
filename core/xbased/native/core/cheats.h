@@ -3,9 +3,11 @@
  * (mods/README.md has the format). The engine is pure C: the guest's memory
  * through callbacks (mods.c gives it the VM's, the host tests a fake one).
  *
- * The cheats and their lines come in at boot, before the guest runs;
- * nc_cheat_set may come from any thread; nc_cheats_run runs on the guest
- * CPU's thread with the guest stopped.
+ * The cheats and their lines come in at boot, before the guest runs, or live
+ * from the host (XGrid's CHEAT commands): the engine serialises its state, so
+ * nc_cheat_add, nc_cheat_line, nc_cheat_set and nc_cheats_reset may come from
+ * any thread; nc_cheats_run runs on the guest CPU's thread with the guest
+ * stopped.
  */
 #ifndef NATIVE_CORE_CHEATS_H
 #define NATIVE_CORE_CHEATS_H

@@ -468,6 +468,67 @@ static int parse_memory(char **parts, int count,
     return -1;
 }
 
+static int parse_cheat(char **parts, int count,
+                       Xgrid2ControlRequest *request)
+{
+    if (count == 2 && strcmp(parts[1], "CLEAR") == 0) {
+        return parse_simple(request, XGRID_CMD_CHEAT_CLEAR, XGRID2_RESULT_PLAIN);
+    }
+    if (count == 5 && strcmp(parts[1], "ADD") == 0) {
+        int32_t enabled;
+        int32_t once;
+        if (!parse_i32(parts[2], 0, 1, &enabled) ||
+            !parse_i32(parts[3], 0, 1, &once)) {
+            return -1;
+        }
+        char *name = decode_arg(parts[4]);
+        if (name == NULL || name[0] == '\0') {
+            free(name);
+            return -1;
+        }
+        request->id = XGRID_CMD_CHEAT_ADD;
+        request->argc = 2;
+        request->args[0] = enabled;
+        request->args[1] = once;
+        request->text = name;
+        request->result = XGRID2_RESULT_INT;
+        return 0;
+    }
+    if (count == 4 && strcmp(parts[1], "LINE") == 0) {
+        uint32_t index;
+        if (!parse_u32(parts[2], INT32_MAX, &index)) {
+            return -1;
+        }
+        char *line = decode_arg(parts[3]);
+        if (line == NULL || line[0] == '\0') {
+            free(line);
+            return -1;
+        }
+        request->id = XGRID_CMD_CHEAT_LINE;
+        request->argc = 1;
+        request->args[0] = (int32_t)index;
+        request->text = line;
+        request->result = XGRID2_RESULT_STRING;
+        return 0;
+    }
+    if (count == 4 && strcmp(parts[1], "SET") == 0) {
+        uint32_t index;
+        int32_t enabled;
+        if (!parse_u32(parts[2], INT32_MAX, &index) ||
+            !parse_i32(parts[3], 0, 1, &enabled)) {
+            return -1;
+        }
+        request->id = XGRID_CMD_CHEAT_SET;
+        request->argc = 2;
+        request->args[0] = (int32_t)index;
+        request->args[1] = enabled;
+        /* The shell reads the result as an integer status (0 or -2). */
+        request->result = XGRID2_RESULT_INT;
+        return 0;
+    }
+    return -1;
+}
+
 static int parse_command(char **parts, int count,
                          Xgrid2ControlRequest *request)
 {
@@ -581,6 +642,9 @@ static int parse_command(char **parts, int count,
     }
     if (strcmp(parts[0], "MEMORY") == 0) {
         return parse_memory(parts, count, request);
+    }
+    if (strcmp(parts[0], "CHEAT") == 0) {
+        return parse_cheat(parts, count, request);
     }
 
     return -1;
