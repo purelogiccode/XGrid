@@ -548,6 +548,16 @@ write a temporary copy of a detached card, verify the result, and only then
 replace the image; a card mounted on a running core cannot be edited. Creating
 a blank card is likewise a host-side image write before attachment.
 
+The secondary xbased core (Core2) manifest does not advertise `memory-units`:
+xbased has one folder-backed unit under `mu/`, not per-slot 8 MiB FATX images,
+and its launch validation rejects memory-card image paths. Core2 recognises the
+`XMU` commands with a stable unsupported result instead of an unknown-command
+error: `XMU STATUS` returns `Failed` (3), `XMU ERROR` explains the unsupported
+change, `XMU ATTACH`/`XMU DETACH` return `ERR -2`, `XMU ATTACHED` returns 0 and
+`XMU PATH` returns an empty string. The shell disables memory-card attach,
+create and edit controls while a core without `memory-units` is selected or
+running.
+
 ## Xbox Live Communicator
 
 An Xbox Live Communicator (XBLC) is an emulated USB `045e:0283` device attached
@@ -568,6 +578,14 @@ silence, the capture backlog is capped at 100 ms and the earpiece queue at
 200 ms. `[audio.xblc]` selects microphone and earpiece enable and their 0-2
 gains. `xgrid-core/audio/xgrid-xblc.c` holds the frame-sample, rate-index and
 gain helpers and the `test-xgrid-xblc` unit test.
+
+Core2 attaches the Communicator in player 1 slot A with `voice=1` and maps the
+shell's microphone/earpiece switches and gains to xbased's `voicemic=0|1`,
+`voicemicgain=G`, `voiceear=0|1` and `voiceeargain=G` options (patch 0008).
+xbased opens the host recording/playback streams only when the corresponding
+part is enabled, scales 16-bit mono samples for the configured gain and leaves
+the defaults enabled at 100%. Other Communicator slots are rejected before
+launch.
 
 ## Audio path
 

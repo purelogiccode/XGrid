@@ -546,6 +546,21 @@ boot and has no live block-backend replacement, so its manifest omits
 `disc-swap` and the shell disables live disc-change controls while Core2 runs.
 `XGridCore2HostTests` covers the command parser shapes.
 
+Core2's `XMU` commands use the same stable unsupported contract because xbased's
+single folder-backed memory unit is not an 8 MiB FATX image: `XMU STATUS`
+returns `Failed` (3), `XMU ERROR` explains the unsupported operation,
+`XMU ATTACH`/`DETACH` return `ERR -2`, `ATTACHED` returns 0 and `PATH` returns
+empty. The manifest omits `memory-units`; `SupportsMemoryUnits` resolves the
+selected or running core and the Memory cards page disables attach/create/edit
+while a core without support is active. `XGridCore2HostTests` covers the XMU
+parser shapes.
+
+For the Communicator, `BuildCore2Arguments` emits `voice=1` plus
+`voicemic=0|1`, `voicemicgain=G`, `voiceear=0|1` and `voiceeargain=G` when
+player 1 slot A is selected. xbased patch 0008 reads those options when the
+communicator opens its streams, skipping disabled devices and applying gain with
+clamping to the 16-bit mono samples.
+
 Presentation uses the `DISPLAY` commands: `PRESENT_FILTER`, `PRESENT_FPS_LIMIT`,
 `PRESENT_FPS_OVERLAY`, `PRESENT_DIAGNOSTIC_OVERLAY`, `PRESENT_FRAME_SKIP`,
 `PRESENT_COLOR` and `PRESENT_GEOMETRY`. Host audio uses `AUDIO`: no argument

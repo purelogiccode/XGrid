@@ -923,8 +923,15 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     /// <summary>Gets a value indicating whether the running core can change discs.</summary>
     public bool HasDiscChange => _discs?.IsSupported == true;
 
-    /// <summary>Gets the running core's memory-unit controls, or null.</summary>
-    public ICoreMemoryCards? CoreMemoryCards => IsRunning ? _core.MemoryCards : null;
+    /// <summary>Gets the running core's memory-unit controls, or null when unsupported.</summary>
+    public ICoreMemoryCards? CoreMemoryCards => IsRunning && ActiveCoreFeatures.SupportsMemoryUnits
+        ? _core.MemoryCards
+        : null;
+
+    /// <summary>Gets a value indicating whether the selected or running core supports memory units.</summary>
+    public bool SupportsMemoryUnits => (IsRunning
+        ? ActiveCoreFeatures
+        : CoreFeatureSet.Resolve(Config)).SupportsMemoryUnits;
 
     /// <summary>
     /// Returns true when the image at the given path is the hard disk the
@@ -3010,6 +3017,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _activeSnapshotStorePath = SaveStateStoreFingerprint.ResolveStorePath(launch);
         OnPropertyChanged(nameof(ActiveCoreSummary));
         OnPropertyChanged(nameof(ActiveCorePathText));
+        OnPropertyChanged(nameof(SupportsMemoryUnits));
         AddLog(
             LogLevel.Info,
             "Core: " + CoreIdentity.Describe(capabilities, _activeCoreId) + " - " + launch.CorePath,
@@ -6959,6 +6967,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             SetPlaylistContext(null, 0);
             OnPropertyChanged(nameof(HasSaveStates));
             OnPropertyChanged(nameof(HasPlayback));
+            OnPropertyChanged(nameof(SupportsMemoryUnits));
             OnPropertyChanged(nameof(HasDiscChange));
             OnPropertyChanged(nameof(ShowExternalDisplayHint));
             OnPropertyChanged(nameof(OpenDiscHint));

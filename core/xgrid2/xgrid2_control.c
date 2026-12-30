@@ -502,6 +502,109 @@ static int parse_disc(char **parts, int count,
     return -1;
 }
 
+static bool parse_xmu_slot(const char *text, int32_t *player, int32_t *slot,
+                           const char **rest)
+{
+    if (text == NULL || text[0] == '\0') {
+        return false;
+    }
+    const char *p = text;
+    int64_t player_value = 0;
+    bool digits = false;
+    while (*p >= '0' && *p <= '9') {
+        player_value = player_value * 10 + (*p - '0');
+        if (player_value > INT32_MAX) {
+            return false;
+        }
+        digits = true;
+        p++;
+    }
+    if (!digits || *p != ':') {
+        return false;
+    }
+    p++;
+    int64_t slot_value = 0;
+    digits = false;
+    while (*p >= '0' && *p <= '9') {
+        slot_value = slot_value * 10 + (*p - '0');
+        if (slot_value > INT32_MAX) {
+            return false;
+        }
+        digits = true;
+        p++;
+    }
+    if (!digits) {
+        return false;
+    }
+    if (rest != NULL) {
+        if (*p != ':') {
+            return false;
+        }
+        *rest = p + 1;
+    } else if (*p != '\0') {
+        return false;
+    }
+    *player = (int32_t)player_value;
+    *slot = (int32_t)slot_value;
+    return true;
+}
+
+static int parse_xmu(char **parts, int count, Xgrid2ControlRequest *request)
+{
+    if (count < 2) {
+        return -1;
+    }
+    if (count == 2 && strcmp(parts[1], "STATUS") == 0) {
+        return parse_simple(request, XGRID_CMD_XMU_STATUS, XGRID2_RESULT_INT);
+    }
+    if (count == 2 && strcmp(parts[1], "ERROR") == 0) {
+        return parse_simple(request, XGRID_CMD_XMU_ERROR, XGRID2_RESULT_STRING);
+    }
+    if (count != 3) {
+        return -1;
+    }
+    int32_t player = 0;
+    int32_t slot = 0;
+    if (strcmp(parts[1], "ATTACH") == 0) {
+        const char *encoded = NULL;
+        if (!parse_xmu_slot(parts[2], &player, &slot, &encoded) ||
+            encoded == NULL || encoded[0] == '\0') {
+            return -1;
+        }
+        char *path = decode_arg(encoded);
+        if (path == NULL || path[0] == '\0') {
+            free(path);
+            return -1;
+        }
+        request->id = XGRID_CMD_XMU_ATTACH;
+        request->argc = 2;
+        request->args[0] = player;
+        request->args[1] = slot;
+        request->text = path;
+        request->result = XGRID2_RESULT_PLAIN;
+        return 0;
+    }
+    if (!parse_xmu_slot(parts[2], &player, &slot, NULL)) {
+        return -1;
+    }
+    if (strcmp(parts[1], "DETACH") == 0) {
+        request->id = XGRID_CMD_XMU_DETACH;
+        request->result = XGRID2_RESULT_PLAIN;
+    } else if (strcmp(parts[1], "ATTACHED") == 0) {
+        request->id = XGRID_CMD_XMU_ATTACHED;
+        request->result = XGRID2_RESULT_INT;
+    } else if (strcmp(parts[1], "PATH") == 0) {
+        request->id = XGRID_CMD_XMU_PATH;
+        request->result = XGRID2_RESULT_STRING;
+    } else {
+        return -1;
+    }
+    request->argc = 2;
+    request->args[0] = player;
+    request->args[1] = slot;
+    return 0;
+}
+
 static int parse_memory(char **parts, int count,
                         Xgrid2ControlRequest *request)
 {
@@ -948,6 +1051,9 @@ static int parse_command(char **parts, int count,
     }
     if (strcmp(parts[0], "DISC") == 0) {
         return parse_disc(parts, count, request);
+    }
+    if (strcmp(parts[0], "XMU") == 0) {
+        return parse_xmu(parts, count, request);
     }
     if (strcmp(parts[0], "MEMORY") == 0) {
         return parse_memory(parts, count, request);

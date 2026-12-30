@@ -2523,6 +2523,34 @@ static bool control_apply_command(const char *line, char **reply, bool *close_co
     case XGRID_CMD_DISC_EJECT:
         resp.status = -2;
         break;
+    case XGRID_CMD_XMU_STATUS:
+        /* xbased has one folder-backed unit, not per-slot FATX images. */
+        resp.value = XGRID_XMU_FAILED;
+        break;
+    case XGRID_CMD_XMU_ERROR:
+        resp.text = "Memory units are not supported by the xbased core.";
+        break;
+    case XGRID_CMD_XMU_ATTACH:
+    case XGRID_CMD_XMU_DETACH:
+        resp.status = -2;
+        break;
+    case XGRID_CMD_XMU_ATTACHED:
+        /* primary returns -1 for an out-of-range slot: an int result, not ERR */
+        if (req.argc < 2 || req.args[0] < 0 || req.args[0] >= XGRID_XMU_PLAYERS ||
+            req.args[1] < 0 || req.args[1] >= XGRID_XMU_SLOTS) {
+            resp.value = -1;
+        } else {
+            resp.value = 0;
+        }
+        break;
+    case XGRID_CMD_XMU_PATH:
+        if (req.argc < 2 || req.args[0] < 0 || req.args[0] >= XGRID_XMU_PLAYERS ||
+            req.args[1] < 0 || req.args[1] >= XGRID_XMU_SLOTS) {
+            resp.status = -2;
+        } else {
+            resp.text = "";
+        }
+        break;
     case XGRID_CMD_MEMORY_SIZE:
         resp.value = (int32_t)memory_size_bytes();
         break;

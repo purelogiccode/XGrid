@@ -146,6 +146,11 @@ and the microphone/earpiece options are written to `[audio.xblc]`. If a memory
 card is configured in the same slot, the launch is refused until one of them
 moves.
 
+The secondary xbased core (Core2) supports the Communicator only in Player 1
+slot A. Its microphone and earpiece switches and 0-200% gains apply there too;
+disabled parts leave the host device closed and enabled parts scale the mono
+voice samples.
+
 ## Null sink and headless runs
 
 **Null (no output)** is QEMU's null sink. It decodes and mixes the guest audio

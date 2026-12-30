@@ -68,6 +68,10 @@ typedef struct Comm {
     uint64_t in_packets, out_packets, in_short;
     SDL_AudioStream *mic, *ear;
     bool opened;
+    bool mic_enabled, ear_enabled;
+    double mic_gain, ear_gain;
+    uint8_t *ear_scaled;
+    size_t ear_scaled_cap;
     SDL_AudioSpec wav_spec;             /* NC_VOICE_IN_WAV: the file, looped through mic */
     uint8_t *wav;
     uint32_t wav_len;
@@ -111,12 +115,86 @@ static void SDLCALL mic_put(void *opaque, SDL_AudioStream *s, int additional, in
 }
 #endif
 
+static double voice_gain(const char *name, double fallback)
+{
+    const char *v = getenv(name);
+    if (v == NULL || v[0] == '\0') {
+        return fallback;
+    }
+    char *end = NULL;
+    const double gain = strtod(v, &end);
+    if (end == v || *end != '\0' || !(gain >= 0.0) || gain > 2.0) {
+        return fallback;
+    }
+    return gain;
+}
+
+static bool voice_flag(const char *name, bool fallback)
+{
+    const char *v = getenv(name);
+    if (v == NULL || v[0] == '\0') {
+        return fallback;
+    }
+    return atoi(v) != 0;
+}
+
+static void voice_options(Comm *c)
+{
+    c->mic_enabled = voice_flag("NC_VOICE_MIC", true);
+    c->mic_gain = voice_gain("NC_VOICE_MIC_GAIN", 1.0);
+    c->ear_enabled = voice_flag("NC_VOICE_EAR", true);
+    c->ear_gain = voice_gain("NC_VOICE_EAR_GAIN", 1.0);
+}
+
+static void apply_gain(uint8_t *p, int bytes, double gain)
+{
+    if (bytes < 2 || gain == 1.0) {
+        return;
+    }
+    const int count = bytes / 2;
+    for (int i = 0; i < count; i++) {
+        const int16_t sample = (int16_t)((uint16_t)p[2 * i] | ((uint16_t)p[2 * i + 1] << 8));
+        double value = (double)sample * gain;
+        if (value > 32767.0) {
+            value = 32767.0;
+        } else if (value < -32768.0) {
+            value = -32768.0;
+        }
+        const int16_t scaled = (int16_t)(value >= 0.0 ? value + 0.5 : value - 0.5);
+        p[2 * i] = (uint8_t)((uint16_t)scaled & 0xffu);
+        p[2 * i + 1] = (uint8_t)((uint16_t)scaled >> 8);
+    }
+}
+
+static const uint8_t *ear_scaled(Comm *c, const uint8_t *buf, int len)
+{
+    if (len <= 0 || c->ear_gain == 1.0) {
+        return buf;
+    }
+    if ((size_t)len > c->ear_scaled_cap) {
+        uint8_t *grown = realloc(c->ear_scaled, (size_t)len);
+        if (grown == NULL) {
+            return buf;
+        }
+        c->ear_scaled = grown;
+        c->ear_scaled_cap = (size_t)len;
+    }
+    memcpy(c->ear_scaled, buf, (size_t)len);
+    apply_gain(c->ear_scaled, len, c->ear_gain);
+    return c->ear_scaled;
+}
+
 static void streams_open(Comm *c)
 {
     if (c->opened) {
         return;
     }
+    voice_options(c);
     c->opened = true;
+    if (!c->mic_enabled && !c->ear_enabled) {
+        nc_log("xbased-native-usb", "communicator: microphone and earpiece off");
+        return;
+    }
 #ifndef XBASED_UWP
     if (!SDL_InitSubSystem(SDL_INIT_AUDIO)) {
         nc_log("xbased-native-usb", "communicator: no audio (%s)", SDL_GetError());
@@ -130,7 +208,9 @@ static void streams_open(Comm *c)
 #else
     const char *wav = NULL;
 #endif
-    if (wav && wav[0]) {
+    if (!c->mic_enabled) {
+        nc_log("xbased-native-usb", "communicator: the microphone is off");
+    } else if (wav && wav[0]) {
         if (SDL_LoadWAV(wav, &c->wav_spec, &c->wav, &c->wav_len)) {
             c->mic = SDL_CreateAudioStream(&c->wav_spec, &spec);
             nc_log("xbased-native-usb", "communicator: the microphone is %s (%d Hz, %d channel(s))", wav,
@@ -153,6 +233,10 @@ static void streams_open(Comm *c)
             nc_log("xbased-native-usb", "communicator: no microphone (%s)", SDL_GetError());
         }
 #endif
+    }
+    if (!c->ear_enabled) {
+        nc_log("xbased-native-usb", "communicator: the earpiece is off");
+        return;
     }
 #ifdef XBASED_UWP
     c->ear = uwp_audio_open(&spec, 0, NULL, NULL);     /* (uwp_audio.c) */
@@ -212,6 +296,7 @@ static int comm_data(NcUsbDev *d, bool in, int ep, uint8_t *buf, int len)
             }
             got = SDL_GetAudioStreamData(c->mic, buf, n);
             got = got < 0 ? 0 : got;
+            apply_gain(buf, got, c->mic_gain);
         }
         if (got < n) {
             memset(buf + got, 0, (size_t)(n - got));
@@ -228,14 +313,15 @@ static int comm_data(NcUsbDev *d, bool in, int ep, uint8_t *buf, int len)
         c->out_packets++;
         c->out_frames++;
         if (len > 0) {
+            const uint8_t *out = c->ear_enabled ? ear_scaled(c, buf, len) : buf;
             if (c->ear) {
                 if (SDL_GetAudioStreamQueued(c->ear) > (int)c->rate * 2 / 5) {
                     SDL_ClearAudioStream(c->ear);   /* 200 ms behind: caught up */
                 }
-                SDL_PutAudioStreamData(c->ear, buf, len);
+                SDL_PutAudioStreamData(c->ear, out, len);
             }
             if (c->out_raw) {
-                fwrite(buf, 1, (size_t)len, c->out_raw);
+                fwrite(out, 1, (size_t)len, c->out_raw);
             }
         }
         return len;
@@ -324,6 +410,7 @@ void nc_comm_end(void)
         Comm *c = g_comms;
         g_comms = c->next;
         SDL_free(c->wav);
+        free(c->ear_scaled);
         free(c);
     }
 }

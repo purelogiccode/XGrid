@@ -148,8 +148,16 @@ return `ERR` with a stable status so the shell can degrade cleanly.
   BACKEND`/`DEVICE` accept and store choices for the next launch; `AUDIO
   REOPEN` reports the SDL stream has no separate endpoint to reopen. Volume is
   the launch volume and pause uses the playback `PAUSE` command.
-- [ ] Memory units and peripherals: `XMU` attach/detach/status/path and
-  controller/communicator mapping.
+- [ ] Memory units: image-backed `XMU` attach/detach/status/path. Core2 returns
+  a stable unsupported command result (`XMU STATUS` Failed, `XMU ERROR` message,
+  `XMU ATTACH`/`DETACH` `ERR -2`, `ATTACHED` 0, `PATH` empty) and the manifest
+  omits `memory-units`, so the shell gates memory-card controls. xbased's single
+  folder-backed unit is not an 8 MiB FATX image yet.
+- [x] Controller and Communicator mapping: controller kinds are mapped per port
+  (Steel Battalion, light gun, wheel, gamepad); the Communicator attaches in
+  player 1 slot A with `voice=1` and its microphone/earpiece enable switches and
+  0-200% gains map to xbased's `voicemic`/`voicemicgain`/`voiceear`/`voiceeargain`
+  options (patch 0008). Other Communicator slots remain rejected.
 - [x] Scripted cheats: `CHEAT CLEAR/ADD/LINE/SET` over xbased's native cheat
   engine, with a recorded upstream patch making the engine safe for live host
   commands while the guest CPU thread runs its vblank cheat pass; the manifest

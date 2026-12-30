@@ -22,7 +22,8 @@ void nc_apu_set_hrtf(bool on);      /* dev/apu/apu.c */
  * nc_options_apply's), as the process found them: each run's options start
  * from those, as a fresh process's would, not from the last run's. */
 static const char *const k_env[] = {
-    "NC_RAM_MB", "NC_ARC_REGION", "NC_PAD_MASK", "NC_VOICE", "NC_MU", "XBASED_HLE_UNCAP", "XBASED_HLE_FPSCAP",
+    "NC_RAM_MB", "NC_ARC_REGION", "NC_PAD_MASK", "NC_VOICE", "NC_VOICE_MIC", "NC_VOICE_MIC_GAIN",
+    "NC_VOICE_EAR", "NC_VOICE_EAR_GAIN", "NC_MU", "XBASED_HLE_UNCAP", "XBASED_HLE_FPSCAP",
 };
 #define NENV (sizeof(k_env) / sizeof(k_env[0]))
 static bool g_env_kept;
@@ -143,6 +144,14 @@ bool nc_option(NcOptions *o, const char *arg)
         } else {
             unsetenv("NC_VOICE");
         }
+    } else if ((v = value(arg, "voicemic="))) {
+        setenv("NC_VOICE_MIC", atoi(v) != 0 ? "1" : "0", 1);
+    } else if ((v = value(arg, "voicemicgain="))) {
+        setenv("NC_VOICE_MIC_GAIN", v, 1);
+    } else if ((v = value(arg, "voiceear="))) {
+        setenv("NC_VOICE_EAR", atoi(v) != 0 ? "1" : "0", 1);
+    } else if ((v = value(arg, "voiceeargain="))) {
+        setenv("NC_VOICE_EAR_GAIN", v, 1);
     } else if ((v = value(arg, "mu="))) {
         /* a memory unit in player 1's controller (dev/xmu.c), read at boot */
         if (atoi(v) != 0) {

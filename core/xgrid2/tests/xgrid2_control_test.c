@@ -120,6 +120,58 @@ static void test_disc_parse(void)
     CHECK(xgrid2_control_parse_line("DISC UNKNOWN", &req) != 0);
 }
 
+static void test_xmu_parse(void)
+{
+    Xgrid2ControlRequest req;
+    CHECK(xgrid2_control_parse_line("XMU STATUS", &req) == 0);
+    CHECK(req.id == XGRID_CMD_XMU_STATUS && req.result == XGRID2_RESULT_INT);
+    xgrid2_control_request_clear(&req);
+
+    CHECK(xgrid2_control_parse_line("XMU ERROR", &req) == 0);
+    CHECK(req.id == XGRID_CMD_XMU_ERROR && req.result == XGRID2_RESULT_STRING);
+    xgrid2_control_request_clear(&req);
+
+    CHECK(xgrid2_control_parse_line("XMU DETACH 2:1", &req) == 0);
+    CHECK(req.id == XGRID_CMD_XMU_DETACH && req.result == XGRID2_RESULT_PLAIN);
+    CHECK(req.argc == 2 && req.args[0] == 2 && req.args[1] == 1);
+    xgrid2_control_request_clear(&req);
+
+    CHECK(xgrid2_control_parse_line("XMU ATTACHED 0:1", &req) == 0);
+    CHECK(req.id == XGRID_CMD_XMU_ATTACHED && req.result == XGRID2_RESULT_INT);
+    CHECK(req.argc == 2 && req.args[0] == 0 && req.args[1] == 1);
+    xgrid2_control_request_clear(&req);
+
+    CHECK(xgrid2_control_parse_line("XMU PATH 3:0", &req) == 0);
+    CHECK(req.id == XGRID_CMD_XMU_PATH && req.result == XGRID2_RESULT_STRING);
+    CHECK(req.argc == 2 && req.args[0] == 3 && req.args[1] == 0);
+    xgrid2_control_request_clear(&req);
+
+    const char *path = "C:\\cards\\player1-a.img";
+    char *encoded = xgrid2_base64_encode(path, strlen(path));
+    CHECK(encoded != NULL);
+    if (encoded != NULL) {
+        char line[256];
+        snprintf(line, sizeof(line), "XMU ATTACH 1:0:%s", encoded);
+        CHECK(xgrid2_control_parse_line(line, &req) == 0);
+        CHECK(req.id == XGRID_CMD_XMU_ATTACH &&
+              req.result == XGRID2_RESULT_PLAIN);
+        CHECK(req.argc == 2 && req.args[0] == 1 && req.args[1] == 0);
+        CHECK(req.text != NULL && strcmp(req.text, path) == 0);
+        xgrid2_control_request_clear(&req);
+
+        snprintf(line, sizeof(line), "XMU ATTACH 1:0:%s:extra", encoded);
+        CHECK(xgrid2_control_parse_line(line, &req) != 0);
+        free(encoded);
+    }
+
+    CHECK(xgrid2_control_parse_line("XMU ATTACH 1:0", &req) != 0);
+    CHECK(xgrid2_control_parse_line("XMU ATTACH 1:0:not-base64", &req) != 0);
+    CHECK(xgrid2_control_parse_line("XMU DETACH 1", &req) != 0);
+    CHECK(xgrid2_control_parse_line("XMU DETACH -1:0", &req) != 0);
+    CHECK(xgrid2_control_parse_line("XMU ATTACHED 0:1:extra", &req) != 0);
+    CHECK(xgrid2_control_parse_line("XMU UNKNOWN 0:0", &req) != 0);
+}
+
 static void test_stats_and_events(void)
 {
     Xgrid2ControlRequest req;
@@ -1989,6 +2041,7 @@ int main(void)
     test_base64();
     test_parse_simple();
     test_disc_parse();
+    test_xmu_parse();
     test_stats_and_events();
     test_display();
     test_snapshot();
