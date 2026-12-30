@@ -9,7 +9,7 @@ run quickly.
 | --- | --- |
 | `XGrid.Diagnostics.Tests` | Logging, bug reports, statistics, update and donation clients. |
 | `XGrid.Frontend.Tests` | Settings, launch args, input, library, covers, filters, screenshots, save-state and playback runners. |
-| `XGrid.Core.Tests` | Core capabilities, launch settings, TOML writer, paths, display sink and hosting contract. |
+| `XGrid.Core.Tests` | Core capabilities, launch settings, TOML writer, paths, display sink and hosting contract, including Core2 shell integration against `tests/XGrid.FakeCore`. |
 | Managed oracle projects | CPU, memory, bus, storage, audio, NV2A, OpenGL, XBE, FATX/XDVDFS. |
 | `XGrid.Integration.Tests` | Boot, discs, EEPROM, snapshots and network integration. |
 

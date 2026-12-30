@@ -474,8 +474,15 @@ return `ERR` with a stable status so the shell can degrade cleanly.
 - [x] Run the native `core/xbased` host tests in CI. `native-core2-windows`
   configures `core/xbased/tests/hle`, builds all 27 HLE host tests and runs
   them with `ctest`; `test_cheats` now links `pthread` like the cheat engine.
-- [ ] Shell integration tests: selecting Core2, launching, pause/step/speed,
-  input, screenshot, save state, stop and error paths.
+- [x] Shell integration tests: selecting Core2, launching, pause/step/speed,
+  input, screenshot, save state, stop and error paths. `XGrid.Core.Tests`
+  (`Core2ShellIntegrationTests`) runs the shell's `XemuCoreSession` and
+  `XemuCoreProcess` against `tests/XGrid.FakeCore`, a protocol-faithful Core2
+  fake core: it checks the Core2 launch arguments and input-sink environment,
+  pause/step/speed, pad writes, screenshot request, save-state save/load/delete,
+  memory-card attach/detach/path, statistics, refused and missing save-state
+  errors, graceful stop and restart; `CoreSelectionShellTests` covers selecting
+  Core2 and capability gating.
 - [ ] Reference-title smoke set on Windows x64: boot to first frame, gameplay
   sample, input/rumble, audio and exit; record pass/fail and logs.
 - [x] Fixed-scene benchmark baseline: `scripts/core-benchmark.ps1` detects the
@@ -489,8 +496,11 @@ return `ERR` with a stable status so the shell can degrade cleanly.
 - [ ] Validate Core2 HDR10 and scRGB presentation on an HDR-enabled display;
   the SDR fallback and byte-identical SDR capture path are covered on the
   current non-HDR test display.
-- [ ] Crash/restart and process-job cleanup tests for Core2, including graceful
-  stop timeout and orphaned-window prevention.
+- [x] Crash/restart and process-job cleanup tests for Core2, including graceful
+  stop timeout and orphaned-window prevention. `Core2ShellIntegrationTests`
+  covers a faulted fake core with its log tail and a clean restart, a core that
+  ignores `STOP` being killed after the graceful-stop deadline, and (on Windows)
+  closing the shell's `CoreProcessJob` handle killing the assigned child.
 
 ## Milestones
 
