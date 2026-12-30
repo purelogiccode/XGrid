@@ -24,21 +24,22 @@ files are recorded in `core/xemu-patches/`.
 
 ## The fallback core
 
-`core/xbased/` is an unmodified source import of **xbased 1.4.10** (provenance
-in `core/xbased/XGRID-PROVENANCE.md`). It and the XGrid host around it are
-**GPL-3.0-or-later**; the third-party parts keep the notices under
-`core/xbased/licenses/`. The fallback core is built as its own executable
-(`XGridCore2.exe`) and is not linked with the xemu/QEMU core or the shell.
-XGrid's own code remains GPL-2.0-or-later, which can be used under
+`core/xbased/` is a trimmed source import of **xbased 1.4.10** with xbased's
+dashboard and front-end UI removed (provenance in
+`core/xbased/XGRID-PROVENANCE.md`; changes in `core/xbased-patches/`). It and
+the XGrid host around it are **GPL-3.0-or-later**; the third-party parts keep
+the notices under `core/xbased/licenses/`. The fallback core is built as its
+own executable (`XGridCore2.exe`) and is not linked with the xemu/QEMU core or
+the shell. XGrid's own code remains GPL-2.0-or-later, which can be used under
 GPL-3.0-or-later where the fallback core is distributed with it. Changes to
-files under `core/xbased/`, if any, are recorded in `core/xbased-patches/`.
+files under `core/xbased/` are recorded in `core/xbased-patches/`.
 
 ## Third-party components
 
 | Component | License | Role |
 | --- | --- | --- |
 | xemu / QEMU | GPL-2.0 family, LGPL, MIT per file | Emulation core. |
-| xbased 1.4.10 | GPL-3.0-or-later; LGPL-2.1+/GPL-2.0+/BSD-3-Clause/MIT per file | Fallback emulation core under `core/xbased/`, built as a separate executable. |
+| xbased 1.4.10 | GPL-3.0-or-later; LGPL-2.1+/GPL-2.0+/BSD-3-Clause/MIT per file | Fallback emulation core under `core/xbased/` (trimmed to the core; dashboard/UI removed), built as a separate executable. |
 | libchdr | BSD-3-Clause | CHD decoding (`block/xgridchd.c`). |
 | libCCI | GPL-2.0-or-later | CCI header/index and LZ4 sector decoding (`block/xgridcci.c`). |
 | NVIDIA NVENC API header (`ffnvcodec` 13.0) | MIT | Runtime-loaded NVENC interface definitions for hardware H.264/AV1 recording (`record/xgrid-record-nvenc.c`); no NVIDIA runtime is redistributed. |

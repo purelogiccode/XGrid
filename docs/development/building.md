@@ -241,8 +241,9 @@ are not part of the packaged core.
 ### Fallback core (xbased)
 
 The optional fallback core is the **xbased 1.4.10** emulator core, imported
-unmodified under `core/xbased/` (GPL-3.0-or-later; see
-`core/xbased/XGRID-PROVENANCE.md`). Its XGrid host lives in
+under `core/xbased/` with xbased's dashboard and front-end UI removed
+(GPL-3.0-or-later; see `core/xbased/XGRID-PROVENANCE.md` and
+`core/xbased-patches/`). Its XGrid host and presentation layer live in
 `core/xgrid2/`, and it builds as a separate program, `XGridCore2.exe`:
 
 ```powershell
@@ -269,7 +270,9 @@ third-party sources into `wt-data/xbased-deps` with
 `core/xbased/tools/fetch_deps.sh`. The host has no dashboard or menus: it opens
 its own `Console2` window, reads the XGrid input section, exposes the loopback
 control channel (`HELLO`, `PAUSE`, `STEP`, `SPEED`, `STOP`, window fullscreen
-and a subset of picture options) and draws every pixel itself.
+and a subset of picture options) and draws every pixel itself. The tracked
+`core/xbased/` tree has no xbased executable target or UI code; only the core
+libraries, core tests and dependency fetcher remain.
 
 ## Run the shell
 

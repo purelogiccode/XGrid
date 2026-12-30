@@ -2,8 +2,8 @@
 # kernel, for Windows x64 and ARM64, Linux x86-64 and aarch64, Android and
 # macOS on Apple silicon.
 #
-# xbased_native is the core library, the xbased executable runs it
-# (cmake/app_win.cmake).
+# xbased_native is the core library; the XGrid host in core/xgrid2 builds
+# XGridCore2 on it (there is no xbased application target in this tree).
 cmake_minimum_required(VERSION 3.20)
 # macOS: the oldest system the app runs on, not the build machine's (other systems ignore it)
 set(CMAKE_OSX_DEPLOYMENT_TARGET "13.0" CACHE STRING "the oldest macOS xbased runs on")
@@ -16,12 +16,6 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 # ThinLTO for Release builds: the decoder and the renderer ~2% lighter. The
 # cache keeps relinking after a change to the files changed.
 option(XBASED_LTO "ThinLTO in Release builds" ON)
-# The dev tools' control of a run (app/win_devctl.c, hw/xbox/hle/vk/devcap.h;
-# a local tool drives it): off, and never in a release.
-option(XBASED_DEVCTL "the dev tools' control of a run (not for releases)" OFF)
-if(XBASED_DEVCTL)
-  add_compile_definitions(XBASED_DEVCTL=1)
-endif()
 if(XBASED_LTO AND CMAKE_BUILD_TYPE STREQUAL "Release")
   include(CheckIPOSupported)
   check_ipo_supported(RESULT nc_ipo LANGUAGES C CXX)
@@ -43,8 +37,7 @@ elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR MATCHES "aa
   set(NC_LINUX_A64 ON)
 elseif(ANDROID)
   # Android (bionic, the NDK's toolchain): Linux's code, with __ANDROID__
-  # where bionic or the app differ; the app is libmain.so, which SDL's Java
-  # activity loads (android/, cmake/app_win.cmake). x86_64 for the emulator.
+  # where bionic or the host differ. x86_64 for the emulator.
   set(NC_ANDROID ON)
   if(CMAKE_ANDROID_ARCH_ABI STREQUAL "arm64-v8a")
     set(NC_LINUX_A64 ON)
@@ -273,7 +266,7 @@ target_include_directories(xbased_native PUBLIC "${NC_REPO}")
 target_include_directories(xbased_native PRIVATE "${NC_XXHASH_DIR}")
 # hw/xbox/hle/core/xbe.c here as in the host tests (hle_pure.h: the C library alone)
 target_compile_definitions(xbased_native PRIVATE HLE_HOST_TEST)
-# Zydis: the translator's, and the guest code the mods fit (app/mod_fit.c) on every host
+# Zydis: the translator's on every host
 target_link_libraries(xbased_native PUBLIC nc_zydis xbased_hle xbased_apu nc_slirp ${NC_SYS_LIBS} z)
 target_compile_options(xbased_native PRIVATE -Wall -Wno-unused-parameter)
 target_sources(xbased_native PRIVATE core/cci_image.c core/chd_image.c core/fold_image.c core/nbd_image.c core/ram_image.c
@@ -387,8 +380,7 @@ target_sources(xbased_native PRIVATE arcade/gdrom.c arcade/des.c arcade/pic.c ar
 target_link_libraries(xbased_hle PUBLIC xbased_native)
 target_link_libraries(nc_slirp PRIVATE xbased_native)   # nc_log
 
-# The xbased executable (native/app/win_main.c, cmake/app_win.cmake).
-include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/app_win.cmake")
+# The XGrid host (XGridCore2) is built from core/xgrid2 on these libraries.
 
 # Host tests of the PC's own code (not part of the default build):
 #   cputest: the translator (cpu/cpu_x86.cpp) against the host processor,
@@ -469,14 +461,11 @@ endif()
 
 if(WIN32)
   nc_win_compat(xbased_native xbased_hle xbased_apu nc_glib nc_slirp nettest dsptest)
-  if(TARGET xbased)
-    nc_win_compat(xbased)
-  endif()
   if(TARGET a64diff)
     nc_win_compat(a64diff)
   endif()
 elseif(NC_LINUX)
-  nc_linux_compat(xbased_native xbased_hle xbased_apu nc_glib nc_slirp xbased nettest dsptest)
+  nc_linux_compat(xbased_native xbased_hle xbased_apu nc_glib nc_slirp nettest dsptest)
 elseif(NC_MACOS)
-  nc_macos_compat(xbased_native xbased_hle xbased_apu nc_glib nc_slirp xbased a64diff nettest dsptest)
+  nc_macos_compat(xbased_native xbased_hle xbased_apu nc_glib nc_slirp a64diff nettest dsptest)
 endif()

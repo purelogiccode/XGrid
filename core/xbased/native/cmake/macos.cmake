@@ -41,8 +41,8 @@ set(SDL_EXAMPLES OFF CACHE BOOL "" FORCE)
 set(SDL_INSTALL OFF CACHE BOOL "" FORCE)
 add_subdirectory("${NC_DEPS}/SDL3" sdl3 EXCLUDE_FROM_ALL)
 
-# MoltenVK (libMoltenVK.dylib): copied into the app's Frameworks
-# (cmake/app_win.cmake); -DNC_MOLTENVK=<path>, else Homebrew's
+# MoltenVK (libMoltenVK.dylib): the XGrid host packages it beside the core;
+# -DNC_MOLTENVK=<path>, else Homebrew's
 set(NC_MOLTENVK "" CACHE FILEPATH "libMoltenVK.dylib (arm64)")
 if(NOT NC_MOLTENVK)
   foreach(c "${NC_DEPS}/MoltenVK/libMoltenVK.dylib" "/opt/homebrew/lib/libMoltenVK.dylib"
