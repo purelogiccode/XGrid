@@ -39,6 +39,7 @@ add_executable(XGridCore2
   xgrid2_overlay.c
   xgrid2_pacing.c
   xgrid2_pad.c
+  xgrid2_preset.c
   xgrid2_standalone.c
   xgrid2_state.c
   present.c
@@ -78,6 +79,7 @@ add_executable(XGridCore2HostTests EXCLUDE_FROM_ALL
   xgrid2_overlay.c
   xgrid2_pacing.c
   xgrid2_pad.c
+  xgrid2_preset.c
   xgrid2_standalone.c
   xgrid2_state.c
   "${XB}/native/core/console_profile.c")

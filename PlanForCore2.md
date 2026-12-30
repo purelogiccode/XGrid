@@ -232,6 +232,16 @@ return `ERR` with a stable status so the shell can degrade cleanly.
   shell's fit mode. Patch 0012 adds xbased's centered 1:1-pixel fit with
   crop/overscan clipping and integer-scale precedence; `XGridCore2HostTests`,
   shell launch-argument tests and xbased's `test_fit` cover the mapping.
+- [x] Schedule librashader subframes for the CRT beam simulator on Core2:
+  `xgrid2_preset.c` detects the beam preset path and counts the vblank's 2-8
+  display refreshes per frame; while active Core2 sets xbased's subframe
+  count and lock maximum, paces at the display refresh instead of a lower
+  frame-rate limit, and drops to single-subframe during fast-forward or
+  displays that do not fit (with a warning event/log). Runtime preset changes
+  are resolved on the control thread and applied on the main loop; preset
+  build failures emit an error event. `XGridCore2HostTests` covers the path
+  match and subframe count, and a live smoke covers the beam fallback event
+  and runtime preset switching.
 - [x] Core-drawn overlays (FPS, diagnostics, statistics, input display) and
   frame-rate limit/frame-skip pacing, with the manifest advertising the
   supported overlay features.
