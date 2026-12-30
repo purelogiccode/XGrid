@@ -285,7 +285,11 @@ These belong to the emulator and affect the picture before the final blit:
   set and the host is late, drop the missed presentations instead of showing
   them in a burst. Core2 supports this through the manifest feature
   `frame-skip`.
-- **Start fullscreen** and **Exclusive fullscreen**.
+- **Start fullscreen** and **Exclusive fullscreen**. Exclusive fullscreen
+  switches to the display's largest mode whenever the core enters fullscreen
+  (startup, F11, Alt+Enter or the fullscreen command) and falls back to
+  borderless fullscreen if the mode is unavailable. Core2 supports it when its
+  manifest lists `exclusive-fullscreen`.
 - **Aspect ratio** — auto, native, 4:3 or 16:9.
 - **Fit mode** — scale, center or stretch.
 - **AV pack** — the video output reported to the guest.
@@ -397,8 +401,9 @@ channel and are stored in `settings.json`; they are also accepted by the core's
 - On Windows the active fullscreen shell covers the taskbar. Switching to
   another window releases it, so dialogs and other applications stay reachable.
 
-The shell fullscreen mode is separate from the core's **Start fullscreen**
-setting. Use `F11` when you only want to leave fullscreen during play.
+The shell fullscreen mode is separate from the core's **Start fullscreen** and
+**Exclusive fullscreen** settings. Use `F11` when you only want to leave
+fullscreen during play.
 
 Starting XGrid with `-f`, `-fullscreen` or `--fullscreen` and a disc or
 `--autostart` opens the **game window** fullscreen and keeps the shell windowed

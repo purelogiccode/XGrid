@@ -438,7 +438,8 @@ Core2 manifest currently advertises `playback`, `present`, `input`, `stats`,
 `guest-memory`, `cheats`, `mods`,
 `recording`, `input-recording`, `tas`, `frame-hash`, `audio-wav`,
 `audio-voice-workers`, `audio-device`, `frame-rate-limit`, `frame-skip`,
-`media`, `vulkan-device`, `shader-runtime`, `present-mode-advanced`, `overlay-diagnostics`, `overlay-stats`,
+`media`, `vulkan-device`, `shader-runtime`, `present-mode-advanced`,
+`exclusive-fullscreen`, `overlay-diagnostics`, `overlay-stats`,
 `overlay-input`, `overlay-style` and `console-profile`. `recording` lists
 Core2's MJPEG AVI video recorder with 48 kHz stereo PCM audio through the
 `RECORD` commands (patches 0018 and 0019). `vulkan-device` lists Core2's
@@ -447,8 +448,9 @@ device selection (patch 0009); `shader-runtime` lists Core2's custom
 `XGRID_LIBRASHADER` librashader runtime path support (patch 0020);
 `present-mode-advanced` lists Core2's `--present-mode
 auto|vsync|mailbox|immediate|vrr` mapping to xbased's swapchain present modes
-(patch 0022); `network-port-forward` lists Core2's `hostfwd=HOST:GUEST:PROTO` NAT
-port-forward support (patch 0021, up to 32 rules);
+(patch 0022); `exclusive-fullscreen` lists Core2's `--fullscreen-exclusive`
+mode switch through SDL with borderless fallback; `network-port-forward` lists
+Core2's `hostfwd=HOST:GUEST:PROTO` NAT port-forward support (patch 0021, up to 32 rules);
 `console-profile` lists Core2's console-profile
 options (patch 0010); `audio-wav` lists Core2's `--audio-wav PATH` WAV capture
 backend (patch 0015); `audio-voice-workers` lists Core2's `--voice-workers N`

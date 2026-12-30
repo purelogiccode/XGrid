@@ -693,7 +693,7 @@ jobs:
               'screenshots', 'save-states', 'guest-memory', 'cheats', 'mods',
               'recording', 'input-recording', 'tas', 'frame-hash', 'network-nat',
               'network-lan-udp', 'network-port-forward', 'console-profile',
-              'vulkan-device', 'shader-runtime', 'present-mode-advanced')) {
+              'vulkan-device', 'shader-runtime', 'present-mode-advanced', 'exclusive-fullscreen')) {
             if (@($manifest.features) -notcontains $feature) {
               throw "The Core2 manifest is missing feature '$feature'."
             }

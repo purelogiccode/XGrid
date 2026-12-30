@@ -663,6 +663,19 @@ active mode from `hle_present_get_present_mode()`. The manifest advertises
 listed, and `XGridCore2HostTests`, launch-plan and shell tests pin the parsing
 and mapping.
 
+Core2 maps **Exclusive fullscreen** through `--fullscreen-exclusive`
+(`Xgrid2CliOptions.fullscreen_exclusive`, manifest feature
+`exclusive-fullscreen`). When the `Console2` window enters fullscreen at
+startup, on F11/Alt+Enter or through `WINDOW FULLSCREEN`, `apply_fullscreen()`
+publishes a log line and selects the current display's largest mode through
+`SDL_SetWindowFullscreenMode()` before `SDL_SetWindowFullscreen()`, falling
+back to borderless desktop fullscreen if the mode or switch fails. The display
+refresh readout uses `SDL_GetWindowFullscreenMode()` while fullscreen so frame
+pacing follows the switched mode. `XGridCore2HostTests` covers the CLI flag,
+the launch plan clears the option when a Core2 manifest omits the feature, and
+Settings/per-title tuning keep the control only when the manifest lists it; a
+live smoke verifies startup and runtime fullscreen toggling.
+
 Core2 maps the shell's aspect ratio and fit mode to
 `--aspect auto|native|4:3|16:9` and `--fit scale|center|stretch`. `native` uses
 the frame's own pixel ratio rather than the TV shape; `center` keeps the picture at

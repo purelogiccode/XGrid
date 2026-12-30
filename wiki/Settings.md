@@ -109,13 +109,14 @@ See [Network play](Network-Play).
 - **Core2 capability gating** - with the secondary xbased core selected, a
   notice appears at the top of System and controls for features Core2 does not
   provide are hidden: xemu firmware and HDD files, save-state session switches,
-  audio DSP switches, Chihiro, developer/gdbstub, LAN adapter (pcap) controls,
-  HDR and exclusive fullscreen. Core2 supports the
+  audio DSP switches, Chihiro, developer/gdbstub, LAN adapter (pcap) controls
+  and HDR output. Core2 supports the
   console profile when its manifest lists `console-profile`,
   **Preferred Vulkan GPU** when it lists `vulkan-device`, **Shader runtime**
   when it lists `shader-runtime`, NAT port forwarding when it lists
   `network-port-forward`, advanced **Presentation mode** choices when it lists
-  `present-mode-advanced`, and video recording
+  `present-mode-advanced`, **Exclusive fullscreen** when it lists
+  `exclusive-fullscreen`, and video recording
   (MJPEG AVI with 48 kHz stereo PCM audio) when it lists `recording`.
   Core2 draws the diagnostics/stats overlays and honours overlay style when its
   manifest lists those features, and provides input recording, TAS studio and

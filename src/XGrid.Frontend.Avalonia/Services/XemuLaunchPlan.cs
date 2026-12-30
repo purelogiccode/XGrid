@@ -68,6 +68,7 @@ public static class XemuLaunchPlan
         bool core2AudioDevice = xbased && capabilities?.HasFeature(CoreFeature.AudioDevice) == true;
         bool core2ShaderRuntime = xbased && capabilities?.HasFeature(CoreFeature.ShaderRuntime) == true;
         bool core2PortForward = xbased && capabilities?.HasFeature(CoreFeature.NetworkPortForward) == true;
+        bool core2ExclusiveFullscreen = xbased && capabilities?.HasFeature(CoreFeature.ExclusiveFullscreen) == true;
         string shaderRuntimePath = xbased
             ? core2ShaderRuntime ? settings.Graphics.ShaderRuntimePath : string.Empty
             : settings.Graphics.ShaderRuntimePath;
@@ -275,7 +276,9 @@ public static class XemuLaunchPlan
             HdrPeakNits = hdrPeakNits,
             HdrToneMap = settings.Graphics.HdrToneMap,
             FullscreenOnStartup = settings.Graphics.FullscreenOnStartup,
-            FullscreenExclusive = settings.Graphics.FullscreenExclusive,
+            FullscreenExclusive = xbased
+                ? core2ExclusiveFullscreen && settings.Graphics.FullscreenExclusive
+                : settings.Graphics.FullscreenExclusive,
             AspectRatio = settings.Graphics.AspectRatio,
             Fit = settings.Graphics.Fit,
             AvPack = settings.Graphics.AvPack,

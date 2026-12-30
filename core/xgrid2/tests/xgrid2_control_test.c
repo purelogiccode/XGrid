@@ -105,6 +105,7 @@ static void test_cli_parse(void)
     CHECK(cli.disc != NULL && strcmp(cli.disc, "game.iso") == 0);
     CHECK(cli.width == 1280 && cli.height == 720);
     CHECK(!cli.help && !cli.media_service && !cli.fullscreen);
+    CHECK(!cli.fullscreen_exclusive);
     CHECK(cli.vsync == NULL && cli.fit == NULL);
     CHECK(cli.extra_count == 0 && !cli.have_pads);
 
@@ -117,6 +118,7 @@ static void test_cli_parse(void)
         "--width", "960",
         "--height", "540",
         "--fullscreen",
+        "--fullscreen-exclusive",
         "--scale=2",
         "--aspect", "16:9",
         "--fit", "center",
@@ -149,6 +151,7 @@ static void test_cli_parse(void)
     CHECK(cli.state_dir != NULL && strcmp(cli.state_dir, "states") == 0);
     CHECK(cli.mods_dir != NULL && strcmp(cli.mods_dir, "mods") == 0);
     CHECK(cli.width == 960 && cli.height == 540 && cli.fullscreen);
+    CHECK(cli.fullscreen_exclusive);
     CHECK(cli.scale != NULL && strcmp(cli.scale, "2") == 0);
     CHECK(cli.aspect != NULL && strcmp(cli.aspect, "16:9") == 0);
     CHECK(cli.fit != NULL && strcmp(cli.fit, "center") == 0);

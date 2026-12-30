@@ -143,7 +143,12 @@ xbased's presenter (`--vsync 0|1`): Auto follows the toggle and an explicit
 VSync mode forces FIFO. Core2 also maps `--present-mode
 auto|vsync|mailbox|immediate|vrr` to xbased's swapchain selection (patch 0022,
 manifest feature `present-mode-advanced`) with mailbox/immediate/FIFO fallback,
-and reports the active mode in `STATS`. Core2's brightness, contrast, saturation and gamma use the same
+and reports the active mode in `STATS`. Core2 maps fullscreen entry to SDL:
+`--fullscreen` enters borderless fullscreen and `--fullscreen-exclusive`
+(manifest feature `exclusive-fullscreen`) selects the display's largest mode
+through `SDL_SetWindowFullscreenMode()`, falling back to borderless fullscreen
+when the mode or switch is unavailable; the same path serves startup, F11,
+Alt+Enter and `WINDOW FULLSCREEN`. Core2's brightness, contrast, saturation and gamma use the same
 formulas as the primary core's final-blit adjustment through xbased's
 calibration curve (patch 0013). Core2 passes the shell's aspect ratio and fit
 mode with `--aspect auto|native|4:3|16:9` and `--fit scale|center|stretch`;

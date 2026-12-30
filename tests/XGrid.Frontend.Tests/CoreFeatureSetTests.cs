@@ -41,6 +41,7 @@ public sealed class CoreFeatureSetTests : IDisposable
             Assert.True(features.SupportsGuestMemory);
             Assert.True(features.SupportsMods);
             Assert.True(features.SupportsHdr);
+            Assert.True(features.SupportsExclusiveFullscreen);
             Assert.True(features.SupportsFrameRateLimit);
             Assert.True(features.SupportsOverlayDiagnostics);
             Assert.True(features.SupportsShaderRuntime);
@@ -84,6 +85,7 @@ public sealed class CoreFeatureSetTests : IDisposable
         Assert.False(features.SupportsTas);
         Assert.False(features.SupportsFrameHash);
         Assert.False(features.SupportsHdr);
+        Assert.False(features.SupportsExclusiveFullscreen);
         Assert.False(features.SupportsFrameRateLimit);
         Assert.False(features.SupportsFrameSkip);
         Assert.False(features.SupportsOverlayDiagnostics);
@@ -114,7 +116,7 @@ public sealed class CoreFeatureSetTests : IDisposable
     public void Core2ManifestWithAddedFeaturesUnlocksThem()
     {
         CoreCapabilities capabilities = Read(
-            """{"core":"xbased","version":"1.4.10","features":["save-states","disc-swap","memory-units","guest-memory","cheats","mods","recording","input-recording","tas","frame-hash","hdr","present-mode-advanced","frame-rate-limit","frame-skip","network-lan","network-lan-udp","network-port-forward","audio-wav","audio-voice-workers","audio-device","ram-256","shader-runtime","vulkan-device","media","overlay-diagnostics","overlay-stats","overlay-input","overlay-style","console-profile","headless"]}""");
+            """{"core":"xbased","version":"1.4.10","features":["save-states","disc-swap","memory-units","guest-memory","cheats","mods","recording","input-recording","tas","frame-hash","hdr","exclusive-fullscreen","present-mode-advanced","frame-rate-limit","frame-skip","network-lan","network-lan-udp","network-port-forward","audio-wav","audio-voice-workers","audio-device","ram-256","shader-runtime","vulkan-device","media","overlay-diagnostics","overlay-stats","overlay-input","overlay-style","console-profile","headless"]}""");
         CoreFeatureSet features = CoreFeatureSet.For(capabilities);
 
         Assert.True(features.SupportsRecording);
@@ -131,6 +133,7 @@ public sealed class CoreFeatureSetTests : IDisposable
         Assert.True(features.SupportsCheats);
         Assert.True(features.SupportsMods);
         Assert.True(features.SupportsHdr);
+        Assert.True(features.SupportsExclusiveFullscreen);
         Assert.True(features.SupportsAdvancedPresentModes);
         Assert.True(features.SupportsFrameRateLimit);
         Assert.True(features.SupportsFrameSkip);

@@ -171,6 +171,7 @@ static atomic_int g_step_req;
 static atomic_int g_speed_req = 1;
 static atomic_int g_speed_cur = 1;
 static atomic_int g_fullscreen_req = -1;
+static bool g_fullscreen_exclusive;
 static char g_control_path[1024];
 static char g_control_token[128];
 static atomic_int g_control_stop;
@@ -1128,11 +1129,72 @@ static void update_display_hz(void)
     if (!g_win.sdl_window) {
         return;
     }
-    const SDL_DisplayID display = SDL_GetDisplayForWindow(g_win.sdl_window);
-    const SDL_DisplayMode *mode = display ? SDL_GetCurrentDisplayMode(display) : NULL;
+    const SDL_DisplayMode *mode = NULL;
+    if ((SDL_GetWindowFlags(g_win.sdl_window) & SDL_WINDOW_FULLSCREEN) != 0) {
+        mode = SDL_GetWindowFullscreenMode(g_win.sdl_window);
+    }
+    if (!mode) {
+        const SDL_DisplayID display = SDL_GetDisplayForWindow(g_win.sdl_window);
+        mode = display ? SDL_GetCurrentDisplayMode(display) : NULL;
+    }
     if (mode && mode->refresh_rate > 0.0f) {
         atomic_store(&g_display_hz, (uint32_t)(mode->refresh_rate + 0.5f));
     }
+}
+
+/* Enter or leave fullscreen on the window's current display. Exclusive
+ * fullscreen selects the display's largest mode (refresh descending within
+ * one resolution, matching the primary core); an unavailable mode or failed
+ * switch falls back to borderless desktop fullscreen. */
+static void apply_fullscreen(SDL_Window *win, bool fullscreen, bool exclusive)
+{
+    if (!win) {
+        return;
+    }
+    if (fullscreen) {
+        if (exclusive) {
+            const SDL_DisplayID display = SDL_GetDisplayForWindow(win);
+            int count = 0;
+            SDL_DisplayMode **modes =
+                display ? SDL_GetFullscreenDisplayModes(display, &count) : NULL;
+            const SDL_DisplayMode *mode = modes && count > 0 ? modes[0] : NULL;
+            char reason[256] = "";
+            bool entered = false;
+            if (mode && SDL_SetWindowFullscreenMode(win, mode)) {
+                nc_log("xgrid-xbased",
+                       "fullscreen: exclusive %dx%d@%.0fHz",
+                       mode->w, mode->h, (double)mode->refresh_rate);
+                SDL_free(modes);
+                entered = SDL_SetWindowFullscreen(win, true);
+                if (!entered) {
+                    snprintf(reason, sizeof(reason), "%s", SDL_GetError());
+                    nc_log("xgrid-xbased",
+                           "fullscreen: exclusive switch failed: %s; using borderless",
+                           reason);
+                }
+            } else {
+                snprintf(reason, sizeof(reason), "%s", SDL_GetError());
+                nc_log("xgrid-xbased",
+                       "fullscreen: exclusive mode unavailable: %s; using borderless",
+                       reason);
+                SDL_free(modes);
+            }
+            if (!entered) {
+                SDL_SetWindowFullscreenMode(win, NULL);
+                if (!SDL_SetWindowFullscreen(win, true)) {
+                    nc_log("xgrid-xbased", "fullscreen: enter failed: %s", SDL_GetError());
+                }
+            }
+        } else {
+            SDL_SetWindowFullscreenMode(win, NULL);
+            if (!SDL_SetWindowFullscreen(win, true)) {
+                nc_log("xgrid-xbased", "fullscreen: enter failed: %s", SDL_GetError());
+            }
+        }
+    } else if (!SDL_SetWindowFullscreen(win, false)) {
+        nc_log("xgrid-xbased", "fullscreen: leave failed: %s", SDL_GetError());
+    }
+    update_display_hz();
 }
 
 /* ------------------------------------------------------------ statistics */
@@ -3866,7 +3928,8 @@ static void usage(void)
     fprintf(stderr,
             "usage: XGridCore2 [--data-dir DIR] [--screenshot-dir DIR] [--state-dir DIR]\n"
             "                       [--mods-dir DIR]\n"
-            "                       [--width W] [--height H] [--fullscreen] [--scale N]\n"
+            "                       [--width W] [--height H] [--fullscreen]\n"
+            "                       [--fullscreen-exclusive] [--scale N]\n"
             "                       [--aspect auto|native|4:3|16:9|stretch]\n"
             "                       [--fit scale|center|stretch] [--upscale NAME]\n"
             "                       [--fxaa 0|1] [--downsample 0|1|2|4] [--vsync 0|1]\n"
@@ -3932,6 +3995,7 @@ int main(int argc, char *argv[])
     const char *disc = cli.disc;
     int width = cli.width, height = cli.height;
     bool fullscreen = cli.fullscreen;
+    g_fullscreen_exclusive = cli.fullscreen_exclusive;
     const char *data_opt = cli.data_dir;
     const char *screenshot_opt = cli.screenshot_dir;
     const char *state_opt = cli.state_dir;
@@ -4177,7 +4241,7 @@ int main(int argc, char *argv[])
     g_win.sdl_window = win;
     win_size();
     if (fullscreen) {
-        SDL_SetWindowFullscreen(win, true);
+        apply_fullscreen(win, true, g_fullscreen_exclusive);
     }
     SDL_ShowWindow(win);
     update_display_hz();
@@ -4396,7 +4460,7 @@ int main(int argc, char *argv[])
             const bool current = (SDL_GetWindowFlags(win) & SDL_WINDOW_FULLSCREEN) != 0;
             const bool want = fs == 0 ? !current : fs == 1;
             if (current != want) {
-                SDL_SetWindowFullscreen(win, want);
+                apply_fullscreen(win, want, g_fullscreen_exclusive);
             }
         }
         apply_display_pending();

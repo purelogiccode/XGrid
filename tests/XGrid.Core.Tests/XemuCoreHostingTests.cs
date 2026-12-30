@@ -504,6 +504,8 @@ public sealed class XemuCoreHostingTests : IDisposable
             error => error.Contains("pcap adapter", StringComparison.Ordinal));
         Assert.Contains((settings with { Hdr = true }).Validate(),
             error => error.Contains("HDR", StringComparison.Ordinal));
+        Assert.DoesNotContain((settings with { FullscreenExclusive = true }).Validate(),
+            error => error.Contains("exclusive fullscreen", StringComparison.Ordinal));
         Assert.Contains((settings with
         {
             MemoryCards = [Path.Combine(_root, "card.bin"), string.Empty, string.Empty, string.Empty,
@@ -664,6 +666,27 @@ public sealed class XemuCoreHostingTests : IDisposable
         Assert.Contains(
             (settings with { PresentMode = "bogus" }).Validate(),
             error => error.Contains("presentation mode", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public void BuildCore2Arguments_MapsExclusiveFullscreen()
+    {
+        var settings = new XemuLaunchSettings
+        {
+            CoreFlavor = XemuLaunchSettings.CoreFlavorXBased,
+            WorkingDirectory = @"C:\xgrid\work",
+            DvdPath = @"C:\games\game.iso",
+            FullscreenExclusive = true,
+        };
+
+        IReadOnlyList<string> windowed = XemuCoreProcess.BuildCore2Arguments(settings);
+        Assert.Contains(windowed, argument => string.Equals(argument, "--fullscreen-exclusive", StringComparison.Ordinal));
+        Assert.DoesNotContain(windowed, argument => string.Equals(argument, "--fullscreen", StringComparison.Ordinal));
+
+        IReadOnlyList<string> fullscreen = XemuCoreProcess.BuildCore2Arguments(
+            settings with { FullscreenOnStartup = true });
+        Assert.Contains(fullscreen, argument => string.Equals(argument, "--fullscreen", StringComparison.Ordinal));
+        Assert.Contains(fullscreen, argument => string.Equals(argument, "--fullscreen-exclusive", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -883,6 +906,7 @@ public sealed class XemuCoreHostingTests : IDisposable
         IReadOnlyList<string> arguments = XemuCoreProcess.BuildCore2Arguments(settings);
 
         Assert.DoesNotContain(arguments, argument => string.Equals(argument, "--fullscreen", StringComparison.Ordinal));
+        Assert.DoesNotContain(arguments, argument => string.Equals(argument, "--fullscreen-exclusive", StringComparison.Ordinal));
         Assert.DoesNotContain(arguments, argument => string.Equals(argument, "--vulkan-device", StringComparison.Ordinal));
         Assert.Contains(arguments, argument => string.Equals(argument, "--aspect", StringComparison.Ordinal));
         Assert.Contains(arguments, argument => string.Equals(argument, "bilinear", StringComparison.Ordinal));

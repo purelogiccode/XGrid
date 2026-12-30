@@ -65,10 +65,12 @@ render as distinct filters. Core2 also honours the **Vertical sync** switch and
 all **Presentation mode** choices when its manifest lists
 `present-mode-advanced`: Auto follows the switch, VSync forces FIFO, and
 Mailbox, Immediate and VRR choose the matching Vulkan mode with driver/surface
-fallback. Core2 supports the
-**Aspect ratio** choices (Auto, Native, 4:3 and 16:9) and **Fit mode** choices
-(Scale, Center and Stretch), including centered 1:1-pixel presentation and
-native pixel aspect ratio.
+fallback. Core2 supports **Exclusive fullscreen** when its manifest lists
+`exclusive-fullscreen`, switching to the display's largest mode on fullscreen
+entry and falling back to borderless fullscreen when unavailable. Core2 supports
+the **Aspect ratio** choices (Auto, Native, 4:3 and 16:9) and **Fit mode**
+choices (Scale, Center and Stretch), including centered 1:1-pixel presentation
+and native pixel aspect ratio.
 
 ## Shader presets
 

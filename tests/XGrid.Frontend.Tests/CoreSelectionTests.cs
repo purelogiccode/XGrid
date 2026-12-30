@@ -420,6 +420,45 @@ public sealed class CoreSelectionTests : IDisposable
     }
 
     [Fact]
+    public void ChangingThePerTitleCoreKeepsExclusiveFullscreenWhenTheManifestListsIt()
+    {
+        File.WriteAllText(
+            Path.Combine(_directory, CoreCapabilities.FileName),
+            """{"core":"xbased","version":"1.4.10","renderers":["VULKAN"],"features":["playback","present","input","exclusive-fullscreen"]}""");
+        CoreCapabilities xbased = CoreCapabilities.ReadFromDirectory(_directory)
+            ?? throw new InvalidOperationException("The manifest did not parse.");
+        CoreFeatureSet xbasedFeatures = CoreFeatureSet.For(xbased);
+        var title = new TitleOverride
+        {
+            Graphics = new TitleGraphicsOverride { FullscreenExclusive = true },
+        };
+        var tuning = new TitleTuningViewModel(
+            "Halo",
+            "title:4D530002",
+            title,
+            new EmulatorSettings { CoreSelection = EmulatorSettings.CoreSelectionPrimary },
+            [
+                CoreCapabilities.RendererAuto,
+                CoreCapabilities.RendererOpenGl,
+                CoreCapabilities.RendererVulkan,
+            ],
+            preview: null,
+            pulse: null,
+            featuresForCore: core =>
+                string.Equals(core, CoreCapabilities.CoreXBased, StringComparison.Ordinal)
+                    ? xbasedFeatures
+                    : CoreFeatureSet.Unknown);
+
+        TitleFieldRow core = Assert.IsType<TitleFieldRow>(tuning.Graphics.Find("core"));
+        TitleFieldRow exclusive = Assert.IsType<TitleFieldRow>(tuning.Graphics.Find("exclusive-fullscreen"));
+        core.SelectedOption = core.Options.Single(option =>
+            string.Equals(option.Key, CoreCapabilities.CoreXBased, StringComparison.Ordinal));
+
+        Assert.True(exclusive.IsVisible);
+        Assert.True(title.Graphics?.FullscreenExclusive);
+    }
+
+    [Fact]
     public void RecommendationDoesNotOverrideAnExplicitPerTitleCore()
     {
         var sample = new CoreRecommendation(

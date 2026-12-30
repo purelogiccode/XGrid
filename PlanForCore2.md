@@ -281,6 +281,17 @@ return `ERR` with a stable status so the shell can degrade cleanly.
   Immediate and VRR for Core2 when listed, and host, launch-plan and shell tests
   cover the mapping; a live smoke verifies the active `STATS` mode for V-Sync,
   Mailbox, Immediate and VRR.
+- [x] Map exclusive fullscreen to Core2: `--fullscreen-exclusive` makes
+  `XGridCore2` select the current display's largest mode through
+  `SDL_SetWindowFullscreenMode()` when entering fullscreen (startup, F11,
+  Alt+Enter or `WINDOW FULLSCREEN`), falling back to borderless fullscreen when
+  the mode or switch is unavailable; the display-refresh readout prefers the
+  active fullscreen mode. The manifest advertises `exclusive-fullscreen`,
+  Settings and per-title tuning keep **Exclusive fullscreen** for Core2 only
+  when listed, and host, launch-plan and shell tests cover parsing, argument
+  mapping and manifest gating; a live smoke verifies startup and runtime
+  fullscreen toggling, attempting the exclusive mode switch and exercising the
+  borderless fallback when the display rejects the driver's mode change.
 - [x] Map aspect ratio and fit mode to Core2: `--aspect` accepts `native`
   (the frame's own pixel shape), and `--fit scale|center|stretch` carries the
   shell's fit mode. Patch 0012 adds xbased's centered 1:1-pixel fit with
