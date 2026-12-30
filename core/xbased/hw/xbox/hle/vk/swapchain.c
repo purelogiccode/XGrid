@@ -194,6 +194,7 @@ static struct {
 #define K_PC "layout(push_constant) uniform P { vec4 rect; vec4 extra; vec4 rot; } pc;\n"
 #define K_POS "  gl_Position = vec4(pc.rot.x * p.x + pc.rot.y * p.y, pc.rot.z * p.x + pc.rot.w * p.y, 0.0, 1.0);\n"
 #define K_FRAG_X "(pc.rot.x != 0.0 ? gl_FragCoord.x : gl_FragCoord.y)"    /* across the window */
+#define K_FRAG_Y "(pc.rot.x != 0.0 ? gl_FragCoord.y : gl_FragCoord.x)"    /* down the window */
 static unsigned g_turn;         /* the window's image: quarter turns from the window (0..3) */
 static bool g_tube_on;          /* a preset draws into it by itself: not turned then */
 #else
@@ -201,6 +202,7 @@ static bool g_tube_on;          /* a preset draws into it by itself: not turned 
 #define K_PC "layout(push_constant) uniform P { vec4 rect; vec4 extra; } pc;\n"
 #define K_POS "  gl_Position = vec4(p, 0.0, 1.0);\n"
 #define K_FRAG_X "gl_FragCoord.x"
+#define K_FRAG_Y "gl_FragCoord.y"
 #endif
 static bool g_to_win;           /* the rendering open is the window's image's */
 
@@ -383,10 +385,22 @@ static const char k_fs_crt[] =
     "  lit /= wsum;\n"
     "  vec3 flat_ = texture(u_tex, uv).rgb;\n"
     "  vec3 col = mix(flat_, lit * 1.35, scan);\n"
-    "  /* the mask: an aperture grille's stripes, R G B */\n"
-    "  int m = int(" K_FRAG_X ") % 3;\n"
+    "  /* the mask: an aperture grille's stripes (0), staggered slots (1), or\n"
+    "   * a shadow-mask dot triad (2), R G B */\n"
+    "  int mk = int(pc.extra.x + 0.5);\n"
+    "  float fx = " K_FRAG_X ", fy = " K_FRAG_Y ";\n"
+    "  float row = floor(fy);\n"
+    "  float mx = fx;\n"
+    "  float dot_fade = 1.0;\n"
+    "  if (mk == 1) {\n"
+    "    mx += mod(floor(row * 0.5), 2.0) * 2.0;\n"
+    "  } else if (mk == 2) {\n"
+    "    mx += row * 2.0;\n"
+    "    dot_fade = 1.0 - 0.25 * maskk * mod(row, 2.0);\n"
+    "  }\n"
+    "  int m = int(floor(mx)) % 3;\n"
     "  vec3 mask = vec3(m == 0 ? 1.0 : 1.0 - maskk, m == 1 ? 1.0 : 1.0 - maskk, m == 2 ? 1.0 : 1.0 - maskk);\n"
-    "  col *= mask * (1.0 + maskk * 0.9);\n"
+    "  col *= mask * (1.0 + maskk * 0.9) * dot_fade;\n"
     "  /* the corners */\n"
     "  float vig = mix(1.0, clamp(pow(16.0 * tube.x * tube.y * (1.0 - tube.x) * (1.0 - tube.y), 0.18), 0.0, 1.0), g.crt.w);\n"
     "  o = ramp(col * vig);\n"
@@ -1572,6 +1586,7 @@ static void lose_window(void)
 }
 
 static int g_crt;   /* the CRT filter's kind, 0 none */
+static int g_crt_mask;  /* its mask kind, 0 aperture grille */
 /* its look (hle_present_set_crt_look): as asked for (any thread, under its
  * lock), the window's thread's copy in the ramp buffer, bumped at each */
 static pthread_mutex_t g_look_lock = PTHREAD_MUTEX_INITIALIZER;
@@ -1664,6 +1679,11 @@ static float crt_group(float lines, float px)
 void hle_present_set_crt(int kind)
 {
     g_crt = kind < 0 ? 0 : kind > 3 ? 3 : kind;
+}
+
+void hle_present_set_crt_mask(int mode)
+{
+    g_crt_mask = mode < 0 ? 0 : mode > 2 ? 2 : mode;
 }
 
 void hle_present_set_crt_look(const float look[4])
@@ -3562,6 +3582,7 @@ static void ov_scene(VkCommandBuffer cb, PsFrame *f, unsigned p, const float pc_
     k = mix64(k, g_ps.ramp_gen);
     k = mix64(k, g_ps.cal);
     k = mix64(k, (uint64_t)g_crt << 32 | (uint64_t)g_ps.fmt);
+    k = mix64(k, (uint64_t)g_crt_mask);
     k = mix64(k, g_look_serial);
     for (unsigned i = 0; i < 4; i++) {
         uint32_t at[2];
@@ -4117,7 +4138,7 @@ void hle_present_end(const HleFitIn *want, const HleFit *fit, bool fxaa, int ups
     }
     if (crt && g_ps.pipe[P_CRT]) {
         p = P_CRT;
-        pc[4] = (float)crt;
+        pc[4] = (float)g_crt_mask;
         pc[5] = sl ? 1.0f : (float)(dw ? down : hle_host_render_scale());   /* the console's lines: the frame's over it */
         pc[6] = crt_group((float)fh / pc[5], vh);
         from = src;

@@ -131,7 +131,13 @@ shell's console profile to `region`, `videostd`, `videoaspect`, `p480`/`p720`/
 `i1080`, `pal60`, `consoleaudio`, `ac3`/`dts` and `dvdregion` core options
 (patch 0010): masked flags touch only their own bits, Auto keeps xbased's
 automatic region/video behavior or the stored EEPROM values, and the manifest
-advertises `console-profile`. Core2 implements
+advertises `console-profile`. Core2 maps the shell's built-in presentation
+filters to xbased's Vulkan presenter: nearest, bilinear, FSR 1.0, soft
+scanlines, CRT, CRT curved and CRT slot/shadow masks. Patch 0011 adds the
+slot and shadow mask kinds to xbased's CRT shader and Core2 sets the beam,
+mask, curvature and corner look per filter, so the four CRT profiles render
+distinctly; unsupported filters return `ERR -2` and are gated out by the
+shell. Core2 implements
 the `.xgin` input recorder and replayer (`INPUT RECORD/PLAY/RERECORD`,
 `INPUT INFO`, `INPUT ERROR`) with small xbased input-report hooks (patches 0006
 and 0007) so samples are taken at the guest's controller poll with the guest

@@ -213,6 +213,13 @@ return `ERR` with a stable status so the shell can degrade cleanly.
 - [ ] Presentation mapping for aspect/fit, integer scaling, overscan, crop,
   FXAA, downsample, color/gamma/calibration, FSR/nearest/bilinear upscaling,
   built-in filters and librashader preset paths/parameters.
+- [x] Map the built-in presentation filter ids to xbased's presenter:
+  nearest, bilinear, FSR 1.0, soft scanlines, CRT, CRT curved and slot/shadow
+  masks. `xgrid2_filter.c` selects xbased's CRT kind and look, and patch 0011
+  adds the mask kinds (aperture grille, staggered slot, shadow-mask dots) and
+  the orientation-consistent mask track, so the four CRT profiles render
+  distinctly; `XGridCore2HostTests` covers the mapping and unsupported ids
+  return `ERR -2`.
 - [x] Core-drawn overlays (FPS, diagnostics, statistics, input display) and
   frame-rate limit/frame-skip pacing, with the manifest advertising the
   supported overlay features.

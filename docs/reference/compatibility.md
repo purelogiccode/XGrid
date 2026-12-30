@@ -50,6 +50,7 @@ did-not-launch, black-frame and no-capture outcomes.
 | Powered-off screen and stay-open mode | Supported |
 | Power on when XGrid starts | Supported |
 | Core filters (nearest, bilinear, scanlines, CRT, sharp bilinear, curved CRT, bicubic, Lanczos, Scale2x, CRT slot, CRT shadow, CAS, FSR 1.0) | Supported in the GPU core blit |
+| Core2 presentation filters | Nearest, bilinear, scanlines, CRT, curved CRT, CRT slot, CRT shadow and FSR 1.0 are supported in Core2's Vulkan presenter with xbased's beam, curvature/vignette and aperture-grille, slot or shadow-mask look (patch 0011); other filters are gated out |
 | Presentation extras (signed overscan, per-edge crop, FXAA, downsampling, host anisotropy) | Supported by both GPU renderers with live control-channel updates |
 | Vulkan shader presets | Supported through the optional librashader 0.12.0 runtime on Vulkan; bundled CRT presets and parameter tuning. Windows packages ship `librashader.dll` and the presets; Linux and macOS load a runtime built from the pinned source when provided |
 | Core FPS, diagnostics and stats overlays | Supported; the core draws them over its own picture and the shell only selects them. Live statistics are also on the Activity page. |

@@ -590,6 +590,19 @@ and `video=` options keep their whole-field behavior for existing callers.
 `XGridCore2HostTests` covers option parsing, flag masking, DVD/audio resolution
 and invalid values, and the manifest advertises `console-profile`.
 
+Core2 maps the shell's built-in presentation filter ids (`XGRID_FILTER_*`) to
+xbased's presenter in `core/xgrid2/xgrid2_filter.c`: nearest, bilinear, FSR
+1.0, soft scanlines, CRT, CRT curved and slot/shadow masks. Unsupported ids
+return `ERR -2`. xbased patch 0011 adds `hle_present_set_crt_mask()` and reads
+the mask kind from the CRT push constant's `pc.extra.x`: aperture-grille
+stripes for CRT and CRT curved, staggered slots for CRT slot and diagonal
+shadow-mask dots for CRT shadow. Core2 applies xbased's scanline, mask,
+curvature and corner strengths per profile (`hle_present_set_crt_look`) and
+routes runtime `PRESENT_FILTER` changes through the same mapping, so CRT and
+CRT curved differ in curvature/vignette and the slot and shadow filters have
+distinct masks. `XGridCore2HostTests` covers the mapping table and unsupported
+ids.
+
 Core2's data folder layout lives in `core/xgrid2/xgrid2_layout.c`. Before the
 core starts, `xgrid2_layout_prepare()` resolves and creates the data folder,
 `hdd/Partition0..2`, `hle/`, `mu/`, `savestates/`, `shaders/` and the

@@ -132,6 +132,9 @@ int hle_present_shot_end(const char *path, char *why, size_t n);
 /* The CRT filter on the window's picture: 0 none, 1 soft scanlines, 2 a
  * TV, 3 an arcade monitor (any thread; the next refresh). */
 void hle_present_set_crt(int kind);
+/* Its mask kind: 0 aperture grille stripes, 1 staggered slot mask, 2 shadow
+ * mask dot triad (any thread; the next refresh). */
+void hle_present_set_crt_mask(int mode);
 /* Its look (#805): scanlines and the mask's strength (0-1), the tube's
  * curvature (0-0.1) and its darker corners (0-1). */
 void hle_present_set_crt_look(const float look[4]);

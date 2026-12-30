@@ -11,6 +11,7 @@
 #include "xgrid2_cli.h"
 #include "xgrid2_control.h"
 #include "xgrid2_events.h"
+#include "xgrid2_filter.h"
 #include "xgrid2_frame_hash.h"
 #include "xgrid2_input.h"
 #include "xgrid2_layout.h"
@@ -225,6 +226,8 @@ static HostDisplayPending g_display_pending = {
 static int g_base_upscale = NC_UPSCALE_BILINEAR;
 static bool g_integer_scale;
 static int g_crt_kind;
+static int g_crt_mask;
+static float g_crt_look[4] = { 0.65f, 0.22f, 0.06f, 1.0f };
 static char g_preset_path[512];
 static char g_preset_params[4096];
 
@@ -1826,38 +1829,15 @@ static int frame_hash_request(XGridCoreFrameHash *frame)
 }
 
 /* ---------------------------------------------------------- live picture */
-static bool filter_map(int id, int *base_upscale, int *crt_kind)
+static void filter_apply_style(const Xgrid2PresentFilter *mapped)
 {
-    switch (id) {
-    case XGRID_FILTER_NEAREST:
-        *base_upscale = NC_UPSCALE_NEAREST;
-        *crt_kind = 0;
-        return true;
-    case XGRID_FILTER_BILINEAR:
-        *base_upscale = NC_UPSCALE_BILINEAR;
-        *crt_kind = 0;
-        return true;
-    case XGRID_FILTER_SCANLINE:
-        *base_upscale = NC_UPSCALE_BILINEAR;
-        *crt_kind = 1;
-        return true;
-    case XGRID_FILTER_CRT:
-    case XGRID_FILTER_CRT_CURVED:
-        *base_upscale = NC_UPSCALE_BILINEAR;
-        *crt_kind = 2;
-        return true;
-    case XGRID_FILTER_CRT_SLOT:
-    case XGRID_FILTER_CRT_SHADOW:
-        *base_upscale = NC_UPSCALE_BILINEAR;
-        *crt_kind = 3;
-        return true;
-    case XGRID_FILTER_FSR:
-        *base_upscale = NC_UPSCALE_FSR;
-        *crt_kind = 0;
-        return true;
-    default:
-        return false;
-    }
+    g_base_upscale = mapped->base_upscale;
+    g_crt_kind = mapped->crt_kind;
+    g_crt_mask = mapped->crt_mask;
+    memcpy(g_crt_look, mapped->crt_look, sizeof(g_crt_look));
+    hle_present_set_crt(g_crt_kind);
+    hle_present_set_crt_mask(g_crt_mask);
+    hle_present_set_crt_look(g_crt_look);
 }
 
 static void apply_display_pending(void)
@@ -1874,11 +1854,9 @@ static void apply_display_pending(void)
     }
 
     if (p.filter_set) {
-        int base = g_base_upscale, crt = g_crt_kind;
-        if (filter_map(p.filter_id, &base, &crt)) {
-            g_base_upscale = base;
-            g_crt_kind = crt;
-            hle_present_set_crt(g_crt_kind);
+        Xgrid2PresentFilter mapped;
+        if (xgrid2_filter_map(p.filter_id, &mapped)) {
+            filter_apply_style(&mapped);
         }
     }
     if (p.geometry_set) {
@@ -2545,8 +2523,8 @@ static bool control_apply_command(const char *line, char **reply, bool *close_co
         pthread_mutex_unlock(&g_display_lock);
         break;
     case XGRID_CMD_PRESENT_FILTER: {
-        int base = 0, crt = 0;
-        if (!filter_map(req.args[0], &base, &crt)) {
+        Xgrid2PresentFilter mapped;
+        if (!xgrid2_filter_map(req.args[0], &mapped)) {
             resp.status = -2;
             break;
         }
@@ -3655,8 +3633,8 @@ int main(int argc, char *argv[])
     int filter_id = -1;
     if (filter_opt != NULL) {
         filter_id = atoi(filter_opt);
-        int base = 0, crt = 0;
-        if (!filter_map(filter_id, &base, &crt)) {
+        Xgrid2PresentFilter mapped;
+        if (!xgrid2_filter_map(filter_id, &mapped)) {
             fprintf(stderr, "unsupported presentation filter %s\n", filter_opt);
             return 2;
         }
@@ -3842,14 +3820,18 @@ int main(int argc, char *argv[])
         }
     }
     if (filter_id >= 0) {
-        int base = g_base_upscale, crt = g_crt_kind;
-        if (filter_map(filter_id, &base, &crt)) {
-            g_base_upscale = base;
-            g_crt_kind = crt;
+        Xgrid2PresentFilter mapped;
+        if (xgrid2_filter_map(filter_id, &mapped)) {
+            g_base_upscale = mapped.base_upscale;
+            g_crt_kind = mapped.crt_kind;
+            g_crt_mask = mapped.crt_mask;
+            memcpy(g_crt_look, mapped.crt_look, sizeof(g_crt_look));
         }
     }
     nc_present_set_upscale(g_integer_scale ? NC_UPSCALE_INTEGER : g_base_upscale);
     hle_present_set_crt(g_crt_kind);
+    hle_present_set_crt_mask(g_crt_mask);
+    hle_present_set_crt_look(g_crt_look);
     if (crop_opt[0] != NULL) {
         nc_present_set_crop(crop_vals[0], crop_vals[1], crop_vals[2], crop_vals[3]);
     }
