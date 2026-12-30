@@ -242,6 +242,42 @@ public sealed class CoreSelectionShellTests : IDisposable
     }
 
     [Fact]
+    public void ExplicitCore2ManifestWithUdpLan_OffersLanProfileWithoutPcapField()
+    {
+        string coreDirectory = Path.Combine(_directory, "core2-lan-udp");
+        Directory.CreateDirectory(coreDirectory);
+        string core = Path.Combine(coreDirectory, "XGridCore2.exe");
+        File.WriteAllBytes(core, [0]);
+        File.WriteAllText(
+            Path.Combine(coreDirectory, CoreCapabilities.FileName),
+            """{"core":"xbased","version":"1.4.10","build":"abc123","renderers":["VULKAN"],"audioDrivers":["sdl"],"features":["playback","network-nat","network-lan-udp"]}""");
+        var store = new SettingsStore(_directory);
+        EmulatorSettings saved = store.Load();
+        saved.CoreSelection = EmulatorSettings.CoreSelectionExplicit;
+        saved.XemuCorePath = core;
+        saved.Network.Profile = NetworkSettings.ProfileLan;
+        store.Save(saved);
+
+        _headless.Run(() =>
+        {
+            using var shell = new MainWindowViewModel();
+            SettingsViewModel settings = shell.Settings;
+
+            Assert.Contains(
+                settings.NetworkProfileOptions,
+                option => string.Equals(option.Key, NetworkSettings.ProfileLan, StringComparison.Ordinal)
+                          && option.Label.Contains("UDP", StringComparison.Ordinal));
+            Assert.Equal(NetworkSettings.ProfileLan, settings.SelectedNetworkProfile?.Key);
+            Assert.False(settings.ShowNetworkLanSettings);
+
+            settings.SaveCommand.Execute(null);
+            EmulatorSettings reloaded = new SettingsStore(_directory).Load();
+            Assert.Equal(NetworkSettings.ProfileLan, reloaded.Network.Profile);
+            return true;
+        });
+    }
+
+    [Fact]
     public void ExplicitCore2Manifest_UsesTheFolderBackedHardDrivePage()
     {
         string coreDirectory = Path.Combine(_directory, "core2-hdd");

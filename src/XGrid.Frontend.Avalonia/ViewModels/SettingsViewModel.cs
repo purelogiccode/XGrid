@@ -1258,6 +1258,13 @@ public sealed partial class SettingsViewModel : PageViewModel
         new(NetworkSettings.ProfileInsignia, "Xbox Live (Insignia)"),
     ];
 
+    private static readonly KeyedOption[] Core2LanNetworkProfileOptions =
+    [
+        new(NetworkSettings.ProfileDefault, "Default (core NAT, no DNS override)"),
+        new(NetworkSettings.ProfileInsignia, "Xbox Live (Insignia)"),
+        new(NetworkSettings.ProfileLan, "LAN (UDP broadcast)"),
+    ];
+
     private IReadOnlyList<KeyedOption> _rendererOptions = [];
     private IReadOnlyList<KeyedOption> _audioBackendOptions = [];
     private IReadOnlyList<int> _ramOptions = [64, 128, 256];
@@ -4452,9 +4459,11 @@ public sealed partial class SettingsViewModel : PageViewModel
 
         NetworkProfileOptions = _coreFeatures.SupportsNetworkLan
             ? AllNetworkProfileOptions
-            : _coreFeatures.SupportsNetworkInsignia
-                ? Core2NetworkProfileOptions
-                : [AllNetworkProfileOptions[0]];
+            : _coreFeatures.SupportsNetworkLanUdp
+                ? Core2LanNetworkProfileOptions
+                : _coreFeatures.SupportsNetworkInsignia
+                    ? Core2NetworkProfileOptions
+                    : [AllNetworkProfileOptions[0]];
         if (SelectedNetworkProfile is null
             || !NetworkProfileOptions.Any(option => string.Equals(
                 option.Key,

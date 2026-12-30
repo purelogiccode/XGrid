@@ -411,8 +411,11 @@ Shell-side feature keys that Core2 can add as support lands include
 `frame-rate-limit`, `frame-skip`, `overlay-diagnostics`, `overlay-stats`,
 `overlay-input`, `overlay-style`, `vulkan-device`, `shader-runtime`,
 `audio-dsp-options`, `audio-voice-workers`, `audio-wav`, `soft-fpu`,
-`network-lan`, `network-port-forward`, `gdbstub`, `console-profile`,
-`headless`, `media`, `media-readahead` and `ram-256`. `headless` lists a core
+`network-lan`, `network-lan-udp`, `network-port-forward`, `gdbstub`,
+`console-profile`, `headless`, `media`, `media-readahead` and `ram-256`.
+`network-lan-udp` lists Core2's LAN profile over xbased's UDP broadcast
+backend (`net=lan`), distinct from the primary core's pcap `network-lan`
+profile. `headless` lists a core
 that supports headless, benchmark and scripted runs through the display sink;
 the primary `xgrid` core is assumed to support it, and Core2 omits it so those
 runs are rejected before launch with a clear unsupported-core message. `network-nat` also enables the Insignia DNS
@@ -428,7 +431,7 @@ recorder/replayer (`INPUT` commands), the TAS studio timeline/rerecord flow and
 headers, so recordings are not interchangeable with the primary core. The built
 Core2 manifest currently advertises `playback`, `present`, `input`, `stats`,
 `stats-basic`, `events`, `diagnostics`, `screenshots`, `controller-kinds`,
-`network-nat`, `save-states`, `guest-memory`, `cheats`, `mods`,
+`network-nat`, `network-lan-udp`, `save-states`, `guest-memory`, `cheats`, `mods`,
 `input-recording`, `tas`, `frame-hash`, `frame-rate-limit`, `frame-skip`,
 `media`, `vulkan-device`, `overlay-diagnostics`, `overlay-stats`,
 `overlay-input`, `overlay-style` and `console-profile`. `vulkan-device` lists

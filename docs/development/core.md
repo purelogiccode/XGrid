@@ -646,6 +646,13 @@ NTSC/PAL decoupled-guest presets and routes them to xbased's signal slot;
 CRT and beam presets continue to load in the tube slot.
 `XGridCore2HostTests` covers every alias.
 
+Core2 maps the shell's LAN network profile to xbased's UDP LAN backend
+(`net=lan`), advertised by its manifest as `network-lan-udp`. Settings offers
+**LAN (UDP broadcast)** for Core2 without the primary pcap adapter field, and a
+saved pcap adapter name is dropped for Core2 launches; NAT port forwarding and
+the System Link tunnel remain rejected. Shell capability, launch-plan and
+launch-argument tests cover the mapping.
+
 Core2's data folder layout lives in `core/xgrid2/xgrid2_layout.c`. Before the
 core starts, `xgrid2_layout_prepare()` resolves and creates the data folder,
 `hdd/Partition0..2`, `hle/`, `mu/`, `savestates/`, `shaders/` and the

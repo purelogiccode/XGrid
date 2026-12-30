@@ -128,7 +128,9 @@ For Xbox System Link or Xbox Live on a real LAN, select **Settings > Network >
 Network profile > LAN adapter (pcap)** and enter the host adapter's pcap device
 name (for example `\Device\NPF_{...}` on Windows). The core then bridges the
 guest NIC through that adapter instead of the core NAT; Windows needs Npcap and
-Unix needs libpcap. A System Link room overrides the profile for that launch.
+Unix needs libpcap. With Core2 selected, the LAN profile is offered as **LAN
+(UDP broadcast)** and uses xbased's UDP LAN backend without a pcap adapter
+field. A System Link room overrides the profile for that launch.
 
 Port forwarding under the same tab adds `host:guest:protocol` rules to the core
 NAT, for example `3074:3074:udp; 80:80:tcp`. It applies to the **Default** and

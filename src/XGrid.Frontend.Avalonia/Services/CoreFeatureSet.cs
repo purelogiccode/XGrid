@@ -136,6 +136,9 @@ public static class CoreFeature
     /// <summary>LAN adapter (pcap) network profile.</summary>
     public const string NetworkLan = "network-lan";
 
+    /// <summary>LAN profile over xbased's UDP broadcast backend (Core2).</summary>
+    public const string NetworkLanUdp = "network-lan-udp";
+
     /// <summary>NAT port forwarding.</summary>
     public const string NetworkPortForward = "network-port-forward";
 
@@ -338,6 +341,9 @@ public sealed class CoreFeatureSet
 
     /// <summary>Gets a value indicating whether the core supports the LAN adapter profile.</summary>
     public bool SupportsNetworkLan => Has(CoreFeature.NetworkLan);
+
+    /// <summary>Gets a value indicating whether the core supports the UDP LAN profile.</summary>
+    public bool SupportsNetworkLanUdp => Has(CoreFeature.NetworkLanUdp);
 
     /// <summary>Gets a value indicating whether the core supports the Insignia DNS profile.</summary>
     public bool SupportsNetworkInsignia => Has(CoreFeature.NetworkInsignia);

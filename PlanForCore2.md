@@ -78,6 +78,12 @@ Rules for every step:
 - [x] Launch Core2 without writing or passing a xemu-only `xemu.toml`; keep the
   same process job, high-priority, log capture and graceful stop lifecycle.
 - [x] Locate the Core2 `Console2` window for focus, keep-above and close.
+- [x] Map the shell's LAN network profile to Core2: xbased's UDP LAN backend
+  (`net=lan`) is advertised as manifest feature `network-lan-udp`; Settings
+  offers **LAN (UDP broadcast)** for Core2 without the primary pcap adapter
+  field, a saved pcap interface is dropped for Core2 launches, and launch
+  templates/validation/tests cover the profile. NAT port forwarding and the
+  System Link tunnel remain rejected for Core2.
 - [x] Pass the shell working directory to Core2 as its data directory and
   reject Sega Chihiro launches until Core2 supports them.
 - [x] Define and test the full Core2 data folder layout under the shell working
