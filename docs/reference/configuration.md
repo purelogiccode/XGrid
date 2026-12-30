@@ -422,8 +422,10 @@ Core2 manifest currently advertises `playback`, `present`, `input`, `stats`,
 `stats-basic`, `events`, `diagnostics`, `screenshots`, `controller-kinds`,
 `network-nat`, `save-states`, `guest-memory`, `cheats`, `mods`,
 `input-recording`, `tas`, `frame-hash`, `frame-rate-limit`, `frame-skip`,
-`media`, `overlay-diagnostics`, `overlay-stats`, `overlay-input` and
-`overlay-style`.
+`media`, `vulkan-device`, `overlay-diagnostics`, `overlay-stats`,
+`overlay-input` and `overlay-style`. `vulkan-device` lists Core2's
+`--vulkan-device NAME` launch option and xbased's exact-name Vulkan physical
+device selection (patch 0009).
 
 ## Environment variables
 

@@ -209,8 +209,12 @@ return `ERR` with a stable status so the shell can degrade cleanly.
 - [x] Core-drawn overlays (FPS, diagnostics, statistics, input display) and
   frame-rate limit/frame-skip pacing, with the manifest advertising the
   supported overlay features.
-- [ ] Core2 Vulkan device selection/preference and renderer capability manifest;
-  no OpenGL/OpenGL-only features advertised by Core2.
+- [x] Core2 Vulkan device selection/preference and renderer capability manifest;
+  no OpenGL/OpenGL-only features advertised by Core2. The manifest advertises
+  `vulkan-device`; `--vulkan-device NAME` sets xbased's `XBASED_GPU` before
+  Vulkan starts, and patch 0009 makes xbased match the exact physical-device
+  name (keeping decimal index support for the debug `XBASED_GPU` variable) and
+  fall back to the normal GPU order when the requested device is absent.
 - [ ] Per-frame path has no shell dependency and remains allocation-free in hot
   loops; measure first-frame, frame time, 1% low and input latency.
 

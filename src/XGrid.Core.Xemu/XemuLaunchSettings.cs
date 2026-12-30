@@ -745,11 +745,6 @@ public sealed record XemuLaunchSettings
                 errors.Add("The secondary xbased core does not support HDR output yet.");
             }
 
-            if (!string.IsNullOrWhiteSpace(PreferredVulkanDevice))
-            {
-                errors.Add("The secondary xbased core does not support choosing a Vulkan device yet.");
-            }
-
             if (!string.IsNullOrWhiteSpace(ShaderRuntimePath))
             {
                 errors.Add("The secondary xbased core loads librashader beside its executable and cannot use a custom runtime path.");

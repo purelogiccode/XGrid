@@ -117,7 +117,10 @@ packed words into `NcSbcState` with pointer aim and buttons. When no shell
 XGDI input section is supplied, Core2 falls back to xbased's default keyboard
 layout and opens SDL gamepads for the non-Steel-Battalion ports (hot-plugged up
 to four, with SDL rumble output); the keyboard and gamepad records merge on
-player 1. Core2 implements
+player 1. Core2 maps **Preferred Vulkan GPU** to `--vulkan-device NAME`, which
+sets xbased's `XBASED_GPU` before device enumeration; patch 0009 matches the
+exact physical-device name (or decimal index) and falls back to the normal GPU
+order when absent. Its manifest advertises `vulkan-device`. Core2 implements
 the `.xgin` input recorder and replayer (`INPUT RECORD/PLAY/RERECORD`,
 `INPUT INFO`, `INPUT ERROR`) with small xbased input-report hooks (patches 0006
 and 0007) so samples are taken at the guest's controller poll with the guest

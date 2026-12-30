@@ -116,7 +116,8 @@ not included in screenshots or recordings.
 - **Renderer** — OpenGL, Vulkan (if compiled) or
   Null.
 - **Preferred Vulkan GPU** - exact GPU name from the core log; empty selects the
-  first compatible GPU.
+  first compatible GPU. Core2 supports this when its manifest lists
+  `vulkan-device`.
 - **Internal resolution scale** — 1–6 or 8×.
 - **Texture filtering** - linear or nearest.
 - **Anisotropic filtering** - 0 (guest request only) or 2, 4, 8, 16 times;

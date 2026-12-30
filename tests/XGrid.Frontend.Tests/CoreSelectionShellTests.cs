@@ -206,6 +206,39 @@ public sealed class CoreSelectionShellTests : IDisposable
     }
 
     [Fact]
+    public void ExplicitCore2ManifestWithVulkanDevice_KeepsThePreferredDevice()
+    {
+        string coreDirectory = Path.Combine(_directory, "core2-vulkan-device");
+        Directory.CreateDirectory(coreDirectory);
+        string core = Path.Combine(coreDirectory, "XGridCore2.exe");
+        File.WriteAllBytes(core, [0]);
+        File.WriteAllText(
+            Path.Combine(coreDirectory, CoreCapabilities.FileName),
+            """{"core":"xbased","version":"1.4.10","build":"abc123","renderers":["VULKAN"],"audioDrivers":["sdl"],"features":["playback","present","input","vulkan-device"]}""");
+        var store = new SettingsStore(_directory);
+        EmulatorSettings saved = store.Load();
+        saved.CoreSelection = EmulatorSettings.CoreSelectionExplicit;
+        saved.XemuCorePath = core;
+        saved.Graphics.PreferredVulkanDevice = "AMD Radeon RX 7900 XTX";
+        store.Save(saved);
+
+        _headless.Run(() =>
+        {
+            using var shell = new MainWindowViewModel();
+            SettingsViewModel settings = shell.Settings;
+
+            Assert.True(settings.ShowVulkanDeviceSettings);
+            Assert.False(settings.ShowShaderRuntimeSettings);
+            Assert.Equal("AMD Radeon RX 7900 XTX", settings.PreferredVulkanDevice);
+
+            settings.SaveCommand.Execute(null);
+            EmulatorSettings reloaded = new SettingsStore(_directory).Load();
+            Assert.Equal("AMD Radeon RX 7900 XTX", reloaded.Graphics.PreferredVulkanDevice);
+            return true;
+        });
+    }
+
+    [Fact]
     public void ExplicitPrimaryManifest_KeepsPrimarySettingsAvailable()
     {
         string coreDirectory = Path.Combine(_directory, "primary-core");
