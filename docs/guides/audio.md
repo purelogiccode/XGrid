@@ -77,6 +77,12 @@ core to reopen the current endpoint, so a device that moved or reappeared is
 picked up without restarting the console. The shell log states that the new
 backend applies on the next launch.
 
+With Core2 selected, only **Auto**, **SDL** and **Null** are offered from the
+manifest. `AUDIO` reports `sdl`, backend and device choices are stored for the
+next launch, and `AUDIO REOPEN` reports that the SDL stream has no separate
+endpoint to reopen; SDL always uses the system default device. Core2's volume
+is the launch volume and pause follows the normal playback `PAUSE` control.
+
 The shared WASAPI endpoint defaults to a 50 ms buffer. A TCG guest can briefly
 hold the main loop, and the previous 20 ms buffer drained before the next mix
 tick; 50 ms absorbs those stalls without menu sounds feeling late. Quiet

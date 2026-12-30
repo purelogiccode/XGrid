@@ -20,6 +20,11 @@ The list is read from the core, so an uncompiled backend is not offered.
 | Null (no output) | all |
 | WAV capture | all |
 
+With Core2 selected, only Auto, SDL and Null are offered from the manifest;
+`AUDIO` reports `sdl`, backend/device changes are stored for the next launch,
+and SDL uses the system default device with the launch volume and normal
+`PAUSE` control.
+
 Null discards host audio; headless runs use it automatically. WAV capture writes
 `<data>/xemu/audio.wav`. Neither leaks through the APU monitor's host stream,
 which is a muted pacing clock while the QEMU voice is active. With **5.1

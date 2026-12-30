@@ -1442,10 +1442,30 @@ static bool control_apply_command(const char *line, char **reply, bool *close_co
         }
         break;
     case XGRID_CMD_AUDIO:
-        if (req.argc == 1 && req.args[0] == 0) {
-            resp.text = "sdl";
-        } else {
+        if (req.argc != 1) {
             resp.status = -2;
+            break;
+        }
+        switch (req.args[0]) {
+        case 0:
+            resp.text = "sdl";
+            break;
+        case 1:
+        case 2:
+            if (req.text == NULL || req.text[0] == '\0') {
+                resp.status = -2;
+            } else {
+                /* SDL audio is created at launch; choices apply next time. */
+                resp.value = 1;
+            }
+            break;
+        case 3:
+            /* The SDL stream has no separate live endpoint to reopen. */
+            resp.value = -1;
+            break;
+        default:
+            resp.status = -2;
+            break;
         }
         break;
     case XGRID_CMD_PRESENT_FXAA:
