@@ -53,6 +53,13 @@ key version is left unchanged and the core logs that the profile was skipped.
 The **Auto (keep EEPROM)** choices for the new fields touch only the selected
 bits, so changing one video flag keeps the others in the file.
 
+Core2 maps the same profile onto xbased core options. It applies the profile to
+each launch, keeps its own `<data>/xemu/hdd/eeprom.bin` identity, and seeds a
+new EEPROM with the explicit values; Auto region and video standard keep
+xbased's per-disc and multi-region language behavior, while Auto video and audio
+flags preserve the stored EEPROM bits. Core2 advertises the `console-profile`
+feature in its manifest and the profile hint reflects that per-launch behavior.
+
 The **AV pack** remains under **Graphics**; it is the SMC's reported cable, not
 an EEPROM field. See [Configuration](../reference/configuration.md#eeprom-profile).
 
@@ -121,8 +128,10 @@ shader runtime. Core2 supports **Preferred Vulkan GPU** when its manifest lists
 `vulkan-device`. Core2 draws the diagnostics and stats
 overlays and honours the overlay style options when its manifest lists the
 `overlay-diagnostics`, `overlay-stats`, `overlay-input` and `overlay-style`
-features, and input recording, TAS studio and `FRAME HASH` verification when it
-lists `input-recording`, `tas` and `frame-hash`.
+features, input recording, TAS studio and `FRAME HASH` verification when it
+lists `input-recording`, `tas` and `frame-hash`, and the full console profile
+(region, video standard, video/audio flags and DVD region) when it lists
+`console-profile`.
 Option lists also follow the Core2
 manifest: renderer (Auto/Vulkan), audio (SDL/Auto/Null, no WAV capture), guest
 memory (64/128 MB), supported presentation filters, Auto/VSync presentation and

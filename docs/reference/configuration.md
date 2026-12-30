@@ -411,7 +411,7 @@ Shell-side feature keys that Core2 can add as support lands include
 `frame-rate-limit`, `frame-skip`, `overlay-diagnostics`, `overlay-stats`,
 `overlay-input`, `overlay-style`, `vulkan-device`, `shader-runtime`,
 `audio-dsp-options`, `audio-voice-workers`, `audio-wav`, `soft-fpu`,
-`network-lan`, `network-port-forward`, `gdbstub`, `console-profile-primary`,
+`network-lan`, `network-port-forward`, `gdbstub`, `console-profile`,
 `media`, `media-readahead` and `ram-256`. `network-nat` also enables the Insignia DNS
 profile on Core2. `media` lists the machine-less `MEDIA PROBE`/`MEDIA BROWSE`
 service (ISO/XISO, CHD, CCI, extracted folders and loose `.xbe`; ZArchive
@@ -428,9 +428,10 @@ Core2 manifest currently advertises `playback`, `present`, `input`, `stats`,
 `network-nat`, `save-states`, `guest-memory`, `cheats`, `mods`,
 `input-recording`, `tas`, `frame-hash`, `frame-rate-limit`, `frame-skip`,
 `media`, `vulkan-device`, `overlay-diagnostics`, `overlay-stats`,
-`overlay-input` and `overlay-style`. `vulkan-device` lists Core2's
-`--vulkan-device NAME` launch option and xbased's exact-name Vulkan physical
-device selection (patch 0009).
+`overlay-input`, `overlay-style` and `console-profile`. `vulkan-device` lists
+Core2's `--vulkan-device NAME` launch option and xbased's exact-name Vulkan
+physical device selection (patch 0009); `console-profile` lists Core2's
+console-profile options (patch 0010).
 
 ## Environment variables
 
@@ -608,6 +609,16 @@ A core launched directly with `auto` keeps the file's existing field. If the
 security block cannot be decrypted, the core logs a warning and boots with the
 file unchanged. The AV pack is separate: `sys.avpack` controls the SMC's reported
 cable.
+
+Core2 maps the same profile through xbased core options (patch 0010):
+`region=`, `lang=`, `videostd=`, `videoaspect=`, `p480`/`p720`/`i1080`,
+`pal60=auto|0|1`, `consoleaudio=auto|stereo|mono|surround`, `ac3`/`dts` and
+`dvdregion=`. Core2 applies the profile to each launch without touching the
+existing `<data>/xemu/hdd/eeprom.bin` identity, and seeds a newly created
+EEPROM with the explicit values. Auto region and video standard keep xbased's
+per-disc and multi-region language behavior; auto video flags and audio flags
+preserve the stored bits, and explicit flags update only their own bits. The
+manifest advertises `console-profile` when this mapping is available.
 
 ## Core working directory
 

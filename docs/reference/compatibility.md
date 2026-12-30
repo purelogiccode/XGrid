@@ -53,7 +53,7 @@ did-not-launch, black-frame and no-capture outcomes.
 | Presentation extras (signed overscan, per-edge crop, FXAA, downsampling, host anisotropy) | Supported by both GPU renderers with live control-channel updates |
 | Vulkan shader presets | Supported through the optional librashader 0.12.0 runtime on Vulkan; bundled CRT presets and parameter tuning. Windows packages ship `librashader.dll` and the presets; Linux and macOS load a runtime built from the pinned source when provided |
 | Core FPS, diagnostics and stats overlays | Supported; the core draws them over its own picture and the shell only selects them. Live statistics are also on the Activity page. |
-| EEPROM console profile (region, language, video standard, video/audio flags, DVD region) | Supported; applied at launch to the configured EEPROM, preserving its serial, MAC and keys |
+| EEPROM console profile (region, language, video standard, video/audio flags, DVD region) | Supported on both cores; the primary core updates the configured EEPROM in place, and Core2 maps it to xbased core options (`console-profile`) per launch while preserving its own EEPROM identity |
 | Core selection (primary xemu-lineage, secondary xbased Core2, explicit binary) | Supported in Settings; missing binaries and manifest mismatches report before launch. Core2 support is limited to its manifest features and launch validation. |
 | Per-title override (core, memory, graphics delta, console video flags, input profile) | Supported; core is chosen under **Game settings...** or the Library **Core** context submenu. |
 | Disc swap while running | Supported through the core control channel |

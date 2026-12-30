@@ -577,6 +577,19 @@ it from the start. xbased patch 0009 makes `hle_vk_init()` keep the decimal
 back to the normal discrete/integrated order and logging it when the requested
 device is absent. The manifest advertises `vulkan-device`.
 
+Core2 maps the shell's console profile with `BuildCore2Arguments`: `region`,
+`videostd`, `videoaspect`, `p480`/`p720`/`i1080`, `pal60`, `consoleaudio`,
+`ac3`, `dts` and `dvdregion` follow the disc and resolved profile values.
+`EepromRegionChoice` and `EepromVideoStandardChoice` preserve the raw `auto`
+setting so xbased can keep its multi-region language behavior. xbased patch
+0010 adds `native/core/console_profile.c/.h`, parsed by `options.c`: masked
+video/audio flags only replace the requested bits, auto options preserve the
+stored EEPROM values, explicit region/video-standard/DVD values override the
+run view, and a new EEPROM is seeded with the explicit profile. Legacy `audio=`
+and `video=` options keep their whole-field behavior for existing callers.
+`XGridCore2HostTests` covers option parsing, flag masking, DVD/audio resolution
+and invalid values, and the manifest advertises `console-profile`.
+
 Core2's data folder layout lives in `core/xgrid2/xgrid2_layout.c`. Before the
 core starts, `xgrid2_layout_prepare()` resolves and creates the data folder,
 `hdd/Partition0..2`, `hle/`, `mu/`, `savestates/`, `shaders/` and the

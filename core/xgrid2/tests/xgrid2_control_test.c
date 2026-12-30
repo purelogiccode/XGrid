@@ -17,6 +17,7 @@
 #include "xgrid2_pad.h"
 #include "xgrid2_standalone.h"
 #include "xgrid2_state.h"
+#include "native/core/console_profile.h"
 
 #include <dirent.h>
 #include <stdio.h>
@@ -2254,6 +2255,91 @@ static void test_frame_hash(void)
     TEST_RMDIR(dir);
 }
 
+static void test_console_profile(void)
+{
+    NcConsoleProfile p;
+    nc_console_profile_init(&p);
+    CHECK(p.region == NC_CONSOLE_REGION_AUTO);
+    CHECK(p.video_standard == NC_CONSOLE_VIDEO_AUTO);
+    CHECK(p.video_flags_mask == 0);
+    CHECK(p.pal60 == -1);
+    CHECK(p.dvd_region == -1);
+    CHECK(p.audio_mode == -1);
+    CHECK(!p.audio_profile_set);
+    CHECK(!nc_console_profile_option(&p, "scale=2"));
+
+    CHECK(nc_console_profile_option(&p, "region=europe"));
+    CHECK(nc_console_profile_option(&p, "videostd=pal_i"));
+    CHECK(nc_console_profile_option(&p, "videoaspect=widescreen"));
+    CHECK(nc_console_profile_option(&p, "p480=1"));
+    CHECK(nc_console_profile_option(&p, "p720=0"));
+    CHECK(nc_console_profile_option(&p, "i1080=1"));
+    CHECK(nc_console_profile_option(&p, "pal60=auto"));
+    CHECK(nc_console_profile_option(&p, "dvdregion=region_2"));
+    CHECK(nc_console_profile_option(&p, "consoleaudio=surround"));
+    CHECK(nc_console_profile_option(&p, "ac3=on"));
+    CHECK(nc_console_profile_option(&p, "dts=off"));
+    CHECK(p.region == NC_CONSOLE_REGION_EU);
+    CHECK(p.video_standard == NC_CONSOLE_VIDEO_PAL_I);
+    CHECK(p.video_flags ==
+          (NC_CONSOLE_FLAG_WIDESCREEN | NC_CONSOLE_FLAG_480P | NC_CONSOLE_FLAG_1080I));
+    CHECK(p.video_flags_mask == NC_CONSOLE_FLAG_VIDEO_MASK);
+    CHECK(p.pal60 == 2);
+    CHECK(p.dvd_region == 2);
+    CHECK(p.audio_mode == (int)NC_CONSOLE_AUDIO_SURROUND);
+    CHECK(p.ac3 == 1 && p.dts == 0);
+    CHECK(p.audio_profile_set);
+
+    /* Only the requested video flags change; the stored others stay. */
+    NcConsoleProfile flags;
+    nc_console_profile_init(&flags);
+    CHECK(nc_console_profile_option(&flags, "videoaspect=normal"));
+    CHECK(nc_console_profile_option(&flags, "p720=1"));
+    CHECK(nc_console_profile_option(&flags, "p480=0"));
+    CHECK(nc_console_profile_video_flags(
+              &flags, NC_CONSOLE_FLAG_WIDESCREEN | NC_CONSOLE_FLAG_480P |
+                          NC_CONSOLE_FLAG_1080I) ==
+          (NC_CONSOLE_FLAG_1080I | NC_CONSOLE_FLAG_720P));
+    CHECK(nc_console_profile_option(&flags, "p720=2"));
+    CHECK(flags.video_flags == NC_CONSOLE_FLAG_720P);
+    CHECK(nc_console_profile_option(&flags, "videoaspect=auto"));
+    CHECK((flags.video_flags_mask & NC_CONSOLE_FLAG_ASPECT_MASK) == 0);
+
+    /* Invalid values are ignored but still own their key. */
+    CHECK(nc_console_profile_option(&flags, "region=mars"));
+    CHECK(flags.region == NC_CONSOLE_REGION_AUTO);
+    CHECK(nc_console_profile_option(&flags, "dvdregion=9"));
+
+    /* DVD regions: legacy recomputes, auto keeps, explicit overrides. */
+    NcConsoleProfile dvd;
+    nc_console_profile_init(&dvd);
+    CHECK(nc_console_profile_dvd_region(&dvd, 5, true, false) == 2);
+    CHECK(nc_console_profile_dvd_region(&dvd, 5, false, false) == 1);
+    CHECK(nc_console_profile_option(&dvd, "dvdregion=auto"));
+    CHECK(nc_console_profile_dvd_region(&dvd, 5, true, false) == 5);
+    CHECK(nc_console_profile_dvd_region(&dvd, 5, true, true) == 2);
+    CHECK(nc_console_profile_option(&dvd, "dvdregion=free"));
+    CHECK(nc_console_profile_dvd_region(&dvd, 5, true, false) == 0);
+
+    /* Audio flags: legacy audio= behavior, keep, and explicit bits. */
+    NcConsoleProfile audio;
+    nc_console_profile_init(&audio);
+    CHECK(nc_console_profile_audio_flags(&audio, 0x20001u, false) == 0);
+    CHECK(nc_console_profile_audio_flags(&audio, 0x20001u, true) == 0x10002u);
+    CHECK(nc_console_profile_option(&audio, "consoleaudio=auto"));
+    CHECK(audio.audio_profile_set);
+    CHECK(nc_console_profile_audio_flags(&audio, 0x20001u, true) == 0x20001u);
+    CHECK(nc_console_profile_option(&audio, "consoleaudio=mono"));
+    CHECK(nc_console_profile_option(&audio, "ac3=0"));
+    CHECK(nc_console_profile_option(&audio, "dts=1"));
+    CHECK(nc_console_profile_audio_flags(&audio, 0x10002u, true) ==
+          (NC_CONSOLE_AUDIO_MONO | NC_CONSOLE_AUDIO_DTS));
+    CHECK(nc_console_profile_option(&audio, "ac3=auto"));
+    CHECK(nc_console_profile_option(&audio, "dts=auto"));
+    CHECK(nc_console_profile_audio_flags(&audio, 0x10002u, true) ==
+          (NC_CONSOLE_AUDIO_MONO | NC_CONSOLE_AUDIO_AC3));
+}
+
 static void test_format_response(void)
 {
     Xgrid2ControlRequest req;
@@ -2317,6 +2403,7 @@ int main(void)
     test_pad_mapping();
     test_standalone_mapping();
     test_frame_hash();
+    test_console_profile();
     test_format_response();
     if (g_failures != 0) {
         fprintf(stderr, "%d control protocol check(s) failed\n", g_failures);

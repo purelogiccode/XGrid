@@ -209,6 +209,7 @@ add_library(xbased_native STATIC
   core/xbe_load.c
   core/mods.c
   core/options.c
+  core/console_profile.c
   core/props.c
   core/debugopts.c
   core/cheats.c

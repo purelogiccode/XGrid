@@ -74,7 +74,8 @@ add_executable(XGridCore2HostTests EXCLUDE_FROM_ALL
   xgrid2_pacing.c
   xgrid2_pad.c
   xgrid2_standalone.c
-  xgrid2_state.c)
+  xgrid2_state.c
+  "${XB}/native/core/console_profile.c")
 target_include_directories(XGridCore2HostTests PRIVATE
   "${CMAKE_CURRENT_LIST_DIR}"
   "${CMAKE_CURRENT_LIST_DIR}/.."

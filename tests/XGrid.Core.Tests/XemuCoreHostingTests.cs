@@ -375,7 +375,13 @@ public sealed class XemuCoreHostingTests : IDisposable
                 "hrtf=0",
                 "avpack=standard",
                 "lang=2",
+                "region=auto",
+                "videostd=auto",
                 "pal60=0",
+                "consoleaudio=auto",
+                "ac3=auto",
+                "dts=auto",
+                "dvdregion=auto",
                 "prebuild=1",
                 "net=nat",
             ],
@@ -449,7 +455,12 @@ public sealed class XemuCoreHostingTests : IDisposable
         Has(arguments, "--volume");
         Has(arguments, "0.5");
         Has(arguments, "audio=5.1");
-        Has(arguments, "video=0xb0000");
+        Has(arguments, "videoaspect=widescreen");
+        Has(arguments, "p480=1");
+        Has(arguments, "p720=1");
+        Has(arguments, "i1080=0");
+        Has(arguments, "consoleaudio=surround");
+        Assert.DoesNotContain(arguments, argument => argument.StartsWith("video=", StringComparison.Ordinal));
         Has(arguments, "prebuild=0");
         Has(arguments, "net=nat");
         Has(arguments, "dns=46.101.64.175");
@@ -493,6 +504,85 @@ public sealed class XemuCoreHostingTests : IDisposable
         }).Validate(), error => error.Contains("memory-card", StringComparison.Ordinal));
         Assert.Contains((settings with { CommunicatorSlot = 1 }).Validate(),
             error => error.Contains("Communicator", StringComparison.Ordinal));
+        Assert.Contains((settings with { EepromRegion = "mars" }).Validate(),
+            error => error.Contains("EEPROM region", StringComparison.Ordinal));
+        Assert.Contains((settings with { EepromDvdRegion = "region_9" }).Validate(),
+            error => error.Contains("EEPROM DVD region", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void BuildCore2Arguments_MapsTheConsoleProfile()
+    {
+        var settings = new XemuLaunchSettings
+        {
+            CoreFlavor = XemuLaunchSettings.CoreFlavorXBased,
+            WorkingDirectory = @"C:\xgrid\work",
+            DvdPath = @"C:\games\game.iso",
+            EepromRegion = "japan",
+            EepromRegionChoice = "japan",
+            EepromLanguage = "portuguese",
+            EepromVideoStandard = "pal_m",
+            EepromVideoStandardChoice = "pal_m",
+            EepromVideoAspect = "letterbox",
+            EepromVideo480p = "off",
+            EepromVideo720p = "on",
+            EepromVideo1080i = "off",
+            EepromVideoPal60 = "on",
+            EepromAudioMode = "mono",
+            EepromAudioAc3 = "on",
+            EepromAudioDts = "off",
+            EepromDvdRegion = "region_5",
+        };
+
+        IReadOnlyList<string> arguments = XemuCoreProcess.BuildCore2Arguments(settings);
+        static void Has(IReadOnlyList<string> values, string expected) =>
+            Assert.Contains(values, value => string.Equals(value, expected, StringComparison.Ordinal));
+
+        Has(arguments, "lang=9");
+        Has(arguments, "region=japan");
+        Has(arguments, "videostd=pal_m");
+        Has(arguments, "videoaspect=letterbox");
+        Has(arguments, "p480=0");
+        Has(arguments, "p720=1");
+        Has(arguments, "i1080=0");
+        Has(arguments, "pal60=1");
+        Has(arguments, "audio=stereo");
+        Has(arguments, "consoleaudio=mono");
+        Has(arguments, "ac3=on");
+        Has(arguments, "dts=off");
+        Has(arguments, "dvdregion=region_5");
+        Assert.DoesNotContain(arguments, argument => argument.StartsWith("video=", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void BuildCore2Arguments_KeepsAutoProfileChoicesForXBased()
+    {
+        var settings = new XemuLaunchSettings
+        {
+            CoreFlavor = XemuLaunchSettings.CoreFlavorXBased,
+            WorkingDirectory = @"C:\xgrid\work",
+            DvdPath = @"C:\games\game.iso",
+            EepromRegion = "europe",
+            EepromRegionChoice = "auto",
+            EepromVideoStandard = "pal_i",
+            EepromVideoStandardChoice = "auto",
+        };
+
+        IReadOnlyList<string> arguments = XemuCoreProcess.BuildCore2Arguments(settings);
+
+        Assert.Contains(arguments, value => string.Equals(value, "region=auto", StringComparison.Ordinal));
+        Assert.Contains(arguments, value => string.Equals(value, "videostd=auto", StringComparison.Ordinal));
+        Assert.DoesNotContain(arguments, value => string.Equals(value, "region=europe", StringComparison.Ordinal));
+        Assert.DoesNotContain(arguments, value => string.Equals(value, "videostd=pal_i", StringComparison.Ordinal));
+
+        // Direct launch settings without a raw choice still carry the resolved value.
+        IReadOnlyList<string> resolved = XemuCoreProcess.BuildCore2Arguments(settings with
+        {
+            EepromRegionChoice = string.Empty,
+            EepromVideoStandardChoice = string.Empty,
+        });
+        Assert.Contains(resolved, value => string.Equals(value, "region=europe", StringComparison.Ordinal));
+        Assert.Contains(resolved, value => string.Equals(value, "videostd=pal_i", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -548,6 +638,17 @@ public sealed class XemuCoreHostingTests : IDisposable
         Assert.Contains(arguments, argument => string.Equals(argument, "ram=64", StringComparison.Ordinal));
         Assert.Contains(arguments, argument => string.Equals(argument, "audio=stereo", StringComparison.Ordinal));
         Assert.Contains(arguments, argument => string.Equals(argument, "hrtf=1", StringComparison.Ordinal));
+        Assert.Contains(arguments, argument => string.Equals(argument, "region=auto", StringComparison.Ordinal));
+        Assert.Contains(arguments, argument => string.Equals(argument, "videostd=auto", StringComparison.Ordinal));
+        Assert.Contains(arguments, argument => string.Equals(argument, "pal60=auto", StringComparison.Ordinal));
+        Assert.Contains(arguments, argument => string.Equals(argument, "consoleaudio=auto", StringComparison.Ordinal));
+        Assert.Contains(arguments, argument => string.Equals(argument, "ac3=auto", StringComparison.Ordinal));
+        Assert.Contains(arguments, argument => string.Equals(argument, "dts=auto", StringComparison.Ordinal));
+        Assert.Contains(arguments, argument => string.Equals(argument, "dvdregion=auto", StringComparison.Ordinal));
+        Assert.DoesNotContain(arguments, argument => argument.StartsWith("videoaspect=", StringComparison.Ordinal));
+        Assert.DoesNotContain(arguments, argument => argument.StartsWith("p480=", StringComparison.Ordinal));
+        Assert.DoesNotContain(arguments, argument => argument.StartsWith("p720=", StringComparison.Ordinal));
+        Assert.DoesNotContain(arguments, argument => argument.StartsWith("i1080=", StringComparison.Ordinal));
         int aspectIndex = -1;
         for (int index = 0; index < arguments.Count; index++)
         {

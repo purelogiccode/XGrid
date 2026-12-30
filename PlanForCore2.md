@@ -240,8 +240,13 @@ return `ERR` with a stable status so the shell can degrade cleanly.
   that folder and opens it for explicit import/export while Core2 is selected.
   Memory-card images remain unsupported and gated by `memory-units`, with the
   Memory cards page disabled and the `XMU` unsupported contract.
-- [ ] Map the shell's console profile (EEPROM region, language, video/audio
+- [x] Map the shell's console profile (EEPROM region, language, video/audio
   flags, DVD region) onto xbased core options without conflicting settings.
+  Core2 passes `region`, `videostd`, `videoaspect`, `p480`/`p720`/`i1080`,
+  `pal60`, `consoleaudio`, `ac3`/`dts` and `dvdregion`; patch 0010 resolves
+  masked video/audio bits and keeps `auto` values from replacing the stored
+  EEPROM or xbased's automatic multi-region behavior. The manifest advertises
+  `console-profile`, and `XGridCore2HostTests` covers the parser/resolver.
 - [x] Decided and documented Chihiro support for Core2: Core2 does not target
   the Sega Chihiro machine and launch validation rejects Chihiro before start
   with a clear message; the Chihiro guides state to select the primary core.

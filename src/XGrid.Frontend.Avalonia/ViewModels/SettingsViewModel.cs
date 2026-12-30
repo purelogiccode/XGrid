@@ -2083,8 +2083,13 @@ public sealed partial class SettingsViewModel : PageViewModel
     /// <summary>Gets a value indicating whether the xemu HDD image applies.</summary>
     public bool ShowXemuHdd => _coreFeatures.SupportsXemuHdd;
 
-    /// <summary>Gets a value indicating whether primary-only EEPROM profile fields apply.</summary>
-    public bool ShowConsoleProfilePrimary => _coreFeatures.SupportsConsoleProfilePrimary;
+    /// <summary>Gets a value indicating whether console profile fields apply.</summary>
+    public bool ShowConsoleProfile => _coreFeatures.SupportsConsoleProfile;
+
+    /// <summary>Gets the console profile explanation for the selected core.</summary>
+    public string ConsoleProfileHint => _coreFeatures.IsSecondaryCore && _coreFeatures.SupportsConsoleProfile
+        ? "Core2 applies this profile to each launch and creates its own eeprom.bin in its data folder when none exists; the serial, MAC, HDD key and online key stay in that file."
+        : "Region, language, video, audio and DVD profile written into the configured eeprom.bin. XGrid updates the profile in place and keeps the serial, MAC, HDD key and online key.";
 
     /// <summary>Gets a value indicating whether Sega Chihiro settings apply.</summary>
     public bool ShowChihiroSettings => _coreFeatures.SupportsChihiro;
@@ -4498,7 +4503,8 @@ public sealed partial class SettingsViewModel : PageViewModel
         OnPropertyChanged(nameof(CoreSupportNoticeText));
         OnPropertyChanged(nameof(ShowXemuFirmware));
         OnPropertyChanged(nameof(ShowXemuHdd));
-        OnPropertyChanged(nameof(ShowConsoleProfilePrimary));
+        OnPropertyChanged(nameof(ShowConsoleProfile));
+        OnPropertyChanged(nameof(ConsoleProfileHint));
         OnPropertyChanged(nameof(ShowChihiroSettings));
         OnPropertyChanged(nameof(ShowSaveStateSettings));
         OnPropertyChanged(nameof(ShowRecordingSettings));

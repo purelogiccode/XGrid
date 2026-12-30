@@ -43,6 +43,10 @@ channel when the running core supports the command.
   DVD playback kit zone.
 - The core patches the selected `eeprom.bin` in place and preserves its serial,
   MAC, HDD key and online key. The AV pack remains under Graphics.
+- Core2 support: Core2 applies the same console profile to each launch through
+  its own `eeprom.bin` under its data folder. Auto region/video standard keeps
+  xbased's per-disc behavior and Auto flags keep the stored bits; Core2
+  advertises `console-profile` when the mapping is available.
 
 **Sega Chihiro**
 
@@ -104,8 +108,9 @@ See [Network play](Network-Play).
   notice appears at the top of System and controls for features Core2 does not
   provide are hidden: xemu firmware and HDD files, save-state session switches,
   recording, audio DSP switches, Chihiro, developer/gdbstub, LAN/NAT forwarding,
-  HDR, exclusive fullscreen and custom shader runtime. Core2 supports
-  **Preferred Vulkan GPU** when its manifest lists `vulkan-device`.
+  HDR, exclusive fullscreen and custom shader runtime. Core2 supports the
+  console profile when its manifest lists `console-profile` and
+  **Preferred Vulkan GPU** when it lists `vulkan-device`.
   Core2 draws the diagnostics/stats overlays and honours overlay style when its
   manifest lists those features, and provides input recording, TAS studio and
   `FRAME HASH` when it lists `input-recording`, `tas` and `frame-hash`. Option

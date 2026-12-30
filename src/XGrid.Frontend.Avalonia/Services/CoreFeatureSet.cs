@@ -142,8 +142,8 @@ public static class CoreFeature
     /// <summary>QEMU gdbstub.</summary>
     public const string Gdbstub = "gdbstub";
 
-    /// <summary>Primary-only console profile fields written to the EEPROM file.</summary>
-    public const string ConsoleProfilePrimary = "console-profile-primary";
+    /// <summary>Console profile mapping (region, language, video/audio and DVD).</summary>
+    public const string ConsoleProfile = "console-profile";
 
     /// <summary>Disc read-ahead prefetch.</summary>
     public const string MediaReadahead = "media-readahead";
@@ -246,8 +246,8 @@ public sealed class CoreFeatureSet
     /// <summary>Gets a value indicating whether the core uses a xemu HDD image.</summary>
     public bool SupportsXemuHdd => Has(CoreFeature.XemuHdd);
 
-    /// <summary>Gets a value indicating whether the core writes primary-only EEPROM fields.</summary>
-    public bool SupportsConsoleProfilePrimary => Has(CoreFeature.ConsoleProfilePrimary);
+    /// <summary>Gets a value indicating whether the core maps the console profile.</summary>
+    public bool SupportsConsoleProfile => Has(CoreFeature.ConsoleProfile);
 
     /// <summary>Gets a value indicating whether the core supports Sega Chihiro.</summary>
     public bool SupportsChihiro => Has(CoreFeature.Chihiro);
