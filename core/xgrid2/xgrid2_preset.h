@@ -17,6 +17,10 @@ extern "C" {
 /* Returns true when a preset path's file name is the CRT beam simulator. */
 bool xgrid2_preset_is_beam(const char *path);
 
+/* Maps a shell bundled signal preset name to xbased's relative shader path,
+ * setting *signal (when non-null) on a match. Returns NULL for other paths. */
+const char *xgrid2_preset_alias_path(const char *request, bool *signal);
+
 /* Returns the subframe count (1..8) to request from the presenter. */
 int xgrid2_preset_subframe_count(bool beam, int speed_multiplier,
                                  unsigned vblank_refreshes);

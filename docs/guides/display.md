@@ -142,7 +142,9 @@ beam-simulator subframes and fallback on its xbased Vulkan presenter.
 Relative names are resolved in the current directory, beside the core (including
 its `presets/` folder) and in `shaders/` under the core settings base path.
 Absolute paths are used directly. Eight presets are bundled under
-`core/xgrid-core/presets/` and copied beside the core:
+`core/xgrid-core/presets/` and copied beside the core (Core2 maps the four
+`signal/` names to its shipped xbased NTSC/PAL signal-chain presets, with CRT
+and beam presets in its tube chain):
 
 | Bundled preset | Look |
 | --- | --- |

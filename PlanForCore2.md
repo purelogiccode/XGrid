@@ -242,6 +242,13 @@ return `ERR` with a stable status so the shell can degrade cleanly.
   build failures emit an error event. `XGridCore2HostTests` covers the path
   match and subframe count, and a live smoke covers the beam fallback event
   and runtime preset switching.
+- [x] Map the shell's bundled signal shader presets to Core2:
+  `signal/ntsc-composite.slangp`, `signal/ntsc-svideo.slangp`,
+  `signal/ntsc-rf.slangp` and `signal/pal-composite.slangp` resolve to
+  xbased's shipped NTSC/PAL decoupled-guest presets and run in xbased's
+  video-signal slot, while the CRT and beam presets stay in the tube slot.
+  `XGridCore2HostTests` covers every alias and a live smoke loads and switches
+  the signal presets through the host.
 - [x] Core-drawn overlays (FPS, diagnostics, statistics, input display) and
   frame-rate limit/frame-skip pacing, with the manifest advertising the
   supported overlay features.

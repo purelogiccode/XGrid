@@ -36,6 +36,48 @@ bool xgrid2_preset_is_beam(const char *path)
     return true;
 }
 
+const char *xgrid2_preset_alias_path(const char *request, bool *signal)
+{
+    if (signal != NULL) {
+        *signal = false;
+    }
+    if (request == NULL || request[0] == '\0') {
+        return NULL;
+    }
+    static const struct {
+        const char *request;
+        const char *path;
+    } aliases[] = {
+        { "signal/ntsc-composite.slangp",
+          "ntsc/shaders/decoupled-guest/decoupled-guest-advanced-ntsc 1-Composite.slangp" },
+        { "signal/ntsc-svideo.slangp",
+          "ntsc/decoupled-guest-advanced-ntsc 0-Svideo.slangp" },
+        { "signal/ntsc-rf.slangp",
+          "ntsc/decoupled-guest-advanced-ntsc 2-RF.slangp" },
+        { "signal/pal-composite.slangp",
+          "pal/shaders/decoupled-guest/decoupled-guest-advanced-pal 2-Composite.slangp" },
+    };
+    for (size_t i = 0; i < sizeof(aliases) / sizeof(aliases[0]); i++) {
+        const char *want = aliases[i].request;
+        const char *p = request;
+        bool match = true;
+        for (; *want != '\0'; want++, p++) {
+            char c = *p == '\\' ? '/' : *p;
+            if (c == '\0' || ascii_lower(c) != *want) {
+                match = false;
+                break;
+            }
+        }
+        if (match && *p == '\0') {
+            if (signal != NULL) {
+                *signal = true;
+            }
+            return aliases[i].path;
+        }
+    }
+    return NULL;
+}
+
 int xgrid2_preset_subframe_count(bool beam, int speed_multiplier,
                                  unsigned vblank_refreshes)
 {

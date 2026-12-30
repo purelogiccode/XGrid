@@ -234,6 +234,7 @@ static int g_crt_mask;
 static float g_crt_look[4] = { 0.65f, 0.22f, 0.06f, 1.0f };
 static char g_preset_path[512];
 static char g_preset_resolved[2400];
+static bool g_preset_signal;
 static bool g_preset_beam;
 static int g_preset_subframes = 1;
 static uint64_t g_preset_beam_bad_ns;
@@ -241,6 +242,7 @@ static bool g_preset_beam_told;
 static uint32_t g_preset_state_seq;
 static pthread_mutex_t g_preset_lock = PTHREAD_MUTEX_INITIALIZER;
 static bool g_preset_pending;
+static bool g_preset_pending_signal;
 static char g_preset_pending_path[2400];
 static char g_preset_params[4096];
 
@@ -1896,25 +1898,38 @@ static void apply_display_pending(void)
     }
 }
 
-static bool resolve_preset_path(const char *path, char *out, size_t out_size)
+static bool resolve_preset_path(const char *path, char *out, size_t out_size,
+                                bool *signal)
 {
+    if (signal != NULL) {
+        *signal = false;
+    }
     if (path == NULL || path[0] == '\0') {
         return false;
     }
-    if (file_exists(path)) {
-        snprintf(out, out_size, "%s", path);
+    const char *target = path;
+    bool alias_signal = false;
+    const char *alias = xgrid2_preset_alias_path(path, &alias_signal);
+    if (alias != NULL) {
+        target = alias;
+        if (signal != NULL) {
+            *signal = alias_signal;
+        }
+    }
+    if (file_exists(target)) {
+        snprintf(out, out_size, "%s", target);
         return true;
     }
     char candidate[2400];
     join_path(candidate, sizeof(candidate), g_data_dir, "shaders");
     char joined[2400];
-    join_path(joined, sizeof(joined), candidate, path);
+    join_path(joined, sizeof(joined), candidate, target);
     if (file_exists(joined)) {
         snprintf(out, out_size, "%s", joined);
         return true;
     }
     join_path(candidate, sizeof(candidate), g_exe_dir, "shaders");
-    join_path(joined, sizeof(joined), candidate, path);
+    join_path(joined, sizeof(joined), candidate, target);
     if (file_exists(joined)) {
         snprintf(out, out_size, "%s", joined);
         return true;
@@ -1924,21 +1939,27 @@ static bool resolve_preset_path(const char *path, char *out, size_t out_size)
 
 static void preset_apply(void)
 {
+    char sig[1200] = "";
     char tube[1200] = "";
     if (!g_preset_beam || g_preset_subframes > 1) {
-        snprintf(tube, sizeof(tube), "%s", g_preset_resolved);
+        if (g_preset_signal) {
+            snprintf(sig, sizeof(sig), "%s", g_preset_resolved);
+        } else {
+            snprintf(tube, sizeof(tube), "%s", g_preset_resolved);
+        }
     }
     hle_present_set_subframes(
         (uint32_t)(g_preset_subframes > 1 ? g_preset_subframes : 1));
-    hle_present_set_presets(NULL, tube);
+    hle_present_set_presets(sig, tube);
     nc_dev_nv2a_set_lock_max(g_preset_beam ? 8 : 4);
 }
 
-static void preset_set_resolved(const char *resolved)
+static void preset_set_resolved(const char *resolved, bool signal)
 {
     snprintf(g_preset_resolved, sizeof(g_preset_resolved), "%s",
              resolved != NULL ? resolved : "");
-    g_preset_beam = xgrid2_preset_is_beam(g_preset_resolved);
+    g_preset_signal = signal;
+    g_preset_beam = !signal && xgrid2_preset_is_beam(g_preset_resolved);
     g_preset_subframes = 1;
     g_preset_beam_bad_ns = 0;
     g_preset_beam_told = false;
@@ -1949,6 +1970,7 @@ static void preset_poll_pending(void)
 {
     pthread_mutex_lock(&g_preset_lock);
     const bool pending = g_preset_pending;
+    const bool signal = g_preset_pending_signal;
     char path[2400];
     if (pending) {
         snprintf(path, sizeof(path), "%s", g_preset_pending_path);
@@ -1956,7 +1978,7 @@ static void preset_poll_pending(void)
     }
     pthread_mutex_unlock(&g_preset_lock);
     if (pending) {
-        preset_set_resolved(path);
+        preset_set_resolved(path, signal);
     }
 }
 
@@ -2699,16 +2721,19 @@ static bool control_apply_command(const char *line, char **reply, bool *close_co
         break;
     case XGRID_CMD_PRESENT_PRESET: {
         char resolved[2400];
+        bool signal = false;
         if (req.text == NULL || req.text[0] == '\0') {
             resolved[0] = '\0';
         } else if (strlen(req.text) > 511 ||
-                   !resolve_preset_path(req.text, resolved, sizeof(resolved))) {
+                   !resolve_preset_path(req.text, resolved, sizeof(resolved),
+                                        &signal)) {
             resp.status = -2;
             break;
         }
         pthread_mutex_lock(&g_preset_lock);
         snprintf(g_preset_pending_path, sizeof(g_preset_pending_path), "%s",
                  resolved);
+        g_preset_pending_signal = signal;
         g_preset_pending = true;
         pthread_mutex_unlock(&g_preset_lock);
         snprintf(g_preset_path, sizeof(g_preset_path), "%s",
@@ -3884,6 +3909,7 @@ int main(int argc, char *argv[])
     }
     char resolved_preset[2400] = "";
     bool have_resolved_preset = false;
+    bool preset_signal = false;
 
     snprintf(g_disc, sizeof(g_disc), "%s", disc);
 
@@ -3915,7 +3941,8 @@ int main(int argc, char *argv[])
     load_manifest_identity();
     xgrid2_input_configure(g_core_version, g_core_build);
     if (preset_opt != NULL && preset_opt[0] != '\0') {
-        if (!resolve_preset_path(preset_opt, resolved_preset, sizeof(resolved_preset))) {
+        if (!resolve_preset_path(preset_opt, resolved_preset,
+                                 sizeof(resolved_preset), &preset_signal)) {
             fprintf(stderr, "shader preset not found: %s\n", preset_opt);
             return 2;
         }
@@ -4061,7 +4088,8 @@ int main(int argc, char *argv[])
     if (preset_params_opt != NULL) {
         hle_present_set_preset_params(NULL, preset_params_opt);
     }
-    preset_set_resolved(have_resolved_preset ? resolved_preset : "");
+    preset_set_resolved(have_resolved_preset ? resolved_preset : "",
+                        have_resolved_preset && preset_signal);
     if (fxaa) {
         nc_present_set_fxaa(atoi(fxaa) != 0);
     }

@@ -363,6 +363,23 @@ static void test_beam_subframes(void)
     CHECK(xgrid2_preset_subframe_count(true, 1, 0) == 1);
     CHECK(xgrid2_preset_subframe_count(true, 4, 4) == 1);
     CHECK(xgrid2_preset_subframe_count(false, 1, 4) == 1);
+
+    bool signal = false;
+    const char *alias = xgrid2_preset_alias_path(
+        "signal/ntsc-composite.slangp", &signal);
+    CHECK(alias != NULL && signal &&
+          strcmp(alias, "ntsc/shaders/decoupled-guest/decoupled-guest-advanced-ntsc 1-Composite.slangp") == 0);
+    alias = xgrid2_preset_alias_path("SIGNAL\\NTSC-SVIDEO.SLANGP", &signal);
+    CHECK(alias != NULL && signal &&
+          strcmp(alias, "ntsc/decoupled-guest-advanced-ntsc 0-Svideo.slangp") == 0);
+    alias = xgrid2_preset_alias_path("signal/ntsc-rf.slangp", &signal);
+    CHECK(alias != NULL && signal &&
+          strcmp(alias, "ntsc/decoupled-guest-advanced-ntsc 2-RF.slangp") == 0);
+    alias = xgrid2_preset_alias_path("signal/pal-composite.slangp", &signal);
+    CHECK(alias != NULL && signal &&
+          strcmp(alias, "pal/shaders/decoupled-guest/decoupled-guest-advanced-pal 2-Composite.slangp") == 0);
+    CHECK(xgrid2_preset_alias_path("crt/crt-lottes.slangp", &signal) == NULL && !signal);
+    CHECK(xgrid2_preset_alias_path(NULL, &signal) == NULL && !signal);
 }
 
 static void test_host_hotkeys(void)
