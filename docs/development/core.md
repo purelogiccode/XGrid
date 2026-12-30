@@ -646,6 +646,14 @@ NTSC/PAL decoupled-guest presets and routes them to xbased's signal slot;
 CRT and beam presets continue to load in the tube slot.
 `XGridCore2HostTests` covers every alias.
 
+Core2 maps the shell's final-blit colour adjustments onto xbased's display
+calibration (patch 0013): brightness, contrast and saturation in -100..100 and
+gamma in 50..300 use the primary core's formulas (`level^(100/gamma)`,
+`1 + contrast/100` around middle grey, additive `brightness/100` and
+saturation `1 + sat/100`) through the calibration curve and saturation
+uniform. Both `--color` launch flags and live `DISPLAY COLOR` commands pass the
+shell values directly; xbased's calibration tests cover the curves and limits.
+
 Core2 maps the shell's LAN network profile to xbased's UDP LAN backend
 (`net=lan`), advertised by its manifest as `network-lan-udp`. Settings offers
 **LAN (UDP broadcast)** for Core2 without the primary pcap adapter field, and a

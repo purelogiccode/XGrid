@@ -1612,7 +1612,8 @@ void hle_present_set_osd(float fps)
     g_osd = fps;
 }
 
-/* hle_present_set_calib's, packed (a byte each, the values +50): 0 Original */
+/* hle_present_set_calib's, packed (a byte each): brightness, contrast and
+ * saturation -100..100 (+100), gamma 50..300 (-50): 0 Original */
 static uint64_t g_cal;
 
 static uint64_t cal_pack(const HleCalib *c)
@@ -1620,9 +1621,11 @@ static uint64_t cal_pack(const HleCalib *c)
     if (hle_calib_original(c)) {
         return 0;
     }
-    return (uint64_t)(c->limited ? 1 : 0) | (uint64_t)(hle_calib_clamp(c->bright) + 50) << 8 |
-           (uint64_t)(hle_calib_clamp(c->contrast) + 50) << 16 | (uint64_t)(hle_calib_clamp(c->sat) + 50) << 24 |
-           (uint64_t)(hle_calib_clamp(c->gamma) + 50) << 32;
+    return (uint64_t)(c->limited ? 1 : 0) |
+           (uint64_t)(hle_calib_clamp(c->bright, -100, 100) + 100) << 8 |
+           (uint64_t)(hle_calib_clamp(c->contrast, -100, 100) + 100) << 16 |
+           (uint64_t)(hle_calib_clamp(c->sat, -100, 100) + 100) << 24 |
+           (uint64_t)(hle_calib_gamma(c) - 50) << 32;
 }
 
 static HleCalib cal_unpack(uint64_t v)
@@ -1630,10 +1633,10 @@ static HleCalib cal_unpack(uint64_t v)
     HleCalib c = {0};
     if (v) {
         c.limited = (int)(v & 1);
-        c.bright = (int)(v >> 8 & 0xFF) - 50;
-        c.contrast = (int)(v >> 16 & 0xFF) - 50;
-        c.sat = (int)(v >> 24 & 0xFF) - 50;
-        c.gamma = (int)(v >> 32 & 0xFF) - 50;
+        c.bright = (int)(v >> 8 & 0xFF) - 100;
+        c.contrast = (int)(v >> 16 & 0xFF) - 100;
+        c.sat = (int)(v >> 24 & 0xFF) - 100;
+        c.gamma = (int)(v >> 32 & 0xFF) + 50;
     }
     return c;
 }

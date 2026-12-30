@@ -53,6 +53,7 @@ did-not-launch, black-frame and no-capture outcomes.
 | Core2 presentation filters | Nearest, bilinear, scanlines, CRT, curved CRT, CRT slot, CRT shadow and FSR 1.0 are supported in Core2's Vulkan presenter with xbased's beam, curvature/vignette and aperture-grille, slot or shadow-mask look (patch 0011); other filters are gated out |
 | Core2 VSync | The shell's VSync switch and Auto/VSync presentation mode map to xbased's presenter (`--vsync 0|1`); other presentation modes are rejected for Core2 |
 | Core2 aspect and fit | Aspect ratio Auto/Native/4:3/16:9 and fit mode Scale/Center/Stretch map to xbased's presenter (`--aspect`, `--fit`; patch 0012 adds native aspect and centered 1:1-pixel fit) |
+| Core2 colour calibration | Brightness, contrast and saturation (-100..100) and gamma (50..300) use the primary core's exact formulas through xbased's calibration curve (patch 0013), live through `DISPLAY COLOR` |
 | Core2 CRT beam simulator | The beam preset gets 2-8 display-refresh subframes through xbased's presenter when the vblank fits; fast-forward and other displays fall back to single-subframe with a warning |
 | Core2 shader presets | The four bundled CRT/beam paths load as xbased tube presets; the four `signal/` names map to xbased's shipped NTSC/PAL signal presets and run in its video-signal slot |
 | Game-window shortcuts and focus | Supported on both cores; Core2's `Console2` window forwards F6/F7/F9/P/F10 and Esc, handles F8/F11/Alt+Enter/Space locally, and emits focus/minimize events for auto-pause |

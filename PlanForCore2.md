@@ -219,9 +219,11 @@ return `ERR` with a stable status so the shell can degrade cleanly.
   Esc events, handles F8/F11/Alt+Enter/Space locally, and emits
   focus/minimize events for auto-pause (`xgrid2_hotkeys.c`, covered by
   `XGridCore2HostTests` and a live window smoke).
-- [ ] Presentation mapping for aspect/fit, integer scaling, overscan, crop,
+- [x] Presentation mapping for aspect/fit, integer scaling, overscan, crop,
   FXAA, downsample, color/gamma/calibration, FSR/nearest/bilinear upscaling,
-  built-in filters and librashader preset paths/parameters.
+  built-in filters and librashader preset paths/parameters. Brightness,
+  contrast, saturation and gamma now use the shell's exact primary-core
+  formulas through xbased's calibration curve (patch 0013).
 - [x] Map the built-in presentation filter ids to xbased's presenter:
   nearest, bilinear, FSR 1.0, soft scanlines, CRT, CRT curved and slot/shadow
   masks. `xgrid2_filter.c` selects xbased's CRT kind and look, and patch 0011
