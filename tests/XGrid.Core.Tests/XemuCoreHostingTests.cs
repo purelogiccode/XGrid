@@ -652,6 +652,31 @@ public sealed class XemuCoreHostingTests : IDisposable
     }
 
     [Fact]
+    public void BuildCore2Arguments_MapsWavAudioCapture()
+    {
+        var settings = new XemuLaunchSettings
+        {
+            CoreFlavor = XemuLaunchSettings.CoreFlavorXBased,
+            WorkingDirectory = @"C:\xgrid\work",
+            DvdPath = @"C:\games\game.iso",
+            AudioBackend = AudioBackends.Wav,
+            AudioWavPath = @"C:\xgrid\work\audio.wav",
+        };
+
+        IReadOnlyList<string> arguments = XemuCoreProcess.BuildCore2Arguments(settings);
+        Assert.Contains(arguments, argument => string.Equals(argument, "--audio-wav", StringComparison.Ordinal));
+        Assert.Contains(arguments, argument => string.Equals(argument, @"C:\xgrid\work\audio.wav", StringComparison.Ordinal));
+        Assert.DoesNotContain(
+            settings.Validate(),
+            error => error.Contains("audio", StringComparison.OrdinalIgnoreCase));
+
+        var missingPath = settings with { AudioWavPath = string.Empty };
+        Assert.Contains(
+            missingPath.Validate(),
+            error => error.Contains("WAV", StringComparison.OrdinalIgnoreCase) || error.Contains("output path", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
     public void BuildCore2Arguments_MapsTheLanProfileWithoutAnAdapterName()
     {
         var settings = new XemuLaunchSettings

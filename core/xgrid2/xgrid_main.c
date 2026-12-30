@@ -81,6 +81,8 @@
 void nc_audio_set_channels(int n);
 void nc_audio_set_volume(float v);
 void nc_audio_set_paused(bool on);
+void nc_audio_set_wav(const char *path);
+void nc_audio_close_wav(void);
 
 #define XGRID_INPUT_MAGIC 0x49444758u /* 'XGDI' */
 
@@ -3747,6 +3749,7 @@ static void usage(void)
             "                       [--overscan N] [--anisotropy N] [--preset PATH]\n"
             "                       [--preset-params TEXT] [--vulkan-device NAME]\n"
             "                       [--controller-kinds K,K,K,K] [--volume 0..1]\n"
+            "                       [--audio-wav PATH]\n"
             "                       <disc.iso|.chd|.cci|folder> [xbased options: scale=2 audio=5.1 ...]\n"
             "       XGridCore2 -media-service (XGRID_CONTROL_FILE/TOKEN in the environment)\n");
 }
@@ -3824,6 +3827,7 @@ int main(int argc, char *argv[])
     const char *vulkan_device_opt = cli.vulkan_device;
     const char *controller_kinds_opt = cli.controller_kinds;
     const char *volume_opt = cli.volume;
+    const char *audio_wav_opt = cli.audio_wav;
 
     g_have_pads = cli.have_pads;
     for (int i = 0; i < cli.extra_count; i++) {
@@ -3906,6 +3910,20 @@ int main(int argc, char *argv[])
             fprintf(stderr, "invalid --volume value\n");
             return 2;
         }
+    }
+    if (audio_wav_opt != NULL) {
+        if (audio_wav_opt[0] == '\0') {
+            fprintf(stderr, "invalid --audio-wav path\n");
+            return 2;
+        }
+        if (getenv("SDL_AUDIODRIVER") == NULL) {
+#ifdef _WIN32
+            _putenv_s("SDL_AUDIODRIVER", "dummy");
+#else
+            setenv("SDL_AUDIODRIVER", "dummy", 1);
+#endif
+        }
+        nc_audio_set_wav(audio_wav_opt);
     }
     char resolved_preset[2400] = "";
     bool have_resolved_preset = false;
@@ -4127,6 +4145,7 @@ int main(int argc, char *argv[])
         input_close();
         input_standalone_close();
         nc_io_cache_drives_end();
+        nc_audio_close_wav();
         nc_present_run_end();
         SDL_DestroyWindow(win);
         SDL_Quit();
@@ -4332,6 +4351,7 @@ int main(int argc, char *argv[])
     control_stop();
     snapshot_worker_stop();
     core_teardown_run("xgrid fallback close");
+    nc_audio_close_wav();
     xgrid2_mods_free(&g_mods);
     nc_io_cache_drives_end();
     overlay_runtime_shutdown();

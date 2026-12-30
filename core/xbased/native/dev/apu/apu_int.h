@@ -143,6 +143,10 @@ void apu_out_push(const void *frame, int bytes);
 /* debug (XBASED_APU_STATS): callbacks, and those that came up short, since
  * the last call */
 void apu_out_stats(uint32_t *callbacks, uint32_t *short_callbacks);
+/* XGrid: capture the mixed output as 48 kHz 16-bit PCM WAV (path set before a
+ * run starts, closed and header finalized at exit). */
+void nc_audio_set_wav(const char *path);
+void nc_audio_close_wav(void);
 
 /* ---- savestates (state.c): the frame thread held off around them */
 void mcpx_apu_reset(MCPXAPUState *d);

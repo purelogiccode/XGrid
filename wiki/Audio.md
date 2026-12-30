@@ -20,10 +20,12 @@ The list is read from the core, so an uncompiled backend is not offered.
 | Null (no output) | all |
 | WAV capture | all |
 
-With Core2 selected, only Auto, SDL and Null are offered from the manifest;
-`AUDIO` reports `sdl`, backend/device changes are stored for the next launch,
-and SDL uses the system default device with the launch volume and normal
-`PAUSE` control.
+With Core2 selected, Auto, SDL, Null and WAV capture are offered from the
+manifest; `AUDIO` reports `sdl`, backend/device changes are stored for the next
+launch, and SDL uses the system default device with the launch volume and
+normal `PAUSE` control. WAV capture writes `<data>/xemu/audio.wav` at 48 kHz
+16-bit stereo, or six channels when **5.1 surround (Dolby Digital)** is on,
+instead of playing to speakers.
 
 Null discards host audio; headless runs use it automatically. WAV capture writes
 `<data>/xemu/audio.wav`. Neither leaks through the APU monitor's host stream,

@@ -115,7 +115,7 @@ See [Network play](Network-Play).
   manifest lists those features, and provides input recording, TAS studio and
   `FRAME HASH` when it lists `input-recording`, `tas` and `frame-hash`. Option
   lists follow the Core2 manifest (Auto/Vulkan renderer,
-  SDL/Auto/Null audio without WAV capture, 64/128 MB RAM, the supported
+  SDL/Auto/Null/WAV capture audio, 64/128 MB RAM, the supported
   Core2 presentation filters, Auto/VSync presentation and Default/Insignia
   network profiles). Unsupported draft values are repaired when Core2 is
   selected. Per-title tuning uses the same gating. Running-core commands also

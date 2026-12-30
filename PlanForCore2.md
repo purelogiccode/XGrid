@@ -159,6 +159,12 @@ return `ERR` with a stable status so the shell can degrade cleanly.
   BACKEND`/`DEVICE` accept and store choices for the next launch; `AUDIO
   REOPEN` reports the SDL stream has no separate endpoint to reopen. Volume is
   the launch volume and pause uses the playback `PAUSE` command.
+- [x] WAV audio capture: `--audio-wav PATH` writes the mixed APU output as
+  48 kHz 16-bit PCM WAV (stereo, or six-channel WAVE_FORMAT_EXTENSIBLE with
+  5.1 surround) through xbased patch 0015; capture-only launches use SDL's
+  dummy driver, the header sizes finalize at exit, and the manifest advertises
+  `audio-wav` so Settings offers **WAV capture** for Core2. Launch validation,
+  argument mapping, CLI parsing and a stereo/5.1 live smoke cover it.
 - [ ] Memory units: image-backed `XMU` attach/detach/status/path. Core2 returns
   a stable unsupported command result (`XMU STATUS` Failed, `XMU ERROR` message,
   `XMU ATTACH`/`DETACH` `ERR -2`, `ATTACHED` 0, `PATH` empty) and the manifest

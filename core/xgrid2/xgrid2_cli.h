@@ -46,6 +46,7 @@ typedef struct Xgrid2CliOptions {
     const char *vulkan_device;
     const char *controller_kinds;
     const char *volume;
+    const char *audio_wav;
     const char *extra[XGRID2_CLI_MAX_EXTRA_OPTIONS];
     int extra_count;
 } Xgrid2CliOptions;

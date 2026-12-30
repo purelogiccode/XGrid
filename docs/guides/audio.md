@@ -77,11 +77,14 @@ core to reopen the current endpoint, so a device that moved or reappeared is
 picked up without restarting the console. The shell log states that the new
 backend applies on the next launch.
 
-With Core2 selected, only **Auto**, **SDL** and **Null** are offered from the
-manifest. `AUDIO` reports `sdl`, backend and device choices are stored for the
-next launch, and `AUDIO REOPEN` reports that the SDL stream has no separate
-endpoint to reopen; SDL always uses the system default device. Core2's volume
-is the launch volume and pause follows the normal playback `PAUSE` control.
+With Core2 selected, **Auto**, **SDL**, **Null** and **WAV capture** are offered
+from the manifest. `AUDIO` reports `sdl`, backend and device choices are stored
+for the next launch, and `AUDIO REOPEN` reports that the SDL stream has no
+separate endpoint to reopen; SDL always uses the system default device. Core2's
+volume is the launch volume and pause follows the normal playback `PAUSE`
+control. **WAV capture** writes `audio.wav` in the Core2 data folder at 48 kHz,
+16-bit PCM, as stereo or six channels with **5.1 surround (Dolby Digital)**;
+the capture replaces the speaker output.
 
 The shared WASAPI endpoint defaults to a 50 ms buffer. A TCG guest can briefly
 hold the main loop, and the previous 20 ms buffer drained before the next mix

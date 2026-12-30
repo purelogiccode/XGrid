@@ -121,6 +121,10 @@ int xgrid2_cli_parse(int argc, char *const argv[], Xgrid2CliOptions *out,
             out->controller_kinds = argv[++i];
         } else if (!strcmp(a, "--volume") && i + 1 < argc) {
             out->volume = argv[++i];
+        } else if (!strcmp(a, "--audio-wav") && i + 1 < argc) {
+            out->audio_wav = argv[++i];
+        } else if (!strncmp(a, "--audio-wav=", 12)) {
+            out->audio_wav = a + 12;
         } else if (a[0] == '-' && a[1] == '-') {
             if (error != NULL && error_size > 0) {
                 snprintf(error, error_size, "unknown option %s", a);

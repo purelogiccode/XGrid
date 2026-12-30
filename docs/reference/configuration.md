@@ -432,12 +432,13 @@ headers, so recordings are not interchangeable with the primary core. The built
 Core2 manifest currently advertises `playback`, `present`, `input`, `stats`,
 `stats-basic`, `events`, `diagnostics`, `screenshots`, `controller-kinds`,
 `network-nat`, `network-lan-udp`, `save-states`, `guest-memory`, `cheats`, `mods`,
-`input-recording`, `tas`, `frame-hash`, `frame-rate-limit`, `frame-skip`,
-`media`, `vulkan-device`, `overlay-diagnostics`, `overlay-stats`,
+`input-recording`, `tas`, `frame-hash`, `audio-wav`, `frame-rate-limit`,
+`frame-skip`, `media`, `vulkan-device`, `overlay-diagnostics`, `overlay-stats`,
 `overlay-input`, `overlay-style` and `console-profile`. `vulkan-device` lists
 Core2's `--vulkan-device NAME` launch option and xbased's exact-name Vulkan
 physical device selection (patch 0009); `console-profile` lists Core2's
-console-profile options (patch 0010).
+console-profile options (patch 0010); `audio-wav` lists Core2's `--audio-wav
+PATH` WAV capture backend (patch 0015).
 
 ## Environment variables
 
