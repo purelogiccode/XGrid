@@ -90,7 +90,9 @@ never written into `settings.json`, and they win over per-title overrides.
 ### Headless runs
 
 `--headless` boots the core without the Avalonia window and without presenting a
-picture. The core still renders off-screen. Headless runs use the null audio sink
+picture. The core still renders off-screen. The primary core publishes the full
+`XGDS` shared section; Core2 keeps its hidden window and publishes the
+counters-only header and frame counter. Headless runs use the null audio sink
 unless `--audio` explicitly selects another backend.
 
 `--seconds`, `--frames`, `--guest-frames`, `--screenshot`, `--summary` and
@@ -420,8 +422,9 @@ Shell-side feature keys that Core2 can add as support lands include
 backend (`net=lan`), distinct from the primary core's pcap `network-lan`
 profile. `headless` lists a core
 that supports headless, benchmark and scripted runs through the display sink;
-the primary `xgrid` core is assumed to support it, and Core2 omits it so those
-runs are rejected before launch with a clear unsupported-core message. `network-nat` also enables the Insignia DNS
+the primary `xgrid` core is assumed to support it, and Core2 lists it when its
+counters-only `XGRID_DISPLAY_SHM` sink is available. A Core2 manifest without it
+is rejected before launch with a clear unsupported-core message. `network-nat` also enables the Insignia DNS
 profile on Core2. `media` lists the machine-less `MEDIA PROBE`/`MEDIA BROWSE`
 service (ISO/XISO, CHD, CCI, extracted folders and loose `.xbe`; ZArchive
 returns a clear unsupported error and falls back to the shell's managed
@@ -434,7 +437,7 @@ recorder/replayer (`INPUT` commands), the TAS studio timeline/rerecord flow and
 headers, so recordings are not interchangeable with the primary core. The built
 Core2 manifest currently advertises `playback`, `present`, `input`, `stats`,
 `stats-basic`, `events`, `diagnostics`, `screenshots`, `controller-kinds`,
-`network-nat`, `network-lan-udp`, `network-port-forward`, `network-system-link`, `save-states`,
+`network-nat`, `network-lan-udp`, `network-port-forward`, `network-system-link`, `headless`, `save-states`,
 `guest-memory`, `cheats`, `mods`,
 `recording`, `input-recording`, `tas`, `frame-hash`, `audio-wav`,
 `audio-voice-workers`, `audio-device`, `frame-rate-limit`, `frame-skip`,

@@ -752,11 +752,6 @@ public sealed record XemuLaunchSettings
                 errors.Add($"The disc image or game folder does not exist: {DvdPath}");
             }
 
-            if (!string.IsNullOrWhiteSpace(DisplaySinkName) || DisplaySinkCountersOnly)
-            {
-                errors.Add("The secondary xbased core does not support the headless display sink yet.");
-            }
-
             if (GdbEnabled)
             {
                 errors.Add("The secondary xbased core does not support the gdbstub yet.");
