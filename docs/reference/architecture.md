@@ -84,10 +84,12 @@ every emulated pixel, like the main core. It
 reads the XGrid XGDI input section on Windows and POSIX hosts and exposes the
 loopback control channel (`HELLO`, `PING`, `PAUSE`, `STEP`, `SPEED`,
 `SPEED_GET`, `SPEED_SET`, `STOP`, `QUIT`, `WINDOW FULLSCREEN`, `STATS`,
-`STATS_EXT`, `STATS_SUBSCRIBE`, `EVENTS`, `DIAGNOSTICS`, `SCREENSHOT`, `AUDIO`
-and the supported `DISPLAY` subset). Unsupported commands return `ERR -2` so
-the shell degrades cleanly. Screenshots are written as PNG by the core's own
-presenter. The Avalonia shell recognises Core2's `core: "xbased"` manifest and
+`STATS_EXT`, `STATS_SUBSCRIBE`, `EVENTS`, `DIAGNOSTICS`, `SCREENSHOT`, `AUDIO`,
+`INPUT RECORD/PLAY/RERECORD/INFO/ERROR`, `FRAME HASH`, `MEMORY`, `SNAPSHOT`,
+`CHEAT`, `MEDIA PROBE/BROWSE` and the supported `DISPLAY` subset). Unsupported
+commands return `ERR -2` so the shell degrades cleanly. Screenshots are written
+as PNG by the core's own presenter. The Avalonia shell recognises Core2's
+`core: "xbased"` manifest and
 launches it through its own argument contract (`--data-dir`, window geometry,
 disc, picture options, shader preset, controller kinds and xbased core options)
 without writing a xemu-only `xemu.toml` or requiring xemu firmware images; a
@@ -106,7 +108,16 @@ texture/triangle API and honours the six overlay style options; its manifest
 advertises `overlay-diagnostics`, `overlay-stats`, `overlay-input` and
 `overlay-style`. Core2's diagnostic text reports its tracked presentation,
 limit, audio, RAM, title and frame counters rather than the primary core's
-shader-cache and host-usage rows.
+shader-cache and host-usage rows. Core2 implements the `.xgin` input recorder
+and replayer (`INPUT RECORD/PLAY/RERECORD`, `INPUT INFO`, `INPUT ERROR`) with a
+small xbased input-report hook (patch 0006) so samples are taken at the guest's
+controller poll with the guest frame count and replay replaces the pad state at
+the same poll. Core2's version 2 recordings carry its own manifest version and
+build, so they are not interchangeable with primary-core recordings or
+snapshots. Core2's `FRAME HASH` hashes its presented game picture inside the
+core through the presenter's game-only capture and returns only the 32-bit
+hash, geometry and frame count; its manifest advertises `input-recording`,
+`tas` and `frame-hash`.
 Settings selects the default core (primary `xgrid`, secondary `xbased`, or an
 explicit binary) and reports missing paths and manifest details. A per-title
 `Core` value overrides that selection for one game; the Library context menu's

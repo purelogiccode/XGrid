@@ -4,6 +4,8 @@
  * Standalone test for the dependency-free line parser/response encoder.
  */
 #include "xgrid2_control.h"
+#include "xgrid2_frame_hash.h"
+#include "xgrid2_input.h"
 #include "xgrid2_media.h"
 #include "xgrid2_memory.h"
 #include "xgrid2_mods.h"
@@ -1209,6 +1211,366 @@ static void test_overlay(void)
     CHECK(canvas.pixels == NULL && canvas.width == 0 && canvas.height == 0);
 }
 
+static void test_input_parse(void)
+{
+    Xgrid2ControlRequest req;
+    CHECK(xgrid2_control_parse_line("INPUT ERROR", &req) == 0);
+    CHECK(req.id == XGRID_CMD_INPUT_ERROR && req.result == XGRID2_RESULT_STRING);
+    xgrid2_control_request_clear(&req);
+    CHECK(xgrid2_control_parse_line("INPUT INFO", &req) == 0);
+    CHECK(req.id == XGRID_CMD_INPUT_INFO && req.result == XGRID2_RESULT_DATA);
+    xgrid2_control_request_clear(&req);
+    CHECK(xgrid2_control_parse_line("INPUT RECORD STOP", &req) == 0);
+    CHECK(req.id == XGRID_CMD_INPUT_RECORD_STOP && req.result == XGRID2_RESULT_PLAIN);
+    xgrid2_control_request_clear(&req);
+    CHECK(xgrid2_control_parse_line("INPUT RECORD STATE", &req) == 0);
+    CHECK(req.id == XGRID_CMD_INPUT_RECORD_STATE && req.result == XGRID2_RESULT_INT);
+    xgrid2_control_request_clear(&req);
+    CHECK(xgrid2_control_parse_line("INPUT PLAY STOP", &req) == 0);
+    CHECK(req.id == XGRID_CMD_INPUT_PLAY_STOP && req.result == XGRID2_RESULT_PLAIN);
+    xgrid2_control_request_clear(&req);
+    CHECK(xgrid2_control_parse_line("INPUT PLAY STATE", &req) == 0);
+    CHECK(req.id == XGRID_CMD_INPUT_PLAY_STATE && req.result == XGRID2_RESULT_INT);
+    xgrid2_control_request_clear(&req);
+    CHECK(xgrid2_control_parse_line("FRAME HASH", &req) == 0);
+    CHECK(req.id == XGRID_CMD_FRAME_HASH && req.result == XGRID2_RESULT_DATA);
+    xgrid2_control_request_clear(&req);
+    CHECK(xgrid2_control_parse_line("FRAME OTHER", &req) != 0);
+    CHECK(xgrid2_control_parse_line("INPUT UNKNOWN", &req) != 0);
+    CHECK(xgrid2_control_parse_line("INPUT RECORD START", &req) != 0);
+    CHECK(xgrid2_control_parse_line("INPUT RECORD START not-base64", &req) != 0);
+
+    const char *path = "C:/data/recordings/input.xgin";
+    char *encoded = xgrid2_base64_encode(path, strlen(path));
+    CHECK(encoded != NULL);
+    if (encoded != NULL) {
+        char line[512];
+        snprintf(line, sizeof(line), "INPUT RECORD START %s", encoded);
+        CHECK(xgrid2_control_parse_line(line, &req) == 0);
+        CHECK(req.id == XGRID_CMD_INPUT_RECORD_START && req.result == XGRID2_RESULT_PLAIN);
+        CHECK(req.text != NULL && strcmp(req.text, path) == 0);
+        xgrid2_control_request_clear(&req);
+
+        snprintf(line, sizeof(line), "INPUT PLAY START %s", encoded);
+        CHECK(xgrid2_control_parse_line(line, &req) == 0);
+        CHECK(req.id == XGRID_CMD_INPUT_PLAY_START && req.result == XGRID2_RESULT_PLAIN);
+        CHECK(req.text != NULL && strcmp(req.text, path) == 0);
+        xgrid2_control_request_clear(&req);
+
+        snprintf(line, sizeof(line), "INPUT PLAY UNTIL %s 1 2", encoded);
+        CHECK(xgrid2_control_parse_line(line, &req) == 0);
+        CHECK(req.id == XGRID_CMD_INPUT_PLAY_UNTIL && req.argc == 2 &&
+              req.args[0] == 1 && req.args[1] == 2 &&
+              req.result == XGRID2_RESULT_PLAIN);
+        CHECK(req.text != NULL && strcmp(req.text, path) == 0);
+        xgrid2_control_request_clear(&req);
+
+        const char *paths = "C:/old.xgin\nC:/new.xgin";
+        char *encoded_paths = xgrid2_base64_encode(paths, strlen(paths));
+        CHECK(encoded_paths != NULL);
+        if (encoded_paths != NULL) {
+            snprintf(line, sizeof(line), "INPUT RERECORD START %s 4294967295 7",
+                     encoded_paths);
+            CHECK(xgrid2_control_parse_line(line, &req) == 0);
+            CHECK(req.id == XGRID_CMD_INPUT_RERECORD_START && req.argc == 2 &&
+                  (uint32_t)req.args[0] == UINT32_MAX && req.args[1] == 7 &&
+                  req.result == XGRID2_RESULT_PLAIN);
+            CHECK(req.text != NULL && strcmp(req.text, paths) == 0);
+            xgrid2_control_request_clear(&req);
+            snprintf(line, sizeof(line), "INPUT RERECORD START %s -1 2",
+                     encoded_paths);
+            CHECK(xgrid2_control_parse_line(line, &req) != 0);
+            free(encoded_paths);
+        }
+        snprintf(line, sizeof(line), "INPUT PLAY UNTIL %s 1", encoded);
+        CHECK(xgrid2_control_parse_line(line, &req) != 0);
+        snprintf(line, sizeof(line), "INPUT PLAY UNTIL %s 1 x", encoded);
+        CHECK(xgrid2_control_parse_line(line, &req) != 0);
+        free(encoded);
+    }
+}
+
+static uint32_t test_read_le32(const uint8_t *p)
+{
+    return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) |
+           ((uint32_t)p[3] << 24);
+}
+
+static uint64_t test_read_le64(const uint8_t *p)
+{
+    return (uint64_t)test_read_le32(p) |
+           ((uint64_t)test_read_le32(p + 4) << 32);
+}
+
+static void test_input_module(void)
+{
+    const char *tmp = getenv("TEMP");
+    if (tmp == NULL || tmp[0] == '\0') {
+        tmp = getenv("TMPDIR");
+    }
+    if (tmp == NULL || tmp[0] == '\0') {
+        tmp = ".";
+    }
+    char dir[512];
+    snprintf(dir, sizeof(dir), "%s/xgrid2-input-test-%u", tmp, TEST_PID());
+    if (TEST_MKDIR(dir) != 0) {
+        return;
+    }
+    char record_path[640];
+    char tail_path[640];
+    char shutdown_path[640];
+    snprintf(record_path, sizeof(record_path), "%s/input.xgin", dir);
+    snprintf(tail_path, sizeof(tail_path), "%s/tail.xgin", dir);
+    snprintf(shutdown_path, sizeof(shutdown_path), "%s/shutdown.xgin", dir);
+
+    Xgrid2InputPad pads[XGRID2_INPUT_PADS];
+    memset(pads, 0, sizeof(pads));
+    xgrid2_input_configure("testcore", "testbuild");
+    xgrid2_input_shutdown(0, 0);
+    CHECK(xgrid2_input_play_state() == XGRID2_INPUT_PLAY_IDLE);
+    CHECK(!xgrid2_input_record_active());
+
+    CHECK(xgrid2_input_record_start(record_path, 0x4D530002u, 0xAABBCCDDu,
+                                    100, 1000000000ull, pads));
+    CHECK(xgrid2_input_record_active());
+    CHECK(xgrid2_input_record_entries() == 1);
+    CHECK(!xgrid2_input_record_start(record_path, 0, 0, 100, 1000000000ull,
+                                     pads));
+    xgrid2_input_observe_pad(0, &pads[0], 101, 1010000000ull);
+    CHECK(xgrid2_input_record_entries() == 1);
+    pads[0].buttons = 1;
+    xgrid2_input_observe_pad(0, &pads[0], 101, 1010000000ull);
+    CHECK(xgrid2_input_record_entries() == 2);
+    xgrid2_input_observe_pad(0, &pads[0], 102, 1020000000ull);
+    CHECK(xgrid2_input_record_entries() == 2);
+    pads[1].buttons = 2;
+    xgrid2_input_observe_pad(1, &pads[1], 103, 1030000000ull);
+    CHECK(xgrid2_input_record_entries() == 3);
+    xgrid2_input_record_stop(110, 1100000000ull);
+    CHECK(!xgrid2_input_record_active());
+
+    FILE *file = fopen(record_path, "rb");
+    CHECK(file != NULL);
+    if (file != NULL) {
+        uint8_t data[128 + 144 * 4];
+        const size_t got = fread(data, 1, sizeof(data), file);
+        fclose(file);
+        CHECK(got == 128 + 144 * 3);
+        if (got == 128 + 144 * 3) {
+            CHECK(test_read_le32(data) == 0x52494758u);
+            CHECK((uint16_t)(data[4] | (data[5] << 8)) == 2);
+            CHECK((uint16_t)(data[6] | (data[7] << 8)) == 128);
+            CHECK(test_read_le32(data + 8) == 4);
+            CHECK(test_read_le32(data + 12) == 144);
+            CHECK(test_read_le64(data + 16) == 100);
+            CHECK(test_read_le32(data + 24) == 0x4D530002u);
+            CHECK(test_read_le32(data + 32) == 0xAABBCCDDu);
+            CHECK(strcmp((const char *)data + 40, "testcore") == 0);
+            CHECK(strcmp((const char *)data + 56, "testbuild") == 0);
+            CHECK(test_read_le64(data + 104) == 110);
+            CHECK(test_read_le64(data + 112) == 100000000ull);
+            CHECK(test_read_le64(data + 128) == 0);
+            CHECK(test_read_le64(data + 128 + 8) == 100);
+            CHECK(test_read_le64(data + 128 + 144) == 10000000ull);
+            CHECK(test_read_le64(data + 128 + 144 + 8) == 101);
+            CHECK(test_read_le32(data + 128 + 144 + 16) == 1);
+            CHECK(test_read_le64(data + 128 + 288) == 30000000ull);
+            CHECK(test_read_le64(data + 128 + 288 + 8) == 103);
+            CHECK(test_read_le32(data + 128 + 288 + 16) == 1);
+            CHECK(test_read_le32(data + 128 + 288 + 16 + 32) == 2);
+        }
+    }
+
+    CHECK(!xgrid2_input_play_start(record_path, 0x4D530003u, 0xAABBCCDDu, 50,
+                                   2000000000ull));
+    char error[512];
+    xgrid2_input_error_copy(error, sizeof(error));
+    CHECK(strstr(error, "belongs to title") != NULL);
+    CHECK(!xgrid2_input_play_start(record_path, 0x4D530002u, 0xAABBCCDEu, 50,
+                                   2000000000ull));
+    xgrid2_input_error_copy(error, sizeof(error));
+    CHECK(strstr(error, "does not match") != NULL);
+
+    xgrid2_input_configure("othercore", "testbuild");
+    CHECK(!xgrid2_input_play_start(record_path, 0x4D530002u, 0xAABBCCDDu, 50,
+                                   2000000000ull));
+    xgrid2_input_error_copy(error, sizeof(error));
+    CHECK(strstr(error, "othercore") != NULL);
+    xgrid2_input_configure("testcore", "testbuild");
+
+    CHECK(xgrid2_input_play_start(record_path, 0x4D530002u, 0xAABBCCDDu, 50,
+                                  2000000000ull));
+    CHECK(xgrid2_input_play_state() == XGRID2_INPUT_PLAY_ACTIVE);
+    XGridCoreInputInfo info;
+    xgrid2_input_info(&info, 2100000000ull);
+    CHECK(info.play_state == XGRID2_INPUT_PLAY_ACTIVE &&
+          info.record_active == 0 && info.play_elapsed_ns == 100000000ull &&
+          info.play_frame == 100 && info.record_entries == 3);
+    Xgrid2InputPad replay[XGRID2_INPUT_PADS];
+    CHECK(xgrid2_input_play_read(50, replay));
+    CHECK(replay[0].buttons == 0 && replay[1].buttons == 0);
+    CHECK(xgrid2_input_play_read(51, replay));
+    CHECK(replay[0].buttons == 1 && replay[1].buttons == 0);
+    CHECK(!xgrid2_input_tick(51, true, 2100000000ull));
+    CHECK(xgrid2_input_play_read(53, replay));
+    CHECK(replay[0].buttons == 1 && replay[1].buttons == 2);
+    CHECK(xgrid2_input_play_state() == XGRID2_INPUT_PLAY_FINISHED);
+    CHECK(xgrid2_input_play_read(60, replay));
+    CHECK(replay[1].buttons == 2);
+    xgrid2_input_play_stop();
+    CHECK(xgrid2_input_play_state() == XGRID2_INPUT_PLAY_IDLE);
+    CHECK(!xgrid2_input_play_read(60, replay));
+
+    CHECK(xgrid2_input_play_until(record_path, 0x4D530002u, 0xAABBCCDDu, 10,
+                                  3000000000ull, 2));
+    CHECK(xgrid2_input_play_state() == XGRID2_INPUT_PLAY_ACTIVE);
+    CHECK(!xgrid2_input_tick(11, true, 3100000000ull));
+    CHECK(xgrid2_input_play_state() == XGRID2_INPUT_PLAY_ACTIVE);
+    CHECK(xgrid2_input_tick(12, true, 3200000000ull));
+    CHECK(xgrid2_input_play_state() == XGRID2_INPUT_PLAY_IDLE);
+    CHECK(!xgrid2_input_play_read(12, replay));
+    CHECK(!xgrid2_input_tick(13, true, 3300000000ull));
+
+    CHECK(xgrid2_input_rerecord_start(record_path, tail_path, 1, 0x4D530002u,
+                                      0xAABBCCDDu, 20, 4000000000ull));
+    CHECK(xgrid2_input_play_state() == XGRID2_INPUT_PLAY_ACTIVE);
+    CHECK(!xgrid2_input_record_active());
+    CHECK(!xgrid2_input_tick(20, true, 4000000000ull));
+    CHECK(xgrid2_input_play_read(20, replay));
+    CHECK(xgrid2_input_tick(21, true, 4500000000ull));
+    CHECK(xgrid2_input_play_state() == XGRID2_INPUT_PLAY_IDLE);
+    CHECK(xgrid2_input_record_active());
+    CHECK(xgrid2_input_record_entries() == 1);
+    pads[2].buttons = 4;
+    xgrid2_input_observe_pad(2, &pads[2], 22, 4600000000ull);
+    CHECK(xgrid2_input_record_entries() == 2);
+    xgrid2_input_record_stop(30, 5000000000ull);
+    CHECK(!xgrid2_input_record_active());
+    file = fopen(tail_path, "rb");
+    CHECK(file != NULL);
+    if (file != NULL) {
+        uint8_t data[128 + 144 * 2];
+        const size_t got = fread(data, 1, sizeof(data), file);
+        fclose(file);
+        CHECK(got == 128 + 144 * 2);
+        if (got == 128 + 144 * 2) {
+            CHECK(test_read_le64(data + 16) == 21);
+            CHECK(test_read_le32(data + 32) == 0);
+            CHECK(test_read_le64(data + 104) == 30);
+            CHECK(test_read_le64(data + 128 + 8) == 21);
+            CHECK(test_read_le64(data + 128 + 144 + 8) == 22);
+            CHECK(test_read_le32(data + 128 + 144 + 16 + 64) == 4);
+        }
+    }
+
+    CHECK(xgrid2_input_record_start(shutdown_path, 0x4D530002u, 0x11223344u,
+                                    7, 6000000000ull, pads));
+    xgrid2_input_shutdown(42, 6500000000ull);
+    CHECK(!xgrid2_input_record_active());
+    file = fopen(shutdown_path, "rb");
+    CHECK(file != NULL);
+    if (file != NULL) {
+        uint8_t header[128];
+        const size_t got = fread(header, 1, sizeof(header), file);
+        fclose(file);
+        CHECK(got == sizeof(header));
+        if (got == sizeof(header)) {
+            CHECK(test_read_le64(header + 16) == 7);
+            CHECK(test_read_le64(header + 104) == 42);
+            CHECK(test_read_le64(header + 112) == 500000000ull);
+        }
+    }
+    remove(record_path);
+    remove(tail_path);
+    remove(shutdown_path);
+    TEST_RMDIR(dir);
+}
+
+static void test_frame_hash(void)
+{
+    const char *tmp = getenv("TEMP");
+    if (tmp == NULL || tmp[0] == '\0') {
+        tmp = getenv("TMPDIR");
+    }
+    if (tmp == NULL || tmp[0] == '\0') {
+        tmp = ".";
+    }
+    char dir[512];
+    snprintf(dir, sizeof(dir), "%s/xgrid2-frame-test-%u", tmp, TEST_PID());
+    if (TEST_MKDIR(dir) != 0) {
+        return;
+    }
+    char path[640];
+    snprintf(path, sizeof(path), "%s/top.bmp", dir);
+
+    uint8_t top[54 + 16];
+    memset(top, 0, sizeof(top));
+    top[0] = 'B';
+    top[1] = 'M';
+    test_put_u32(top + 2, (uint32_t)sizeof(top));
+    test_put_u32(top + 10, 54);
+    test_put_u32(top + 14, 40);
+    test_put_u32(top + 18, 2);
+    test_put_u32(top + 22, (uint32_t)-2);
+    top[26] = 1;
+    top[28] = 32;
+    static const uint8_t pixels[4][4] = {
+        { 1, 2, 3, 0 }, { 4, 5, 6, 0 }, { 7, 8, 9, 0 }, { 10, 11, 12, 0 },
+    };
+    memcpy(top + 54, pixels, 16);
+    test_write_file(path, top, sizeof(top));
+
+    uint32_t hash = 0;
+    uint32_t width = 0;
+    uint32_t height = 0;
+    char error[160] = "";
+    CHECK(xgrid2_frame_hash_bmp_file(path, &hash, &width, &height, error,
+                                     sizeof(error)));
+    CHECK(width == 2 && height == 2);
+    uint32_t expected = 2166136261u;
+    for (size_t i = 0; i < 4; i++) {
+        expected = (expected ^ pixels[i][2]) * 16777619u;
+        expected = (expected ^ pixels[i][1]) * 16777619u;
+        expected = (expected ^ pixels[i][0]) * 16777619u;
+    }
+    CHECK(hash == expected);
+    CHECK(xgrid2_frame_hash_bmp_file(path, &hash, &width, &height, error,
+                                     sizeof(error)));
+
+    /* Bottom-up rows in the file must hash identically to top-down. */
+    snprintf(path, sizeof(path), "%s/bottom.bmp", dir);
+    uint8_t bottom[54 + 16];
+    memcpy(bottom, top, sizeof(bottom));
+    test_put_u32(bottom + 22, 2);
+    memcpy(bottom + 54, pixels[2], 8);
+    memcpy(bottom + 62, pixels[0], 8);
+    test_write_file(path, bottom, sizeof(bottom));
+    uint32_t bottom_hash = 0;
+    CHECK(xgrid2_frame_hash_bmp_file(path, &bottom_hash, &width, &height,
+                                     error, sizeof(error)));
+    CHECK(bottom_hash == expected && width == 2 && height == 2);
+
+    uint8_t bad[54];
+    memset(bad, 0, sizeof(bad));
+    bad[0] = 'B';
+    bad[1] = 'M';
+    snprintf(path, sizeof(path), "%s/bad.bmp", dir);
+    test_write_file(path, bad, sizeof(bad));
+    error[0] = '\0';
+    CHECK(!xgrid2_frame_hash_bmp_file(path, &hash, &width, &height, error,
+                                      sizeof(error)));
+    CHECK(error[0] != '\0' && width == 0 && height == 0);
+    CHECK(!xgrid2_frame_hash_bmp_file(NULL, &hash, &width, &height, error,
+                                      sizeof(error)));
+
+    remove(path);
+    snprintf(path, sizeof(path), "%s/top.bmp", dir);
+    remove(path);
+    snprintf(path, sizeof(path), "%s/bottom.bmp", dir);
+    remove(path);
+    TEST_RMDIR(dir);
+}
+
 static void test_format_response(void)
 {
     Xgrid2ControlRequest req;
@@ -1262,6 +1624,9 @@ int main(void)
     test_media_parse();
     test_media();
     test_overlay();
+    test_input_parse();
+    test_input_module();
+    test_frame_hash();
     test_format_response();
     if (g_failures != 0) {
         fprintf(stderr, "%d control protocol check(s) failed\n", g_failures);

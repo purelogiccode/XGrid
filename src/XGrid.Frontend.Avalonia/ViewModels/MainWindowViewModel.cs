@@ -3497,8 +3497,13 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         ? "Stop and finalize the current core-side video recording (F9)."
         : "Record the console picture to a video file in the recordings folder (F9).";
 
+    /// <summary>Gets the feature view of the active core manifest.</summary>
+    private CoreFeatureSet ActiveCoreFeatures => CoreFeatureSet.For(_activeCoreCapabilities);
+
     /// <summary>Gets a value indicating whether the running core can record input.</summary>
-    public bool SupportsInputRecording => IsRunning && _core.InputRecording is not null;
+    public bool SupportsInputRecording =>
+        IsRunning && _core.InputRecording is not null
+        && ActiveCoreFeatures.SupportsInputRecording;
 
     /// <summary>Gets the menu label for the input recording toggle.</summary>
     public string InputRecordMenuText =>
@@ -3801,7 +3806,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     private bool CanToggleInputRecording()
     {
-        return IsRunning && _core.InputRecording is not null;
+        return SupportsInputRecording;
     }
 
     /// <summary>Public command: starts or stops replaying a core input file.</summary>
@@ -3934,7 +3939,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     private bool CanToggleInputPlayback()
     {
-        return IsRunning && _core.InputRecording is not null;
+        return SupportsInputRecording;
     }
 
     /// <summary>
@@ -5782,7 +5787,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         Path.GetDirectoryName(_settingsStore.FilePath) ?? SettingsStore.ResolveDirectory();
 
     /// <summary>Gets the running core's input-recording service for the TAS studio.</summary>
-    internal ICoreInputRecording? TasInput => IsRunning ? _core.InputRecording : null;
+    internal ICoreInputRecording? TasInput =>
+        IsRunning && ActiveCoreFeatures.SupportsTas
+        && ActiveCoreFeatures.SupportsInputRecording
+            ? _core.InputRecording
+            : null;
 
     /// <summary>Gets the running core's save-state service for the TAS studio.</summary>
     internal ISaveStateService? TasSaveStates => IsRunning ? _core.SaveStates : null;
@@ -5791,7 +5800,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     internal ICoreMemory? TasMemory => IsRunning ? _core.Memory : null;
 
     /// <summary>Gets the running core's frame-hash service for the TAS studio.</summary>
-    internal ICoreFrameHash? TasFrameHash => IsRunning ? _core.FrameHash : null;
+    internal ICoreFrameHash? TasFrameHash =>
+        IsRunning && ActiveCoreFeatures.SupportsFrameHash ? _core.FrameHash : null;
 
     /// <summary>Gets the recordings folder used by the TAS studio.</summary>
     internal string TasRecordingsDirectory => RecordingNaming.Directory(

@@ -106,7 +106,9 @@ See [Network play](Network-Play).
   recording, audio DSP switches, Chihiro, developer/gdbstub, LAN/NAT forwarding,
   HDR, exclusive fullscreen, explicit Vulkan device and custom shader runtime.
   Core2 draws the diagnostics/stats overlays and honours overlay style when its
-  manifest lists those features. Option lists follow the Core2 manifest (Auto/Vulkan renderer,
+  manifest lists those features, and provides input recording, TAS studio and
+  `FRAME HASH` when it lists `input-recording`, `tas` and `frame-hash`. Option
+  lists follow the Core2 manifest (Auto/Vulkan renderer,
   SDL/Auto/Null audio without WAV capture, 64/128 MB RAM, the supported
   Core2 presentation filters, Auto/VSync presentation and Default/Insignia
   network profiles). Unsupported draft values are repaired when Core2 is

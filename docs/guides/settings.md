@@ -120,7 +120,8 @@ primary-only display controls such as HDR, exclusive fullscreen, explicit
 Vulkan device and custom shader runtime. Core2 draws the diagnostics and stats
 overlays and honours the overlay style options when its manifest lists the
 `overlay-diagnostics`, `overlay-stats`, `overlay-input` and `overlay-style`
-features.
+features, and input recording, TAS studio and `FRAME HASH` verification when it
+lists `input-recording`, `tas` and `frame-hash`.
 Option lists also follow the Core2
 manifest: renderer (Auto/Vulkan), audio (SDL/Auto/Null, no WAV capture), guest
 memory (64/128 MB), supported presentation filters, Auto/VSync presentation and

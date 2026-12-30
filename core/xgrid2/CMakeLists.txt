@@ -6,6 +6,8 @@
 cmake_minimum_required(VERSION 3.20)
 project(xgrid_xbased_host C CXX)
 
+find_package(Threads REQUIRED)
+
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -23,6 +25,8 @@ add_executable(XGridCore2
   xgrid_main.c
   xgrid2_control.c
   xgrid2_events.c
+  xgrid2_frame_hash.c
+  xgrid2_input.c
   xgrid2_media.c
   xgrid2_media_path.c
   xgrid2_memory.c
@@ -53,6 +57,8 @@ target_link_libraries(XGridCore2 PRIVATE xbased_native xbased_hle SDL3::SDL3)
 add_executable(XGridCore2HostTests EXCLUDE_FROM_ALL
   tests/xgrid2_control_test.c
   xgrid2_control.c
+  xgrid2_frame_hash.c
+  xgrid2_input.c
   xgrid2_media.c
   xgrid2_memory.c
   xgrid2_mods.c
@@ -64,3 +70,4 @@ target_include_directories(XGridCore2HostTests PRIVATE
   "${CMAKE_CURRENT_LIST_DIR}/..")
 target_compile_definitions(XGridCore2HostTests PRIVATE _GNU_SOURCE)
 target_compile_options(XGridCore2HostTests PRIVATE -Wall -Wextra -Wno-unused-parameter)
+target_link_libraries(XGridCore2HostTests PRIVATE Threads::Threads)
