@@ -8,6 +8,7 @@
  * owns the user interface and the core owns every emulated pixel.
  */
 #include "present.h"
+#include "xgrid2_cli.h"
 #include "xgrid2_control.h"
 #include "xgrid2_events.h"
 #include "xgrid2_frame_hash.h"
@@ -3578,137 +3579,63 @@ int main(int argc, char *argv[])
 #ifdef _WIN32
     xb_aslr_check();
 #endif
-    const char *disc = NULL;
-    bool media_service = false;
-    int width = 1280, height = 720;
-    bool fullscreen = false;
-    const char *data_opt = NULL;
-    const char *screenshot_opt = NULL;
-    const char *state_opt = NULL;
-    const char *mods_opt = NULL;
-    const char *scale_opt = NULL;
-    const char *aspect = NULL;
-    const char *upscale = NULL;
-    const char *fxaa = NULL;
-    const char *down = NULL;
-    const char *filter_opt = NULL;
-    const char *color_opt[4] = {0};
-    const char *crop_opt[4] = {0};
-    const char *overscan_opt = NULL;
-    const char *anisotropy_opt = NULL;
-    const char *preset_opt = NULL;
-    const char *preset_params_opt = NULL;
-    const char *vulkan_device_opt = NULL;
-    const char *controller_kinds_opt = NULL;
-    const char *volume_opt = NULL;
-
-    for (int i = 1; i < argc; i++) {
-        const char *a = argv[i];
-        if (!strcmp(a, "-media-service") || !strcmp(a, "--media-service")) {
-            media_service = true;
-            continue;
-        }
-        if (!strcmp(a, "--") && i + 1 < argc) {
-            /* everything after -- is the disc and core options */
-            i++;
-            if (!disc) {
-                disc = argv[i];
-            }
-            continue;
-        }
-        if (!strcmp(a, "--data-dir") && i + 1 < argc) {
-            data_opt = argv[++i];
-        } else if (!strcmp(a, "--screenshot-dir") && i + 1 < argc) {
-            screenshot_opt = argv[++i];
-        } else if (!strcmp(a, "--state-dir") && i + 1 < argc) {
-            state_opt = argv[++i];
-        } else if (!strcmp(a, "--mods-dir") && i + 1 < argc) {
-            mods_opt = argv[++i];
-        } else if (!strcmp(a, "--width") && i + 1 < argc) {
-            width = atoi(argv[++i]);
-        } else if (!strcmp(a, "--height") && i + 1 < argc) {
-            height = atoi(argv[++i]);
-        } else if (!strcmp(a, "--fullscreen")) {
-            fullscreen = true;
-        } else if (!strcmp(a, "--help") || !strcmp(a, "-h")) {
-            usage();
-            return 0;
-        } else if (!strcmp(a, "--scale") && i + 1 < argc) {
-            scale_opt = argv[++i];
-        } else if (!strncmp(a, "--scale=", 8)) {
-            scale_opt = a + 8;
-        } else if (!strcmp(a, "--aspect") && i + 1 < argc) {
-            aspect = argv[++i];
-        } else if (!strncmp(a, "--aspect=", 9)) {
-            aspect = a + 9;
-        } else if (!strcmp(a, "--upscale") && i + 1 < argc) {
-            upscale = argv[++i];
-        } else if (!strncmp(a, "--upscale=", 10)) {
-            upscale = a + 10;
-        } else if (!strcmp(a, "--fxaa") && i + 1 < argc) {
-            fxaa = argv[++i];
-        } else if (!strncmp(a, "--fxaa=", 7)) {
-            fxaa = a + 7;
-        } else if (!strcmp(a, "--downsample") && i + 1 < argc) {
-            down = argv[++i];
-        } else if (!strncmp(a, "--downsample=", 13)) {
-            down = a + 13;
-        } else if (!strcmp(a, "--filter") && i + 1 < argc) {
-            filter_opt = argv[++i];
-        } else if (!strcmp(a, "--color") && i + 4 < argc) {
-            for (int k = 0; k < 4; k++) {
-                color_opt[k] = argv[++i];
-            }
-        } else if (!strcmp(a, "--crop") && i + 4 < argc) {
-            for (int k = 0; k < 4; k++) {
-                crop_opt[k] = argv[++i];
-            }
-        } else if (!strcmp(a, "--overscan") && i + 1 < argc) {
-            overscan_opt = argv[++i];
-        } else if (!strcmp(a, "--anisotropy") && i + 1 < argc) {
-            anisotropy_opt = argv[++i];
-        } else if (!strcmp(a, "--preset") && i + 1 < argc) {
-            preset_opt = argv[++i];
-        } else if (!strcmp(a, "--preset-params") && i + 1 < argc) {
-            preset_params_opt = argv[++i];
-        } else if (!strcmp(a, "--vulkan-device") && i + 1 < argc) {
-            vulkan_device_opt = argv[++i];
-        } else if (!strncmp(a, "--vulkan-device=", 16)) {
-            vulkan_device_opt = a + 16;
-        } else if (!strcmp(a, "--controller-kinds") && i + 1 < argc) {
-            controller_kinds_opt = argv[++i];
-        } else if (!strcmp(a, "--volume") && i + 1 < argc) {
-            volume_opt = argv[++i];
-        } else if (a[0] == '-' && a[1] == '-') {
-            fprintf(stderr, "unknown option %s\n", a);
-            usage();
-            return 2;
-        } else if (!disc) {
-            disc = a;
-        } else {
-            /* xbased core options, e.g. pads=f audio=5.1 video=0x... */
-            if (!strncmp(a, "pads=", 5)) {
-                g_have_pads = true;
-            }
-            if (g_extra_argc >= XGRID2_MAX_EXTRA_OPTIONS) {
-                fprintf(stderr, "too many core options\n");
-                return 2;
-            }
-            g_extra_args[g_extra_argc] = strdup(a);
-            if (g_extra_args[g_extra_argc] == NULL) {
-                fprintf(stderr, "out of memory\n");
-                return 1;
-            }
-            g_extra_argc++;
-        }
-    }
-    if (media_service) {
-        return media_service_run();
-    }
-    if (!disc) {
+    Xgrid2CliOptions cli;
+    char cli_error[256] = "";
+    if (xgrid2_cli_parse(argc, argv, &cli, cli_error, sizeof(cli_error)) != 0) {
+        fprintf(stderr, "%s\n",
+                cli_error[0] ? cli_error : "invalid command line");
         usage();
         return 2;
     }
+    if (cli.help) {
+        usage();
+        return 0;
+    }
+    if (cli.media_service) {
+        return media_service_run();
+    }
+    if (!cli.disc) {
+        usage();
+        return 2;
+    }
+
+    const char *disc = cli.disc;
+    int width = cli.width, height = cli.height;
+    bool fullscreen = cli.fullscreen;
+    const char *data_opt = cli.data_dir;
+    const char *screenshot_opt = cli.screenshot_dir;
+    const char *state_opt = cli.state_dir;
+    const char *mods_opt = cli.mods_dir;
+    const char *scale_opt = cli.scale;
+    const char *aspect = cli.aspect;
+    const char *upscale = cli.upscale;
+    const char *fxaa = cli.fxaa;
+    const char *down = cli.downsample;
+    const char *filter_opt = cli.filter;
+    const char *color_opt[4] = { cli.color[0], cli.color[1], cli.color[2], cli.color[3] };
+    const char *crop_opt[4] = { cli.crop[0], cli.crop[1], cli.crop[2], cli.crop[3] };
+    const char *overscan_opt = cli.overscan;
+    const char *anisotropy_opt = cli.anisotropy;
+    const char *preset_opt = cli.preset;
+    const char *preset_params_opt = cli.preset_params;
+    const char *vulkan_device_opt = cli.vulkan_device;
+    const char *controller_kinds_opt = cli.controller_kinds;
+    const char *volume_opt = cli.volume;
+
+    g_have_pads = cli.have_pads;
+    for (int i = 0; i < cli.extra_count; i++) {
+        if (g_extra_argc >= XGRID2_MAX_EXTRA_OPTIONS) {
+            fprintf(stderr, "too many core options\n");
+            return 2;
+        }
+        g_extra_args[g_extra_argc] = strdup(cli.extra[i]);
+        if (g_extra_args[g_extra_argc] == NULL) {
+            fprintf(stderr, "out of memory\n");
+            return 1;
+        }
+        g_extra_argc++;
+    }
+
     if (controller_kinds_opt != NULL && parse_controller_kinds(controller_kinds_opt) != 0) {
         fprintf(stderr, "unknown controller kind in %s\n", controller_kinds_opt);
         return 2;

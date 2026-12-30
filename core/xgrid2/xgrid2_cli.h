@@ -1,0 +1,60 @@
+/*
+ * XGrid fallback core host on xbased (GPL-3.0-or-later) - host CLI parser.
+ *
+ * Separates XGridCore2's own launch flags from the positional disc and the
+ * xbased core options that follow it. The parser has no SDL or xbased
+ * dependency so the launch contract is covered by XGridCore2HostTests.
+ */
+#ifndef XGRID2_CLI_H
+#define XGRID2_CLI_H
+
+#include <stdbool.h>
+#include <stddef.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#define XGRID2_CLI_MAX_EXTRA_OPTIONS 64
+
+typedef struct Xgrid2CliOptions {
+    bool help;
+    bool media_service;
+    bool fullscreen;
+    bool have_pads;
+    const char *disc;
+    const char *data_dir;
+    const char *screenshot_dir;
+    const char *state_dir;
+    const char *mods_dir;
+    int width;
+    int height;
+    const char *scale;
+    const char *aspect;
+    const char *upscale;
+    const char *fxaa;
+    const char *downsample;
+    const char *filter;
+    const char *color[4];
+    const char *crop[4];
+    const char *overscan;
+    const char *anisotropy;
+    const char *preset;
+    const char *preset_params;
+    const char *vulkan_device;
+    const char *controller_kinds;
+    const char *volume;
+    const char *extra[XGRID2_CLI_MAX_EXTRA_OPTIONS];
+    int extra_count;
+} Xgrid2CliOptions;
+
+/* Parses argv (argv[0] is the executable). Returns 0 on success, including
+ * --help, or -1 with an error message for an invalid command line. */
+int xgrid2_cli_parse(int argc, char *const argv[], Xgrid2CliOptions *out,
+                     char *error, size_t error_size);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* XGRID2_CLI_H */
