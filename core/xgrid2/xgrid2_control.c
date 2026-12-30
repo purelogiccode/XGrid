@@ -472,6 +472,36 @@ static int parse_snapshot(char **parts, int count,
     return -1;
 }
 
+static int parse_disc(char **parts, int count,
+                      Xgrid2ControlRequest *request)
+{
+    if (count < 2) {
+        return -1;
+    }
+    if (count == 2 && strcmp(parts[1], "STATUS") == 0) {
+        return parse_simple(request, XGRID_CMD_DISC_STATUS, XGRID2_RESULT_INT);
+    }
+    if (count == 2 && strcmp(parts[1], "ERROR") == 0) {
+        return parse_simple(request, XGRID_CMD_DISC_ERROR, XGRID2_RESULT_STRING);
+    }
+    if (count == 2 && strcmp(parts[1], "EJECT") == 0) {
+        return parse_simple(request, XGRID_CMD_DISC_EJECT, XGRID2_RESULT_PLAIN);
+    }
+    if (count == 3 && strcmp(parts[1], "LOAD") == 0) {
+        char *path = decode_arg(parts[2]);
+        if (path == NULL || path[0] == '\0') {
+            free(path);
+            return -1;
+        }
+        request->id = XGRID_CMD_DISC_LOAD;
+        request->argc = 0;
+        request->text = path;
+        request->result = XGRID2_RESULT_PLAIN;
+        return 0;
+    }
+    return -1;
+}
+
 static int parse_memory(char **parts, int count,
                         Xgrid2ControlRequest *request)
 {
@@ -915,6 +945,9 @@ static int parse_command(char **parts, int count,
     }
     if (strcmp(parts[0], "SNAPSHOT") == 0) {
         return parse_snapshot(parts, count, request);
+    }
+    if (strcmp(parts[0], "DISC") == 0) {
+        return parse_disc(parts, count, request);
     }
     if (strcmp(parts[0], "MEMORY") == 0) {
         return parse_memory(parts, count, request);

@@ -3033,7 +3033,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         TogglePauseCommand.NotifyCanExecuteChanged();
         StepFrameCommand.NotifyCanExecuteChanged();
         ToggleFastForwardCommand.NotifyCanExecuteChanged();
-        _discs = new DiscChangeRunner(_core.Discs);
+        _discs = ActiveCoreFeatures.SupportsDiscSwap
+            ? new DiscChangeRunner(_core.Discs)
+            : null;
         OnPropertyChanged(nameof(HasDiscChange));
         OnPropertyChanged(nameof(OpenDiscHint));
         OnPropertyChanged(nameof(EjectDiscHint));

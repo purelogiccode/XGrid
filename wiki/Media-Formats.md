@@ -78,7 +78,9 @@ disc image.
 
 While the console runs, `Ctrl+O`, the toolbar **Open** button or another Library
 game inserts a new disc. `Ctrl+E` ejects. Both go through the core's local
-control channel.
+control channel. The secondary xbased core (Core2) does not support live disc
+changes; its manifest omits `disc-swap`, so the shell disables those controls
+while Core2 runs.
 
 ## Core2 media service
 

@@ -153,7 +153,9 @@ if the channel is unavailable, power off before changing the disc.
 A multi-disc game that asks for the next disc accepts the swap directly. The new
 image can be ISO/XISO (optimized or Redump), CHD, CCI, ZArchive or an extracted
 game folder with `default.xbe`, and the tray cycle makes the guest notice the
-change.
+change. The secondary xbased core (Core2) cannot swap discs live; its manifest
+omits `disc-swap`, so the shell disables those controls while Core2 runs and
+asks for a power cycle before launching another disc.
 
 ## Hard-disk images
 

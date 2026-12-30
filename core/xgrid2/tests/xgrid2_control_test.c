@@ -85,6 +85,41 @@ static void test_parse_simple(void)
     xgrid2_control_request_clear(&req);
 }
 
+static void test_disc_parse(void)
+{
+    Xgrid2ControlRequest req;
+    CHECK(xgrid2_control_parse_line("DISC STATUS", &req) == 0);
+    CHECK(req.id == XGRID_CMD_DISC_STATUS && req.result == XGRID2_RESULT_INT);
+    xgrid2_control_request_clear(&req);
+
+    CHECK(xgrid2_control_parse_line("DISC ERROR", &req) == 0);
+    CHECK(req.id == XGRID_CMD_DISC_ERROR && req.result == XGRID2_RESULT_STRING);
+    xgrid2_control_request_clear(&req);
+
+    CHECK(xgrid2_control_parse_line("DISC EJECT", &req) == 0);
+    CHECK(req.id == XGRID_CMD_DISC_EJECT && req.result == XGRID2_RESULT_PLAIN);
+    xgrid2_control_request_clear(&req);
+
+    const char *path = "C:\\games\\disc iso.chd";
+    char *encoded = xgrid2_base64_encode(path, strlen(path));
+    CHECK(encoded != NULL);
+    if (encoded != NULL) {
+        char line[256];
+        snprintf(line, sizeof(line), "DISC LOAD %s", encoded);
+        CHECK(xgrid2_control_parse_line(line, &req) == 0);
+        CHECK(req.id == XGRID_CMD_DISC_LOAD &&
+              req.result == XGRID2_RESULT_PLAIN);
+        CHECK(req.text != NULL && strcmp(req.text, path) == 0);
+        xgrid2_control_request_clear(&req);
+        free(encoded);
+    }
+
+    CHECK(xgrid2_control_parse_line("DISC LOAD not-base64", &req) != 0);
+    CHECK(xgrid2_control_parse_line("DISC LOAD", &req) != 0);
+    CHECK(xgrid2_control_parse_line("DISC EJECT extra", &req) != 0);
+    CHECK(xgrid2_control_parse_line("DISC UNKNOWN", &req) != 0);
+}
+
 static void test_stats_and_events(void)
 {
     Xgrid2ControlRequest req;
@@ -1953,6 +1988,7 @@ int main(void)
 {
     test_base64();
     test_parse_simple();
+    test_disc_parse();
     test_stats_and_events();
     test_display();
     test_snapshot();

@@ -2512,6 +2512,17 @@ static bool control_apply_command(const char *line, char **reply, bool *close_co
     case XGRID_CMD_SNAPSHOT_DELETE:
         resp.status = snapshot_request(XGRID2_SNAPSHOT_OP_DELETE, req.text);
         break;
+    case XGRID_CMD_DISC_STATUS:
+        /* xbased opens its disc at boot and has no live block-backend swap. */
+        resp.value = XGRID_DISC_FAILED;
+        break;
+    case XGRID_CMD_DISC_ERROR:
+        resp.text = "Live disc changes are not supported by the xbased core.";
+        break;
+    case XGRID_CMD_DISC_LOAD:
+    case XGRID_CMD_DISC_EJECT:
+        resp.status = -2;
+        break;
     case XGRID_CMD_MEMORY_SIZE:
         resp.value = (int32_t)memory_size_bytes();
         break;
