@@ -60,6 +60,8 @@ int xgrid2_cli_parse(int argc, char *const argv[], Xgrid2CliOptions *out,
             out->height = atoi(argv[++i]);
         } else if (!strcmp(a, "--fullscreen")) {
             out->fullscreen = true;
+        } else if (!strcmp(a, "--fullscreen-exclusive")) {
+            out->fullscreen_exclusive = true;
         } else if (!strcmp(a, "--help") || !strcmp(a, "-h")) {
             out->help = true;
             return 0;

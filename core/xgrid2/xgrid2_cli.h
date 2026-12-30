@@ -21,6 +21,7 @@ typedef struct Xgrid2CliOptions {
     bool help;
     bool media_service;
     bool fullscreen;
+    bool fullscreen_exclusive;
     bool have_pads;
     const char *disc;
     const char *data_dir;

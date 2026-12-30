@@ -191,10 +191,12 @@ save state. See [Input recording and replay](input-recording.md).
 - Press **Esc** again to stop the game and return to the library.
 - Press **Esc** once more to close XGrid from the library.
 
-The shell fullscreen mode is separate from the core's **Start fullscreen**
-setting. Starting XGrid with `-f`, `-fullscreen` or `--fullscreen` and a disc or
-`--autostart` starts the game window fullscreen and leaves the shell windowed
-behind it.
+The shell fullscreen mode is separate from the core's **Start fullscreen** and
+**Exclusive fullscreen** settings. Starting XGrid with `-f`, `-fullscreen` or
+`--fullscreen` and a disc or `--autostart` starts the game window fullscreen and
+leaves the shell windowed behind it; Core2 supports exclusive fullscreen when
+its manifest lists `exclusive-fullscreen`, falling back to borderless fullscreen
+when the display mode is unavailable.
 
 ## Session lifecycle
 

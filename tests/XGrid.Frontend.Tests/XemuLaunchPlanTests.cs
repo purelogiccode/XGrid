@@ -1415,6 +1415,44 @@ public sealed class XemuLaunchPlanTests : IDisposable
     }
 
     [Fact]
+    public void Create_GatesCore2ExclusiveFullscreenByManifestFeature()
+    {
+        string coreDirectory = Path.Combine(_root, "xbased-exclusive-fullscreen");
+        Directory.CreateDirectory(coreDirectory);
+        string core = Path.Combine(coreDirectory, "XGridCore2.exe");
+        File.WriteAllBytes(core, [0]);
+        string manifest = Path.Combine(coreDirectory, CoreCapabilities.FileName);
+        File.WriteAllText(
+            manifest,
+            """{"core":"xbased","version":"1.4.10","features":["playback","present","input","exclusive-fullscreen"]}""");
+        EmulatorSettings settings = Settings();
+        settings.XemuCorePath = core;
+        settings.Graphics.FullscreenOnStartup = true;
+        settings.Graphics.FullscreenExclusive = true;
+        settings.Normalize();
+
+        XemuLaunchSettings enabled = XemuLaunchPlan.Create(
+            settings, null, 640, 480, Path.Combine(_root, "work"));
+        Assert.True(enabled.FullscreenExclusive);
+        Assert.Empty(enabled.Validate());
+        IReadOnlyList<string> arguments = XemuCoreProcess.BuildCore2Arguments(enabled);
+        Assert.Contains(arguments, value => string.Equals(value, "--fullscreen", StringComparison.Ordinal));
+        Assert.Contains(arguments, value => string.Equals(value, "--fullscreen-exclusive", StringComparison.Ordinal));
+
+        File.WriteAllText(
+            manifest,
+            """{"core":"xbased","version":"1.4.10","features":["playback","present","input"]}""");
+        XemuLaunchSettings disabled = XemuLaunchPlan.Create(
+            settings, null, 640, 480, Path.Combine(_root, "work"));
+        Assert.False(disabled.FullscreenExclusive);
+        Assert.Empty(disabled.Validate());
+        IReadOnlyList<string> disabledArguments = XemuCoreProcess.BuildCore2Arguments(disabled);
+        Assert.DoesNotContain(
+            disabledArguments,
+            value => string.Equals(value, "--fullscreen-exclusive", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void Create_GatesCore2NatPortForwardsByManifestFeature()
     {
         string coreDirectory = Path.Combine(_root, "xbased-port-forward");

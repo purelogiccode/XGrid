@@ -761,11 +761,6 @@ public sealed record XemuLaunchSettings
                 errors.Add("The secondary xbased core does not support HDR output yet.");
             }
 
-            if (FullscreenExclusive)
-            {
-                errors.Add("The secondary xbased core does not support exclusive fullscreen yet.");
-            }
-
             if (AudioBackend is not (AudioBackends.Auto or AudioBackends.None or AudioBackends.Sdl or AudioBackends.Wav))
             {
                 errors.Add($"The secondary xbased core uses SDL audio and cannot use the {AudioBackend} backend.");

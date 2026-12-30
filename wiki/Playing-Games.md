@@ -113,6 +113,10 @@ library and closes XGrid from the library.
 Start XGrid with `-f`, `-fullscreen` or `--fullscreen` and a disc or
 `--autostart` to open the game window fullscreen and keep the shell windowed
 behind it. With no console autostart, the switch opens the shell fullscreen.
+The core's **Start fullscreen** and **Exclusive fullscreen** settings control
+its own game window; Core2 supports exclusive fullscreen when its manifest lists
+`exclusive-fullscreen`, with a borderless fallback if the display mode is
+unavailable.
 
 ## Overlay
 

@@ -422,6 +422,39 @@ public sealed class CoreSelectionShellTests : IDisposable
     }
 
     [Fact]
+    public void ExplicitCore2ManifestWithExclusiveFullscreen_KeepsExclusiveFullscreen()
+    {
+        string coreDirectory = Path.Combine(_directory, "core2-exclusive-fullscreen");
+        Directory.CreateDirectory(coreDirectory);
+        string core = Path.Combine(coreDirectory, "XGridCore2.exe");
+        File.WriteAllBytes(core, [0]);
+        File.WriteAllText(
+            Path.Combine(coreDirectory, CoreCapabilities.FileName),
+            """{"core":"xbased","version":"1.4.10","build":"abc123","renderers":["VULKAN"],"audioDrivers":["sdl"],"features":["playback","present","input","exclusive-fullscreen"]}""");
+        var store = new SettingsStore(_directory);
+        EmulatorSettings saved = store.Load();
+        saved.CoreSelection = EmulatorSettings.CoreSelectionExplicit;
+        saved.XemuCorePath = core;
+        saved.Graphics.FullscreenOnStartup = true;
+        saved.Graphics.FullscreenExclusive = true;
+        store.Save(saved);
+
+        _headless.Run(() =>
+        {
+            using var shell = new MainWindowViewModel();
+            SettingsViewModel settings = shell.Settings;
+
+            Assert.True(settings.ShowExclusiveFullscreenSettings);
+            Assert.True(settings.FullscreenExclusive);
+            settings.SaveCommand.Execute(null);
+            EmulatorSettings reloaded = new SettingsStore(_directory).Load();
+            Assert.True(reloaded.Graphics.FullscreenOnStartup);
+            Assert.True(reloaded.Graphics.FullscreenExclusive);
+            return true;
+        });
+    }
+
+    [Fact]
     public void ExplicitCore2ManifestWithPortForward_ShowsNatForwardSettings()
     {
         string coreDirectory = Path.Combine(_directory, "core2-port-forward");

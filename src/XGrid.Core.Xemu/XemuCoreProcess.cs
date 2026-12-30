@@ -236,6 +236,11 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
             arguments.Add("--fullscreen");
         }
 
+        if (settings.FullscreenExclusive)
+        {
+            arguments.Add("--fullscreen-exclusive");
+        }
+
         arguments.Add("--scale");
         arguments.Add(settings.SurfaceScale.ToString(System.Globalization.CultureInfo.InvariantCulture));
         arguments.Add("--aspect");

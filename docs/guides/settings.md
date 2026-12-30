@@ -123,11 +123,12 @@ of the System tab and controls for features Core2 does not provide are hidden
 instead of being offered. This includes xemu BIOS/MCPX/EEPROM and HDD files,
 save-state session switches, the audio DSP switches, Chihiro
 settings, the developer/gdbstub tab, LAN adapter (pcap) network controls and
-primary-only display controls such as HDR and exclusive fullscreen. Core2
-supports **Preferred Vulkan GPU** when its manifest lists `vulkan-device`,
+primary-only display controls such as HDR output. Core2 supports
+**Preferred Vulkan GPU** when its manifest lists `vulkan-device`,
 **Shader runtime** when it lists `shader-runtime`, NAT port forwarding when it
 lists `network-port-forward`, advanced **Presentation mode** choices (Mailbox,
-Immediate and VRR) when it lists `present-mode-advanced`, and video recording
+Immediate and VRR) when it lists `present-mode-advanced`, **Exclusive
+fullscreen** when it lists `exclusive-fullscreen`, and video recording
 (MJPEG AVI with 48 kHz stereo PCM audio) when it lists `recording`. Core2 draws
 the diagnostics and stats
 overlays and honours the overlay style options when its manifest lists the
@@ -183,7 +184,7 @@ primary image editor.
 | **Crop left/right** | 0 to 96 px | Console pixels cut from each horizontal edge; the remaining picture fills its place without stretching. |
 | **Crop top/bottom** | 0 to 72 px | Console pixels cut from each vertical edge. |
 | **Start fullscreen** | on/off | The core's game window starts in its own fullscreen mode. |
-| **Exclusive fullscreen** | on/off | Only used when fullscreen starts. |
+| **Exclusive fullscreen** | on/off | Uses a display-mode switch whenever the core enters fullscreen (startup, F11, Alt+Enter or the fullscreen command), falling back to borderless fullscreen if unavailable. Core2 supports it when its manifest lists `exclusive-fullscreen`. |
 | **Aspect ratio** | Auto, Native, 4:3, 16:9 | How the core fits the picture inside its window. |
 | **Fit mode** | Scale, Center, Stretch | Scale preserves aspect; stretch fills the window. |
 | **AV pack** | HDTV, Composite, S-Video, SCART, VGA, RFU, None | The video output the console reports to the guest. HDTV is the default and recommended setting; some titles do not produce a picture with VGA. |
