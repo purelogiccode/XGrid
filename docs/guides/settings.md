@@ -111,6 +111,21 @@ saving.
 > control channel. The core runs as a separate process on every host, with its
 > own game window.
 
+When the secondary xbased core (Core2) is selected, a notice appears at the top
+of the System tab and controls for features Core2 does not provide are hidden
+instead of being offered. This includes xemu BIOS/MCPX/EEPROM and HDD files,
+save-state session switches, video recording, patches and mods, the audio DSP
+switches, Chihiro settings, the developer/gdbstub tab, LAN/NAT-forward network
+controls and primary-only display controls such as HDR, exclusive fullscreen,
+frame-rate limit/frame skip, diagnostics/stats overlays, overlay style, explicit
+Vulkan device and custom shader runtime. Option lists also follow the Core2
+manifest: renderer (Auto/Vulkan), audio (SDL/Auto/Null, no WAV capture), guest
+memory (64/128 MB), supported presentation filters, Auto/VSync presentation and
+the Default/Insignia network profiles. Unsupported draft values are repaired
+when Core2 is selected so saving does not leave a launch that validation would
+reject. Per-title tuning applies the same Core2 gating, including when the Core
+row is changed inside the dialog.
+
 ## Graphics
 
 ### Core rendering

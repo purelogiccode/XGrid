@@ -100,6 +100,18 @@ See [Network play](Network-Play).
   machine every time, isolates a crash, and reaches pause/step, speed, save
   states, disc changes, screenshots, video/input recording and guest memory
   through the local control channel.
+- **Core2 capability gating** - with the secondary xbased core selected, a
+  notice appears at the top of System and controls for features Core2 does not
+  provide are hidden: xemu firmware and HDD files, save-state session switches,
+  recording, patches/mods, audio DSP switches, Chihiro, developer/gdbstub,
+  LAN/NAT forwarding, HDR, exclusive fullscreen, frame-rate limit/frame skip,
+  diagnostics/stats overlays, overlay style, explicit Vulkan device and custom
+  shader runtime. Option lists follow the Core2 manifest (Auto/Vulkan renderer,
+  SDL/Auto/Null audio without WAV capture, 64/128 MB RAM, the supported
+  Core2 presentation filters, Auto/VSync presentation and Default/Insignia
+  network profiles). Unsupported draft values are repaired when Core2 is
+  selected. Per-title tuning uses the same gating. See
+  [Architecture](https://github.com/purelogiccode/XGrid/blob/master/docs/reference/configuration.md#core-capability-manifest).
 
 ## Graphics
 

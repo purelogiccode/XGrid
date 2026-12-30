@@ -1376,7 +1376,6 @@ public sealed record XemuLaunchSettings
 
     private static bool IsCore2PresentationFilter(string filter)
     {
-        int value = XemuPresentationFilter.ToCoreValue(filter);
-        return value is 0 or 1 or 2 or 3 or 5 or 9 or 10 or 12;
+        return XemuPresentationFilter.IsCore2Supported(filter);
     }
 }

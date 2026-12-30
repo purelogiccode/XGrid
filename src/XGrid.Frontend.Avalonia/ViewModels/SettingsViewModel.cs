@@ -1230,9 +1230,42 @@ public sealed partial class SettingsViewModel : PageViewModel
     [ObservableProperty]
     private KeyedOption? _selectedRenderer;
 
+    private static readonly KeyedOption[] AllPresentModeOptions =
+    [
+        new(GraphicsSettings.PresentModeAuto, "Auto (follow Vertical sync)"),
+        new(GraphicsSettings.PresentModeVsync, "VSync (FIFO)"),
+        new(GraphicsSettings.PresentModeMailbox, "Mailbox"),
+        new(GraphicsSettings.PresentModeImmediate, "Immediate"),
+        new(GraphicsSettings.PresentModeVrr, "VRR (driver-paced)"),
+    ];
+
+    private static readonly KeyedOption[] Core2PresentModeOptions =
+    [
+        new(GraphicsSettings.PresentModeAuto, "Auto (follow Vertical sync)"),
+        new(GraphicsSettings.PresentModeVsync, "VSync (FIFO)"),
+    ];
+
+    private static readonly KeyedOption[] AllNetworkProfileOptions =
+    [
+        new(NetworkSettings.ProfileDefault, "Default (core NAT, no DNS override)"),
+        new(NetworkSettings.ProfileInsignia, "Xbox Live (Insignia)"),
+        new(NetworkSettings.ProfileLan, "LAN adapter (pcap)"),
+    ];
+
+    private static readonly KeyedOption[] Core2NetworkProfileOptions =
+    [
+        new(NetworkSettings.ProfileDefault, "Default (core NAT, no DNS override)"),
+        new(NetworkSettings.ProfileInsignia, "Xbox Live (Insignia)"),
+    ];
+
     private IReadOnlyList<KeyedOption> _rendererOptions = [];
     private IReadOnlyList<KeyedOption> _audioBackendOptions = [];
+    private IReadOnlyList<int> _ramOptions = [64, 128, 256];
+    private IReadOnlyList<KeyedOption> _filterOptions = [];
+    private IReadOnlyList<KeyedOption> _presentModeOptions = AllPresentModeOptions;
+    private IReadOnlyList<KeyedOption> _networkProfileOptions = AllNetworkProfileOptions;
     private CoreCapabilities? _coreCapabilities;
+    private CoreFeatureSet _coreFeatures = CoreFeatureSet.Unknown;
     private RendererState _rendererState = RendererState.Unknown;
     private bool _loadingAudioSettings;
     private string? _lastAudioBackend;
@@ -1300,15 +1333,12 @@ public sealed partial class SettingsViewModel : PageViewModel
     [ObservableProperty]
     private bool _graphicsVSync;
 
-    /// <summary>Gets the Vulkan presentation mode choices.</summary>
-    public IReadOnlyList<KeyedOption> PresentModeOptions { get; } =
-    [
-        new KeyedOption(GraphicsSettings.PresentModeAuto, "Auto (follow Vertical sync)"),
-        new KeyedOption(GraphicsSettings.PresentModeVsync, "VSync (FIFO)"),
-        new KeyedOption(GraphicsSettings.PresentModeMailbox, "Mailbox"),
-        new KeyedOption(GraphicsSettings.PresentModeImmediate, "Immediate"),
-        new KeyedOption(GraphicsSettings.PresentModeVrr, "VRR (driver-paced)"),
-    ];
+    /// <summary>Gets the Vulkan presentation mode choices for the selected core.</summary>
+    public IReadOnlyList<KeyedOption> PresentModeOptions
+    {
+        get => _presentModeOptions;
+        private set => SetProperty(ref _presentModeOptions, value);
+    }
 
     [ObservableProperty]
     private KeyedOption? _selectedPresentMode;
@@ -1568,11 +1598,19 @@ public sealed partial class SettingsViewModel : PageViewModel
         BuildSymbolScript();
     }
 
-    /// <summary>Gets the guest RAM choices.</summary>
-    public IReadOnlyList<int> RamOptions { get; } = [64, 128, 256];
+    /// <summary>Gets the guest RAM choices for the selected core.</summary>
+    public IReadOnlyList<int> RamOptions
+    {
+        get => _ramOptions;
+        private set => SetProperty(ref _ramOptions, value);
+    }
 
-    /// <summary>Gets the selectable presentation filters.</summary>
-    public IReadOnlyList<KeyedOption> FilterOptions { get; }
+    /// <summary>Gets the selectable presentation filters for the selected core.</summary>
+    public IReadOnlyList<KeyedOption> FilterOptions
+    {
+        get => _filterOptions;
+        private set => SetProperty(ref _filterOptions, value);
+    }
 
     /// <summary>Gets the selectable gamepad sources.</summary>
     public IReadOnlyList<KeyedOption> GamepadSourceOptions { get; }
@@ -2024,13 +2062,92 @@ public sealed partial class SettingsViewModel : PageViewModel
         new KeyedOption("150", "150%"),
     ];
 
-    /// <summary>Gets the per-launch network profile choices.</summary>
-    public IReadOnlyList<KeyedOption> NetworkProfileOptions { get; } =
-    [
-        new KeyedOption(NetworkSettings.ProfileDefault, "Default (core NAT, no DNS override)"),
-        new KeyedOption(NetworkSettings.ProfileInsignia, "Xbox Live (Insignia)"),
-        new KeyedOption(NetworkSettings.ProfileLan, "LAN adapter (pcap)"),
-    ];
+    /// <summary>Gets the per-launch network profile choices for the selected core.</summary>
+    public IReadOnlyList<KeyedOption> NetworkProfileOptions
+    {
+        get => _networkProfileOptions;
+        private set => SetProperty(ref _networkProfileOptions, value);
+    }
+
+    /// <summary>Gets a value indicating whether Core2 limits the available settings.</summary>
+    public bool HasCoreRestrictions => _coreFeatures.IsSecondaryCore;
+
+    /// <summary>Gets the explanation shown when the selected core hides primary-only settings.</summary>
+    public string CoreSupportNoticeText => _coreFeatures.IsSecondaryCore
+        ? "Secondary xbased core (Core2) selected. Controls for features Core2 does not provide are hidden; the core manifest decides what is offered."
+        : string.Empty;
+
+    /// <summary>Gets a value indicating whether xemu firmware images apply.</summary>
+    public bool ShowXemuFirmware => _coreFeatures.SupportsXemuFirmware;
+
+    /// <summary>Gets a value indicating whether the xemu HDD image applies.</summary>
+    public bool ShowXemuHdd => _coreFeatures.SupportsXemuHdd;
+
+    /// <summary>Gets a value indicating whether primary-only EEPROM profile fields apply.</summary>
+    public bool ShowConsoleProfilePrimary => _coreFeatures.SupportsConsoleProfilePrimary;
+
+    /// <summary>Gets a value indicating whether Sega Chihiro settings apply.</summary>
+    public bool ShowChihiroSettings => _coreFeatures.SupportsChihiro;
+
+    /// <summary>Gets a value indicating whether save-state session settings apply.</summary>
+    public bool ShowSaveStateSettings => _coreFeatures.SupportsSaveStates;
+
+    /// <summary>Gets a value indicating whether video recording settings apply.</summary>
+    public bool ShowRecordingSettings => _coreFeatures.SupportsRecording;
+
+    /// <summary>Gets a value indicating whether guest-memory patch settings apply.</summary>
+    public bool ShowGuestMemorySettings => _coreFeatures.SupportsGuestMemory;
+
+    /// <summary>Gets a value indicating whether mod settings apply.</summary>
+    public bool ShowModSettings => _coreFeatures.SupportsMods;
+
+    /// <summary>Gets a value indicating whether the audio DSP switches apply.</summary>
+    public bool ShowAudioDspSettings => _coreFeatures.SupportsAudioDspOptions;
+
+    /// <summary>Gets a value indicating whether voice-worker settings apply.</summary>
+    public bool ShowVoiceWorkerSettings => _coreFeatures.SupportsAudioVoiceWorkers;
+
+    /// <summary>Gets a value indicating whether HDR settings apply.</summary>
+    public bool ShowHdrSettings => _coreFeatures.SupportsHdr;
+
+    /// <summary>Gets a value indicating whether frame-rate limit settings apply.</summary>
+    public bool ShowFrameRateLimitSettings => _coreFeatures.SupportsFrameRateLimit;
+
+    /// <summary>Gets a value indicating whether frame-skip settings apply.</summary>
+    public bool ShowFrameSkipSettings => _coreFeatures.SupportsFrameSkip;
+
+    /// <summary>Gets a value indicating whether exclusive fullscreen applies.</summary>
+    public bool ShowExclusiveFullscreenSettings => _coreFeatures.SupportsExclusiveFullscreen;
+
+    /// <summary>Gets a value indicating whether the diagnostics overlay toggle applies.</summary>
+    public bool ShowDiagnosticsOverlaySettings => _coreFeatures.SupportsOverlayDiagnostics;
+
+    /// <summary>Gets a value indicating whether the stats overlay toggle applies.</summary>
+    public bool ShowStatsOverlaySettings => _coreFeatures.SupportsOverlayStats;
+
+    /// <summary>Gets a value indicating whether overlay style controls apply.</summary>
+    public bool ShowOverlayStyleSettings => _coreFeatures.SupportsOverlayStyle;
+
+    /// <summary>Gets a value indicating whether explicit Vulkan device selection applies.</summary>
+    public bool ShowVulkanDeviceSettings => _coreFeatures.SupportsVulkanDevice;
+
+    /// <summary>Gets a value indicating whether a custom shader runtime path applies.</summary>
+    public bool ShowShaderRuntimeSettings => _coreFeatures.SupportsShaderRuntime;
+
+    /// <summary>Gets a value indicating whether software FPU selection applies.</summary>
+    public bool ShowSoftFpuSettings => _coreFeatures.SupportsSoftFpu;
+
+    /// <summary>Gets a value indicating whether LAN adapter settings apply.</summary>
+    public bool ShowNetworkLanSettings => _coreFeatures.SupportsNetworkLan;
+
+    /// <summary>Gets a value indicating whether NAT port-forward controls apply.</summary>
+    public bool ShowNatForwardSettings => _coreFeatures.SupportsNetworkPortForward;
+
+    /// <summary>Gets a value indicating whether the gdbstub and symbols tab applies.</summary>
+    public bool ShowDeveloperSettings => _coreFeatures.SupportsGdbstub;
+
+    /// <summary>Gets a value indicating whether disc read-ahead applies.</summary>
+    public bool ShowMediaReadaheadSettings => _coreFeatures.SupportsMediaReadahead;
 
     /// <summary>Gets a value indicating whether the Insignia profile is selected in the draft.</summary>
     public bool IsInsigniaSelected => string.Equals(
@@ -2568,6 +2685,7 @@ public sealed partial class SettingsViewModel : PageViewModel
         CoverFuzzyMatching = settings.Covers.FuzzyMatching;
         CoverStripAnnotations = settings.Covers.StripAnnotations;
         CoverFuzzyThreshold = settings.Covers.FuzzyThreshold;
+        ApplyCoreFeatures();
         UpdateCoverCacheText();
         UpdateShaderCacheText();
 
@@ -3839,7 +3957,8 @@ public sealed partial class SettingsViewModel : PageViewModel
             Shell.ReadInputPreview,
             Shell.TryPulseRumble,
             CoreRecommendationCatalog.Find(titleId),
-            core => RendererChoices.KeysForSelection(Shell.Config, core));
+            core => RendererChoices.KeysForSelection(Shell.Config, core),
+            core => CoreFeatureSet.Resolve(Shell.Config, core));
         bool saved = await TitleTuningWindow.ShowAsync(owner, tuning).ConfigureAwait(true);
         if (saved)
         {
@@ -4269,6 +4388,7 @@ public sealed partial class SettingsViewModel : PageViewModel
     {
         _coreCapabilities = CoreCapabilities.Read(
             XemuPaths.ResolveCore(XemuCorePath, SelectedCoreSelection?.Key));
+        ApplyCoreFeatures();
         RefreshCoreAvailability();
         _rendererState = RendererStateStore.Load();
         string selected = preferredKey ?? SelectedRenderer?.Key ?? CoreCapabilities.RendererOpenGl;
@@ -4277,6 +4397,131 @@ public sealed partial class SettingsViewModel : PageViewModel
             option => string.Equals(option.Key, selected, StringComparison.Ordinal))
             ?? RendererOptions[0];
         OnPropertyChanged(nameof(RendererHint));
+    }
+
+    /// <summary>
+    /// Rebuilds the capability-gated controls and option lists from the
+    /// selected core's manifest.
+    /// </summary>
+    private void ApplyCoreFeatures()
+    {
+        _coreFeatures = CoreFeatureSet.For(_coreCapabilities);
+
+        var filters = new List<KeyedOption>();
+        IReadOnlyList<string> supportedFilters = _coreFeatures.SupportedPresentationFilters();
+        foreach ((string key, string label) in XemuPresentationFilter.All)
+        {
+            if (supportedFilters.Contains(key, StringComparer.Ordinal))
+            {
+                filters.Add(new KeyedOption(key, label));
+            }
+        }
+
+        FilterOptions = filters;
+        if (SelectedFilter is null
+            || !FilterOptions.Any(option => string.Equals(
+                option.Key,
+                SelectedFilter.Key,
+                StringComparison.Ordinal)))
+        {
+            SelectedFilter = FilterOptions[0];
+        }
+
+        RamOptions = _coreFeatures.SupportsRam256 ? [64, 128, 256] : [64, 128];
+        if (!RamOptions.Contains(RamMb))
+        {
+            RamMb = 128;
+        }
+
+        PresentModeOptions = _coreFeatures.SupportsAdvancedPresentModes
+            ? AllPresentModeOptions
+            : Core2PresentModeOptions;
+        if (SelectedPresentMode is null
+            || !PresentModeOptions.Any(option => string.Equals(
+                option.Key,
+                SelectedPresentMode.Key,
+                StringComparison.Ordinal)))
+        {
+            SelectedPresentMode = PresentModeOptions[0];
+        }
+
+        NetworkProfileOptions = _coreFeatures.SupportsNetworkLan
+            ? AllNetworkProfileOptions
+            : _coreFeatures.SupportsNetworkInsignia
+                ? Core2NetworkProfileOptions
+                : [AllNetworkProfileOptions[0]];
+        if (SelectedNetworkProfile is null
+            || !NetworkProfileOptions.Any(option => string.Equals(
+                option.Key,
+                SelectedNetworkProfile.Key,
+                StringComparison.Ordinal)))
+        {
+            SelectedNetworkProfile = NetworkProfileOptions[0];
+        }
+
+        if (!_coreFeatures.SupportsHdr)
+        {
+            GraphicsHdr = false;
+        }
+
+        if (!_coreFeatures.SupportsExclusiveFullscreen)
+        {
+            FullscreenExclusive = false;
+        }
+
+        if (!_coreFeatures.SupportsShaderRuntime)
+        {
+            ShaderRuntimePath = string.Empty;
+        }
+
+        if (!_coreFeatures.SupportsVulkanDevice)
+        {
+            PreferredVulkanDevice = string.Empty;
+        }
+
+        if (!_coreFeatures.SupportsSoftFpu)
+        {
+            HardFpu = true;
+        }
+
+        if (!_coreFeatures.SupportsAudioDspOptions)
+        {
+            UseDsp = true;
+        }
+
+        if (!_coreFeatures.SupportsAudioVoiceWorkers)
+        {
+            VoiceWorkers = 0;
+        }
+
+        OnPropertyChanged(nameof(HasCoreRestrictions));
+        OnPropertyChanged(nameof(CoreSupportNoticeText));
+        OnPropertyChanged(nameof(ShowXemuFirmware));
+        OnPropertyChanged(nameof(ShowXemuHdd));
+        OnPropertyChanged(nameof(ShowConsoleProfilePrimary));
+        OnPropertyChanged(nameof(ShowChihiroSettings));
+        OnPropertyChanged(nameof(ShowSaveStateSettings));
+        OnPropertyChanged(nameof(ShowRecordingSettings));
+        OnPropertyChanged(nameof(ShowGuestMemorySettings));
+        OnPropertyChanged(nameof(ShowModSettings));
+        OnPropertyChanged(nameof(ShowAudioDspSettings));
+        OnPropertyChanged(nameof(ShowVoiceWorkerSettings));
+        OnPropertyChanged(nameof(ShowHdrSettings));
+        OnPropertyChanged(nameof(ShowFrameRateLimitSettings));
+        OnPropertyChanged(nameof(ShowFrameSkipSettings));
+        OnPropertyChanged(nameof(ShowExclusiveFullscreenSettings));
+        OnPropertyChanged(nameof(ShowDiagnosticsOverlaySettings));
+        OnPropertyChanged(nameof(ShowStatsOverlaySettings));
+        OnPropertyChanged(nameof(ShowOverlayStyleSettings));
+        OnPropertyChanged(nameof(ShowVulkanDeviceSettings));
+        OnPropertyChanged(nameof(ShowShaderRuntimeSettings));
+        OnPropertyChanged(nameof(ShowSoftFpuSettings));
+        OnPropertyChanged(nameof(ShowNetworkLanSettings));
+        OnPropertyChanged(nameof(ShowNatForwardSettings));
+        OnPropertyChanged(nameof(ShowDeveloperSettings));
+        OnPropertyChanged(nameof(ShowMediaReadaheadSettings));
+        OnPropertyChanged(nameof(IsInsigniaSelected));
+        OnPropertyChanged(nameof(IsLanProfileSelected));
     }
 
     /// <summary>

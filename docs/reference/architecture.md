@@ -102,7 +102,11 @@ explicit binary) and reports missing paths and manifest details. A per-title
 `Core` value overrides that selection for one game; the Library context menu's
 **Core** submenu and **Game settings...** dialog save it immediately. The
 curated best-core catalog is a suggestion-only lookup keyed by title id; it
-never overrides an explicit per-title or global choice.
+never overrides an explicit per-title or global choice. Settings, per-title
+tuning and option lists are gated by the selected core manifest's `features`
+(primary xgrid builds without a feature list keep the full set), while About,
+Activity, diagnostics exports, logs and save-state/session sidecars name the
+configured or active core, manifest version/build and core id.
 
 ## Why the core is native
 

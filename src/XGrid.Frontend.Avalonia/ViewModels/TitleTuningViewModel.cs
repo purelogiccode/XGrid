@@ -31,6 +31,9 @@ public sealed class TitleTuningViewModel : ObservableObject
     /// <param name="rendererKeysForCore">
     /// Optional resolver for renderer choices after the user changes Core.
     /// </param>
+    /// <param name="featuresForCore">
+    /// Optional resolver for the core capabilities after the user changes Core.
+    /// </param>
     public TitleTuningViewModel(
         string displayName,
         string pathText,
@@ -40,7 +43,8 @@ public sealed class TitleTuningViewModel : ObservableObject
         Func<int, InputPreview>? preview,
         Func<int, bool>? pulse,
         CoreRecommendation? recommendation = null,
-        Func<string?, IReadOnlyList<string>>? rendererKeysForCore = null)
+        Func<string?, IReadOnlyList<string>>? rendererKeysForCore = null,
+        Func<string?, CoreFeatureSet>? featuresForCore = null)
     {
         ArgumentNullException.ThrowIfNull(value);
         ArgumentNullException.ThrowIfNull(global);
@@ -50,7 +54,12 @@ public sealed class TitleTuningViewModel : ObservableObject
         _value = value;
         _global = global;
         _recommendation = recommendation;
-        Graphics = new TitleGraphicsEditor(value, global, rendererKeys, rendererKeysForCore);
+        Graphics = new TitleGraphicsEditor(
+            value,
+            global,
+            rendererKeys,
+            rendererKeysForCore,
+            featuresForCore);
         Input = new TitleInputEditorViewModel(value, global.Input);
         Test = new InputTestViewModel(preview, pulse);
         ResetAllCommand = new RelayCommand(ResetAll);

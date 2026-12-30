@@ -59,6 +59,21 @@
         </StackPanel>
       </Border>
 
+      <!-- ===================== Core ===================== -->
+      <Border Classes="card">
+        <StackPanel Spacing="12">
+          <TextBlock Text="Core" Classes="h3" />
+          <Border Classes="divider" />
+          <StackPanel Spacing="3">
+            <TextBlock Text="{Binding ConfiguredCoreLine}" Classes="mono" FontSize="11.5" TextWrapping="Wrap" />
+            <TextBlock Text="{Binding ConfiguredCorePathLine}" Classes="mono" FontSize="10.5"
+                       TextWrapping="Wrap" Foreground="{DynamicResource XgTextMutedBrush}" />
+            <TextBlock Text="{Binding ConfiguredCoreFeaturesLine}" Classes="hint" TextWrapping="Wrap" />
+          </StackPanel>
+          <TextBlock Text="{Binding ActiveCoreLine}" Classes="body" TextWrapping="Wrap" />
+        </StackPanel>
+      </Border>
+
       <!-- ===================== Updates ===================== -->
       <Border Classes="card">
         <StackPanel Spacing="14">

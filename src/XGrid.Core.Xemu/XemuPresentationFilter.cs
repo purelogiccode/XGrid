@@ -66,6 +66,35 @@ public static class XemuPresentationFilter
         (Fsr, "FSR 1.0 (EASU+RCAS)"),
     ];
 
+    /// <summary>Gets the filter keys the secondary xbased host implements.</summary>
+    public static IReadOnlyList<string> Core2Supported { get; } =
+    [
+        Nearest,
+        Bilinear,
+        Scanline,
+        Crt,
+        CrtCurved,
+        CrtSlot,
+        CrtShadow,
+        Fsr,
+    ];
+
+    /// <summary>Returns whether the secondary xbased host implements a filter key.</summary>
+    /// <param name="key">Presentation filter key.</param>
+    /// <returns>True when the key is one of <see cref="Core2Supported"/>.</returns>
+    public static bool IsCore2Supported(string? key)
+    {
+        foreach (string candidate in Core2Supported)
+        {
+            if (string.Equals(candidate, key, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /// <summary>Repairs a filter key loaded from settings.</summary>
     /// <param name="key">Persisted key.</param>
     /// <returns>A key this build implements.</returns>

@@ -6,6 +6,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using XGrid.Core.Xemu;
 using XGrid.Frontend.Avalonia.Models;
+using XGrid.Frontend.Avalonia.Services;
 
 namespace XGrid.Frontend.Avalonia.ViewModels;
 
@@ -19,6 +20,7 @@ public sealed class TitleFieldRow : ObservableObject
     private readonly Action<string?> _set;
     private KeyedOption _selectedOption;
     private string _text;
+    private bool _isVisible = true;
 
     /// <summary>Creates a row.</summary>
     /// <param name="key">Stable field key used by tests and summaries.</param>
@@ -77,6 +79,13 @@ public sealed class TitleFieldRow : ObservableObject
 
     /// <summary>Gets a value indicating whether this row has supporting text.</summary>
     public bool HasHint => Hint.Length > 0;
+
+    /// <summary>Gets a value indicating whether the selected core offers this field.</summary>
+    public bool IsVisible
+    {
+        get => _isVisible;
+        private set => SetProperty(ref _isVisible, value);
+    }
 
     /// <summary>Gets the choice list; it is empty for a numeric row.</summary>
     public IReadOnlyList<KeyedOption> Options { get; private set; }
@@ -171,6 +180,13 @@ public sealed class TitleFieldRow : ObservableObject
     /// <summary>Gets the command that clears this field back to inherit.</summary>
     public IRelayCommand ResetCommand { get; }
 
+    /// <summary>Shows or hides this row when the selected core changes.</summary>
+    /// <param name="visible">True to show the field.</param>
+    public void SetVisible(bool visible)
+    {
+        IsVisible = visible;
+    }
+
     /// <summary>
     /// Replaces the choice list when a dependency changes, such as the core
     /// used for this title. A selected value the new list no longer offers
@@ -262,15 +278,40 @@ public sealed class TitleFieldRow : ObservableObject
 }
 
 /// <summary>A labelled group of per-title setting rows.</summary>
-/// <param name="label">Group heading.</param>
-/// <param name="rows">Rows shown under the heading.</param>
-public sealed class TitleFieldGroup(string label, IReadOnlyList<TitleFieldRow> rows)
+public sealed class TitleFieldGroup : ObservableObject
 {
+    private bool _isVisible = true;
+
+    /// <summary>Creates a group of rows.</summary>
+    /// <param name="label">Group heading.</param>
+    /// <param name="rows">Rows shown under the heading.</param>
+    public TitleFieldGroup(string label, IReadOnlyList<TitleFieldRow> rows)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(label);
+        ArgumentNullException.ThrowIfNull(rows);
+        Label = label;
+        Rows = rows;
+    }
+
     /// <summary>Gets the group heading.</summary>
-    public string Label { get; } = label;
+    public string Label { get; }
 
     /// <summary>Gets the rows shown under the heading.</summary>
-    public IReadOnlyList<TitleFieldRow> Rows { get; } = rows;
+    public IReadOnlyList<TitleFieldRow> Rows { get; }
+
+    /// <summary>Gets a value indicating whether the group has any visible row.</summary>
+    public bool IsVisible
+    {
+        get => _isVisible;
+        private set => SetProperty(ref _isVisible, value);
+    }
+
+    /// <summary>Updates the group visibility after a core change.</summary>
+    /// <param name="visible">True when at least one row is visible.</param>
+    public void SetVisible(bool visible)
+    {
+        IsVisible = visible;
+    }
 }
 
 /// <summary>
@@ -288,6 +329,12 @@ public sealed class TitleGraphicsEditor
     ];
 
     private readonly TitleOverride _value;
+    private readonly Dictionary<string, TitleFieldRow> _rows;
+    private readonly KeyedOption[] _allRamOptions;
+    private readonly KeyedOption[] _core2RamOptions;
+    private readonly KeyedOption[] _allFilterOptions;
+    private readonly KeyedOption[] _allPresentModeOptions;
+    private readonly KeyedOption[] _basicPresentModeOptions;
 
     /// <summary>Creates the editor for a title and the saved global settings.</summary>
     /// <param name="value">Title override being edited.</param>
@@ -297,11 +344,16 @@ public sealed class TitleGraphicsEditor
     /// Optional resolver for the renderer choices after the user changes the
     /// per-title Core row. Null keeps the supplied renderer keys.
     /// </param>
+    /// <param name="featuresForCore">
+    /// Optional resolver for the core capabilities after the user changes the
+    /// per-title Core row. Null keeps every setting visible.
+    /// </param>
     public TitleGraphicsEditor(
         TitleOverride value,
         EmulatorSettings global,
         IReadOnlyList<string> rendererKeys,
-        Func<string?, IReadOnlyList<string>>? rendererKeysForCore = null)
+        Func<string?, IReadOnlyList<string>>? rendererKeysForCore = null,
+        Func<string?, CoreFeatureSet>? featuresForCore = null)
     {
         ArgumentNullException.ThrowIfNull(value);
         ArgumentNullException.ThrowIfNull(global);
@@ -315,11 +367,14 @@ public sealed class TitleGraphicsEditor
             new("128", "128 MB"),
             new("256", "256 MB (experimental)"),
         ];
+        _allRamOptions = ramOptions;
+        _core2RamOptions = [ramOptions[0], ramOptions[1], ramOptions[2]];
         KeyedOption[] filterOptions =
         [
             new(string.Empty, "Inherit (" + FilterLabel(global.Filter) + ")"),
             .. XemuPresentationFilter.All.Select(filter => new KeyedOption(filter.Key, filter.Label)),
         ];
+        _allFilterOptions = filterOptions;
         KeyedOption[] RendererOptionsFor(IReadOnlyList<string> keys) =>
         [
             new(string.Empty, "Inherit (" + RendererLabel(global.Graphics.Renderer) + ")"),
@@ -334,6 +389,8 @@ public sealed class TitleGraphicsEditor
             new(GraphicsSettings.PresentModeImmediate, "Immediate"),
             new(GraphicsSettings.PresentModeVrr, "Variable refresh"),
         ];
+        _allPresentModeOptions = presentModeOptions;
+        _basicPresentModeOptions = [presentModeOptions[0], presentModeOptions[1], presentModeOptions[2]];
         KeyedOption[] hdrFormatOptions =
         [
             new(string.Empty, "Inherit (" + HdrFormatLabel(global.Graphics.HdrFormat) + ")"),
@@ -438,6 +495,7 @@ public sealed class TitleGraphicsEditor
                 _value.Core = key;
                 rendererRow.ReplaceOptions(RendererOptionsFor(
                     rendererKeysForCore?.Invoke(_value.Core) ?? rendererKeys));
+                ApplyCoreFeatures(featuresForCore?.Invoke(_value.Core) ?? CoreFeatureSet.Unknown);
             });
 
         var groups = new List<TitleFieldGroup>
@@ -750,10 +808,72 @@ public sealed class TitleGraphicsEditor
         };
 
         Groups = groups;
+        _rows = groups
+            .SelectMany(group => group.Rows)
+            .ToDictionary(row => row.Key, StringComparer.Ordinal);
+        ApplyCoreFeatures(featuresForCore?.Invoke(_value.Core) ?? CoreFeatureSet.Unknown);
     }
 
     /// <summary>Gets the grouped editor rows.</summary>
     public IReadOnlyList<TitleFieldGroup> Groups { get; }
+
+    private void ApplyCoreFeatures(CoreFeatureSet features)
+    {
+        void Show(string key, bool visible)
+        {
+            if (_rows.TryGetValue(key, out TitleFieldRow? row))
+            {
+                if (!visible && row.IsOverridden)
+                {
+                    row.Reset();
+                }
+
+                row.SetVisible(visible);
+            }
+        }
+
+        Show("frame-rate-limit", features.SupportsFrameRateLimit);
+        Show("frame-skip", features.SupportsFrameSkip);
+        Show("exclusive-fullscreen", features.SupportsExclusiveFullscreen);
+        Show("hdr", features.SupportsHdr);
+        Show("hdr-format", features.SupportsHdr);
+        Show("hdr-paper-white", features.SupportsHdr);
+        Show("hdr-peak", features.SupportsHdr);
+        Show("hdr-tone-map", features.SupportsHdr);
+
+        if (_rows.TryGetValue("ram", out TitleFieldRow? ramRow))
+        {
+            ramRow.ReplaceOptions(features.SupportsRam256 ? _allRamOptions : _core2RamOptions);
+        }
+
+        if (_rows.TryGetValue("filter", out TitleFieldRow? filterRow))
+        {
+            IReadOnlyList<string> supported = features.SupportedPresentationFilters();
+            var filtered = new List<KeyedOption>();
+            foreach (KeyedOption option in _allFilterOptions)
+            {
+                if (option.Key.Length == 0 || supported.Contains(option.Key, StringComparer.Ordinal))
+                {
+                    filtered.Add(option);
+                }
+            }
+
+            filterRow.ReplaceOptions(filtered);
+        }
+
+        if (_rows.TryGetValue("present-mode", out TitleFieldRow? presentModeRow))
+        {
+            presentModeRow.ReplaceOptions(
+                features.SupportsAdvancedPresentModes
+                    ? _allPresentModeOptions
+                    : _basicPresentModeOptions);
+        }
+
+        foreach (TitleFieldGroup group in Groups)
+        {
+            group.SetVisible(group.Rows.Any(row => row.IsVisible));
+        }
+    }
 
     /// <summary>Finds one row by its stable key.</summary>
     /// <param name="key">Field key.</param>

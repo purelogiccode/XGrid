@@ -56,15 +56,8 @@ public static class RendererChoices
     public static IReadOnlyList<string> KeysForSelection(EmulatorSettings settings, string? perTitleCore)
     {
         ArgumentNullException.ThrowIfNull(settings);
-        string selection = NullSafe.Text(perTitleCore).Trim().ToLowerInvariant() switch
-        {
-            CoreCapabilities.CoreXBased => EmulatorSettings.CoreSelectionSecondary,
-            CoreCapabilities.CoreXGrid => EmulatorSettings.CoreSelectionPrimary,
-            _ => settings.CoreSelection,
-        };
-        CoreCapabilities? capabilities = CoreCapabilities.Read(
-            XemuPaths.ResolveCore(settings.XemuCorePath, selection));
-        return Keys(capabilities);
+        CoreFeatureSet features = CoreFeatureSet.Resolve(settings, perTitleCore);
+        return Keys(features.Capabilities);
     }
 
     /// <summary>Returns the display label for a renderer key.</summary>

@@ -23,6 +23,9 @@ public sealed class SessionStateMetadata
     /// <summary>Gets or sets the core source commit that wrote the snapshot.</summary>
     public string CoreBuild { get; set; } = string.Empty;
 
+    /// <summary>Gets or sets the core id that wrote the snapshot (<c>xgrid</c> or <c>xbased</c>).</summary>
+    public string CoreId { get; set; } = string.Empty;
+
     /// <summary>Gets or sets the core executable path used for the save.</summary>
     public string CorePath { get; set; } = string.Empty;
 
@@ -56,17 +59,26 @@ public sealed class SessionStateMetadata
     /// <param name="titleId">Current guest title id, or 0 for the dashboard.</param>
     /// <param name="hddPath">Current hard-disk path, or an empty string.</param>
     /// <param name="coreBuild">Current core source commit, or an empty string.</param>
+    /// <param name="coreId">Current core id, or an empty string when unknown.</param>
     /// <returns>A readable mismatch description, or null when compatible.</returns>
     public string? DescribeIncompatibility(
         string coreVersion,
         uint titleId,
         string hddPath,
-        string coreBuild = "")
+        string coreBuild = "",
+        string coreId = "")
     {
         if (!string.IsNullOrWhiteSpace(SnapshotName)
             && !SessionSnapshotNames.IsSession(SnapshotName))
         {
             return "the session sidecar names an unknown snapshot";
+        }
+
+        if (!string.IsNullOrWhiteSpace(CoreId)
+            && !string.IsNullOrWhiteSpace(coreId)
+            && !string.Equals(CoreId, coreId, StringComparison.OrdinalIgnoreCase))
+        {
+            return $"the snapshot was written by the {CoreIdentity.Label(null, CoreId)} core, this launch uses {CoreIdentity.Label(null, coreId)}";
         }
 
         if (!string.IsNullOrWhiteSpace(CoreVersion)

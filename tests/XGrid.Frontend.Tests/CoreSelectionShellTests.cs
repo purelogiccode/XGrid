@@ -78,6 +78,168 @@ public sealed class CoreSelectionShellTests : IDisposable
     }
 
     [Fact]
+    public void ExplicitCore2Manifest_GatesSettingsAndSanitizesUnsupportedDrafts()
+    {
+        string coreDirectory = Path.Combine(_directory, "gated-core2");
+        Directory.CreateDirectory(coreDirectory);
+        string core = Path.Combine(coreDirectory, "XGridCore2.exe");
+        File.WriteAllBytes(core, [0]);
+        File.WriteAllText(
+            Path.Combine(coreDirectory, CoreCapabilities.FileName),
+            """{"core":"xbased","version":"1.4.10","build":"abc123","renderers":["VULKAN"],"audioDrivers":["sdl"],"features":["playback","present","input","stats","diagnostics","screenshots","network-nat"]}""");
+        var store = new SettingsStore(_directory);
+        EmulatorSettings saved = store.Load();
+        saved.CoreSelection = EmulatorSettings.CoreSelectionExplicit;
+        saved.XemuCorePath = core;
+        saved.RamMb = 256;
+        saved.HardFpu = false;
+        saved.Audio.UseDsp = false;
+        saved.Audio.Backend = AudioBackends.Wasapi;
+        saved.Graphics.Renderer = GraphicsSettings.RendererOpenGl;
+        saved.Filter = "cas";
+        saved.Graphics.Hdr = true;
+        saved.Graphics.PresentMode = GraphicsSettings.PresentModeMailbox;
+        saved.Graphics.FullscreenExclusive = true;
+        saved.Graphics.ShaderRuntimePath = @"C:\shaders\librashader.dll";
+        saved.Graphics.PreferredVulkanDevice = "GPU";
+        saved.Network.Profile = NetworkSettings.ProfileLan;
+        store.Save(saved);
+
+        _headless.Run(() =>
+        {
+            using var shell = new MainWindowViewModel();
+            SettingsViewModel settings = shell.Settings;
+
+            Assert.True(settings.HasCoreRestrictions);
+            Assert.Contains("Core2", settings.CoreSupportNoticeText, StringComparison.Ordinal);
+            Assert.False(settings.ShowXemuFirmware);
+            Assert.False(settings.ShowXemuHdd);
+            Assert.False(settings.ShowConsoleProfilePrimary);
+            Assert.False(settings.ShowChihiroSettings);
+            Assert.False(settings.ShowSaveStateSettings);
+            Assert.False(settings.ShowRecordingSettings);
+            Assert.False(settings.ShowGuestMemorySettings);
+            Assert.False(settings.ShowModSettings);
+            Assert.False(settings.ShowAudioDspSettings);
+            Assert.False(settings.ShowVoiceWorkerSettings);
+            Assert.False(settings.ShowHdrSettings);
+            Assert.False(settings.ShowFrameRateLimitSettings);
+            Assert.False(settings.ShowFrameSkipSettings);
+            Assert.False(settings.ShowExclusiveFullscreenSettings);
+            Assert.False(settings.ShowDiagnosticsOverlaySettings);
+            Assert.False(settings.ShowStatsOverlaySettings);
+            Assert.False(settings.ShowOverlayStyleSettings);
+            Assert.False(settings.ShowVulkanDeviceSettings);
+            Assert.False(settings.ShowShaderRuntimeSettings);
+            Assert.False(settings.ShowSoftFpuSettings);
+            Assert.False(settings.ShowNetworkLanSettings);
+            Assert.False(settings.ShowNatForwardSettings);
+            Assert.False(settings.ShowDeveloperSettings);
+            Assert.False(settings.ShowMediaReadaheadSettings);
+
+            Assert.Equal([64, 128], settings.RamOptions.ToArray());
+            Assert.Equal(128, settings.RamMb);
+            Assert.True(settings.HardFpu);
+            Assert.True(settings.UseDsp);
+            Assert.False(settings.GraphicsHdr);
+            Assert.False(settings.FullscreenExclusive);
+            Assert.Equal(GraphicsSettings.PresentModeAuto, settings.SelectedPresentMode?.Key);
+            Assert.Equal(XemuPresentationFilter.Nearest, settings.SelectedFilter?.Key);
+            Assert.Equal(NetworkSettings.ProfileDefault, settings.SelectedNetworkProfile?.Key);
+            Assert.Equal(string.Empty, settings.ShaderRuntimePath);
+            Assert.Equal(string.Empty, settings.PreferredVulkanDevice);
+            Assert.Equal(AudioBackends.Auto, settings.SelectedAudioBackend?.Key);
+            Assert.DoesNotContain(
+                settings.AudioBackendOptions,
+                option => string.Equals(option.Key, AudioBackends.Wav, StringComparison.Ordinal));
+            Assert.Equal(
+                XemuPresentationFilter.Core2Supported,
+                settings.FilterOptions.Select(option => option.Key).ToArray());
+            Assert.Equal(
+                [GraphicsSettings.PresentModeAuto, GraphicsSettings.PresentModeVsync],
+                settings.PresentModeOptions.Select(option => option.Key).ToArray());
+            Assert.Equal(
+                [NetworkSettings.ProfileDefault, NetworkSettings.ProfileInsignia],
+                settings.NetworkProfileOptions.Select(option => option.Key).ToArray());
+
+            Assert.Contains(
+                "Secondary (xbased) 1.4.10 (abc123)",
+                shell.ConfiguredCoreSummary,
+                StringComparison.Ordinal);
+            Assert.Equal(Path.GetFullPath(core), shell.ConfiguredCorePathText);
+            Assert.Contains("playback", shell.ConfiguredCoreFeatures, StringComparison.Ordinal);
+            Assert.Equal("No active core session.", shell.ActiveCoreSummary);
+            Assert.Equal(shell.ConfiguredCoreSummary, shell.About.ConfiguredCoreLine);
+            Assert.Contains(
+                "Configured core: Secondary (xbased) 1.4.10 (abc123)",
+                shell.BuildDiagnosticsExport(),
+                StringComparison.Ordinal);
+            Assert.Contains(
+                "Configured core features: playback, present, input",
+                shell.BuildDiagnosticsExport(),
+                StringComparison.Ordinal);
+
+            settings.SaveCommand.Execute(null);
+            EmulatorSettings reloaded = new SettingsStore(_directory).Load();
+            Assert.Equal(128, reloaded.RamMb);
+            Assert.True(reloaded.HardFpu);
+            Assert.True(reloaded.Audio.UseDsp);
+            Assert.Equal(GraphicsSettings.PresentModeAuto, reloaded.Graphics.PresentMode);
+            Assert.Equal(XemuPresentationFilter.Nearest, reloaded.Filter);
+            Assert.Equal(NetworkSettings.ProfileDefault, reloaded.Network.Profile);
+            Assert.Equal(string.Empty, reloaded.Graphics.ShaderRuntimePath);
+            Assert.Equal(string.Empty, reloaded.Graphics.PreferredVulkanDevice);
+            Assert.False(reloaded.Graphics.Hdr);
+            Assert.False(reloaded.Graphics.FullscreenExclusive);
+            return true;
+        });
+    }
+
+    [Fact]
+    public void ExplicitPrimaryManifest_KeepsPrimarySettingsAvailable()
+    {
+        string coreDirectory = Path.Combine(_directory, "primary-core");
+        Directory.CreateDirectory(coreDirectory);
+        string core = Path.Combine(coreDirectory, "XGridCore.exe");
+        File.WriteAllBytes(core, [0]);
+        File.WriteAllText(
+            Path.Combine(coreDirectory, CoreCapabilities.FileName),
+            """{"core":"xgrid","version":"0.8.139","renderers":["OPENGL","VULKAN","NULL"],"audioDrivers":["dsound","wasapi","none","wav"]}""");
+        var store = new SettingsStore(_directory);
+        EmulatorSettings saved = store.Load();
+        saved.CoreSelection = EmulatorSettings.CoreSelectionExplicit;
+        saved.XemuCorePath = core;
+        store.Save(saved);
+
+        _headless.Run(() =>
+        {
+            using var shell = new MainWindowViewModel();
+            SettingsViewModel settings = shell.Settings;
+
+            Assert.False(settings.HasCoreRestrictions);
+            Assert.Equal(string.Empty, settings.CoreSupportNoticeText);
+            Assert.True(settings.ShowXemuFirmware);
+            Assert.True(settings.ShowXemuHdd);
+            Assert.True(settings.ShowConsoleProfilePrimary);
+            Assert.True(settings.ShowChihiroSettings);
+            Assert.True(settings.ShowSaveStateSettings);
+            Assert.True(settings.ShowRecordingSettings);
+            Assert.True(settings.ShowGuestMemorySettings);
+            Assert.True(settings.ShowHdrSettings);
+            Assert.True(settings.ShowNetworkLanSettings);
+            Assert.True(settings.ShowDeveloperSettings);
+            Assert.Equal([64, 128, 256], settings.RamOptions.ToArray());
+            Assert.Contains(
+                settings.NetworkProfileOptions,
+                option => string.Equals(option.Key, NetworkSettings.ProfileLan, StringComparison.Ordinal));
+            Assert.Contains(
+                settings.FilterOptions,
+                option => string.Equals(option.Key, XemuPresentationFilter.Cas, StringComparison.Ordinal));
+            return true;
+        });
+    }
+
+    [Fact]
     public void MissingExplicitCore_ReportsTheMissingPath()
     {
         var store = new SettingsStore(_directory);

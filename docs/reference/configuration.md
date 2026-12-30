@@ -392,10 +392,22 @@ lines are listed in [Developer mode](../guides/developer-mode.md#vulkan-debug-ca
 ```
 
 The shell uses it to identify the selected core (`xgrid` or `xbased`), read its
-features, and filter renderer and audio choices. A missing or malformed manifest
-means "unknown"; the shell keeps the configured choice and the core may fall
-back. Settings and per-title tuning read the manifest of the resolved core, so
-choosing Core2 restricts renderer choices to what Core2 reports.
+features, and filter renderer, audio and capability-gated controls. A missing or
+malformed manifest means "unknown"; the shell keeps the configured choice and
+the core may fall back. Settings and per-title tuning read the manifest of the
+resolved core, so choosing Core2 restricts renderer choices to what Core2
+reports and hides controls for features Core2 does not list. Primary `xgrid`
+manifests predate the `features` list and keep the full primary capability set.
+Shell-side feature keys that Core2 can add as support lands include
+`save-states`, `disc-swap`, `guest-memory`, `memory-units`, `cheats`, `mods`,
+`recording`, `input-recording`, `tas`, `frame-hash`, `xemu-firmware`,
+`xemu-hdd`, `chihiro`, `hdr`, `present-mode-advanced`, `exclusive-fullscreen`,
+`frame-rate-limit`, `frame-skip`, `overlay-diagnostics`, `overlay-stats`,
+`overlay-input`, `overlay-style`, `vulkan-device`, `shader-runtime`,
+`audio-dsp-options`, `audio-voice-workers`, `audio-wav`, `soft-fpu`,
+`network-lan`, `network-port-forward`, `gdbstub`, `console-profile-primary`,
+`media-readahead` and `ram-256`. `network-nat` also enables the Insignia DNS
+profile on Core2.
 
 ## Environment variables
 

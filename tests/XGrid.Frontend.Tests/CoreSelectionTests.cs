@@ -331,6 +331,95 @@ public sealed class CoreSelectionTests : IDisposable
     }
 
     [Fact]
+    public void ChangingThePerTitleCoreHidesUnsupportedRowsAndFiltersChoices()
+    {
+        File.WriteAllText(
+            Path.Combine(_directory, CoreCapabilities.FileName),
+            """{"core":"xbased","version":"1.4.10","renderers":["VULKAN"],"features":["playback","present","input"]}""");
+        CoreCapabilities xbased = CoreCapabilities.ReadFromDirectory(_directory)
+            ?? throw new InvalidOperationException("The manifest did not parse.");
+        CoreFeatureSet xbasedFeatures = CoreFeatureSet.For(xbased);
+        var title = new TitleOverride
+        {
+            RamMb = 256,
+            Filter = XemuPresentationFilter.Cas,
+            Graphics = new TitleGraphicsOverride
+            {
+                Hdr = true,
+                PresentMode = GraphicsSettings.PresentModeMailbox,
+                FrameRateLimit = 60,
+                FullscreenExclusive = true,
+            },
+        };
+        var tuning = new TitleTuningViewModel(
+            "Halo",
+            "title:4D530002",
+            title,
+            new EmulatorSettings { CoreSelection = EmulatorSettings.CoreSelectionPrimary },
+            [
+                CoreCapabilities.RendererAuto,
+                CoreCapabilities.RendererOpenGl,
+                CoreCapabilities.RendererVulkan,
+            ],
+            preview: null,
+            pulse: null,
+            featuresForCore: core =>
+                string.Equals(core, CoreCapabilities.CoreXBased, StringComparison.Ordinal)
+                    ? xbasedFeatures
+                    : CoreFeatureSet.Unknown);
+
+        TitleFieldRow core = Assert.IsType<TitleFieldRow>(tuning.Graphics.Find("core"));
+        TitleFieldRow limit = Assert.IsType<TitleFieldRow>(tuning.Graphics.Find("frame-rate-limit"));
+        TitleFieldRow skip = Assert.IsType<TitleFieldRow>(tuning.Graphics.Find("frame-skip"));
+        TitleFieldRow exclusive = Assert.IsType<TitleFieldRow>(tuning.Graphics.Find("exclusive-fullscreen"));
+        TitleFieldRow hdr = Assert.IsType<TitleFieldRow>(tuning.Graphics.Find("hdr"));
+        TitleFieldRow ram = Assert.IsType<TitleFieldRow>(tuning.Graphics.Find("ram"));
+        TitleFieldRow filter = Assert.IsType<TitleFieldRow>(tuning.Graphics.Find("filter"));
+        TitleFieldRow present = Assert.IsType<TitleFieldRow>(tuning.Graphics.Find("present-mode"));
+        TitleFieldGroup hdrGroup = tuning.Graphics.Groups.Single(group =>
+            string.Equals(group.Label, "HDR", StringComparison.Ordinal));
+
+        Assert.True(limit.IsVisible);
+        Assert.True(hdr.IsVisible);
+        Assert.True(hdrGroup.IsVisible);
+
+        core.SelectedOption = core.Options.Single(option =>
+            string.Equals(option.Key, CoreCapabilities.CoreXBased, StringComparison.Ordinal));
+
+        Assert.False(limit.IsVisible);
+        Assert.False(skip.IsVisible);
+        Assert.False(exclusive.IsVisible);
+        Assert.False(hdr.IsVisible);
+        Assert.False(hdrGroup.IsVisible);
+        Assert.Equal(
+            [string.Empty, "64", "128"],
+            ram.Options.Select(option => option.Key).ToArray());
+        Assert.DoesNotContain(
+            filter.Options,
+            option => string.Equals(option.Key, XemuPresentationFilter.Cas, StringComparison.Ordinal));
+        Assert.Equal(
+            [string.Empty, GraphicsSettings.PresentModeAuto, GraphicsSettings.PresentModeVsync],
+            present.Options.Select(option => option.Key).ToArray());
+        Assert.Null(title.RamMb);
+        Assert.Null(title.Filter);
+        Assert.Null(title.Graphics?.Hdr);
+        Assert.Null(title.Graphics?.PresentMode);
+        Assert.Null(title.Graphics?.FrameRateLimit);
+        Assert.Null(title.Graphics?.FullscreenExclusive);
+
+        core.SelectedOption = core.Options[0];
+        Assert.True(limit.IsVisible);
+        Assert.True(hdr.IsVisible);
+        Assert.True(hdrGroup.IsVisible);
+        Assert.Contains(
+            ram.Options,
+            option => string.Equals(option.Key, "256", StringComparison.Ordinal));
+        Assert.Contains(
+            filter.Options,
+            option => string.Equals(option.Key, XemuPresentationFilter.Cas, StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void RecommendationDoesNotOverrideAnExplicitPerTitleCore()
     {
         var sample = new CoreRecommendation(
