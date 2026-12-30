@@ -166,7 +166,13 @@ fi
 # the translator against the processor
 if [ "$PLAT" = win ] && [ -f "$APP/build.ninja" ]; then
   if cmake --build "$APP" --target $CPUT >"$OUT/cputest-build.log" 2>&1; then
-    check "$CPUT" "$APP/$CPUT$EXE"
+    binary="$APP/$CPUT$EXE"
+    # The XGridCore2 CMake project adds the xbased tree as a subdirectory,
+    # so its host-test targets land under xbased/ in the build folder.
+    if [ ! -f "$binary" ] && [ -f "$APP/xbased/$CPUT$EXE" ]; then
+      binary="$APP/xbased/$CPUT$EXE"
+    fi
+    check "$CPUT" "$binary"
     grep -E '^GAP' "$OUT/last.log" | sed 's/^/        /'
     tail -1 "$OUT/last.log" | sed 's/^/        /'
   else

@@ -170,6 +170,9 @@ return `ERR` with a stable status so the shell can degrade cleanly.
 - [ ] Package `XGridCore2.exe`, `xgrid-core.json`, `librashader.dll`, `COPYING`
   and `LICENSE` under `core/xgrid2/` in every release that ships Core2; update
   package-verify checks.
+- [x] Build `XGridCore2.exe` from the tracked trimmed tree with the pinned
+  CLANG64 toolchain and fetched dependencies; verify `--help`, manifest and
+  the trimmed core host tests.
 - [ ] Keep `scripts/build-native-xbased.ps1` reproducible and pinned; document
   the CLANG64 toolchain and dependency fetch.
 - [ ] Add a Core2 build/CI job (at least manifest inspection and a smoke launch
@@ -183,8 +186,9 @@ return `ERR` with a stable status so the shell can degrade cleanly.
 
 - [ ] Core2 host unit tests: manifest/capability parsing, paths, launch args,
   control parser/dispatcher, XGDI layout, state index and config mapping.
-- [ ] Native `core/xbased` host tests (HLE, core, CPU, disc, USB, net, state)
-  run in CI against the trimmed tree.
+- [x] Native `core/xbased` host tests (HLE, core, CPU, disc, USB, net, state)
+  run locally against the trimmed tree.
+- [ ] Run the native `core/xbased` host tests in CI.
 - [ ] Shell integration tests: selecting Core2, launching, pause/step/speed,
   input, screenshot, save state, stop and error paths.
 - [ ] Reference-title smoke set on Windows x64: boot to first frame, gameplay
