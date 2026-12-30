@@ -168,6 +168,12 @@ internal sealed class TestFirmwareFiles
                 "The emulator binary was not found. Pass --core or set Emulator binary in Settings.");
         }
 
+        string? unsupportedCore = CoreCapabilities.DescribeHeadlessUnsupported(core);
+        if (unsupportedCore is not null)
+        {
+            throw new TestConfigurationException(unsupportedCore);
+        }
+
         string firmwareDirectory = XemuPaths.FindFirmwareDirectory(core) ?? string.Empty;
         return new TestFirmwareFiles
         {

@@ -145,6 +145,9 @@ public static class CoreFeature
     /// <summary>Console profile mapping (region, language, video/audio and DVD).</summary>
     public const string ConsoleProfile = "console-profile";
 
+    /// <summary>Headless, benchmark and scripted runs through the display sink.</summary>
+    public const string Headless = "headless";
+
     /// <summary>Disc read-ahead prefetch.</summary>
     public const string MediaReadahead = "media-readahead";
 
@@ -248,6 +251,9 @@ public sealed class CoreFeatureSet
 
     /// <summary>Gets a value indicating whether the core maps the console profile.</summary>
     public bool SupportsConsoleProfile => Has(CoreFeature.ConsoleProfile);
+
+    /// <summary>Gets a value indicating whether headless and scripted runs can use the core.</summary>
+    public bool SupportsHeadless => Has(CoreFeature.Headless);
 
     /// <summary>Gets a value indicating whether the core supports Sega Chihiro.</summary>
     public bool SupportsChihiro => Has(CoreFeature.Chihiro);

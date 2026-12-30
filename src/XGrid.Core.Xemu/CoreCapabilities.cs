@@ -78,6 +78,37 @@ public sealed class CoreCapabilities
     /// <summary>Gets a value indicating whether the build has the Vulkan renderer.</summary>
     public bool SupportsVulkan { get; }
 
+    /// <summary>
+    /// Gets a value indicating whether the core can run without a game window.
+    /// The primary xgrid core keeps full compatibility; Core2 needs its
+    /// manifest to list <c>headless</c> before headless and scripted runs use it.
+    /// </summary>
+    public bool SupportsHeadless => !IsXBased || HasFeature("headless");
+
+    /// <summary>
+    /// Returns the user-facing reason a headless or scripted run cannot use a
+    /// core, or null when the core supports it.
+    /// </summary>
+    /// <param name="capabilities">Core manifest capabilities, or null when unknown.</param>
+    /// <returns>A clear unsupported-core message, or null.</returns>
+    public static string? DescribeHeadlessUnsupported(CoreCapabilities? capabilities)
+    {
+        return capabilities is { SupportsHeadless: false }
+            ? "The secondary xbased core (Core2) does not support headless, benchmark or scripted runs yet. Select the primary core, or run Core2 with its Console2 window."
+            : null;
+    }
+
+    /// <summary>
+    /// Returns the user-facing reason a headless or scripted run cannot use the
+    /// core at a path, or null when the core supports it.
+    /// </summary>
+    /// <param name="corePath">Core executable path, or null.</param>
+    /// <returns>A clear unsupported-core message, or null.</returns>
+    public static string? DescribeHeadlessUnsupported(string? corePath)
+    {
+        return DescribeHeadlessUnsupported(Read(corePath));
+    }
+
     /// <summary>Returns whether the build lists one renderer key.</summary>
     /// <param name="renderer">Renderer key, such as <c>VULKAN</c>.</param>
     /// <returns><see langword="true"/> when the key is listed.</returns>

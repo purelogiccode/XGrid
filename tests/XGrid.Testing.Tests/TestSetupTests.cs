@@ -98,6 +98,41 @@ public sealed class TestSetupTests : IDisposable
     }
 
     [Fact]
+    public void FirmwareResolve_RejectsTheXBasedCoreForScriptedRuns()
+    {
+        string coreDirectory = Path.Combine(_root, "core2");
+        Directory.CreateDirectory(coreDirectory);
+        string core = Path.Combine(coreDirectory, "XGridCore2.exe");
+        File.WriteAllBytes(core, []);
+        File.WriteAllText(
+            Path.Combine(coreDirectory, CoreCapabilities.FileName),
+            """{"core":"xbased","version":"1.4.10","renderers":["VULKAN"],"features":["media"]}""");
+
+        TestConfigurationException exception = Assert.Throws<TestConfigurationException>(
+            () => TestFirmwareFiles.Resolve(
+                new TestRunRequest { CorePath = core },
+                new TestStoredSettings()));
+
+        Assert.Contains("secondary xbased core", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("headless", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void FirmwareResolve_AllowsAXBasedCoreThatAdvertisesHeadless()
+    {
+        TestFirmwareFiles files = CreateFirmware();
+        File.WriteAllText(
+            Path.Combine(Path.GetDirectoryName(files.CorePath)!, CoreCapabilities.FileName),
+            """{"core":"xbased","version":"1.4.10","renderers":["VULKAN"],"features":["headless"]}""");
+
+        TestFirmwareFiles resolved = TestFirmwareFiles.Resolve(
+            new TestRunRequest { CorePath = files.CorePath },
+            new TestStoredSettings());
+
+        Assert.Equal(files.CorePath, resolved.CorePath);
+    }
+
+    [Fact]
     public void Scratch_CopiesWritableImagesAndCleansUp()
     {
         TestFirmwareFiles files = CreateFirmware();

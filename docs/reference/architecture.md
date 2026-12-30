@@ -96,7 +96,9 @@ disc, picture options, shader preset, controller kinds and xbased core options,
 parsed by `core/xgrid2/xgrid2_cli.c`) without writing a xemu-only `xemu.toml`
 or requiring xemu firmware images; a
 launch needs a disc image or game folder and rejects Chihiro until Core2
-supports it. The Avalonia shell owns the interface. Core2 keeps its memfs HDD,
+supports it. Core2 has no headless frame sink and its manifest omits `headless`,
+so headless, benchmark and scripted runs reject it before launch with a clear
+unsupported-core message. The Avalonia shell owns the interface. Core2 keeps its memfs HDD,
 memory-unit folder, shader/HLE caches and save-state folder under the shell
 working directory (`hdd/` with `Partition0..2`, `mu/`, `hle/`, `savestates/`
 and the preset lookup folder `shaders/`) and writes screenshots to the shared

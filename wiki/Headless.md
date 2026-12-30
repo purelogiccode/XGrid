@@ -9,6 +9,12 @@ It shares the same core and version and provides `test` for scripted render
 test batches plus `boot`, `disc title|browse`, `fatx`, `xdvdfs`, `xbe`,
 `sector` and the Chihiro converters for automation and media checks.
 
+Headless, benchmark and scripted runs require the primary xgrid core. The
+secondary xbased core (Core2) has no headless frame sink; its manifest omits
+`headless`, and `XGrid.exe --headless`/`--benchmark` and `XGrid.Cli test` reject
+Core2 before launch with exit code `2` and a message to select the primary core.
+Run Core2 with its `Console2` window instead.
+
 ## Examples
 
 Boot a disc for 30 seconds:
@@ -98,7 +104,9 @@ many frames or guest flips.
 
 `XGrid.Cli test` runs one or many Xbox disc images headlessly, captures
 core-written PNG screenshots and writes `report.json`, `report.html`, per-title
-logs and screenshots. It never opens the Avalonia shell or a game window.
+logs and screenshots. It never opens the Avalonia shell or a game window. The
+configured core must advertise `headless` (or be the primary xgrid core);
+Core2 is rejected with exit code `2` before any test starts.
 
 ```text
 XGrid.Cli.exe test --folder "E:\Microsoft Xbox" --out D:\XGridTests\run

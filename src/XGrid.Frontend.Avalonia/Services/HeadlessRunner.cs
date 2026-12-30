@@ -55,6 +55,14 @@ public static class HeadlessRunner
             return Fail("The emulator binary was not found: " + corePath);
         }
 
+        string? configuredCore = options.CorePath
+                                 ?? XemuPaths.ResolveCore(stored.XemuCorePath, stored.CoreSelection);
+        string? unsupportedCore = CoreCapabilities.DescribeHeadlessUnsupported(configuredCore);
+        if (unsupportedCore is not null)
+        {
+            return Fail(unsupportedCore);
+        }
+
         string? disc = options.DiscPath
                        ?? (string.IsNullOrWhiteSpace(stored.DvdPath) ? null : stored.DvdPath);
         if (disc is not null && !File.Exists(disc) && !Directory.Exists(disc))
@@ -75,6 +83,15 @@ public static class HeadlessRunner
             options,
             out uint gameRegion,
             out GameIdentity identity);
+        // A per-title core override can still select Core2 even when the global
+        // selection is the primary core; reject it before opening any sink.
+        unsupportedCore = CoreCapabilities.DescribeHeadlessUnsupported(
+            XemuPaths.ResolveCore(settings.XemuCorePath, settings.CoreSelection));
+        if (unsupportedCore is not null)
+        {
+            return Fail(unsupportedCore);
+        }
+
         if (options.AudioBackend is null)
         {
             // A headless run has no device to play into; tests and benchmarks
