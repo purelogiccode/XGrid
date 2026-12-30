@@ -8,6 +8,7 @@
 #include "native/core/cheats.h"
 
 #include <ctype.h>
+#include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -49,18 +50,25 @@ static Op g_ops[OPS_MAX];
 static unsigned g_nops;
 static Cheat g_cheats[NC_CHEATS_MAX];
 static unsigned g_n;
+/* The host may add and toggle cheats while the guest CPU thread runs
+ * nc_cheats_run at a vblank; this serialises the engine's state. */
+static pthread_mutex_t g_lock = PTHREAD_MUTEX_INITIALIZER;
 
 void nc_cheats_reset(void)
 {
+    pthread_mutex_lock(&g_lock);
     memset(g_ops, 0, sizeof(g_ops));
     memset(g_cheats, 0, sizeof(g_cheats));
     g_nops = 0;
     g_n = 0;
+    pthread_mutex_unlock(&g_lock);
 }
 
 int nc_cheat_add(const char *name, bool on, bool once)
 {
+    pthread_mutex_lock(&g_lock);
     if (g_n >= NC_CHEATS_MAX) {
+        pthread_mutex_unlock(&g_lock);
         return -1;
     }
     Cheat *c = &g_cheats[g_n];
@@ -70,7 +78,9 @@ int nc_cheat_add(const char *name, bool on, bool once)
     c->gen = on;
     c->once = once;
     c->first = g_nops;
-    return (int)g_n++;
+    const int index = (int)g_n++;
+    pthread_mutex_unlock(&g_lock);
+    return index;
 }
 
 static const char *skip_ws(const char *s)
@@ -196,7 +206,7 @@ static bool fail(char *err, size_t errlen, const char *why)
     return false;
 }
 
-bool nc_cheat_line(const char *line, char *err, size_t errlen)
+static bool cheat_line(const char *line, char *err, size_t errlen)
 {
     if (!g_n) {
         return fail(err, errlen, "no cheat");
@@ -270,9 +280,19 @@ bool nc_cheat_line(const char *line, char *err, size_t errlen)
     return true;
 }
 
+bool nc_cheat_line(const char *line, char *err, size_t errlen)
+{
+    pthread_mutex_lock(&g_lock);
+    const bool ok = cheat_line(line, err, errlen);
+    pthread_mutex_unlock(&g_lock);
+    return ok;
+}
+
 void nc_cheat_set(int index, bool on)
 {
+    pthread_mutex_lock(&g_lock);
     if (index < 0 || (unsigned)index >= g_n) {
+        pthread_mutex_unlock(&g_lock);
         return;
     }
     Cheat *c = &g_cheats[index];
@@ -280,26 +300,40 @@ void nc_cheat_set(int index, bool on)
         __atomic_fetch_add(&c->gen, 1, __ATOMIC_ACQ_REL);   /* a once cheat writes again */
     }
     __atomic_store_n(&c->on, on, __ATOMIC_RELEASE);
+    pthread_mutex_unlock(&g_lock);
 }
 
 bool nc_cheat_on(int index)
 {
-    return index >= 0 && (unsigned)index < g_n && __atomic_load_n(&g_cheats[index].on, __ATOMIC_ACQUIRE);
+    pthread_mutex_lock(&g_lock);
+    const bool on = index >= 0 && (unsigned)index < g_n &&
+                    __atomic_load_n(&g_cheats[index].on, __ATOMIC_ACQUIRE);
+    pthread_mutex_unlock(&g_lock);
+    return on;
 }
 
 unsigned nc_cheat_count(void)
 {
-    return g_n;
+    pthread_mutex_lock(&g_lock);
+    const unsigned count = g_n;
+    pthread_mutex_unlock(&g_lock);
+    return count;
 }
 
 const char *nc_cheat_name(int index)
 {
-    return index >= 0 && (unsigned)index < g_n ? g_cheats[index].name : "";
+    pthread_mutex_lock(&g_lock);
+    const char *name = index >= 0 && (unsigned)index < g_n ? g_cheats[index].name : "";
+    pthread_mutex_unlock(&g_lock);
+    return name;
 }
 
 uint64_t nc_cheat_misses(int index)
 {
-    return index >= 0 && (unsigned)index < g_n ? g_cheats[index].misses : 0;
+    pthread_mutex_lock(&g_lock);
+    const uint64_t misses = index >= 0 && (unsigned)index < g_n ? g_cheats[index].misses : 0;
+    pthread_mutex_unlock(&g_lock);
+    return misses;
 }
 
 static bool resolve(const NcCheatMem *m, const Addr *a, uint32_t *va)
@@ -423,6 +457,7 @@ static unsigned run_one(Cheat *c, const NcCheatMem *m)
 unsigned nc_cheats_run(const NcCheatMem *m)
 {
     unsigned wrote = 0;
+    pthread_mutex_lock(&g_lock);
     for (unsigned i = 0; i < g_n; i++) {
         Cheat *c = &g_cheats[i];
         if (!__atomic_load_n(&c->on, __ATOMIC_ACQUIRE)) {
@@ -438,5 +473,6 @@ unsigned nc_cheats_run(const NcCheatMem *m)
             c->done = gen;              /* a once cheat retries while its memory isn't there */
         }
     }
+    pthread_mutex_unlock(&g_lock);
     return wrote;
 }

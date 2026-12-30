@@ -323,6 +323,51 @@ static void test_memory(void)
     CHECK(xgrid2_memory_hash("hello", 5) == 0x4f9f2cabu);
 }
 
+static void test_cheat(void)
+{
+    Xgrid2ControlRequest req;
+    CHECK(xgrid2_control_parse_line("CHEAT CLEAR", &req) == 0);
+    CHECK(req.id == XGRID_CMD_CHEAT_CLEAR && req.result == XGRID2_RESULT_PLAIN);
+    xgrid2_control_request_clear(&req);
+
+    char *name = xgrid2_base64_encode("Infinite health", strlen("Infinite health"));
+    char *line = xgrid2_base64_encode("w16 0x00100000 100", strlen("w16 0x00100000 100"));
+    CHECK(name != NULL && line != NULL);
+    if (name != NULL && line != NULL) {
+        char command[256];
+        snprintf(command, sizeof(command), "CHEAT ADD 1 0 %s", name);
+        CHECK(xgrid2_control_parse_line(command, &req) == 0);
+        CHECK(req.id == XGRID_CMD_CHEAT_ADD && req.result == XGRID2_RESULT_INT);
+        CHECK(req.argc == 2 && req.args[0] == 1 && req.args[1] == 0);
+        CHECK(req.text != NULL && strcmp(req.text, "Infinite health") == 0);
+        xgrid2_control_request_clear(&req);
+
+        snprintf(command, sizeof(command), "CHEAT LINE 3 %s", line);
+        CHECK(xgrid2_control_parse_line(command, &req) == 0);
+        CHECK(req.id == XGRID_CMD_CHEAT_LINE && req.result == XGRID2_RESULT_STRING);
+        CHECK(req.argc == 1 && req.args[0] == 3);
+        CHECK(req.text != NULL && strcmp(req.text, "w16 0x00100000 100") == 0);
+        xgrid2_control_request_clear(&req);
+        free(name);
+        free(line);
+    }
+
+    CHECK(xgrid2_control_parse_line("CHEAT SET 2 1", &req) == 0);
+    CHECK(req.id == XGRID_CMD_CHEAT_SET && req.result == XGRID2_RESULT_INT);
+    CHECK(req.argc == 2 && req.args[0] == 2 && req.args[1] == 1);
+    xgrid2_control_request_clear(&req);
+
+    CHECK(xgrid2_control_parse_line("CHEAT ADD 2 0 eA==", &req) != 0);
+    CHECK(xgrid2_control_parse_line("CHEAT ADD 1 2 eA==", &req) != 0);
+    CHECK(xgrid2_control_parse_line("CHEAT ADD 1 0 not-base64", &req) != 0);
+    CHECK(xgrid2_control_parse_line("CHEAT ADD 1 0", &req) != 0);
+    CHECK(xgrid2_control_parse_line("CHEAT LINE -1 eA==", &req) != 0);
+    CHECK(xgrid2_control_parse_line("CHEAT LINE 0 not-base64", &req) != 0);
+    CHECK(xgrid2_control_parse_line("CHEAT SET 2 2", &req) != 0);
+    CHECK(xgrid2_control_parse_line("CHEAT SET -1 1", &req) != 0);
+    CHECK(xgrid2_control_parse_line("CHEAT UNKNOWN", &req) != 0);
+}
+
 static void test_format_response(void)
 {
     Xgrid2ControlRequest req;
@@ -369,6 +414,7 @@ int main(void)
     test_display();
     test_snapshot();
     test_memory();
+    test_cheat();
     test_format_response();
     if (g_failures != 0) {
         fprintf(stderr, "%d control protocol check(s) failed\n", g_failures);

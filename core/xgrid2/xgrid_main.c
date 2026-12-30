@@ -14,6 +14,7 @@
 #include "xgrid2_state.h"
 #include "xgrid-core/abi/xgrid-core.h"
 #include "xgrid-core/display/xgrid-display.h"
+#include "native/core/cheats.h"
 #include "native/core/core.h"
 #include "native/core/fold_image.h"
 #include "native/core/irq.h"
@@ -1639,6 +1640,87 @@ static bool control_apply_command(const char *line, char **reply, bool *close_co
         }
         resp.data = &memory_hash_value;
         resp.size = sizeof(memory_hash_value);
+        break;
+    }
+    case XGRID_CMD_CHEAT_CLEAR:
+        if (state != 1) {
+            resp.status = -1;
+            break;
+        }
+        pthread_mutex_lock(&g_memory_lock);
+        if (atomic_load(&g_core_state) == 1) {
+            nc_cheats_reset();
+        } else {
+            resp.status = -1;
+        }
+        pthread_mutex_unlock(&g_memory_lock);
+        break;
+    case XGRID_CMD_CHEAT_ADD: {
+        const int enabled = req.args[0] != 0;
+        const int once = req.args[1] != 0;
+        if (state != 1 || req.text == NULL || req.text[0] == '\0') {
+            resp.status = -1;
+            break;
+        }
+        pthread_mutex_lock(&g_memory_lock);
+        if (atomic_load(&g_core_state) == 1) {
+            resp.value = nc_cheat_add(req.text, enabled != 0, once != 0);
+        } else {
+            resp.status = -1;
+        }
+        pthread_mutex_unlock(&g_memory_lock);
+        break;
+    }
+    case XGRID_CMD_CHEAT_LINE: {
+        if (state != 1 || req.text == NULL || req.text[0] == '\0') {
+            resp.status = -1;
+            break;
+        }
+        char error[256] = "";
+        pthread_mutex_lock(&g_memory_lock);
+        if (atomic_load(&g_core_state) != 1) {
+            resp.status = -1;
+        } else {
+            const int index = req.args[0];
+            const int count = (int)nc_cheat_count();
+            if (index < 0 || index >= count) {
+                snprintf(error, sizeof(error), "no such cheat");
+            } else if (index != count - 1) {
+                snprintf(error, sizeof(error),
+                         "lines must follow the cheat just added");
+            } else {
+                (void)nc_cheat_line(req.text, error, sizeof(error));
+            }
+        }
+        pthread_mutex_unlock(&g_memory_lock);
+        if (resp.status != 0) {
+            break;
+        }
+        owned_json = strdup(error);
+        if (owned_json == NULL) {
+            resp.status = -1;
+        } else {
+            resp.text = owned_json;
+        }
+        break;
+    }
+    case XGRID_CMD_CHEAT_SET: {
+        if (state != 1) {
+            resp.status = -1;
+            break;
+        }
+        const int index = req.args[0];
+        const int enabled = req.args[1] != 0;
+        pthread_mutex_lock(&g_memory_lock);
+        if (atomic_load(&g_core_state) != 1) {
+            resp.status = -1;
+        } else if (index < 0 || index >= (int)nc_cheat_count()) {
+            resp.value = -2;
+        } else {
+            nc_cheat_set(index, enabled != 0);
+            resp.value = 0;
+        }
+        pthread_mutex_unlock(&g_memory_lock);
         break;
     }
     default:

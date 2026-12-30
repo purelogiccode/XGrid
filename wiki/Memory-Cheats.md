@@ -10,9 +10,9 @@ separate core's control channel; only guest physical RAM is accepted, so MMIO,
 ROM and device registers are refused. A core transfer is capped at 1 MiB and
 the scanner chunks its work to stay under that limit. Both cores implement
 these `MEMORY` commands; Core2 advertises `guest-memory` in its manifest, so
-the hex viewer, scans, freezes and patch writes work on Core2 too. Scripted
-cheats still use the separate `CHEAT` commands that Core2 does not yet
-advertise.
+the hex viewer, scans, freezes and patch writes work on Core2 too. Core2 also
+implements the scripted-cheat `CHEAT` commands and advertises `cheats`, running
+the same cheat VM once per guest frame.
 
 ## Hex viewer
 
@@ -90,8 +90,8 @@ its note, once/per-frame mode, line preview and any compile problem. Enabling a
 script asks for confirmation; disabling is immediate. Toggles persist to the
 cheat file. Enabled scripts upload to the core when the title starts, after
 all lines compile; the core runs them once per published guest frame in a VM
-using console virtual addresses, and clears them when the title stops or the
-session ends.
+using console virtual addresses (on Core2 at xbased's vblank hook), and clears
+them when the title stops or the session ends.
 
 Lines use the community `cheats.txt` syntax:
 
