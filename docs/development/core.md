@@ -620,6 +620,15 @@ even when the toggle is off. Other presentation modes are rejected by launch
 validation. `XGridCore2HostTests` covers `--vsync` parsing and the shell
 launch-argument tests pin both the toggle and the explicit mode.
 
+Core2 maps the shell's aspect ratio and fit mode to
+`--aspect auto|native|4:3|16:9` and `--fit scale|center|stretch`. `native` uses
+the frame's own pixel ratio rather than the TV shape; `center` keeps the picture at
+one frame line per window pixel instead of scaling to the window, and `stretch`
+fills the window as before. xbased patch 0012 adds the centered fit to
+`HleFitIn`/`hle_fit` with crop, overscan, window clipping and integer-scale
+precedence; `test_fit` covers those cases, and `XGridCore2HostTests` plus the
+shell launch-argument tests cover the CLI and argument mapping.
+
 Core2's data folder layout lives in `core/xgrid2/xgrid2_layout.c`. Before the
 core starts, `xgrid2_layout_prepare()` resolves and creates the data folder,
 `hdd/Partition0..2`, `hle/`, `mu/`, `savestates/`, `shaders/` and the

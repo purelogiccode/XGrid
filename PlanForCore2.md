@@ -227,6 +227,11 @@ return `ERR` with a stable status so the shell can degrade cleanly.
   Core2: `--vsync 0|1` calls xbased's `hle_present_set_vsync()` before the
   presenter starts (Auto follows the toggle, explicit VSync forces FIFO);
   `XGridCore2HostTests` and the shell launch-argument tests cover both.
+- [x] Map aspect ratio and fit mode to Core2: `--aspect` accepts `native`
+  (the frame's own pixel shape), and `--fit scale|center|stretch` carries the
+  shell's fit mode. Patch 0012 adds xbased's centered 1:1-pixel fit with
+  crop/overscan clipping and integer-scale precedence; `XGridCore2HostTests`,
+  shell launch-argument tests and xbased's `test_fit` cover the mapping.
 - [x] Core-drawn overlays (FPS, diagnostics, statistics, input display) and
   frame-rate limit/frame-skip pacing, with the manifest advertising the
   supported overlay features.

@@ -197,6 +197,73 @@ static void test_overscan(void)
     check_seen(&f, 16, 16 + 11.2f, 624, 464 - 11.2f);
 }
 
+/* Center fit: one frame line per window pixel, centered with black around it */
+static void test_center(void)
+{
+    HleFit f;
+    HleFitIn in = in_of(1920, 1080, TV);
+    in.center = true;
+    in.frame_h = 480;
+    hle_fit(&in, &f);
+    NEAR(wide_of(&in, f.frame), 640, 0.1);
+    NEAR(tall_of(&in, f.frame), 480, 0.1);
+    NEAR(f.frame[0] + f.frame[2], 0, 1e-5);
+    NEAR(f.frame[1] + f.frame[3], 0, 1e-5);
+    check_seen(&f, 0, 0, 640, 480);
+
+    in = in_of(1920, 1080, WIDE);
+    in.center = true;
+    in.frame_h = 480;
+    hle_fit(&in, &f);
+    NEAR(wide_of(&in, f.frame), 480 * WIDE, 0.1);
+    NEAR(tall_of(&in, f.frame), 480, 0.1);
+
+    /* native pixel shape: a 720x480 frame at its own 3:2 */
+    in = in_of(1920, 1080, 1.5f);
+    in.center = true;
+    in.frame_h = 480;
+    hle_fit(&in, &f);
+    NEAR(wide_of(&in, f.frame), 720, 0.1);
+    NEAR(tall_of(&in, f.frame), 480, 0.1);
+
+    /* crop zooms into the same centred footprint */
+    in = in_of(1920, 1080, TV);
+    in.center = true;
+    in.frame_h = 480;
+    in.crop[2] = in.crop[3] = 16;
+    hle_fit(&in, &f);
+    NEAR(wide_of(&in, f.sight), 480 * TV * 480 / 448, 0.1);
+    NEAR(tall_of(&in, f.sight), 480, 0.1);
+    check_seen(&f, 0, 16, 640, 464);
+
+    /* overscan cuts the centred picture's edges without growing its footprint */
+    in = in_of(1920, 1080, TV);
+    in.center = true;
+    in.frame_h = 480;
+    in.overscan = 10;
+    hle_fit(&in, &f);
+    NEAR(wide_of(&in, f.sight), 640, 0.1);
+    NEAR(tall_of(&in, f.sight), 480, 0.1);
+    check_seen(&f, 32, 24, 608, 456);
+
+    /* a picture larger than the window is centred and clipped by it */
+    in = in_of(640, 360, TV);
+    in.center = true;
+    in.frame_h = 480;
+    hle_fit(&in, &f);
+    NEAR(wide_of(&in, f.sight), 640, 0.1);
+    NEAR(tall_of(&in, f.sight), 360, 0.1);
+    check_seen(&f, 0, 60, 640, 420);
+
+    /* whole multiples ignore centre fit */
+    in = in_of(1920, 1080, TV);
+    in.center = true;
+    in.frame_h = 480;
+    hle_fit_whole(&in, 1920, 1080, 640, 480, 640, 480, &f);
+    NEAR(wide_of(&in, f.frame), 1280, 0.1);
+    NEAR(tall_of(&in, f.frame), 960, 0.1);
+}
+
 static float rnd(float lo, float hi)
 {
     return lo + (hi - lo) * (float)rand() / (float)RAND_MAX;
@@ -370,6 +437,7 @@ int main(void)
     HT_RUN(test_fill);
     HT_RUN(test_crop);
     HT_RUN(test_overscan);
+    HT_RUN(test_center);
     HT_RUN(test_any);
     HT_RUN(test_whole);
     HT_RUN(test_pixels);

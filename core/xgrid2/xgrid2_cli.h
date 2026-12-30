@@ -31,6 +31,7 @@ typedef struct Xgrid2CliOptions {
     int height;
     const char *scale;
     const char *aspect;
+    const char *fit;
     const char *upscale;
     const char *fxaa;
     const char *downsample;

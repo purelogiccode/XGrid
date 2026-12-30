@@ -103,7 +103,7 @@ static void test_cli_parse(void)
     CHECK(cli.disc != NULL && strcmp(cli.disc, "game.iso") == 0);
     CHECK(cli.width == 1280 && cli.height == 720);
     CHECK(!cli.help && !cli.media_service && !cli.fullscreen);
-    CHECK(cli.vsync == NULL);
+    CHECK(cli.vsync == NULL && cli.fit == NULL);
     CHECK(cli.extra_count == 0 && !cli.have_pads);
 
     char *all[] = {
@@ -117,6 +117,7 @@ static void test_cli_parse(void)
         "--fullscreen",
         "--scale=2",
         "--aspect", "16:9",
+        "--fit", "center",
         "--upscale=fsr",
         "--fxaa", "1",
         "--downsample=2",
@@ -144,6 +145,7 @@ static void test_cli_parse(void)
     CHECK(cli.width == 960 && cli.height == 540 && cli.fullscreen);
     CHECK(cli.scale != NULL && strcmp(cli.scale, "2") == 0);
     CHECK(cli.aspect != NULL && strcmp(cli.aspect, "16:9") == 0);
+    CHECK(cli.fit != NULL && strcmp(cli.fit, "center") == 0);
     CHECK(cli.upscale != NULL && strcmp(cli.upscale, "fsr") == 0);
     CHECK(cli.fxaa != NULL && strcmp(cli.fxaa, "1") == 0);
     CHECK(cli.downsample != NULL && strcmp(cli.downsample, "2") == 0);
@@ -177,6 +179,15 @@ static void test_cli_parse(void)
     error[0] = '\0';
     CHECK(xgrid2_cli_parse(3, bad_vsync, &cli, error, sizeof(error)) != 0);
     CHECK(strstr(error, "--vsync") != NULL);
+
+    char *fit_eq[] = { "XGridCore2", "--fit=stretch", "--aspect=native", "game.iso" };
+    CHECK(xgrid2_cli_parse(4, fit_eq, &cli, error, sizeof(error)) == 0);
+    CHECK(cli.fit != NULL && strcmp(cli.fit, "stretch") == 0);
+    CHECK(cli.aspect != NULL && strcmp(cli.aspect, "native") == 0);
+    char *bad_fit[] = { "XGridCore2", "--fit=zoom", "game.iso" };
+    error[0] = '\0';
+    CHECK(xgrid2_cli_parse(3, bad_fit, &cli, error, sizeof(error)) != 0);
+    CHECK(strstr(error, "--fit") != NULL);
 
     char *dashdash[] = { "XGridCore2", "--", "game.iso", "ram=64" };
     CHECK(xgrid2_cli_parse(4, dashdash, &cli, error, sizeof(error)) == 0);

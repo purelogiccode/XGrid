@@ -63,6 +63,14 @@ int xgrid2_cli_parse(int argc, char *const argv[], Xgrid2CliOptions *out,
             out->aspect = argv[++i];
         } else if (!strncmp(a, "--aspect=", 9)) {
             out->aspect = a + 9;
+        } else if ((!strcmp(a, "--fit") && i + 1 < argc) ||
+                   !strncmp(a, "--fit=", 6)) {
+            out->fit = a[5] == '=' ? a + 6 : argv[++i];
+            if (strcmp(out->fit, "scale") && strcmp(out->fit, "center") &&
+                strcmp(out->fit, "stretch")) {
+                cli_error(error, error_size, "invalid --fit value");
+                return -1;
+            }
         } else if (!strcmp(a, "--upscale") && i + 1 < argc) {
             out->upscale = argv[++i];
         } else if (!strncmp(a, "--upscale=", 10)) {
