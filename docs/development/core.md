@@ -639,6 +639,13 @@ event/log). Runtime `PRESENT PRESET` changes are resolved on the control
 thread and applied on the main loop, and preset build failures emit an error
 event. `XGridCore2HostTests` covers the beam path match and subframe count.
 
+Core2 also maps the shell's four bundled signal preset names
+(`signal/ntsc-composite.slangp`, `signal/ntsc-svideo.slangp`,
+`signal/ntsc-rf.slangp` and `signal/pal-composite.slangp`) to xbased's shipped
+NTSC/PAL decoupled-guest presets and routes them to xbased's signal slot;
+CRT and beam presets continue to load in the tube slot.
+`XGridCore2HostTests` covers every alias.
+
 Core2's data folder layout lives in `core/xgrid2/xgrid2_layout.c`. Before the
 core starts, `xgrid2_layout_prepare()` resolves and creates the data folder,
 `hdd/Partition0..2`, `hle/`, `mu/`, `savestates/`, `shaders/` and the

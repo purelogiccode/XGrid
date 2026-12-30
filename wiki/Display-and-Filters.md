@@ -90,7 +90,9 @@ names resolve in the current directory, beside the core (including its
 presets are `crt/crt-lottes.slangp`, `crt/crt-guest-advanced.slangp`,
 `crt/crt-geom.slangp`, `subframe-bfi/crt-beam-simulator.slangp`,
 `signal/ntsc-composite.slangp`, `signal/ntsc-svideo.slangp`,
-`signal/ntsc-rf.slangp` and `signal/pal-composite.slangp`.
+`signal/ntsc-rf.slangp` and `signal/pal-composite.slangp`. Core2 maps the four
+`signal/` names to its shipped xbased NTSC/PAL signal-chain presets and runs
+them in the video-signal slot; its CRT and beam presets run in the tube slot.
 
 The four `signal/` presets use DariusG's GPL-2.0-or-later `ntsc-simple` shader
 as one viewport pass: NTSC composite, NTSC S-Video, NTSC RF and PAL composite.
