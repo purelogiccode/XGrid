@@ -791,12 +791,11 @@ static int64_t jmp_find_bytes(const uint8_t *data, size_t length,
     return -1;
 }
 
-static bool jmp_grow(uint8_t **data, size_t *capacity, size_t needed,
-                     char *why, size_t why_size)
+static bool jmp_grow(uint8_t **data, size_t *capacity, size_t needed, char *why,
+                     size_t why_size)
 {
     if (needed > XGRID_MODS_MAX_EXECUTABLE) {
-        snprintf(why, why_size,
-                 "the appended executable would exceed 64 MiB");
+        snprintf(why, why_size, "the appended executable would exceed 64 MiB");
         return false;
     }
     if (needed <= *capacity) {
@@ -1265,8 +1264,8 @@ static void mod_txt_parse(XGridModsPlan *plan, const char *path,
                 if (section[0] == '$' &&
                     (section[1] == 'u' || section[1] == 'U') &&
                     (section[2] == '\\' || section[2] == '/') &&
-                    xgrid_mods_normalize_disc_path(
-                        section + 3, current_xbe, sizeof(current_xbe))) {
+                    xgrid_mods_normalize_disc_path(section + 3, current_xbe,
+                                                   sizeof(current_xbe))) {
                     section_state = XGRID_MOD_TXT_UPDATE;
                 } else if (xgrid_mods_normalize_disc_path(
                                section, current_xbe, sizeof(current_xbe))) {
@@ -1279,10 +1278,9 @@ static void mod_txt_parse(XGridModsPlan *plan, const char *path,
                 }
             } else if (section_state == XGRID_MOD_TXT_XBE ||
                        section_state == XGRID_MOD_TXT_UPDATE) {
-                XGridModPatchKind kind =
-                    section_state == XGRID_MOD_TXT_UPDATE ?
-                        XGRID_MOD_PATCH_UPDATE_LINE :
-                        XGRID_MOD_PATCH_LINE;
+                XGridModPatchKind kind = section_state == XGRID_MOD_TXT_UPDATE ?
+                                             XGRID_MOD_PATCH_UPDATE_LINE :
+                                             XGRID_MOD_PATCH_LINE;
                 if (!mod_txt_parse_line(plan, current_xbe, folder_label, kind,
                                         trimmed)) {
                     fprintf(stderr,

@@ -40,7 +40,8 @@ typedef void (*XGridHddPatchVisitFn)(void *opaque, uint64_t patch_offset,
                                      const uint8_t *bytes, uint32_t length);
 
 /* Visits every patch range overlapping [offset, offset + length). The visitor
- * runs with the store read lock held and must not block or re-enter the store. */
+ * runs with the store read lock held and must not block or re-enter the store.
+ */
 void xgrid_hdd_patches_visit(uint64_t offset, uint64_t length,
                              XGridHddPatchVisitFn visit, void *opaque);
 

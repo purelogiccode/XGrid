@@ -66,19 +66,17 @@ static void hddmods_overlay_visit(void *opaque, uint64_t patch_offset,
     }
 
     size_t within = (size_t)(start - patch_offset);
-    size_t qiov_at =
-        visit->qiov_offset + (size_t)(start - visit->read_offset);
+    size_t qiov_at = visit->qiov_offset + (size_t)(start - visit->read_offset);
     qemu_iovec_from_buf(visit->qiov, qiov_at, bytes + within,
                         (size_t)(end - start));
 }
 
-static int coroutine_fn GRAPH_RDLOCK
-hddmods_co_preadv_part(BlockDriverState *bs, int64_t offset, int64_t bytes,
-                       QEMUIOVector *qiov, size_t qiov_offset,
-                       BdrvRequestFlags flags)
+static int coroutine_fn GRAPH_RDLOCK hddmods_co_preadv_part(
+    BlockDriverState *bs, int64_t offset, int64_t bytes, QEMUIOVector *qiov,
+    size_t qiov_offset, BdrvRequestFlags flags)
 {
-    int ret = bdrv_co_preadv_part(bs->file, offset, bytes, qiov, qiov_offset,
-                                  flags);
+    int ret =
+        bdrv_co_preadv_part(bs->file, offset, bytes, qiov, qiov_offset, flags);
 
     if (ret < 0 || (flags & BDRV_REQ_PREFETCH) || bytes <= 0 || offset < 0) {
         return ret;
@@ -95,13 +93,12 @@ hddmods_co_preadv_part(BlockDriverState *bs, int64_t offset, int64_t bytes,
     return 0;
 }
 
-static int coroutine_fn GRAPH_RDLOCK
-hddmods_co_pwritev_part(BlockDriverState *bs, int64_t offset, int64_t bytes,
-                        QEMUIOVector *qiov, size_t qiov_offset,
-                        BdrvRequestFlags flags)
+static int coroutine_fn GRAPH_RDLOCK hddmods_co_pwritev_part(
+    BlockDriverState *bs, int64_t offset, int64_t bytes, QEMUIOVector *qiov,
+    size_t qiov_offset, BdrvRequestFlags flags)
 {
-    int ret = bdrv_co_pwritev_part(bs->file, offset, bytes, qiov, qiov_offset,
-                                   flags);
+    int ret =
+        bdrv_co_pwritev_part(bs->file, offset, bytes, qiov, qiov_offset, flags);
 
     if (ret == 0 && offset >= 0 && bytes > 0) {
         xgrid_hdd_patches_trim((uint64_t)offset, (uint64_t)bytes);
@@ -109,9 +106,8 @@ hddmods_co_pwritev_part(BlockDriverState *bs, int64_t offset, int64_t bytes,
     return ret;
 }
 
-static int coroutine_fn GRAPH_RDLOCK
-hddmods_co_pwrite_zeroes(BlockDriverState *bs, int64_t offset, int64_t bytes,
-                         BdrvRequestFlags flags)
+static int coroutine_fn GRAPH_RDLOCK hddmods_co_pwrite_zeroes(
+    BlockDriverState *bs, int64_t offset, int64_t bytes, BdrvRequestFlags flags)
 {
     int ret = bdrv_co_pwrite_zeroes(bs->file, offset, bytes, flags);
 
@@ -121,8 +117,9 @@ hddmods_co_pwrite_zeroes(BlockDriverState *bs, int64_t offset, int64_t bytes,
     return ret;
 }
 
-static int coroutine_fn GRAPH_RDLOCK
-hddmods_co_pdiscard(BlockDriverState *bs, int64_t offset, int64_t bytes)
+static int coroutine_fn GRAPH_RDLOCK hddmods_co_pdiscard(BlockDriverState *bs,
+                                                         int64_t offset,
+                                                         int64_t bytes)
 {
     int ret = bdrv_co_pdiscard(bs->file, offset, bytes);
 
@@ -132,8 +129,8 @@ hddmods_co_pdiscard(BlockDriverState *bs, int64_t offset, int64_t bytes)
     return ret;
 }
 
-static void coroutine_fn GRAPH_RDLOCK
-hddmods_co_eject(BlockDriverState *bs, bool eject_flag)
+static void coroutine_fn GRAPH_RDLOCK hddmods_co_eject(BlockDriverState *bs,
+                                                       bool eject_flag)
 {
     bdrv_co_eject(bs->file->bs, eject_flag);
 }

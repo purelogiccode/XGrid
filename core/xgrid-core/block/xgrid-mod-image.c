@@ -843,8 +843,8 @@ static bool mod_apply_patch_op(XGridModImage *image, const XGridModPatchOp *op,
         size_t patched_len = 0;
         ok = xgrid_mods_apply_jmp(op->jmp_path, memory->data, entry->size,
                                   entry->pristine, entry->pristine_size,
-                                  title_id, game_region, &patched,
-                                  &patched_len, why, sizeof(why));
+                                  title_id, game_region, &patched, &patched_len,
+                                  why, sizeof(why));
         if (ok) {
             if (patched_len > UINT32_MAX) {
                 ok = false;

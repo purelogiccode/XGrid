@@ -36,7 +36,6 @@
 bool xgrid_title_update_resolve(uint32_t title_id, const XGridModsPlan *plan,
                                 XGridMediaReadFn read, void *opaque,
                                 uint64_t volume_offset, uint64_t volume_size,
-                                XGridHddPatch **out_patches,
-                                size_t *out_count);
+                                XGridHddPatch **out_patches, size_t *out_count);
 
 #endif /* XGRID_TITLE_UPDATE_H */
