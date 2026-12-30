@@ -591,7 +591,14 @@ For Core2 itself, `pwsh -File scripts/build-native-xbased.ps1 -HostTests`
 builds the core and runs `XGridCore2HostTests`, the xbased HLE host tests build
 and run with `cmake`/`ctest` over `core/xbased/tests/hle`, and
 `pwsh -File scripts/core2-smoke.ps1 -Disc <bootable-disc>` performs a live
-Vulkan smoke launch (control handshake, screenshot and clean quit). CI runs the
+Vulkan smoke launch (control handshake, screenshot and clean quit). The
+managed `XGrid.Core.Tests` `Core2ShellIntegrationTests` launch
+`tests/XGrid.FakeCore` — a protocol-faithful fake Core2 process — through
+`XemuCoreSession`/`XemuCoreProcess` to cover the Core2 launch arguments and
+input-sink environment, pause/step/speed, pad writes, screenshot requests, save
+states, memory cards, statistics, refused command errors, graceful stop,
+graceful-stop timeout kill, crash log/fault reporting, restart and Windows
+process-job cleanup. CI runs the
 Windows CLANG64 build, manifest/CLI checks and both test suites in
 `native-core2-windows`, and the GPU smoke in `native-core2-windows-smoke` when
 `XGRID_RENDER_PARITY_DISC` is configured. On the Windows build host,

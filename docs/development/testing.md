@@ -11,7 +11,8 @@ condition.
 | `XGrid.Diagnostics.Tests` | Serilog report text, environment snapshot, version comparison, diagnostics HTTP clients, bug-report queue and donation verification. |
 | `XGrid.Frontend.Tests` | Settings persistence, launch arguments, input mapping, library scanning, cover matching and caching, locale catalogs, placeholder/baseline/localization-key audits, static-view and tooltip coverage, filters/sorts, frame filters, pacing, screenshots, save-state/playback runners, updates and presentation models. |
 | `XGrid.Testing.Tests` | Render-test scenario parsing, media discovery, scratch/launch planning, PNG decoding and image analysis, report serialization and HTML output. |
-| `XGrid.Core.Tests` | Core capabilities, launch settings, TOML writer, paths, display sink, ZArchive directory parsing and the core hosting contract. |
+| `XGrid.Core.Tests` | Core capabilities, launch settings, TOML writer, paths, display sink, ZArchive directory parsing, the core hosting contract and Core2 shell integration tests against `tests/XGrid.FakeCore`. |
+| `XGrid.FakeCore` | Protocol-faithful fake Core2 process used by the managed shell integration tests; not shipped. |
 | `XGrid.Cpu.Tests` | Decoder, interpreter and JIT execution, paging, interrupts, FPU/SSE and the CPU oracle corpus. |
 | `XGrid.Memory.Tests` | Address space, physical memory, endianness, snapshots and dirty-watch behavior. |
 | `XGrid.Bus.Tests` | PCI, PIC, PIT, SMBus, USB/OHCI, ACI, NVNet, pad input and socket helpers. |
