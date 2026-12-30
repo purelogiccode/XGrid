@@ -538,6 +538,15 @@ xbased patch 0007 adds an SBC report hook and `nc_sbc_get()` so SBC guest polls
 are recorded and replayed like standard pads. `XGridCore2HostTests` covers the
 decode/encode round trip, analogue mapping and pointer/reload rules.
 
+Without an XGDI input section, Core2 runs the standalone fallback in
+`core/xgrid2/xgrid2_standalone.c` and the host: xbased's default keyboard layout
+drives player 1, SDL gamepads hot-plug into the first free non-Steel-Battalion
+ports (up to four), shoulder buttons map to White/Black, triggers to the
+analogue triggers, and the guest's rumble strengths drive `SDL_RumbleGamepad`.
+Player 1's keyboard and gamepad records merge (buttons OR, each stick keeps the
+stronger deflection, triggers the stronger pull); other ports carry their
+gamepad only. `XGridCore2HostTests` covers the gamepad word mapping and merge.
+
 Core2's control channel recognises `DISC STATUS`, `DISC ERROR`, `DISC LOAD` and
 `DISC EJECT` to return a stable unsupported result instead of an unknown-command
 error: `DISC STATUS` returns `Failed` (3), `DISC ERROR` returns an explanatory

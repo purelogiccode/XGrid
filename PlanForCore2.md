@@ -195,8 +195,12 @@ return `ERR` with a stable status so the shell can degrade cleanly.
   semantics; Steel Battalion seven-word state decoding, pointer aim/buttons,
   neutral defaults and restored switch/gear/tuner state. SBC guest polls are
   recorded/replayed through the SBC report hook (patch 0007).
-- [ ] Keep the standalone keyboard fallback and SDL controller path when no
-  shell input section is supplied.
+- [x] Keep the standalone keyboard fallback and SDL controller path when no
+  shell input section is supplied. `xgrid2_standalone.c` maps SDL gamepads to
+  the standard XGDI words, merges player 1's keyboard and gamepad records, and
+  the host hot-plugs up to four pads with SDL rumble feedback. Steel Battalion
+  ports remain neutral without a shell because they need the seven-word SBC
+  record.
 - [ ] Window management: `Console2` title, resize, fullscreen toggles and
   display-change vblank refresh.
 - [ ] Presentation mapping for aspect/fit, integer scaling, overscan, crop,
