@@ -12,6 +12,8 @@
 #include "native/dev/apu/apu_int.h"
 
 #include <SDL3/SDL.h>
+#include <errno.h>
+#include <stdio.h>
 #ifdef XBASED_UWP
 #include "native/compat/uwp/uwp.h"
 #endif
@@ -22,6 +24,7 @@
 int g_apu_out_channels = 2;
 int16_t g_apu_frame6[256][6];
 #define OUT_FRAME_BYTES (2 * g_apu_out_channels)
+static bool g_wav_on;
 
 /* The channels out (2 or 6), before the APU starts (the run's audio=
  * option; back to 2 at the run's end): SDL mixes six down to the device's
@@ -54,7 +57,7 @@ static bool audio_up(void)
 void apu_out_fit_channels(void)
 {
 #ifndef XBASED_UWP
-    if (g_apu_out_channels != 6 || !audio_up()) {
+    if (g_apu_out_channels != 6 || __atomic_load_n(&g_wav_on, __ATOMIC_ACQUIRE) || !audio_up()) {
         return;
     }
     SDL_AudioSpec dev = {0};
@@ -99,6 +102,177 @@ static struct {
  * padded with silence. The volume is the front end's, kept too. */
 static SDL_AudioStream *g_sdl;
 static float g_volume = 1.0f;
+
+/* WAV capture (XGrid): the mixed ring written to a 48 kHz 16-bit PCM file,
+ * opened when the APU starts and finalized when the front end closes it. */
+static struct {
+    char path[1024];
+    FILE *f;
+    uint32_t data_bytes;
+    int channels;
+    bool failed;
+} g_wav;
+static pthread_mutex_t g_wav_mu = PTHREAD_MUTEX_INITIALIZER;
+
+static void wav_le16(uint8_t *p, uint32_t v)
+{
+    p[0] = (uint8_t)v;
+    p[1] = (uint8_t)(v >> 8);
+}
+
+static void wav_le32(uint8_t *p, uint32_t v)
+{
+    p[0] = (uint8_t)v;
+    p[1] = (uint8_t)(v >> 8);
+    p[2] = (uint8_t)(v >> 16);
+    p[3] = (uint8_t)(v >> 24);
+}
+
+static size_t wav_header(uint8_t *hdr, int channels)
+{
+    const uint32_t block = (uint32_t)channels * 2u;
+    if (channels == 6) {
+        static const uint8_t pcm_guid[16] = {
+            0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x10, 0x00,
+            0x80, 0x00, 0x00, 0xaa, 0x00, 0x38, 0x9b, 0x71,
+        };
+        memset(hdr, 0, 68);
+        memcpy(hdr, "RIFF", 4);
+        memcpy(hdr + 8, "WAVEfmt ", 8);
+        wav_le32(hdr + 16, 40);
+        wav_le16(hdr + 20, 0xfffe);
+        wav_le16(hdr + 22, (uint32_t)channels);
+        wav_le32(hdr + 24, OUT_RATE);
+        wav_le32(hdr + 28, OUT_RATE * block);
+        wav_le16(hdr + 32, block);
+        wav_le16(hdr + 34, 16);
+        wav_le16(hdr + 36, 22);
+        wav_le16(hdr + 38, 16);
+        wav_le32(hdr + 40, 0x3f);
+        memcpy(hdr + 44, pcm_guid, sizeof(pcm_guid));
+        memcpy(hdr + 60, "data", 4);
+        return 68;
+    }
+    memset(hdr, 0, 44);
+    memcpy(hdr, "RIFF", 4);
+    memcpy(hdr + 8, "WAVEfmt ", 8);
+    wav_le32(hdr + 16, 16);
+    wav_le16(hdr + 20, 1);
+    wav_le16(hdr + 22, (uint32_t)channels);
+    wav_le32(hdr + 24, OUT_RATE);
+    wav_le32(hdr + 28, OUT_RATE * block);
+    wav_le16(hdr + 32, block);
+    wav_le16(hdr + 34, 16);
+    memcpy(hdr + 36, "data", 4);
+    return 44;
+}
+
+static void wav_finish_locked(void)
+{
+    if (g_wav.f == NULL) {
+        return;
+    }
+    uint8_t value[4];
+    const uint32_t data = g_wav.data_bytes;
+    const uint32_t riff = data + (g_wav.channels == 6 ? 60u : 36u);
+    wav_le32(value, riff);
+    if (fseek(g_wav.f, 4, SEEK_SET) == 0) {
+        (void)fwrite(value, 1, 4, g_wav.f);
+    }
+    wav_le32(value, data);
+    if (fseek(g_wav.f, g_wav.channels == 6 ? 64 : 40, SEEK_SET) == 0) {
+        (void)fwrite(value, 1, 4, g_wav.f);
+    }
+    fflush(g_wav.f);
+    fclose(g_wav.f);
+    nc_log("xbased-apu", "WAV capture: finalized %s (%u bytes)", g_wav.path, (unsigned)data);
+    g_wav.f = NULL;
+    g_wav.data_bytes = 0;
+    g_wav.channels = 0;
+}
+
+static void wav_open(void)
+{
+    pthread_mutex_lock(&g_wav_mu);
+    if (!__atomic_load_n(&g_wav_on, __ATOMIC_ACQUIRE) || g_wav.failed) {
+        pthread_mutex_unlock(&g_wav_mu);
+        return;
+    }
+    if (g_wav.f != NULL) {
+        if (g_wav.channels == g_apu_out_channels) {
+            pthread_mutex_unlock(&g_wav_mu);
+            return;
+        }
+        /* A new run's shape: finish the old capture and start it over. */
+        wav_finish_locked();
+    }
+    FILE *f = fopen(g_wav.path, "wb");
+    if (f == NULL) {
+        nc_log("xbased-apu", "WAV capture: cannot open %s: %s", g_wav.path, strerror(errno));
+        g_wav.failed = true;
+        pthread_mutex_unlock(&g_wav_mu);
+        return;
+    }
+    uint8_t hdr[68];
+    const size_t hdr_len = wav_header(hdr, g_apu_out_channels);
+    if (fwrite(hdr, 1, hdr_len, f) != hdr_len) {
+        nc_log("xbased-apu", "WAV capture: cannot write %s: %s", g_wav.path, strerror(errno));
+        fclose(f);
+        g_wav.failed = true;
+        pthread_mutex_unlock(&g_wav_mu);
+        return;
+    }
+    g_wav.f = f;
+    g_wav.channels = g_apu_out_channels;
+    nc_log("xbased-apu", "WAV capture: %s (%d Hz, 16-bit, %d channels)", g_wav.path, OUT_RATE,
+           g_wav.channels);
+    pthread_mutex_unlock(&g_wav_mu);
+}
+
+static void wav_write(const void *data, int bytes)
+{
+    if (!__atomic_load_n(&g_wav_on, __ATOMIC_ACQUIRE)) {
+        return;
+    }
+    pthread_mutex_lock(&g_wav_mu);
+    if (g_wav.f != NULL && bytes > 0) {
+        if (fwrite(data, 1, (size_t)bytes, g_wav.f) == (size_t)bytes) {
+            g_wav.data_bytes += (uint32_t)bytes;
+        } else if (!g_wav.failed) {
+            g_wav.failed = true;
+            nc_log("xbased-apu", "WAV capture: write to %s failed: %s", g_wav.path, strerror(errno));
+        }
+    }
+    pthread_mutex_unlock(&g_wav_mu);
+}
+
+void nc_audio_set_wav(const char *path)
+{
+    pthread_mutex_lock(&g_wav_mu);
+    g_wav.failed = false;
+    g_wav.f = NULL;
+    g_wav.data_bytes = 0;
+    g_wav.channels = 0;
+    const size_t len = path != NULL ? strlen(path) : 0;
+    if (len == 0 || len >= sizeof(g_wav.path)) {
+        g_wav.path[0] = '\0';
+        __atomic_store_n(&g_wav_on, false, __ATOMIC_RELEASE);
+        if (len >= sizeof(g_wav.path)) {
+            nc_log("xbased-apu", "WAV capture: path is too long");
+        }
+    } else {
+        memcpy(g_wav.path, path, len + 1);
+        __atomic_store_n(&g_wav_on, true, __ATOMIC_RELEASE);
+    }
+    pthread_mutex_unlock(&g_wav_mu);
+}
+
+void nc_audio_close_wav(void)
+{
+    pthread_mutex_lock(&g_wav_mu);
+    wav_finish_locked();
+    pthread_mutex_unlock(&g_wav_mu);
+}
 
 int apu_out_queued(void)
 {
@@ -244,6 +418,7 @@ static void fill(uint8_t *stream, int bytes)
     __atomic_add_fetch(&g_out.inside, 1, __ATOMIC_SEQ_CST);
     if (!__atomic_load_n(&g_out.live, __ATOMIC_SEQ_CST) || nc_paused()) {
         memset(stream, 0, (size_t)bytes);
+        wav_write(stream, bytes);
         __atomic_sub_fetch(&g_out.inside, 1, __ATOMIC_RELEASE);
         return;
     }
@@ -254,6 +429,7 @@ static void fill(uint8_t *stream, int bytes)
         apu_inc(&g_out.short_callbacks);
         memset(stream + n, 0, (size_t)(bytes - n));
     }
+    wav_write(stream, bytes);
     pthread_cond_broadcast(g_out.wake);
     __atomic_sub_fetch(&g_out.inside, 1, __ATOMIC_RELEASE);
 }
@@ -369,6 +545,7 @@ int apu_out_open(int capacity_bytes, int samples, pthread_cond_t *wake)
     if (!samples) {
         samples = device_samples();
     }
+    wav_open();
     g_out.buf = calloc(1, (size_t)capacity_bytes);
     g_out.cap = (uint32_t)capacity_bytes;
     g_out.samples = samples;

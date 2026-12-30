@@ -580,6 +580,17 @@ player 1 slot A is selected. xbased patch 0008 reads those options when the
 communicator opens its streams, skipping disabled devices and applying gain with
 clamping to the 16-bit mono samples.
 
+Core2's WAV audio capture maps the shell's **WAV capture** backend through
+`--audio-wav PATH` (patch 0015). `core/xbased/native/dev/apu/out.c` opens a
+48 kHz 16-bit PCM WAV at the APU start, appends drained blocks during the run
+(including padded silence), keeps the six-channel mix intact for 5.1 captures
+using a WAVE_FORMAT_EXTENSIBLE header, and finalizes the RIFF/data sizes at
+exit. Core2 selects SDL's dummy driver for capture-only launches when no driver
+is set, and the manifest advertises `audio-wav`; the shell offers **WAV
+capture** for Core2 and `BuildCore2Arguments` emits `--audio-wav
+<working>/audio.wav`. `XGridCore2HostTests` covers the CLI option and a live
+smoke checks stereo and 5.1 WAV output.
+
 The preferred Vulkan GPU maps to Core2's `--vulkan-device NAME` launch option.
 The host sets `XBASED_GPU` before `nc_hle_gpu_init()` so device enumeration uses
 it from the start. xbased patch 0009 makes `hle_vk_init()` keep the decimal

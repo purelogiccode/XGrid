@@ -133,7 +133,7 @@ lists `input-recording`, `tas` and `frame-hash`, and the full console profile
 (region, video standard, video/audio flags and DVD region) when it lists
 `console-profile`.
 Option lists also follow the Core2
-manifest: renderer (Auto/Vulkan), audio (SDL/Auto/Null, no WAV capture), guest
+manifest: renderer (Auto/Vulkan), audio (SDL/Auto/Null/WAV capture), guest
 memory (64/128 MB), supported presentation filters, Auto/VSync presentation and
 the Default/Insignia network profiles. Unsupported draft values are repaired
 when Core2 is selected so saving does not leave a launch that validation would

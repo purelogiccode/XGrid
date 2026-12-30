@@ -242,6 +242,39 @@ public sealed class CoreSelectionShellTests : IDisposable
     }
 
     [Fact]
+    public void ExplicitCore2ManifestWithAudioWav_OffersWavCapture()
+    {
+        string coreDirectory = Path.Combine(_directory, "core2-audio-wav");
+        Directory.CreateDirectory(coreDirectory);
+        string core = Path.Combine(coreDirectory, "XGridCore2.exe");
+        File.WriteAllBytes(core, [0]);
+        File.WriteAllText(
+            Path.Combine(coreDirectory, CoreCapabilities.FileName),
+            """{"core":"xbased","version":"1.4.10","build":"abc123","renderers":["VULKAN"],"audioDrivers":["sdl"],"features":["playback","present","input","audio-wav"]}""");
+        var store = new SettingsStore(_directory);
+        EmulatorSettings saved = store.Load();
+        saved.CoreSelection = EmulatorSettings.CoreSelectionExplicit;
+        saved.XemuCorePath = core;
+        saved.Audio.Backend = AudioBackends.Wav;
+        store.Save(saved);
+
+        _headless.Run(() =>
+        {
+            using var shell = new MainWindowViewModel();
+            SettingsViewModel settings = shell.Settings;
+
+            Assert.Contains(
+                settings.AudioBackendOptions,
+                option => string.Equals(option.Key, AudioBackends.Wav, StringComparison.Ordinal));
+            Assert.Equal(AudioBackends.Wav, settings.SelectedAudioBackend?.Key);
+            settings.SaveCommand.Execute(null);
+            EmulatorSettings reloaded = new SettingsStore(_directory).Load();
+            Assert.Equal(AudioBackends.Wav, reloaded.Audio.Backend);
+            return true;
+        });
+    }
+
+    [Fact]
     public void ExplicitCore2ManifestWithUdpLan_OffersLanProfileWithoutPcapField()
     {
         string coreDirectory = Path.Combine(_directory, "core2-lan-udp");

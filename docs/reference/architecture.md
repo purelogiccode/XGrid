@@ -155,7 +155,9 @@ xbased's shipped NTSC/PAL presets in its video-signal slot, while CRT and beam
 presets load in the tube slot. Core2 maps the shell's LAN network profile to
 xbased's UDP LAN backend (`net=lan`, manifest feature `network-lan-udp`) and
 omits the primary pcap adapter field; NAT port forwarding and the System Link
-tunnel remain rejected. Core2's `Console2` window forwards the F6/F7/F9/P/F10 shortcuts and Esc as
+tunnel remain rejected. Core2's WAV capture drains its APU ring to a 48 kHz
+16-bit PCM file, using the six-channel extensible header for 5.1 captures
+(manifest feature `audio-wav`, patch 0015). Core2's `Console2` window forwards the F6/F7/F9/P/F10 shortcuts and Esc as
 coded host events, handles F8, F11, Alt+Enter and Space locally, and emits
 focus/minimize events for auto-pause, matching the primary core's game window.
 Core2 implements

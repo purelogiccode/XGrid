@@ -332,6 +332,12 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
             arguments.Add(settings.VolumeLimit.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture));
         }
 
+        if (string.Equals(settings.AudioBackend, AudioBackends.Wav, StringComparison.Ordinal))
+        {
+            arguments.Add("--audio-wav");
+            arguments.Add(settings.AudioWavPath);
+        }
+
         if (string.IsNullOrWhiteSpace(settings.DvdPath))
         {
             arguments.Add("none");
@@ -1022,7 +1028,8 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
         startInfo.Environment["XGRID_CONTROL_FILE"] = _controlPath;
         startInfo.Environment["XGRID_CONTROL_TOKEN"] = _controlToken;
         if (_settings.IsXBased
-            && string.Equals(_settings.AudioBackend, AudioBackends.None, StringComparison.Ordinal))
+            && (string.Equals(_settings.AudioBackend, AudioBackends.None, StringComparison.Ordinal)
+                || string.Equals(_settings.AudioBackend, AudioBackends.Wav, StringComparison.Ordinal)))
         {
             startInfo.Environment["SDL_AUDIODRIVER"] = "dummy";
         }
