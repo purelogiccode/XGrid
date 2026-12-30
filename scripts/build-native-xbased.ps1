@@ -8,10 +8,12 @@
 # Usage:
 #   pwsh -File scripts/build-native-xbased.ps1
 #   pwsh -File scripts/build-native-xbased.ps1 -Clean
+#   pwsh -File scripts/build-native-xbased.ps1 -HostTests
 param(
     [int]$Jobs = 0,
     [switch]$Clean,
     [switch]$NoLto,
+    [switch]$HostTests,
     [string]$MsysRoot = '',
     [string]$DepsDir = '',
     [string]$OutputDirectory = ''
@@ -137,6 +139,7 @@ Write-Host "Configuring XGridCore2..."
 if ($LASTEXITCODE -ne 0) { throw "cmake configure failed ($LASTEXITCODE)" }
 
 $build = @('-C', $buildDir, 'XGridCore2')
+if ($HostTests) { $build += 'XGridCore2HostTests' }
 if ($Jobs -gt 0) { $build += @('-j', $Jobs.ToString()) }
 Write-Host 'Building XGridCore2...'
 & $ninja @build
@@ -144,6 +147,14 @@ if ($LASTEXITCODE -ne 0) { throw "ninja failed ($LASTEXITCODE)" }
 
 $exe = Join-Path $buildDir 'XGridCore2.exe'
 if (-not (Test-Path $exe)) { throw "The build did not produce $exe" }
+
+if ($HostTests) {
+    $hostTestsExe = Join-Path $buildDir 'XGridCore2HostTests.exe'
+    if (-not (Test-Path $hostTestsExe)) { throw "The build did not produce $hostTestsExe" }
+    Write-Host 'Running XGridCore2HostTests...'
+    & $hostTestsExe
+    if ($LASTEXITCODE -ne 0) { throw "XGridCore2HostTests failed ($LASTEXITCODE)" }
+}
 
 New-Item -ItemType Directory -Force $OutputDirectory | Out-Null
 Copy-Item $exe (Join-Path $OutputDirectory 'XGridCore2.exe') -Force

@@ -335,10 +335,19 @@ return `ERR` with a stable status so the shell can degrade cleanly.
 - [x] Build `XGridCore2.exe` from the tracked trimmed tree with the pinned
   CLANG64 toolchain and fetched dependencies; verify `--help`, manifest and
   the trimmed core host tests.
-- [ ] Keep `scripts/build-native-xbased.ps1` reproducible and pinned; document
-  the CLANG64 toolchain and dependency fetch.
-- [ ] Add a Core2 build/CI job (at least manifest inspection and a smoke launch
-  where a GPU runner is available).
+- [x] Keep `scripts/build-native-xbased.ps1` reproducible and pinned; document
+  the CLANG64 toolchain and dependency fetch. `core/xbased-clang64-packages.lock`
+  records the tested CLANG64 package closure (`scripts/msys2-lock.ps1 -Core2`),
+  xbased dependencies remain commit-pinned in `core/xbased/tools/fetch_deps.sh`
+  and the librashader release is SHA-256 checked; the build script gained
+  `-HostTests`, and `docs/development/building.md` documents the toolchain,
+  dependency fetch, `-NoLto`/`-Clean` and HLE tests.
+- [x] Add a Core2 build/CI job (at least manifest inspection and a smoke launch
+  where a GPU runner is available). `native-core2-windows` builds with CLANG64,
+  runs `XGridCore2HostTests` and the xbased HLE tests, and checks the manifest,
+  CLI help and staged files; `native-core2-windows-smoke` runs
+  `scripts/core2-smoke.ps1` on the self-hosted GPU runner when
+  `XGRID_RENDER_PARITY_DISC` is configured.
 - [ ] Keep `THIRD_PARTY_NOTICES.md`, licensing/source-availability/release docs
   and `core/xbased-patches/` current with every upstream edit.
 - [ ] Verify release archives carry corresponding source for Core2 and that no
@@ -350,7 +359,9 @@ return `ERR` with a stable status so the shell can degrade cleanly.
   control parser/dispatcher, XGDI layout, state index and config mapping.
 - [x] Native `core/xbased` host tests (HLE, core, CPU, disc, USB, net, state)
   run locally against the trimmed tree.
-- [ ] Run the native `core/xbased` host tests in CI.
+- [x] Run the native `core/xbased` host tests in CI. `native-core2-windows`
+  configures `core/xbased/tests/hle`, builds all 27 HLE host tests and runs
+  them with `ctest`; `test_cheats` now links `pthread` like the cheat engine.
 - [ ] Shell integration tests: selecting Core2, launching, pause/step/speed,
   input, screenshot, save state, stop and error paths.
 - [ ] Reference-title smoke set on Windows x64: boot to first frame, gameplay
