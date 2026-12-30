@@ -26,8 +26,9 @@ channel when the running core supports the command.
   primary core, decoded blocks for CHD, CCI and ZArchive: 0 disables it, 1-4
   chooses the block count (default 2). On Core2, xbased's adaptive disc cache
   reads ahead up to 8, 16, 24 or 32 MiB for levels 1-4 (default 2 = 16 MiB);
-  0 disables read-ahead while keeping reads cached. Core2 shows the setting
-  when its manifest lists `media-readahead`.
+  0 disables read-ahead while keeping reads cached, and Core2's ZArchive
+  decoder uses the same level for its shared decoded-block cache. Core2 shows
+  the setting when its manifest lists `media-readahead`.
 
 **Console profile**
 

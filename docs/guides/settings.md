@@ -28,7 +28,7 @@ file is named, and XGrid opens Settings instead of starting the core.
 | --- | --- |
 | **Hard-disk image** | Xbox HDD image, raw or qcow2. Boots the dashboard when no disc is inserted and stores save states. |
 | **Default disc image** | Inserted when the console powers on without a selected game. ISO/XISO, CHD, CCI or ZAR. |
-| **Disc read-ahead** | Background prefetch for compressed disc images. On the primary core, decoded blocks for CHD, CCI and ZArchive: 0 disables it; 1-4 chooses how many blocks to prefetch (default 2). On Core2, xbased's adaptive disc cache reads ahead up to 8, 16, 24 or 32 MiB for levels 1-4 (default 2 = 16 MiB); 0 disables read-ahead while keeping reads cached. Core2 shows the setting when its manifest lists `media-readahead`. |
+| **Disc read-ahead** | Background prefetch for compressed disc images. On the primary core, decoded blocks for CHD, CCI and ZArchive: 0 disables it; 1-4 chooses how many blocks to prefetch (default 2). On Core2, xbased's adaptive disc cache reads ahead up to 8, 16, 24 or 32 MiB for levels 1-4 (default 2 = 16 MiB); 0 disables read-ahead while keeping reads cached, and Core2's ZArchive decoder uses the same level for its shared decoded-block cache. Core2 shows the setting when its manifest lists `media-readahead`. |
 
 ### Console profile
 

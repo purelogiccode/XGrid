@@ -405,10 +405,17 @@ return `ERR` with a stable status so the shell can degrade cleanly.
 
 ## 6. Media, saves and compatibility
 
-- [x] Confirm and expose Core2 media support for ISO/XISO, CHD, CCI and
-  extracted game folders, including folder `default.xbe` discovery. xbased has
-  no ZArchive reader, so a `.zar` path reports a clear error and the shell's
-  managed reader remains its fallback.
+- [x] Confirm and expose Core2 media support for ISO/XISO, CHD, CCI, ZArchive
+  and extracted game folders, including folder `default.xbe` discovery. Core2
+  compiles the shared XGrid ZArchive reader and XDVDFS synthesizer
+  (`core/xgrid-core/block/xgrid-zar-image.c`, `xgrid-xdvdfs-image.c`,
+  `xgrid-iso.c`, `xgrid-decode-cache.c`) against the small
+  `core/xgrid2/xgrid-core-compat` QEMU/GLib shim into `xbased_native` (xbased
+  patch 0029), wired through `native/core/zar_image.c` into `xdvdfs.c` and the
+  media service (`xgrid2_media_path.c`). Entry-form and file-tree archives
+  both boot and are identified/browsed through `MEDIA PROBE`/`MEDIA BROWSE`;
+  `zartest` covers the reader, wrapper and damage rejection, and live Core2
+  media-service/boot checks cover both archive forms.
 - [x] Implement `MEDIA PROBE` and `MEDIA BROWSE` in the Core2 control channel
   and a `-media-service` machine-less mode with the same JSON response shapes
   as the primary core; the manifest advertises `media` and the shell selects
@@ -512,8 +519,10 @@ return `ERR` with a stable status so the shell can degrade cleanly.
   parser/dispatcher, data-folder layout and paths, snapshot path/list handling,
   XGDI input/mouse/pad mapping, standalone input, media probe/browse, mods,
   cheats, console profile/options, presentation filters, recording and frame
-  hash; managed tests cover manifest/capability parsing, launch planning and
-  arguments, renderer/audio/network/cache/recording/shader-runtime gating.
+  hash; `zartest` covers the shared ZArchive reader/wrapper, both archive forms
+  and damage refusal; managed tests cover manifest/capability parsing, launch
+  planning and arguments, renderer/audio/network/cache/recording/shader-runtime
+  gating.
 - [x] Native `core/xbased` host tests (HLE, core, CPU, disc, USB, net, state)
   run locally against the trimmed tree.
 - [x] Run the native `core/xbased` host tests in CI. `native-core2-windows`

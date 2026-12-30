@@ -4,16 +4,15 @@
  *
  * Format handling mirrors core/xgrid-core/media/xgrid-media-path.c and
  * xgrid-media-image.c (GPL-2.0-or-later, same project): raw ISO/XISO images
- * stay raw so the retail XGD lead-in is reported, while CHD, CCI and folder
- * readers map the game partition to LBA 0. xbased has no ZArchive reader, so
- * a .zar path returns a clear error and the shell's managed reader remains
- * its fallback.
+ * stay raw so the retail XGD lead-in is reported, while CHD, CCI, ZArchive
+ * and folder readers map the game partition to LBA 0.
  */
 #include "xgrid2_media_path.h"
 #include "xgrid2_media.h"
 #include "native/core/cci_image.h"
 #include "native/core/chd_image.h"
 #include "native/core/fold_image.h"
+#include "native/core/zar_image.h"
 
 #include <fcntl.h>
 #include <stdio.h>
@@ -51,6 +50,7 @@ typedef enum MediaSourceKind {
     MEDIA_SOURCE_FILE,
     MEDIA_SOURCE_CHD,
     MEDIA_SOURCE_CCI,
+    MEDIA_SOURCE_ZAR,
     MEDIA_SOURCE_FOLDER,
 } MediaSourceKind;
 
@@ -107,6 +107,8 @@ static bool media_raw_read(MediaSource *source, uint64_t offset, void *buffer,
         return nc_chd_read(source->fd, buffer, size, offset);
     case MEDIA_SOURCE_CCI:
         return nc_cci_read(source->fd, buffer, size, offset);
+    case MEDIA_SOURCE_ZAR:
+        return nc_zar_read(source->fd, buffer, size, offset);
     case MEDIA_SOURCE_FOLDER:
         return nc_fold_read(source->fd, buffer, size, offset);
     default:
@@ -162,6 +164,9 @@ static void media_source_close(MediaSource *source)
         case MEDIA_SOURCE_CCI:
             nc_cci_detach(source->fd);
             break;
+        case MEDIA_SOURCE_ZAR:
+            nc_zar_detach(source->fd);
+            break;
         case MEDIA_SOURCE_FOLDER:
             nc_fold_detach(source->fd);
             break;
@@ -203,10 +208,7 @@ static bool media_source_open(const char *path, MediaSource *source,
         } else if (media_extension_is(path, ".cci")) {
             source->format = "cci";
         } else if (media_extension_is(path, ".zar")) {
-            media_source_error(
-                error, error_size,
-                "ZArchive images are not supported by Core2");
-            return false;
+            source->format = "zar";
         } else if (media_extension_is(path, ".xbe")) {
             source->format = "xbe";
         }
@@ -266,6 +268,21 @@ static bool media_source_open(const char *path, MediaSource *source,
         if (source->raw_size == 0) {
             media_source_error(error, error_size,
                                "the CCI contains no readable image");
+            media_source_close(source);
+            return false;
+        }
+    } else if (strcmp(source->format, "zar") == 0) {
+        if (!nc_zar_attach(source->fd)) {
+            media_source_error(error, error_size,
+                               "cannot open the ZArchive");
+            media_source_close(source);
+            return false;
+        }
+        source->kind = MEDIA_SOURCE_ZAR;
+        source->raw_size = nc_zar_size(source->fd);
+        if (source->raw_size == 0) {
+            media_source_error(error, error_size,
+                               "the ZArchive contains no readable image");
             media_source_close(source);
             return false;
         }

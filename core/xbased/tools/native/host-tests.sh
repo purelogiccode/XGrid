@@ -7,7 +7,7 @@
 # - tests/hle: the pure modules of the GPU layer and the core (CMake)
 # - tests/native: the kernel's crypto, the upcase table, the GLib subset; and
 #   under the address sanitizer the sound's voices, the disc reader's
-#   directory walk, the
+#   directory walk, the ZArchive reader, the
 #   kernel's dispatch of processor exceptions, its files and devices called
 #   with no title, and the savestate's cache-drive section read as a file
 #   from anywhere
@@ -112,6 +112,17 @@ else
   build xdvdfs_test -g "${ASAN[@]}" -D_GNU_SOURCE -I. -Inative/compat/linux/include     tests/native/disc/xdvdfs_test.c tests/native/stubs.c native/core/xdvdfs.c native/core/cci_image.c -lpthread
   build fold_test -g "${ASAN[@]}" -D_GNU_SOURCE -I. -Inative/compat/linux/include     tests/native/disc/fold_test.c tests/native/stubs.c native/core/fold_image.c native/core/xdvdfs.c native/core/cci_image.c -lpthread
   build cci_test -g "${ASAN[@]}" -D_GNU_SOURCE -I. -Inative/compat/linux/include     tests/native/disc/cci_test.c tests/native/stubs.c native/core/cci_image.c native/core/xdvdfs.c -lpthread
+fi
+# the ZArchive reader compiled into Core2 (the shared reader over the QEMU/GLib shim)
+zstd_dir="$DEPS/libchdr/deps/zstd-1.5.7"
+if [ -f "$zstd_dir/zstddeclib.c" ]; then
+  if [ "$PLAT" = win ]; then
+    build zar_test -g "${ASAN[@]}" -D_GNU_SOURCE -DNC_HAVE_ZAR -DWIN32_LEAN_AND_MEAN -DNOMINMAX -D_WIN32_WINNT=0x0A00 -I. -I../xgrid-core/block -I../xgrid2/xgrid-core-compat "-I$zstd_dir" -Inative/compat/win/include -include nc_win_posix.h tests/native/core/zar_test.c native/core/zar_image.c ../xgrid-core/block/xgrid-zar-image.c ../xgrid-core/block/xgrid-xdvdfs-image.c ../xgrid-core/block/xgrid-iso.c ../xgrid-core/block/xgrid-decode-cache.c ../xgrid2/xgrid-core-compat/xgrid_qemu_compat.c "$zstd_dir/zstddeclib.c" -lpthread
+  else
+    build zar_test -g "${ASAN[@]}" -D_GNU_SOURCE -DNC_HAVE_ZAR -I. -I../xgrid-core/block -I../xgrid2/xgrid-core-compat "-I$zstd_dir" -Inative/compat/linux/include tests/native/core/zar_test.c native/core/zar_image.c ../xgrid-core/block/xgrid-zar-image.c ../xgrid-core/block/xgrid-xdvdfs-image.c ../xgrid-core/block/xgrid-iso.c ../xgrid-core/block/xgrid-decode-cache.c ../xgrid2/xgrid-core-compat/xgrid_qemu_compat.c "$zstd_dir/zstddeclib.c" -lpthread
+  fi
+else
+  echo "skip  native/zar_test (zstd source not found: $zstd_dir)"
 fi
 # the disc's reads kept in memory, by several threads, from a slow disc or a broken one
 if [ "$PLAT" = win ]; then
