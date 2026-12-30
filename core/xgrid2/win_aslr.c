@@ -99,4 +99,6 @@ void xb_aslr_check(void)
     GetExitCodeProcess(pi.hProcess, &code);
     TerminateProcess(GetCurrentProcess(), code);
 }
+#else
+typedef int xgrid2_win_aslr_not_built_off_windows;
 #endif

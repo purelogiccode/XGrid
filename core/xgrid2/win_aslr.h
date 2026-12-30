@@ -14,8 +14,7 @@
  * both turned on for its process alone (a process creation attribute, no
  * setting changed), before its window: that one process runs everything.
  */
-#ifndef XBASED_WIN_ASLR_H
-#define XBASED_WIN_ASLR_H
+#pragma once
 
 #ifdef _WIN32
 #include <stdbool.h>
@@ -29,6 +28,4 @@ void xb_aslr_check(void);
 /* The low 4 GiB hold host memory beyond Windows' shared pages (a game can't
  * boot): for the message the boot's failure shows. */
 bool xb_aslr_low_taken(void);
-#endif
-
 #endif
