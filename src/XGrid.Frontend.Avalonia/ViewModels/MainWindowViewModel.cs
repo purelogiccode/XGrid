@@ -915,10 +915,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     public string RendererLabel => RendererName;
 
     /// <summary>Gets a value indicating whether the running core can save states.</summary>
-    public bool HasSaveStates => _saveStates?.IsSupported == true;
+    public bool HasSaveStates =>
+        IsRunning && ActiveCoreFeatures.SupportsSaveStates && _saveStates?.IsSupported == true;
 
     /// <summary>Gets a value indicating whether the running core can pause and step.</summary>
-    public bool HasPlayback => _playback?.IsSupported == true;
+    public bool HasPlayback =>
+        IsRunning && ActiveCoreFeatures.SupportsPlayback && _playback?.IsSupported == true;
 
     /// <summary>Gets a value indicating whether the running core can change discs.</summary>
     public bool HasDiscChange => _discs?.IsSupported == true;
@@ -928,10 +930,26 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         ? _core.MemoryCards
         : null;
 
-    /// <summary>Gets a value indicating whether the selected or running core supports memory units.</summary>
-    public bool SupportsMemoryUnits => (IsRunning
+    /// <summary>Gets the feature view of the selected or running core.</summary>
+    private CoreFeatureSet EffectiveCoreFeatures => IsRunning
         ? ActiveCoreFeatures
-        : CoreFeatureSet.Resolve(Config)).SupportsMemoryUnits;
+        : CoreFeatureSet.Resolve(Config);
+
+    /// <summary>Gets a value indicating whether the selected or running core supports memory units.</summary>
+    public bool SupportsMemoryUnits => EffectiveCoreFeatures.SupportsMemoryUnits;
+
+    /// <summary>Gets a value indicating whether the selected or running core edits a xemu hard-disk image.</summary>
+    public bool SupportsXemuHdd => EffectiveCoreFeatures.SupportsXemuHdd;
+
+    /// <summary>Gets a value indicating whether the selected or running core is the secondary xbased core.</summary>
+    public bool IsSecondaryCore => EffectiveCoreFeatures.IsSecondaryCore;
+
+    /// <summary>Gets the folder-backed Core2 hard-disk directory under the shell data folder.</summary>
+    internal string SecondaryHddDirectory =>
+        Path.Combine(
+            Path.GetDirectoryName(_settingsStore.FilePath) ?? SettingsStore.ResolveDirectory(),
+            "xemu",
+            "hdd");
 
     /// <summary>
     /// Returns true when the image at the given path is the hard disk the
@@ -3018,17 +3036,23 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(ActiveCoreSummary));
         OnPropertyChanged(nameof(ActiveCorePathText));
         OnPropertyChanged(nameof(SupportsMemoryUnits));
+        OnPropertyChanged(nameof(SupportsXemuHdd));
+        OnPropertyChanged(nameof(IsSecondaryCore));
         AddLog(
             LogLevel.Info,
             "Core: " + CoreIdentity.Describe(capabilities, _activeCoreId) + " - " + launch.CorePath,
             reportBug: false,
             category: LogCategory.Core);
         BeginTitlePatches(game, effective);
-        _saveStates = new SaveStateRunner(_core.SaveStates);
-        _saveStatesNeedRefresh = _saveStates.IsSupported;
+        _saveStates = ActiveCoreFeatures.SupportsSaveStates
+            ? new SaveStateRunner(_core.SaveStates)
+            : null;
+        _saveStatesNeedRefresh = _saveStates?.IsSupported == true;
         _saveStateRefreshFailures = 0;
         OnPropertyChanged(nameof(HasSaveStates));
-        _playback = new PlaybackController(_core.Playback);
+        _playback = ActiveCoreFeatures.SupportsPlayback
+            ? new PlaybackController(_core.Playback)
+            : null;
         if (Config.ShowInputOverlay)
         {
             _ = _core.TrySetInputOverlay(true);
@@ -3494,7 +3518,18 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>Gets a value indicating whether the running core can record video.</summary>
-    public bool SupportsRecording => IsRunning && _core.Recorder is not null;
+    public bool SupportsRecording =>
+        IsRecordingAvailable(IsRunning, _core.Recorder is not null, ActiveCoreFeatures);
+
+    /// <summary>Returns whether a live recording service is available for the running core.</summary>
+    internal static bool IsRecordingAvailable(
+        bool isRunning,
+        bool hasRecorder,
+        CoreFeatureSet features)
+    {
+        ArgumentNullException.ThrowIfNull(features);
+        return isRunning && hasRecorder && features.SupportsRecording;
+    }
 
     /// <summary>Gets the menu label for the live recording toggle.</summary>
     public string RecordingMenuText => IsRecording ? "Stop Recording" : "Record Video";
@@ -3577,6 +3612,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             return;
         }
 
+        if (!SupportsRecording)
+        {
+            ShowToast("Video recording is not supported by this core.");
+            return;
+        }
+
         if (recorder.IsRecording)
         {
             string path = _recordingPath;
@@ -3631,7 +3672,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     private bool CanToggleRecording()
     {
-        return IsRunning && _core.Recorder is not null;
+        return SupportsRecording;
     }
 
     /// <summary>Public command: starts or stops the core's input recording.</summary>
@@ -5781,10 +5822,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     internal string CurrentTitleName => _runningGame?.Title ?? CurrentGame?.Title ?? "Xbox dashboard";
 
     /// <summary>Gets the running core's guest-memory service, or null.</summary>
-    internal ICoreMemory? ActiveMemory => IsRunning ? _core.Memory : null;
+    internal ICoreMemory? ActiveMemory =>
+        IsRunning && ActiveCoreFeatures.SupportsGuestMemory ? _core.Memory : null;
 
     /// <summary>Gets the running core's scripted cheat service, or null.</summary>
-    internal ICoreCheats? ActiveCheats => IsRunning ? _core.Cheats : null;
+    internal ICoreCheats? ActiveCheats =>
+        IsRunning && ActiveCoreFeatures.SupportsCheats ? _core.Cheats : null;
 
     /// <summary>Gets a value indicating whether the workbench may use the session's memory channel.</summary>
     internal bool IsMemoryWorkbenchRunning => IsRunning && _core.IsRunning && !_stopRequested;
@@ -5804,10 +5847,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             : null;
 
     /// <summary>Gets the running core's save-state service for the TAS studio.</summary>
-    internal ISaveStateService? TasSaveStates => IsRunning ? _core.SaveStates : null;
+    internal ISaveStateService? TasSaveStates =>
+        IsRunning && ActiveCoreFeatures.SupportsSaveStates ? _core.SaveStates : null;
 
     /// <summary>Gets the running core's guest-memory service for the TAS studio.</summary>
-    internal ICoreMemory? TasMemory => IsRunning ? _core.Memory : null;
+    internal ICoreMemory? TasMemory =>
+        IsRunning && ActiveCoreFeatures.SupportsGuestMemory ? _core.Memory : null;
 
     /// <summary>Gets the running core's frame-hash service for the TAS studio.</summary>
     internal ICoreFrameHash? TasFrameHash =>
@@ -6527,6 +6572,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
         OnPropertyChanged(nameof(GameDetail));
         OnPropertyChanged(nameof(ShowExternalDisplayHint));
+        OnPropertyChanged(nameof(SupportsMemoryUnits));
+        OnPropertyChanged(nameof(SupportsXemuHdd));
+        OnPropertyChanged(nameof(IsSecondaryCore));
         OnPropertyChanged(nameof(RunStateLabel));
         OnPropertyChanged(nameof(OpenDiscHint));
         OnPropertyChanged(nameof(CanAdvanceDisc));
@@ -6968,6 +7016,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             OnPropertyChanged(nameof(HasSaveStates));
             OnPropertyChanged(nameof(HasPlayback));
             OnPropertyChanged(nameof(SupportsMemoryUnits));
+            OnPropertyChanged(nameof(SupportsXemuHdd));
+            OnPropertyChanged(nameof(IsSecondaryCore));
             OnPropertyChanged(nameof(HasDiscChange));
             OnPropertyChanged(nameof(ShowExternalDisplayHint));
             OnPropertyChanged(nameof(OpenDiscHint));

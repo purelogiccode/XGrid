@@ -180,8 +180,10 @@ return `ERR` with a stable status so the shell can degrade cleanly.
   through a recorded xbased input-report hook (patch 0006), and pauses bounded
   replays at the target frame. The manifest advertises `input-recording`, `tas`
   and `frame-hash`.
-- [ ] Video/audio recording where Core2 can capture its own Vulkan picture and
-  mixed audio; otherwise report the capability as absent.
+- [x] Video/audio recording: Core2 does not implement host video recording; its
+  manifest omits `recording`, the shell gates the Record Video menu/button and
+  video-recording settings on that feature, and the guides state the absence.
+  Core2 input recording, TAS and frame hashing are separate features.
 
 ## 5. Input, presentation and pacing
 
@@ -233,13 +235,16 @@ return `ERR` with a stable status so the shell can degrade cleanly.
   and a `-media-service` machine-less mode with the same JSON response shapes
   as the primary core; the manifest advertises `media` and the shell selects
   Core2's media service when it is active.
-- [ ] Define save-data location and persistence for Core2 (HDD memory filesystem
-  and memory units) and connect it to the shell's hard-drive/memory-card flows,
-  or provide an explicit import/export path.
+- [x] Save-data location and persistence for Core2: the folder-backed hard disk
+  is documented under `<data>/xemu/hdd`; the shell's Hard drive page switches to
+  that folder and opens it for explicit import/export while Core2 is selected.
+  Memory-card images remain unsupported and gated by `memory-units`, with the
+  Memory cards page disabled and the `XMU` unsupported contract.
 - [ ] Map the shell's console profile (EEPROM region, language, video/audio
   flags, DVD region) onto xbased core options without conflicting settings.
-- [ ] Decide and document Chihiro support for Core2; until then reject Chihiro
-  launches with a clear message.
+- [x] Decided and documented Chihiro support for Core2: Core2 does not target
+  the Sega Chihiro machine and launch validation rejects Chihiro before start
+  with a clear message; the Chihiro guides state to select the primary core.
 - [x] Ensure save-state format/version checks and build identity are surfaced
   in the shell with a core id so xgrid and xbased states cannot be confused.
 
@@ -249,9 +254,11 @@ return `ERR` with a stable status so the shell can degrade cleanly.
   clear missing-file diagnostics.
 - [x] Per-title core override in the game info/title tuning UI, with a
   recommended-core/catalog hook for titles that need Core2.
-- [ ] Capability gating across Library/Game/Settings: renderer choices, audio
+- [x] Capability gating across Library/Game/Settings: renderer choices, audio
   backends, save states, screenshots, recording, cheats, memory cards, mods,
-  network profiles and headless options.
+  network profiles, guest memory, TAS/frame hash and headless options follow the
+  selected/running core manifest; the Hard drive page switches to Core2's
+  folder-backed view when `xemu-hdd` is absent.
 - [x] Core2 status/error reporting in Activity, diagnostics, bug reports and
   logs; manifest version/build and features shown in About/session details.
 - [ ] CLI/headless flags either work with Core2 (with Core2's own capture path)

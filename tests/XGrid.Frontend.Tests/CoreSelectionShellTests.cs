@@ -239,6 +239,46 @@ public sealed class CoreSelectionShellTests : IDisposable
     }
 
     [Fact]
+    public void ExplicitCore2Manifest_UsesTheFolderBackedHardDrivePage()
+    {
+        string coreDirectory = Path.Combine(_directory, "core2-hdd");
+        Directory.CreateDirectory(coreDirectory);
+        string core = Path.Combine(coreDirectory, "XGridCore2.exe");
+        File.WriteAllBytes(core, [0]);
+        File.WriteAllText(
+            Path.Combine(coreDirectory, CoreCapabilities.FileName),
+            """{"core":"xbased","version":"1.4.10","build":"abc123","renderers":["VULKAN"],"audioDrivers":["sdl"],"features":["playback","present","input"]}""");
+        var store = new SettingsStore(_directory);
+        EmulatorSettings saved = store.Load();
+        saved.CoreSelection = EmulatorSettings.CoreSelectionExplicit;
+        saved.XemuCorePath = core;
+        store.Save(saved);
+
+        _headless.Run(() =>
+        {
+            using var shell = new MainWindowViewModel();
+
+            Assert.True(shell.IsSecondaryCore);
+            Assert.False(shell.SupportsXemuHdd);
+            Assert.True(shell.Hdd.IsSecondaryCoreFolder);
+            Assert.False(shell.Hdd.IsImageMode);
+            Assert.False(shell.Hdd.CanChooseImage);
+            Assert.Equal(
+                Path.GetFullPath(Path.Combine(_directory, "xemu", "hdd")),
+                Path.GetFullPath(shell.Hdd.Core2FolderPath));
+
+            shell.Hdd.OnNavigatedTo();
+            Assert.False(shell.Hdd.CanChooseImage);
+            Assert.False(shell.Hdd.HasImage);
+            Assert.Equal(shell.Hdd.Core2FolderPath, shell.Hdd.ImagePath);
+            Assert.Contains("Core2", shell.Hdd.BrowserStatus, StringComparison.Ordinal);
+            Assert.NotEmpty(shell.Hdd.Core2PageDescription);
+            Assert.NotEmpty(shell.Hdd.Core2FolderSummary);
+            return true;
+        });
+    }
+
+    [Fact]
     public void ExplicitPrimaryManifest_KeepsPrimarySettingsAvailable()
     {
         string coreDirectory = Path.Combine(_directory, "primary-core");
@@ -276,6 +316,10 @@ public sealed class CoreSelectionShellTests : IDisposable
             Assert.True(shell.MemoryCards.CanAttach);
             Assert.False(shell.MemoryCards.CanEject);
             Assert.False(shell.MemoryCards.CanEdit);
+            Assert.False(shell.IsSecondaryCore);
+            Assert.True(shell.SupportsXemuHdd);
+            Assert.True(shell.Hdd.IsImageMode);
+            Assert.False(shell.Hdd.IsSecondaryCoreFolder);
             Assert.Equal([64, 128, 256], settings.RamOptions.ToArray());
             Assert.Contains(
                 settings.NetworkProfileOptions,

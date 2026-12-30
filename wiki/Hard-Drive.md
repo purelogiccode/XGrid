@@ -18,6 +18,13 @@ reads the image on demand and does not hold it open between actions. When a
 running console has the image mounted, the page reports **In use** and refuses
 to edit it.
 
+With the secondary xbased core (Core2) selected, the page instead shows
+Core2's folder-backed memfs hard disk, `<data>/xemu/hdd`, and an **Open HDD
+folder** button. `Partition1` holds UDATA/TDATA saves and `Partition2` the
+dashboard; copy files in or out while the console is off. Core2 omits
+`xemu-hdd` from its manifest, so the primary image editor and hard-disk path
+setting are unavailable until the primary core is selected.
+
 ## Partitions
 
 The fixed retail layout is X/Y/Z game cache, C: system files and E: saves and

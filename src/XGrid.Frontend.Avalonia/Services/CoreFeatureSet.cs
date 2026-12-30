@@ -252,6 +252,9 @@ public sealed class CoreFeatureSet
     /// <summary>Gets a value indicating whether the core supports Sega Chihiro.</summary>
     public bool SupportsChihiro => Has(CoreFeature.Chihiro);
 
+    /// <summary>Gets a value indicating whether the core supports pause/step/speed playback controls.</summary>
+    public bool SupportsPlayback => Has(CoreFeature.Playback);
+
     /// <summary>Gets a value indicating whether the core supports save states.</summary>
     public bool SupportsSaveStates => Has(CoreFeature.SaveStates);
 

@@ -113,7 +113,10 @@ See [Network play](Network-Play).
   SDL/Auto/Null audio without WAV capture, 64/128 MB RAM, the supported
   Core2 presentation filters, Auto/VSync presentation and Default/Insignia
   network profiles). Unsupported draft values are repaired when Core2 is
-  selected. Per-title tuning uses the same gating. See
+  selected. Per-title tuning uses the same gating. Running-core commands also
+  follow the active manifest: recording, input recording/TAS, save states,
+  guest memory, cheats and memory cards require their feature, and the Hard
+  drive page switches to Core2's folder-backed HDD view. See
   [Architecture](https://github.com/purelogiccode/XGrid/blob/master/docs/reference/configuration.md#core-capability-manifest).
 
 ## Graphics
