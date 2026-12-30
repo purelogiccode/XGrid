@@ -23,6 +23,7 @@
 #include "xgrid2_overlay.h"
 #include "xgrid2_pacing.h"
 #include "xgrid2_pad.h"
+#include "xgrid2_preset.h"
 #include "xgrid2_standalone.h"
 #include "xgrid2_state.h"
 #include "xgrid-core/abi/xgrid-core.h"
@@ -35,6 +36,7 @@
 #include "native/core/options.h"
 #include "native/core/vm.h"
 #include "native/core/xdvdfs.h"
+#include "native/dev/dev.h"
 #include "native/dev/usb.h"
 #include "native/hle/hle_native.h"
 #include "native/state/save.h"
@@ -231,6 +233,15 @@ static int g_crt_kind;
 static int g_crt_mask;
 static float g_crt_look[4] = { 0.65f, 0.22f, 0.06f, 1.0f };
 static char g_preset_path[512];
+static char g_preset_resolved[2400];
+static bool g_preset_beam;
+static int g_preset_subframes = 1;
+static uint64_t g_preset_beam_bad_ns;
+static bool g_preset_beam_told;
+static uint32_t g_preset_state_seq;
+static pthread_mutex_t g_preset_lock = PTHREAD_MUTEX_INITIALIZER;
+static bool g_preset_pending;
+static char g_preset_pending_path[2400];
 static char g_preset_params[4096];
 
 /* ------------------------------------------------------------ screenshots */
@@ -277,12 +288,14 @@ static void present_pace_reset(void)
     g_present_interval_ns = 0;
 }
 
-static bool present_pace_due(uint64_t *wait_ns)
+static bool present_pace_due(bool beam_active, uint64_t *wait_ns)
 {
     *wait_ns = 0;
+    const int limit = beam_active ? XGRID2_FRAME_LIMIT_AUTO
+                                  : atomic_load(&g_frame_rate_limit);
+    const unsigned speed = beam_active ? 1u : (unsigned)atomic_load(&g_speed_cur);
     const uint64_t interval = xgrid2_present_interval_ns(
-        atomic_load(&g_frame_rate_limit), atomic_load(&g_display_hz),
-        (unsigned)atomic_load(&g_speed_cur));
+        limit, atomic_load(&g_display_hz), speed);
     if (interval != g_present_interval_ns) {
         g_present_interval_ns = interval;
         g_present_next_ns = 0;
@@ -1909,6 +1922,105 @@ static bool resolve_preset_path(const char *path, char *out, size_t out_size)
     return false;
 }
 
+static void preset_apply(void)
+{
+    char tube[1200] = "";
+    if (!g_preset_beam || g_preset_subframes > 1) {
+        snprintf(tube, sizeof(tube), "%s", g_preset_resolved);
+    }
+    hle_present_set_subframes(
+        (uint32_t)(g_preset_subframes > 1 ? g_preset_subframes : 1));
+    hle_present_set_presets(NULL, tube);
+    nc_dev_nv2a_set_lock_max(g_preset_beam ? 8 : 4);
+}
+
+static void preset_set_resolved(const char *resolved)
+{
+    snprintf(g_preset_resolved, sizeof(g_preset_resolved), "%s",
+             resolved != NULL ? resolved : "");
+    g_preset_beam = xgrid2_preset_is_beam(g_preset_resolved);
+    g_preset_subframes = 1;
+    g_preset_beam_bad_ns = 0;
+    g_preset_beam_told = false;
+    preset_apply();
+}
+
+static void preset_poll_pending(void)
+{
+    pthread_mutex_lock(&g_preset_lock);
+    const bool pending = g_preset_pending;
+    char path[2400];
+    if (pending) {
+        snprintf(path, sizeof(path), "%s", g_preset_pending_path);
+        g_preset_pending = false;
+    }
+    pthread_mutex_unlock(&g_preset_lock);
+    if (pending) {
+        preset_set_resolved(path);
+    }
+}
+
+static void preset_tick(void)
+{
+    char why[300] = "";
+    uint32_t seq = 0;
+    const int state = hle_present_presets_state(why, sizeof(why), &seq);
+    if (seq != g_preset_state_seq) {
+        g_preset_state_seq = seq;
+        if (state < 0 && why[0] != '\0') {
+            xgrid2_event_log(XGRID_EVENT_ERROR, "present",
+                             "Shader preset failed: %s", why);
+        }
+    }
+    if (!g_preset_beam) {
+        return;
+    }
+    const int speed = atomic_load(&g_speed_cur);
+    if (speed != 1) {
+        if (g_preset_subframes > 1) {
+            g_preset_subframes = 1;
+            g_preset_beam_bad_ns = 0;
+            preset_apply();
+        }
+        return;
+    }
+    const unsigned refreshes = nc_dev_nv2a_vblank_refreshes();
+    const int subframes = xgrid2_preset_subframe_count(
+        true, speed, refreshes);
+    const uint64_t now = mono_ns();
+    if (subframes > 1) {
+        g_preset_beam_bad_ns = 0;
+        if (g_preset_subframes != subframes) {
+            g_preset_subframes = subframes;
+            nc_log("xgrid-xbased",
+                   "CRT beam simulator: %d refreshes a frame", subframes);
+            preset_apply();
+        }
+        return;
+    }
+    if (g_preset_beam_bad_ns == 0) {
+        g_preset_beam_bad_ns = now;
+    }
+    const uint64_t wait_ns =
+        g_preset_subframes > 1 ? 1500000000ull : 4000000000ull;
+    if (now - g_preset_beam_bad_ns < wait_ns) {
+        return;
+    }
+    if (g_preset_subframes > 1) {
+        g_preset_subframes = 1;
+        preset_apply();
+    }
+    if (!g_preset_beam_told) {
+        g_preset_beam_told = true;
+        nc_log("xgrid-xbased",
+               "CRT beam simulator: off, the vblank keeps to %u of the display's refreshes "
+               "(needs 2-8: a multiple of 60 Hz from 120 to 480 Hz for 60 Hz games, no G-Sync or FreeSync)",
+               refreshes);
+        xgrid2_event_log(XGRID_EVENT_WARNING, "present",
+                         "CRT beam simulator is off: the display refresh does not fit 2-8 subframes");
+    }
+}
+
 /* -------------------------------------------------------------- save state */
 typedef enum Xgrid2SnapshotOp {
     XGRID2_SNAPSHOT_OP_NONE = 0,
@@ -2588,17 +2700,19 @@ static bool control_apply_command(const char *line, char **reply, bool *close_co
     case XGRID_CMD_PRESENT_PRESET: {
         char resolved[2400];
         if (req.text == NULL || req.text[0] == '\0') {
-            hle_present_set_presets(NULL, "");
-            g_preset_path[0] = '\0';
-            break;
-        }
-        if (strlen(req.text) > 511 ||
-            !resolve_preset_path(req.text, resolved, sizeof(resolved))) {
+            resolved[0] = '\0';
+        } else if (strlen(req.text) > 511 ||
+                   !resolve_preset_path(req.text, resolved, sizeof(resolved))) {
             resp.status = -2;
             break;
         }
-        hle_present_set_presets(NULL, resolved);
-        snprintf(g_preset_path, sizeof(g_preset_path), "%s", req.text);
+        pthread_mutex_lock(&g_preset_lock);
+        snprintf(g_preset_pending_path, sizeof(g_preset_pending_path), "%s",
+                 resolved);
+        g_preset_pending = true;
+        pthread_mutex_unlock(&g_preset_lock);
+        snprintf(g_preset_path, sizeof(g_preset_path), "%s",
+                 req.text != NULL ? req.text : "");
         break;
     }
     case XGRID_CMD_PRESENT_PRESET_PARAMS: {
@@ -3944,12 +4058,10 @@ int main(int argc, char *argv[])
     if (anisotropy_set) {
         g_anisotropy_setting = anisotropy_val;
     }
-    if (have_resolved_preset) {
-        hle_present_set_presets(NULL, resolved_preset);
-    }
     if (preset_params_opt != NULL) {
         hle_present_set_preset_params(NULL, preset_params_opt);
     }
+    preset_set_resolved(have_resolved_preset ? resolved_preset : "");
     if (fxaa) {
         nc_present_set_fxaa(atoi(fxaa) != 0);
     }
@@ -4075,6 +4187,8 @@ int main(int argc, char *argv[])
             }
         }
         apply_display_pending();
+        preset_poll_pending();
+        preset_tick();
         screenshot_poll();
         frame_hash_service();
 
@@ -4164,7 +4278,7 @@ int main(int argc, char *argv[])
         if (g_win.width > 0) {
             overlay_runtime_update();
             uint64_t wait_ns = 0;
-            if (present_pace_due(&wait_ns)) {
+            if (present_pace_due(g_preset_subframes > 1, &wait_ns)) {
                 presented = nc_present_frame(&g_win);
                 present_pace_after(presented);
                 if (!presented) {

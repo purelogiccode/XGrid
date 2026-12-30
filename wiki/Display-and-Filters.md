@@ -107,7 +107,9 @@ rescans and restarts a still frame's scan at the next console vblank. While
 the beam runs, presentation follows the display refresh even if a lower
 frame-rate limit is set. Other displays, fast-forward and non-Vulkan renderers
 feed one subframe and the shader falls back to passthrough. Subframes remain
-presentation-only.
+presentation-only. Core2's xbased presenter provides the same CRT beam
+simulator subframe scheduling and fallback, including a warning event when the
+display does not fit.
 
 **Shader preset parameters** is a semicolon-separated `name=value` list for the
 active preset's declared parameters, for example `shadowMask=1.5;maskstr=0.5`.

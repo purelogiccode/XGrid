@@ -136,7 +136,8 @@ the scan and rescans a still frame at the next console vblank. Presentation
 follows the display refresh while the beam runs, even if a lower frame-rate
 limit is configured. Other displays, fast-forward and non-Vulkan renderers
 feed one subframe and the shader falls back to passthrough. Subframes are
-presentation-only, like the preset chain itself.
+presentation-only, like the preset chain itself. Core2 supports the same
+beam-simulator subframes and fallback on its xbased Vulkan presenter.
 
 Relative names are resolved in the current directory, beside the core (including
 its `presets/` folder) and in `shaders/` under the core settings base path.

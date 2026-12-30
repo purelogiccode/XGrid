@@ -18,6 +18,7 @@
 #include "xgrid2_overlay.h"
 #include "xgrid2_pacing.h"
 #include "xgrid2_pad.h"
+#include "xgrid2_preset.h"
 #include "xgrid2_standalone.h"
 #include "xgrid2_state.h"
 #include "native/core/console_profile.h"
@@ -342,6 +343,26 @@ static void test_stats_and_events(void)
         CHECK(strstr(json, "Shell shortcut pressed in the game window") != NULL);
         free(json);
     }
+}
+
+static void test_beam_subframes(void)
+{
+    CHECK(xgrid2_preset_is_beam("subframe-bfi/crt-beam-simulator.slangp"));
+    CHECK(xgrid2_preset_is_beam("C:\\presets\\subframe-bfi\\crt-beam-simulator.slangp"));
+    CHECK(xgrid2_preset_is_beam("C:/X/CRT-BEAM-SIMULATOR.SLANGP"));
+    CHECK(xgrid2_preset_is_beam("crt/crt-beam-simulator.slangp"));
+    CHECK(!xgrid2_preset_is_beam("crt/crt-beam-simulator.slang"));
+    CHECK(!xgrid2_preset_is_beam("crt/crt-lottes.slangp"));
+    CHECK(!xgrid2_preset_is_beam(""));
+    CHECK(!xgrid2_preset_is_beam(NULL));
+
+    CHECK(xgrid2_preset_subframe_count(true, 1, 2) == 2);
+    CHECK(xgrid2_preset_subframe_count(true, 1, 8) == 8);
+    CHECK(xgrid2_preset_subframe_count(true, 1, 1) == 1);
+    CHECK(xgrid2_preset_subframe_count(true, 1, 9) == 1);
+    CHECK(xgrid2_preset_subframe_count(true, 1, 0) == 1);
+    CHECK(xgrid2_preset_subframe_count(true, 4, 4) == 1);
+    CHECK(xgrid2_preset_subframe_count(false, 1, 4) == 1);
 }
 
 static void test_host_hotkeys(void)
@@ -2510,6 +2531,7 @@ int main(void)
     test_disc_parse();
     test_xmu_parse();
     test_stats_and_events();
+    test_beam_subframes();
     test_host_hotkeys();
     test_display();
     test_snapshot();

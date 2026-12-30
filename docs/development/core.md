@@ -629,6 +629,16 @@ fills the window as before. xbased patch 0012 adds the centered fit to
 precedence; `test_fit` covers those cases, and `XGridCore2HostTests` plus the
 shell launch-argument tests cover the CLI and argument mapping.
 
+Core2 schedules librashader subframes for the CRT beam simulator preset.
+`core/xgrid2/xgrid2_preset.c` recognizes the beam preset file name and counts
+the vblank's 2-8 display refreshes per console frame; while active, Core2 sets
+xbased's subframe count and lock maximum, paces presentation at the display
+refresh instead of a lower frame-rate limit, and drops to single-subframe
+during fast-forward or on a display that does not fit (with a warning
+event/log). Runtime `PRESENT PRESET` changes are resolved on the control
+thread and applied on the main loop, and preset build failures emit an error
+event. `XGridCore2HostTests` covers the beam path match and subframe count.
+
 Core2's data folder layout lives in `core/xgrid2/xgrid2_layout.c`. Before the
 core starts, `xgrid2_layout_prepare()` resolves and creates the data folder,
 `hdd/Partition0..2`, `hle/`, `mu/`, `savestates/`, `shaders/` and the
