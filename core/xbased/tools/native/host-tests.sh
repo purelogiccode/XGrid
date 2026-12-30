@@ -2,7 +2,7 @@
 # The host tests of the PC build, with one command (the MSYS2 CLANG64 shell
 # on Windows, or Linux; clang, cmake and ninja as for the build itself):
 #
-#   tools/native/host-tests.sh [the app's build folder]
+#   tools/native/host-tests.sh [the XGridCore2 build folder]
 #
 # - tests/hle: the pure modules of the GPU layer and the core (CMake)
 # - tests/native: the kernel's crypto, the upcase table, the GLib subset; and
@@ -12,7 +12,7 @@
 #   with no title, and the savestate's cache-drive section read as a file
 #   from anywhere
 # - cputest: the translator (native/cpu/cpu_x86.cpp) against the host
-#   processor itself, from the app's build folder (default ../build/win;
+#   processor itself, from the build folder (default ../build/win;
 #   Windows only for now); on Windows ARM64 a64diff, ARM's translator
 #   against the interpreter
 #
@@ -23,20 +23,12 @@ case "$(uname -s)" in
   MINGW*|MSYS*) PLAT=win; EXE=.exe ;;
   *) PLAT=linux; EXE= ;;
 esac
-# macOS: the Linux tests with the core's sources built as the app builds
-# them there (cmake/macos.cmake: Linux's calls through compat/macos, its own
-# pieces in macos.c); SDL's static library with the system's frameworks
+# macOS: the Linux tests with the core's sources built as cmake/macos.cmake builds
+# them there (Linux's calls through compat/macos, its own pieces in macos.c)
 MACF=()
-SDLF=(-lm -ldl -lpthread)
 if [ "$(uname -s)" = Darwin ]; then
   MACF=(-D_DARWIN_C_SOURCE -Inative/compat/macos/include -Inative/compat/linux/include
         -include nc_linux_compat.h -include nc_macos.h native/compat/macos/macos.c)
-  SDLF=(-lm -lpthread -liconv -lobjc)
-  for f in CoreFoundation Foundation AppKit Cocoa IOKit CoreAudio AudioToolbox AVFoundation CoreMedia \
-           CoreVideo GameController CoreHaptics Metal QuartzCore Carbon ForceFeedback UniformTypeIdentifiers \
-           CoreGraphics CoreServices; do
-    SDLF+=(-framework $f)
-  done
 fi
 # (Windows ARM64's toolchain has no address sanitizer, and the translator there
 # is ARM's: checked against the interpreter)
@@ -171,19 +163,6 @@ else
   build cache_test -g "${ASAN[@]}" -D_GNU_SOURCE -I. "-I$DEPS/xxhash" -Inative/compat/linux/include tests/native/state/cache_test.c native/state/cache.c native/state/state.c native/core/memfs.c native/core/hostmem.c -lz -lpthread
   build mods_test -g "${ASAN[@]}" -D_GNU_SOURCE -I. -Inative/compat/glib -Inative/compat/linux/include tests/native/core/mods_test.c native/core/mods.c native/core/cheats.c hw/xbox/hle/core/xbe.c native/state/state.c native/compat/linux/linux.c -lz -lpthread
 fi
-# the xemu importer's re-signing of saves laid out as games make them (needs the app's SDL)
-if [ -f "$APP/sdl3/libSDL3.a" ]; then
-  if [ "$PLAT" = win ]; then
-    build xemu_resign_test -g -D_GNU_SOURCE -DWIN32_LEAN_AND_MEAN -DNOMINMAX -D_WIN32_WINNT=0x0A00 -I. -Inative/compat/win/include -include nc_win_posix.h "-I$DEPS/SDL3/include" "-I$APP/sdl3/include-revision" -Inative/third_party/stb tests/native/app/xemu_resign_test.c native/kernel/xc_crypto.c native/kernel/save_mac.c native/compat/win/win.c "-L$APP/sdl3" -lSDL3 -lsetupapi -lwinmm -limm32 -lversion -lole32 -loleaut32 -luuid -lgdi32 -lcfgmgr32 -lws2_32 -liphlpapi -lbcrypt -lsynchronization -lpthread
-    build cover_own_test -g -I. "-I$DEPS/SDL3/include" "-I$APP/sdl3/include-revision" -Inative/third_party/stb tests/native/app/cover_own_test.c "-L$APP/sdl3" -lSDL3 -lsetupapi -lwinmm -limm32 -lversion -lole32 -loleaut32 -luuid -lgdi32 -lcfgmgr32
-  else
-    build xemu_resign_test -g -I. "-I$DEPS/SDL3/include" "-I$APP/sdl3/include-revision" -Inative/third_party/stb tests/native/app/xemu_resign_test.c native/kernel/xc_crypto.c native/kernel/save_mac.c "-L$APP/sdl3" -lSDL3 "${SDLF[@]}"
-    build cover_own_test -g -I. "-I$DEPS/SDL3/include" "-I$APP/sdl3/include-revision" -Inative/third_party/stb tests/native/app/cover_own_test.c "-L$APP/sdl3" -lSDL3 "${SDLF[@]}"
-  fi
-else
-  echo "skip  native/xemu_resign_test, native/cover_own_test (no SDL in the app's build folder: $APP)"
-fi
-
 # the translator against the processor
 if [ "$PLAT" = win ] && [ -f "$APP/build.ninja" ]; then
   if cmake --build "$APP" --target $CPUT >"$OUT/cputest-build.log" 2>&1; then
@@ -195,7 +174,7 @@ if [ "$PLAT" = win ] && [ -f "$APP/build.ninja" ]; then
     failed=$((failed + 1))
   fi
 else
-  echo "skip  $CPUT (the app's build folder: $APP)"
+  echo "skip  $CPUT (the build folder: $APP)"
 fi
 
 echo "$ran test programs run, $failed failed"

@@ -7,7 +7,7 @@
  * picture options). It has no dashboard, menus or dialogs: the XGrid shell
  * owns the user interface and the core owns every emulated pixel.
  */
-#include "native/app/app.h"
+#include "present.h"
 #include "native/core/core.h"
 #include "native/core/fold_image.h"
 #include "native/core/irq.h"
@@ -35,6 +35,7 @@
 #include <winsock2.h>
 #include <ws2tcpip.h>
 #include <windows.h>
+#include "win_aslr.h"
 #include <direct.h>
 #else
 #include <errno.h>
@@ -482,7 +483,7 @@ int nc_win_top(void)
     return g_win.top;
 }
 
-/* osd.c is the dashboard's overlay: the host has no overlay. */
+/* xbased's dashboard OSD is not part of the host: there is no overlay yet. */
 void nc_osd_set_level(int level) { (void)level; }
 int nc_osd_level(void) { return 0; }
 void nc_osd_set_vcpu(pthread_t t) { (void)t; }
@@ -561,6 +562,9 @@ static void usage(void)
 
 int main(int argc, char *argv[])
 {
+#ifdef _WIN32
+    xb_aslr_check();
+#endif
     const char *disc = NULL;
     int width = 1280, height = 720;
     bool fullscreen = false;
@@ -692,6 +696,7 @@ int main(int argc, char *argv[])
         return 1;
     }
     nc_present_prepare_start(&g_win);
+    nc_vsync_start(g_win.hwnd);
 
     if (scale_opt) {
         int scale = atoi(scale_opt);
@@ -773,6 +778,14 @@ int main(int argc, char *argv[])
             case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
                 win_size();
                 break;
+#if defined(_WIN32) && !defined(XBASED_UWP)
+            case SDL_EVENT_WINDOW_DISPLAY_CHANGED:
+            case SDL_EVENT_WINDOW_ENTER_FULLSCREEN:
+            case SDL_EVENT_WINDOW_LEAVE_FULLSCREEN:
+            case SDL_EVENT_DISPLAY_CURRENT_MODE_CHANGED:
+                nc_vsync_look();
+                break;
+#endif
             case SDL_EVENT_KEY_DOWN:
                 if (ev.key.key == SDLK_ESCAPE && (ev.key.mod & SDL_KMOD_CTRL)) {
                     atomic_store(&g_quit, 1);

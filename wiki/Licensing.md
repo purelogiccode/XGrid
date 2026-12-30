@@ -16,11 +16,12 @@ original edit provenance is recorded in `core/xemu-patches/`.
 
 ## Fallback core
 
-`core/xbased/` is an unmodified source import of xbased 1.4.10, licensed
-**GPL-3.0-or-later** (per-file third-party notices under `core/xbased/licenses/`).
-It builds as its own `XGridCore2.exe` executable (under `core/xgrid2/`) and is not linked with the
-xemu/QEMU core. Provenance is in `core/xbased/XGRID-PROVENANCE.md`; XGrid edits
-to it, if any, are recorded in `core/xbased-patches/`.
+`core/xbased/` is a trimmed source import of xbased 1.4.10 with xbased's
+dashboard and front-end UI removed, licensed **GPL-3.0-or-later** (per-file
+third-party notices under `core/xbased/licenses/`). It builds as its own
+`XGridCore2.exe` executable (under `core/xgrid2/`) and is not linked with the
+xemu/QEMU core. Provenance is in `core/xbased/XGRID-PROVENANCE.md`; XGrid
+edits are recorded in `core/xbased-patches/`.
 
 ## Third parties
 

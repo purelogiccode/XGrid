@@ -1,7 +1,8 @@
 # Build the XGrid fallback core (xbased 1.4.10) from the tracked tree in core/xbased.
 #
-# The tree at core/xbased is a pinned import of xbased 1.4.10 (GPL-3.0-or-later).
-# The XGrid host around it is core/xgrid2. The output is
+# The tree at core/xbased is a pinned import of xbased 1.4.10 (GPL-3.0-or-later)
+# with xbased's dashboard and front-end UI removed. The XGrid host around it is
+# core/xgrid2. The output is
 # core/dist/xgrid2/XGridCore2.exe, a separate program from XGridCore.exe.
 #
 # Usage:

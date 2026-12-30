@@ -71,18 +71,21 @@ point, not a required merge target. See
 
 ## Fallback core (xbased)
 
-`core/xbased/` is an unmodified import of xbased 1.4.10 (GPL-3.0-or-later) and
-`core/xgrid2/` is its XGrid host, built as the separate program
+`core/xbased/` is a trimmed source import of xbased 1.4.10
+(GPL-3.0-or-later; provenance in `core/xbased/XGRID-PROVENANCE.md`, edits in
+`core/xbased-patches/`). It keeps the emulation core libraries only; xbased's
+dashboard, menus, app front ends and UI assets are removed. `core/xgrid2/` is
+the XGrid host and presentation layer, built as the separate program
 `XGridCore2.exe` (packaged under `core/xgrid2/` beside `core/xgrid/`). It
 exists for titles that do not run well on the xemu-lineage core. It is not
 linked with `XGridCore.exe`: it maps the guest's low 4 GiB at host address 0
 with its own fault handlers and owns its own `Console2` window, swapchain and
 every emulated pixel, like the main core. It
 reads the XGrid XGDI input section and exposes the loopback control channel
-(`PAUSE`, `STEP`, `SPEED`, `STOP` and a subset of picture options). The xbased
-dashboard and its menus are not built or used; the Avalonia shell owns the
-interface. Its save files and save states live in its own data folder and are
-not interchangeable with the xemu-lineage core's HDD image or snapshots.
+(`PAUSE`, `STEP`, `SPEED`, `STOP` and a subset of picture options). The Avalonia
+shell owns the interface. Its save files and save states live in its own data
+folder and are not interchangeable with the xemu-lineage core's HDD image or
+snapshots.
 
 ## Why the core is native
 

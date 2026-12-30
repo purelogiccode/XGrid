@@ -1,8 +1,8 @@
 # XGrid fallback core host on xbased (GPL-3.0-or-later).
 #
 # Builds the xbased core libraries from core/xbased and the thin XGrid host in
-# this folder (XGridCore2). xbased's own dashboard target is configured
-# by its CMake tree but not built here.
+# this folder (XGridCore2). The tracked xbased tree no longer carries xbased's
+# dashboard or front-end UI.
 cmake_minimum_required(VERSION 3.20)
 project(xgrid_xbased_host C CXX)
 
@@ -21,7 +21,11 @@ add_subdirectory("${XB}/native" "${CMAKE_BINARY_DIR}/xbased")
 
 add_executable(XGridCore2
   xgrid_main.c
-  "${XB}/native/app/present.c")
+  present.c
+  vsync.c)
+if(WIN32)
+  target_sources(XGridCore2 PRIVATE win_aslr.c)
+endif()
 
 target_include_directories(XGridCore2 BEFORE PRIVATE
   "${XB}/native/compat/win/include"
