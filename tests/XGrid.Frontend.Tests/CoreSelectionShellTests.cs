@@ -95,6 +95,10 @@ public sealed class CoreSelectionShellTests : IDisposable
         saved.HardFpu = false;
         saved.Audio.UseDsp = false;
         saved.Audio.Backend = AudioBackends.Wasapi;
+        saved.Communicator.Slot = 3;
+        saved.Developer.GdbEnabled = true;
+        saved.Developer.GdbStartPaused = true;
+        saved.Developer.GdbAllowRemote = true;
         saved.Graphics.Renderer = GraphicsSettings.RendererOpenGl;
         saved.Filter = "vhs";
         saved.Audio.Device = "Old primary device";
@@ -143,6 +147,15 @@ public sealed class CoreSelectionShellTests : IDisposable
             Assert.Equal(128, settings.RamMb);
             Assert.True(settings.HardFpu);
             Assert.True(settings.UseDsp);
+            Assert.False(settings.GdbEnabled);
+            Assert.False(settings.GdbStartPaused);
+            Assert.False(settings.GdbAllowRemote);
+            Assert.Equal(
+                [CommunicatorSettings.DetachedSlot.ToString(System.Globalization.CultureInfo.InvariantCulture), "0"],
+                settings.CommunicatorSlotOptions.Select(option => option.Key).ToArray());
+            Assert.Equal(
+                CommunicatorSettings.DetachedSlot.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                settings.SelectedCommunicatorSlot?.Key);
             Assert.False(settings.GraphicsHdr);
             Assert.False(settings.FullscreenExclusive);
             Assert.Equal(GraphicsSettings.PresentModeAuto, settings.SelectedPresentMode?.Key);
@@ -202,6 +215,10 @@ public sealed class CoreSelectionShellTests : IDisposable
             Assert.Equal(string.Empty, reloaded.Graphics.ShaderRuntimePath);
             Assert.Equal(string.Empty, reloaded.Graphics.PreferredVulkanDevice);
             Assert.Equal(string.Empty, reloaded.Audio.Device);
+            Assert.Equal(CommunicatorSettings.DetachedSlot, reloaded.Communicator.Slot);
+            Assert.False(reloaded.Developer.GdbEnabled);
+            Assert.False(reloaded.Developer.GdbStartPaused);
+            Assert.False(reloaded.Developer.GdbAllowRemote);
             Assert.False(reloaded.Graphics.Hdr);
             Assert.False(reloaded.Graphics.FullscreenExclusive);
             return true;

@@ -574,6 +574,17 @@ selected or running core and the Memory cards page disables attach/create/edit
 while a core without support is active. `XGridCore2HostTests` covers the XMU
 parser shapes.
 
+Core2's launch plan sanitizes primary-only saved settings for a secondary-core
+launch while leaving the saved configuration intact for the primary core:
+memory cards and a Communicator outside Player 1 Slot A are dropped, HDR and
+the gdbstub are disabled, 256 MB RAM is clamped to 128 MB, unsupported audio
+backends become Auto, and manifest-gated options (`audio-wav`,
+`audio-voice-workers`, `vulkan-device`, `controller-kinds`) are omitted when
+the selected manifest does not advertise them. The Settings draft filters the
+Communicator slots to Detached and Player 1 Slot A and disables the hidden
+gdbstub switches; direct `XemuLaunchSettings.Validate()` still rejects invalid
+combinations.
+
 For the Communicator, `BuildCore2Arguments` emits `voice=1` plus
 `voicemic=0|1`, `voicemicgain=G`, `voiceear=0|1` and `voiceeargain=G` when
 player 1 slot A is selected. xbased patch 0008 reads those options when the

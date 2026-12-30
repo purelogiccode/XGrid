@@ -116,6 +116,15 @@ Rules for every step:
   unsupported audio backend or device, unsupported profiles, card images,
   non-player-1 Communicator, unsupported filters) instead of silently ignoring
   them.
+- [x] Sanitize saved primary-only settings for Core2 launches while keeping
+  them for the primary core: memory-card images and a Communicator outside
+  Player 1 Slot A are dropped for the launch, HDR and the gdbstub are disabled,
+  256 MB RAM is clamped to 128 MB, unsupported audio backends become Auto, and
+  manifest-gated launch options (`audio-wav`, `audio-voice-workers`,
+  `vulkan-device`, `controller-kinds`) are omitted when the manifest lacks
+  them. The Settings draft filters the Communicator slots and disables the
+  hidden gdbstub switches; direct `Validate()` still reports invalid
+  combinations.
 - [x] Add shell tests for Core2 capability detection, launch planning, argument
   building, validation and window title selection.
 - [x] Add Core2 host CLI tests and renderer-choice/UI gating tests beyond the

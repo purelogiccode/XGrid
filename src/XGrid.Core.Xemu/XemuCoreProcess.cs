@@ -335,10 +335,14 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
             arguments.Add(settings.PreferredVulkanDevice.Trim());
         }
 
-        arguments.Add("--controller-kinds");
-        arguments.Add(string.Join(
-            ",",
-            XemuControllerKinds.NormalizePorts(settings.ControllerKinds)));
+        if (settings.ControllerKindsSupported)
+        {
+            arguments.Add("--controller-kinds");
+            arguments.Add(string.Join(
+                ",",
+                XemuControllerKinds.NormalizePorts(settings.ControllerKinds)));
+        }
+
         if (settings.VolumeLimit < 1.0)
         {
             arguments.Add("--volume");

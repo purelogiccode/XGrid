@@ -1667,6 +1667,138 @@ public sealed class XemuLaunchPlanTests : IDisposable
     }
 
     [Fact]
+    public void Create_SanitizesPrimaryOnlySettingsForCore2()
+    {
+        string coreDirectory = Path.Combine(_root, "xbased-sanitized");
+        Directory.CreateDirectory(coreDirectory);
+        string core = Path.Combine(coreDirectory, "XGridCore2.exe");
+        File.WriteAllBytes(core, [0]);
+        File.WriteAllText(
+            Path.Combine(coreDirectory, CoreCapabilities.FileName),
+            """{"core":"xbased","version":"1.4.10","renderers":["VULKAN"],"features":["playback","present","input"]}""");
+        string card = Path.Combine(_root, "cards", "player1-a.img");
+        Directory.CreateDirectory(Path.GetDirectoryName(card)!);
+        File.WriteAllBytes(card, [1]);
+        EmulatorSettings settings = Settings();
+        settings.XemuCorePath = core;
+        settings.RamMb = 256;
+        settings.HardFpu = false;
+        settings.Audio.UseDsp = false;
+        settings.Audio.Backend = AudioBackends.Wasapi;
+        settings.Audio.Device = "Speakers";
+        settings.Audio.VoiceWorkers = 4;
+        settings.Graphics.Hdr = true;
+        settings.Graphics.PreferredVulkanDevice = "AMD Radeon RX 7900 XTX";
+        settings.Developer.GdbEnabled = true;
+        settings.Developer.GdbStartPaused = true;
+        settings.Developer.GdbAllowRemote = true;
+        settings.MemoryCards[0] = card;
+        settings.Communicator.Slot = 3;
+        settings.Input.ControllerKinds =
+            [XemuControllerKinds.SteelBattalion, XemuControllerKinds.Gamepad, XemuControllerKinds.Gamepad, XemuControllerKinds.Gamepad];
+
+        XemuLaunchSettings launch = XemuLaunchPlan.Create(
+            settings, null, 640, 480, Path.Combine(_root, "work"));
+
+        Assert.True(launch.IsXBased);
+        Assert.Empty(launch.Validate());
+        Assert.Equal(128, launch.RamMb);
+        Assert.True(launch.HardFpu);
+        Assert.True(launch.AudioDsp);
+        Assert.Equal(AudioBackends.Auto, launch.AudioBackend);
+        Assert.Equal(string.Empty, launch.AudioDevice);
+        Assert.Equal(string.Empty, launch.AudioWavPath);
+        Assert.Equal(0, launch.VoiceWorkers);
+        Assert.False(launch.Hdr);
+        Assert.Equal(string.Empty, launch.PreferredVulkanDevice);
+        Assert.False(launch.GdbEnabled);
+        Assert.False(launch.GdbStartPaused);
+        Assert.False(launch.GdbAllowRemote);
+        Assert.Empty(launch.MemoryCards);
+        Assert.Equal(CommunicatorSettings.DetachedSlot, launch.CommunicatorSlot);
+        Assert.False(launch.ControllerKindsSupported);
+        Assert.Equal(XemuControllerKinds.Gamepad, launch.ControllerKinds[0]);
+        IReadOnlyList<string> arguments = XemuCoreProcess.BuildCore2Arguments(launch);
+        Assert.DoesNotContain(arguments, argument => string.Equals(argument, "--vulkan-device", StringComparison.Ordinal));
+        Assert.DoesNotContain(arguments, argument => string.Equals(argument, "--audio-wav", StringComparison.Ordinal));
+        Assert.DoesNotContain(arguments, argument => string.Equals(argument, "--audio-device", StringComparison.Ordinal));
+        Assert.DoesNotContain(arguments, argument => string.Equals(argument, "--voice-workers", StringComparison.Ordinal));
+        Assert.DoesNotContain(arguments, argument => string.Equals(argument, "--controller-kinds", StringComparison.Ordinal));
+
+        EmulatorSettings primarySettings = settings.Clone();
+        primarySettings.XemuCorePath = Path.Combine(_root, "firmware", "XGridCore.exe");
+        XemuLaunchSettings primary = XemuLaunchPlan.Create(
+            primarySettings, null, 640, 480, Path.Combine(_root, "work"));
+        Assert.False(primary.IsXBased);
+        Assert.Equal(256, primary.RamMb);
+        Assert.Equal(card, primary.MemoryCards[0]);
+        Assert.Equal(3, primary.CommunicatorSlot);
+        Assert.True(primary.Hdr);
+        Assert.True(primary.GdbEnabled);
+        Assert.Equal(AudioBackends.Wasapi, primary.AudioBackend);
+        Assert.Equal(4, primary.VoiceWorkers);
+        Assert.Equal("AMD Radeon RX 7900 XTX", primary.PreferredVulkanDevice);
+        Assert.True(primary.ControllerKindsSupported);
+        Assert.Equal(XemuControllerKinds.SteelBattalion, primary.ControllerKinds[0]);
+    }
+
+    [Fact]
+    public void Create_GatesCore2AudioVoiceVulkanAndControllerFeaturesByManifest()
+    {
+        string coreDirectory = Path.Combine(_root, "xbased-gated-launch");
+        Directory.CreateDirectory(coreDirectory);
+        string core = Path.Combine(coreDirectory, "XGridCore2.exe");
+        File.WriteAllBytes(core, [0]);
+        string manifest = Path.Combine(coreDirectory, CoreCapabilities.FileName);
+        File.WriteAllText(
+            manifest,
+            """{"core":"xbased","version":"1.4.10","renderers":["VULKAN"],"features":["playback","present","input","audio-wav","audio-voice-workers","vulkan-device","controller-kinds"]}""");
+        EmulatorSettings settings = Settings();
+        settings.XemuCorePath = core;
+        settings.Audio.Backend = AudioBackends.Wav;
+        settings.Audio.VoiceWorkers = 4;
+        settings.Graphics.PreferredVulkanDevice = "AMD Radeon RX 7900 XTX";
+        settings.Communicator.Slot = 0;
+        settings.Input.ControllerKinds =
+            [XemuControllerKinds.SteelBattalion, XemuControllerKinds.Gamepad, XemuControllerKinds.Gamepad, XemuControllerKinds.Gamepad];
+
+        XemuLaunchSettings enabled = XemuLaunchPlan.Create(
+            settings, null, 640, 480, Path.Combine(_root, "work"));
+        Assert.Equal(AudioBackends.Wav, enabled.AudioBackend);
+        Assert.Equal(Path.Combine(_root, "work", "audio.wav"), enabled.AudioWavPath);
+        Assert.Equal(4, enabled.VoiceWorkers);
+        Assert.Equal("AMD Radeon RX 7900 XTX", enabled.PreferredVulkanDevice);
+        Assert.True(enabled.ControllerKindsSupported);
+        Assert.Equal(XemuControllerKinds.SteelBattalion, enabled.ControllerKinds[0]);
+        Assert.Equal(0, enabled.CommunicatorSlot);
+        Assert.Empty(enabled.Validate());
+        IReadOnlyList<string> enabledArguments = XemuCoreProcess.BuildCore2Arguments(enabled);
+        Assert.Contains(enabledArguments, argument => string.Equals(argument, "--audio-wav", StringComparison.Ordinal));
+        Assert.Contains(enabledArguments, argument => string.Equals(argument, "--voice-workers", StringComparison.Ordinal));
+        Assert.Contains(enabledArguments, argument => string.Equals(argument, "--vulkan-device", StringComparison.Ordinal));
+        Assert.Contains(enabledArguments, argument => string.Equals(argument, "--controller-kinds", StringComparison.Ordinal));
+
+        File.WriteAllText(
+            manifest,
+            """{"core":"xbased","version":"1.4.10","renderers":["VULKAN"],"features":["playback","present","input"]}""");
+        XemuLaunchSettings disabled = XemuLaunchPlan.Create(
+            settings, null, 640, 480, Path.Combine(_root, "work"));
+        Assert.Equal(AudioBackends.Auto, disabled.AudioBackend);
+        Assert.Equal(string.Empty, disabled.AudioWavPath);
+        Assert.Equal(0, disabled.VoiceWorkers);
+        Assert.Equal(string.Empty, disabled.PreferredVulkanDevice);
+        Assert.False(disabled.ControllerKindsSupported);
+        Assert.Equal(XemuControllerKinds.Gamepad, disabled.ControllerKinds[0]);
+        Assert.Equal(0, disabled.CommunicatorSlot);
+        Assert.Empty(disabled.Validate());
+        IReadOnlyList<string> disabledArguments = XemuCoreProcess.BuildCore2Arguments(disabled);
+        Assert.DoesNotContain(disabledArguments, argument => string.Equals(argument, "--audio-wav", StringComparison.Ordinal));
+        Assert.DoesNotContain(disabledArguments, argument => string.Equals(argument, "--voice-workers", StringComparison.Ordinal));
+        Assert.DoesNotContain(disabledArguments, argument => string.Equals(argument, "--vulkan-device", StringComparison.Ordinal));
+        Assert.DoesNotContain(disabledArguments, argument => string.Equals(argument, "--controller-kinds", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void DescribeProblem_ReportsAMissingExplicitCore()
     {
         var settings = Settings();

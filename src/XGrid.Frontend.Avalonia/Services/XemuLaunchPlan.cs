@@ -66,6 +66,10 @@ public static class XemuLaunchPlan
         CoreCapabilities? capabilities = CoreCapabilities.Read(core);
         bool xbased = capabilities?.IsXBased == true;
         bool core2AudioDevice = xbased && capabilities?.HasFeature(CoreFeature.AudioDevice) == true;
+        bool core2AudioWav = xbased && capabilities?.HasFeature(CoreFeature.AudioWav) == true;
+        bool core2VoiceWorkers = xbased && capabilities?.HasFeature(CoreFeature.AudioVoiceWorkers) == true;
+        bool core2VulkanDevice = xbased && capabilities?.HasFeature(CoreFeature.VulkanDevice) == true;
+        bool core2ControllerKinds = xbased && capabilities?.HasFeature(CoreFeature.ControllerKinds) == true;
         bool core2ShaderRuntime = xbased && capabilities?.HasFeature(CoreFeature.ShaderRuntime) == true;
         bool core2PortForward = xbased && capabilities?.HasFeature(CoreFeature.NetworkPortForward) == true;
         bool core2ExclusiveFullscreen = xbased && capabilities?.HasFeature(CoreFeature.ExclusiveFullscreen) == true;
@@ -74,6 +78,17 @@ public static class XemuLaunchPlan
         string shaderRuntimePath = xbased
             ? core2ShaderRuntime ? settings.Graphics.ShaderRuntimePath : string.Empty
             : settings.Graphics.ShaderRuntimePath;
+        string preferredVulkanDevice = xbased
+            ? core2VulkanDevice ? settings.Graphics.PreferredVulkanDevice : string.Empty
+            : settings.Graphics.PreferredVulkanDevice;
+        string audioBackend = settings.Audio.Backend;
+        if (xbased
+            && (audioBackend is not (AudioBackends.Auto or AudioBackends.None or AudioBackends.Sdl or AudioBackends.Wav)
+                || (string.Equals(audioBackend, AudioBackends.Wav, StringComparison.Ordinal) && !core2AudioWav)))
+        {
+            audioBackend = AudioBackends.Auto;
+        }
+
         string audioDevice = xbased
             ? core2AudioDevice
               && (string.Equals(settings.Audio.Backend, AudioBackends.Auto, StringComparison.Ordinal)
@@ -81,6 +96,11 @@ public static class XemuLaunchPlan
                 ? settings.Audio.Device
                 : string.Empty
             : settings.Audio.Device;
+        int voiceWorkers = xbased
+            ? core2VoiceWorkers ? settings.Audio.VoiceWorkers : 0
+            : settings.Audio.VoiceWorkers;
+        bool controllerKindsSupported = !xbased || core2ControllerKinds;
+        bool hdr = !xbased && settings.Graphics.Hdr;
         string? firmwareDirectory = XemuPaths.FindFirmwareDirectory(core);
 
         string dvd = discPath ?? settings.DvdPath;
@@ -146,7 +166,7 @@ public static class XemuLaunchPlan
             eepromRegion);
         int hdrPaperWhiteNits = HdrPaperWhite.Resolve(
             settings.Graphics.HdrPaperWhiteNits,
-            settings.Graphics.Hdr
+            hdr
                 && settings.Graphics.HdrPaperWhiteNits == GraphicsSettings.HdrPaperWhiteAuto
                 ? DisplayHdrProbe.ProbeInfo().SdrWhiteLevelNits
                 : null);
@@ -240,11 +260,11 @@ public static class XemuLaunchPlan
             NetworkDns = networkDns,
             PcapInterface = pcapInterface,
             NatForwardPorts = natForwardPorts,
-            RamMb = chihiro ? 128 : settings.RamMb,
-            GdbEnabled = settings.Developer.GdbEnabled,
+            RamMb = chihiro ? 128 : xbased ? settings.RamMb == 64 ? 64 : 128 : settings.RamMb,
+            GdbEnabled = !xbased && settings.Developer.GdbEnabled,
             GdbPort = settings.Developer.GdbPort,
-            GdbStartPaused = settings.Developer.GdbStartPaused,
-            GdbAllowRemote = settings.Developer.GdbAllowRemote,
+            GdbStartPaused = !xbased && settings.Developer.GdbStartPaused,
+            GdbAllowRemote = !xbased && settings.Developer.GdbAllowRemote,
             // The display control publishes 1x1 before its first layout pass.
             WindowWidth = Math.Max(64, width),
             WindowHeight = Math.Max(64, height),
@@ -268,14 +288,14 @@ public static class XemuLaunchPlan
             ShaderPreset = settings.Graphics.ShaderPreset,
             ShaderPresetParams = settings.Graphics.ShaderPresetParams,
             ShaderRuntimePath = shaderRuntimePath,
-            PreferredVulkanDevice = settings.Graphics.PreferredVulkanDevice,
+            PreferredVulkanDevice = preferredVulkanDevice,
             Filtering = settings.Graphics.Filtering,
             StartupSize = settings.Graphics.StartupSize,
             VSync = settings.Graphics.VSync,
             PresentMode = xbased
                 ? core2PresentModes ? settings.Graphics.PresentMode : GraphicsSettings.PresentModeAuto
                 : settings.Graphics.PresentMode,
-            Hdr = settings.Graphics.Hdr,
+            Hdr = hdr,
             HdrFormat = settings.Graphics.HdrFormat,
             HdrPaperWhiteNits = hdrPaperWhiteNits,
             HdrPeakNits = hdrPeakNits,
@@ -288,20 +308,20 @@ public static class XemuLaunchPlan
             Fit = settings.Graphics.Fit,
             AvPack = settings.Graphics.AvPack,
             SkipBootAnimation = settings.SkipBootAnimation,
-            HardFpu = settings.HardFpu,
+            HardFpu = xbased || settings.HardFpu,
             CacheShaders = settings.CacheShaders,
             MediaReadahead = settings.MediaReadahead,
             ShowMenuBar = false,
-            AudioDsp = settings.Audio.UseDsp,
+            AudioDsp = xbased || settings.Audio.UseDsp,
             AudioDspJit = settings.Audio.UseDspJit,
             Hrtf = settings.Audio.Hrtf,
             AudioSurround = settings.Audio.Surround,
             VolumeLimit = settings.Audio.VolumeLimit,
-            VoiceWorkers = settings.Audio.VoiceWorkers,
-            AudioBackend = settings.Audio.Backend,
+            VoiceWorkers = voiceWorkers,
+            AudioBackend = audioBackend,
             AudioDevice = audioDevice,
             AudioLatencyMilliseconds = settings.Audio.LatencyMs,
-            AudioWavPath = string.Equals(settings.Audio.Backend, AudioSettings.BackendWav, StringComparison.Ordinal)
+            AudioWavPath = string.Equals(audioBackend, AudioSettings.BackendWav, StringComparison.Ordinal)
                 ? Path.Combine(workingDirectory, "audio.wav")
                 : string.Empty,
             DisplaySinkName = string.Empty,
@@ -317,11 +337,16 @@ public static class XemuLaunchPlan
             // board. Letting the core auto-bind an Xbox pad puts it on the same
             // USB bus as the cabinet devices and can make the core abort.
             InputAutoBind = !chihiro,
-            ControllerKinds = chihiro
+            ControllerKinds = chihiro || (xbased && !core2ControllerKinds)
                 ? XemuControllerKinds.Defaults()
                 : XemuControllerKinds.NormalizePorts(settings.Input.ControllerKinds),
-            MemoryCards = chihiro ? [] : [.. settings.MemoryCards],
-            CommunicatorSlot = chihiro ? CommunicatorSettings.DetachedSlot : communicator.Slot,
+            ControllerKindsSupported = controllerKindsSupported,
+            MemoryCards = chihiro || xbased ? [] : [.. settings.MemoryCards],
+            CommunicatorSlot = chihiro
+                ? CommunicatorSettings.DetachedSlot
+                : xbased && communicator.Slot != 0
+                    ? CommunicatorSettings.DetachedSlot
+                    : communicator.Slot,
             CommunicatorMicrophoneEnabled = communicator.MicrophoneEnabled,
             CommunicatorMicrophoneGain = communicator.MicrophoneGainPercent / 100.0,
             CommunicatorEarpieceEnabled = communicator.EarpieceEnabled,
