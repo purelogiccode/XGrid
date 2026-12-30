@@ -289,8 +289,9 @@ return `ERR` with a stable status so the shell can degrade cleanly.
   FIFO; `STATS` reports the active mode through `hle_present_get_present_mode()`.
   The manifest advertises `present-mode-advanced`, Settings offers Mailbox,
   Immediate and VRR for Core2 when listed, and host, launch-plan and shell tests
-  cover the mapping; a live smoke verifies the active `STATS` mode for V-Sync,
-  Mailbox, Immediate and VRR.
+  cover the mapping; a manifest without the feature forces Auto and omits
+  `--present-mode` so older builds launch cleanly, and a live smoke verifies
+  the active `STATS` mode for V-Sync, Mailbox, Immediate and VRR.
 - [x] Map exclusive fullscreen to Core2: `--fullscreen-exclusive` makes
   `XGridCore2` select the current display's largest mode through
   `SDL_SetWindowFullscreenMode()` when entering fullscreen (startup, F11,

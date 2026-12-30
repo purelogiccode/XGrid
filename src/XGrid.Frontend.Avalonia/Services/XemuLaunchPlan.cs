@@ -70,6 +70,7 @@ public static class XemuLaunchPlan
         bool core2PortForward = xbased && capabilities?.HasFeature(CoreFeature.NetworkPortForward) == true;
         bool core2ExclusiveFullscreen = xbased && capabilities?.HasFeature(CoreFeature.ExclusiveFullscreen) == true;
         bool core2SystemLinkTunnel = xbased && capabilities?.HasFeature(CoreFeature.SystemLinkTunnel) == true;
+        bool core2PresentModes = xbased && capabilities?.HasFeature(CoreFeature.PresentModeAdvanced) == true;
         string shaderRuntimePath = xbased
             ? core2ShaderRuntime ? settings.Graphics.ShaderRuntimePath : string.Empty
             : settings.Graphics.ShaderRuntimePath;
@@ -271,7 +272,9 @@ public static class XemuLaunchPlan
             Filtering = settings.Graphics.Filtering,
             StartupSize = settings.Graphics.StartupSize,
             VSync = settings.Graphics.VSync,
-            PresentMode = settings.Graphics.PresentMode,
+            PresentMode = xbased
+                ? core2PresentModes ? settings.Graphics.PresentMode : GraphicsSettings.PresentModeAuto
+                : settings.Graphics.PresentMode,
             Hdr = settings.Graphics.Hdr,
             HdrFormat = settings.Graphics.HdrFormat,
             HdrPaperWhiteNits = hdrPaperWhiteNits,

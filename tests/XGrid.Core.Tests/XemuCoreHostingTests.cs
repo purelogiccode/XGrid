@@ -370,7 +370,6 @@ public sealed class XemuCoreHostingTests : IDisposable
                 "--fxaa", "1",
                 "--downsample", "2",
                 "--vsync", "0",
-                "--present-mode", "auto",
                 "--controller-kinds", "gamepad,gamepad,gamepad,gamepad",
                 @"C:\games\game.iso",
                 "ram=128",
@@ -655,7 +654,9 @@ public sealed class XemuCoreHostingTests : IDisposable
         Assert.Equal("1", ArgumentAfter(settings with { VSync = true }, "--vsync"));
         Assert.Equal("1", ArgumentAfter(settings with { PresentMode = "vsync" }, "--vsync"));
         Assert.Equal("0", ArgumentAfter(settings with { VSync = false, PresentMode = "auto" }, "--vsync"));
-        Assert.Equal("auto", ArgumentAfter(settings, "--present-mode"));
+        Assert.DoesNotContain(
+            XemuCoreProcess.BuildCore2Arguments(settings),
+            argument => string.Equals(argument, "--present-mode", StringComparison.Ordinal));
         Assert.Equal("vsync", ArgumentAfter(settings with { PresentMode = "vsync" }, "--present-mode"));
         Assert.Equal("mailbox", ArgumentAfter(settings with { PresentMode = "mailbox" }, "--present-mode"));
         Assert.Equal("immediate", ArgumentAfter(settings with { PresentMode = "immediate" }, "--present-mode"));
