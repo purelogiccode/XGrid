@@ -42,7 +42,15 @@ if (Test-Path $work) { Remove-Item -Recurse -Force $work }
 $dataDir = Join-Path $work 'data'
 New-Item -ItemType Directory -Force $dataDir | Out-Null
 $portFile = Join-Path $work 'control.port'
+$videoPath = Join-Path $work 'smoke-recording.avi'
 $token = [Guid]::NewGuid().ToString('N')
+
+function Decode-ControlText([string]$Reply) {
+    if (-not $Reply.StartsWith('OK ')) {
+        throw "Expected OK text reply, got: $Reply"
+    }
+    return [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($Reply.Substring(3)))
+}
 
 function Stop-CoreProcess {
     param([System.Diagnostics.Process]$Process)
@@ -125,7 +133,28 @@ try {
     }
     if (-not $statsOk) { throw 'Timed out waiting for STATS.' }
 
+    Start-Sleep -Milliseconds 1000
+    if ((Decode-ControlText (Send-Control 'RECORD EXTENSION')) -ne 'avi') {
+        throw 'Core2 did not report the AVI recording extension.'
+    }
+    if ((Decode-ControlText (Send-Control 'RECORD ENCODER')) -ne 'mjpeg') {
+        throw 'Core2 did not report the MJPEG recording encoder.'
+    }
+    $encodedVideo = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($videoPath))
+    $recordStart = Send-Control "RECORD START $encodedVideo 30 80 auto"
+    if ($recordStart -ne 'OK') { throw "RECORD START failed: $recordStart" }
     Start-Sleep -Milliseconds 1500
+    $recordStop = Send-Control 'RECORD STOP'
+    if ($recordStop -ne 'OK') { throw "RECORD STOP failed: $recordStop" }
+    Start-Sleep -Milliseconds 300
+    if ((Send-Control 'RECORD STATUS') -ne 'OK 0') {
+        throw 'Core2 still reports an active recording after STOP.'
+    }
+    $recordError = Decode-ControlText (Send-Control 'RECORD ERROR')
+    if ($recordError.Length -gt 0) {
+        throw "Core2 reported a recording error: $recordError"
+    }
+
     $shot = Send-Control 'SCREENSHOT'
     if (-not $shot.StartsWith('OK')) { throw "SCREENSHOT failed: $shot" }
     Start-Sleep -Milliseconds 1000
@@ -170,4 +199,21 @@ if ($stderr -notmatch 'present: ready') {
 if ($stderr -notmatch 'screenshot: saved') {
     throw "XGridCore2 did not save a screenshot. Log: $logPath"
 }
-Write-Output "CORE2 SMOKE OK: $Exe booted $Disc, captured a screenshot and quit cleanly."
+if (-not (Test-Path -LiteralPath $videoPath)) {
+    throw "XGridCore2 did not write the smoke recording. Log: $logPath"
+}
+$videoBytes = [System.IO.File]::ReadAllBytes($videoPath)
+if ($videoBytes.Length -lt 4096) {
+    throw "The smoke recording is too small ($($videoBytes.Length) bytes)."
+}
+$videoAscii = [Text.Encoding]::ASCII.GetString($videoBytes)
+if ($videoAscii.Substring(0, 4) -ne 'RIFF' -or
+    $videoAscii.Substring(8, 4) -ne 'AVI ') {
+    throw 'The smoke recording is not an AVI file.'
+}
+foreach ($marker in @('MJPG', '00dc', '01wb', 'idx1')) {
+    if ($videoAscii.IndexOf($marker, [StringComparison]::Ordinal) -lt 0) {
+        throw "The smoke recording is missing the $marker marker."
+    }
+}
+Write-Output "CORE2 SMOKE OK: $Exe booted $Disc, captured a screenshot and recording, and quit cleanly."

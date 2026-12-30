@@ -173,6 +173,7 @@ static struct {
     /* a picture of the next refresh (hle_present_shot): its image copied
      * into buf after the pass */
     char shot_path[512];
+    int shot_quality;           /* JPEG quality, 1-100 */
     bool shot_want, shot_can;   /* asked; the images can be copied from */
     bool shot_game;             /* the game's picture only, the bars around it left out */
     VkRect2D shot_rect;         /* the part copied (hle_present_end) */
@@ -2150,6 +2151,7 @@ static void sl_sync(void)
 void hle_present_shot(const char *path)
 {
     snprintf(g_ps.shot_path, sizeof(g_ps.shot_path), "%s", path);
+    g_ps.shot_quality = 90;
     g_ps.shot_game = false;
     g_ps.shot_want = true;
 }
@@ -2157,6 +2159,15 @@ void hle_present_shot(const char *path)
 void hle_present_shot_game(const char *path)
 {
     snprintf(g_ps.shot_path, sizeof(g_ps.shot_path), "%s", path);
+    g_ps.shot_quality = 90;
+    g_ps.shot_game = true;
+    g_ps.shot_want = true;
+}
+
+void hle_present_shot_game_quality(const char *path, int quality)
+{
+    snprintf(g_ps.shot_path, sizeof(g_ps.shot_path), "%s", path);
+    g_ps.shot_quality = quality < 1 ? 1 : quality > 100 ? 100 : quality;
     g_ps.shot_game = true;
     g_ps.shot_want = true;
 }
@@ -2281,6 +2292,7 @@ static struct {
     int busy;                   /* (atomic) a thread has the buffer */
     uint64_t value;             /* the timeline's value of the pass with the copy */
     uint32_t w, h;
+    int quality;
     bool rgba;
     unsigned turn;              /* Android: as the window's image was turned (ps_rect) */
     char path[512];
@@ -2333,7 +2345,7 @@ static void shot_write(void)
         }
         errno = 0;
         const int written = png ? stbi_write_png(path, (int)w, (int)h, 3, rgb, (int)w * 3)
-                                : stbi_write_jpg(path, (int)w, (int)h, 3, rgb, 90);
+                                : stbi_write_jpg(path, (int)w, (int)h, 3, rgb, g_sj.quality);
         if (written) {
             hle_log("xbased-hle-back", "present: picture %ux%u in %s (%.0f ms)", w, h, path,
                     (double)(hle_now_ns() - t0) / 1e6);
@@ -2402,6 +2414,7 @@ static void shot_start(uint64_t value, uint32_t w, uint32_t h)
     g_sj.value = value;
     g_sj.w = w;
     g_sj.h = h;
+    g_sj.quality = g_ps.shot_quality;
 #ifdef PS_TURNS
     g_sj.turn = g_turn;
 #endif

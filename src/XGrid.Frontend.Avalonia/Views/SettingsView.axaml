@@ -1772,7 +1772,7 @@
               <StackPanel Spacing="16">
                 <StackPanel Spacing="3">
                   <TextBlock Text="Video recording" Classes="h3" />
-                  <TextBlock Text="The core captures its final composed picture and writes an MP4 video. The shell never receives or processes the frames."
+                  <TextBlock Text="{Binding RecordingFormatHint}"
                              Classes="hint" TextWrapping="Wrap" />
                 </StackPanel>
                 <Border Classes="divider" />
@@ -1807,8 +1807,8 @@
 
                 <Grid ColumnDefinitions="*,Auto">
                   <StackPanel Spacing="2" VerticalAlignment="Center">
-                    <TextBlock Text="Hardware encoder" Classes="label" />
-                    <TextBlock Text="Encoder preference for new recordings. Hardware falls back to software when unavailable."
+                    <TextBlock Text="{Binding RecordingEncoderHeading}" Classes="label" />
+                    <TextBlock Text="{Binding RecordingEncoderHint}"
                                Classes="hint" TextWrapping="Wrap" />
                   </StackPanel>
                   <ComboBox Grid.Column="1" Width="220"

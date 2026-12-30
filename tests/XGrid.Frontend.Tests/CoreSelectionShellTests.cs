@@ -392,6 +392,40 @@ public sealed class CoreSelectionShellTests : IDisposable
     }
 
     [Fact]
+    public void ExplicitCore2RecordingManifest_OffersMjpegRecordingSettings()
+    {
+        string coreDirectory = Path.Combine(_directory, "core2-recording");
+        Directory.CreateDirectory(coreDirectory);
+        string core = Path.Combine(coreDirectory, "XGridCore2.exe");
+        File.WriteAllBytes(core, [0]);
+        File.WriteAllText(
+            Path.Combine(coreDirectory, CoreCapabilities.FileName),
+            """{"core":"xbased","version":"1.4.10","build":"abc123","renderers":["VULKAN"],"audioDrivers":["sdl"],"features":["playback","present","input","recording"]}""");
+        var store = new SettingsStore(_directory);
+        EmulatorSettings saved = store.Load();
+        saved.CoreSelection = EmulatorSettings.CoreSelectionExplicit;
+        saved.XemuCorePath = core;
+        saved.Recording.Encoder = RecordingEncoders.Nvenc;
+        store.Save(saved);
+
+        _headless.Run(() =>
+        {
+            using var shell = new MainWindowViewModel();
+            SettingsViewModel settings = shell.Settings;
+
+            Assert.True(settings.ShowRecordingSettings);
+            KeyedOption encoder = Assert.Single(settings.RecordingEncoderOptions);
+            Assert.Equal(RecordingEncoders.Auto, encoder.Key);
+            Assert.Equal("MJPEG AVI (Core2)", encoder.Label);
+            Assert.Equal(RecordingEncoders.Auto, settings.SelectedRecordingEncoder?.Key);
+            Assert.Equal("Video encoder", settings.RecordingEncoderHeading);
+            Assert.Contains("MJPEG AVI", settings.RecordingEncoderHint, StringComparison.Ordinal);
+            Assert.Contains("MJPEG AVI", settings.RecordingFormatHint, StringComparison.Ordinal);
+            return true;
+        });
+    }
+
+    [Fact]
     public void ExplicitPrimaryManifest_KeepsPrimarySettingsAvailable()
     {
         string coreDirectory = Path.Combine(_directory, "primary-core");
@@ -421,6 +455,10 @@ public sealed class CoreSelectionShellTests : IDisposable
             Assert.True(settings.ShowChihiroSettings);
             Assert.True(settings.ShowSaveStateSettings);
             Assert.True(settings.ShowRecordingSettings);
+            Assert.Equal("Hardware encoder", settings.RecordingEncoderHeading);
+            Assert.Equal(
+                RecordingEncoders.All.Count,
+                settings.RecordingEncoderOptions.Count);
             Assert.True(settings.ShowGuestMemorySettings);
             Assert.True(settings.ShowHdrSettings);
             Assert.True(settings.ShowNetworkLanSettings);

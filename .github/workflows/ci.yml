@@ -691,7 +691,7 @@ jobs:
           foreach ($feature in @(
               'playback', 'present', 'input', 'stats', 'diagnostics', 'events',
               'screenshots', 'save-states', 'guest-memory', 'cheats', 'mods',
-              'input-recording', 'tas', 'frame-hash', 'network-nat',
+              'recording', 'input-recording', 'tas', 'frame-hash', 'network-nat',
               'network-lan-udp', 'console-profile', 'vulkan-device')) {
             if (@($manifest.features) -notcontains $feature) {
               throw "The Core2 manifest is missing feature '$feature'."

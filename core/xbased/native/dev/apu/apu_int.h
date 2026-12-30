@@ -147,6 +147,10 @@ void apu_out_stats(uint32_t *callbacks, uint32_t *short_callbacks);
  * run starts, closed and header finalized at exit). */
 void nc_audio_set_wav(const char *path);
 void nc_audio_close_wav(void);
+/* XGrid: capture the mixed output as raw 48 kHz 16-bit stereo PCM while a
+ * video recording is active (path: spool file, stopped by record_stop). */
+void nc_audio_record_start(const char *path);
+void nc_audio_record_stop(void);
 /* XGrid: select an SDL playback device by name (empty: the system default). */
 void nc_audio_set_device(const char *name);
 
