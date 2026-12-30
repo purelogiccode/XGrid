@@ -267,11 +267,12 @@ return `ERR` with a stable status so the shell can degrade cleanly.
 
 ## 5. Input, presentation and pacing
 
-- [x] Read the XGDI v4 shared-input section on Windows: four pads, speed and
-  rumble return.
-- [ ] Read and verify the XGDI v4 shared-input section on POSIX hosts (the
-  host has the shared-memory-file path; the Windows host carries the verified
-  gate).
+- [x] Read the XGDI shared-input section on Windows: four pads, speed, rumble
+  return, the shell publish timestamp inside each pad seqlock and the rolling
+  shell-to-controller input delivery latency window reported through `STATS`.
+- [ ] Read and verify the XGDI v5 shared-input section on POSIX hosts (the
+  host has the shared-memory-file path and the same latency window; the
+  Windows host carries the verified gate).
 - [x] Mouse record and capture flag on the XGDI section: click-to-capture
   relative mouse mode in the `Console2` window, accumulated relative motion and
   five buttons in the record, consumed capture click, and release on Esc, focus
@@ -373,8 +374,13 @@ return `ERR` with a stable status so the shell can degrade cleanly.
   the gating and environment mapping; a live smoke covers a valid Unicode
   override and missing/directory invalid paths falling back to the program
   search.
-- [ ] Per-frame path has no shell dependency and remains allocation-free in hot
-  loops; measure first-frame, frame time, 1% low and input latency.
+- [x] Per-frame path has no shell dependency: the core owns presentation,
+  capture and overlays, and the shell reads only the shared display counters
+  and input sink. `scripts/core-performance.ps1` measures first-frame time,
+  steady frame time, 1% low, input delivery latency and peak core memory for
+  the primary core and Core2 against recorded baselines in
+  `benchmarks/core-performance/`; the hot input and presentation loops add no
+  per-frame shell call or heap allocation.
 
 ## 6. Media, saves and compatibility
 
@@ -534,9 +540,10 @@ return `ERR` with a stable status so the shell can degrade cleanly.
 
 ## Milestones
 
-1. **M1 — Launchable secondary core**: identity/path detection, manifest,
-   Core2-shaped launch plan/arguments, `Console2` window lookup, XGDI v4 input
-   and validation; explicit Core2 path works from the shell. *(in progress)*
+1. **M1 - Launchable secondary core**: identity/path detection, manifest,
+   Core2-shaped launch plan/arguments, `Console2` window lookup, XGDI input
+   validation and latency reporting; explicit Core2 path works from the shell.
+   *(in progress)*
 2. **M2 — Playable baseline**: control channel baseline/statistics/events,
    screenshots, data folder, settings-to-core-option mapping and core-drawn
    display options.
