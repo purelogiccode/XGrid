@@ -106,6 +106,18 @@ public sealed record XemuLaunchSettings
     /// </summary>
     public string ModsDirectory { get; init; } = string.Empty;
 
+    /// <summary>Gets the core flavor: <c>xgrid</c> (xemu lineage) or <c>xbased</c> (Core2).</summary>
+    public string CoreFlavor { get; init; } = CoreFlavorXGrid;
+
+    /// <summary>The xemu-lineage primary core key.</summary>
+    public const string CoreFlavorXGrid = "xgrid";
+
+    /// <summary>The xbased secondary core key.</summary>
+    public const string CoreFlavorXBased = "xbased";
+
+    /// <summary>Gets a value indicating whether this launch uses the xbased secondary core.</summary>
+    public bool IsXBased => string.Equals(CoreFlavor, CoreFlavorXBased, StringComparison.OrdinalIgnoreCase);
+
     /// <summary>Gets the machine: <c>xbox</c> or <c>chihiro</c>.</summary>
     public string Machine { get; init; } = MachineXbox;
 
@@ -688,7 +700,28 @@ public sealed record XemuLaunchSettings
             }
         }
 
-        if (IsChihiro)
+        if (IsXBased)
+        {
+            if (IsChihiro)
+            {
+                errors.Add("The secondary xbased core does not support Sega Chihiro yet.");
+            }
+
+            if (RamMb is not (64 or 128))
+            {
+                errors.Add($"The secondary xbased core supports 64 or 128 MB guest RAM, not {RamMb}.");
+            }
+
+            if (string.IsNullOrWhiteSpace(DvdPath))
+            {
+                errors.Add("The secondary xbased core needs a disc image or game folder.");
+            }
+            else if (!MediaPathExists(DvdPath))
+            {
+                errors.Add($"The disc image or game folder does not exist: {DvdPath}");
+            }
+        }
+        else if (IsChihiro)
         {
             RequireFile(errors, "Chihiro BIOS", ChihiroBiosPath);
             RequireFile(errors, "media-board flash", ChihiroMediaboardPath);
@@ -925,6 +958,12 @@ public sealed record XemuLaunchSettings
             && !string.Equals(Renderer, "NULL", StringComparison.Ordinal))
         {
             errors.Add($"Unknown renderer '{Renderer}'.");
+        }
+
+        if (!string.Equals(CoreFlavor, CoreFlavorXGrid, StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(CoreFlavor, CoreFlavorXBased, StringComparison.OrdinalIgnoreCase))
+        {
+            errors.Add($"Unknown core flavor '{CoreFlavor}'.");
         }
 
         if (PresentMode is not ("auto" or "vsync" or "mailbox" or "immediate" or "vrr"))
@@ -1184,23 +1223,26 @@ public sealed record XemuLaunchSettings
                 $"Communicator earpiece gain must be between 0 and 2, not {CommunicatorEarpieceGain}.");
         }
 
-        var cards = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        for (int i = 0; i < MemoryCards.Length; i++)
+        if (!IsXBased)
         {
-            string path = MemoryCards[i];
-            if (string.IsNullOrWhiteSpace(path))
+            var cards = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            for (int i = 0; i < MemoryCards.Length; i++)
             {
-                continue;
-            }
+                string path = MemoryCards[i];
+                if (string.IsNullOrWhiteSpace(path))
+                {
+                    continue;
+                }
 
-            if (!File.Exists(path))
-            {
-                errors.Add(
-                    $"The memory card for player {(i / 2) + 1} slot {(char)('A' + (i % 2))} was not found: {path}");
-            }
-            else if (!cards.Add(path))
-            {
-                errors.Add($"The same memory card is used by more than one slot: {path}");
+                if (!File.Exists(path))
+                {
+                    errors.Add(
+                        $"The memory card for player {(i / 2) + 1} slot {(char)('A' + (i % 2))} was not found: {path}");
+                }
+                else if (!cards.Add(path))
+                {
+                    errors.Add($"The same memory card is used by more than one slot: {path}");
+                }
             }
         }
 

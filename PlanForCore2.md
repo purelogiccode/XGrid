@@ -1,0 +1,213 @@
+# XGrid Core2 implementation plan
+
+Core2 is the **secondary emulation core** in XGrid: the xbased 1.4.10 core under
+`core/xbased/` hosted by `core/xgrid2/` as `XGridCore2.exe`. The primary core
+remains the xemu-lineage `XGridCore.exe` under `core/xgrid/`; the Avalonia shell
+owns the interface and every emulated pixel stays in the core process.
+
+Status legend: `[ ]` not started, `[x]` done.
+
+Rules for every step:
+
+- The shell never receives, copies, filters or draws a frame. Core2 opens its
+  own `Console2` window, presents through its Vulkan swapchain and draws its own
+  overlays.
+- Core2 is a service: one process per launch, loopback control channel with the
+  XGrid protocol, XGDI shared-memory input and the same launch/data contracts
+  where Core2 supports them.
+- Core2 stays a separate GPL-3.0-or-later program. Upstream changes under
+  `core/xbased/` are recorded in `core/xbased-patches/`.
+- Every capability the shell offers is gated by the core manifest
+  (`xgrid-core.json`, `core: "xbased"` and `features`), never by guessing from
+  the executable name.
+- Do not claim parity for a feature until it has a focused test and, where it
+  affects play, a reference-title check or benchmark.
+
+## 1. Core tree and fallback foundation
+
+- [x] Import xbased 1.4.10 sources at `core/xbased/` with provenance.
+- [x] Remove xbased's dashboard, menus, launcher and front-end UI from the
+  tracked core tree; keep only the emulation core libraries, core tests, shaders
+  and dependency fetcher.
+- [x] Move the presentation, vsync and ASLR host pieces Core2 needs into
+  `core/xgrid2/` and build `XGridCore2.exe` as a separate program.
+- [x] Record the UI-removal edits in `core/xbased-patches/0001-remove-xbased-ui.md`.
+- [x] Keep the retained `core/xbased/` sources identical to the
+  `References2/xbased-1.4.10` snapshot except for the recorded edits.
+
+## 2. Core identity, paths and selection
+
+- [x] Parse the manifest `core` id (`xgrid` / `xbased`) and `features` list in
+  `CoreCapabilities`; expose `IsXBased` and feature queries.
+- [x] Resolve the secondary core through `XGRID_CORE2`, packaged
+  `core/xgrid2/XGridCore2.exe` and built `core/dist/xgrid2/XGridCore2.exe`.
+- [ ] Add a Settings core selector (Primary / Secondary / explicit path) with
+  availability diagnostics and a per-title core override.
+- [ ] Gate Settings and title-override controls by the selected core's features
+  (renderer, audio backend, save states, recording, cheats, memory cards,
+  network, …) instead of showing xemu-only options for Core2.
+- [x] Make renderer choices understand the Core2 manifest (Vulkan-only
+  secondary core).
+- [ ] Make diagnostics, session metadata and logs name the active core and its
+  manifest version/build.
+
+## 3. Launch contract
+
+- [x] Shell launch plan detects a Core2 manifest and skips xemu-only firmware,
+  EEPROM and HDD-image requirements; Core2 needs a disc image or game folder,
+  not a BIOS/MCPX/HDD.
+- [x] Build Core2 arguments and environment from `XemuLaunchSettings`:
+  working/data directory, window size, fullscreen, disc, picture options,
+  input sink, control file/token and basic Core2 core options.
+- [x] Map shell settings to xbased core options: render scale, audio/HRTF,
+  guest RAM, AV pack, language and PAL-60; validate RAM against Core2's
+  64/128 MB support.
+- [ ] Map the remaining shell settings (video flags, shader mode, network mode,
+  controller kinds) and validate/clamp them before launch.
+- [x] Launch Core2 without writing or passing a xemu-only `xemu.toml`; keep the
+  same process job, high-priority, log capture and graceful stop lifecycle.
+- [x] Locate the Core2 `Console2` window for focus, keep-above and close.
+- [x] Pass the shell working directory to Core2 as its data directory and
+  reject Sega Chihiro launches until Core2 supports them.
+- [ ] Define and test the full Core2 data folder layout under the shell working
+  directory (HDD memory filesystem, HLE/shader caches, screenshots, save
+  states, logs).
+- [ ] Explicitly report every unsupported launch combination (headless display
+  sink, xemu-only options) instead of silently ignoring them.
+- [x] Add shell tests for Core2 capability detection, launch planning, argument
+  building, validation and window title selection.
+- [ ] Add Core2 host CLI tests and renderer-choice/UI gating tests beyond the
+  launch foundation.
+
+## 4. Control channel and host services
+
+Core2 must implement the same line protocol and response shapes as the primary
+core for every command the shell enables. Unknown or unsupported commands must
+return `ERR` with a stable status so the shell can degrade cleanly.
+
+- [ ] Baseline playback: `PING`, `HELLO`, `PAUSE`, `STEP`, `SPEED`,
+  `SPEED_GET`, `SPEED_SET`, `STOP`, `QUIT`, `WINDOW FULLSCREEN`.
+- [ ] Statistics and events: `STATS`, `STATS_SUBSCRIBE`, `STATS_EXT`, `EVENTS`,
+  `DIAGNOSTICS` with the shell's binary/text layouts.
+- [ ] Presentation: `DISPLAY FILTER`, overlay, color, geometry, crop,
+  anisotropy, FXAA, downsample, preset/preset-params, frame-rate limit and
+  frame-skip commands with xbased's available implementations.
+- [ ] Screenshots: `SCREENSHOT` writes a core-side PNG to the configured
+  directory and reports errors.
+- [ ] Save states: `SNAPSHOT REFRESH/STATUS/COUNT/NAME/SIZE/SAVE/LOAD/DELETE`
+  over xbased's native state store, including automatic/session snapshots and
+  state compatibility rules.
+- [ ] Disc operations: `DISC LOAD/EJECT/STATUS/ERROR` or a documented
+  unsupported result where the xbased core cannot swap a disc live.
+- [ ] Guest memory: `MEMORY SIZE/READ/WRITE/HASH`, frame hash and the
+  debugger/cheat write path, restricted to guest RAM.
+- [ ] Audio commands: backend/device status and live volume/pause controls that
+  Core2 actually supports.
+- [ ] Memory units and peripherals: `XMU` attach/detach/status/path and
+  controller/communicator mapping.
+- [ ] Cheats and mods: xbased core cheat/mods hooks, manifest handoff and cheat
+  runtime commands.
+- [ ] Input recording/replay and TAS commands, plus frame-hash verification.
+- [ ] Video/audio recording where Core2 can capture its own Vulkan picture and
+  mixed audio; otherwise report the capability as absent.
+
+## 5. Input, presentation and pacing
+
+- [x] Read the XGDI v4 shared-input section on Windows: four pads, speed and
+  rumble return.
+- [ ] Read the XGDI v4 shared-input section on POSIX hosts and add the mouse
+  record and capture flag on every host.
+- [ ] Map the shell pad buttons/sticks/triggers exactly to xbased's `NcPadState`
+  including black/white, thumb clicks and controller-kind differences.
+- [ ] Keep the standalone keyboard fallback and SDL controller path when no
+  shell input section is supplied.
+- [ ] Window management: `Console2` title, resize, fullscreen toggles and
+  display-change vblank refresh.
+- [ ] Presentation mapping for aspect/fit, integer scaling, overscan, crop,
+  FXAA, downsample, color/gamma/calibration, FSR/nearest/bilinear upscaling,
+  built-in filters and librashader preset paths/parameters.
+- [ ] Core-drawn overlays (FPS, diagnostics, statistics, input display) and
+  frame pacing/limit behavior, or manifest-declared absence until implemented.
+- [ ] Core2 Vulkan device selection/preference and renderer capability manifest;
+  no OpenGL/OpenGL-only features advertised by Core2.
+- [ ] Per-frame path has no shell dependency and remains allocation-free in hot
+  loops; measure first-frame, frame time, 1% low and input latency.
+
+## 6. Media, saves and compatibility
+
+- [ ] Confirm and expose Core2 media support for ISO/XISO, CHD, CCI, ZArchive
+  and extracted game folders, including folder `default.xbe` discovery.
+- [ ] Implement `MEDIA PROBE` and `MEDIA BROWSE` or keep the shell's managed
+  readers as the fallback while clearly marking Core2 media limits.
+- [ ] Define save-data location and persistence for Core2 (HDD memory filesystem
+  and memory units) and connect it to the shell's hard-drive/memory-card flows,
+  or provide an explicit import/export path.
+- [ ] Map the shell's console profile (EEPROM region, language, video/audio
+  flags, DVD region) onto xbased core options without conflicting settings.
+- [ ] Decide and document Chihiro support for Core2; until then reject Chihiro
+  launches with a clear message.
+- [ ] Ensure xbased save-state format/version checks and build identity are
+  surfaced in the shell (no cross-core state confusion).
+
+## 7. Shell integration and UX
+
+- [ ] Core selector in Settings (Primary / Secondary / explicit binary) and
+  secondary binary path with clear missing-file diagnostics.
+- [ ] Per-title core override in the game info/title tuning UI, with a
+  recommended-core/catalog hook for titles that need Core2.
+- [ ] Capability gating across Library/Game/Settings: renderer choices, audio
+  backends, save states, screenshots, recording, cheats, memory cards, mods,
+  network profiles and headless options.
+- [ ] Core2 status/error reporting in Activity, diagnostics, bug reports and
+  logs; manifest version/build shown in About/session details.
+- [ ] CLI/headless flags either work with Core2 (with Core2's own capture path)
+  or fail early with a clear unsupported-core message.
+- [ ] Keep user documentation and wiki in sync for every user-visible Core2
+  behavior.
+
+## 8. Packaging, licensing and CI
+
+- [ ] Package `XGridCore2.exe`, `xgrid-core.json`, `librashader.dll`, `COPYING`
+  and `LICENSE` under `core/xgrid2/` in every release that ships Core2; update
+  package-verify checks.
+- [ ] Keep `scripts/build-native-xbased.ps1` reproducible and pinned; document
+  the CLANG64 toolchain and dependency fetch.
+- [ ] Add a Core2 build/CI job (at least manifest inspection and a smoke launch
+  where a GPU runner is available).
+- [ ] Keep `THIRD_PARTY_NOTICES.md`, licensing/source-availability/release docs
+  and `core/xbased-patches/` current with every upstream edit.
+- [ ] Verify release archives carry corresponding source for Core2 and that no
+  firmware/game data is added.
+
+## 9. Testing and performance gates
+
+- [ ] Core2 host unit tests: manifest/capability parsing, paths, launch args,
+  control parser/dispatcher, XGDI layout, state index and config mapping.
+- [ ] Native `core/xbased` host tests (HLE, core, CPU, disc, USB, net, state)
+  run in CI against the trimmed tree.
+- [ ] Shell integration tests: selecting Core2, launching, pause/step/speed,
+  input, screenshot, save state, stop and error paths.
+- [ ] Reference-title smoke set on Windows x64: boot to first frame, gameplay
+  sample, input/rumble, audio and exit; record pass/fail and logs.
+- [ ] Focused performance runs (startup, first frame, steady frame time, 1%
+  low, input latency, memory) with no material regression against the primary
+  core where comparable.
+- [ ] Crash/restart and process-job cleanup tests for Core2, including graceful
+  stop timeout and orphaned-window prevention.
+
+## Milestones
+
+1. **M1 — Launchable secondary core**: identity/path detection, manifest,
+   Core2-shaped launch plan/arguments, `Console2` window lookup, XGDI v4 input
+   and validation; explicit Core2 path works from the shell. *(in progress)*
+2. **M2 — Playable baseline**: control channel baseline/statistics/events,
+   screenshots, data folder, settings-to-core-option mapping and core-drawn
+   display options.
+3. **M3 — Save-state and memory services**: snapshots, guest memory, memory
+   units, disc operations and cheat/mod hooks.
+4. **M4 — Full shell UX**: core selector, per-title override, capability
+   gating, CLI/headless behavior and diagnostics.
+5. **M5 — Media/records/network**: probe/browse integration, recording,
+   input recording/TAS, network profiles and performance gates.
+6. **M6 — Release packaging**: archive/package-verify, licensing, CI and
+   reference-title acceptance.

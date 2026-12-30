@@ -1364,6 +1364,81 @@ public sealed class XemuLaunchPlanTests : IDisposable
     }
 
     [Fact]
+    public void Create_DetectsTheXBasedCoreAndSkipsXemuFirmwareValidation()
+    {
+        string coreDirectory = Path.Combine(_root, "xbased-core");
+        Directory.CreateDirectory(coreDirectory);
+        string core = Path.Combine(coreDirectory, "XGridCore2.exe");
+        File.WriteAllBytes(core, [0]);
+        File.WriteAllText(
+            Path.Combine(coreDirectory, CoreCapabilities.FileName),
+            """{"core":"xbased","version":"1.4.10","build":"abc123","renderers":["VULKAN"],"audioDrivers":["sdl"],"features":["playback","present","input"]}""");
+        var settings = new EmulatorSettings
+        {
+            XemuCorePath = core,
+            DvdPath = Path.Combine(_root, "media", "game.iso"),
+        };
+
+        string? problem = XemuLaunchPlan.DescribeProblem(
+            settings, null, Path.Combine(_root, "work"));
+        XemuLaunchSettings launch = XemuLaunchPlan.Create(
+            settings, null, 640, 480, Path.Combine(_root, "work"));
+
+        Assert.Null(problem);
+        Assert.True(launch.IsXBased);
+        Assert.Equal(XemuLaunchSettings.CoreFlavorXBased, launch.CoreFlavor);
+        Assert.Equal(CoreCapabilities.RendererVulkan, launch.Renderer);
+        Assert.Empty(launch.Validate());
+    }
+
+    [Fact]
+    public void DescribeProblem_RejectsChihiroForTheXBasedCore()
+    {
+        string coreDirectory = Path.Combine(_root, "xbased-core");
+        Directory.CreateDirectory(coreDirectory);
+        string core = Path.Combine(coreDirectory, "XGridCore2.exe");
+        File.WriteAllBytes(core, [0]);
+        File.WriteAllText(
+            Path.Combine(coreDirectory, CoreCapabilities.FileName),
+            """{"core":"xbased","renderers":["VULKAN"]}""");
+        var settings = new EmulatorSettings
+        {
+            XemuCorePath = core,
+            DvdPath = Path.Combine(_root, "media", "game.bin"),
+            Chihiro = { Enabled = true },
+        };
+
+        string? problem = XemuLaunchPlan.DescribeProblem(
+            settings, null, Path.Combine(_root, "work"));
+
+        Assert.NotNull(problem);
+        Assert.Contains("Chihiro", problem, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void DescribeProblem_RequiresADiscForTheXBasedCore()
+    {
+        string coreDirectory = Path.Combine(_root, "xbased-core");
+        Directory.CreateDirectory(coreDirectory);
+        string core = Path.Combine(coreDirectory, "XGridCore2.exe");
+        File.WriteAllBytes(core, [0]);
+        File.WriteAllText(
+            Path.Combine(coreDirectory, CoreCapabilities.FileName),
+            """{"core":"xbased","renderers":["VULKAN"]}""");
+        var settings = new EmulatorSettings
+        {
+            XemuCorePath = core,
+            DvdPath = string.Empty,
+        };
+
+        string? problem = XemuLaunchPlan.DescribeProblem(
+            settings, null, Path.Combine(_root, "work"));
+
+        Assert.NotNull(problem);
+        Assert.Contains("disc", problem, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public void ResolvePaths_UseConfiguredFilesAndFirmwareFallbacks()
     {
         EmulatorSettings settings = Settings();

@@ -13,14 +13,28 @@ internal static unsafe partial class XemuWindowLocator
 {
     internal const string CoreTitle = "Console";
 
+    /// <summary>Title of the secondary Core2 game window.</summary>
+    internal const string SecondaryCoreTitle = "Console2";
+
+    /// <summary>
+    /// Returns the title a core's window uses from its manifest flavor.
+    /// </summary>
+    /// <param name="isXBased">True for the xbased secondary core.</param>
+    /// <returns>The exact game window title.</returns>
+    internal static string TitleFor(bool isXBased)
+    {
+        return isXBased ? SecondaryCoreTitle : CoreTitle;
+    }
+
     /// <summary>Returns the largest visible top-level window owned by a process.</summary>
     /// <param name="processId">Core process id.</param>
+    /// <param name="title">Expected core window title.</param>
     /// <returns>The window handle, or zero when the process owns no candidate window.</returns>
-    internal static IntPtr Find(int processId)
+    internal static IntPtr Find(int processId, string title = CoreTitle)
     {
         if (OperatingSystem.IsLinux())
         {
-            return X11Window.FindCoreWindow(CoreTitle);
+            return X11Window.FindCoreWindow(title);
         }
 
         if (!OperatingSystem.IsWindows())
@@ -73,17 +87,18 @@ internal static unsafe partial class XemuWindowLocator
 
     /// <summary>Returns the largest top-level window owned by a process, visible or not.</summary>
     /// <param name="processId">Core process id.</param>
+    /// <param name="title">Expected core window title.</param>
     /// <returns>The window handle, or zero when the process owns no top-level window.</returns>
     /// <remarks>
     /// A headless core hides its SDL window, so the embedding locator (which
     /// only accepts visible windows) cannot find it. Closing that window is
     /// still the core's own power-off path.
     /// </remarks>
-    internal static IntPtr FindAnyWindow(int processId)
+    internal static IntPtr FindAnyWindow(int processId, string title = CoreTitle)
     {
         if (OperatingSystem.IsLinux())
         {
-            return X11Window.FindCoreWindow(CoreTitle);
+            return X11Window.FindCoreWindow(title);
         }
 
         if (!OperatingSystem.IsWindows())

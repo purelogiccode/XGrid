@@ -31,6 +31,20 @@ public sealed class XemuPathsTests
     }
 
     [Fact]
+    public void SecondaryCorePaths_UseTheXGrid2Layout()
+    {
+        string executable = OperatingSystem.IsWindows() ? "XGridCore2.exe" : "XGridCore2";
+
+        Assert.Equal("XGRID_CORE2", XemuPaths.SecondaryCorePathVariable);
+        Assert.Equal(
+            Path.Combine("core", "xgrid2", executable),
+            XemuPaths.PackagedSecondaryCoreRelativePath);
+        Assert.Equal(
+            Path.Combine("core", "dist", "xgrid2", executable),
+            XemuPaths.BuiltSecondaryCoreRelativePath);
+    }
+
+    [Fact]
     public void CorePathVariable_IsTheXGridName()
     {
         Assert.Equal("XGRID_CORE", XemuPaths.CorePathVariable);
@@ -50,6 +64,27 @@ public sealed class XemuPathsTests
         try
         {
             Assert.Equal(Path.GetFullPath(core), XemuPaths.FindCore(core));
+        }
+        finally
+        {
+            File.Delete(core);
+            Directory.Delete(directory);
+        }
+    }
+
+    [Fact]
+    public void FindSecondaryCore_PrefersAnExplicitExistingPath()
+    {
+        string directory = Path.Combine(
+            Path.GetTempPath(),
+            "xgrid-xemu-paths",
+            Guid.NewGuid().ToString("N"));
+        string core = Path.Combine(directory, OperatingSystem.IsWindows() ? "XGridCore2.exe" : "XGridCore2");
+        Directory.CreateDirectory(directory);
+        File.WriteAllText(core, string.Empty);
+        try
+        {
+            Assert.Equal(Path.GetFullPath(core), XemuPaths.FindSecondaryCore(core));
         }
         finally
         {

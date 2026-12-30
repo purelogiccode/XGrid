@@ -51,6 +51,7 @@ void nc_audio_set_paused(bool on);
 #define XGRID_INPUT_HEADER 16u
 #define XGRID_INPUT_STRIDE 48u
 #define XGRID_INPUT_PADS 4u
+#define XGRID_INPUT_VERSION 4u
 #define XGRID_INPUT_MAGIC 0x49444758u /* 'XGDI' */
 
 /* XGDI pad record fields (core/xgrid-core/input/xgrid-input.h) */
@@ -171,7 +172,7 @@ static void input_read_xgdi(void)
         return;
     }
     volatile uint32_t *hdr = (volatile uint32_t *)g_input_buf;
-    if (hdr[0] != XGRID_INPUT_MAGIC || hdr[1] != 3u) {
+    if (hdr[0] != XGRID_INPUT_MAGIC || hdr[1] != XGRID_INPUT_VERSION) {
         return;
     }
     for (unsigned i = 0; i < XGRID_INPUT_PADS; i++) {
@@ -210,7 +211,7 @@ static void input_set_speed(unsigned speed)
 {
     if (g_input_ready && g_input_buf) {
         volatile uint32_t *hdr = (volatile uint32_t *)g_input_buf;
-        if (hdr[0] == XGRID_INPUT_MAGIC && hdr[1] == 3u) {
+        if (hdr[0] == XGRID_INPUT_MAGIC && hdr[1] == XGRID_INPUT_VERSION) {
             hdr[3] = speed;
         }
     }

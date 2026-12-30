@@ -63,6 +63,8 @@ public static class XemuLaunchPlan
         ArgumentNullException.ThrowIfNull(settings);
 
         string? core = XemuPaths.FindCore(settings.XemuCorePath);
+        CoreCapabilities? capabilities = CoreCapabilities.Read(core);
+        bool xbased = capabilities?.IsXBased == true;
         string? firmwareDirectory = XemuPaths.FindFirmwareDirectory(core);
 
         string dvd = discPath ?? settings.DvdPath;
@@ -139,6 +141,7 @@ public static class XemuLaunchPlan
         return new XemuLaunchSettings
         {
             CorePath = core ?? string.Empty,
+            CoreFlavor = xbased ? XemuLaunchSettings.CoreFlavorXBased : XemuLaunchSettings.CoreFlavorXGrid,
             Machine = chihiro ? XemuLaunchSettings.MachineChihiro : XemuLaunchSettings.MachineXbox,
             BootRomPath = ResolveBootRomPath(settings),
             FlashRomPath = chihiro
@@ -226,7 +229,7 @@ public static class XemuLaunchPlan
             // The display control publishes 1x1 before its first layout pass.
             WindowWidth = Math.Max(64, width),
             WindowHeight = Math.Max(64, height),
-            Renderer = ResolveRenderer(settings.Graphics.Renderer, CoreCapabilities.Read(core)),
+            Renderer = ResolveRenderer(settings.Graphics.Renderer, capabilities),
             // Both renderers run the game in their own top-level window, like
             // RPCS3: the shell manages the launch, the core owns the picture.
             SurfaceScale = settings.Graphics.SurfaceScale,
@@ -343,13 +346,20 @@ public static class XemuLaunchPlan
     {
         ArgumentNullException.ThrowIfNull(settings);
 
-        if (XemuPaths.FindCore(settings.XemuCorePath) is null)
+        string? core = XemuPaths.FindCore(settings.XemuCorePath);
+        if (core is null)
         {
             return "The emulator binary was not found. Set its path in Settings.";
         }
 
+        bool xbased = CoreCapabilities.Read(core)?.IsXBased == true;
         bool chihiro = settings.Chihiro.Enabled || IsChihiroImage(discPath ?? settings.DvdPath);
-        if (!chihiro && !settings.IsBiosReady)
+        if (xbased && chihiro)
+        {
+            return "The secondary xbased core does not support Sega Chihiro yet.";
+        }
+
+        if (!xbased && !chihiro && !settings.IsBiosReady)
         {
             return "Choose a BIOS image first.";
         }
@@ -361,7 +371,7 @@ public static class XemuLaunchPlan
             return errors[0];
         }
 
-        if (!launch.IsChihiro)
+        if (!launch.IsChihiro && !launch.IsXBased)
         {
             string? storageProblem = StorageFileProbe.DescribeProblem(launch.HddPath);
             if (storageProblem is not null)
@@ -397,6 +407,15 @@ public static class XemuLaunchPlan
     public static string ResolveRenderer(string renderer, CoreCapabilities? capabilities,
                                          RendererState? state)
     {
+        if (capabilities?.IsXBased == true)
+        {
+            // Core2 is a Vulkan-only xbased host; its manifest reports the
+            // renderers it can actually start.
+            return capabilities.SupportsVulkan
+                ? CoreCapabilities.RendererVulkan
+                : CoreCapabilities.RendererOpenGl;
+        }
+
         if (string.Equals(renderer, GraphicsSettings.RendererAuto,
                           StringComparison.OrdinalIgnoreCase))
         {
