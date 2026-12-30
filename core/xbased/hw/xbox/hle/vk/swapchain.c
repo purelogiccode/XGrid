@@ -69,14 +69,14 @@
 #define T (g_ps.t)
 #define PS_FRAMES 3             /* the presenter's submits in flight */
 #define PS_IMAGES 3u            /* the window's images, where one present follows each picture */
-enum { SET_WINDOW, SET_FXAA, SET_EASU, SET_OSD, SET_DOWN, PS_SETS };  /* a frame's descriptor sets */
-#define PS_RAMP 1024            /* a frame's share of the ramp buffer (816 used) */
+enum { SET_WINDOW, SET_FXAA, SET_EASU, SET_OSD, SET_DOWN, SET_HDR, PS_SETS };  /* a frame's descriptor sets */
+#define PS_RAMP 1024            /* a frame's share of the ramp buffer (848 used) */
 
 /* the window's pipelines, then those into images of ours (R8G8B8A8) */
 enum {
     P_BILINEAR, P_AREA, P_RCAS, P_CRT, P_OSD,
     P_SHARP, P_BICUBIC, P_LANCZOS, P_SCALE2X, P_CAS,
-    P_KDOWN, P_KUP, P_FXAA, P_EASU, P_DOWN, P_SLIN, P_COUNT
+    P_KDOWN, P_KUP, P_FXAA, P_EASU, P_DOWN, P_SLIN, P_HDR, P_COUNT
 };
 
 /* An image of ours a pass draws into and the window's pass samples. */
@@ -129,6 +129,8 @@ static struct {
     VkShaderModule vs, fs[P_COUNT];
     VkPipeline pipe[P_COUNT];
     VkFormat pipe_fmt;          /* the window pipelines' */
+    VkFormat win_fmt;           /* the format the window passes draw into */
+    VkFormat cap_fmt;           /* the format a screenshot copies */
     PsFrame fr[PS_FRAMES];
     unsigned cur;
     /* the window */
@@ -136,7 +138,8 @@ static struct {
     int64_t lost_ns;            /* its surface was lost then: tried again a while after */
     VkSurfaceKHR surf;
     VkSwapchainKHR sc;
-    VkFormat fmt;
+    VkFormat fmt;               /* the swapchain images' format */
+    VkFormat hdr_pipe_fmt;      /* the final HDR pass pipeline's format */
     VkExtent2D ext, wsize;      /* the images' (in the window's orientation), the window's */
     uint32_t top;               /* the images' rows over the window's part, black (HleWindow.top) */
     bool tube;                  /* Android: made for a preset that draws into them (g_tube_on) */
@@ -160,6 +163,11 @@ static struct {
     /* FXAA's image (the frame's size), FSR's (the frame's in the window),
      * downsampling's (the console's resolution times it) */
     PsImg fx, up, dn;
+    /* HDR output: the SDR window image the window passes draw into, then
+     * encoded into the HDR swapchain image by the final pass */
+    PsImg sdr;
+    int hdr;                    /* active: 0 SDR, 1 HDR10, 2 scRGB */
+    int hdr_req, hdr_paper, hdr_peak, hdr_tone;
     /* the display's gamma ramp: the game's (base) through the calibration's
      * curve (cal, the one it was made with; hw/xbox/hle/calib.h) */
     uint8_t ramp[3][256], base[3][256];
@@ -263,7 +271,7 @@ static const char k_fs_head[] =
     "#version 450\n"
     K_PC
     "layout(set = 0, binding = 0) uniform sampler2D u_tex;\n"
-    "layout(set = 0, binding = 1, std140) uniform G { uvec4 w[48]; vec4 k; vec4 crt; vec4 glass; } g;\n"
+    "layout(set = 0, binding = 1, std140) uniform G { uvec4 w[48]; vec4 k; vec4 crt; vec4 glass; vec4 hdr; vec4 tone; } g;\n"
     "layout(location = 0) in vec2 v_uv;\n"
     "layout(location = 0) out vec4 o;\n"
     "uint lut(uint i) {\n"
@@ -797,6 +805,55 @@ static const char k_fs_rcas[] =
     "  o = ramp((lobe * (b + d + h + f) + e) / (4.0 * lobe + 1.0));\n"
     "}\n";
 
+/* HDR output: the SDR window image through the user's calibration and gamma
+ * ramp becomes BT.2020 PQ for an HDR10 swapchain or linear sRGB/80 nits for
+ * an scRGB one. SDR white maps to the paper-white level; highlights above the
+ * peak are clipped or roll off with a soft knee. */
+static const char k_fs_hdr[] =
+    "vec3 hdr_srgb_to_linear(vec3 col) {\n"
+    "  vec3 low = col / 12.92;\n"
+    "  vec3 high = pow((col + 0.055) / 1.055, vec3(2.4));\n"
+    "  return mix(low, high, step(vec3(0.04045), col));\n"
+    "}\n"
+    "vec3 hdr_linear_to_bt2020(vec3 col) {\n"
+    "  const mat3 convert = mat3(0.6274, 0.0691, 0.0164,\n"
+    "                            0.3293, 0.9195, 0.0880,\n"
+    "                            0.0433, 0.0114, 0.8956);\n"
+    "  return convert * col;\n"
+    "}\n"
+    "vec3 hdr_pq_encode(vec3 nits) {\n"
+    "  const float m1 = 0.1593017578125;\n"
+    "  const float m2 = 78.84375;\n"
+    "  const float c1 = 0.8359375;\n"
+    "  const float c2 = 18.8515625;\n"
+    "  const float c3 = 18.6875;\n"
+    "  vec3 cp = pow(max(nits / 10000.0, vec3(0.0)), vec3(m1));\n"
+    "  return pow((c1 + c2 * cp) / (1.0 + c3 * cp), vec3(m2));\n"
+    "}\n"
+    "void main() {\n"
+    "  vec3 col = clamp(texture(u_tex, v_uv).rgb, 0.0, 1.0);\n"
+    "  float paper = max(g.hdr.y, 100.0);\n"
+    "  float peak = max(g.hdr.z, paper);\n"
+    "  vec3 nits = hdr_srgb_to_linear(col) * paper;\n"
+    "  float luma = dot(nits, vec3(0.2126, 0.7152, 0.0722));\n"
+    "  if (g.tone.x > 0.5) {\n"
+    "    const float kneeRatio = 0.8;\n"
+    "    float knee = peak * kneeRatio;\n"
+    "    if (luma > knee) {\n"
+    "      float range = peak - knee;\n"
+    "      float over = luma - knee;\n"
+    "      nits *= (knee + range * over / (over + range)) / luma;\n"
+    "    }\n"
+    "  } else if (luma > peak) {\n"
+    "    nits *= peak / luma;\n"
+    "  }\n"
+    "  if (g.hdr.x > 1.5) {\n"
+    "    o = vec4(nits / 80.0, 1.0);\n"
+    "  } else {\n"
+    "    o = vec4(hdr_pq_encode(hdr_linear_to_bt2020(nits)), 1.0);\n"
+    "  }\n"
+    "}\n";
+
 /* The first picture's shaders, compiled ahead by hle_present_warm while the
  * device is made: the dashboard's first picture waited for them (#831). Each
  * is taken once, by the one who needs it: compiled already, being compiled
@@ -818,6 +875,7 @@ static struct PsText {
     { HLE_SHADER_FRAGMENT, k_fs_head, k_fs_kdown }, { HLE_SHADER_FRAGMENT, k_fs_head, k_fs_kup },
     { HLE_SHADER_FRAGMENT, k_fs_head, k_fs_fxaa }, { HLE_SHADER_FRAGMENT, k_fs_head, k_fs_easu },
     { HLE_SHADER_FRAGMENT, k_fs_head, k_fs_down }, { HLE_SHADER_FRAGMENT, k_fs_head, k_fs_slin },
+    { HLE_SHADER_FRAGMENT, k_fs_head, k_fs_hdr },
     { HLE_SHADER_VERTEX, "", k_vs_ov }, { HLE_SHADER_FRAGMENT, "", k_fs_ov },
 };
 
@@ -1032,7 +1090,7 @@ static bool init(void)
     static const char *const body[P_COUNT] = {
         k_fs_bilinear, k_fs_area, k_fs_rcas, k_fs_crt, k_fs_osd,
         k_fs_sharp, k_fs_bicubic, k_fs_lanczos, k_fs_scale2x, k_fs_cas,
-        k_fs_kdown, k_fs_kup, k_fs_fxaa, k_fs_easu, k_fs_down, k_fs_slin
+        k_fs_kdown, k_fs_kup, k_fs_fxaa, k_fs_easu, k_fs_down, k_fs_slin, k_fs_hdr
     };
     for (unsigned i = 0; i < P_COUNT; i++) {
         g_ps.fs[i] = module(HLE_SHADER_FRAGMENT, k_fs_head, body[i]);
@@ -1454,6 +1512,12 @@ static void drop_window(void)
     }
     window_composed(false);
     drop_images();
+    if (g_ps.sdr.img) {
+        T.vkDestroyImageView(g_hvk.dev, g_ps.sdr.view, NULL);
+        T.vkDestroyImage(g_hvk.dev, g_ps.sdr.img, NULL);
+        T.vkFreeMemory(g_hvk.dev, g_ps.sdr.mem, NULL);
+        memset(&g_ps.sdr, 0, sizeof(g_ps.sdr));
+    }
     if (g_ps.sc) {
         pw_forget(g_ps.sc);
         T.vkDestroySwapchainKHR(g_hvk.dev, g_ps.sc, NULL);
@@ -1468,12 +1532,21 @@ static void drop_window(void)
 
 static int g_vsync;                 /* hle_present_set_vsync */
 static int g_present_mode;          /* hle_present_set_present_mode: 0 auto, 1 vsync, 2 mailbox, 3 immediate, 4 vrr */
+static int g_hdr_mode;
+static int g_hdr_paper;
+static int g_hdr_peak;
+static int g_hdr_tone;
+static uint32_t g_hdr_active;
 static uint32_t g_present_mode_active = 1;
 static uint32_t present_mode_now(void);
 static bool present_mode_vsynced(uint32_t mode)
 {
     return mode == 1 || mode == 5;  /* FIFO or legacy adaptive FIFO */
 }
+static bool display_hdr_enabled(void);
+static VkSurfaceFormatKHR choose_surface_format(const VkSurfaceFormatKHR *fmts, uint32_t nf,
+                                                int requested_mode, uint32_t *active_hdr);
+static bool img_target(PsImg *t, uint32_t w, uint32_t h, VkFormat fmt, const char *what);
 
 static bool make_swapchain(uint32_t w, uint32_t h, uint32_t top)
 {
@@ -1486,22 +1559,6 @@ static bool make_swapchain(uint32_t w, uint32_t h, uint32_t top)
     }
     if (!caps.maxImageExtent.width || !caps.maxImageExtent.height) {
         return false;       /* (minimized: it has no size, and a swapchain needs one) */
-    }
-    VkSurfaceFormatKHR fmts[32];
-    uint32_t nf = 32;
-    vkGetPhysicalDeviceSurfaceFormatsKHR(g_hvk.phys, g_ps.surf, &nf, fmts);
-    /* plain 8-bit UNORM: the frame's values go out as they are (an sRGB
-     * format would encode them again) */
-    VkSurfaceFormatKHR fmt = nf ? fmts[0] : (VkSurfaceFormatKHR){ VK_FORMAT_R8G8B8A8_UNORM, 0 };
-    for (int pass = 0; pass < 2; pass++) {
-        const VkFormat want = pass ? VK_FORMAT_B8G8R8A8_UNORM : VK_FORMAT_R8G8B8A8_UNORM;
-        for (uint32_t i = 0; i < nf; i++) {
-            if (fmts[i].format == want && fmts[i].colorSpace == VK_COLOR_SPACE_SRGB_NONLINEAR_KHR) {
-                fmt = fmts[i];
-                pass = 2;
-                break;
-            }
-        }
     }
     /* A driver may make more images than asked for, so the arrays are sized
      * from what the swapchain reports. */
@@ -1548,6 +1605,18 @@ static bool make_swapchain(uint32_t w, uint32_t h, uint32_t top)
     h = MIN(MAX(h, caps.minImageExtent.height), caps.maxImageExtent.height);
     if (hle_quirk(HLE_QUIRK_SWAP_W32) && (w & ~31u) >= MAX(caps.minImageExtent.width, 32u)) {
         w &= ~31u;                      /* older PowerVR drivers (quirks.h) */
+    }
+    VkSurfaceFormatKHR fmts[64];
+    uint32_t nf = 64;
+    if (vkGetPhysicalDeviceSurfaceFormatsKHR(g_hvk.phys, g_ps.surf, &nf, fmts) != VK_SUCCESS) {
+        nf = 0;
+    }
+    uint32_t active_hdr = 0;
+    VkSurfaceFormatKHR fmt = choose_surface_format(fmts, nf, g_hdr_mode, &active_hdr);
+    if (active_hdr && !img_target(&g_ps.sdr, w, h, VK_FORMAT_R8G8B8A8_UNORM, "HDR output")) {
+        hle_log("xbased-hle-back", "present: HDR output image unavailable; using SDR");
+        active_hdr = 0;
+        fmt = choose_surface_format(fmts, nf, 0, &active_hdr);
     }
     VkCompositeAlphaFlagBitsKHR ca = (caps.supportedCompositeAlpha & VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR)
                                          ? VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR
@@ -1691,23 +1760,45 @@ static bool make_swapchain(uint32_t w, uint32_t h, uint32_t top)
     }
 #endif
     g_ps.stale = false;
-    if (fmt.format != g_ps.pipe_fmt) {
+    g_ps.hdr_req = g_hdr_mode;
+    g_ps.hdr_paper = g_hdr_paper;
+    g_ps.hdr_peak = g_hdr_peak;
+    g_ps.hdr_tone = g_hdr_tone;
+    g_ps.hdr = (int)active_hdr;
+    __atomic_store_n(&g_hdr_active, active_hdr, __ATOMIC_RELEASE);
+    g_ps.fmt = fmt.format;
+    g_ps.win_fmt = active_hdr ? VK_FORMAT_R8G8B8A8_UNORM : fmt.format;
+    g_ps.cap_fmt = g_ps.win_fmt;
+    for (unsigned i = 0; i < PS_FRAMES; i++) {
+        g_ps.fr[i].ramp_stale = true;   /* (its share of the UBO gets the HDR settings) */
+    }
+    if (g_ps.win_fmt != g_ps.pipe_fmt) {
         for (unsigned i = 0; i < P_FXAA; i++) {
             if (g_ps.pipe[i]) {
                 T.vkDestroyPipeline(g_hvk.dev, g_ps.pipe[i], NULL);
             }
-            g_ps.pipe[i] = pipeline(g_ps.fs[i], fmt.format);
+            g_ps.pipe[i] = pipeline(g_ps.fs[i], g_ps.win_fmt);
         }
-        g_ps.pipe_fmt = fmt.format;
+        g_ps.pipe_fmt = g_ps.win_fmt;
     }
-    g_ps.fmt = fmt.format;
+    if (fmt.format != g_ps.hdr_pipe_fmt) {
+        if (g_ps.pipe[P_HDR]) {
+            T.vkDestroyPipeline(g_hvk.dev, g_ps.pipe[P_HDR], NULL);
+        }
+        g_ps.pipe[P_HDR] = pipeline(g_ps.fs[P_HDR], fmt.format);
+        g_ps.hdr_pipe_fmt = fmt.format;
+    }
 #ifdef PS_TURNS
-    hle_log("xbased-hle-back", "present: swapchain %ux%u (the window %ux%u, turned %u degrees), %u images, format %d",
-            w, h, g_ps.wsize.width, g_ps.wsize.height, g_turn * 90, ni, fmt.format);
+    hle_log("xbased-hle-back", "present: swapchain %ux%u (the window %ux%u, turned %u degrees), %u images, format %d hdr=%u",
+            w, h, g_ps.wsize.width, g_ps.wsize.height, g_turn * 90, ni, fmt.format, active_hdr);
 #else
-    hle_log("xbased-hle-back", "present: swapchain %ux%u (the window %ux%u), %u images, format %d", w, h,
-            g_ps.wsize.width, g_ps.wsize.height, ni, fmt.format);
+    hle_log("xbased-hle-back", "present: swapchain %ux%u (the window %ux%u), %u images, format %d hdr=%u", w, h,
+            g_ps.wsize.width, g_ps.wsize.height, ni, fmt.format, active_hdr);
 #endif
+    if (active_hdr && g_ps.pipe[P_HDR] == VK_NULL_HANDLE) {
+        hle_log("xbased-hle-back", "present: the HDR output pipeline failed; no picture");
+        return false;
+    }
     return g_ps.pipe[P_BILINEAR] != VK_NULL_HANDLE;
 }
 
@@ -1807,6 +1898,11 @@ void hle_present_set_ff(bool on)
  * Radio Future, midway down, where the vblank lock puts them). */
 static int g_vsync = 1;
 static int g_present_mode = 0;
+static int g_hdr_mode = 0;          /* requested: 0 SDR, 1 HDR10, 2 scRGB */
+static int g_hdr_paper = 200;
+static int g_hdr_peak = 1000;
+static int g_hdr_tone = 0;          /* 0 clip, 1 soft */
+static uint32_t g_hdr_active = 0;   /* active after surface fallback */
 
 void hle_present_set_vsync(int mode)
 {
@@ -1826,6 +1922,129 @@ void hle_present_set_present_mode(int mode)
 uint32_t hle_present_get_present_mode(void)
 {
     return __atomic_load_n(&g_present_mode_active, __ATOMIC_ACQUIRE);
+}
+
+void hle_present_set_hdr(int mode, int paper_white_nits, int peak_white_nits,
+                         int tone_map)
+{
+    g_hdr_mode = mode < 0 ? 0 : mode > 2 ? 2 : mode;
+    g_hdr_paper = paper_white_nits < 100 ? 100
+                  : paper_white_nits > 1000 ? 1000 : paper_white_nits;
+    g_hdr_peak = peak_white_nits < 400 ? 400
+                 : peak_white_nits > 4000 ? 4000 : peak_white_nits;
+    if (g_hdr_peak < g_hdr_paper) {
+        g_hdr_peak = g_hdr_paper;
+    }
+    g_hdr_tone = tone_map ? 1 : 0;
+}
+
+uint32_t hle_present_get_hdr_mode(void)
+{
+    return __atomic_load_n(&g_hdr_active, __ATOMIC_ACQUIRE);
+}
+
+/* Whether the display behind the game window has Windows HDR enabled. The
+ * Vulkan WSI can list HDR formats while the desktop is in SDR mode; PQ there
+ * looks washed out, so check the advanced-colour state first. */
+static bool display_hdr_enabled(void)
+{
+#if defined(_WIN32) && !defined(XBASED_UWP)
+    if (!g_ps.win || !g_ps.win->hwnd) {
+        return false;
+    }
+    const HWND hwnd = (HWND)g_ps.win->hwnd;
+    const HMONITOR monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+    MONITORINFOEXW monitor_info;
+    memset(&monitor_info, 0, sizeof(monitor_info));
+    monitor_info.cbSize = sizeof(monitor_info);
+    if (!GetMonitorInfoW(monitor, (MONITORINFO *)&monitor_info)) {
+        return false;
+    }
+    UINT32 path_count = 0, mode_count = 0;
+    if (GetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS, &path_count, &mode_count) != ERROR_SUCCESS ||
+        path_count == 0) {
+        return false;
+    }
+    DISPLAYCONFIG_PATH_INFO *paths = g_new0(DISPLAYCONFIG_PATH_INFO, path_count);
+    DISPLAYCONFIG_MODE_INFO *modes = g_new0(DISPLAYCONFIG_MODE_INFO, mode_count ? mode_count : 1);
+    bool enabled = false;
+    if (QueryDisplayConfig(QDC_ONLY_ACTIVE_PATHS, &path_count, paths, &mode_count, modes, NULL) == ERROR_SUCCESS) {
+        for (UINT32 i = 0; i < path_count; i++) {
+            DISPLAYCONFIG_SOURCE_DEVICE_NAME source;
+            memset(&source, 0, sizeof(source));
+            source.header.type = DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME;
+            source.header.size = sizeof(source);
+            source.header.adapterId = paths[i].sourceInfo.adapterId;
+            source.header.id = paths[i].sourceInfo.id;
+            if (DisplayConfigGetDeviceInfo(&source.header) != ERROR_SUCCESS ||
+                lstrcmpiW(source.viewGdiDeviceName, monitor_info.szDevice) != 0) {
+                continue;
+            }
+            DISPLAYCONFIG_GET_ADVANCED_COLOR_INFO color;
+            memset(&color, 0, sizeof(color));
+            color.header.type = DISPLAYCONFIG_DEVICE_INFO_GET_ADVANCED_COLOR_INFO;
+            color.header.size = sizeof(color);
+            color.header.adapterId = paths[i].targetInfo.adapterId;
+            color.header.id = paths[i].targetInfo.id;
+            const LONG info = DisplayConfigGetDeviceInfo(&color.header);
+            enabled = info == ERROR_SUCCESS && color.advancedColorSupported && color.advancedColorEnabled;
+            if (info == ERROR_SUCCESS) {
+                hle_log("xbased-hle-back", "present: display advanced colour: supported %u, enabled %u",
+                        color.advancedColorSupported ? 1u : 0u, color.advancedColorEnabled ? 1u : 0u);
+            }
+            break;
+        }
+    }
+    g_free(paths);
+    g_free(modes);
+    return enabled;
+#else
+    return true;
+#endif
+}
+
+static VkSurfaceFormatKHR choose_surface_format(const VkSurfaceFormatKHR *fmts, uint32_t nf,
+                                                int requested_mode, uint32_t *active_hdr)
+{
+    int mode = requested_mode < 0 ? 0 : requested_mode > 2 ? 2 : requested_mode;
+    if (mode != 0 && !display_hdr_enabled()) {
+        hle_log("xbased-hle-back", "present: HDR is not enabled for this display; using SDR");
+        mode = 0;
+    }
+    if (mode == 2) {
+        for (uint32_t i = 0; i < nf; i++) {
+            if (fmts[i].format == VK_FORMAT_R16G16B16A16_SFLOAT &&
+                fmts[i].colorSpace == VK_COLOR_SPACE_EXTENDED_SRGB_LINEAR_EXT) {
+                *active_hdr = 2;
+                return fmts[i];
+            }
+        }
+        hle_log("xbased-hle-back", "present: scRGB surface format unavailable; trying HDR10");
+        mode = 1;
+    }
+    if (mode == 1) {
+        for (uint32_t i = 0; i < nf; i++) {
+            if ((fmts[i].format == VK_FORMAT_A2B10G10R10_UNORM_PACK32 ||
+                 fmts[i].format == VK_FORMAT_A2R10G10B10_UNORM_PACK32) &&
+                fmts[i].colorSpace == VK_COLOR_SPACE_HDR10_ST2084_EXT) {
+                *active_hdr = 1;
+                return fmts[i];
+            }
+        }
+        hle_log("xbased-hle-back", "present: HDR10 surface format unavailable; using SDR");
+    }
+    *active_hdr = 0;
+    for (int pass = 0; pass < 2; pass++) {
+        const VkFormat want = pass ? VK_FORMAT_B8G8R8A8_UNORM : VK_FORMAT_R8G8B8A8_UNORM;
+        for (uint32_t i = 0; i < nf; i++) {
+            if (fmts[i].format == want &&
+                fmts[i].colorSpace == VK_COLOR_SPACE_SRGB_NONLINEAR_KHR) {
+                return fmts[i];
+            }
+        }
+    }
+    return nf ? fmts[0]
+              : (VkSurfaceFormatKHR){ VK_FORMAT_R8G8B8A8_UNORM, VK_COLOR_SPACE_SRGB_NONLINEAR_KHR };
 }
 
 /* The console's lines that make one of the filter's: 1, but for a high
@@ -2455,7 +2674,7 @@ static void shot_start(uint64_t value, uint32_t w, uint32_t h)
 #ifdef PS_TURNS
     g_sj.turn = g_turn;
 #endif
-    g_sj.rgba = g_ps.fmt == VK_FORMAT_R8G8B8A8_UNORM || g_ps.fmt == VK_FORMAT_R8G8B8A8_SRGB;
+    g_sj.rgba = g_ps.cap_fmt == VK_FORMAT_R8G8B8A8_UNORM || g_ps.cap_fmt == VK_FORMAT_R8G8B8A8_SRGB;
     snprintf(g_sj.path, sizeof(g_sj.path), "%s", g_ps.shot_path);
     __atomic_store_n(&g_sj.busy, 1, __ATOMIC_RELEASE);
     g_ps.shot_want = false;
@@ -2477,7 +2696,8 @@ bool hle_present_unchanged(HleWindow *win, uint64_t key)
         return false;
     }
     if (ov_new() || g_ps.shot_want || !g_ps.shown || !win || win != g_ps.win || g_ps.stale || !have_sc ||
-        g_ps.vmode != present_mode_now() ||
+        g_ps.vmode != present_mode_now() || g_ps.hdr_req != g_hdr_mode || g_ps.hdr_paper != g_hdr_paper ||
+        g_ps.hdr_peak != g_hdr_peak || g_ps.hdr_tone != g_hdr_tone ||
         key != g_ps.shown_key || ww != g_ps.wsize.width || wh != g_ps.wsize.height || (uint32_t)win->top != g_ps.top ||
         hle_disp_gamma_seq() != g_ps.ramp_gen || __atomic_load_n(&g_cal, __ATOMIC_RELAXED) != g_ps.cal) {
         return false;
@@ -2696,8 +2916,10 @@ static bool ready_for(HleWindow *win)
         g_ps.stale = true;              /* a preset that draws into the images came or went (ps_rect) */
     }
 #endif
-    return (g_ps.sc && !g_ps.stale && g_ps.vmode == present_mode_now() && ww == g_ps.wsize.width &&
-            wh == g_ps.wsize.height && top == g_ps.top) || make_swapchain(ww, wh, top);
+    return (g_ps.sc && !g_ps.stale && g_ps.vmode == present_mode_now() && g_ps.hdr_req == g_hdr_mode &&
+            g_ps.hdr_paper == g_hdr_paper && g_ps.hdr_peak == g_hdr_peak && g_ps.hdr_tone == g_hdr_tone &&
+            ww == g_ps.wsize.width && wh == g_ps.wsize.height && top == g_ps.top) ||
+           make_swapchain(ww, wh, top);
 }
 
 bool hle_present_prepare(HleWindow *win)
@@ -2823,7 +3045,8 @@ static bool img_target(PsImg *t, uint32_t w, uint32_t h, VkFormat fmt, const cha
         .sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO, .imageType = VK_IMAGE_TYPE_2D,
         .format = fmt, .extent = { w, h, 1 }, .mipLevels = 1, .arrayLayers = 1,
         .samples = VK_SAMPLE_COUNT_1_BIT, .tiling = VK_IMAGE_TILING_OPTIMAL,
-        .usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT,
+        .usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT |
+                 VK_IMAGE_USAGE_TRANSFER_SRC_BIT,
         .initialLayout = VK_IMAGE_LAYOUT_UNDEFINED };
     if (T.vkCreateImage(g_hvk.dev, &ici, NULL, &t->img) != VK_SUCCESS) {
         t->img = VK_NULL_HANDLE;
@@ -2870,7 +3093,7 @@ static bool g_smp_near;
 static void set_src(PsFrame *f, VkDescriptorSet ds, VkImageView src)
 {
     VkDescriptorImageInfo ii = { g_smp_near ? g_ps.smp_near : g_ps.smp, src, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL };
-    VkDescriptorBufferInfo bi = { g_ps.ubo, (VkDeviceSize)(f - g_ps.fr) * PS_RAMP, 768 + 48 };
+    VkDescriptorBufferInfo bi = { g_ps.ubo, (VkDeviceSize)(f - g_ps.fr) * PS_RAMP, 768 + 80 };
     VkWriteDescriptorSet wr[2] = {
         { .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = ds, .dstBinding = 0,
           .descriptorCount = 1, .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .pImageInfo = &ii },
@@ -3773,7 +3996,7 @@ static void ov_scene(VkCommandBuffer cb, PsFrame *f, unsigned p, const float pc_
     k = mix64(k, (uint64_t)ww << 32 | wh);
     k = mix64(k, g_ps.ramp_gen);
     k = mix64(k, g_ps.cal);
-    k = mix64(k, (uint64_t)g_crt << 32 | (uint64_t)g_ps.fmt);
+    k = mix64(k, (uint64_t)g_crt << 32 | (uint64_t)g_ps.win_fmt);
     k = mix64(k, (uint64_t)g_crt_mask);
     k = mix64(k, g_look_serial);
     for (unsigned i = 0; i < 4; i++) {
@@ -3782,7 +4005,7 @@ static void ov_scene(VkCommandBuffer cb, PsFrame *f, unsigned p, const float pc_
         memcpy(&at[1], &sight[i], 4);
         k = mix64(k, (uint64_t)at[0] << 32 | at[1]);
     }
-    if (!img_target(&g_ov.comp, ww, wh, g_ps.fmt, "overlay")) {
+    if (!img_target(&g_ov.comp, ww, wh, g_ps.win_fmt, "overlay")) {
         return;
     }
     if (k != g_ov.comp_key || !g_ov.comp.serial) {
@@ -3807,12 +4030,12 @@ static void ov_scene(VkCommandBuffer cb, PsFrame *f, unsigned p, const float pc_
     }
     bool chain = true;
     for (unsigned i = 0; i < OV_BLUR && chain; i++) {
-        chain = img_target(&g_ov.chain[i], MAX(ww >> (i + 1), 1u), MAX(wh >> (i + 1), 1u), g_ps.fmt, "blur");
+        chain = img_target(&g_ov.chain[i], MAX(ww >> (i + 1), 1u), MAX(wh >> (i + 1), 1u), g_ps.win_fmt, "blur");
         chain = chain && g_ov.chain[i].serial;
     }
     if (k != g_ov.blur_key || !chain) {
         for (unsigned i = 0; i < OV_BLUR; i++) {
-            if (!img_target(&g_ov.chain[i], MAX(ww >> (i + 1), 1u), MAX(wh >> (i + 1), 1u), g_ps.fmt, "blur")) {
+            if (!img_target(&g_ov.chain[i], MAX(ww >> (i + 1), 1u), MAX(wh >> (i + 1), 1u), g_ps.win_fmt, "blur")) {
                 return;
             }
         }
@@ -3914,14 +4137,14 @@ static void ov_targets(VkCommandBuffer cb, PsFrame *f, bool scene_ok, bool *vdon
 /* The overlay's window triangles into the window pass open (iw x ih). */
 static void ov_draw(VkCommandBuffer cb, PsFrame *f, uint32_t iw, uint32_t ih, bool scene_ok, bool *vdone)
 {
-    if (g_ps.fmt != g_ov.pipe_fmt) {
+    if (g_ps.win_fmt != g_ov.pipe_fmt) {
         for (unsigned i = 0; i < 3; i++) {
             if (g_ov.pipe[i]) {
                 T.vkDestroyPipeline(g_hvk.dev, g_ov.pipe[i], NULL);
             }
-            g_ov.pipe[i] = ov_pipeline(g_ps.fmt, i);
+            g_ov.pipe[i] = ov_pipeline(g_ps.win_fmt, i);
         }
-        g_ov.pipe_fmt = g_ps.fmt;
+        g_ov.pipe_fmt = g_ps.win_fmt;
     }
     if (!ov_verts(cb, f, vdone)) {
         return;
@@ -4205,10 +4428,15 @@ void hle_present_end(const HleFitIn *want, const HleFit *fit, bool fxaa, int ups
     }
     pthread_mutex_unlock(&g_look_lock);
     if (f->ramp_stale) {
-        memcpy(g_ps.ubo_map + (size_t)g_ps.cur * PS_RAMP, g_ps.ramp, 768);
+        uint8_t *const ub = g_ps.ubo_map + (size_t)g_ps.cur * PS_RAMP;
+        memcpy(ub, g_ps.ramp, 768);
         const float k[4] = {g_ps.sat, 0.0f, 0.0f, 0.0f};
-        memcpy(g_ps.ubo_map + (size_t)g_ps.cur * PS_RAMP + 768, k, sizeof(k));
-        memcpy(g_ps.ubo_map + (size_t)g_ps.cur * PS_RAMP + 768 + 16, g_look, sizeof(g_look));
+        memcpy(ub + 768, k, sizeof(k));
+        memcpy(ub + 768 + 16, g_look, sizeof(g_look));
+        const float hdr[4] = {(float)g_ps.hdr, (float)g_ps.hdr_paper, (float)g_ps.hdr_peak, 0.0f};
+        const float tone[4] = {(float)g_ps.hdr_tone, 0.0f, 0.0f, 0.0f};
+        memcpy(ub + 768 + 48, hdr, sizeof(hdr));
+        memcpy(ub + 768 + 64, tone, sizeof(tone));
         f->ramp_stale = false;
     }
     T.vkResetCommandPool(g_hvk.dev, f->pool, 0);
@@ -4375,7 +4603,11 @@ void hle_present_end(const HleFitIn *want, const HleFit *fit, bool fxaa, int ups
         g_ov.targets_drawn = true;
     }
     VkImage dst = g_ps.img[g_ps.idx];
-    barrier(cb, dst, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+    const bool hdr_on = g_ps.hdr != 0 && g_ps.pipe[P_HDR] != VK_NULL_HANDLE &&
+                        g_ps.sdr.img != VK_NULL_HANDLE && g_ps.sdr.view != VK_NULL_HANDLE;
+    VkImage target = hdr_on ? g_ps.sdr.img : dst;
+    VkImageView target_view = hdr_on ? g_ps.sdr.view : g_ps.view[g_ps.idx];
+    barrier(cb, target, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
             VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, 0, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
             VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
     /* the tube's preset into the window's image, over the part in sight
@@ -4399,7 +4631,7 @@ void hle_present_end(const HleFitIn *want, const HleFit *fit, bool fxaa, int ups
         tvp[1] = (float)seen.offset.y;
         tvp[2] = (float)MAX(seen.extent.width, 1u);
         tvp[3] = (float)MAX(seen.extent.height, 1u);
-        const HleSlangImg out = { dst, g_ps.fmt, iw, ih + g_ps.top };
+        const HleSlangImg out = { target, g_ps.win_fmt, iw, ih + g_ps.top };
         const float vp[4] = { tvp[0], tvp[1] + (float)g_ps.top, tvp[2], tvp[3] };
         tube_drawn = hle_slang_frame(tube, cb, g_sl.frames, &sl_src, &out, vp, g_sl.sub, g_sl.cur_nsub, 60.0f);
     }
@@ -4420,7 +4652,7 @@ void hle_present_end(const HleFitIn *want, const HleFit *fit, bool fxaa, int ups
     }
     bool shot_early = false;    /* copied before the frame rate's counter and the overlay */
     g_to_win = true;
-    rendering_op(cb, g_ps.view[g_ps.idx], iw, ih, tube_drawn ? VK_ATTACHMENT_LOAD_OP_LOAD : VK_ATTACHMENT_LOAD_OP_CLEAR);
+    rendering_op(cb, target_view, iw, ih, tube_drawn ? VK_ATTACHMENT_LOAD_OP_LOAD : VK_ATTACHMENT_LOAD_OP_CLEAR);
     if (g_ps.have && !cover && !black) {
         if (!tube_drawn) {
             g_smp_near = (p == P_BILINEAR && (upscale == HLE_UPSCALE_NEAREST || upscale == HLE_UPSCALE_INTEGER)) ||
@@ -4433,14 +4665,14 @@ void hle_present_end(const HleFitIn *want, const HleFit *fit, bool fxaa, int ups
              * the frame rate's counter and the overlay's notices go over it
              * (#787: the last one's "Screenshot saved" was in the next) */
             T.vkCmdEndRendering(cb);
-            barrier(cb, dst, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+            barrier(cb, target, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
                     VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
                     VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
-            shot_copy(cb, dst);
-            barrier(cb, dst, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+            shot_copy(cb, target);
+            barrier(cb, target, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
                     VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_READ_BIT,
                     VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
-            rendering_op(cb, g_ps.view[g_ps.idx], iw, ih, VK_ATTACHMENT_LOAD_OP_LOAD);
+            rendering_op(cb, target_view, iw, ih, VK_ATTACHMENT_LOAD_OP_LOAD);
             shot_early = true;
         }
         if (g_osd > 0 && g_ps.pipe[P_OSD]) {
@@ -4478,7 +4710,33 @@ void hle_present_end(const HleFitIn *want, const HleFit *fit, bool fxaa, int ups
     }
     T.vkCmdEndRendering(cb);
     g_to_win = false;
-    if (shot && !shot_early) {
+    if (hdr_on) {
+        /* the SDR window image is copied (as SDR, unchanged from the SDR
+         * path) and then encoded into the HDR swapchain image */
+        if (shot && !shot_early) {
+            barrier(cb, target, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                    VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
+                    VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
+            shot_copy(cb, target);
+            barrier(cb, target, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+                    VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_READ_BIT,
+                    VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
+        } else {
+            barrier(cb, target, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+                    VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
+                    VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
+        }
+        barrier(cb, dst, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+                VK_PIPELINE_STAGE_2_NONE, 0, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
+                VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
+        rendering_op(cb, g_ps.view[g_ps.idx], iw, ih, VK_ATTACHMENT_LOAD_OP_CLEAR);
+        const float hc[8] = {-1.0f, -1.0f, 1.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f};
+        quad_ds(cb, f, f->set[SET_HDR], g_ps.pipe[P_HDR], g_ps.sdr.view, hc, iw, ih + g_ps.top);
+        T.vkCmdEndRendering(cb);
+        barrier(cb, dst, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR,
+                VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
+                VK_PIPELINE_STAGE_2_NONE, 0);
+    } else if (shot && !shot_early) {
         barrier(cb, dst, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
                 VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
                 VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);

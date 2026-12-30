@@ -3,6 +3,7 @@
  */
 #include "xgrid2_cli.h"
 
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -22,6 +23,21 @@ static bool present_mode_valid(const char *value)
             !strcmp(value, "vrr"));
 }
 
+static bool parse_int_range(const char *text, int lo, int hi, int *out)
+{
+    if (text == NULL || text[0] == '\0') {
+        return false;
+    }
+    char *end = NULL;
+    errno = 0;
+    const long value = strtol(text, &end, 10);
+    if (errno != 0 || end == text || *end != '\0' || value < lo || value > hi) {
+        return false;
+    }
+    *out = (int)value;
+    return true;
+}
+
 int xgrid2_cli_parse(int argc, char *const argv[], Xgrid2CliOptions *out,
                      char *error, size_t error_size)
 {
@@ -35,6 +51,8 @@ int xgrid2_cli_parse(int argc, char *const argv[], Xgrid2CliOptions *out,
     memset(out, 0, sizeof(*out));
     out->width = 1280;
     out->height = 720;
+    out->paper_white = 200;
+    out->peak_white = 1000;
 
     for (int i = 1; i < argc; i++) {
         const char *a = argv[i];
@@ -150,6 +168,44 @@ int xgrid2_cli_parse(int argc, char *const argv[], Xgrid2CliOptions *out,
             out->voice_workers = argv[++i];
         } else if (!strncmp(a, "--voice-workers=", 16)) {
             out->voice_workers = a + 16;
+        } else if ((!strcmp(a, "--hdr-mode") && i + 1 < argc) ||
+                   !strncmp(a, "--hdr-mode=", 11)) {
+            const char *value = a[10] == '=' ? a + 11 : argv[++i];
+            if (!strcmp(value, "off") || !strcmp(value, "sdr")) {
+                out->hdr_mode = 0;
+            } else if (!strcmp(value, "hdr10")) {
+                out->hdr_mode = 1;
+            } else if (!strcmp(value, "scrg")) {
+                out->hdr_mode = 2;
+            } else {
+                cli_error(error, error_size, "invalid --hdr-mode value");
+                return -1;
+            }
+        } else if ((!strcmp(a, "--paper-white") && i + 1 < argc) ||
+                   !strncmp(a, "--paper-white=", 14)) {
+            const char *value = a[13] == '=' ? a + 14 : argv[++i];
+            if (!parse_int_range(value, 100, 1000, &out->paper_white)) {
+                cli_error(error, error_size, "invalid --paper-white value");
+                return -1;
+            }
+        } else if ((!strcmp(a, "--peak-white") && i + 1 < argc) ||
+                   !strncmp(a, "--peak-white=", 13)) {
+            const char *value = a[12] == '=' ? a + 13 : argv[++i];
+            if (!parse_int_range(value, 400, 4000, &out->peak_white)) {
+                cli_error(error, error_size, "invalid --peak-white value");
+                return -1;
+            }
+        } else if ((!strcmp(a, "--tone-map") && i + 1 < argc) ||
+                   !strncmp(a, "--tone-map=", 11)) {
+            const char *value = a[10] == '=' ? a + 11 : argv[++i];
+            if (!strcmp(value, "clip")) {
+                out->tone_map = 0;
+            } else if (!strcmp(value, "soft")) {
+                out->tone_map = 1;
+            } else {
+                cli_error(error, error_size, "invalid --tone-map value");
+                return -1;
+            }
         } else if (a[0] == '-' && a[1] == '-') {
             if (error != NULL && error_size > 0) {
                 snprintf(error, error_size, "unknown option %s", a);

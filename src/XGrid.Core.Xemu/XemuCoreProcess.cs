@@ -287,6 +287,21 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
             arguments.Add(presentMode);
         }
 
+        if (settings.Hdr)
+        {
+            arguments.Add("--hdr-mode");
+            arguments.Add(string.Equals(settings.HdrFormat, "scrg", StringComparison.Ordinal) ? "scrg" : "hdr10");
+            arguments.Add("--paper-white");
+            arguments.Add(settings.HdrPaperWhiteNits.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            arguments.Add("--peak-white");
+            arguments.Add(settings.HdrPeakNits.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            if (string.Equals(settings.HdrToneMap, "soft", StringComparison.Ordinal))
+            {
+                arguments.Add("--tone-map");
+                arguments.Add("soft");
+            }
+        }
+
         if (settings.Brightness != 0 || settings.Contrast != 0 || settings.Saturation != 0 || settings.Gamma != 100)
         {
             arguments.Add("--color");

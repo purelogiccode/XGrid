@@ -1258,6 +1258,7 @@ static void fill_stats(XGridCoreStatsEx *stats)
     stats->audio_frequency = 48000;
     stats->display_hz = atomic_load(&g_display_hz);
     stats->present_mode = hle_present_get_present_mode();
+    stats->hdr_mode = hle_present_get_hdr_mode();
 
     uint32_t samples[HOST_CADENCE_MAX];
     uint32_t count;
@@ -3944,6 +3945,8 @@ static void usage(void)
             "                       [--fit scale|center|stretch] [--upscale NAME]\n"
             "                       [--fxaa 0|1] [--downsample 0|1|2|4] [--vsync 0|1]\n"
             "                       [--present-mode auto|vsync|mailbox|immediate|vrr]\n"
+            "                       [--hdr-mode off|hdr10|scrg] [--paper-white N]\n"
+            "                       [--peak-white N] [--tone-map clip|soft]\n"
             "                       [--filter ID] [--color B C S G] [--crop L R T B]\n"
             "                       [--overscan N] [--anisotropy N] [--preset PATH]\n"
             "                       [--preset-params TEXT] [--vulkan-device NAME]\n"
@@ -4296,9 +4299,13 @@ int main(int argc, char *argv[])
     }
     hle_present_set_vsync(vsync_val);
     hle_present_set_present_mode(present_mode_val);
-    nc_log("xgrid-xbased", "present: vsync %s, present mode %s",
+    hle_present_set_hdr(cli.hdr_mode, cli.paper_white, cli.peak_white, cli.tone_map);
+    nc_log("xgrid-xbased", "present: vsync %s, present mode %s, HDR %s (paper %d nits, peak %d nits, tone %s)",
            vsync_val ? "on" : "off",
-           present_mode_opt != NULL ? present_mode_opt : "auto");
+           present_mode_opt != NULL ? present_mode_opt : "auto",
+           cli.hdr_mode == 2 ? "scRGB" : cli.hdr_mode == 1 ? "HDR10" : "off",
+           cli.paper_white, cli.peak_white,
+           cli.tone_map ? "soft" : "clip");
     nc_present_prepare_start(&g_win);
     nc_vsync_start(g_win.hwnd);
 

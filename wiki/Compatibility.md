@@ -72,6 +72,12 @@ Known platform limits:
   blending, class `0x19` image-blit clip rectangles and fixed-function depth
   clipping implemented in the core match the hardware pgraph test images
   (within 1-level filtering rounding on edge probes).
+- Core2 supports HDR10 and scRGB output with paper/peak white and clip/soft
+  tone-mapping when its manifest lists `hdr` (patch 0024). The existing window
+  passes, shader presets and overlays render into an SDR image and a final pass
+  encodes the HDR swapchain, so screenshots, recordings, frame hashes and
+  headless captures remain SDR-identical; a display without Windows HDR enabled
+  falls back to SDR with a logged reason.
 - No firmware, HDD image or game data is distributed with XGrid.
 
 See [Troubleshooting](Troubleshooting) and

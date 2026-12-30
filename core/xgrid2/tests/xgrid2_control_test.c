@@ -131,6 +131,10 @@ static void test_cli_parse(void)
         "--downsample=2",
         "--vsync", "0",
         "--present-mode", "mailbox",
+        "--hdr-mode", "scrg",
+        "--paper-white", "300",
+        "--peak-white=1500",
+        "--tone-map", "soft",
         "--filter", "5",
         "--color", "10", "-20", "30", "140",
         "--crop", "4", "5", "6", "7",
@@ -164,6 +168,8 @@ static void test_cli_parse(void)
     CHECK(cli.downsample != NULL && strcmp(cli.downsample, "2") == 0);
     CHECK(cli.vsync != NULL && strcmp(cli.vsync, "0") == 0);
     CHECK(cli.present_mode != NULL && strcmp(cli.present_mode, "mailbox") == 0);
+    CHECK(cli.hdr_mode == 2);
+    CHECK(cli.paper_white == 300 && cli.peak_white == 1500 && cli.tone_map == 1);
     CHECK(cli.filter != NULL && strcmp(cli.filter, "5") == 0);
     CHECK(cli.color[0] != NULL && strcmp(cli.color[0], "10") == 0);
     CHECK(cli.color[3] != NULL && strcmp(cli.color[3], "140") == 0);
@@ -204,6 +210,33 @@ static void test_cli_parse(void)
     error[0] = '\0';
     CHECK(xgrid2_cli_parse(3, bad_present, &cli, error, sizeof(error)) != 0);
     CHECK(strstr(error, "--present-mode") != NULL);
+
+    char *hdr_defaults[] = { "XGridCore2", "game.iso" };
+    CHECK(xgrid2_cli_parse(2, hdr_defaults, &cli, error, sizeof(error)) == 0);
+    CHECK(cli.hdr_mode == 0 && cli.paper_white == 200 && cli.peak_white == 1000 && cli.tone_map == 0);
+    char *hdr_eq[] = { "XGridCore2", "--hdr-mode=hdr10", "--paper-white=400",
+                       "--peak-white=1200", "--tone-map=clip", "game.iso" };
+    CHECK(xgrid2_cli_parse(6, hdr_eq, &cli, error, sizeof(error)) == 0);
+    CHECK(cli.hdr_mode == 1 && cli.paper_white == 400 && cli.peak_white == 1200 && cli.tone_map == 0);
+    char *hdr_off[] = { "XGridCore2", "--hdr-mode", "off", "--tone-map", "soft", "game.iso" };
+    CHECK(xgrid2_cli_parse(6, hdr_off, &cli, error, sizeof(error)) == 0);
+    CHECK(cli.hdr_mode == 0 && cli.tone_map == 1);
+    char *bad_hdr[] = { "XGridCore2", "--hdr-mode", "dolby", "game.iso" };
+    error[0] = '\0';
+    CHECK(xgrid2_cli_parse(4, bad_hdr, &cli, error, sizeof(error)) != 0);
+    CHECK(strstr(error, "--hdr-mode") != NULL);
+    char *bad_paper[] = { "XGridCore2", "--paper-white", "99", "game.iso" };
+    error[0] = '\0';
+    CHECK(xgrid2_cli_parse(4, bad_paper, &cli, error, sizeof(error)) != 0);
+    CHECK(strstr(error, "--paper-white") != NULL);
+    char *bad_peak[] = { "XGridCore2", "--peak-white", "399", "game.iso" };
+    error[0] = '\0';
+    CHECK(xgrid2_cli_parse(4, bad_peak, &cli, error, sizeof(error)) != 0);
+    CHECK(strstr(error, "--peak-white") != NULL);
+    char *bad_tone[] = { "XgridCore2", "--tone-map", "hable", "game.iso" };
+    error[0] = '\0';
+    CHECK(xgrid2_cli_parse(4, bad_tone, &cli, error, sizeof(error)) != 0);
+    CHECK(strstr(error, "--tone-map") != NULL);
 
     char *fit_eq[] = { "XGridCore2", "--fit=stretch", "--aspect=native", "game.iso" };
     CHECK(xgrid2_cli_parse(4, fit_eq, &cli, error, sizeof(error)) == 0);

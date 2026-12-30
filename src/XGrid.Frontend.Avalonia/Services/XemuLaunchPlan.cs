@@ -100,7 +100,8 @@ public static class XemuLaunchPlan
             ? core2VoiceWorkers ? settings.Audio.VoiceWorkers : 0
             : settings.Audio.VoiceWorkers;
         bool controllerKindsSupported = !xbased || core2ControllerKinds;
-        bool hdr = !xbased && settings.Graphics.Hdr;
+        bool core2Hdr = xbased && capabilities?.HasFeature(CoreFeature.Hdr) == true;
+        bool hdr = settings.Graphics.Hdr && (!xbased || core2Hdr);
         string? firmwareDirectory = XemuPaths.FindFirmwareDirectory(core);
 
         string dvd = discPath ?? settings.DvdPath;
@@ -296,6 +297,7 @@ public static class XemuLaunchPlan
                 ? core2PresentModes ? settings.Graphics.PresentMode : GraphicsSettings.PresentModeAuto
                 : settings.Graphics.PresentMode,
             Hdr = hdr,
+            HdrSupported = !xbased || core2Hdr,
             HdrFormat = settings.Graphics.HdrFormat,
             HdrPaperWhiteNits = hdrPaperWhiteNits,
             HdrPeakNits = hdrPeakNits,

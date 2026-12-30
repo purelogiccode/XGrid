@@ -123,7 +123,8 @@ of the System tab and controls for features Core2 does not provide are hidden
 instead of being offered. This includes xemu BIOS/MCPX/EEPROM and HDD files,
 save-state session switches, the audio DSP switches, Chihiro
 settings, the developer/gdbstub tab, LAN adapter (pcap) network controls and
-primary-only display controls such as HDR output. Core2 supports
+primary-only display controls Core2 does not list. Core2 supports **HDR output**
+(format, paper/peak white and tone-map) when its manifest lists `hdr`,
 **Preferred Vulkan GPU** when its manifest lists `vulkan-device`,
 **Shader runtime** when it lists `shader-runtime`, NAT port forwarding when it
 lists `network-port-forward`, advanced **Presentation mode** choices (Mailbox,
@@ -147,11 +148,11 @@ reject; the Communicator slot list offers only **Not attached** and **Player 1 -
 Slot A**, and the hidden gdbstub switches are turned off. Launch planning also
 drops saved settings Core2 cannot use without losing them for the primary
 core: memory-card images and a Communicator outside Player 1 Slot A are omitted
-for that launch, HDR and the gdbstub are disabled, 256 MB guest memory is
-clamped to 128 MB, unsupported audio backends fall back to **Auto**, and
-manifest-gated launch options (`audio-wav`, `audio-voice-workers`,
-`vulkan-device`, `controller-kinds`) are omitted when the manifest does not list
-them. Per-title tuning applies the same Core2 gating, including when the Core
+for that launch, HDR (unless the manifest lists `hdr`) and the gdbstub are
+disabled, 256 MB guest memory is clamped to 128 MB, unsupported audio backends
+fall back to **Auto**, and manifest-gated launch options (`hdr`, `audio-wav`,
+`audio-voice-workers`, `vulkan-device`, `controller-kinds`) are omitted when
+the manifest does not list them. Per-title tuning applies the same Core2 gating, including when the Core
 row is changed inside the dialog. Running-core commands also follow the active
 manifest: recording, input recording/TAS, save states, guest memory, cheats and
 memory cards are unavailable when the manifest omits their feature, and the
@@ -177,7 +178,7 @@ primary image editor.
 | **Window startup size** | Various; `640x480` is the default. Used when the core opens its game window. |
 | **Vertical sync** | on/off | Waits for display refresh. Off is the low-latency default. |
 | **Presentation mode** | auto/vsync/mailbox/immediate/vrr | Vulkan only. Auto follows Vertical sync; Mailbox, Immediate and VRR are explicit modes (VRR is driver-paced with immediate presentation). Core2 supports all five when its manifest lists `present-mode-advanced` and falls back through the surface's available modes. |
-| **HDR output** | on/off | Vulkan only; needs an HDR display and Windows HDR on. Paper/peak white control the mapping. |
+| **HDR output** | on/off | Vulkan only; needs an HDR display and Windows HDR on. Paper/peak white control the mapping. Core2 supports it when its manifest lists `hdr`. |
 | **HDR format** | hdr10/scrg | HDR10 is 10-bit BT.2020 PQ; scRGB is 16-bit linear with an 80-nit reference. |
 | **Tone-map** | clip/soft | Clip cuts highlights at peak white; soft rolls them off smoothly below it. |
 | **Frame-rate overlay** | on/off | The core draws the presented frame rate and average present frame time over its picture. Applies live. |

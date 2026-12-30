@@ -576,11 +576,12 @@ parser shapes.
 
 Core2's launch plan sanitizes primary-only saved settings for a secondary-core
 launch while leaving the saved configuration intact for the primary core:
-memory cards and a Communicator outside Player 1 Slot A are dropped, HDR and
-the gdbstub are disabled, 256 MB RAM is clamped to 128 MB, unsupported audio
-backends become Auto, and manifest-gated options (`audio-wav`,
-`audio-voice-workers`, `vulkan-device`, `controller-kinds`) are omitted when
-the selected manifest does not advertise them. The Settings draft filters the
+memory cards and a Communicator outside Player 1 Slot A are dropped, HDR
+(unless the manifest lists `hdr`) and the gdbstub are disabled, 256 MB RAM is
+clamped to 128 MB, unsupported audio backends become Auto, and manifest-gated
+options (`hdr`, `audio-wav`, `audio-voice-workers`, `vulkan-device`,
+`controller-kinds`) are omitted when the selected manifest does not advertise
+them. The Settings draft filters the
 Communicator slots to Detached and Player 1 Slot A and disables the hidden
 gdbstub switches; direct `XemuLaunchSettings.Validate()` still rejects invalid
 combinations.
@@ -661,6 +662,26 @@ xbased patch 0014 adds the sharp-bilinear, bicubic, Lanczos-2, Scale2x and CAS
 final-blit shaders and pipelines to the presenter, matching the primary core's
 filter formulas; `XGridCore2HostTests` covers the mapping table and rejects
 out-of-range ids, and a live smoke exercises every filter.
+
+Core2 maps HDR output to `--hdr-mode off|hdr10|scrg`, `--paper-white N`,
+`--peak-white N` and `--tone-map clip|soft`. `core/xgrid2/xgrid2_cli.c` parses
+the options and `core/xgrid2/xgrid_main.c` calls xbased's
+`hle_present_set_hdr()` before the presenter starts. Patch 0024 adds the
+presenter side: `VK_EXT_swapchain_colorspace` is enabled when available, the
+Windows advanced-colour state of the game window's monitor is checked, and the
+swapchain chooses scRGB (`R16G16B16A16_SFLOAT`) or HDR10 (`A2B10G10R10`/
+`A2R10G10B10`) with scRGB -> HDR10 -> SDR fallback. While HDR is active the
+existing window passes, presets, OSD and core overlays draw into an SDR RGBA8
+image and a final presenter shader encodes it to BT.2020 PQ or linear
+sRGB/80-nit scRGB with paper-white mapping and clip or soft-knee tone mapping.
+Screenshots, recording, frame hashes and headless captures copy the SDR image
+unchanged. `STATS` reports the active `hdr_mode`; the manifest advertises `hdr`;
+the launch plan keeps HDR and emits the flags only when the manifest lists the
+feature. `XGridCore2HostTests`, launch-plan and shell tests cover parsing,
+gating and argument mapping; `scripts/core2-hdr-check.ps1 -AllowSdrFallback`
+verifies the fallback and byte-identical SDR captures on the non-HDR test
+display, while active-display HDR validation remains pending on an HDR-enabled
+display.
 
 Core2 maps the shell's VSync toggle and its Auto/VSync presentation mode to
 `--vsync 0|1`, calling xbased's `hle_present_set_vsync()` before the presenter

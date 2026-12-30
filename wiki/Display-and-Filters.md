@@ -67,7 +67,12 @@ all **Presentation mode** choices when its manifest lists
 Mailbox, Immediate and VRR choose the matching Vulkan mode with driver/surface
 fallback. Core2 supports **Exclusive fullscreen** when its manifest lists
 `exclusive-fullscreen`, switching to the display's largest mode on fullscreen
-entry and falling back to borderless fullscreen when unavailable. Core2 supports
+entry and falling back to borderless fullscreen when unavailable. Core2 also
+supports **HDR output**, **HDR format**, **Paper white**, **Peak white** and
+**Tone-map** when its manifest lists `hdr`: it selects HDR10 or scRGB with the
+same scRGB -> HDR10 -> SDR fallback, keeps core overlays and shader presets on
+an SDR intermediate, encodes that image in the final presenter pass, and keeps
+screenshots, recordings, frame hashes and headless captures SDR-identical. Core2 supports
 the **Aspect ratio** choices (Auto, Native, 4:3 and 16:9) and **Fit mode**
 choices (Scale, Center and Stretch), including centered 1:1-pixel presentation
 and native pixel aspect ratio.
@@ -161,8 +166,10 @@ not included in screenshots or recordings.
   The HDR row reports whether the primary display supports HDR, whether
   Windows HDR is enabled and, when Windows reports it, the desktop SDR white
   level. Paper white defaults to **Auto (match display)**; the core performs its
-  own surface probe at launch. The Activity page and headless reports show the
-  presentation mode actually selected after fallback.
+  own surface probe at launch. Core2 supports these controls when its manifest
+  lists `hdr`; otherwise the row is hidden and the launch plan disables HDR.
+  The Activity page and headless reports show the presentation and HDR modes
+  actually selected after fallback.
 - **Frame-rate limit** - Auto is the default for new settings; it follows the
   active display refresh and re-resolves on display or fullscreen changes
   (unknown refresh falls back to 60 fps), or pick Unlimited or a fixed

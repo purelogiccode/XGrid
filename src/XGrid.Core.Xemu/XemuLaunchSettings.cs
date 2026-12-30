@@ -359,6 +359,12 @@ public sealed record XemuLaunchSettings
     /// <summary>Gets a value indicating whether Vulkan HDR output is requested.</summary>
     public bool Hdr { get; init; }
 
+    /// <summary>
+    /// Gets a value indicating whether the core accepts the HDR launch
+    /// options. Secondary-core manifests gate <c>hdr</c>.
+    /// </summary>
+    public bool HdrSupported { get; init; } = true;
+
     /// <summary>Gets the HDR output format (<c>hdr10</c> or <c>scrg</c>).</summary>
     public string HdrFormat { get; init; } = "hdr10";
 
@@ -763,7 +769,7 @@ public sealed record XemuLaunchSettings
                 errors.Add("The secondary xbased core does not support the gdbstub yet.");
             }
 
-            if (Hdr)
+            if (Hdr && !HdrSupported)
             {
                 errors.Add("The secondary xbased core does not support HDR output yet.");
             }

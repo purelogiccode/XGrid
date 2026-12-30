@@ -496,6 +496,11 @@ static int vk_init_one(void)
 #endif
     }
 #endif
+    /* HDR swapchain colours (HDR10 ST2084 and extended sRGB linear): the
+     * presenter requests it where the Vulkan surface advertises it. */
+    if (nix < 8 && has_ext(iext, nie, VK_EXT_SWAPCHAIN_COLOR_SPACE_EXTENSION_NAME)) {
+        iexts[nix++] = VK_EXT_SWAPCHAIN_COLOR_SPACE_EXTENSION_NAME;
+    }
     VkInstanceCreateFlags iflags = 0;
 #ifdef __APPLE__
     /* MoltenVK: a portability driver, listed through a loader only when asked */

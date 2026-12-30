@@ -504,7 +504,9 @@ public sealed class XemuCoreHostingTests : IDisposable
             error => error.Contains("LAN adapter", StringComparison.Ordinal));
         Assert.Contains((settings with { PcapInterface = @"\Device\NPF_{1234}" }).Validate(),
             error => error.Contains("pcap adapter", StringComparison.Ordinal));
-        Assert.Contains((settings with { Hdr = true }).Validate(),
+        Assert.Contains((settings with { Hdr = true, HdrSupported = false }).Validate(),
+            error => error.Contains("HDR", StringComparison.Ordinal));
+        Assert.DoesNotContain((settings with { Hdr = true }).Validate(),
             error => error.Contains("HDR", StringComparison.Ordinal));
         Assert.DoesNotContain((settings with { FullscreenExclusive = true }).Validate(),
             error => error.Contains("exclusive fullscreen", StringComparison.Ordinal));
@@ -691,6 +693,47 @@ public sealed class XemuCoreHostingTests : IDisposable
             settings with { FullscreenOnStartup = true });
         Assert.Contains(fullscreen, argument => string.Equals(argument, "--fullscreen", StringComparison.Ordinal));
         Assert.Contains(fullscreen, argument => string.Equals(argument, "--fullscreen-exclusive", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void BuildCore2Arguments_MapsHdr()
+    {
+        var settings = new XemuLaunchSettings
+        {
+            CoreFlavor = XemuLaunchSettings.CoreFlavorXBased,
+            WorkingDirectory = @"C:\xgrid\work",
+            DvdPath = @"C:\games\game.iso",
+            Hdr = true,
+            HdrPaperWhiteNits = 200,
+            HdrPeakNits = 1000,
+        };
+
+        IReadOnlyList<string> hdr10 = XemuCoreProcess.BuildCore2Arguments(settings);
+        Assert.Contains(hdr10, value => string.Equals(value, "--hdr-mode", StringComparison.Ordinal));
+        Assert.Contains(hdr10, value => string.Equals(value, "hdr10", StringComparison.Ordinal));
+        Assert.Contains(hdr10, value => string.Equals(value, "--paper-white", StringComparison.Ordinal));
+        Assert.Contains(hdr10, value => string.Equals(value, "200", StringComparison.Ordinal));
+        Assert.Contains(hdr10, value => string.Equals(value, "--peak-white", StringComparison.Ordinal));
+        Assert.Contains(hdr10, value => string.Equals(value, "1000", StringComparison.Ordinal));
+        Assert.DoesNotContain(hdr10, value => string.Equals(value, "--tone-map", StringComparison.Ordinal));
+
+        IReadOnlyList<string> scrg = XemuCoreProcess.BuildCore2Arguments(
+            settings with
+            {
+                HdrFormat = "scrg",
+                HdrPaperWhiteNits = 300,
+                HdrPeakNits = 1500,
+                HdrToneMap = "soft",
+            });
+        Assert.Contains(scrg, value => string.Equals(value, "scrg", StringComparison.Ordinal));
+        Assert.Contains(scrg, value => string.Equals(value, "300", StringComparison.Ordinal));
+        Assert.Contains(scrg, value => string.Equals(value, "1500", StringComparison.Ordinal));
+        Assert.Contains(scrg, value => string.Equals(value, "--tone-map", StringComparison.Ordinal));
+        Assert.Contains(scrg, value => string.Equals(value, "soft", StringComparison.Ordinal));
+
+        Assert.DoesNotContain(
+            XemuCoreProcess.BuildCore2Arguments(settings with { Hdr = false }),
+            value => string.Equals(value, "--hdr-mode", StringComparison.Ordinal));
     }
 
     [Fact]

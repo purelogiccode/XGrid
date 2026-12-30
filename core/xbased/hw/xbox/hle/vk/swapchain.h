@@ -185,6 +185,14 @@ void hle_present_set_vsync(int mode);
 void hle_present_set_present_mode(int mode);
 /* The active presentation mode: 1 vsync, 2 mailbox, 3 immediate or 4 VRR. */
 uint32_t hle_present_get_present_mode(void);
+/* HDR output: mode 0 SDR, 1 HDR10 (BT.2020 PQ), 2 scRGB (linear sRGB);
+ * paper_white_nits 100..1000; peak_white_nits 400..4000; tone_map 0 clip,
+ * 1 soft. An unsupported request falls back to the other HDR format or SDR.
+ * Applied at the next swapchain (any thread). */
+void hle_present_set_hdr(int mode, int paper_white_nits, int peak_white_nits,
+                         int tone_map);
+/* The active HDR mode after fallback: 0 SDR, 1 HDR10 or 2 scRGB. */
+uint32_t hle_present_get_hdr_mode(void);
 /* The frame rate shown in the window's corner, 0 none (any thread). */
 void hle_present_set_osd(float fps);
 /* The picture's calibration (#692, hw/xbox/hle/calib.h): RGB range,

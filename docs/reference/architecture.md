@@ -147,7 +147,15 @@ VSync mode forces FIFO. Core2 also maps `--present-mode
 auto|vsync|mailbox|immediate|vrr` to xbased's swapchain selection (patch 0022,
 manifest feature `present-mode-advanced`) with mailbox/immediate/FIFO fallback
 (the launch plan forces Auto and omits `--present-mode` for a manifest without
-the feature), and reports the active mode in `STATS`. Core2 maps fullscreen entry to SDL:
+the feature), and reports the active mode in `STATS`. Core2 also maps HDR output
+through `--hdr-mode off|hdr10|scrg`, `--paper-white N`, `--peak-white N` and
+`--tone-map clip|soft`: xbased patch 0024 checks Windows advanced colour for the
+game window's display, selects an HDR10 or scRGB swapchain with scRGB -> HDR10
+-> SDR fallback, encodes the SDR window image (including filters, presets and
+core overlays) in a final presenter pass, keeps screenshots, recording, frame
+hashes and headless captures on the unchanged SDR image, and reports the active
+HDR mode in `STATS`. The manifest lists `hdr`, and the launch plan disables HDR
+and omits the flags for a manifest without it. Core2 maps fullscreen entry to SDL:
 `--fullscreen` enters borderless fullscreen and `--fullscreen-exclusive`
 (manifest feature `exclusive-fullscreen`) selects the display's largest mode
 through `SDL_SetWindowFullscreenMode()`, falling back to borderless fullscreen
@@ -215,10 +223,11 @@ Activity, diagnostics exports, logs and save-state/session sidecars name the
 configured or active core, manifest version/build and core id. Launch planning
 sanitizes primary-only saved settings for Core2 while keeping them for the
 primary core: memory-card images and a Communicator outside Player 1 Slot A are
-omitted for that launch, HDR and the gdbstub are disabled, 256 MB RAM is
-clamped to 128 MB, unsupported audio backends fall back to Auto, and
-manifest-gated options (`audio-wav`, `audio-voice-workers`, `vulkan-device`,
-`controller-kinds`) are omitted when the manifest lacks them; direct launch
+omitted for that launch, HDR (unless the manifest lists `hdr`) and the gdbstub
+are disabled, 256 MB RAM is clamped to 128 MB, unsupported audio backends fall
+back to Auto, and manifest-gated options (`hdr`, `audio-wav`,
+`audio-voice-workers`, `vulkan-device`, `controller-kinds`) are omitted when
+the manifest lacks them; direct launch
 validation still reports invalid combinations.
 
 ## Why the core is native

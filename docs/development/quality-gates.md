@@ -791,6 +791,18 @@ reconfiguration runs. This proves mode selection and SDR capture stability, not
 the final panel colour. Visual colour accuracy with a colorimeter remains the
 manual review.
 
+For Core2, `scripts/core2-hdr-check.ps1` runs the same SDR, HDR10 and scRGB
+modes through `XGridCore2.exe`, requires the `present: swapchain ... format N
+hdr=N` log to match and requires the core-owned SDR screenshots to be
+byte-identical. On an HDR-enabled display omit `-AllowSdrFallback` so HDR10 and
+scRGB must activate; on a non-HDR test display pass `-AllowSdrFallback` to
+require the logged fallback and identical SDR captures:
+
+```powershell
+pwsh -File scripts/core2-hdr-check.ps1
+pwsh -File scripts/core2-hdr-check.ps1 -AllowSdrFallback
+```
+
 `scripts/present-mode-check.ps1` runs the dashboard with vsync, mailbox,
 immediate and VRR presentations, reads the core's swapchain log and the binary
 `STATS` block, and requires the reported `present_mode` to match the mode the
