@@ -96,7 +96,11 @@ supports it. The Avalonia shell owns the interface. Core2 keeps its memfs HDD,
 memory-unit folder, shader/HLE caches and save-state folder under the shell
 working directory (`hdd/`, `mu/`, `hle/`, `savestates/`) and writes screenshots
 to the shared `screenshots/` folder; its save files and save states are not
-interchangeable with the xemu-lineage core's HDD image or snapshots.
+interchangeable with the xemu-lineage core's HDD image or snapshots. Core2 also
+serves `MEDIA PROBE`/`MEDIA BROWSE` and the machine-less `-media-service` mode
+through xbased's own ISO/XISO, CHD, CCI, folder and XBE readers; its manifest
+advertises `media`, and ZArchive reports a clear unsupported error so the shell
+uses its managed reader for `.zar` files.
 Settings selects the default core (primary `xgrid`, secondary `xbased`, or an
 explicit binary) and reports missing paths and manifest details. A per-title
 `Core` value overrides that selection for one game; the Library context menu's
@@ -482,7 +486,15 @@ direct readers, the media worker and the one command dispatcher; neither
 touches the picture or the running machine. The shell runs one machine-less
 media service process for library scans and pre-launch identity, and a disc
 inserted during a session uses the running core's probe; both use the same
-command contract.
+command contract. Core2 implements the same commands and `-media-service` mode
+with xbased's readers: ISO/XISO, CHD, CCI, extracted game folders and loose
+`.xbe` files return the same response shape and certificate identity (the
+folder `streamSize` is the xbased-synthesized image length), and FATX listings
+cover memory-unit images. xbased has no ZArchive decoder, so a `.zar` request
+returns `"ok":false` with a clear error and the shell falls back to its managed
+reader for ZArchive identity and browsing. When the selected core's manifest
+lists `media`, the shell resolves its media service against that core instead
+of forcing the primary build.
 
 ## Memory units
 

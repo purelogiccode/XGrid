@@ -139,7 +139,9 @@ public static class HeadlessRunner
         identity = default;
         if (disc is not null && !XemuLaunchPlan.IsChihiroImage(disc))
         {
-            GameIdentity? probed = ProbeIdentity(options.CorePath ?? stored.XemuCorePath, disc);
+            GameIdentity? probed = ProbeIdentity(
+                options.CorePath ?? XemuPaths.ResolveCore(stored.XemuCorePath, stored.CoreSelection),
+                disc);
             if (probed is { } known)
             {
                 identity = known;
@@ -188,6 +190,12 @@ public static class HeadlessRunner
     private static GameIdentity? ProbeIdentity(string? corePath, string disc)
     {
         string? resolved = XemuPaths.FindCore(corePath);
+        CoreCapabilities? capabilities = CoreCapabilities.Read(resolved);
+        if (capabilities is { IsXBased: true }
+            && !CoreFeatureSet.For(capabilities).Has(CoreFeature.Media))
+        {
+            resolved = XemuPaths.FindCore();
+        }
         if (string.IsNullOrWhiteSpace(resolved))
         {
             return null;

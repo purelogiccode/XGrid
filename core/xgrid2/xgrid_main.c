@@ -10,6 +10,7 @@
 #include "present.h"
 #include "xgrid2_control.h"
 #include "xgrid2_events.h"
+#include "xgrid2_media_path.h"
 #include "xgrid2_memory.h"
 #include "xgrid2_mods.h"
 #include "xgrid2_pacing.h"
@@ -37,6 +38,7 @@
 #include <errno.h>
 #include <limits.h>
 #include <pthread.h>
+#include <signal.h>
 #include <stdarg.h>
 #include <stdatomic.h>
 #include <stdio.h>
@@ -137,6 +139,8 @@ static atomic_int g_fullscreen_req = -1;
 static char g_control_path[1024];
 static char g_control_token[128];
 static atomic_int g_control_stop;
+static atomic_int g_control_ready; /* 0 starting, 1 listening, -1 failed */
+static atomic_int g_media_service_only;
 static atomic_int g_osd_level;
 static atomic_int g_stats_interval_ms;
 static atomic_uint_fast64_t g_stats_next_ns;
@@ -1425,6 +1429,13 @@ static bool control_apply_command(const char *line, char **reply, bool *close_co
         *close_connection = false;
         return true;
     }
+    if (atomic_load(&g_media_service_only) &&
+        req.id != XGRID_CMD_MEDIA_PROBE && req.id != XGRID_CMD_MEDIA_BROWSE) {
+        xgrid2_control_request_clear(&req);
+        control_reply_error(reply);
+        *close_connection = false;
+        return true;
+    }
 
     Xgrid2ControlResponse resp = {0};
     XGridCoreStatsEx stats;
@@ -1814,6 +1825,20 @@ static bool control_apply_command(const char *line, char **reply, bool *close_co
         pthread_mutex_unlock(&g_memory_lock);
         break;
     }
+    case XGRID_CMD_MEDIA_PROBE:
+    case XGRID_CMD_MEDIA_BROWSE: {
+        char *json = req.id == XGRID_CMD_MEDIA_PROBE
+                         ? xgrid2_media_probe_path_json(req.text, NULL)
+                         : xgrid2_media_browse_path_json(
+                               req.text, req.args, req.argc, NULL);
+        if (json == NULL) {
+            resp.status = -1;
+        } else {
+            owned_json = json;
+            resp.text = json;
+        }
+        break;
+    }
     default:
         resp.status = -2;
         break;
@@ -1920,6 +1945,7 @@ static void *control_thread(void *arg)
     SOCKET s = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
     if (s == INVALID_SOCKET) {
         nc_log("xgrid-xbased", "control: socket failed");
+        atomic_store(&g_control_ready, -1);
         return NULL;
     }
     struct sockaddr_in addr;
@@ -1930,20 +1956,26 @@ static void *control_thread(void *arg)
     if (bind(s, (struct sockaddr *)&addr, sizeof(addr)) != 0 || listen(s, 4) != 0) {
         nc_log("xgrid-xbased", "control: bind/listen failed");
         closesocket(s);
+        atomic_store(&g_control_ready, -1);
         return NULL;
     }
     struct sockaddr_in bound;
     int blen = sizeof(bound);
     if (getsockname(s, (struct sockaddr *)&bound, &blen) != 0) {
         closesocket(s);
+        atomic_store(&g_control_ready, -1);
         return NULL;
     }
     const unsigned port = ntohs(bound.sin_port);
     FILE *f = fopen(g_control_path, "wb");
-    if (f) {
-        fprintf(f, "%u\n", port);
-        fclose(f);
+    if (!f) {
+        closesocket(s);
+        atomic_store(&g_control_ready, -1);
+        return NULL;
     }
+    fprintf(f, "%u\n", port);
+    fclose(f);
+    atomic_store(&g_control_ready, 1);
     while (!atomic_load(&g_control_stop) && !atomic_load(&g_quit)) {
         fd_set rfds;
         FD_ZERO(&rfds);
@@ -1967,12 +1999,12 @@ static void *control_thread(void *arg)
 static void *control_thread(void *arg) { (void)arg; return NULL; }
 #endif
 
-static void control_start(void)
+static bool control_start(void)
 {
     const char *path = getenv("XGRID_CONTROL_FILE");
     const char *token = getenv("XGRID_CONTROL_TOKEN");
     if (!path || !path[0] || !token || !token[0]) {
-        return;
+        return false;
     }
 #ifdef _WIN32
     WSADATA wsa;
@@ -1980,7 +2012,30 @@ static void control_start(void)
 #endif
     snprintf(g_control_path, sizeof(g_control_path), "%s", path);
     snprintf(g_control_token, sizeof(g_control_token), "%s", token);
-    pthread_create(&g_control_thread, NULL, control_thread, NULL);
+    atomic_store(&g_control_ready, 0);
+    atomic_store(&g_control_stop, 0);
+    if (pthread_create(&g_control_thread, NULL, control_thread, NULL) != 0) {
+        g_control_path[0] = '\0';
+        return false;
+    }
+#ifndef _WIN32
+    atomic_store(&g_control_ready, -1);
+#endif
+    if (atomic_load(&g_media_service_only)) {
+        for (int i = 0; i < 200; i++) {
+            const int ready = atomic_load(&g_control_ready);
+            if (ready != 0) {
+                return ready > 0;
+            }
+#ifdef _WIN32
+            Sleep(10);
+#else
+            usleep(10000);
+#endif
+        }
+        return false;
+    }
+    return true;
 }
 
 static void control_stop(void)
@@ -1991,9 +2046,45 @@ static void control_stop(void)
     atomic_store(&g_control_stop, 1);
     pthread_join(g_control_thread, NULL);
     remove(g_control_path);
+    g_control_path[0] = '\0';
 #ifdef _WIN32
     WSACleanup();
 #endif
+}
+
+static void media_service_signal(int signal_number)
+{
+    (void)signal_number;
+    atomic_store(&g_quit, 1);
+}
+
+static int media_service_run(void)
+{
+    const char *path = getenv("XGRID_CONTROL_FILE");
+    const char *token = getenv("XGRID_CONTROL_TOKEN");
+    if (!path || !path[0] || !token || !token[0]) {
+        fprintf(stderr, "xgrid: the media service needs XGRID_CONTROL_FILE and XGRID_CONTROL_TOKEN\n");
+        return 1;
+    }
+    atomic_store(&g_media_service_only, 1);
+    if (!control_start()) {
+        fprintf(stderr, "xgrid: the media service control channel could not start\n");
+        control_stop();
+        return 1;
+    }
+    signal(SIGINT, media_service_signal);
+    signal(SIGTERM, media_service_signal);
+    fprintf(stderr, "xgrid-core: media service ready\n");
+    fflush(stderr);
+    while (!atomic_load(&g_quit)) {
+#ifdef _WIN32
+        Sleep(100);
+#else
+        usleep(100000);
+#endif
+    }
+    control_stop();
+    return 0;
 }
 
 /* ------------------------------------------------------------------- core */
@@ -2277,7 +2368,8 @@ static void usage(void)
             "                       [--overscan N] [--anisotropy N] [--preset PATH]\n"
             "                       [--preset-params TEXT] [--controller-kinds K,K,K,K]\n"
             "                       [--volume 0..1]\n"
-            "                       <disc.iso|.chd|.cci|folder> [xbased options: scale=2 audio=5.1 ...]\n");
+            "                       <disc.iso|.chd|.cci|folder> [xbased options: scale=2 audio=5.1 ...]\n"
+            "       XGridCore2 -media-service (XGRID_CONTROL_FILE/TOKEN in the environment)\n");
 }
 
 static int parse_controller_kinds(const char *text)
@@ -2310,6 +2402,7 @@ int main(int argc, char *argv[])
     xb_aslr_check();
 #endif
     const char *disc = NULL;
+    bool media_service = false;
     int width = 1280, height = 720;
     bool fullscreen = false;
     const char *data_opt = NULL;
@@ -2333,6 +2426,10 @@ int main(int argc, char *argv[])
 
     for (int i = 1; i < argc; i++) {
         const char *a = argv[i];
+        if (!strcmp(a, "-media-service") || !strcmp(a, "--media-service")) {
+            media_service = true;
+            continue;
+        }
         if (!strcmp(a, "--") && i + 1 < argc) {
             /* everything after -- is the disc and core options */
             i++;
@@ -2422,6 +2519,9 @@ int main(int argc, char *argv[])
             }
             g_extra_argc++;
         }
+    }
+    if (media_service) {
+        return media_service_run();
     }
     if (!disc) {
         usage();
@@ -2688,7 +2788,7 @@ int main(int argc, char *argv[])
     mods_prepare_for_disc(mods_opt != NULL ? mods_opt : getenv("XGRID_MODS_DIR"));
     input_open();
     snapshot_worker_start();
-    control_start();
+    (void)control_start();
     char launch_err[512];
     if (!core_launch_run(g_fd, NULL, launch_err, sizeof(launch_err))) {
         nc_log("xgrid-xbased", "core: %s", launch_err);

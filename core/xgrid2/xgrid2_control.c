@@ -3,6 +3,7 @@
  * channel line parser and response encoder.
  */
 #include "xgrid2_control.h"
+#include "xgrid2_media.h"
 #include "xgrid2_memory.h"
 
 #include <ctype.h>
@@ -599,6 +600,47 @@ static int parse_audio(char **parts, int count,
     return -1;
 }
 
+static int parse_media(char **parts, int count,
+                       Xgrid2ControlRequest *request)
+{
+    int32_t indices[XGRID2_MEDIA_MAX_BROWSE_DEPTH];
+    uint32_t depth = 0;
+    uint32_t id;
+
+    if (count < 3) {
+        return -1;
+    }
+    if (strcmp(parts[1], "PROBE") == 0 && count == 3) {
+        id = XGRID_CMD_MEDIA_PROBE;
+    } else if (strcmp(parts[1], "BROWSE") == 0) {
+        depth = (uint32_t)(count - 3);
+        if (depth > XGRID2_MEDIA_MAX_BROWSE_DEPTH) {
+            return -1;
+        }
+        for (uint32_t i = 0; i < depth; i++) {
+            if (!parse_i32(parts[3 + i], 0, INT32_MAX, &indices[i])) {
+                return -1;
+            }
+        }
+        id = XGRID_CMD_MEDIA_BROWSE;
+    } else {
+        return -1;
+    }
+
+    char *path = decode_arg(parts[2]);
+    if (path == NULL) {
+        return -1;
+    }
+    request->id = id;
+    request->argc = depth;
+    for (uint32_t i = 0; i < depth; i++) {
+        request->args[i] = indices[i];
+    }
+    request->text = path;
+    request->result = XGRID2_RESULT_STRING;
+    return 0;
+}
+
 static int parse_command(char **parts, int count,
                          Xgrid2ControlRequest *request)
 {
@@ -711,6 +753,9 @@ static int parse_command(char **parts, int count,
     }
     if (strcmp(parts[0], "CHEAT") == 0) {
         return parse_cheat(parts, count, request);
+    }
+    if (strcmp(parts[0], "MEDIA") == 0) {
+        return parse_media(parts, count, request);
     }
 
     return -1;

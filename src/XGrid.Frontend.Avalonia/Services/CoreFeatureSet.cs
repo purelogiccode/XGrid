@@ -34,6 +34,9 @@ public static class CoreFeature
     /// <summary>Core diagnostics snapshots.</summary>
     public const string Diagnostics = "diagnostics";
 
+    /// <summary>Machine-less media probe and browse service.</summary>
+    public const string Media = "media";
+
     /// <summary>Core-written PNG screenshots.</summary>
     public const string Screenshots = "screenshots";
 
@@ -335,6 +338,9 @@ public sealed class CoreFeatureSet
 
     /// <summary>Gets a value indicating whether the core supports the QEMU gdbstub.</summary>
     public bool SupportsGdbstub => Has(CoreFeature.Gdbstub);
+
+    /// <summary>Gets a value indicating whether the core serves the machine-less media probe and browse commands.</summary>
+    public bool SupportsMediaService => Has(CoreFeature.Media);
 
     /// <summary>Gets a value indicating whether the core supports disc read-ahead.</summary>
     public bool SupportsMediaReadahead => Has(CoreFeature.MediaReadahead);

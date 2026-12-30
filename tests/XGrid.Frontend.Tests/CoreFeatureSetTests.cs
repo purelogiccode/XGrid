@@ -64,6 +64,7 @@ public sealed class CoreFeatureSetTests : IDisposable
         Assert.True(features.Has(CoreFeature.Input));
         Assert.True(features.Has(CoreFeature.Diagnostics));
         Assert.True(features.Has(CoreFeature.Screenshots));
+        Assert.False(features.SupportsMediaService);
         Assert.False(features.Has(CoreFeature.SaveStates));
         Assert.False(features.SupportsXemuFirmware);
         Assert.False(features.SupportsXemuHdd);
@@ -94,9 +95,10 @@ public sealed class CoreFeatureSetTests : IDisposable
     public void Core2ManifestWithAddedFeaturesUnlocksThem()
     {
         CoreCapabilities capabilities = Read(
-            """{"core":"xbased","version":"1.4.10","features":["save-states","guest-memory","cheats","mods","hdr","frame-rate-limit","frame-skip","network-lan","audio-wav","ram-256","shader-runtime"]}""");
+            """{"core":"xbased","version":"1.4.10","features":["save-states","guest-memory","cheats","mods","hdr","frame-rate-limit","frame-skip","network-lan","audio-wav","ram-256","shader-runtime","media"]}""");
         CoreFeatureSet features = CoreFeatureSet.For(capabilities);
 
+        Assert.True(features.SupportsMediaService);
         Assert.True(features.SupportsSaveStates);
         Assert.True(features.SupportsGuestMemory);
         Assert.True(features.SupportsCheats);
