@@ -180,6 +180,24 @@ public struct ExtendedCoreStatistics
     /// <summary>Mean presented-frame interval in microseconds.</summary>
     public uint PresentedMeanMicroseconds;
 
+    /// <summary>Samples in the rolling shell-to-controller input delivery window.</summary>
+    public uint InputLatencySamples;
+
+    /// <summary>Median input delivery latency in microseconds.</summary>
+    public uint InputLatencyP50Microseconds;
+
+    /// <summary>95th percentile input delivery latency in microseconds.</summary>
+    public uint InputLatencyP95Microseconds;
+
+    /// <summary>99th percentile input delivery latency in microseconds.</summary>
+    public uint InputLatencyP99Microseconds;
+
+    /// <summary>Worst input delivery latency in the window, in microseconds.</summary>
+    public uint InputLatencyMaxMicroseconds;
+
+    /// <summary>Most recent input delivery latency in microseconds.</summary>
+    public uint InputLatencyLastMicroseconds;
+
     /// <summary>Gets the title ID as eight uppercase hex digits, or <c>--------</c>.</summary>
     public readonly string TitleIdText => TitleId == 0
         ? "--------"
@@ -248,10 +266,22 @@ public struct ExtendedCoreStatistics
     /// <summary>Gets the mean presented-frame interval in milliseconds.</summary>
     public readonly double PresentedMeanMilliseconds => PresentedMeanMicroseconds / 1000.0;
 
+    /// <summary>Gets the median input delivery latency in milliseconds.</summary>
+    public readonly double InputLatencyP50Milliseconds => InputLatencyP50Microseconds / 1000.0;
+
+    /// <summary>Gets the p95 input delivery latency in milliseconds.</summary>
+    public readonly double InputLatencyP95Milliseconds => InputLatencyP95Microseconds / 1000.0;
+
+    /// <summary>Gets the p99 input delivery latency in milliseconds.</summary>
+    public readonly double InputLatencyP99Milliseconds => InputLatencyP99Microseconds / 1000.0;
+
+    /// <summary>Gets the worst input delivery latency in milliseconds.</summary>
+    public readonly double InputLatencyMaxMilliseconds => InputLatencyMaxMicroseconds / 1000.0;
+
     /// <summary>
     /// Parses a STATS payload, accepting the 208-byte layout produced by cores
-    /// before presented-frame cadence was appended. Missing trailing fields stay
-    /// zero.
+    /// before presented-frame cadence and input latency were appended. Missing
+    /// trailing fields stay zero.
     /// </summary>
     /// <param name="payload">Decoded binary STATS response.</param>
     /// <param name="stats">Receives the parsed snapshot.</param>

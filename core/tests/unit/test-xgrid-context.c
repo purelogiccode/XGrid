@@ -403,13 +403,16 @@ static gpointer test_pad_writer(gpointer opaque)
         uint32_t sequence = ++value * 2 - 1;
         uint32_t fields[7] = { value, value, value, value,
                                value, value, value };
+        uint64_t publish = value;
 
-        __atomic_store_n((uint32_t *)(record + 28), sequence,
-                         __ATOMIC_RELEASE);
+        __atomic_store_n((uint32_t *)(record + XGRID_INPUT_SEQUENCE_OFFSET),
+                         sequence, __ATOMIC_RELEASE);
         memcpy(record, fields, sizeof(fields));
+        memcpy(record + XGRID_INPUT_PUBLISH_OFFSET, &publish,
+               sizeof(publish));
         sequence++;
-        __atomic_store_n((uint32_t *)(record + 28), sequence,
-                         __ATOMIC_RELEASE);
+        __atomic_store_n((uint32_t *)(record + XGRID_INPUT_SEQUENCE_OFFSET),
+                         sequence, __ATOMIC_RELEASE);
         g_usleep(100);
     }
     return NULL;
@@ -767,14 +770,15 @@ static void test_input_seqlock_stress(void)
     pad_thread = g_thread_new("pad-writer", test_pad_writer, &pad_writer);
 
     for (int attempt = 0; attempt < 200000 && pad_success < 1000; attempt++) {
-        if (xgrid_input_state_read(0, values)) {
+        uint64_t publish = 0;
+        if (xgrid_input_state_read(0, values, &publish)) {
             pad_success++;
             for (int i = 1; i < 7; i++) {
                 if (values[i] != values[0]) {
                     pad_torn++;
                 }
             }
-            if ((values[7] & 1u) != 0) {
+            if ((values[7] & 1u) != 0 || publish != values[0]) {
                 pad_torn++;
             }
         }
@@ -782,10 +786,12 @@ static void test_input_seqlock_stress(void)
 
     g_atomic_int_set(&pad_writer.stop, 1);
     g_thread_join(pad_thread);
-    g_assert_true(xgrid_input_state_read(0, values));
+    uint64_t publish = 0;
+    g_assert_true(xgrid_input_state_read(0, values, &publish));
     for (int i = 1; i < 7; i++) {
         g_assert_cmpuint(values[i], ==, values[0]);
     }
+    g_assert_cmpuint(publish, ==, values[0]);
     g_assert_cmpint(values[7] & 1u, ==, 0);
     g_assert_cmpint(pad_success, >, 0);
     g_assert_cmpint(pad_torn, ==, 0);

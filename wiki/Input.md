@@ -23,6 +23,10 @@ controls in the core.
 **Space** is reserved for the fast-forward 4× → 8× → normal cycle and is never
 stored as a pad binding.
 
+Each published pad update carries a host monotonic timestamp. The core reports
+the delay from publishing an update to its controller poll as the Activity
+**Input** line and in headless `inputLatency*` summary fields.
+
 ## Remapping
 
 Open **Settings → Input**. Click a key button, press the new key, and press

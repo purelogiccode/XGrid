@@ -1305,6 +1305,7 @@
     "ui.frame_rate_limit_hint": "Begrenzt, wie oft der Core das neueste Bild darstellt. Auto folgt der aktiven Bildschirmwiederholrate und wird bei Bildschirm- oder Vollbildänderungen neu aufgelöst; Unbegrenzt behält das bisherige Verhalten; Schnellvorlauf skaliert das gewählte Limit.",
     "ui.live_shader_and_pipeline_cache_counters": "Live-Zähler für Shader- und Pipeline-Cache: Treffer, Fehlschläge, Kompilierzeit und Verdrängungen",
     "ui.live_audio_buffer_and_underrun_counters": "Live-Zähler für Audiopuffer, Periode, Warteschlangen-Frames und Unterläufe",
+    "ui.input_delivery_latency_from_the_shell_publishing_a_pad_update_to_the_core_polling_it": "Input delivery latency from the shell publishing a pad update to the core polling it",
     "ui.this_session": "Diese Sitzung",
     "ui.cancel_the_running_library_scan": "Den laufenden Bibliotheksscan abbrechen",
     "ui.scan_progress": "Scannen · {0} Dateien geprüft · {1} Spiele gefunden · Ordner {2} von {3}",

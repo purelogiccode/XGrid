@@ -324,7 +324,7 @@ upstream files; new XGrid-native files are ordinary commits in this repository.
 | `display/xgrid-subframe.c`, `.h` | CRT beam simulator subframe scheduler: beam-preset detection, display-refresh fit and new-frame/subframe/rescan/hold decisions; covered by `test-xgrid-subframe`. |
 | `display/xgrid-frame-capture.h`, `display/xgrid-frame-sink.c`, `.h` | Renderer-neutral frame surface, asynchronous capture lease and sink dispatch. |
 | `diagnostics/xgrid-stats-overlay.c`, `.h` | Rolling presented-frame cadence window, nearest-rank percentile snapshot and 5DO-style stats overlay text format. |
-| `input/xgrid-input.c`, `.h` | Four-port shell input source (`XGDI`), one 48-byte record per Xbox pad (32-byte input + 16-byte rumble tail), a core-to-shell mouse record with relative motion, five buttons and a shell capture-request flag, plus the recorder/replayer hook. |
+| `input/xgrid-input.c`, `.h`, `input/xgrid-input-latency.c`, `.h` | Four-port shell input source (`XGDI`), one 56-byte record per Xbox pad (40-byte input including the shell publish timestamp + 16-byte rumble tail), a core-to-shell mouse record with relative motion, five buttons and a shell capture-request flag, the rolling shell-to-controller delivery latency window, plus the recorder/replayer hook. |
 | `input/xgrid-input-record.c`, `.h` | `.xgin` input recorder and frame-aligned replayer for the four-pad stream. |
 | `input/xgrid-xid.c`, `.h` | XID report builders for the gamepad, steering wheel, light gun and 26-byte Steel Battalion report, plus the seven-word SBC input-record packing. |
 | `input/xgrid-lightgun.c`, `.h` | Light-gun pointer/controller aim, off-screen reload pulse and on-screen flag state. |
@@ -421,10 +421,13 @@ session stops the process.
 
 ### Input
 
-Upstream reads controllers through SDL. XGrid adds a 240-byte shared section
-(`XGDI`) with four 48-byte pad records (32-byte input plus a 16-byte rumble
-tail), a 16-byte core-to-shell mouse record (accumulated relative motion, five
-button bits and a sequence word) and a shell mouse-capture request word. The
+Upstream reads controllers through SDL. XGrid adds a 272-byte shared section
+(`XGDI`) with four 56-byte pad records (40-byte input including a shell
+monotonic publish timestamp plus a 16-byte rumble tail), a 16-byte core-to-shell
+mouse record (accumulated relative motion, five button bits and a sequence
+word) and a shell mouse-capture request word. When the core consumes a changed
+pad sequence it records the publish-to-poll delay in a rolling 300-sample
+window reported through `STATS`. The
 shell publishes keyboard, mouse and host-pad state (SDL3 on every host,
 including DirectInput/HID PlayStation pads, with native XInput fallback on
 Windows) for players 1-4; the core binds a synthetic controller to each port

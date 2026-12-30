@@ -330,8 +330,8 @@ function Wait-CoreLog([string]$pattern, [int]$timeoutSeconds, [string]$what) {
 function Get-Stats {
     $payload = Send-Line 'STATS'
     $bytes = [Convert]::FromBase64String($payload)
-    if ($bytes.Length -lt 240) {
-        throw "STATS returned $($bytes.Length) bytes; expected the 240-byte version 10 snapshot."
+    if ($bytes.Length -lt 264) {
+        throw "STATS returned $($bytes.Length) bytes; expected the 264-byte version 11 snapshot."
     }
     return [pscustomobject]@{
         Version = [BitConverter]::ToUInt32($bytes, 4)

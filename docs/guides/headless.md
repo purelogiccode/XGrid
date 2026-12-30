@@ -306,10 +306,13 @@ xgrid: audio=none
 xgrid: frames=1800 seconds=30.04 firstFrame=1.20 fps=60.02 frameTime=16.66ms stop=frames exit=0
 xgrid: guestFrames=1799
 xgrid: frameTimes p50=16.70ms p95=20.40ms p99=27.20ms onePercentLow=36fps late=0 maxLate=0.00ms
+xgrid: inputLatency samples=120 p50=7.50ms p95=14.80ms p99=15.20ms max=15.30ms
 xgrid: summary=D:\Bench\halo.json
 ```
 
 When `--screenshot` is set, the report also prints `xgrid: screenshot=<path>`.
+The `inputLatency` line appears when scripted pad updates changed between core
+polls; without presses the fields are omitted.
 
 | Field | Meaning |
 | --- | --- |
@@ -322,6 +325,7 @@ When `--screenshot` is set, the report also prints `xgrid: screenshot=<path>`.
 | `frameTimeP50Ms`, `frameTimeP95Ms`, `frameTimeP99Ms` | Guest frame-time percentiles over the core's last 300 frames. |
 | `onePercentLowFps` | p99-derived low frame rate; a single startup stall cannot collapse it. |
 | `presentLateCount`, `presentLateMaxMs` | Presentations that missed a paced deadline while a frame-rate limit is set, and the worst lateness. |
+| `inputLatencySamples`, `inputLatencyP50Ms`/`P95Ms`/`P99Ms`/`MaxMs` | Rolling window of shell-to-controller input delivery latency from scripted pad updates; present when at least one update changed between polls. |
 | `shaderCompileMs`, `pipelineCompileMs` | Last GL shader/program compile and Vulkan pipeline creation, when the extended statistics layout is available. |
 | `textureUploads`, `surfaceDownloads`, `surfaceUploads` | NV2A cache counters from the last completed guest frame. |
 | `surfaceToTextureFallbacks` | Surface-to-texture CPU fallbacks in the last completed guest frame. |
@@ -364,6 +368,11 @@ larger share of its wall time in the boot path.
   "onePercentLowFps": 36,
   "presentLateCount": 0,
   "presentLateMaxMs": 0,
+  "inputLatencySamples": 120,
+  "inputLatencyP50Ms": 7.5,
+  "inputLatencyP95Ms": 14.8,
+  "inputLatencyP99Ms": 15.2,
+  "inputLatencyMaxMs": 15.3,
   "textureUploads": 2,
   "surfaceDownloads": 2,
   "surfaceUploads": 0,

@@ -1305,6 +1305,7 @@
     "ui.frame_rate_limit_hint": "コアが最新フレームを表示する頻度を制限します。自動はアクティブなディスプレイのリフレッシュレートに従い、ディスプレイまたはフルスクリーンの変更時に再解決します。無制限は従来の動作を維持します。早送りは選択した制限を倍率で調整します。",
     "ui.live_shader_and_pipeline_cache_counters": "シェーダーおよびパイプラインキャッシュのヒット、ミス、コンパイル時間、エビクションのライブカウンター",
     "ui.live_audio_buffer_and_underrun_counters": "オーディオバッファ、ピリオド、キュー内フレーム、アンダーランのライブカウンター",
+    "ui.input_delivery_latency_from_the_shell_publishing_a_pad_update_to_the_core_polling_it": "Input delivery latency from the shell publishing a pad update to the core polling it",
     "ui.this_session": "このセッション",
     "ui.cancel_the_running_library_scan": "実行中のライブラリ スキャンをキャンセル",
     "ui.scan_progress": "スキャン中 · {0} ファイルを確認 · {1} ゲームを検出 · フォルダー {2}/{3}",

@@ -1305,6 +1305,7 @@
     "ui.frame_rate_limit_hint": "Limite la fréquence à laquelle le cœur présente l’image la plus récente. Auto suit le taux de rafraîchissement de l’écran actif et se réévalue lors d’un changement d’écran ou de plein écran ; Illimité conserve le comportement historique ; l’avance rapide met le choix à l’échelle.",
     "ui.live_shader_and_pipeline_cache_counters": "Compteurs en direct des succès, échecs, temps de compilation et évictions du cache de shaders et pipelines",
     "ui.live_audio_buffer_and_underrun_counters": "Compteurs en direct du tampon audio, de la période, des images en file et des sous-exécutions",
+    "ui.input_delivery_latency_from_the_shell_publishing_a_pad_update_to_the_core_polling_it": "Input delivery latency from the shell publishing a pad update to the core polling it",
     "ui.this_session": "Cette session",
     "ui.cancel_the_running_library_scan": "Annuler l’analyse de la bibliothèque en cours",
     "ui.scan_progress": "Analyse · {0} fichiers examinés · {1} jeux trouvés · dossier {2} sur {3}",

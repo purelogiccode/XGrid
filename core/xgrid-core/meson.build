@@ -123,6 +123,7 @@ system_ss.add(files(
 system_ss.add(files(
   'input/xgrid-input-state.c',
   'input/xgrid-input.c',
+  'input/xgrid-input-latency.c',
   'input/xgrid-input-record.c',
   'input/xgrid-host-input.c',
 ))

@@ -327,6 +327,30 @@ needs the `XGRID_BENCHMARK_FIRMWARE`, `XGRID_BENCHMARK_HDD`,
 (the preset benchmark uses the fixed sample named by
 `XGRID_RENDER_PARITY_DISC`); enable it only when the GPU host is quiet.
 
+`scripts/core-performance.ps1` is the focused performance run. It executes the
+same fixed-scene guest-frame benchmark with scripted pad presses on an unused
+pad, samples the core process working set and private bytes while it runs, and
+records median startup/first-frame time, steady guest frame time, p99, 1% low,
+input delivery latency (p50/p95/p99/max) and peak core memory:
+
+```powershell
+pwsh -File scripts/core-performance.ps1 -Disc 'E:\Microsoft Xbox\4x4 Evo 2 (USA).chd' `
+  -GuestFrames 900 -Runs 3 -WorkDir 'C:\Temp\core-performance'
+pwsh -File scripts/core-performance.ps1 -Core core/dist/xgrid2/XGridCore2.exe `
+  -Disc 'E:\Microsoft Xbox\4x4 Evo 2 (USA).chd' -GuestFrames 900 -Runs 3 `
+  -WorkDir 'C:\Temp\core-performance' `
+  -Baseline benchmarks/core-performance/win-x64-core2.json
+```
+
+The recorded reference baselines are `benchmarks/core-performance/win-x64.json`
+and `win-x64-core2.json` for the same `4x4 Evo 2 (USA).chd@900` scene; the
+script gates p50/p99 frame time, 1% low, first frame, input-latency p99 and
+peak private memory against the matching baseline. The input metric is the
+time from the shell publishing a changed XGDI pad record to the core's
+emulated controller poll (samples over one second are dropped as pauses), so
+it includes the shell write, the shared-record seqlock read and the core's
+input polling cadence; it is not a guest title's own reaction time.
+
 The guest memory path has a round-trip check against a booted core:
 
 ```powershell

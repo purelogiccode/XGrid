@@ -42,7 +42,7 @@ Full page: [XGrid core vs upstream xemu](https://github.com/purelogiccode/XGrid/
   parsing, the one-thread media worker, the probe cache and Xbox DVD
   authentication.
 - `core/xgrid-core/display/` - core-side presentation filters, colour and geometry adjustments, CRT beam subframe scheduling, the headless `XGDS` frame sink, the asynchronous capture-lease contract, guest VGA/vblank timing helpers and PVIDEO overlay decoding and reset.
-- `core/xgrid-core/input/` - four-port `XGDI` input sink with a core-to-shell mouse motion/button record and capture request flag, `.xgin` input recorder and frame-aligned replayer, XID gamepad/light-gun/Steel Battalion report builders and light-gun aim/reload state.
+- `core/xgrid-core/input/` - four-port `XGDI` input sink (version 5 records with the shell publish timestamp and a rolling shell-to-controller delivery latency window) with a core-to-shell mouse motion/button record and capture request flag, `.xgin` input recorder and frame-aligned replayer, XID gamepad/light-gun/Steel Battalion report builders and light-gun aim/reload state.
 - `core/xgrid-core/control/` - token-authenticated loopback control channel for the separate-process host.
 - `core/xgrid-core/memory/` - RAM-only guest physical memory read/write and polling hash.
 - `core/xgrid-core/record/` - H.264 MP4 writer with x264, MJPEG AVI fallback, PCM audio,

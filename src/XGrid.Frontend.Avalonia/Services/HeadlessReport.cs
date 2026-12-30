@@ -89,6 +89,21 @@ public sealed record HeadlessReport
     /// <summary>Gets the worst presentation lateness in milliseconds.</summary>
     public double? PresentLateMaxMs { get; init; }
 
+    /// <summary>Gets the samples in the core's rolling input delivery window, or null when none exist.</summary>
+    public uint? InputLatencySamples { get; init; }
+
+    /// <summary>Gets the median shell-to-controller input delivery latency in milliseconds.</summary>
+    public double? InputLatencyP50Ms { get; init; }
+
+    /// <summary>Gets the p95 shell-to-controller input delivery latency in milliseconds.</summary>
+    public double? InputLatencyP95Ms { get; init; }
+
+    /// <summary>Gets the p99 shell-to-controller input delivery latency in milliseconds.</summary>
+    public double? InputLatencyP99Ms { get; init; }
+
+    /// <summary>Gets the worst shell-to-controller input delivery latency in milliseconds.</summary>
+    public double? InputLatencyMaxMs { get; init; }
+
     /// <summary>Gets the last capture path total in milliseconds.</summary>
     public double? CaptureMs { get; init; }
 
@@ -188,6 +203,16 @@ public sealed record HeadlessReport
                 + "ms onePercentLow=" + (OnePercentLowFps ?? 0).ToString(CultureInfo.InvariantCulture)
                 + "fps late=" + (PresentLateCount ?? 0).ToString(CultureInfo.InvariantCulture)
                 + " maxLate=" + (PresentLateMaxMs ?? 0).ToString("0.00", CultureInfo.InvariantCulture) + "ms");
+        }
+
+        if (InputLatencySamples is { } inputSamples && inputSamples > 0)
+        {
+            lines.Add(
+                "xgrid: inputLatency samples=" + inputSamples.ToString(CultureInfo.InvariantCulture)
+                + " p50=" + (InputLatencyP50Ms ?? 0).ToString("0.00", CultureInfo.InvariantCulture)
+                + "ms p95=" + (InputLatencyP95Ms ?? 0).ToString("0.00", CultureInfo.InvariantCulture)
+                + "ms p99=" + (InputLatencyP99Ms ?? 0).ToString("0.00", CultureInfo.InvariantCulture)
+                + "ms max=" + (InputLatencyMaxMs ?? 0).ToString("0.00", CultureInfo.InvariantCulture) + "ms");
         }
 
         if (CaptureMs is { } capture)

@@ -17,7 +17,9 @@ Open **Activity** while the console runs. The header carries live lines:
   modes, draw calls, cache counters, VRAM, the renderer and audio counters.
   The cache line shows shader and pipeline hits, misses, last compile time and
   LRU evictions; the audio line shows WASAPI mode, frequency, buffer length,
-  engine period, queued frames and underruns; the primary line also shows the
+  engine period, queued frames and underruns; the input line shows the rolling
+  shell-to-controller input delivery latency p50/p95/p99/max and sample count
+  once any pad update has been polled; the primary line also shows the
   configured frame-rate limit and its resolved value when Auto is active.
 - **Host load** sampled by the shell once a second: whole-host CPU, the shell
   process CPU share, its thread count and working set.
@@ -26,6 +28,15 @@ The same counters are in the core-drawn diagnostics and 5DO-style stats overlays
 the stats overlay adds rolling presented-frame p50/p95/p99/max, dropped frames
 and a frame-time graph. The overlays are core features; they add no frame copy.
 See [Display and filters](display.md).
+
+The **Input** Activity line and the headless summary report the core's input
+delivery latency: the delay between the shell publishing a changed pad record
+and the core polling it into the emulated controller. It includes the shared
+input write, the seqlock read and the core's polling cadence, and ignores
+samples over one second as pauses. For a fixed-scene measurement that also
+records startup, steady frame time, 1% low and peak core memory, run
+`scripts/core-performance.ps1` (default baselines live under
+`benchmarks/core-performance/`; see the development quality gates).
 
 - A steady guest rate with low frame time means the host is keeping up.
 - A guest rate below the title's target with high frame time means the renderer

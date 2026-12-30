@@ -55,6 +55,11 @@
                    IsVisible="{Binding Shell.HasCoreAudio}"
                    ToolTip.Tip="Live audio buffer, period, queued frames and underrun counters" />
         <TextBlock Classes="caption"
+                   Text="{Binding Shell.CoreInputText}"
+                   TextTrimming="CharacterEllipsis"
+                   IsVisible="{Binding Shell.HasCoreInput}"
+                   ToolTip.Tip="Input delivery latency from the shell publishing a pad update to the core polling it" />
+        <TextBlock Classes="caption"
                    Text="{Binding Shell.HostLoadText}"
                    TextTrimming="CharacterEllipsis"
                    IsVisible="{Binding Shell.HasHostLoad}"

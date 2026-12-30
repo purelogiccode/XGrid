@@ -68,6 +68,21 @@ internal static class CoreStatisticsText
             $"Audio · WASAPI {stats.AudioModeText} · {stats.AudioFrequency / 1000.0:0.#} kHz · {stats.AudioBufferFrames} frames ({bufferMs:0.0} ms){period} · {stats.AudioPaddingFrames}/{stats.AudioBufferFrames} queued · {stats.AudioUnderruns} underruns");
     }
 
+    /// <summary>Formats the shell-to-controller input delivery latency window.</summary>
+    /// <param name="stats">Core snapshot.</param>
+    /// <returns>One compact Activity line, or an empty string when no input updates were sampled.</returns>
+    internal static string FormatInput(ExtendedCoreStatistics stats)
+    {
+        if (stats.InputLatencySamples == 0)
+        {
+            return string.Empty;
+        }
+
+        return string.Create(
+            CultureInfo.InvariantCulture,
+            $"Input \u2014 delivery p50 {stats.InputLatencyP50Milliseconds:0.0} ms \u2022 p95 {stats.InputLatencyP95Milliseconds:0.0} ms \u2022 p99 {stats.InputLatencyP99Milliseconds:0.0} ms \u2022 max {stats.InputLatencyMaxMilliseconds:0.0} ms ({stats.InputLatencySamples} samples)");
+    }
+
     /// <summary>Formats the configured and resolved presentation limit.</summary>
     /// <param name="stats">Core snapshot.</param>
     /// <returns>The limit label, such as <c>limit auto (60 fps)</c>.</returns>

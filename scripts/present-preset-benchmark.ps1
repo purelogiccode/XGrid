@@ -4,7 +4,7 @@
 # not execute the librashader chain. This harness runs the visible Vulkan
 # window on a fixed scene, fast-forwards to a stable presented-frame cadence,
 # and records the core's rolling presented-frame p50/p95/p99/mean metrics
-# (XGridCoreStatsEx version 10) for the built-in filter and each bundled CRT
+# (XGridCoreStatsEx version 11) for the built-in filter and each bundled CRT
 # preset. A saved baseline fails on a material regression.
 #
 # Usage (Windows GPU host, after building the core and fetching librashader):
@@ -230,8 +230,8 @@ function Wait-CoreLog([string]$pattern, [int]$timeoutSeconds, [string]$what) {
 function Get-Stats {
     $payload = Send-Line 'STATS'
     $bytes = [Convert]::FromBase64String($payload)
-    if ($bytes.Length -lt 240) {
-        throw "STATS returned $($bytes.Length) bytes; expected the 240-byte version 10 snapshot."
+    if ($bytes.Length -lt 264) {
+        throw "STATS returned $($bytes.Length) bytes; expected the 264-byte version 11 snapshot."
     }
     return [pscustomobject]@{
         Version = [BitConverter]::ToUInt32($bytes, 4)

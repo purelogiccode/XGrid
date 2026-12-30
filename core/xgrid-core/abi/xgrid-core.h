@@ -98,7 +98,7 @@ static_assert(sizeof(XGridCoreStats) == 56, "XGridCoreStats wire layout");
 _Static_assert(sizeof(XGridCoreStats) == 56, "XGridCoreStats wire layout");
 #endif
 
-#define XGRID_CORE_STATS_EX_VERSION 10u
+#define XGRID_CORE_STATS_EX_VERSION 11u
 
 /**
  * Extended statistics snapshot. The first two fields are negotiated in the
@@ -168,12 +168,18 @@ typedef struct XGridCoreStatsEx {
     uint32_t presented_p99_us;      /* presented-frame interval p99 */
     uint32_t presented_max_us;      /* longest presented-frame interval */
     uint32_t presented_mean_us;     /* mean presented-frame interval */
+    uint32_t input_latency_samples; /* samples in the rolling input window */
+    uint32_t input_latency_p50_us;  /* shell publish to controller poll p50 */
+    uint32_t input_latency_p95_us;
+    uint32_t input_latency_p99_us;
+    uint32_t input_latency_max_us;
+    uint32_t input_latency_last_us; /* latest input delivery sample */
 } XGridCoreStatsEx;
 
 #if defined(__cplusplus)
-static_assert(sizeof(XGridCoreStatsEx) == 240, "XGridCoreStatsEx wire layout");
+static_assert(sizeof(XGridCoreStatsEx) == 264, "XGridCoreStatsEx wire layout");
 #else
-_Static_assert(sizeof(XGridCoreStatsEx) == 240, "XGridCoreStatsEx wire layout");
+_Static_assert(sizeof(XGridCoreStatsEx) == 264, "XGridCoreStatsEx wire layout");
 #endif
 
 /** Saturates a 64-bit counter for the 32-bit statistics wire fields. */

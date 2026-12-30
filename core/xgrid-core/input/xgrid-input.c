@@ -19,6 +19,11 @@ static uint32_t g_display_seq[XGRID_INPUT_PADS];
 static uint32_t g_display_values[XGRID_INPUT_PADS][7];
 static int g_display_source;
 
+G_LOCK_DEFINE_STATIC(g_input_latency_lock);
+static XGridInputLatencyWindow g_input_latency;
+static uint32_t g_input_latency_sequence[XGRID_INPUT_PADS];
+static bool g_input_latency_seen[XGRID_INPUT_PADS];
+
 static void input_display_update(int pad, uint32_t buttons, int32_t lx,
                                  int32_t ly, int32_t rx, int32_t ry,
                                  int32_t lt, int32_t rt, int source)
@@ -116,8 +121,23 @@ bool xgrid_input_read(int pad, uint32_t *buttons, int32_t *lx, int32_t *ly,
         return true;
     }
 
-    if (!xgrid_input_state_read(pad, values)) {
+    uint64_t publish_ns = 0;
+    if (!xgrid_input_state_read(pad, values, &publish_ns)) {
         return false;
+    }
+
+    uint32_t sequence = values[7];
+    if (sequence != 0 && !g_input_latency_seen[pad]) {
+        /* The startup state predates the emulation loop; skip it. */
+        g_input_latency_seen[pad] = true;
+        g_input_latency_sequence[pad] = sequence;
+    }
+    else if (sequence != 0 && sequence != g_input_latency_sequence[pad]) {
+        g_input_latency_sequence[pad] = sequence;
+        G_LOCK(g_input_latency_lock);
+        (void)xgrid_input_latency_add(&g_input_latency, publish_ns,
+                                      xgrid_input_host_ns());
+        G_UNLOCK(g_input_latency_lock);
     }
 
     if (buttons != NULL) {
@@ -187,4 +207,15 @@ void xgrid_input_mouse_buttons(uint32_t buttons)
 void xgrid_input_mouse_clear(void)
 {
     xgrid_input_state_mouse_clear();
+}
+
+void xgrid_input_latency_get(XGridInputLatencyStats *out)
+{
+    if (out == NULL) {
+        return;
+    }
+
+    G_LOCK(g_input_latency_lock);
+    xgrid_input_latency_snapshot(&g_input_latency, out);
+    G_UNLOCK(g_input_latency_lock);
 }

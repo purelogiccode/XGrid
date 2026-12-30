@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.IO;
 using System.IO.MemoryMappedFiles;
 using System.Runtime.InteropServices;
@@ -16,15 +17,15 @@ namespace XGrid.Core.Xemu;
 /// <remarks>
 /// Layout is defined in <c>core/xgrid-core/input/xgrid-input.h</c>: a 16-byte
 /// header (magic, version, pad count and the core's speed multiplier) followed
-/// by four 48-byte pad records. Each record has a 32-byte shell-to-core input
-/// part (button mask, four stick axes, two triggers and a sequence word) and a
-/// 16-byte core-to-shell rumble tail (left/right strength, sequence and two
-/// reserved words). A Steel Battalion port packs its state into the same seven
-/// input words via <see cref="SbcPadState.WriteWords"/>, so recording and
-/// replay preserve it unchanged. After the pads is a 16-byte core-to-shell
-/// mouse record (cumulative relative X/Y, button mask and a sequence word),
-/// followed by the shell-to-core mouse capture request flag. The total section
-/// is 240 bytes.
+/// by four 56-byte pad records. Each record has a 40-byte shell-to-core input
+/// part (button mask, four stick axes, two triggers, a sequence word and the
+/// shell's monotonic publish time in nanoseconds) and a 16-byte core-to-shell
+/// rumble tail (left/right strength, sequence and two reserved words). A Steel
+/// Battalion port packs its state into the same seven input words via
+/// <see cref="SbcPadState.WriteWords"/>, so recording and replay preserve it
+/// unchanged. After the pads is a 16-byte core-to-shell mouse record
+/// (cumulative relative X/Y, button mask and a sequence word), followed by the
+/// shell-to-core mouse capture request flag. The total section is 272 bytes.
 /// </remarks>
 public sealed class XemuInputSink : IDisposable
 {
@@ -32,11 +33,13 @@ public sealed class XemuInputSink : IDisposable
     public const int PadCount = 4;
 
     private const uint Magic = 0x49444758; // 'XGDI'
-    private const uint Version = 4;
+    private const uint Version = 5;
     private const uint HeaderSize = 16;
-    private const uint InputSize = 32;
+    private const uint InputSize = 40;
     private const uint OutputSize = 16;
     private const uint PadStride = InputSize + OutputSize;
+    private const uint SequenceOffset = 28;
+    private const uint PublishOffset = 32;
     private const uint MouseOffset = HeaderSize + (PadStride * PadCount);
     private const uint MouseSize = 16;
     private const uint MouseCaptureOffset = MouseOffset + MouseSize;
@@ -135,7 +138,7 @@ public sealed class XemuInputSink : IDisposable
         // Seqlock: odd while the record is being written, even when stable.
         // The core retries when it sees an odd or changed sequence.
         _sequence[pad]++;
-        view.Write(offset + 28, _sequence[pad]);
+        view.Write(offset + SequenceOffset, _sequence[pad]);
         view.Write(0, Magic);
         view.Write(4, Version);
         view.Write(8, (uint)PadCount);
@@ -144,10 +147,31 @@ public sealed class XemuInputSink : IDisposable
             view.Write(offset + ((uint)index * 4), words[index]);
         }
 
+        view.Write(offset + PublishOffset, HostMonotonicNanoseconds());
         _sequence[pad]++;
-        view.Write(offset + 28, _sequence[pad]);
+        view.Write(offset + SequenceOffset, _sequence[pad]);
         // The section is pagefile-backed and shared with the core, so the
         // writes are already coherent; FlushViewOfFile would only add latency.
+    }
+
+    /// <summary>
+    /// Converts the host monotonic clock to nanoseconds using the same clock
+    /// the cores read: QueryPerformanceCounter on Windows and CLOCK_MONOTONIC
+    /// on POSIX hosts.
+    /// </summary>
+    private static ulong HostMonotonicNanoseconds()
+    {
+        long ticks = Stopwatch.GetTimestamp();
+        long frequency = Stopwatch.Frequency;
+        if (ticks <= 0 || frequency <= 0)
+        {
+            return 0;
+        }
+
+        ulong whole = (ulong)(ticks / frequency);
+        ulong remainder = (ulong)(ticks % frequency);
+        return (whole * 1_000_000_000UL)
+               + ((remainder * 1_000_000_000UL) / (ulong)frequency);
     }
 
     /// <summary>Publishes a neutral state for every pad.</summary>

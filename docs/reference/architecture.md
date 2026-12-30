@@ -54,7 +54,7 @@ XGrid's additions live in `core/xgrid-core/`:
 | `display/xgrid-pvideo.c`, `.h` | PVIDEO overlay register decoding and reset for both overlay buffers. |
 | `display/xgrid-frame.h` | Renderer-neutral frame surface; version 2 carries the Vulkan image description and SIMD row swizzle helper. |
 | `display/xgrid-frame-sink.c` | The one sink the render loop presents through. |
-| `input/xgrid-input.c` | Reads pad records from a named shared section. |
+| `input/xgrid-input.c` | Reads pad records from a named shared section and records shell-to-controller input delivery latency. |
 | `abi/xgrid-core.c` | Core operations behind the command handlers: playback, save states, disc changes, memory units, host audio, guest-memory access and statistics. |
 | `hw/xbox/chihiro/` | Sega Chihiro machine, media/base boards and cabinet devices. |
 | `block/blkmemory.c` | Memory-backed block driver used by the Chihiro DIMM. |
@@ -368,30 +368,39 @@ shell.
 
 ## Input sink
 
-The shell publishes a 240-byte shared section (a Windows named section, or a
-shared-memory file on Linux and macOS) with one 48-byte record per Xbox pad:
+The shell publishes a 272-byte shared section (a Windows named section, or a
+shared-memory file on Linux and macOS) with one 56-byte record per Xbox pad:
 
 ```text
 uint32 magic   'XGDI'
-uint32 version 4
+uint32 version 5
 uint32 pads    4
 uint32 speed   current core fast-forward multiplier (written by the core)
 per pad:
-  uint32 buttons  xemu XID mask
+  uint32 buttons    xemu XID mask
   int32  lx, ly, rx, ry
   int32  lt, rt
-  uint32 sequence shell update counter
+  uint32 sequence   shell update counter
+  uint64 publish_ns shell host monotonic clock at this update
   uint16 rumble_l
   uint16 rumble_r
   uint32 rumble_sequence core update counter
   uint32 reserved
   uint32 reserved
-mouse record at offset 208 (written by the core):
+mouse record at offset 240 (written by the core):
   int32  dx_total, dy_total  accumulated relative mouse motion
   uint32 buttons             left, middle, right, X1, X2 bits
   uint32 sequence            seqlock word
-uint32 mouse_capture         offset 224: 1 requests click-to-capture (shell)
+uint32 mouse_capture         offset 256: 1 requests click-to-capture (shell)
 ```
+
+Each shell update carries the shell's host monotonic time (Windows
+QueryPerformanceCounter, POSIX `CLOCK_MONOTONIC`) inside the same seqlock
+window as the pad fields. When the core consumes a changed sequence it records
+the delay from that publish time to the emulated controller poll in a rolling
+300-sample window; samples older than a second are discarded as pauses. `STATS`
+exposes the window's sample count and p50/p95/p99/max/last delivery latency for
+Activity and headless reports.
 
 Player 1 merges the keyboard, mouse stick/buttons and its assigned gamepad;
 players 2-4 carry their gamepad only. The shell publishes neutral records
@@ -478,9 +487,10 @@ WASAPI shared-mode engine period, the monitor refresh rate, the Vulkan
 presentation and HDR modes, the configured frame-rate limit (`-1` Auto, `0`
 unlimited, `1..1000`) with its resolved effective cap, and the last completed
 frame's texture-upload, surface download/upload, surface-to-texture fallback,
-shader-generation, pipeline-bind and inline-draw counters, plus the presented
-frame count and rolling presented-frame interval p50/p95/p99/max/mean. The
-extended layout is version 10 at 240 bytes; counters wider than the wire fields
+shader-generation, pipeline-bind and inline-draw counters, the presented frame
+count and rolling presented-frame interval p50/p95/p99/max/mean, and the rolling
+input delivery latency window (sample count plus p50/p95/p99/max/last). The
+extended layout is version 11 at 264 bytes; counters wider than the wire fields
 saturate at their 32-bit maximum rather than wrapping.
 
 The counters come from the core's frame and NV2A profiling state. The shell

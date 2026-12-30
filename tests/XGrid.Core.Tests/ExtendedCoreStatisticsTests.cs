@@ -11,7 +11,7 @@ public sealed class ExtendedCoreStatisticsTests
     [Fact]
     public void LayoutMatchesTheNativeSnapshot()
     {
-        Assert.Equal(240, Marshal.SizeOf<ExtendedCoreStatistics>());
+        Assert.Equal(264, Marshal.SizeOf<ExtendedCoreStatistics>());
         Assert.Equal(0, Marshal.OffsetOf<ExtendedCoreStatistics>(nameof(ExtendedCoreStatistics.StructSize)).ToInt32());
         Assert.Equal(8, Marshal.OffsetOf<ExtendedCoreStatistics>(nameof(ExtendedCoreStatistics.FrameCount)).ToInt32());
         Assert.Equal(56, Marshal.OffsetOf<ExtendedCoreStatistics>(nameof(ExtendedCoreStatistics.AudioUnderruns)).ToInt32());
@@ -44,6 +44,12 @@ public sealed class ExtendedCoreStatisticsTests
         Assert.Equal(228, Marshal.OffsetOf<ExtendedCoreStatistics>(nameof(ExtendedCoreStatistics.PresentedP99Microseconds)).ToInt32());
         Assert.Equal(232, Marshal.OffsetOf<ExtendedCoreStatistics>(nameof(ExtendedCoreStatistics.PresentedMaxMicroseconds)).ToInt32());
         Assert.Equal(236, Marshal.OffsetOf<ExtendedCoreStatistics>(nameof(ExtendedCoreStatistics.PresentedMeanMicroseconds)).ToInt32());
+        Assert.Equal(240, Marshal.OffsetOf<ExtendedCoreStatistics>(nameof(ExtendedCoreStatistics.InputLatencySamples)).ToInt32());
+        Assert.Equal(244, Marshal.OffsetOf<ExtendedCoreStatistics>(nameof(ExtendedCoreStatistics.InputLatencyP50Microseconds)).ToInt32());
+        Assert.Equal(248, Marshal.OffsetOf<ExtendedCoreStatistics>(nameof(ExtendedCoreStatistics.InputLatencyP95Microseconds)).ToInt32());
+        Assert.Equal(252, Marshal.OffsetOf<ExtendedCoreStatistics>(nameof(ExtendedCoreStatistics.InputLatencyP99Microseconds)).ToInt32());
+        Assert.Equal(256, Marshal.OffsetOf<ExtendedCoreStatistics>(nameof(ExtendedCoreStatistics.InputLatencyMaxMicroseconds)).ToInt32());
+        Assert.Equal(260, Marshal.OffsetOf<ExtendedCoreStatistics>(nameof(ExtendedCoreStatistics.InputLatencyLastMicroseconds)).ToInt32());
     }
 
     [Fact]
@@ -95,6 +101,33 @@ public sealed class ExtendedCoreStatisticsTests
         Assert.Equal(4.335, stats.PresentedP95Milliseconds, 3);
         Assert.Equal(5.113, stats.PresentedP99Milliseconds, 3);
         Assert.Equal(4.167, stats.PresentedMeanMilliseconds, 3);
+    }
+
+    [Fact]
+    public void TryParse_ReadsTheInputLatencyWindow()
+    {
+        byte[] payload = new byte[264];
+        BitConverter.GetBytes(264u).CopyTo(payload, 0);
+        BitConverter.GetBytes(11u).CopyTo(payload, 4);
+        BitConverter.GetBytes(12u).CopyTo(payload, 240);
+        BitConverter.GetBytes(250u).CopyTo(payload, 244);
+        BitConverter.GetBytes(600u).CopyTo(payload, 248);
+        BitConverter.GetBytes(900u).CopyTo(payload, 252);
+        BitConverter.GetBytes(1000u).CopyTo(payload, 256);
+        BitConverter.GetBytes(320u).CopyTo(payload, 260);
+
+        Assert.True(ExtendedCoreStatistics.TryParse(payload, out ExtendedCoreStatistics stats));
+        Assert.Equal(11u, stats.Version);
+        Assert.Equal(12u, stats.InputLatencySamples);
+        Assert.Equal(250u, stats.InputLatencyP50Microseconds);
+        Assert.Equal(600u, stats.InputLatencyP95Microseconds);
+        Assert.Equal(900u, stats.InputLatencyP99Microseconds);
+        Assert.Equal(1000u, stats.InputLatencyMaxMicroseconds);
+        Assert.Equal(320u, stats.InputLatencyLastMicroseconds);
+        Assert.Equal(0.25, stats.InputLatencyP50Milliseconds, 3);
+        Assert.Equal(0.6, stats.InputLatencyP95Milliseconds, 3);
+        Assert.Equal(0.9, stats.InputLatencyP99Milliseconds, 3);
+        Assert.Equal(1.0, stats.InputLatencyMaxMilliseconds, 3);
     }
 
     [Fact]

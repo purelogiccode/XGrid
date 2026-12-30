@@ -1305,6 +1305,7 @@
     "ui.frame_rate_limit_hint": "限制核心呈现最新帧的频率。自动跟随当前显示器的刷新率，并在显示器或全屏变化时重新解析；无限制保留历史行为；快进会按倍率缩放所选上限。",
     "ui.live_shader_and_pipeline_cache_counters": "着色器和管线缓存的实时命中、未命中、编译时间和驱逐计数",
     "ui.live_audio_buffer_and_underrun_counters": "音频缓冲区、周期、排队帧和欠载计数的实时计数器",
+    "ui.input_delivery_latency_from_the_shell_publishing_a_pad_update_to_the_core_polling_it": "Input delivery latency from the shell publishing a pad update to the core polling it",
     "ui.this_session": "本次会话",
     "ui.cancel_the_running_library_scan": "取消正在进行的游戏库扫描",
     "ui.scan_progress": "正在扫描 · 已检查 {0} 个文件 · 找到 {1} 个游戏 · 文件夹 {2}/{3}",

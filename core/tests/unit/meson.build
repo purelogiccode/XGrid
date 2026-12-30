@@ -91,6 +91,9 @@ tests = {
   'test-xgrid-host-input': [
     '../../xgrid-core/input/xgrid-host-input.c',
   ],
+  'test-xgrid-input-latency': [
+    '../../xgrid-core/input/xgrid-input-latency.c',
+  ],
   'test-xgrid-xid': [
     '../../xgrid-core/input/xgrid-xid.c',
   ],

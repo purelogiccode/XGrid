@@ -32,6 +32,7 @@
 #include "xgrid-core/abi/xgrid-core.h"
 #include "xgrid-core/display/xgrid-display.h"
 #include "xgrid-core/display/xgrid-speed.h"
+#include "xgrid-core/input/xgrid-input-latency.h"
 #include "native/core/cheats.h"
 #include "native/core/core.h"
 #include "native/core/fold_image.h"
@@ -380,6 +381,10 @@ static uint8_t *g_input_buf;
 static uint32_t g_rumble_seq[4];
 static bool g_input_ready;
 static uint32_t g_rumble_l[4], g_rumble_r[4];
+static pthread_mutex_t g_input_latency_lock = PTHREAD_MUTEX_INITIALIZER;
+static XGridInputLatencyWindow g_input_latency;
+static uint32_t g_input_sequence[XGRID_INPUT_PADS];
+static bool g_input_sequence_seen[XGRID_INPUT_PADS];
 static Xgrid2Mouse g_mouse;
 static Xgrid2LightgunState g_lightgun[XGRID_INPUT_PADS];
 static Xgrid2SbcPointerState g_sbc_pointer[XGRID_INPUT_PADS];
@@ -656,7 +661,7 @@ static void input_read_xgdi(void)
     for (unsigned i = 0; i < XGRID_INPUT_PADS; i++) {
         uint8_t *rec = g_input_buf + XGRID_INPUT_HEADER + i * XGRID_INPUT_STRIDE;
         volatile uint32_t *w = (volatile uint32_t *)rec;
-        uint32_t before = w[7];
+        uint32_t before = w[XGRID_INPUT_SEQUENCE_OFFSET / 4u];
         if (before & 1u) {
             continue;
         }
@@ -664,9 +669,24 @@ static void input_read_xgdi(void)
         for (unsigned k = 0; k < XGRID2_PAD_WORDS; k++) {
             words[k] = w[k];
         }
-        uint32_t after = w[7];
+        uint64_t publish_ns = 0;
+        memcpy(&publish_ns, rec + XGRID_INPUT_PUBLISH_OFFSET,
+               sizeof(publish_ns));
+        uint32_t after = w[XGRID_INPUT_SEQUENCE_OFFSET / 4u];
         if (before != after) {
             continue;
+        }
+        if (after != 0 && !g_input_sequence_seen[i]) {
+            /* The startup state predates the emulation loop; skip it. */
+            g_input_sequence_seen[i] = true;
+            g_input_sequence[i] = after;
+        }
+        else if (after != 0 && after != g_input_sequence[i]) {
+            g_input_sequence[i] = after;
+            pthread_mutex_lock(&g_input_latency_lock);
+            (void)xgrid_input_latency_add(&g_input_latency, publish_ns,
+                                          xgrid_input_host_ns());
+            pthread_mutex_unlock(&g_input_latency_lock);
         }
         input_apply_words(i, words, &pointer, now_ms);
 
@@ -675,11 +695,13 @@ static void input_read_xgdi(void)
         if (l != g_rumble_l[i] || r != g_rumble_r[i]) {
             g_rumble_l[i] = l;
             g_rumble_r[i] = r;
-            volatile uint16_t *tail = (volatile uint16_t *)(rec + 32);
+            volatile uint16_t *tail = (volatile uint16_t *)(rec + XGRID_INPUT_INPUT);
             tail[0] = l;
             tail[1] = r;
             g_rumble_seq[i]++;
-            w[9] = g_rumble_seq[i];
+            volatile uint32_t *tail_seq =
+                (volatile uint32_t *)(rec + XGRID_INPUT_INPUT + 4u);
+            *tail_seq = g_rumble_seq[i];
         }
     }
 }
@@ -1309,6 +1331,17 @@ static void fill_stats(XGridCoreStatsEx *stats)
     stats->frame_rate_limit = limit;
     stats->effective_frame_rate_limit =
         xgrid2_frame_limit_resolve(limit, atomic_load(&g_display_hz));
+
+    XGridInputLatencyStats input_latency;
+    pthread_mutex_lock(&g_input_latency_lock);
+    xgrid_input_latency_snapshot(&g_input_latency, &input_latency);
+    pthread_mutex_unlock(&g_input_latency_lock);
+    stats->input_latency_samples = input_latency.samples;
+    stats->input_latency_p50_us = input_latency.p50_us;
+    stats->input_latency_p95_us = input_latency.p95_us;
+    stats->input_latency_p99_us = input_latency.p99_us;
+    stats->input_latency_max_us = input_latency.max_us;
+    stats->input_latency_last_us = input_latency.last_us;
 }
 
 /* ----------------------------------------------------------- core overlays */

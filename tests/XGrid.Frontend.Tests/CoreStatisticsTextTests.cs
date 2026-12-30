@@ -97,6 +97,29 @@ public sealed class CoreStatisticsTextTests
     }
 
     [Fact]
+    public void FormatInput_ShowsDeliveryPercentilesWhenSamplesExist()
+    {
+        Assert.Equal(string.Empty, CoreStatisticsText.FormatInput(new ExtendedCoreStatistics()));
+
+        var stats = new ExtendedCoreStatistics
+        {
+            InputLatencySamples = 12,
+            InputLatencyP50Microseconds = 250,
+            InputLatencyP95Microseconds = 600,
+            InputLatencyP99Microseconds = 900,
+            InputLatencyMaxMicroseconds = 1000,
+            InputLatencyLastMicroseconds = 320,
+        };
+        string text = CoreStatisticsText.FormatInput(stats);
+
+        Assert.Contains("delivery p50 0.3 ms", text, StringComparison.Ordinal);
+        Assert.Contains("p95 0.6 ms", text, StringComparison.Ordinal);
+        Assert.Contains("p99 0.9 ms", text, StringComparison.Ordinal);
+        Assert.Contains("max 1.0 ms", text, StringComparison.Ordinal);
+        Assert.Contains("12 samples", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void FormatAudio_HandlesSilentOrUnknownModeWithoutOverflow()
     {
         Assert.Equal(string.Empty, CoreStatisticsText.FormatAudio(new ExtendedCoreStatistics()));

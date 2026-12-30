@@ -33,7 +33,9 @@ core.
 Keyboard presses are overlaid on the controller report; digital buttons combine.
 The shell publishes pads for the whole running session. Keyboard input is
 cleared when the shell loses focus, but assigned gamepads keep publishing while
-the separate game window is active.
+the separate game window is active. Each published update carries a host
+monotonic timestamp; the core reports the delay to its controller poll as the
+Activity **Input** line and headless input-latency statistics.
 
 **Space** is reserved: press it to cycle fast-forward **4x → 8x → normal**
 while a game runs. It is never stored as a pad binding, even if an older

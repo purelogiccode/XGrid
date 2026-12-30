@@ -24,6 +24,7 @@
 #include "xgrid2_standalone.h"
 #include "xgrid2_state.h"
 #include "xgrid2_xmu.h"
+#include "xgrid-core/input/xgrid-input-latency.h"
 #include "native/core/console_profile.h"
 
 #include <dirent.h>
@@ -2414,6 +2415,24 @@ static void test_mouse_module(void)
     xgrid2_mouse_end(&bad);
 }
 
+static void test_input_latency_window(void)
+{
+    XGridInputLatencyWindow window;
+    XGridInputLatencyStats stats;
+    memset(&window, 0, sizeof(window));
+
+    /* Startup state (no timestamp yet) is not a latency sample. */
+    const uint64_t now = xgrid_input_host_ns();
+    CHECK(now >= 1000000);
+    CHECK(!xgrid_input_latency_add(&window, 0, now));
+    CHECK(xgrid_input_latency_add(&window, now - 1000000, now));
+    xgrid_input_latency_snapshot(&window, &stats);
+    CHECK(stats.samples == 1);
+    CHECK(stats.last_us == 1000);
+    CHECK(stats.last_us == stats.max_us);
+    CHECK(stats.p50_us <= stats.p95_us && stats.p95_us <= stats.p99_us);
+}
+
 static void test_pad_mapping(void)
 {
     const uint32_t words[XGRID2_PAD_WORDS] = {
@@ -3279,6 +3298,7 @@ int main(void)
     test_overlay();
     test_input_parse();
     test_input_module();
+    test_input_latency_window();
     test_mouse_module();
     test_pad_mapping();
     test_standalone_mapping();

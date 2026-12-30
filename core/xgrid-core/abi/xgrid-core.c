@@ -1406,6 +1406,15 @@ int xgrid_internal_get_stats_ex(XGridCoreStatsEx *stats,
     stats->presented_max_us = cadence.max_us;
     stats->presented_mean_us = cadence.mean_us;
 
+    XGridInputLatencyStats input_latency;
+    xgrid_input_latency_get(&input_latency);
+    stats->input_latency_samples = input_latency.samples;
+    stats->input_latency_p50_us = input_latency.p50_us;
+    stats->input_latency_p95_us = input_latency.p95_us;
+    stats->input_latency_p99_us = input_latency.p99_us;
+    stats->input_latency_max_us = input_latency.max_us;
+    stats->input_latency_last_us = input_latency.last_us;
+
     stats->texture_uploads = (uint32_t)MAX(
         0, nv2a_profile_get_counter_value(NV2A_PROF_TEX_UPLOAD));
     stats->surface_downloads = (uint32_t)MAX(

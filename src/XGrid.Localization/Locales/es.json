@@ -1305,6 +1305,7 @@
     "ui.frame_rate_limit_hint": "Limita la frecuencia con la que el núcleo presenta el fotograma más reciente. Automático sigue la frecuencia de actualización de la pantalla activa y se vuelve a resolver al cambiar de pantalla o de pantalla completa; Ilimitado mantiene el comportamiento histórico; el avance rápido escala el límite elegido.",
     "ui.live_shader_and_pipeline_cache_counters": "Contadores en vivo de aciertos, fallos, tiempo de compilación y expulsiones de caché de shaders y pipelines",
     "ui.live_audio_buffer_and_underrun_counters": "Contadores en vivo del búfer de audio, periodo, frames en cola y desbordamientos",
+    "ui.input_delivery_latency_from_the_shell_publishing_a_pad_update_to_the_core_polling_it": "Input delivery latency from the shell publishing a pad update to the core polling it",
     "ui.this_session": "Esta sesión",
     "ui.cancel_the_running_library_scan": "Cancelar el escaneo de biblioteca en curso",
     "ui.scan_progress": "Analizando · {0} archivos revisados · {1} juegos encontrados · carpeta {2} de {3}",

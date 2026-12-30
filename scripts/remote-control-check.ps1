@@ -120,16 +120,16 @@ function Decode([string]$text) {
 
 # The core only binds controllers when the shared input section is requested,
 # and XMU attach plus input recording/replay exercise that path. Publish a
-# neutral four-pad section (16-byte header, four 48-byte pad records, a 16-byte
+# neutral four-pad section (16-byte header, four 56-byte pad records, a 16-byte
 # mouse record, the capture flag and padding).
 $inputSinkName = 'Local\XGridInput-' + [Guid]::NewGuid().ToString('N')
-$inputSize = 240
+$inputSize = 272
 $inputMapping = [System.IO.MemoryMappedFiles.MemoryMappedFile]::CreateNew(
     $inputSinkName, $inputSize)
 $inputView = $inputMapping.CreateViewAccessor(
     0, $inputSize, [System.IO.MemoryMappedFiles.MemoryMappedFileAccess]::ReadWrite)
 $inputView.Write(0, [uint32]0x49444758) # 'XGDI'
-$inputView.Write(4, [uint32]4)
+$inputView.Write(4, [uint32]5)
 $inputView.Write(8, [uint32]4)
 $inputView.Write(12, [uint32]1)
 $script:inputView = $inputView
