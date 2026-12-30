@@ -5,6 +5,7 @@
  */
 #include "xgrid2_cli.h"
 #include "xgrid2_control.h"
+#include "xgrid2_filter.h"
 #include "xgrid2_frame_hash.h"
 #include "xgrid2_input.h"
 #include "xgrid2_layout.h"
@@ -2340,6 +2341,52 @@ static void test_console_profile(void)
           (NC_CONSOLE_AUDIO_MONO | NC_CONSOLE_AUDIO_AC3));
 }
 
+static void test_presentation_filter(void)
+{
+    Xgrid2PresentFilter f;
+    CHECK(!xgrid2_filter_map(0, NULL));
+    CHECK(!xgrid2_filter_map(4, &f));
+    CHECK(!xgrid2_filter_map(6, &f));
+    CHECK(!xgrid2_filter_map(7, &f));
+    CHECK(!xgrid2_filter_map(8, &f));
+    CHECK(!xgrid2_filter_map(11, &f));
+    CHECK(!xgrid2_filter_map(-1, &f));
+
+    CHECK(xgrid2_filter_map(0, &f));
+    CHECK(f.base_upscale == 2 && f.crt_kind == 0 && f.crt_mask == 0);
+    CHECK(xgrid2_filter_map(1, &f));
+    CHECK(f.base_upscale == 0 && f.crt_kind == 0);
+    CHECK(xgrid2_filter_map(12, &f));
+    CHECK(f.base_upscale == 1 && f.crt_kind == 0);
+
+    CHECK(xgrid2_filter_map(2, &f));
+    CHECK(f.base_upscale == 0 && f.crt_kind == 1 && f.crt_mask == 0);
+    CHECK(f.crt_look[0] > 0.299f && f.crt_look[0] < 0.301f);
+    CHECK(f.crt_look[1] == 0.0f && f.crt_look[2] == 0.0f &&
+          f.crt_look[3] == 0.0f);
+
+    CHECK(xgrid2_filter_map(3, &f));
+    CHECK(f.base_upscale == 0 && f.crt_kind == 2 && f.crt_mask == 0);
+    CHECK(f.crt_look[1] > 0.17f && f.crt_look[2] == 0.0f &&
+          f.crt_look[3] == 0.0f);
+
+    Xgrid2PresentFilter curved;
+    CHECK(xgrid2_filter_map(5, &curved));
+    CHECK(curved.crt_kind == 2 && curved.crt_mask == 0);
+    CHECK(curved.crt_look[2] > 0.03f && curved.crt_look[3] == 1.0f);
+    CHECK(curved.crt_look[0] == f.crt_look[0]);
+
+    CHECK(xgrid2_filter_map(9, &f));
+    CHECK(f.crt_kind == 3 && f.crt_mask == 1);
+    CHECK(f.crt_look[0] > 0.64f && f.crt_look[1] > 0.21f);
+    Xgrid2PresentFilter slot = f;
+    CHECK(xgrid2_filter_map(10, &f));
+    CHECK(f.crt_kind == 3 && f.crt_mask == 2);
+    CHECK(f.crt_look[0] == slot.crt_look[0] &&
+          f.crt_look[1] == slot.crt_look[1]);
+    CHECK(slot.crt_mask != f.crt_mask);
+}
+
 static void test_format_response(void)
 {
     Xgrid2ControlRequest req;
@@ -2404,6 +2451,7 @@ int main(void)
     test_standalone_mapping();
     test_frame_hash();
     test_console_profile();
+    test_presentation_filter();
     test_format_response();
     if (g_failures != 0) {
         fprintf(stderr, "%d control protocol check(s) failed\n", g_failures);
