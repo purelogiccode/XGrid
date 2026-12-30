@@ -365,6 +365,12 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
             arguments.Add(XemuCpuClock.Normalize(settings.CpuClock));
         }
 
+        if (settings.MediaReadaheadSupported && settings.MediaReadahead != 2)
+        {
+            arguments.Add("--media-readahead");
+            arguments.Add(settings.MediaReadahead.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        }
+
         if (settings.VolumeLimit < 1.0)
         {
             arguments.Add("--volume");

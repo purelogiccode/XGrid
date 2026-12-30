@@ -518,6 +518,12 @@ public sealed record XemuLaunchSettings
     public int MediaReadahead { get; init; } = 2;
 
     /// <summary>
+    /// Gets a value indicating whether the core accepts the disc read-ahead
+    /// setting. Secondary-core manifests gate <c>media-readahead</c>.
+    /// </summary>
+    public bool MediaReadaheadSupported { get; init; } = true;
+
+    /// <summary>
     /// Gets the AV pack the core reports: <c>hdtv</c>, <c>scart</c>, <c>vga</c>,
     /// <c>rfu</c>, <c>svideo</c>, <c>composite</c> or <c>none</c>.
     /// </summary>
@@ -795,6 +801,11 @@ public sealed record XemuLaunchSettings
             if (!CpuClockSupported && !string.Equals(CpuClock, XemuCpuClock.Off, StringComparison.Ordinal))
             {
                 errors.Add("The secondary xbased core does not support the CPU clock cap yet.");
+            }
+
+            if (!MediaReadaheadSupported && MediaReadahead != 2)
+            {
+                errors.Add("The secondary xbased core does not support disc read-ahead.");
             }
 
             if (AudioBackend is not (AudioBackends.Auto or AudioBackends.None or AudioBackends.Sdl or AudioBackends.Wav))

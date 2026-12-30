@@ -213,6 +213,16 @@ int nc_ram_image_result(void)
 
 /* the disc's reads as they are, none kept in memory (disc_cache_test.c has
  * those) */
+void nc_disc_cache_set_readahead(unsigned blocks)
+{
+    (void)blocks;
+}
+
+unsigned nc_disc_cache_readahead(void)
+{
+    return 2u;
+}
+
 void nc_disc_cache_open(const NcDiscSource *src, uint64_t most)
 {
     (void)src;

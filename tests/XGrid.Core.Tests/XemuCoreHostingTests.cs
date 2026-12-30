@@ -499,6 +499,31 @@ public sealed class XemuCoreHostingTests : IDisposable
     }
 
     [Fact]
+    public void BuildCore2Arguments_MapsAndGatesMediaReadahead()
+    {
+        var settings = new XemuLaunchSettings
+        {
+            CoreFlavor = XemuLaunchSettings.CoreFlavorXBased,
+            WorkingDirectory = @"C:\xgrid\work",
+            DvdPath = @"C:\games\game.iso",
+            MediaReadahead = 4,
+            MediaReadaheadSupported = true,
+        };
+
+        IReadOnlyList<string> arguments = XemuCoreProcess.BuildCore2Arguments(settings);
+        int index = arguments.ToList().IndexOf("--media-readahead");
+        Assert.True(index >= 0);
+        Assert.Equal("4", arguments[index + 1]);
+
+        Assert.DoesNotContain(
+            XemuCoreProcess.BuildCore2Arguments(settings with { MediaReadaheadSupported = false }),
+            argument => string.Equals(argument, "--media-readahead", StringComparison.Ordinal));
+        Assert.DoesNotContain(
+            XemuCoreProcess.BuildCore2Arguments(settings with { MediaReadahead = 2 }),
+            argument => string.Equals(argument, "--media-readahead", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void BuildCore2Arguments_MapsMemoryUnitImages()
     {
         string first = Path.Combine(_root, "cards", "player1-a.img");
@@ -568,6 +593,12 @@ public sealed class XemuCoreHostingTests : IDisposable
             error => error.Contains("CPU clock", StringComparison.Ordinal));
         Assert.Contains((settings with { CpuClock = "turbo" }).Validate(),
             error => error.Contains("CPU clock", StringComparison.Ordinal));
+        Assert.Contains((settings with { MediaReadahead = 4, MediaReadaheadSupported = false }).Validate(),
+            error => error.Contains("read-ahead", StringComparison.Ordinal));
+        Assert.DoesNotContain((settings with { MediaReadahead = 2, MediaReadaheadSupported = false }).Validate(),
+            error => error.Contains("read-ahead", StringComparison.Ordinal));
+        Assert.DoesNotContain((settings with { MediaReadahead = 4 }).Validate(),
+            error => error.Contains("read-ahead", StringComparison.Ordinal));
         Assert.DoesNotContain((settings with { FullscreenExclusive = true }).Validate(),
             error => error.Contains("exclusive fullscreen", StringComparison.Ordinal));
         string missingCard = Path.Combine(_root, "card.bin");

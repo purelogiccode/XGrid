@@ -111,6 +111,7 @@ static void test_cli_parse(void)
     CHECK(error[0] == '\0');
     CHECK(cli.disc != NULL && strcmp(cli.disc, "game.iso") == 0);
     CHECK(cli.width == 1280 && cli.height == 720);
+    CHECK(cli.media_readahead == 2);
     CHECK(!cli.help && !cli.media_service && !cli.fullscreen);
     CHECK(!cli.fullscreen_exclusive);
     CHECK(cli.vsync == NULL && cli.fit == NULL);
@@ -148,6 +149,7 @@ static void test_cli_parse(void)
         "--vulkan-device=AMD Radeon RX 7900 XTX",
         "--controller-kinds", "gamepad,steering_wheel,light_gun,steel_battalion",
         "--cpu-clock", "stock",
+        "--media-readahead", "3",
         "--volume", "0.5",
         "--audio-wav", "capture.wav",
         "--audio-device", "Speakers",
@@ -190,6 +192,7 @@ static void test_cli_parse(void)
     CHECK(cli.controller_kinds != NULL &&
           strcmp(cli.controller_kinds, "gamepad,steering_wheel,light_gun,steel_battalion") == 0);
     CHECK(cli.cpu_clock != NULL && strcmp(cli.cpu_clock, "stock") == 0);
+    CHECK(cli.media_readahead == 3);
     CHECK(cli.volume != NULL && strcmp(cli.volume, "0.5") == 0);
     CHECK(cli.audio_wav != NULL && strcmp(cli.audio_wav, "capture.wav") == 0);
     CHECK(cli.audio_device != NULL && strcmp(cli.audio_device, "Speakers") == 0);
@@ -230,6 +233,17 @@ static void test_cli_parse(void)
     error[0] = '\0';
     CHECK(xgrid2_cli_parse(4, bad_cpu_clock, &cli, error, sizeof(error)) != 0);
     CHECK(strstr(error, "--cpu-clock") != NULL);
+
+    char *readahead_eq[] = { "XGridCore2", "--media-readahead=0", "game.iso" };
+    CHECK(xgrid2_cli_parse(3, readahead_eq, &cli, error, sizeof(error)) == 0);
+    CHECK(cli.media_readahead == 0);
+    char *readahead_space[] = { "XGridCore2", "--media-readahead", "4", "game.iso" };
+    CHECK(xgrid2_cli_parse(4, readahead_space, &cli, error, sizeof(error)) == 0);
+    CHECK(cli.media_readahead == 4);
+    char *bad_readahead[] = { "XGridCore2", "--media-readahead", "5", "game.iso" };
+    error[0] = '\0';
+    CHECK(xgrid2_cli_parse(4, bad_readahead, &cli, error, sizeof(error)) != 0);
+    CHECK(strstr(error, "--media-readahead") != NULL);
 
     char *hdr_defaults[] = { "XGridCore2", "game.iso" };
     CHECK(xgrid2_cli_parse(2, hdr_defaults, &cli, error, sizeof(error)) == 0);

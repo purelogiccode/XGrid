@@ -63,6 +63,7 @@ typedef struct Xgrid2CliOptions {
     int paper_white;                 /* 100..1000 nits */
     int peak_white;                  /* 400..4000 nits */
     int tone_map;                    /* 0 clip, 1 soft */
+    int media_readahead;             /* 0 off, 1..4 ahead window, default 2 */
     Xgrid2MemoryUnitArg memory_units[XGRID2_CLI_MAX_MEMORY_UNITS];
     int memory_unit_count;
     const char *extra[XGRID2_CLI_MAX_EXTRA_OPTIONS];

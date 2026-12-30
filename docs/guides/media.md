@@ -81,6 +81,13 @@ stays exact. Choose **Settings → System → Disc read-ahead** from 0 (off) to 
 blocks (default 2), or set `XGRID_MEDIA_READAHEAD` for a directly launched
 core. Nothing is extracted to disk and no compressed image is modified.
 
+Core2's xbased disc cache also keeps reads in memory and prefetches sequential
+reads on a worker thread. The same **Settings → System → Disc read-ahead**
+setting maps 0 to read-ahead off and levels 1-4 to an 8, 16, 24 or 32 MiB
+read-ahead window (default 2 = 16 MiB), still bounded by a quarter of the
+cache budget. Core2 receives the level as `--media-readahead` when its manifest
+lists `media-readahead`.
+
 ### Chihiro netboot (`.bin`) and GD-ROM sources
 
 A `.bin` in the library is a Sega Chihiro **FATX netboot image**: a raw image

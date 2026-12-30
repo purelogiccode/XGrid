@@ -4597,6 +4597,11 @@ public sealed partial class SettingsViewModel : PageViewModel
             SelectedCpuClock = CpuClockOptions[0];
         }
 
+        if (!_coreFeatures.SupportsMediaReadahead)
+        {
+            MediaReadahead = EmulatorSettings.DefaultMediaReadahead;
+        }
+
         if (!_coreFeatures.SupportsAudioDspOptions)
         {
             UseDsp = true;

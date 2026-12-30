@@ -37,6 +37,13 @@ two blocks). Choose **Settings → System → Disc read-ahead** from 0 (off) to 
 blocks, or set `XGRID_MEDIA_READAHEAD` for a directly launched core. Random
 seeks cancel the queued prefetch and always decode the requested block.
 
+Core2's xbased disc cache also keeps reads in memory and prefetches sequential
+reads on a worker thread. The same **Settings → System → Disc read-ahead**
+setting maps 0 to read-ahead off and levels 1-4 to an 8, 16, 24 or 32 MiB
+read-ahead window (default 2 = 16 MiB), bounded by a quarter of the cache
+budget. Core2 receives the level as `--media-readahead` when its manifest lists
+`media-readahead`.
+
 ### Chihiro `.bin` and GD-ROM sources
 
 A raw FATX netboot image for the Sega Chihiro, not an Xbox disc. An

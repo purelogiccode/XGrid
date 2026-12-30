@@ -134,7 +134,9 @@ during reads through a bounded decoded-block cache (up to 16 MiB, at most 256
 blocks) with a background sequential read-ahead worker (two blocks by default).
 Choose **Settings → System → Disc read-ahead** from 0 (off) to 4 blocks, or set
 `XGRID_MEDIA_READAHEAD` for a directly launched core; random seeks cancel the
-queued prefetch and always decode the requested block. Snapshot writes briefly stop the guest while the
+queued prefetch and always decode the requested block. On Core2 the same setting
+maps 0 to read-ahead off and 1-4 to an 8/16/24/32 MiB xbased read-ahead window
+(default 2 = 16 MiB). Snapshot writes briefly stop the guest while the
 core flushes the store; the status bar and Save states page show an
 indeterminate pending state with elapsed seconds. Compare with an ISO when
 isolating a slowdown. Network play adds

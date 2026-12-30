@@ -28,7 +28,7 @@ file is named, and XGrid opens Settings instead of starting the core.
 | --- | --- |
 | **Hard-disk image** | Xbox HDD image, raw or qcow2. Boots the dashboard when no disc is inserted and stores save states. |
 | **Default disc image** | Inserted when the console powers on without a selected game. ISO/XISO, CHD, CCI or ZAR. |
-| **Disc read-ahead** | Background prefetch for CHD, CCI and ZArchive images, in decoded blocks. 0 disables it; 1-4 chooses how many blocks to prefetch (default 2). |
+| **Disc read-ahead** | Background prefetch for compressed disc images. On the primary core, decoded blocks for CHD, CCI and ZArchive: 0 disables it; 1-4 chooses how many blocks to prefetch (default 2). On Core2, xbased's adaptive disc cache reads ahead up to 8, 16, 24 or 32 MiB for levels 1-4 (default 2 = 16 MiB); 0 disables read-ahead while keeping reads cached. Core2 shows the setting when its manifest lists `media-readahead`. |
 
 ### Console profile
 
@@ -124,7 +124,7 @@ of the System tab and controls for features Core2 does not provide are hidden
 instead of being offered. This includes xemu BIOS/MCPX/EEPROM and HDD files,
 save-state session switches, the audio DSP switches, Chihiro
 settings, the developer/gdbstub tab, LAN adapter (pcap) network controls and
-primary-only display controls Core2 does not list. Core2 supports **CPU clock** when its manifest lists `cpu-clock`, **HDR output**
+primary-only display controls Core2 does not list. Core2 supports **CPU clock** when its manifest lists `cpu-clock`, **Disc read-ahead** when it lists `media-readahead`, **HDR output**
 (format, paper/peak white and tone-map) when its manifest lists `hdr`,
 **Preferred Vulkan GPU** when its manifest lists `vulkan-device`,
 **Shader runtime** when it lists `shader-runtime`, NAT port forwarding when it
@@ -153,9 +153,10 @@ core: memory-card images are omitted when the manifest lacks `memory-units`
 outside Player 1 Slot A is omitted for that launch, HDR (unless the manifest
 lists `hdr`) and the gdbstub are disabled, 256 MB guest memory is clamped to
 128 MB, unsupported audio backends fall back to **Auto**, and manifest-gated
-launch options (`hdr`, `memory-units`, `cpu-clock`, `audio-wav`, `audio-voice-workers`,
-`vulkan-device`, `controller-kinds`) are omitted when the manifest does not
-list them. Per-title tuning applies the same Core2 gating, including when the Core
+launch options (`hdr`, `memory-units`, `cpu-clock`, `media-readahead`,
+`audio-wav`, `audio-voice-workers`, `vulkan-device`, `controller-kinds`) are
+omitted when the manifest does not list them (disc read-ahead falls back to
+its default 2). Per-title tuning applies the same Core2 gating, including when the Core
 row is changed inside the dialog. Running-core commands also follow the active
 manifest: recording, input recording/TAS, save states, guest memory, cheats and
 memory cards are unavailable when the manifest omits their feature, and the

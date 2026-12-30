@@ -609,15 +609,29 @@ shell gates Core2 on the manifest's `cpu-clock` feature. `test-xgrid-cpu-pace`
 and `XGridCore2HostTests` pin the schedule and lag behavior; Settings,
 per-title tuning and launch-plan tests pin the shell gating.
 
+Disc read-ahead maps the shell's **Disc read-ahead** level (0-4, default 2) to
+both cores. The primary core's decoded-block cache keeps its CHD/CCI/ZArchive
+prefetch through `XGRID_MEDIA_READAHEAD`; Core2 takes `--media-readahead 0..4`
+and xbased patch `0027` adds `nc_disc_cache_set_readahead()` to
+`native/core/disc_cache.c`: 0 disables the background read-ahead worker, and
+levels 1-4 set the read-ahead window to 8, 16, 24 or 32 MiB (default 2 keeps
+the previous 16 MiB cap; still bounded to a quarter of the cache budget). The
+manifest advertises `media-readahead`, Settings shows the slider for Core2 when
+listed, and the launch plan forces the default 2 for a manifest without it.
+xbased's `disc_cache_test` pins the levels, clamping and the no-read-ahead path;
+`XGridCore2HostTests`, launch-plan and shell tests pin CLI parsing and gating.
+
 Core2's launch plan sanitizes primary-only saved settings for a secondary-core
 launch while leaving the saved configuration intact for the primary core:
 memory cards are dropped when the manifest lacks `memory-units`, a Communicator
 outside Player 1 Slot A is dropped, HDR (unless the manifest lists `hdr`) and
 the gdbstub are disabled, the CPU clock cap is forced off when the manifest
-lacks `cpu-clock`, 256 MB RAM is clamped to 128 MB, unsupported audio
+lacks `cpu-clock`, disc read-ahead is forced to its default 2 when the manifest
+lacks `media-readahead`, 256 MB RAM is clamped to 128 MB, unsupported audio
 backends become Auto, and manifest-gated options (`hdr`, `memory-units`,
-`cpu-clock`, `audio-wav`, `audio-voice-workers`, `vulkan-device`, `controller-kinds`) are
-omitted when the selected manifest does not advertise them. The Settings draft
+`cpu-clock`, `media-readahead`, `audio-wav`, `audio-voice-workers`,
+`vulkan-device`, `controller-kinds`) are omitted when the selected manifest
+does not advertise them. The Settings draft
 filters the
 Communicator slots to Detached and Player 1 Slot A and disables the hidden
 gdbstub switches; direct `XemuLaunchSettings.Validate()` still rejects invalid

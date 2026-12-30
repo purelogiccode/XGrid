@@ -315,6 +315,31 @@ static unsigned jobs(uint64_t size, uint64_t most, unsigned delay_us, unsigned r
     return not_here;
 }
 
+/* Levels 0-4 select the read-ahead window; 0 turns it off, above 4 clamps. */
+static void test_readahead(void)
+{
+    CHECK(nc_disc_cache_readahead() == NC_DISC_CACHE_READAHEAD_DEFAULT);
+    for (unsigned b = 0; b <= NC_DISC_CACHE_MAX_READAHEAD; b++) {
+        nc_disc_cache_set_readahead(b);
+        CHECK(nc_disc_cache_readahead() == b);
+    }
+    nc_disc_cache_set_readahead(9);
+    CHECK(nc_disc_cache_readahead() == NC_DISC_CACHE_MAX_READAHEAD);
+
+    nc_disc_cache_set_readahead(0);
+    disc_is(MB(64), 0);
+    open_with(MB(32));
+    for (uint64_t at = 0; at < MB(4); at += KB(64)) {
+        CHECK(good_read(at, KB(64)));
+    }
+    nap_us(20000);
+    CHECK(g_disc.bytes == MB(4));       /* nothing read ahead of the reads */
+    nc_disc_cache_close();
+
+    nc_disc_cache_set_readahead(NC_DISC_CACHE_READAHEAD_DEFAULT);
+    CHECK(nc_disc_cache_readahead() == NC_DISC_CACHE_READAHEAD_DEFAULT);
+}
+
 int main(void)
 {
     test_row();
@@ -322,6 +347,7 @@ int main(void)
     test_streams();
     test_files();
     test_fails();
+    test_readahead();
     CHECK(jobs(MB(24), MB(64), 0, 400) == 0);       /* room for all of it */
     CHECK(jobs(MB(24), MB(8), 100, 300) == 0);      /* for a third */
     jobs(MB(24), KB(256), 0, 200);                  /* four blocks: some reads find no room */

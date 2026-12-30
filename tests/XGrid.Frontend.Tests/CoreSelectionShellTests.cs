@@ -94,6 +94,7 @@ public sealed class CoreSelectionShellTests : IDisposable
         saved.RamMb = 256;
         saved.HardFpu = false;
         saved.CpuClock = XemuCpuClock.Stock;
+        saved.MediaReadahead = 4;
         saved.Audio.UseDsp = false;
         saved.Audio.Backend = AudioBackends.Wasapi;
         saved.Communicator.Slot = 3;
@@ -145,6 +146,7 @@ public sealed class CoreSelectionShellTests : IDisposable
             Assert.False(settings.ShowNatForwardSettings);
             Assert.False(settings.ShowDeveloperSettings);
             Assert.False(settings.ShowMediaReadaheadSettings);
+            Assert.Equal(EmulatorSettings.DefaultMediaReadahead, settings.MediaReadahead);
 
             Assert.Equal([64, 128], settings.RamOptions.ToArray());
             Assert.Equal(128, settings.RamMb);
@@ -212,6 +214,7 @@ public sealed class CoreSelectionShellTests : IDisposable
             Assert.Equal(128, reloaded.RamMb);
             Assert.True(reloaded.HardFpu);
             Assert.Equal(XemuCpuClock.Off, reloaded.CpuClock);
+            Assert.Equal(EmulatorSettings.DefaultMediaReadahead, reloaded.MediaReadahead);
             Assert.True(reloaded.Audio.UseDsp);
             Assert.Equal(GraphicsSettings.PresentModeAuto, reloaded.Graphics.PresentMode);
             Assert.Equal(XemuPresentationFilter.Nearest, reloaded.Filter);
@@ -256,6 +259,37 @@ public sealed class CoreSelectionShellTests : IDisposable
             settings.SaveCommand.Execute(null);
             EmulatorSettings reloaded = new SettingsStore(_directory).Load();
             Assert.Equal(XemuCpuClock.Boost, reloaded.CpuClock);
+            return true;
+        });
+    }
+
+    [Fact]
+    public void ExplicitCore2ManifestWithMediaReadahead_KeepsTheSetting()
+    {
+        string coreDirectory = Path.Combine(_directory, "core2-media-readahead");
+        Directory.CreateDirectory(coreDirectory);
+        string core = Path.Combine(coreDirectory, "XGridCore2.exe");
+        File.WriteAllBytes(core, [0]);
+        File.WriteAllText(
+            Path.Combine(coreDirectory, CoreCapabilities.FileName),
+            """{"core":"xbased","version":"1.4.10","build":"abc123","renderers":["VULKAN"],"audioDrivers":["sdl"],"features":["playback","present","input","media-readahead"]}""");
+        var store = new SettingsStore(_directory);
+        EmulatorSettings saved = store.Load();
+        saved.CoreSelection = EmulatorSettings.CoreSelectionExplicit;
+        saved.XemuCorePath = core;
+        saved.MediaReadahead = 4;
+        store.Save(saved);
+
+        _headless.Run(() =>
+        {
+            using var shell = new MainWindowViewModel();
+            SettingsViewModel settings = shell.Settings;
+
+            Assert.True(settings.ShowMediaReadaheadSettings);
+            Assert.Equal(4, settings.MediaReadahead);
+            settings.SaveCommand.Execute(null);
+            EmulatorSettings reloaded = new SettingsStore(_directory).Load();
+            Assert.Equal(4, reloaded.MediaReadahead);
             return true;
         });
     }

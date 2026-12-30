@@ -78,6 +78,7 @@ int xgrid2_cli_parse(int argc, char *const argv[], Xgrid2CliOptions *out,
     out->height = 720;
     out->paper_white = 200;
     out->peak_white = 1000;
+    out->media_readahead = 2;
 
     for (int i = 1; i < argc; i++) {
         const char *a = argv[i];
@@ -187,6 +188,14 @@ int xgrid2_cli_parse(int argc, char *const argv[], Xgrid2CliOptions *out,
                 return -1;
             }
             out->cpu_clock = value;
+        } else if ((!strcmp(a, "--media-readahead") && i + 1 < argc) ||
+                   !strncmp(a, "--media-readahead=", 18)) {
+            const char *value = a[17] == '=' ? a + 18 : argv[++i];
+            if (!parse_int_range(value, 0, 4, &out->media_readahead)) {
+                cli_error(error, error_size,
+                          "invalid --media-readahead value (expected 0 to 4)");
+                return -1;
+            }
         } else if (!strcmp(a, "--volume") && i + 1 < argc) {
             out->volume = argv[++i];
         } else if (!strcmp(a, "--audio-wav") && i + 1 < argc) {

@@ -179,7 +179,7 @@ The shell writes indented JSON. The main fields are:
 | `HardFpu` | Use hardware-accelerated FPU emulation (default `true`). |
 | `CacheShaders` | Cache compiled shaders to disk (default `true`). |
 | `CpuClock` | Optional CPU clock cap: `off` (uncapped, default), `stock` (733 MHz) or `boost` (1.4 GHz). Caps guest instruction issue; guest timers, TSC and the reported CPU frequency stay unchanged. Applies on the next launch; Core2 requires its manifest's `cpu-clock` feature. |
-| `MediaReadahead` | Decoded disc blocks prefetched for CHD, CCI and ZArchive: 0-4, default 2. |
+| `MediaReadahead` | Disc read-ahead level: 0-4, default 2. On the primary core it is the number of decoded CHD/CCI/ZArchive blocks prefetched; Core2 maps 0 to read-ahead off and 1-4 to an 8/16/24/32 MiB xbased read-ahead window when its manifest lists `media-readahead`. |
 | `ShowFpsOverlay` | Draw the core-side frame-rate overlay. Applies live. |
 | `ShowDiagnosticOverlay` | Draw the core-side diagnostics overlay. Applies live. |
 | `ShowStatsOverlay` | Draw the core-side 5DO-style stats overlay. Applies live. |
@@ -448,8 +448,8 @@ Core2 manifest currently advertises `playback`, `present`, `input`, `stats`,
 `audio-voice-workers`, `audio-device`, `frame-rate-limit`, `frame-skip`,
 `media`, `vulkan-device`, `shader-runtime`, `present-mode-advanced`,
 `exclusive-fullscreen`, `overlay-diagnostics`, `overlay-stats`,
-`overlay-input`, `overlay-style`, `console-profile`, `hdr`, `memory-units` and
-`cpu-clock`.
+`overlay-input`, `overlay-style`, `console-profile`, `hdr`, `memory-units`,
+`cpu-clock` and `media-readahead`.
 `recording` lists
 Core2's MJPEG AVI video recorder with 48 kHz stereo PCM audio through the
 `RECORD` commands (patches 0018 and 0019). `vulkan-device` lists Core2's
@@ -465,7 +465,10 @@ Core2's eight-slot FATX memory-unit support (`--mu PLAYER:SLOT:PATH`, runtime
 `XMU` attach/detach/status/path, patch 0025); `cpu-clock` lists Core2's
 `--cpu-clock off|stock|boost` instruction-issue cap at 733 MHz or 1.4 GHz
 (patch 0026), with the same 1.45-cycles-per-instruction timing model as the
-primary core; `exclusive-fullscreen` lists Core2's `--fullscreen-exclusive`
+primary core; `media-readahead` lists Core2's `--media-readahead 0..4` mapping
+to xbased's disc-cache read-ahead window in 8 MiB steps at levels 1-4 (default
+2 = 16 MiB, 0 off, patch 0027), matching the shell's **Disc read-ahead**
+setting; `exclusive-fullscreen` lists Core2's `--fullscreen-exclusive`
 mode switch through SDL with borderless fallback; `network-port-forward` lists
 Core2's `hostfwd=HOST:GUEST:PROTO` NAT port-forward support (patch 0021, up to 32 rules);
 `network-system-link` lists Core2's `net=udp` tunnel backend (`udpbind=` and
@@ -507,7 +510,7 @@ selection (patch 0017).
 | `XGRID_OVERLAY_INTERVAL` | Minimum overlay update interval in milliseconds, 100-2000. |
 | `XGRID_OVERLAY_MARGIN` | Overlay margin from the picture edge in pixels, 0-96. |
 | `XGRID_FPS_LIMIT` | Presented frame-rate limit in frames per second: `-1` or `auto` follows the active display refresh (falling back to 60 fps when it is unknown) and re-resolves on display or fullscreen changes; `0` or unset is unlimited; `1..1000` is a fixed cap. |
-| `XGRID_MEDIA_READAHEAD` | Background sequential decoded-block prefetch for CHD, CCI and ZArchive: `0` disables it, `1`-`4` sets the block count (default `2`). The shell sets this from **Settings → System → Disc read-ahead**. Random seeks cancel the queued prefetch and still decode the requested block. |
+| `XGRID_MEDIA_READAHEAD` | Primary core: background sequential decoded-block prefetch for CHD, CCI and ZArchive: `0` disables it, `1`-`4` sets the block count (default `2`). The shell sets this from **Settings → System → Disc read-ahead**. Random seeks cancel the queued prefetch and still decode the requested block. Core2 takes `--media-readahead 0..4` instead when its manifest lists `media-readahead`. |
 | `XGRID_LIBRASHADER` | Explicit librashader runtime library path; the override must resolve to an existing regular file, otherwise the core falls through to the normal search. The shell sets this from **Settings → Graphics → Shader runtime** when configured (for Core2 only when its manifest lists `shader-runtime`); otherwise the core searches beside itself and the platform library path. |
 | `XGRID_FRAME_SKIP` | `1` drops missed presentation deadlines when a frame-rate limit is set; the shell sets it on by default. |
 | `XGRID_PRESENT_MODE` | Vulkan swapchain mode: `auto`, `vsync`, `mailbox`, `immediate` or `vrr`. |

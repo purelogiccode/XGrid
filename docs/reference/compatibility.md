@@ -30,7 +30,7 @@ did-not-launch, black-frame and no-capture outcomes.
 | 64 MB, 128 MB and experimental 256 MB guest RAM | Supported; 256 MB is outside the default compatibility matrix |
 | OpenGL renderer | Supported |
 | Vulkan renderer | Only when the core build includes it; a device-initialization failure or device loss restarts the title with OpenGL. Settings → Graphics → Preferred Vulkan GPU selects a physical device by exact name |
-| Startup and emulator options | Skip startup animation, hard FPU emulation, shader caching to disk and disc read-ahead are exposed in Settings → System |
+| Startup and emulator options | Skip startup animation, hard FPU emulation, shader caching to disk and disc read-ahead are exposed in Settings → System. Core2 maps disc read-ahead levels 0-4 to xbased's disc cache (0 off, 1-4 an 8-32 MiB ahead window, default 2 = 16 MiB) when its manifest lists `media-readahead` (patch 0027) |
 | NULL/headless renderer | Supported, no picture |
 | CPU clock cap | Optional guest instruction-issue cap in Settings (Off/uncapped, Stock Xbox 733 MHz or 1.4 GHz modded), also available per title. Uses a 1.45-cycles-per-instruction timing model and leaves guest timers, the TSC and the reported CPU frequency unchanged; both cores implement it, Core2 when its manifest lists `cpu-clock` (patch 0026) |
 | Keyboard input | Supported |

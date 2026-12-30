@@ -32,7 +32,8 @@
 #define RUN (1u << 20)                  /* read at once, at most */
 #define STREAMS 8
 #define STREAM_FROM (16u << 10)         /* read in a row before anything is read ahead */
-#define AHEAD (16u << 20)               /* ahead of a stream, at most */
+#define AHEAD_BLOCKS_DEFAULT NC_DISC_CACHE_READAHEAD_DEFAULT
+#define AHEAD_PER_BLOCK (8u << 20)      /* ahead window per read-ahead level */
 #define NEXT_TO (128u << 10)            /* a read this near to where a stream is goes on with it */
 #define LONG_NS 8000000u                /* a read ahead taking longer is cut shorter: the title may be waiting */
 #define SHORT_NS 3000000u
@@ -72,6 +73,21 @@ static struct {
     uint8_t *spare;                     /* a read's buffer (RUN), when nobody has it */
     uint64_t asked, brought, ahead, wait_ns, wait_most;     /* for the log */
 } g = {PTHREAD_MUTEX_INITIALIZER, PTHREAD_COND_INITIALIZER, PTHREAD_COND_INITIALIZER};
+
+static unsigned g_readahead_blocks = AHEAD_BLOCKS_DEFAULT;
+
+void nc_disc_cache_set_readahead(unsigned blocks)
+{
+    if (blocks > NC_DISC_CACHE_MAX_READAHEAD) {
+        blocks = NC_DISC_CACHE_MAX_READAHEAD;
+    }
+    __atomic_store_n(&g_readahead_blocks, blocks, __ATOMIC_RELEASE);
+}
+
+unsigned nc_disc_cache_readahead(void)
+{
+    return __atomic_load_n(&g_readahead_blocks, __ATOMIC_ACQUIRE);
+}
 
 static uint64_t now_ns(void)
 {
@@ -222,6 +238,10 @@ static void follow(uint64_t off, uint64_t to, uint64_t end)
     s->used = ++g.reads;
     s->read += to - off;
     s->last = to > s->last ? to : s->last;
+    if (!g.far) {
+        s->until = 0;
+        return;
+    }
     const uint64_t next = (s->last + SECTOR - 1) / SECTOR * SECTOR, far = 2 * s->read < g.far ? 2 * s->read : g.far;
     s->at = s->at > next ? s->at : next;
     s->until = s->read < STREAM_FROM ? 0 : end - s->last < far ? end : s->last + far;
@@ -400,13 +420,21 @@ void nc_disc_cache_open(const NcDiscSource *src, uint64_t most)
     memset(g.st, 0, sizeof(g.st));
     g.cur = NULL;
     g.reads = g.asked = g.brought = g.ahead = g.wait_ns = g.wait_most = 0;
-    g.far = most / 4 < AHEAD ? most / 4 : AHEAD;
+    const unsigned blocks = nc_disc_cache_readahead();
+    g.far = blocks ? (most / 4 < (uint64_t)blocks * AHEAD_PER_BLOCK ? most / 4
+                                                                    : (uint64_t)blocks * AHEAD_PER_BLOCK)
+                   : 0;
     g.unit = BLOCK;
     g.stop = false;
-    g.started = pthread_create(&g.thread, NULL, ahead_thread, NULL) == 0;
+    g.started = blocks && pthread_create(&g.thread, NULL, ahead_thread, NULL) == 0;
     __atomic_store_n(&g.open, true, __ATOMIC_RELEASE);
-    nc_log("xbased-native", "disc: what's read stays in memory (%u MiB at most), what comes next is read ahead",
-           (unsigned)(most >> 20));
+    if (blocks) {
+        nc_log("xbased-native", "disc: what's read stays in memory (%u MiB at most), what comes next is read ahead (up to %llu MiB)",
+               (unsigned)(most >> 20), (unsigned long long)(g.far >> 20));
+    } else {
+        nc_log("xbased-native", "disc: what's read stays in memory (%u MiB at most), nothing read ahead",
+               (unsigned)(most >> 20));
+    }
 }
 
 static void *slabs_free(void *arg)
@@ -432,6 +460,7 @@ void nc_disc_cache_close(void)
     pthread_mutex_unlock(&g.mu);
     if (g.started) {
         pthread_join(g.thread, NULL);
+        g.started = false;
     }
     __atomic_store_n(&g.open, false, __ATOMIC_RELEASE);
     nc_log("xbased-native", "disc: %llu MiB read by the game, %llu from the disc as it waited (%.1f s in all, %.0f ms at "

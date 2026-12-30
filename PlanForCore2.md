@@ -121,9 +121,10 @@ Rules for every step:
   Player 1 Slot A are dropped for the launch, HDR and the gdbstub are disabled
   unless the manifest lists `hdr`, 256 MB RAM is clamped to 128 MB, unsupported
   audio backends become Auto, the CPU clock cap is forced Off and
-  manifest-gated launch options (`hdr`, `cpu-clock`, `audio-wav`,
-  `audio-voice-workers`, `vulkan-device`, `controller-kinds`) are omitted when
-  the manifest lacks them. The Settings draft filters the
+  manifest-gated launch options (`hdr`, `cpu-clock`, `media-readahead`,
+  `audio-wav`, `audio-voice-workers`, `vulkan-device`, `controller-kinds`) are
+  omitted when the manifest lacks them, and disc read-ahead is forced to its
+  default 2 without `media-readahead`. The Settings draft filters the
   Communicator slots and disables the hidden gdbstub switches; direct
   `Validate()` still reports invalid combinations.
 - [x] Map HDR output to Core2: `--hdr-mode off|hdr10|scrg`,
@@ -148,6 +149,15 @@ Rules for every step:
   control only when listed, launch planning forces Off for a manifest without
   it, and `XGridCore2HostTests`/launch-plan/shell tests cover parsing, gating
   and the timing schedule.
+- [x] Map the shell's disc read-ahead setting to Core2: `--media-readahead 0..4`
+  maps 0 to read-ahead off and levels 1-4 to an 8, 16, 24 or 32 MiB xbased disc
+  cache read-ahead window (default 2 keeps the existing 16 MiB behavior; patch
+  0027 adds `nc_disc_cache_set_readahead()` in `native/core/disc_cache.c`).
+  The manifest advertises `media-readahead`, Settings shows **Disc read-ahead**
+  for Core2 only when listed, launch planning forces the default 2 for a
+  manifest without it, and xbased's `disc_cache_test`, `XGridCore2HostTests`,
+  launch-plan and shell tests cover the levels, parsing, argument mapping and
+  gating.
 - [x] Add shell tests for Core2 capability detection, launch planning, argument
   building, validation and window title selection.
 - [x] Add Core2 host CLI tests and renderer-choice/UI gating tests beyond the
