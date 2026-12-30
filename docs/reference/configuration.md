@@ -432,16 +432,19 @@ headers, so recordings are not interchangeable with the primary core. The built
 Core2 manifest currently advertises `playback`, `present`, `input`, `stats`,
 `stats-basic`, `events`, `diagnostics`, `screenshots`, `controller-kinds`,
 `network-nat`, `network-lan-udp`, `save-states`, `guest-memory`, `cheats`, `mods`,
-`input-recording`, `tas`, `frame-hash`, `audio-wav`, `audio-voice-workers`,
-`audio-device`, `frame-rate-limit`, `frame-skip`, `media`, `vulkan-device`,
-`overlay-diagnostics`, `overlay-stats`, `overlay-input`, `overlay-style` and
-`console-profile`. `vulkan-device` lists Core2's `--vulkan-device NAME` launch
-option and xbased's exact-name Vulkan physical device selection (patch 0009);
-`console-profile` lists Core2's console-profile options (patch 0010);
-`audio-wav` lists Core2's `--audio-wav PATH` WAV capture backend (patch 0015);
-`audio-voice-workers` lists Core2's `--voice-workers N` mapping to xbased's
-voice-processor `workers=` option (patch 0016); `audio-device` lists Core2's
-`--audio-device NAME` SDL playback device selection (patch 0017).
+`recording`, `input-recording`, `tas`, `frame-hash`, `audio-wav`,
+`audio-voice-workers`, `audio-device`, `frame-rate-limit`, `frame-skip`,
+`media`, `vulkan-device`, `overlay-diagnostics`, `overlay-stats`,
+`overlay-input`, `overlay-style` and `console-profile`. `recording` lists
+Core2's MJPEG AVI video recorder with 48 kHz stereo PCM audio through the
+`RECORD` commands (patches 0018 and 0019). `vulkan-device` lists Core2's
+`--vulkan-device NAME` launch option and xbased's exact-name Vulkan physical
+device selection (patch 0009); `console-profile` lists Core2's console-profile
+options (patch 0010); `audio-wav` lists Core2's `--audio-wav PATH` WAV capture
+backend (patch 0015); `audio-voice-workers` lists Core2's `--voice-workers N`
+mapping to xbased's voice-processor `workers=` option (patch 0016);
+`audio-device` lists Core2's `--audio-device NAME` SDL playback device
+selection (patch 0017).
 
 ## Environment variables
 
@@ -542,8 +545,9 @@ Shell captures get `-1`, `-2`, and so on when two land in the same second.
 
 ## Recording
 
-**F9** starts or stops an MP4 video recording (MJPEG AVI without x264). It runs
-inside the core process on the asynchronous capture ring and one encode worker:
+**F9** starts or stops an MP4 video recording (MJPEG AVI without x264; Core2
+always records MJPEG AVI with 48 kHz stereo PCM audio). It runs inside the core
+process on the asynchronous capture ring and one encode worker:
 
 ```text
 <data>/recordings/
@@ -560,7 +564,9 @@ control channel can pass an optional encoder preference to
 `Recording` in `settings.json` holds the frame rate (1-120), video quality
 (1-100) and encoder preference (`auto` by default). MP4 uses 64-bit chunk
 offsets; the AVI fallback stops at the AVI 1.0 4 GiB limit. Recording includes
-the core's mixed 48 kHz stereo audio. See [Video recording](../guides/recording.md).
+the core's mixed 48 kHz stereo audio. Core2 records MJPEG AVI with the same
+frame-rate and quality controls and a single `auto` encoder option. See
+[Video recording](../guides/recording.md).
 
 ## EEPROM profile
 

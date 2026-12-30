@@ -14,10 +14,12 @@ Recording works through the control channel. The core always captures its own
 picture; the shell sends only the destination path and settings. There is no
 shell-side capture.
 
-The secondary xbased core (Core2) does not implement host video/audio
-recording, so its manifest omits `recording`. While Core2 is selected or
-running, **Record Video** is disabled, the F9 shortcut does nothing and the
-video-recording settings are hidden. Input recording, TAS studio and
+The secondary xbased core (Core2) records its own game picture as MJPEG AVI
+1.0 with 48 kHz stereo PCM audio (manifest feature `recording`). It captures
+the game-only picture through xbased's JPEG path, folds the APU mix to stereo
+and muxes both streams into one AVI. **Record Video**, F9 and the recording
+folder work the same way; the Core2 recording settings offer MJPEG AVI and keep
+the frame-rate and quality controls. Input recording, TAS studio and
 `FRAME HASH` are separate Core2 features.
 
 ## Record a video
@@ -65,7 +67,7 @@ Videos are written to:
 | --- | --- |
 | Recording | `recording-YYYYMMDD-HHMMSS.mp4` |
 
-Builds without x264 use `.avi` instead. Two files written in the same second get
+Builds without x264 and Core2 use `.avi` instead. Two files written in the same second get
 `-1`, `-2` and so on. The folder is documented in
 [Data folders](../reference/data-folders.md).
 

@@ -19,6 +19,7 @@
 #include "xgrid2_pacing.h"
 #include "xgrid2_pad.h"
 #include "xgrid2_preset.h"
+#include "xgrid2_record.h"
 #include "xgrid2_standalone.h"
 #include "xgrid2_state.h"
 #include "native/core/console_profile.h"
@@ -2515,6 +2516,282 @@ static void test_presentation_filter(void)
     CHECK(slot.crt_mask != f.crt_mask);
 }
 
+static bool test_has_bytes(const uint8_t *data, size_t length,
+                           const char *needle)
+{
+    const size_t n = strlen(needle);
+    if (n == 0 || length < n) {
+        return false;
+    }
+    for (size_t i = 0; i + n <= length; i++) {
+        if (memcmp(data + i, needle, n) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static void test_record_parse(void)
+{
+    Xgrid2ControlRequest req;
+    CHECK(xgrid2_control_parse_line("RECORD STOP", &req) == 0);
+    CHECK(req.id == XGRID_CMD_RECORD_STOP && req.result == XGRID2_RESULT_PLAIN);
+    xgrid2_control_request_clear(&req);
+    CHECK(xgrid2_control_parse_line("RECORD STATUS", &req) == 0);
+    CHECK(req.id == XGRID_CMD_RECORD_STATUS && req.result == XGRID2_RESULT_INT);
+    xgrid2_control_request_clear(&req);
+    CHECK(xgrid2_control_parse_line("RECORD ERROR", &req) == 0);
+    CHECK(req.id == XGRID_CMD_RECORD_ERROR &&
+          req.result == XGRID2_RESULT_STRING);
+    xgrid2_control_request_clear(&req);
+    CHECK(xgrid2_control_parse_line("RECORD EXTENSION", &req) == 0);
+    CHECK(req.id == XGRID_CMD_RECORD_EXTENSION &&
+          req.result == XGRID2_RESULT_STRING);
+    xgrid2_control_request_clear(&req);
+    CHECK(xgrid2_control_parse_line("RECORD ENCODER", &req) == 0);
+    CHECK(req.id == XGRID_CMD_RECORD_ENCODER &&
+          req.result == XGRID2_RESULT_STRING);
+    xgrid2_control_request_clear(&req);
+
+    const char *path = "C:/data/recordings/video.avi";
+    char *encoded = xgrid2_base64_encode(path, strlen(path));
+    CHECK(encoded != NULL);
+    if (encoded != NULL) {
+        char line[512];
+        snprintf(line, sizeof(line), "RECORD START %s 30 80 hardware", encoded);
+        CHECK(xgrid2_control_parse_line(line, &req) == 0);
+        CHECK(req.id == XGRID_CMD_RECORD_START && req.argc == 3 &&
+              req.args[0] == 30 && req.args[1] == 80 && req.args[2] == 1 &&
+              req.result == XGRID2_RESULT_PLAIN);
+        CHECK(req.text != NULL && strcmp(req.text, path) == 0);
+        xgrid2_control_request_clear(&req);
+
+        snprintf(line, sizeof(line), "RECORD START %s 60 90", encoded);
+        CHECK(xgrid2_control_parse_line(line, &req) == 0);
+        CHECK(req.id == XGRID_CMD_RECORD_START && req.argc == 3 &&
+              req.args[0] == 60 && req.args[1] == 90 && req.args[2] == 0);
+        xgrid2_control_request_clear(&req);
+
+        snprintf(line, sizeof(line), "RECORD START %s 0 80 auto", encoded);
+        CHECK(xgrid2_control_parse_line(line, &req) != 0);
+        snprintf(line, sizeof(line), "RECORD START %s 121 80 auto", encoded);
+        CHECK(xgrid2_control_parse_line(line, &req) != 0);
+        snprintf(line, sizeof(line), "RECORD START %s 30 0 auto", encoded);
+        CHECK(xgrid2_control_parse_line(line, &req) != 0);
+        snprintf(line, sizeof(line), "RECORD START %s 30 101 auto", encoded);
+        CHECK(xgrid2_control_parse_line(line, &req) != 0);
+        snprintf(line, sizeof(line), "RECORD START %s 30 80 bogus", encoded);
+        CHECK(xgrid2_control_parse_line(line, &req) != 0);
+        snprintf(line, sizeof(line), "RECORD START not-base64 30 80 auto");
+        CHECK(xgrid2_control_parse_line(line, &req) != 0);
+        CHECK(xgrid2_control_parse_line("RECORD UNKNOWN", &req) != 0);
+        free(encoded);
+    }
+}
+
+typedef struct TestRecordOps {
+    int requests;
+    int polls;
+    int releases;
+    int audio_starts;
+    int audio_stops;
+    int width;
+    int height;
+    int fail_poll;
+} TestRecordOps;
+
+static bool test_record_request(const char *path, int quality, void *opaque)
+{
+    TestRecordOps *ops = opaque;
+    ops->requests++;
+    CHECK(quality == 75);
+    uint8_t jpeg[64];
+    size_t at = 0;
+    jpeg[at++] = 0xff;
+    jpeg[at++] = 0xd8;
+    jpeg[at++] = 0xff;
+    jpeg[at++] = 0xc0;
+    jpeg[at++] = 0x00;
+    jpeg[at++] = 0x11;
+    jpeg[at++] = 0x08;
+    jpeg[at++] = (uint8_t)(ops->height >> 8);
+    jpeg[at++] = (uint8_t)ops->height;
+    jpeg[at++] = (uint8_t)(ops->width >> 8);
+    jpeg[at++] = (uint8_t)ops->width;
+    jpeg[at++] = 0x03;
+    jpeg[at++] = 1;
+    jpeg[at++] = 0x22;
+    jpeg[at++] = 0;
+    jpeg[at++] = 2;
+    jpeg[at++] = 0x11;
+    jpeg[at++] = 1;
+    jpeg[at++] = 3;
+    jpeg[at++] = 0x11;
+    jpeg[at++] = 1;
+    jpeg[at++] = 0xff;
+    jpeg[at++] = 0xd9;
+    test_write_file(path, jpeg, at);
+    return true;
+}
+
+static int test_record_poll(const char *path, char *why, size_t why_size,
+                            void *opaque)
+{
+    TestRecordOps *ops = opaque;
+    ops->polls++;
+    (void)path;
+    if (ops->fail_poll) {
+        snprintf(why, why_size, "test capture failure");
+        return -1;
+    }
+    return 1;
+}
+
+static void test_record_release(void *opaque)
+{
+    TestRecordOps *ops = opaque;
+    ops->releases++;
+}
+
+static void test_record_audio_start(const char *path, void *opaque)
+{
+    TestRecordOps *ops = opaque;
+    ops->audio_starts++;
+    int16_t pcm[2400 * 2];
+    for (int i = 0; i < 2400; i++) {
+        pcm[i * 2] = (int16_t)(i * 3);
+        pcm[i * 2 + 1] = (int16_t)(-i * 2);
+    }
+    test_write_file(path, pcm, sizeof(pcm));
+}
+
+static void test_record_audio_stop(void *opaque)
+{
+    TestRecordOps *ops = opaque;
+    ops->audio_stops++;
+}
+
+static void test_record_module(void)
+{
+    const char *tmp = getenv("TEMP");
+    if (tmp == NULL || tmp[0] == '\0') {
+        tmp = getenv("TMPDIR");
+    }
+    if (tmp == NULL || tmp[0] == '\0') {
+        tmp = ".";
+    }
+    char dir[512];
+    snprintf(dir, sizeof(dir), "%s/xgrid2-record-test-%u", tmp, TEST_PID());
+    if (TEST_MKDIR(dir) != 0) {
+        return;
+    }
+    char path[640];
+    char fail_path[640];
+    snprintf(path, sizeof(path), "%s/recording.avi", dir);
+    snprintf(fail_path, sizeof(fail_path), "%s/failed.avi", dir);
+
+    TestRecordOps state = { .width = 64, .height = 32 };
+    const Xgrid2RecordCaptureOps ops = {
+        .request = test_record_request,
+        .poll = test_record_poll,
+        .release = test_record_release,
+        .audio_start = test_record_audio_start,
+        .audio_stop = test_record_audio_stop,
+    };
+    xgrid2_record_shutdown();
+    xgrid2_record_configure(&ops, &state);
+    CHECK(strcmp(xgrid2_record_extension(), "avi") == 0);
+    CHECK(strcmp(xgrid2_record_encoder(), "mjpeg") == 0);
+    CHECK(!xgrid2_record_start(path, 0, 75, 0));
+    CHECK(!xgrid2_record_start(path, 10, 0, 0));
+    CHECK(!xgrid2_record_start(path, 10, 101, 0));
+    CHECK(!xgrid2_record_start(path, 10, 75, 9));
+    CHECK(!xgrid2_record_start("", 10, 75, 0));
+
+    CHECK(xgrid2_record_start(path, 10, 75, 1));
+    CHECK(xgrid2_record_active());
+    char error[256] = "used";
+    xgrid2_record_error_copy(error, sizeof(error));
+    CHECK(error[0] == '\0');
+    CHECK(!xgrid2_record_start(path, 10, 75, 0));
+
+    const uint64_t start = 1000000000ull;
+    xgrid2_record_tick(start);
+    CHECK(state.requests == 1 && state.releases == 0);
+    xgrid2_record_tick(start + 1000000ull);
+    CHECK(state.polls == 1 && state.releases == 1 && state.audio_starts == 1);
+
+    xgrid2_record_tick(start + 100000000ull);
+    CHECK(state.requests == 2);
+    xgrid2_record_tick(start + 101000000ull);
+    CHECK(state.releases == 2);
+
+    xgrid2_record_tick(start + 200000000ull);
+    CHECK(state.requests == 3);
+    xgrid2_record_tick(start + 201000000ull);
+    CHECK(state.releases == 3);
+
+    xgrid2_record_stop();
+    CHECK(!xgrid2_record_active());
+    xgrid2_record_tick(start + 250000000ull);
+    CHECK(state.audio_stops == 1 && state.releases == 3);
+
+    uint8_t *data = NULL;
+    size_t length = 0;
+    CHECK(test_read_all(path, &data, &length));
+    if (data != NULL) {
+        CHECK(length > 200);
+        CHECK(memcmp(data, "RIFF", 4) == 0);
+        CHECK(memcmp(data + 8, "AVI ", 4) == 0);
+        size_t idx_at = 0;
+        for (size_t i = 0; i + 4 <= length; i++) {
+            if (memcmp(data + i, "idx1", 4) == 0) {
+                idx_at = i;
+                break;
+            }
+        }
+        CHECK(idx_at > 0);
+        int video_chunks = 0;
+        int audio_chunks = 0;
+        for (size_t i = 0; idx_at > 0 && i + 4 <= idx_at; i++) {
+            if (memcmp(data + i, "00dc", 4) == 0) {
+                video_chunks++;
+            }
+            if (memcmp(data + i, "01wb", 4) == 0) {
+                audio_chunks++;
+            }
+        }
+        CHECK(video_chunks == 3);
+        CHECK(audio_chunks >= 1);
+        CHECK(test_has_bytes(data, length, "MJPG"));
+        free(data);
+    }
+
+    state.fail_poll = 1;
+    CHECK(xgrid2_record_start(fail_path, 10, 75, 0));
+    xgrid2_record_tick(start + 1000000000ull);
+    xgrid2_record_tick(start + 1001000000ull);
+    xgrid2_record_tick(start + 1002000000ull);
+    CHECK(!xgrid2_record_active());
+    CHECK(state.releases == 4);
+    xgrid2_record_error_copy(error, sizeof(error));
+    CHECK(strstr(error, "test capture failure") != NULL);
+    CHECK(!xgrid2_record_start(fail_path, 10, 75, 0) ||
+          xgrid2_record_active());
+    xgrid2_record_stop();
+    xgrid2_record_tick(start + 1100000000ull);
+
+    xgrid2_record_shutdown();
+    remove(path);
+    remove(fail_path);
+    char audio_path[700];
+    snprintf(audio_path, sizeof(audio_path), "%s.audio.tmp", path);
+    remove(audio_path);
+    snprintf(audio_path, sizeof(audio_path), "%s.audio.tmp", fail_path);
+    remove(audio_path);
+    test_remove_tree(dir);
+}
+
 static void test_format_response(void)
 {
     Xgrid2ControlRequest req;
@@ -2582,6 +2859,8 @@ int main(void)
     test_frame_hash();
     test_console_profile();
     test_presentation_filter();
+    test_record_parse();
+    test_record_module();
     test_format_response();
     if (g_failures != 0) {
         fprintf(stderr, "%d control protocol check(s) failed\n", g_failures);

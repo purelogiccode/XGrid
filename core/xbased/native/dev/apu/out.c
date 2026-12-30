@@ -156,6 +156,101 @@ static struct {
 } g_wav;
 static pthread_mutex_t g_wav_mu = PTHREAD_MUTEX_INITIALIZER;
 
+/* XGrid: raw 48 kHz 16-bit stereo PCM spool for Core2 video recording.
+ * Active only while a recording is running; six-channel output is folded to
+ * stereo as it is written. */
+static struct {
+    char path[1024];
+    FILE *f;
+    uint32_t bytes;
+} g_rec;
+static pthread_mutex_t g_rec_mu = PTHREAD_MUTEX_INITIALIZER;
+static bool g_rec_on;
+
+static void rec_write(const void *data, int bytes)
+{
+    if (!__atomic_load_n(&g_rec_on, __ATOMIC_ACQUIRE) || bytes <= 0) {
+        return;
+    }
+    pthread_mutex_lock(&g_rec_mu);
+    if (g_rec.f != NULL) {
+        const uint8_t *src = data;
+        if (g_apu_out_channels == 2) {
+            if (fwrite(src, 1, (size_t)bytes, g_rec.f) == (size_t)bytes) {
+                g_rec.bytes += (uint32_t)bytes;
+            }
+        } else if (g_apu_out_channels == 6) {
+            const int frames = bytes / 12;
+            int16_t stereo[256 * 2];
+            int at = 0;
+            while (at < frames) {
+                const int count = frames - at > 256 ? 256 : frames - at;
+                for (int i = 0; i < count; i++) {
+                    const int16_t *s =
+                        (const int16_t *)(src + (size_t)(at + i) * 12);
+                    const int32_t l = (int32_t)s[0] +
+                                      ((int32_t)s[2] * 707 / 1000) +
+                                      ((int32_t)s[4] * 707 / 1000);
+                    const int32_t r = (int32_t)s[1] +
+                                      ((int32_t)s[2] * 707 / 1000) +
+                                      ((int32_t)s[5] * 707 / 1000);
+                    stereo[i * 2] = (int16_t)(l < -32768 ? -32768
+                                             : l > 32767 ? 32767
+                                                         : l);
+                    stereo[i * 2 + 1] = (int16_t)(r < -32768 ? -32768
+                                                 : r > 32767 ? 32767
+                                                             : r);
+                }
+                const size_t n = (size_t)count * 4;
+                if (fwrite(stereo, 1, n, g_rec.f) == n) {
+                    g_rec.bytes += (uint32_t)n;
+                }
+                at += count;
+            }
+        }
+    }
+    pthread_mutex_unlock(&g_rec_mu);
+}
+
+void nc_audio_record_start(const char *path)
+{
+    pthread_mutex_lock(&g_rec_mu);
+    if (g_rec.f != NULL) {
+        fclose(g_rec.f);
+        g_rec.f = NULL;
+    }
+    g_rec.bytes = 0;
+    g_rec.path[0] = '\0';
+    __atomic_store_n(&g_rec_on, false, __ATOMIC_RELEASE);
+    if (path != NULL && path[0] != '\0' &&
+        strlen(path) < sizeof(g_rec.path)) {
+        FILE *f = fopen(path, "wb");
+        if (f != NULL) {
+            g_rec.f = f;
+            snprintf(g_rec.path, sizeof(g_rec.path), "%s", path);
+            __atomic_store_n(&g_rec_on, true, __ATOMIC_RELEASE);
+        } else {
+            nc_log("xbased-apu", "recording capture: cannot open %s: %s",
+                   path, strerror(errno));
+        }
+    }
+    pthread_mutex_unlock(&g_rec_mu);
+}
+
+void nc_audio_record_stop(void)
+{
+    pthread_mutex_lock(&g_rec_mu);
+    __atomic_store_n(&g_rec_on, false, __ATOMIC_RELEASE);
+    if (g_rec.f != NULL) {
+        fflush(g_rec.f);
+        fclose(g_rec.f);
+        g_rec.f = NULL;
+        nc_log("xbased-apu", "recording capture: finalized %s (%u bytes)",
+               g_rec.path, g_rec.bytes);
+    }
+    pthread_mutex_unlock(&g_rec_mu);
+}
+
 static void wav_le16(uint8_t *p, uint32_t v)
 {
     p[0] = (uint8_t)v;
@@ -461,6 +556,7 @@ static void fill(uint8_t *stream, int bytes)
     if (!__atomic_load_n(&g_out.live, __ATOMIC_SEQ_CST) || nc_paused()) {
         memset(stream, 0, (size_t)bytes);
         wav_write(stream, bytes);
+        rec_write(stream, bytes);
         __atomic_sub_fetch(&g_out.inside, 1, __ATOMIC_RELEASE);
         return;
     }
@@ -472,6 +568,7 @@ static void fill(uint8_t *stream, int bytes)
         memset(stream + n, 0, (size_t)(bytes - n));
     }
     wav_write(stream, bytes);
+    rec_write(stream, bytes);
     pthread_cond_broadcast(g_out.wake);
     __atomic_sub_fetch(&g_out.inside, 1, __ATOMIC_RELEASE);
 }

@@ -602,6 +602,19 @@ Settings shows the free-form device field for Core2's Auto/SDL backends, and
 the launch plan clears a device that the manifest does not advertise or that
 does not apply to Null/WAV capture.
 
+Core2's video recording lives in `core/xgrid2/xgrid2_record.c` and implements
+the primary core's `RECORD START/STOP/STATUS/ERROR/EXTENSION/ENCODER` contract
+as MJPEG AVI 1.0 with 48 kHz stereo PCM audio. The host requests game-only
+JPEG frames through xbased's quality-parameterized shot path (patch 0018),
+serializes them against screenshots and frame hashes, and starts and stops the
+APU's raw PCM spool (patch 0019) with the first captured frame. On stop/failure
+it resamples the captured PCM to the video duration, writes the `auds` stream
+and `idx1` index, and finalizes the 32-bit AVI sizes. The manifest advertises
+`recording`; the shell enables Record/F9 and shows its Core2 MJPEG encoder
+option. `XGridCore2HostTests` covers command parsing, rate/quality validation,
+frame capture, AVI structure, audio muxing and capture-failure handling, and a
+live smoke validates the AVI with `ffprobe`.
+
 The preferred Vulkan GPU maps to Core2's `--vulkan-device NAME` launch option.
 The host sets `XBASED_GPU` before `nc_hle_gpu_init()` so device enumeration uses
 it from the start. xbased patch 0009 makes `hle_vk_init()` keep the decimal

@@ -21,11 +21,12 @@ dropped count.
 
 The toolbar **Record** button changes to **Stop** while recording.
 
-The secondary xbased core (Core2) does not implement host video/audio
-recording: its manifest omits `recording`, so the Record button and F9 command
-are disabled, the video-recording settings are hidden and direct `RECORD`
-commands are not advertised. Core2 input recording, TAS studio and `FRAME HASH`
-are separate supported features.
+The secondary xbased core (Core2) also records: it captures its game picture as
+MJPEG AVI 1.0 with 48 kHz stereo PCM audio through the same `RECORD` commands,
+and its manifest advertises `recording`. The Core2 recording settings offer
+MJPEG AVI and keep the frame-rate and quality controls; Record, F9 and the
+recordings folder work the same way. Core2 input recording, TAS studio and
+`FRAME HASH` are separate supported features.
 
 ## Settings
 
@@ -43,7 +44,7 @@ Videos are written to `<data>/recordings/`:
 
 - `recording-YYYYMMDD-HHMMSS.mp4`
 
-Builds without x264 use `.avi` instead. A file is finalized when you stop, power
+Builds without x264 and Core2 use `.avi` instead. A file is finalized when you stop, power
 off, close the game or close XGrid. MP4 uses 64-bit chunk offsets and is not
 limited by the AVI 1.0 4 GiB boundary; the AVI fallback stops cleanly at that
 limit. Recordings include the core's APU mix as 48 kHz stereo PCM: a `sowt`

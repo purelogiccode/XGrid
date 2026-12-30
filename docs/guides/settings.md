@@ -121,11 +121,12 @@ saving.
 When the secondary xbased core (Core2) is selected, a notice appears at the top
 of the System tab and controls for features Core2 does not provide are hidden
 instead of being offered. This includes xemu BIOS/MCPX/EEPROM and HDD files,
-save-state session switches, video recording, the audio DSP switches, Chihiro
+save-state session switches, the audio DSP switches, Chihiro
 settings, the developer/gdbstub tab, LAN/NAT-forward network controls and
 primary-only display controls such as HDR, exclusive fullscreen and custom
 shader runtime. Core2 supports **Preferred Vulkan GPU** when its manifest lists
-`vulkan-device`. Core2 draws the diagnostics and stats
+`vulkan-device`, and video recording (MJPEG AVI with 48 kHz stereo PCM audio)
+when it lists `recording`. Core2 draws the diagnostics and stats
 overlays and honours the overlay style options when its manifest lists the
 `overlay-diagnostics`, `overlay-stats`, `overlay-input` and `overlay-style`
 features, input recording, TAS studio and `FRAME HASH` verification when it
@@ -189,7 +190,7 @@ primary image editor.
 | Setting | Options | Meaning |
 | --- | --- | --- |
 | **Presentation filter** | Nearest, Bilinear, Scanlines, CRT mask, Sharp bilinear, CRT curved, Bicubic, Lanczos, Scale2x, CRT slot mask, CRT shadow mask, CAS, FSR 1.0 | Applied by the core's GPU final blit shader. |
-| **Video recording** | Frame rate 1-120; video quality 1-100; encoder preference Auto, Hardware, Software (x264), NVENC, AMF, QSV, VideoToolbox or AV1 | The core encodes its composed picture to H.264 MP4 (MJPEG AVI without x264). Hardware falls back to software when unavailable. See [Video recording](recording.md). |
+| **Video recording** | Frame rate 1-120; video quality 1-100; encoder preference Auto, Hardware, Software (x264), NVENC, AMF, QSV, VideoToolbox or AV1 | The core encodes its composed picture to H.264 MP4 (MJPEG AVI without x264). Hardware falls back to software when unavailable. Core2 records MJPEG AVI with 48 kHz stereo PCM audio and offers a single **MJPEG AVI (Core2)** encoder option. See [Video recording](recording.md). |
 
 The presentation filter is independent of the core's texture filtering and is
 implemented in the core. See [Display and filters](display.md).

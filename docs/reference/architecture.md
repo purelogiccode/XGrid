@@ -170,7 +170,14 @@ build, so they are not interchangeable with primary-core recordings or
 snapshots. Core2's `FRAME HASH` hashes its presented game picture inside the
 core through the presenter's game-only capture and returns only the 32-bit
 hash, geometry and frame count; its manifest advertises `input-recording`,
-`tas` and `frame-hash`. Core2 binds its disc image for the whole run and cannot
+`tas` and `frame-hash`. Core2 also records MJPEG AVI 1.0 with 48 kHz stereo
+PCM audio: `RECORD START/STOP/STATUS/ERROR/EXTENSION/ENCODER` use the primary
+contract, `core/xgrid2/xgrid2_record.c` requests game-only JPEG frames through
+xbased's quality-controlled shot path (patch 0018), the APU spools raw stereo
+PCM (patch 0019), and the module resamples the audio to the video duration and
+writes the two-stream AVI with an `idx1` index. Its manifest advertises
+`recording`, so the shell enables Record/F9 and shows a Core2 MJPEG encoder
+option. Core2 binds its disc image for the whole run and cannot
 swap it live: `DISC STATUS` returns `Failed` (3), `DISC ERROR` explains the
 unsupported change, and `DISC LOAD`/`DISC EJECT` return `ERR -2`. Its manifest
 does not advertise `disc-swap`, so the shell disables the live disc-change

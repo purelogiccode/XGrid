@@ -6,6 +6,8 @@
 #include "xgrid2_media.h"
 #include "xgrid2_memory.h"
 #include "xgrid2_overlay.h"
+#include "xgrid2_record.h"
+#include "xgrid-core/record/xgrid-record-encoder.h"
 
 #include <ctype.h>
 #include <errno.h>
@@ -942,6 +944,102 @@ static int parse_frame(char **parts, int count,
     return -1;
 }
 
+static bool ascii_equal_ci(const char *a, const char *b)
+{
+    while (*a != '\0' && *b != '\0') {
+        unsigned char ca = (unsigned char)*a++;
+        unsigned char cb = (unsigned char)*b++;
+        if (ca >= 'A' && ca <= 'Z') {
+            ca = (unsigned char)(ca - 'A' + 'a');
+        }
+        if (cb >= 'A' && cb <= 'Z') {
+            cb = (unsigned char)(cb - 'A' + 'a');
+        }
+        if (ca != cb) {
+            return false;
+        }
+    }
+    return *a == '\0' && *b == '\0';
+}
+
+static bool parse_record_encoder(const char *text, int32_t *preference)
+{
+    static const struct {
+        const char *name;
+        XGridRecordEncoderPreference preference;
+    } names[] = {
+        { "auto", XGRID_RECORD_ENCODER_AUTO },
+        { "hardware", XGRID_RECORD_ENCODER_HARDWARE },
+        { "software", XGRID_RECORD_ENCODER_SOFTWARE },
+        { "x264", XGRID_RECORD_ENCODER_SOFTWARE },
+        { "nvenc", XGRID_RECORD_ENCODER_NVENC },
+        { "amf", XGRID_RECORD_ENCODER_AMF },
+        { "qsv", XGRID_RECORD_ENCODER_QSV },
+        { "videotoolbox", XGRID_RECORD_ENCODER_VIDEOTOOLBOX },
+        { "av1", XGRID_RECORD_ENCODER_AV1 },
+    };
+    if (text == NULL || text[0] == '\0') {
+        return false;
+    }
+    for (size_t i = 0; i < sizeof(names) / sizeof(names[0]); i++) {
+        if (ascii_equal_ci(text, names[i].name)) {
+            *preference = (int32_t)names[i].preference;
+            return true;
+        }
+    }
+    return false;
+}
+
+static int parse_record(char **parts, int count,
+                        Xgrid2ControlRequest *request)
+{
+    if (count == 2 && strcmp(parts[1], "STOP") == 0) {
+        return parse_simple(request, XGRID_CMD_RECORD_STOP,
+                            XGRID2_RESULT_PLAIN);
+    }
+    if (count == 2 && strcmp(parts[1], "STATUS") == 0) {
+        return parse_simple(request, XGRID_CMD_RECORD_STATUS,
+                            XGRID2_RESULT_INT);
+    }
+    if (count == 2 && strcmp(parts[1], "ERROR") == 0) {
+        return parse_simple(request, XGRID_CMD_RECORD_ERROR,
+                            XGRID2_RESULT_STRING);
+    }
+    if (count == 2 && strcmp(parts[1], "EXTENSION") == 0) {
+        return parse_simple(request, XGRID_CMD_RECORD_EXTENSION,
+                            XGRID2_RESULT_STRING);
+    }
+    if (count == 2 && strcmp(parts[1], "ENCODER") == 0) {
+        return parse_simple(request, XGRID_CMD_RECORD_ENCODER,
+                            XGRID2_RESULT_STRING);
+    }
+    if ((count == 5 || count == 6) && strcmp(parts[1], "START") == 0) {
+        uint32_t fps;
+        uint32_t quality;
+        int32_t preference = XGRID_RECORD_ENCODER_AUTO;
+        char *path = decode_arg(parts[2]);
+        bool valid = path != NULL && path[0] != '\0' &&
+                     parse_u32(parts[3], XGRID2_RECORD_MAX_FPS, &fps) &&
+                     fps >= 1 &&
+                     parse_u32(parts[4], 100, &quality) && quality >= 1 &&
+                     (count == 5 ||
+                      parse_record_encoder(parts[5], &preference));
+        if (!valid) {
+            free(path);
+            return -1;
+        }
+        request->id = XGRID_CMD_RECORD_START;
+        request->argc = 3;
+        request->args[0] = (int32_t)fps;
+        request->args[1] = (int32_t)quality;
+        request->args[2] = preference;
+        request->text = path;
+        request->result = XGRID2_RESULT_PLAIN;
+        return 0;
+    }
+    return -1;
+}
+
 static int parse_command(char **parts, int count,
                          Xgrid2ControlRequest *request)
 {
@@ -1069,6 +1167,9 @@ static int parse_command(char **parts, int count,
     }
     if (strcmp(parts[0], "FRAME") == 0) {
         return parse_frame(parts, count, request);
+    }
+    if (strcmp(parts[0], "RECORD") == 0) {
+        return parse_record(parts, count, request);
     }
 
     return -1;

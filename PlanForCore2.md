@@ -203,10 +203,18 @@ return `ERR` with a stable status so the shell can degrade cleanly.
   through a recorded xbased input-report hook (patch 0006), and pauses bounded
   replays at the target frame. The manifest advertises `input-recording`, `tas`
   and `frame-hash`.
-- [x] Video/audio recording: Core2 does not implement host video recording; its
-  manifest omits `recording`, the shell gates the Record Video menu/button and
-  video-recording settings on that feature, and the guides state the absence.
-  Core2 input recording, TAS and frame hashing are separate features.
+- [x] Video/audio recording: Core2 records its game picture as MJPEG AVI 1.0
+  with 48 kHz stereo PCM audio. `core/xgrid2/xgrid2_record.c` requests
+  game-only JPEG frames through xbased's quality-controlled shot path (patch
+  0018), spools the mixed APU output as raw stereo PCM (patch 0019), resamples
+  it to the video duration and writes the two-stream AVI with an `idx1` index.
+  `RECORD START/STOP/STATUS/ERROR/EXTENSION/ENCODER` match the primary
+  control contract, the manifest advertises `recording`, and the shell enables
+  Record/F9 and the recording settings with a Core2 MJPEG encoder option.
+  `XGridCore2HostTests` covers command parsing, AVI writing, audio muxing and
+  capture failures; a live smoke validates codec, frame count, duration and
+  audio with `ffprobe`. Input recording, TAS and frame hashing remain separate
+  features.
 
 ## 5. Input, presentation and pacing
 

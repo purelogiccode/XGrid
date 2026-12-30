@@ -107,10 +107,11 @@ See [Network play](Network-Play).
 - **Core2 capability gating** - with the secondary xbased core selected, a
   notice appears at the top of System and controls for features Core2 does not
   provide are hidden: xemu firmware and HDD files, save-state session switches,
-  recording, audio DSP switches, Chihiro, developer/gdbstub, LAN/NAT forwarding,
+  audio DSP switches, Chihiro, developer/gdbstub, LAN/NAT forwarding,
   HDR, exclusive fullscreen and custom shader runtime. Core2 supports the
-  console profile when its manifest lists `console-profile` and
-  **Preferred Vulkan GPU** when it lists `vulkan-device`.
+  console profile when its manifest lists `console-profile`,
+  **Preferred Vulkan GPU** when it lists `vulkan-device`, and video recording
+  (MJPEG AVI with 48 kHz stereo PCM audio) when it lists `recording`.
   Core2 draws the diagnostics/stats overlays and honours overlay style when its
   manifest lists those features, and provides input recording, TAS studio and
   `FRAME HASH` when it lists `input-recording`, `tas` and `frame-hash`. Option
@@ -182,8 +183,9 @@ See [Network play](Network-Play).
   the core.
 - **Video recording** - recording frame rate (1-120), video quality (1-100) and
   encoder preference (Automatic, Hardware, Software x264, NVENC, AMF, QSV,
-  VideoToolbox or AV1). The core encodes the picture; see
-  [Video recording](Recording).
+  VideoToolbox or AV1). The core encodes the picture; Core2 records MJPEG AVI
+  with 48 kHz stereo PCM audio and a single **MJPEG AVI (Core2)** encoder
+  option. See [Video recording](Recording).
 
 ## Audio
 

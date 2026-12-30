@@ -24,6 +24,7 @@
 #include "xgrid2_pacing.h"
 #include "xgrid2_pad.h"
 #include "xgrid2_preset.h"
+#include "xgrid2_record.h"
 #include "xgrid2_standalone.h"
 #include "xgrid2_state.h"
 #include "xgrid-core/abi/xgrid-core.h"
@@ -83,6 +84,8 @@ void nc_audio_set_volume(float v);
 void nc_audio_set_paused(bool on);
 void nc_audio_set_wav(const char *path);
 void nc_audio_close_wav(void);
+void nc_audio_record_start(const char *path);
+void nc_audio_record_stop(void);
 
 #define XGRID_INPUT_MAGIC 0x49444758u /* 'XGDI' */
 
@@ -251,7 +254,14 @@ static char g_preset_pending_path[2400];
 static char g_preset_params[4096];
 
 /* ------------------------------------------------------------ screenshots */
+enum {
+    HOST_CAPTURE_NONE = 0,
+    HOST_CAPTURE_SCREENSHOT,
+    HOST_CAPTURE_HASH,
+    HOST_CAPTURE_RECORD,
+};
 static pthread_mutex_t g_shot_lock = PTHREAD_MUTEX_INITIALIZER;
+static int g_capture_owner;
 static bool g_shot_pending;
 static char g_shot_path[2048];
 static char g_shot_name[256];
@@ -1613,7 +1623,7 @@ static char *build_diagnostics_json(void)
 static int screenshot_request(void)
 {
     pthread_mutex_lock(&g_shot_lock);
-    if (g_shot_pending) {
+    if (g_shot_pending || g_capture_owner != HOST_CAPTURE_NONE) {
         pthread_mutex_unlock(&g_shot_lock);
         return -2;
     }
@@ -1648,17 +1658,11 @@ static int screenshot_request(void)
         pthread_mutex_unlock(&g_shot_lock);
         return -2;
     }
-    pthread_mutex_lock(&g_hash_lock);
-    const bool hash_busy = g_hash_issued;
-    pthread_mutex_unlock(&g_hash_lock);
-    if (hash_busy) {
-        pthread_mutex_unlock(&g_shot_lock);
-        return -2;
-    }
     snprintf(g_shot_path, sizeof(g_shot_path), "%s", path);
     snprintf(g_shot_name, sizeof(g_shot_name), "%s", name);
     g_shot_deadline_ns = mono_ns() + 5000000000ull;
     g_shot_pending = true;
+    g_capture_owner = HOST_CAPTURE_SCREENSHOT;
     hle_present_shot_game(g_shot_path);
     pthread_mutex_unlock(&g_shot_lock);
     nc_log("xgrid-xbased", "screenshot: %s", path);
@@ -1691,6 +1695,9 @@ static void screenshot_poll(void)
                          "Screenshot Saved: %s", name);
         pthread_mutex_lock(&g_shot_lock);
         g_shot_pending = false;
+        if (g_capture_owner == HOST_CAPTURE_SCREENSHOT) {
+            g_capture_owner = HOST_CAPTURE_NONE;
+        }
         pthread_mutex_unlock(&g_shot_lock);
     } else if (end < 0 || mono_ns() >= deadline) {
         const char *reason = end < 0 && why[0] ? why : "no picture shown in 5 s";
@@ -1699,6 +1706,9 @@ static void screenshot_poll(void)
                          "Screenshot failed: %s", reason);
         pthread_mutex_lock(&g_shot_lock);
         g_shot_pending = false;
+        if (g_capture_owner == HOST_CAPTURE_SCREENSHOT) {
+            g_capture_owner = HOST_CAPTURE_NONE;
+        }
         pthread_mutex_unlock(&g_shot_lock);
     }
 }
@@ -1746,6 +1756,11 @@ static void frame_hash_service(void)
     }
 
     const uint64_t frame = hle_disp_stats().presented;
+    pthread_mutex_lock(&g_shot_lock);
+    if (g_capture_owner == HOST_CAPTURE_HASH) {
+        g_capture_owner = HOST_CAPTURE_NONE;
+    }
+    pthread_mutex_unlock(&g_shot_lock);
     pthread_mutex_lock(&g_hash_lock);
     g_hash_ok = ok;
     g_hash_value = hash;
@@ -1810,8 +1825,9 @@ static int frame_hash_request(XGridCoreFrameHash *frame)
         }
         bool issued = false;
         pthread_mutex_lock(&g_shot_lock);
-        if (!g_shot_pending) {
+        if (!g_shot_pending && g_capture_owner == HOST_CAPTURE_NONE) {
             hle_present_shot_game(g_hash_path);
+            g_capture_owner = HOST_CAPTURE_HASH;
             pthread_mutex_lock(&g_hash_lock);
             g_hash_issued = true;
             pthread_mutex_unlock(&g_hash_lock);
@@ -1847,6 +1863,71 @@ static int frame_hash_request(XGridCoreFrameHash *frame)
         pthread_mutex_unlock(&g_hash_lock);
         SDL_Delay(2);
     }
+}
+
+/* ------------------------------------------------ video recording capture */
+static bool record_capture_request_cb(const char *path, int quality,
+                                      void *context)
+{
+    (void)context;
+    pthread_mutex_lock(&g_shot_lock);
+    if (g_shot_pending || g_capture_owner != HOST_CAPTURE_NONE) {
+        pthread_mutex_unlock(&g_shot_lock);
+        return false;
+    }
+    hle_present_shot_game_quality(path, quality);
+    g_capture_owner = HOST_CAPTURE_RECORD;
+    pthread_mutex_unlock(&g_shot_lock);
+    return true;
+}
+
+static int record_capture_poll_cb(const char *path, char *why,
+                                  size_t why_size, void *context)
+{
+    (void)context;
+    const int end = hle_present_shot_end(path, why, why_size);
+    if (end != 0) {
+        pthread_mutex_lock(&g_shot_lock);
+        if (g_capture_owner == HOST_CAPTURE_RECORD) {
+            g_capture_owner = HOST_CAPTURE_NONE;
+        }
+        pthread_mutex_unlock(&g_shot_lock);
+    }
+    return end;
+}
+
+static void record_capture_release_cb(void *context)
+{
+    (void)context;
+    pthread_mutex_lock(&g_shot_lock);
+    if (g_capture_owner == HOST_CAPTURE_RECORD) {
+        g_capture_owner = HOST_CAPTURE_NONE;
+    }
+    pthread_mutex_unlock(&g_shot_lock);
+}
+
+static void record_audio_start_cb(const char *path, void *context)
+{
+    (void)context;
+    nc_audio_record_start(path);
+}
+
+static void record_audio_stop_cb(void *context)
+{
+    (void)context;
+    nc_audio_record_stop();
+}
+
+static void record_host_configure(void)
+{
+    const Xgrid2RecordCaptureOps ops = {
+        .request = record_capture_request_cb,
+        .poll = record_capture_poll_cb,
+        .release = record_capture_release_cb,
+        .audio_start = record_audio_start_cb,
+        .audio_stop = record_audio_stop_cb,
+    };
+    xgrid2_record_configure(&ops, NULL);
 }
 
 /* ---------------------------------------------------------- live picture */
@@ -2521,6 +2602,7 @@ static bool control_apply_command(const char *line, char **reply, bool *close_co
     XGridCoreInputInfo input_info;
     XGridCoreFrameHash frame_hash_value;
     char input_error[512];
+    char record_error[512];
     uint32_t memory_hash_value = 0;
     char *owned_json = NULL;
     void *owned_bytes = NULL;
@@ -2567,6 +2649,37 @@ static bool control_apply_command(const char *line, char **reply, bool *close_co
         break;
     case XGRID_CMD_SCREENSHOT:
         resp.status = state == 1 ? screenshot_request() : -1;
+        break;
+    case XGRID_CMD_RECORD_START:
+        if (state != 1) {
+            resp.status = -1;
+        } else if (req.text == NULL || req.text[0] == '\0' || req.argc < 3) {
+            resp.status = -2;
+        } else if (!xgrid2_record_start(req.text, req.args[0], req.args[1],
+                                        req.args[2])) {
+            resp.status = -1;
+        }
+        break;
+    case XGRID_CMD_RECORD_STOP:
+        xgrid2_record_stop();
+        break;
+    case XGRID_CMD_RECORD_STATUS:
+        resp.value = xgrid2_record_active() ? 1 : 0;
+        break;
+    case XGRID_CMD_RECORD_ERROR:
+        xgrid2_record_error_copy(record_error, sizeof(record_error));
+        owned_json = strdup(record_error);
+        if (owned_json == NULL) {
+            resp.status = -1;
+        } else {
+            resp.text = owned_json;
+        }
+        break;
+    case XGRID_CMD_RECORD_EXTENSION:
+        resp.text = xgrid2_record_extension();
+        break;
+    case XGRID_CMD_RECORD_ENCODER:
+        resp.text = xgrid2_record_encoder();
         break;
     case XGRID_CMD_STATS:
         fill_stats(&stats);
@@ -4166,6 +4279,7 @@ int main(int argc, char *argv[])
     input_open();
     input_standalone_open();
     input_hook_install();
+    record_host_configure();
     snapshot_worker_start();
     (void)control_start();
     char launch_err[512];
@@ -4270,6 +4384,7 @@ int main(int argc, char *argv[])
         preset_tick();
         screenshot_poll();
         frame_hash_service();
+        xgrid2_record_tick(mono_ns());
 
         if (atomic_load(&g_quit)) {
             break;
@@ -4381,6 +4496,7 @@ int main(int argc, char *argv[])
     nc_log("xgrid-xbased", "native core: the run ends");
     nc_hle_save_caches();
     control_stop();
+    xgrid2_record_shutdown();
     snapshot_worker_stop();
     core_teardown_run("xgrid fallback close");
     nc_audio_close_wav();

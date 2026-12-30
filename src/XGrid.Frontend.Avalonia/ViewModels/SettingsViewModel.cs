@@ -1438,8 +1438,7 @@ public sealed partial class SettingsViewModel : PageViewModel
     [ObservableProperty]
     private KeyedOption? _selectedRecordingEncoder;
 
-    /// <summary>Gets the selectable core recording encoders.</summary>
-    public IReadOnlyList<KeyedOption> RecordingEncoderOptions { get; } =
+    private static readonly KeyedOption[] AllRecordingEncoderOptions =
     [
         new KeyedOption(RecordingEncoders.Auto, "Automatic (hardware first)"),
         new KeyedOption(RecordingEncoders.Hardware, "Hardware (auto-detect)"),
@@ -1450,6 +1449,34 @@ public sealed partial class SettingsViewModel : PageViewModel
         new KeyedOption(RecordingEncoders.VideoToolbox, "VideoToolbox"),
         new KeyedOption(RecordingEncoders.Av1, "AV1 (hardware)"),
     ];
+
+    private static readonly KeyedOption[] Core2RecordingEncoderOptions =
+    [
+        new KeyedOption(RecordingEncoders.Auto, "MJPEG AVI (Core2)"),
+    ];
+
+    private IReadOnlyList<KeyedOption> _recordingEncoderOptions = AllRecordingEncoderOptions;
+
+    /// <summary>Gets the selectable core recording encoders.</summary>
+    public IReadOnlyList<KeyedOption> RecordingEncoderOptions => _recordingEncoderOptions;
+
+    /// <summary>Gets the heading of the recording encoder row.</summary>
+    public string RecordingEncoderHeading =>
+        _coreFeatures.IsSecondaryCore && _coreFeatures.SupportsRecording
+            ? "Video encoder"
+            : "Hardware encoder";
+
+    /// <summary>Gets the hint under the recording encoder row.</summary>
+    public string RecordingEncoderHint =>
+        _coreFeatures.IsSecondaryCore && _coreFeatures.SupportsRecording
+            ? "Core2 records MJPEG AVI with 48 kHz stereo PCM audio. Frame rate and quality still apply."
+            : "Encoder preference for new recordings. Hardware falls back to software when unavailable.";
+
+    /// <summary>Gets the description shown at the top of the recording card.</summary>
+    public string RecordingFormatHint =>
+        _coreFeatures.IsSecondaryCore && _coreFeatures.SupportsRecording
+            ? "The core captures its game picture as MJPEG AVI with 48 kHz stereo PCM audio. The shell never receives or processes the frames."
+            : "The core captures its final composed picture and writes an MP4 video. The shell never receives or processes the frames.";
 
     [ObservableProperty]
     private KeyedOption? _selectedEepromRegion;
@@ -4519,6 +4546,28 @@ public sealed partial class SettingsViewModel : PageViewModel
             VoiceWorkers = 0;
         }
 
+        IReadOnlyList<KeyedOption> encoderOptions =
+            _coreFeatures.IsSecondaryCore && _coreFeatures.SupportsRecording
+                ? Core2RecordingEncoderOptions
+                : AllRecordingEncoderOptions;
+        if (!ReferenceEquals(_recordingEncoderOptions, encoderOptions))
+        {
+            _recordingEncoderOptions = encoderOptions;
+            OnPropertyChanged(nameof(RecordingEncoderOptions));
+        }
+        if (_coreFeatures.IsSecondaryCore && _coreFeatures.SupportsRecording)
+        {
+            SelectedRecordingEncoder = Core2RecordingEncoderOptions[0];
+        }
+        else if (SelectedRecordingEncoder is null
+                 || !AllRecordingEncoderOptions.Any(option => string.Equals(
+                     option.Key,
+                     SelectedRecordingEncoder.Key,
+                     StringComparison.Ordinal)))
+        {
+            SelectedRecordingEncoder = AllRecordingEncoderOptions[0];
+        }
+
         if (_coreFeatures.IsSecondaryCore && !_coreFeatures.SupportsAudioDevice)
         {
             AudioDevice = string.Empty;
@@ -4533,6 +4582,9 @@ public sealed partial class SettingsViewModel : PageViewModel
         OnPropertyChanged(nameof(ShowChihiroSettings));
         OnPropertyChanged(nameof(ShowSaveStateSettings));
         OnPropertyChanged(nameof(ShowRecordingSettings));
+        OnPropertyChanged(nameof(RecordingEncoderHeading));
+        OnPropertyChanged(nameof(RecordingEncoderHint));
+        OnPropertyChanged(nameof(RecordingFormatHint));
         OnPropertyChanged(nameof(ShowGuestMemorySettings));
         OnPropertyChanged(nameof(ShowModSettings));
         OnPropertyChanged(nameof(ShowAudioDspSettings));
