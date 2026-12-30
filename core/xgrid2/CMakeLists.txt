@@ -21,6 +21,8 @@ add_subdirectory("${XB}/native" "${CMAKE_BINARY_DIR}/xbased")
 
 add_executable(XGridCore2
   xgrid_main.c
+  xgrid2_control.c
+  xgrid2_events.c
   present.c
   vsync.c)
 if(WIN32)
@@ -38,3 +40,14 @@ target_compile_options(XGridCore2 PRIVATE
 target_link_options(XGridCore2 PRIVATE
   -Wl,--high-entropy-va -Wl,--dynamicbase -static)
 target_link_libraries(XGridCore2 PRIVATE xbased_native xbased_hle SDL3::SDL3)
+
+# Dependency-free host protocol test; build explicitly with
+# `ninja -C <build> XGridCore2HostTests` (not part of the default target).
+add_executable(XGridCore2HostTests EXCLUDE_FROM_ALL
+  tests/xgrid2_control_test.c
+  xgrid2_control.c)
+target_include_directories(XGridCore2HostTests PRIVATE
+  "${CMAKE_CURRENT_LIST_DIR}"
+  "${CMAKE_CURRENT_LIST_DIR}/..")
+target_compile_definitions(XGridCore2HostTests PRIVATE _GNU_SOURCE)
+target_compile_options(XGridCore2HostTests PRIVATE -Wall -Wextra -Wno-unused-parameter)

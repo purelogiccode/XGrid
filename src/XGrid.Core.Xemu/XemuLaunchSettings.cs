@@ -720,6 +720,100 @@ public sealed record XemuLaunchSettings
             {
                 errors.Add($"The disc image or game folder does not exist: {DvdPath}");
             }
+
+            if (!string.IsNullOrWhiteSpace(DisplaySinkName) || DisplaySinkCountersOnly)
+            {
+                errors.Add("The secondary xbased core does not support the headless display sink yet.");
+            }
+
+            if (GdbEnabled)
+            {
+                errors.Add("The secondary xbased core does not support the gdbstub yet.");
+            }
+
+            if (Hdr)
+            {
+                errors.Add("The secondary xbased core does not support HDR output yet.");
+            }
+
+            if (!string.IsNullOrWhiteSpace(PreferredVulkanDevice))
+            {
+                errors.Add("The secondary xbased core does not support choosing a Vulkan device yet.");
+            }
+
+            if (!string.IsNullOrWhiteSpace(ShaderRuntimePath))
+            {
+                errors.Add("The secondary xbased core loads librashader beside its executable and cannot use a custom runtime path.");
+            }
+
+            if (PresentMode is not ("auto" or "vsync"))
+            {
+                errors.Add($"The secondary xbased core supports only auto or vsync presentation, not '{PresentMode}'.");
+            }
+
+            if (FullscreenExclusive)
+            {
+                errors.Add("The secondary xbased core does not support exclusive fullscreen yet.");
+            }
+
+            if (AudioBackend is not (AudioBackends.Auto or AudioBackends.None or AudioBackends.Sdl))
+            {
+                errors.Add($"The secondary xbased core uses SDL audio and cannot use the {AudioBackend} backend.");
+            }
+
+            if (!string.IsNullOrWhiteSpace(AudioDevice))
+            {
+                errors.Add("The secondary xbased core does not support choosing an audio device yet.");
+            }
+
+            if (!HardFpu)
+            {
+                errors.Add("The secondary xbased core requires hardware FPU emulation.");
+            }
+
+            if (!AudioDsp)
+            {
+                errors.Add("The secondary xbased core always runs the audio DSP.");
+            }
+
+            if (!IsCore2PresentationFilter(PresentationFilter))
+            {
+                errors.Add($"The secondary xbased core does not implement the '{PresentationFilter}' presentation filter.");
+            }
+
+            for (int index = 0; index < MemoryCards.Length; index++)
+            {
+                if (!string.IsNullOrWhiteSpace(MemoryCards[index]))
+                {
+                    errors.Add("The secondary xbased core does not support memory-card image paths yet.");
+                    break;
+                }
+            }
+
+            if (CommunicatorSlot is not (-1 or 0))
+            {
+                errors.Add("The secondary xbased core supports the Communicator only in player 1 slot A.");
+            }
+
+            if (NetplayEnabled || string.Equals(NetworkProfile, NetworkProfileSystemLink, StringComparison.Ordinal))
+            {
+                errors.Add("The secondary xbased core does not support the shell's System Link tunnel yet.");
+            }
+
+            if (string.Equals(NetworkProfile, NetworkProfileLan, StringComparison.Ordinal))
+            {
+                errors.Add("The secondary xbased core does not support the LAN adapter (pcap) profile yet.");
+            }
+
+            if (NatForwardPorts.Count > 0)
+            {
+                errors.Add("The secondary xbased core does not support NAT port forwarding yet.");
+            }
+
+            if (!string.IsNullOrWhiteSpace(PcapInterface))
+            {
+                errors.Add("The secondary xbased core does not support a pcap adapter yet.");
+            }
         }
         else if (IsChihiro)
         {
@@ -1278,5 +1372,11 @@ public sealed record XemuLaunchSettings
         {
             errors.Add($"Unknown EEPROM {name} setting '{value}'.");
         }
+    }
+
+    private static bool IsCore2PresentationFilter(string filter)
+    {
+        int value = XemuPresentationFilter.ToCoreValue(filter);
+        return value is 0 or 1 or 2 or 3 or 5 or 9 or 10 or 12;
     }
 }

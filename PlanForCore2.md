@@ -43,6 +43,13 @@ Rules for every step:
   `core/xgrid2/XGridCore2.exe` and built `core/dist/xgrid2/XGridCore2.exe`.
 - [ ] Add a Settings core selector (Primary / Secondary / explicit path) with
   availability diagnostics and a per-title core override.
+- [ ] Add a right-click game-library context menu for per-game settings with a
+  direct **Game settings...** action and a **Core** submenu (inherit, primary,
+  secondary) that saves the per-title override immediately.
+- [ ] Add a curated recommended-core catalog (title id -> primary/secondary
+  with a short reason), shown as a suggestion in per-game settings and the
+  game-info panel; build it progressively and never override an explicit user
+  or per-title choice.
 - [ ] Gate Settings and title-override controls by the selected core's features
   (renderer, audio backend, save states, recording, cheats, memory cards,
   network, …) instead of showing xemu-only options for Core2.
@@ -62,8 +69,9 @@ Rules for every step:
 - [x] Map shell settings to xbased core options: render scale, audio/HRTF,
   guest RAM, AV pack, language and PAL-60; validate RAM against Core2's
   64/128 MB support.
-- [ ] Map the remaining shell settings (video flags, shader mode, network mode,
-  controller kinds) and validate/clamp them before launch.
+- [x] Map the remaining shell settings (video flags, shader preset/prebuild,
+  audio mode, network mode, controller kinds) and validate/clamp them before
+  launch.
 - [x] Launch Core2 without writing or passing a xemu-only `xemu.toml`; keep the
   same process job, high-priority, log capture and graceful stop lifecycle.
 - [x] Locate the Core2 `Console2` window for focus, keep-above and close.
@@ -71,13 +79,18 @@ Rules for every step:
   reject Sega Chihiro launches until Core2 supports them.
 - [ ] Define and test the full Core2 data folder layout under the shell working
   directory (HDD memory filesystem, HLE/shader caches, screenshots, save
-  states, logs).
-- [ ] Explicitly report every unsupported launch combination (headless display
-  sink, xemu-only options) instead of silently ignoring them.
+  states, logs). The host now creates `hdd/Partition0..2`, `hle/`, `mu/`,
+  `savestates/` and the shell `screenshots/` folder; docs and an automated
+  layout test remain.
+- [x] Explicitly report every unsupported launch combination (headless display
+  sink, gdbstub, HDR, custom Vulkan device/runtime, unsupported audio backend
+  or device, System Link/LAN profiles, card images, non-player-1 Communicator,
+  unsupported filters) instead of silently ignoring them.
 - [x] Add shell tests for Core2 capability detection, launch planning, argument
   building, validation and window title selection.
 - [ ] Add Core2 host CLI tests and renderer-choice/UI gating tests beyond the
-  launch foundation.
+  launch foundation. The dependency-free control protocol test
+  (`XGridCore2HostTests`) is in place.
 
 ## 4. Control channel and host services
 
@@ -85,15 +98,18 @@ Core2 must implement the same line protocol and response shapes as the primary
 core for every command the shell enables. Unknown or unsupported commands must
 return `ERR` with a stable status so the shell can degrade cleanly.
 
-- [ ] Baseline playback: `PING`, `HELLO`, `PAUSE`, `STEP`, `SPEED`,
+- [x] Baseline playback: `PING`, `HELLO`, `PAUSE`, `STEP`, `SPEED`,
   `SPEED_GET`, `SPEED_SET`, `STOP`, `QUIT`, `WINDOW FULLSCREEN`.
-- [ ] Statistics and events: `STATS`, `STATS_SUBSCRIBE`, `STATS_EXT`, `EVENTS`,
+- [x] Statistics and events: `STATS`, `STATS_SUBSCRIBE`, `STATS_EXT`, `EVENTS`,
   `DIAGNOSTICS` with the shell's binary/text layouts.
-- [ ] Presentation: `DISPLAY FILTER`, overlay, color, geometry, crop,
-  anisotropy, FXAA, downsample, preset/preset-params, frame-rate limit and
-  frame-skip commands with xbased's available implementations.
-- [ ] Screenshots: `SCREENSHOT` writes a core-side PNG to the configured
-  directory and reports errors.
+- [x] Presentation (xbased-supported subset): `DISPLAY FILTER` (nearest,
+  bilinear, scanlines, CRT, CRT curved, slot/shadow masks, FSR), core FPS
+  overlay, color, geometry, crop, anisotropy, FXAA, downsample,
+  preset/preset-params.
+- [ ] Presentation parity commands not yet implemented: frame-rate limit,
+  frame-skip, diagnostics/stats/input overlays, overlay style options.
+- [x] Screenshots: `SCREENSHOT` writes a core-side PNG to the configured
+  directory, emits `Screenshot Saved: <name>` and reports failures.
 - [ ] Save states: `SNAPSHOT REFRESH/STATUS/COUNT/NAME/SIZE/SAVE/LOAD/DELETE`
   over xbased's native state store, including automatic/session snapshots and
   state compatibility rules.
