@@ -146,9 +146,11 @@ not included in screenshots or recordings.
   speed the guest clock is unchanged; fast-forward scales both the guest virtual
   clock and the limit. The core also draws a speed badge
   (`Fast-forward x4`/`x8` and a brief `Normal speed (1x)` on return) over its
-  picture.
+  picture. Core2 supports the same limit through the manifest feature
+  `frame-rate-limit` and paces its own Vulkan presentation.
 - **Skip missed frames** — on by default; drop late presentations instead of
   showing a catch-up burst. Applies only with an effective frame-rate limit.
+  Core2 supports this through the manifest feature `frame-skip`.
 
 A renderer the core was not built with is hidden; a saved choice falls back to
 OpenGL. Vulkan keeps compiled shaders and its pipeline cache in

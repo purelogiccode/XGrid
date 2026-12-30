@@ -6,6 +6,7 @@
 #include "xgrid2_control.h"
 #include "xgrid2_memory.h"
 #include "xgrid2_mods.h"
+#include "xgrid2_pacing.h"
 #include "xgrid2_state.h"
 
 #include <dirent.h>
@@ -127,6 +128,24 @@ static void test_display(void)
     CHECK(xgrid2_control_parse_line("DISPLAY OVERLAY 1", &req) == 0);
     CHECK(req.id == XGRID_CMD_PRESENT_FPS_OVERLAY && req.args[0] == 1);
     xgrid2_control_request_clear(&req);
+    CHECK(xgrid2_control_parse_line("DISPLAY FPS -1", &req) == 0);
+    CHECK(req.id == XGRID_CMD_PRESENT_FPS_LIMIT && req.args[0] == -1);
+    xgrid2_control_request_clear(&req);
+    CHECK(xgrid2_control_parse_line("DISPLAY FPS 0", &req) == 0);
+    CHECK(req.id == XGRID_CMD_PRESENT_FPS_LIMIT && req.args[0] == 0);
+    xgrid2_control_request_clear(&req);
+    CHECK(xgrid2_control_parse_line("DISPLAY FPS 1000", &req) == 0);
+    CHECK(req.id == XGRID_CMD_PRESENT_FPS_LIMIT && req.args[0] == 1000);
+    xgrid2_control_request_clear(&req);
+    CHECK(xgrid2_control_parse_line("DISPLAY FPS -2", &req) != 0);
+    CHECK(xgrid2_control_parse_line("DISPLAY FPS 1001", &req) != 0);
+    CHECK(xgrid2_control_parse_line("DISPLAY FRAMESKIP 1", &req) == 0);
+    CHECK(req.id == XGRID_CMD_PRESENT_FRAME_SKIP && req.args[0] == 1);
+    xgrid2_control_request_clear(&req);
+    CHECK(xgrid2_control_parse_line("DISPLAY FRAMESKIP 0", &req) == 0);
+    CHECK(req.id == XGRID_CMD_PRESENT_FRAME_SKIP && req.args[0] == 0);
+    xgrid2_control_request_clear(&req);
+    CHECK(xgrid2_control_parse_line("DISPLAY FRAMESKIP 2", &req) != 0);
 
     char *encoded = xgrid2_base64_encode("crt/crt-geom.slangp", 19);
     CHECK(encoded != NULL);
@@ -757,6 +776,27 @@ static void test_mods(void)
     test_remove_tree(root);
 }
 
+static void test_pacing(void)
+{
+    CHECK(xgrid2_frame_limit_resolve(-1, 0) == 60u);
+    CHECK(xgrid2_frame_limit_resolve(-1, 60) == 60u);
+    CHECK(xgrid2_frame_limit_resolve(-1, 144) == 144u);
+    CHECK(xgrid2_frame_limit_resolve(-1, 2000) == 1000u);
+    CHECK(xgrid2_frame_limit_resolve(0, 60) == 0u);
+    CHECK(xgrid2_frame_limit_resolve(30, 60) == 30u);
+    CHECK(xgrid2_frame_limit_resolve(1000, 60) == 1000u);
+    CHECK(xgrid2_frame_limit_resolve(1001, 60) == 0u);
+    CHECK(xgrid2_frame_limit_resolve(-2, 60) == 0u);
+
+    CHECK(xgrid2_present_interval_ns(0, 60, 1) == 0);
+    CHECK(xgrid2_present_interval_ns(-1, 60, 1) == 1000000000ull / 60u);
+    CHECK(xgrid2_present_interval_ns(60, 144, 1) == 1000000000ull / 60u);
+    CHECK(xgrid2_present_interval_ns(60, 60, 4) == 1000000000ull / 240u);
+    CHECK(xgrid2_present_interval_ns(600, 60, 4) == 1000000000ull / 1000u);
+    CHECK(xgrid2_present_interval_ns(30, 60, 0) == 1000000000ull / 30u);
+    CHECK(xgrid2_present_interval_ns(-1, 0, 1) == 1000000000ull / 60u);
+}
+
 static void test_format_response(void)
 {
     Xgrid2ControlRequest req;
@@ -806,6 +846,7 @@ int main(void)
     test_audio();
     test_cheat();
     test_mods();
+    test_pacing();
     test_format_response();
     if (g_failures != 0) {
         fprintf(stderr, "%d control protocol check(s) failed\n", g_failures);

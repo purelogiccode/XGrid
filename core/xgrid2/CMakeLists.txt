@@ -25,6 +25,7 @@ add_executable(XGridCore2
   xgrid2_events.c
   xgrid2_memory.c
   xgrid2_mods.c
+  xgrid2_pacing.c
   xgrid2_state.c
   present.c
   vsync.c)
@@ -51,6 +52,7 @@ add_executable(XGridCore2HostTests EXCLUDE_FROM_ALL
   xgrid2_control.c
   xgrid2_memory.c
   xgrid2_mods.c
+  xgrid2_pacing.c
   xgrid2_state.c)
 target_include_directories(XGridCore2HostTests PRIVATE
   "${CMAKE_CURRENT_LIST_DIR}"

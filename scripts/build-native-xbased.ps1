@@ -166,7 +166,8 @@ $manifest = [ordered]@{
     features = @(
         'playback', 'present', 'input', 'stats', 'stats-basic',
         'events', 'diagnostics', 'screenshots', 'controller-kinds', 'network-nat',
-        'save-states', 'guest-memory', 'cheats', 'mods'
+        'save-states', 'guest-memory', 'cheats', 'mods',
+        'frame-rate-limit', 'frame-skip'
     )
 }
 $manifest | ConvertTo-Json -Depth 4 | Set-Content -Path (Join-Path $OutputDirectory 'xgrid-core.json') -Encoding utf8

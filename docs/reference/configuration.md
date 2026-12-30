@@ -410,7 +410,7 @@ Shell-side feature keys that Core2 can add as support lands include
 profile on Core2. The built Core2 manifest currently advertises `playback`,
 `present`, `input`, `stats`, `stats-basic`, `events`, `diagnostics`,
 `screenshots`, `controller-kinds`, `network-nat`, `save-states`,
-`guest-memory`, `cheats` and `mods`.
+`guest-memory`, `cheats`, `mods`, `frame-rate-limit` and `frame-skip`.
 
 ## Environment variables
 
