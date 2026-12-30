@@ -694,7 +694,7 @@ jobs:
               'recording', 'input-recording', 'tas', 'frame-hash', 'network-nat',
               'network-lan-udp', 'network-port-forward', 'network-system-link', 'headless', 'console-profile',
               'vulkan-device', 'shader-runtime', 'present-mode-advanced', 'exclusive-fullscreen', 'hdr',
-              'memory-units', 'cpu-clock')) {
+              'memory-units', 'cpu-clock', 'media-readahead')) {
             if (@($manifest.features) -notcontains $feature) {
               throw "The Core2 manifest is missing feature '$feature'."
             }

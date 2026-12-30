@@ -212,8 +212,10 @@ bypass the core's rendering cost. See
   sequential blocks on a worker thread (two by default). Choose
   **Settings → System → Disc read-ahead** from 0 (off) to 4 blocks, or set
   `XGRID_MEDIA_READAHEAD` for a directly launched core. Random seeks cancel the
-  queued prefetch and decode the requested block, so seeking stays exact. Keep
-  an ISO copy for performance comparisons.
+  queued prefetch and decode the requested block, so seeking stays exact. On
+  Core2 the same setting maps 0 to read-ahead off and 1-4 to an 8/16/24/32 MiB
+  xbased read-ahead window (default 2 = 16 MiB). Keep an ISO copy for
+  performance comparisons.
 - Save states write to the HDD image when it is writable, or to
   `xbox_snapshots.qcow2` otherwise. Keep free space available. A write briefly
   stops the guest while the core flushes the snapshot; the status bar and Save

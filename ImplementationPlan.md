@@ -2218,7 +2218,10 @@ including value and string/UTF-16LE searches, watch lists and freeze cheats.
       correct. `block/xgrid-decode-cache` keeps up to eight decoded blocks inside
       a 2 MiB budget with LRU eviction and sequential prefetch (default 2,
       `XGRID_MEDIA_READAHEAD=0..4`); CHD, CCI and ZAR decode through it while
-      random seeks always decode the requested block. On Windows x64 with
+      random seeks always decode the requested block. Core2 maps the same
+      shell level to xbased's disc cache through `--media-readahead 0..4`
+      (0 off, 1-4 an 8/16/24/32 MiB ahead window, default 2 = 16 MiB, manifest
+      `media-readahead`, patch 0027). On Windows x64 with
       `Smashing Drive (USA).chd`, 600 guest frames and the same host/renderer:
       p99 guest frame time 54.07 -> 48.47 ms (-10.4%), 1% low 18 -> 21 fps
       (+16.7%), p50 16.64 -> 16.67 ms, first frame 0.90 -> 0.76 s.

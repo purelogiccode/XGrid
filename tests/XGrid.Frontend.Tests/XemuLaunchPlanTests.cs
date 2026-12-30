@@ -1756,6 +1756,50 @@ public sealed class XemuLaunchPlanTests : IDisposable
     }
 
     [Fact]
+    public void Create_GatesTheCore2MediaReadaheadByManifestFeature()
+    {
+        string coreDirectory = Path.Combine(_root, "xbased-media-readahead");
+        Directory.CreateDirectory(coreDirectory);
+        string core = Path.Combine(coreDirectory, "XGridCore2.exe");
+        File.WriteAllBytes(core, [0]);
+        string manifest = Path.Combine(coreDirectory, CoreCapabilities.FileName);
+        File.WriteAllText(
+            manifest,
+            """{"core":"xbased","version":"1.4.10","renderers":["VULKAN"],"features":["playback","present","input","media-readahead"]}""");
+        EmulatorSettings settings = Settings();
+        settings.XemuCorePath = core;
+        settings.MediaReadahead = 4;
+
+        XemuLaunchSettings enabled = XemuLaunchPlan.Create(
+            settings, null, 640, 480, Path.Combine(_root, "work"));
+        Assert.True(enabled.MediaReadaheadSupported);
+        Assert.Equal(4, enabled.MediaReadahead);
+        Assert.Empty(enabled.Validate());
+        IReadOnlyList<string> arguments = XemuCoreProcess.BuildCore2Arguments(enabled);
+        Assert.Contains(arguments, value => string.Equals(value, "--media-readahead", StringComparison.Ordinal));
+        Assert.Contains(arguments, value => string.Equals(value, "4", StringComparison.Ordinal));
+
+        File.WriteAllText(
+            manifest,
+            """{"core":"xbased","version":"1.4.10","renderers":["VULKAN"],"features":["playback","present","input"]}""");
+        XemuLaunchSettings withoutFeature = XemuLaunchPlan.Create(
+            settings, null, 640, 480, Path.Combine(_root, "work"));
+        Assert.False(withoutFeature.MediaReadaheadSupported);
+        Assert.Equal(2, withoutFeature.MediaReadahead);
+        Assert.Empty(withoutFeature.Validate());
+        Assert.DoesNotContain(
+            XemuCoreProcess.BuildCore2Arguments(withoutFeature),
+            value => string.Equals(value, "--media-readahead", StringComparison.Ordinal));
+
+        settings.XemuCorePath = Path.Combine(_root, "firmware", "XGridCore.exe");
+        XemuLaunchSettings primary = XemuLaunchPlan.Create(
+            settings, null, 640, 480, Path.Combine(_root, "work"));
+        Assert.Equal(4, primary.MediaReadahead);
+        Assert.True(primary.MediaReadaheadSupported);
+        Assert.DoesNotContain(primary.Validate(), error => error.Contains("read-ahead", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void Create_SanitizesPrimaryOnlySettingsForCore2()
     {
         string coreDirectory = Path.Combine(_root, "xbased-sanitized");

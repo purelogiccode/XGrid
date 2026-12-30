@@ -76,7 +76,10 @@ Known platform limits:
   Stock Xbox 733 MHz or 1.4 GHz modded), also as a per-title override. It caps
   guest instruction issue with a 1.45-cycles-per-instruction timing model and
   leaves guest timers, the TSC and the reported CPU frequency unchanged; Core2
-  advertises it as `cpu-clock` (patch 0026).
+  advertises it as `cpu-clock` (patch 0026). **Disc read-ahead** maps to the
+  primary decoded-block cache and Core2's adaptive xbased disc cache (levels
+  1-4 give 8-32 MiB ahead, default 2 = 16 MiB, 0 off; Core2 advertises
+  `media-readahead`, patch 0027).
 - Core2 supports HDR10 and scRGB output with paper/peak white and clip/soft
   tone-mapping when its manifest lists `hdr` (patch 0024). The existing window
   passes, shader presets and overlays render into an SDR image and a final pass

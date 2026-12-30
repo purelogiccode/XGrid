@@ -22,8 +22,12 @@ channel when the running core supports the command.
   save states. The same image is opened offline by the [Hard drive](Hard-Drive)
   page for browsing and FATX edits.
 - **Default disc image** - inserted when no game is selected.
-- **Disc read-ahead** - decoded blocks prefetched for CHD, CCI and ZArchive
-  images: 0 disables it, 1-4 chooses the block count (default 2).
+- **Disc read-ahead** - background prefetch for compressed disc images. On the
+  primary core, decoded blocks for CHD, CCI and ZArchive: 0 disables it, 1-4
+  chooses the block count (default 2). On Core2, xbased's adaptive disc cache
+  reads ahead up to 8, 16, 24 or 32 MiB for levels 1-4 (default 2 = 16 MiB);
+  0 disables read-ahead while keeping reads cached. Core2 shows the setting
+  when its manifest lists `media-readahead`.
 
 **Console profile**
 
@@ -118,7 +122,8 @@ See [Network play](Network-Play).
   provide are hidden: xemu firmware and HDD files, save-state session switches,
   audio DSP switches, Chihiro, developer/gdbstub and LAN adapter (pcap)
   controls. Core2 supports **CPU clock** when its manifest lists `cpu-clock`,
-  HDR output, format, paper/peak white and tone-map
+  **Disc read-ahead** when it lists `media-readahead`, HDR output, format,
+  paper/peak white and tone-map
   when its manifest lists `hdr`, the
   console profile when its manifest lists `console-profile`,
   **Preferred Vulkan GPU** when it lists `vulkan-device`, **Shader runtime**
@@ -143,9 +148,10 @@ See [Network play](Network-Play).
   Player 1 Slot A are omitted for that launch, HDR (unless the manifest lists
   `hdr`) and the gdbstub are disabled, 256 MB RAM becomes 128 MB, unsupported
   audio backends fall back to **Auto**, and manifest-gated launch options (`hdr`,
-  `memory-units`, `cpu-clock`, `audio-wav`, `audio-voice-workers`,
-  `vulkan-device`, `controller-kinds`) are omitted when the manifest does not
-  list them. Per-title tuning uses the same gating. Running-core commands also
+  `memory-units`, `cpu-clock`, `media-readahead`, `audio-wav`,
+  `audio-voice-workers`, `vulkan-device`, `controller-kinds`) are omitted when
+  the manifest does not list them (disc read-ahead falls back to its default
+  2). Per-title tuning uses the same gating. Running-core commands also
   follow the active manifest: recording, input recording/TAS, save states,
   guest memory, cheats and memory cards require their feature, and the Hard
   drive page switches to Core2's folder-backed HDD view. See

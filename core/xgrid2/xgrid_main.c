@@ -35,6 +35,7 @@
 #include "xgrid-core/input/xgrid-input-latency.h"
 #include "native/core/cheats.h"
 #include "native/core/core.h"
+#include "native/core/disc_cache.h"
 #include "native/core/fold_image.h"
 #include "native/core/irq.h"
 #include "native/core/options.h"
@@ -4009,7 +4010,7 @@ static void usage(void)
             "                       [--overscan N] [--anisotropy N] [--preset PATH]\n"
             "                       [--preset-params TEXT] [--vulkan-device NAME]\n"
             "                       [--controller-kinds K,K,K,K] [--cpu-clock off|stock|boost]\n"
-            "                       [--volume 0..1]\n"
+            "                       [--media-readahead 0..4] [--volume 0..1]\n"
             "                       [--mu PLAYER:SLOT:PATH] (repeatable; 8 MiB FATX card)\n"
             "                       [--audio-wav PATH] [--audio-device NAME] [--voice-workers N]\n"
             "                       <disc.iso|.chd|.cci|folder> [xbased options: scale=2 audio=5.1 ...]\n"
@@ -4103,6 +4104,7 @@ int main(int argc, char *argv[])
         g_cpu_clock_mhz = 1400;
     }
     nc_cpu_pace_set_mhz(g_cpu_clock_mhz);
+    nc_disc_cache_set_readahead((unsigned)cli.media_readahead);
     for (int i = 0; i < cli.extra_count; i++) {
         if (g_extra_argc >= XGRID2_MAX_EXTRA_OPTIONS) {
             fprintf(stderr, "too many core options\n");

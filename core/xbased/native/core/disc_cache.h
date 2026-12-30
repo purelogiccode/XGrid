@@ -20,6 +20,14 @@
 extern "C" {
 #endif
 
+/* Read-ahead levels: 0 off, 1-4 windows of 8 MiB (default 2 = 16 MiB). */
+#define NC_DISC_CACHE_MAX_READAHEAD 4u
+#define NC_DISC_CACHE_READAHEAD_DEFAULT 2u
+
+/* Selects the read-ahead level before a run; values over 4 clamp to 4. */
+void nc_disc_cache_set_readahead(unsigned blocks);
+unsigned nc_disc_cache_readahead(void);
+
 /* The disc under it */
 typedef struct NcDiscSource {
     /* len bytes at off, whole sectors of one extent (any of the run's
