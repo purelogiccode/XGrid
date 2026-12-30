@@ -406,8 +406,12 @@ return `ERR` with a stable status so the shell can degrade cleanly.
 
 ## 9. Testing and performance gates
 
-- [ ] Core2 host unit tests: manifest/capability parsing, paths, launch args,
-  control parser/dispatcher, XGDI layout, state index and config mapping.
+- [x] Core2 host unit tests: `XGridCore2HostTests` covers the control
+  parser/dispatcher, data-folder layout and paths, snapshot path/list handling,
+  XGDI input/mouse/pad mapping, standalone input, media probe/browse, mods,
+  cheats, console profile/options, presentation filters, recording and frame
+  hash; managed tests cover manifest/capability parsing, launch planning and
+  arguments, renderer/audio/network/cache/recording/shader-runtime gating.
 - [x] Native `core/xbased` host tests (HLE, core, CPU, disc, USB, net, state)
   run locally against the trimmed tree.
 - [x] Run the native `core/xbased` host tests in CI. `native-core2-windows`
