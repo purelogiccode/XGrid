@@ -116,7 +116,8 @@ See [Network play](Network-Play).
   when it lists `shader-runtime`, NAT port forwarding when it lists
   `network-port-forward`, advanced **Presentation mode** choices when it lists
   `present-mode-advanced`, **Exclusive fullscreen** when it lists
-  `exclusive-fullscreen`, and video recording
+  `exclusive-fullscreen`, System Link rooms when it lists
+  `network-system-link`, and video recording
   (MJPEG AVI with 48 kHz stereo PCM audio) when it lists `recording`.
   Core2 draws the diagnostics/stats overlays and honours overlay style when its
   manifest lists those features, and provides input recording, TAS studio and

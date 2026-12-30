@@ -79,11 +79,13 @@ and firmware requirements.
 
 ## What happens in the background
 
-XGrid replaces the core's user-mode NAT with xemu's UDP Ethernet tunnel for that
-launch:
+XGrid replaces the core's user-mode NAT with a UDP Ethernet tunnel for that
+launch. The primary core uses xemu's UDP netdev; Core2 uses xbased's `net=udp`
+backend (patch 0023, manifest feature `network-system-link`):
 
 - The core binds a loopback UDP port and sends raw Ethernet frames to the
-  shell's local bridge.
+  shell's local bridge. Core2 receives only frames from the bridge endpoint and
+  drops datagrams from other sources or with invalid frame lengths.
 - The bridge supplies DHCP, ARP and the virtual gateway. Slot 1 (the host) is
   `10.77.0.100`; joining slots 2 to 4 are `10.77.0.101` to `10.77.0.103`. The
   bridge's own address is `10.77.0.1`.
@@ -130,7 +132,8 @@ name (for example `\Device\NPF_{...}` on Windows). The core then bridges the
 guest NIC through that adapter instead of the core NAT; Windows needs Npcap and
 Unix needs libpcap. With Core2 selected, the LAN profile is offered as **LAN
 (UDP broadcast)** and uses xbased's UDP LAN backend without a pcap adapter
-field. A System Link room overrides the profile for that launch.
+field. A System Link room overrides the profile for that launch; Core2 joins
+System Link rooms when its manifest lists `network-system-link`.
 
 Port forwarding under the same tab adds `host:guest:protocol` rules to the core
 NAT, for example `3074:3074:udp; 80:80:tcp`. It applies to the **Default** and

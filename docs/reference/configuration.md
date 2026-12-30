@@ -414,7 +414,7 @@ Shell-side feature keys that Core2 can add as support lands include
 `frame-rate-limit`, `frame-skip`, `overlay-diagnostics`, `overlay-stats`,
 `overlay-input`, `overlay-style`, `vulkan-device`, `shader-runtime`,
 `audio-dsp-options`, `audio-voice-workers`, `audio-wav`, `audio-device`, `soft-fpu`,
-`network-lan`, `network-lan-udp`, `network-port-forward`, `gdbstub`,
+`network-lan`, `network-lan-udp`, `network-port-forward`, `network-system-link`, `gdbstub`,
 `console-profile`, `headless`, `media`, `media-readahead` and `ram-256`.
 `network-lan-udp` lists Core2's LAN profile over xbased's UDP broadcast
 backend (`net=lan`), distinct from the primary core's pcap `network-lan`
@@ -434,7 +434,7 @@ recorder/replayer (`INPUT` commands), the TAS studio timeline/rerecord flow and
 headers, so recordings are not interchangeable with the primary core. The built
 Core2 manifest currently advertises `playback`, `present`, `input`, `stats`,
 `stats-basic`, `events`, `diagnostics`, `screenshots`, `controller-kinds`,
-`network-nat`, `network-lan-udp`, `network-port-forward`, `save-states`,
+`network-nat`, `network-lan-udp`, `network-port-forward`, `network-system-link`, `save-states`,
 `guest-memory`, `cheats`, `mods`,
 `recording`, `input-recording`, `tas`, `frame-hash`, `audio-wav`,
 `audio-voice-workers`, `audio-device`, `frame-rate-limit`, `frame-skip`,
@@ -451,6 +451,8 @@ auto|vsync|mailbox|immediate|vrr` mapping to xbased's swapchain present modes
 (patch 0022); `exclusive-fullscreen` lists Core2's `--fullscreen-exclusive`
 mode switch through SDL with borderless fallback; `network-port-forward` lists
 Core2's `hostfwd=HOST:GUEST:PROTO` NAT port-forward support (patch 0021, up to 32 rules);
+`network-system-link` lists Core2's `net=udp` tunnel backend (`udpbind=` and
+`udpremote=`, patch 0023) used by the shell's System Link bridge;
 `console-profile` lists Core2's console-profile
 options (patch 0010); `audio-wav` lists Core2's `--audio-wav PATH` WAV capture
 backend (patch 0015); `audio-voice-workers` lists Core2's `--voice-workers N`

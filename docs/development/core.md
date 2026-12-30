@@ -729,8 +729,16 @@ xbased patch 0021 parses them into `NcNetConfig` and calls
 `slirp_add_hostfwd()` for each rule at NAT startup, logging bind failures. The
 manifest advertises `network-port-forward`, Settings shows the NAT port-forward
 card when the feature is listed, and the launch plan clears rules for a
-manifest without it. The System Link tunnel remains rejected. Shell
-capability, launch-plan, launch-argument and live-smoke coverage cover the
+manifest without it. System Link rooms map to xbased patch 0023's `net=udp`
+backend: `BuildCore2Arguments` emits `net=udp`,
+`udpbind=127.0.0.1:<NetplayBindPort>` and
+`udpremote=127.0.0.1:<NetplayBridgePort>`; the backend exchanges raw Ethernet
+datagrams with the shell's loopback bridge and drops datagrams from other
+sources or with invalid lengths. The manifest advertises
+`network-system-link`, the shell gates the tunnel by the resolved title core's
+manifest before opening Network Play and skips the primary BIOS requirement for
+Core2, and launch validation checks the feature. `XGridCore2HostTests`, the
+launch-plan and shell tests, the xbased `udptest` and a live smoke cover the
 mapping.
 
 Core2's data folder layout lives in `core/xgrid2/xgrid2_layout.c`. Before the

@@ -98,6 +98,32 @@ static bool parse_ip(const char *s, uint32_t *ip)
     return true;
 }
 
+static bool parse_endpoint(const char *text, uint32_t *ip, uint16_t *port)
+{
+    char buf[64];
+    if (snprintf(buf, sizeof(buf), "%s", text) >= (int)sizeof(buf)) {
+        return false;
+    }
+    char *colon = strrchr(buf, ':');
+    if (!colon || colon == buf || !colon[1]) {
+        return false;
+    }
+    *colon = '\0';
+    uint32_t parsed_ip;
+    if (!parse_ip(buf, &parsed_ip)) {
+        return false;
+    }
+    char *end = NULL;
+    errno = 0;
+    const long parsed_port = strtol(colon + 1, &end, 10);
+    if (errno != 0 || end == colon + 1 || *end != '\0' || parsed_port < 1 || parsed_port > 65535) {
+        return false;
+    }
+    *ip = parsed_ip;
+    *port = (uint16_t)parsed_port;
+    return true;
+}
+
 static void parse_peers(const char *v)
 {
     char buf[256];
@@ -168,7 +194,7 @@ bool nc_net_option(const char *arg)
     if (!strncmp(arg, "net=", 4)) {
         const char *v = arg + 4;
         g_net.mode = !strcmp(v, "nat") ? NC_NET_NAT : !strcmp(v, "lan") ? NC_NET_LAN
-                     : !strcmp(v, "kai") ? NC_NET_KAI : NC_NET_OFF;
+                     : !strcmp(v, "kai") ? NC_NET_KAI : !strcmp(v, "udp") ? NC_NET_UDP : NC_NET_OFF;
     } else if (!strncmp(arg, "dns=", 4)) {
         char buf[64];
         snprintf(buf, sizeof(buf), "%s", arg + 4);
@@ -211,6 +237,14 @@ bool nc_net_option(const char *arg)
         snprintf(g_net.cfg.kai_host, sizeof(g_net.cfg.kai_host), "%s", buf);
         g_net.cfg.kai_ip = 0;
         parse_ip(buf, &g_net.cfg.kai_ip);       /* else a name, looked up as it connects */
+    } else if (!strncmp(arg, "udpbind=", 8)) {
+        if (!parse_endpoint(arg + 8, &g_net.cfg.udp_bind_ip, &g_net.cfg.udp_bind_port)) {
+            nc_log("xbased-native-net", "udpbind: invalid address '%s'", arg + 8);
+        }
+    } else if (!strncmp(arg, "udpremote=", 10)) {
+        if (!parse_endpoint(arg + 10, &g_net.cfg.udp_remote_ip, &g_net.cfg.udp_remote_port)) {
+            nc_log("xbased-native-net", "udpremote: invalid address '%s'", arg + 10);
+        }
     } else if (!strncmp(arg, "pcap=", 5)) {
         snprintf(g_net.pcap_path, sizeof(g_net.pcap_path), "%s", arg + 5);
     } else {
@@ -555,6 +589,7 @@ void nc_net_start(void)
     const NcNetBackend *be = g_net.mode == NC_NET_NAT   ? &nc_net_nat
                              : g_net.mode == NC_NET_LAN ? &nc_net_lan
                              : g_net.mode == NC_NET_KAI ? &nc_net_kai
+                             : g_net.mode == NC_NET_UDP ? &nc_net_udp
                                                         : NULL;
     if (!be) {
         nc_log("xbased-native-net", "network off: the NIC has no link");

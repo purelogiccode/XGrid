@@ -168,7 +168,10 @@ xbased's UDP LAN backend (`net=lan`, manifest feature `network-lan-udp`) and
 omits the primary pcap adapter field; for the Default and Insignia profiles it
 maps NAT port-forward rules to `hostfwd=HOST:GUEST:PROTO` core options
 (manifest feature `network-port-forward`, patch 0021) which xbased applies with
-libslirp's `slirp_add_hostfwd`; the System Link tunnel remains rejected. Core2's
+libslirp's `slirp_add_hostfwd`; System Link rooms map to xbased's `net=udp`
+backend (`udpbind=127.0.0.1:<core port>` and `udpremote=127.0.0.1:<bridge port>`,
+manifest feature `network-system-link`, patch 0023), exchanging raw Ethernet
+datagrams with the shell's loopback bridge. Core2's
 WAV capture drains its APU ring to a 48 kHz
 16-bit PCM file, using the six-channel extensible header for 5.1 captures
 (manifest feature `audio-wav`, patch 0015). Core2's `Console2` window forwards the F6/F7/F9/P/F10 shortcuts and Esc as

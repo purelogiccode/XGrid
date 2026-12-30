@@ -63,8 +63,9 @@ Stopping the game closes the cabinet-link room.
 
 ## How it works
 
-For a network launch XGrid writes xemu's UDP Ethernet tunnel instead of the
-core's NAT. A local bridge:
+For a network launch XGrid replaces the core's NAT with a UDP Ethernet tunnel:
+the primary core uses xemu's UDP netdev and Core2 uses xbased's `net=udp`
+backend (manifest feature `network-system-link`). A local bridge:
 
 - supplies DHCP and ARP on `10.77.0.0/24`: host slot 1 is `.100`, joining slots
   2 to 4 are `.101`-`.103`, gateway `.1`;
@@ -103,7 +104,8 @@ profiles. With Core2 selected, the LAN profile appears as **LAN (UDP
 broadcast)** and uses xbased's UDP LAN backend without a pcap adapter field, and
 the port-forward rules use xbased's libslirp NAT when its manifest lists
 `network-port-forward` (up to 32 rules). A System Link room overrides the
-selected profile for its launch.
+selected profile for its launch; Core2 supports System Link rooms when its
+manifest lists `network-system-link`.
 
 ## Stopping and limits
 
