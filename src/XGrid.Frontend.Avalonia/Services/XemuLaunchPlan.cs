@@ -62,7 +62,7 @@ public static class XemuLaunchPlan
     {
         ArgumentNullException.ThrowIfNull(settings);
 
-        string? core = XemuPaths.FindCore(settings.XemuCorePath);
+        string? core = XemuPaths.ResolveCore(settings.XemuCorePath, settings.CoreSelection);
         CoreCapabilities? capabilities = CoreCapabilities.Read(core);
         bool xbased = capabilities?.IsXBased == true;
         string? firmwareDirectory = XemuPaths.FindFirmwareDirectory(core);
@@ -346,10 +346,20 @@ public static class XemuLaunchPlan
     {
         ArgumentNullException.ThrowIfNull(settings);
 
-        string? core = XemuPaths.FindCore(settings.XemuCorePath);
+        string? core = XemuPaths.ResolveCore(settings.XemuCorePath, settings.CoreSelection);
         if (core is null)
         {
-            return "The emulator binary was not found. Set its path in Settings.";
+            return string.Equals(
+                settings.CoreSelection,
+                EmulatorSettings.CoreSelectionSecondary,
+                StringComparison.Ordinal)
+                ? "The secondary xbased core (XGridCore2) was not found. Build it or select another core in Settings."
+                : string.Equals(
+                    settings.CoreSelection,
+                    EmulatorSettings.CoreSelectionExplicit,
+                    StringComparison.Ordinal)
+                    ? "The configured core binary was not found. Choose an existing path in Settings."
+                    : "The emulator binary was not found. Set its path in Settings.";
         }
 
         bool xbased = CoreCapabilities.Read(core)?.IsXBased == true;
@@ -593,7 +603,7 @@ public static class XemuLaunchPlan
 
     private static string? FindFirmwareDirectory(EmulatorSettings settings)
     {
-        string? core = XemuPaths.FindCore(settings.XemuCorePath);
+        string? core = XemuPaths.ResolveCore(settings.XemuCorePath, settings.CoreSelection);
         return XemuPaths.FindFirmwareDirectory(core);
     }
 

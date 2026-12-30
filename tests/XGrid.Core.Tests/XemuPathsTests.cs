@@ -92,4 +92,109 @@ public sealed class XemuPathsTests
             Directory.Delete(directory);
         }
     }
+
+    [Fact]
+    public void ResolveCore_PrimaryIgnoresTheExplicitPath()
+    {
+        string directory = CreateCoreDirectory(out string explicitPath, out string coreName);
+        try
+        {
+            Assert.Equal(
+                XemuPaths.FindCore(),
+                XemuPaths.ResolveCore(explicitPath, "primary"));
+        }
+        finally
+        {
+            CleanupCoreDirectory(directory, coreName);
+        }
+    }
+
+    [Fact]
+    public void ResolveCore_ExplicitRequiresAnExistingBinary()
+    {
+        string directory = CreateCoreDirectory(out string explicitPath, out string coreName);
+        try
+        {
+            string missing = Path.Combine(directory, "missing", coreName);
+
+            Assert.Equal(
+                Path.GetFullPath(explicitPath),
+                XemuPaths.ResolveCore(explicitPath, "explicit"));
+            Assert.Equal(
+                Path.GetFullPath(explicitPath),
+                XemuPaths.ResolveCore(explicitPath, " EXPLICIT "));
+            Assert.Null(XemuPaths.ResolveCore(missing, "explicit"));
+            Assert.Null(XemuPaths.ResolveCore(null, "explicit"));
+            Assert.Null(XemuPaths.ResolveCore(string.Empty, "explicit"));
+        }
+        finally
+        {
+            CleanupCoreDirectory(directory, coreName);
+        }
+    }
+
+    [Fact]
+    public void ResolveCore_AutoKeepsTheLegacyExplicitFallback()
+    {
+        string directory = CreateCoreDirectory(out string explicitPath, out string coreName);
+        try
+        {
+            string missing = Path.Combine(directory, "missing", coreName);
+
+            Assert.Equal(
+                Path.GetFullPath(explicitPath),
+                XemuPaths.ResolveCore(explicitPath, "auto"));
+            Assert.Equal(
+                Path.GetFullPath(explicitPath),
+                XemuPaths.ResolveCore(explicitPath, null));
+            Assert.Equal(XemuPaths.FindCore(), XemuPaths.ResolveCore(missing, "auto"));
+        }
+        finally
+        {
+            CleanupCoreDirectory(directory, coreName);
+        }
+    }
+
+    [Fact]
+    public void ResolveCore_SecondaryUsesTheSecondaryLookup()
+    {
+        string directory = CreateCoreDirectory(out string explicitPath, out string coreName);
+        try
+        {
+            Assert.Equal(
+                XemuPaths.FindSecondaryCore(),
+                XemuPaths.ResolveCore(explicitPath, "secondary"));
+        }
+        finally
+        {
+            CleanupCoreDirectory(directory, coreName);
+        }
+    }
+
+    private static string CreateCoreDirectory(out string corePath, out string coreName)
+    {
+        string directory = Path.Combine(
+            Path.GetTempPath(),
+            "xgrid-xemu-paths",
+            Guid.NewGuid().ToString("N"));
+        coreName = OperatingSystem.IsWindows() ? "XGridCore.exe" : "XGridCore";
+        corePath = Path.Combine(directory, coreName);
+        Directory.CreateDirectory(directory);
+        File.WriteAllText(corePath, string.Empty);
+        return directory;
+    }
+
+    private static void CleanupCoreDirectory(string directory, string coreName)
+    {
+        string corePath = Path.Combine(directory, coreName);
+        if (File.Exists(corePath))
+        {
+            File.Delete(corePath);
+        }
+
+        if (Directory.Exists(directory))
+        {
+            Directory.Delete(directory);
+        }
+    }
 }

@@ -145,7 +145,7 @@ player. Automatic keeps the absolute-first order; a pinned device wins over it.
 On Linux the user must be able to read `/dev/input/event*` (usually the `input`
 group). On macOS allow Input Monitoring if the system asks. macOS releases
 currently ship the shell only, so use a core built from this tree or point
-**Emulator binary** at one.
+**Core > Explicit core binary path** at one.
 
 ## Card readers
 

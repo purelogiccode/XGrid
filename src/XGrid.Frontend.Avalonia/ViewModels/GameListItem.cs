@@ -163,6 +163,25 @@ public sealed class GameListItem : ObservableObject
         }
     }
 
+    /// <summary>Gets the curated core suggestion for this title, or null.</summary>
+    public CoreRecommendation? CoreRecommendation => CoreRecommendationCatalog.Find(Game.TitleId);
+
+    /// <summary>Gets a value indicating whether the curated catalog suggests a core.</summary>
+    public bool HasCoreRecommendation => CoreRecommendation is not null;
+
+    /// <summary>Gets the heading of the curated core suggestion.</summary>
+    public string CoreRecommendationHeading => CoreRecommendation is { } recommendation
+        ? "Recommended core: " + recommendation.CoreLabel
+        : string.Empty;
+
+    /// <summary>Gets the reason recorded for the curated core suggestion.</summary>
+    public string CoreRecommendationReason => CoreRecommendation?.Reason ?? string.Empty;
+
+    /// <summary>Gets the reminder that the suggestion never applies itself.</summary>
+    public string CoreRecommendationNote => HasCoreRecommendation
+        ? "Suggestion only. An explicit Core choice for this title, or the global Settings selection when set to Inherit, still decides what launches."
+        : string.Empty;
+
     /// <summary>Gets the XBE certificate region mask as a readable label, or an empty string.</summary>
     public string CertificateRegionText
     {
@@ -807,6 +826,11 @@ public sealed class GameListItem : ObservableObject
         OnPropertyChanged(nameof(LibraryKey));
         OnPropertyChanged(nameof(IsInsigniaSupported));
         OnPropertyChanged(nameof(InsigniaDetail));
+        OnPropertyChanged(nameof(CoreRecommendation));
+        OnPropertyChanged(nameof(HasCoreRecommendation));
+        OnPropertyChanged(nameof(CoreRecommendationHeading));
+        OnPropertyChanged(nameof(CoreRecommendationReason));
+        OnPropertyChanged(nameof(CoreRecommendationNote));
         OnPropertyChanged(nameof(Tip));
     }
 

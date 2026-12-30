@@ -1,0 +1,379 @@
+using System;
+using System.IO;
+using System.Linq;
+using XGrid.Core.Xemu;
+using XGrid.Frontend.Avalonia.Models;
+using XGrid.Frontend.Avalonia.Services;
+using XGrid.Frontend.Avalonia.ViewModels;
+using Xunit;
+
+namespace XGrid.Frontend.Tests;
+
+/// <summary>
+/// Pins the global core selector, the per-title Core delta and the curated
+/// recommendation hook. Suggestions must never silently override an explicit
+/// user or per-title choice.
+/// </summary>
+public sealed class CoreSelectionTests : IDisposable
+{
+    private readonly string _directory = Path.Combine(
+        Path.GetTempPath(),
+        "xgrid-core-selection-" + Guid.NewGuid().ToString("N"));
+
+    public CoreSelectionTests()
+    {
+        Directory.CreateDirectory(_directory);
+    }
+
+    [Theory]
+    [InlineData("primary", EmulatorSettings.CoreSelectionPrimary)]
+    [InlineData(" PRIMARY ", EmulatorSettings.CoreSelectionPrimary)]
+    [InlineData("secondary", EmulatorSettings.CoreSelectionSecondary)]
+    [InlineData("Explicit", EmulatorSettings.CoreSelectionExplicit)]
+    [InlineData("auto", EmulatorSettings.CoreSelectionAuto)]
+    [InlineData("", EmulatorSettings.CoreSelectionAuto)]
+    [InlineData(null, EmulatorSettings.CoreSelectionAuto)]
+    [InlineData("bogus", EmulatorSettings.CoreSelectionAuto)]
+    public void NormalizeRepairsTheCoreSelection(string? raw, string expected)
+    {
+        var settings = new EmulatorSettings { CoreSelection = raw! };
+
+        settings.Normalize();
+
+        Assert.Equal(expected, settings.CoreSelection);
+    }
+
+    [Fact]
+    public void CloneCopiesTheCoreSelectionIndependently()
+    {
+        var settings = new EmulatorSettings
+        {
+            CoreSelection = EmulatorSettings.CoreSelectionSecondary,
+            XemuCorePath = @"C:\cores\XGridCore2.exe",
+        };
+
+        EmulatorSettings copy = settings.Clone();
+        copy.CoreSelection = EmulatorSettings.CoreSelectionPrimary;
+        copy.XemuCorePath = @"C:\cores\other.exe";
+
+        Assert.Equal(EmulatorSettings.CoreSelectionSecondary, settings.CoreSelection);
+        Assert.Equal(@"C:\cores\XGridCore2.exe", settings.XemuCorePath);
+    }
+
+    [Fact]
+    public void CoreSelectionLabelNamesEveryChoice()
+    {
+        Assert.Equal(
+            "Primary (xgrid)",
+            EmulatorSettings.CoreSelectionLabel(EmulatorSettings.CoreSelectionPrimary));
+        Assert.Equal(
+            "Secondary (xbased)",
+            EmulatorSettings.CoreSelectionLabel(EmulatorSettings.CoreSelectionSecondary));
+        Assert.Equal(
+            "Explicit (C:\\cores\\custom.exe)",
+            EmulatorSettings.CoreSelectionLabel(
+                EmulatorSettings.CoreSelectionExplicit,
+                @"C:\cores\custom.exe"));
+        Assert.Equal(
+            "Explicit core (not set)",
+            EmulatorSettings.CoreSelectionLabel(EmulatorSettings.CoreSelectionExplicit));
+        Assert.Equal(
+            "Explicit (C:\\cores\\legacy.exe)",
+            EmulatorSettings.CoreSelectionLabel(
+                EmulatorSettings.CoreSelectionAuto,
+                @"C:\cores\legacy.exe"));
+        Assert.Equal(
+            "Primary (xgrid)",
+            EmulatorSettings.CoreSelectionLabel(EmulatorSettings.CoreSelectionAuto));
+    }
+
+    [Theory]
+    [InlineData(" XGRID ", "xgrid")]
+    [InlineData("xbased", "xbased")]
+    [InlineData("XBased", "xbased")]
+    [InlineData("ps2", null)]
+    [InlineData(null, null)]
+    public void TitleOverrideNormalizeRepairsTheCore(string? raw, string? expected)
+    {
+        var title = new TitleOverride { Core = raw };
+
+        title.Normalize();
+
+        Assert.Equal(expected, title.Core);
+    }
+
+    [Fact]
+    public void TitleOverrideCoreCountsAsAnOverrideAndDescribesItself()
+    {
+        var title = new TitleOverride { Core = "xbased", RamMb = 128 };
+
+        Assert.False(title.IsEmpty);
+        title.Normalize();
+        Assert.Equal("secondary core (xbased), 128 MB", title.Describe());
+        Assert.Equal("primary core (xgrid)", new TitleOverride { Core = "xgrid" }.Describe());
+    }
+
+    [Fact]
+    public void WithTitleOverrideAppliesThePerTitleCoreWithoutChangingTheGlobalChoice()
+    {
+        string image = Path.Combine(Path.GetTempPath(), "xgrid-games", "core-override.iso");
+        var settings = new EmulatorSettings { CoreSelection = EmulatorSettings.CoreSelectionPrimary };
+        settings.TitleOverrides[image] = new TitleOverride
+        {
+            Core = CoreCapabilities.CoreXBased,
+            RamMb = 128,
+        };
+
+        EmulatorSettings effective = settings.WithTitleOverride(image);
+
+        Assert.Equal(EmulatorSettings.CoreSelectionSecondary, effective.CoreSelection);
+        Assert.Equal(128, effective.RamMb);
+        Assert.Equal(EmulatorSettings.CoreSelectionPrimary, settings.CoreSelection);
+    }
+
+    [Fact]
+    public void WithTitleOverrideIgnoresAnUnknownCoreAndKeepsTheGlobalChoice()
+    {
+        string image = Path.Combine(Path.GetTempPath(), "xgrid-games", "invalid-core.iso");
+        var settings = new EmulatorSettings { CoreSelection = EmulatorSettings.CoreSelectionSecondary };
+        settings.TitleOverrides[image] = new TitleOverride { Core = "ps2" };
+
+        EmulatorSettings effective = settings.WithTitleOverride(image);
+
+        Assert.Equal(EmulatorSettings.CoreSelectionSecondary, effective.CoreSelection);
+    }
+
+    [Fact]
+    public void TitleOverrideDescriptionShowsTheCoreChange()
+    {
+        var global = new EmulatorSettings { CoreSelection = EmulatorSettings.CoreSelectionPrimary };
+        var title = new TitleOverride { Core = CoreCapabilities.CoreXBased };
+
+        string changes = TitleOverrideDescription.DescribeChanges(title, global);
+        string effective = TitleOverrideDescription.DescribeEffective(title, global);
+        string delta = TitleOverrideDescription.DescribeDelta(title);
+
+        Assert.Contains(
+            "Core: Secondary (xbased) (global Primary (xgrid))",
+            changes,
+            StringComparison.Ordinal);
+        Assert.Contains("Core: Secondary (xbased) (title)", effective, StringComparison.Ordinal);
+        Assert.Contains("Core: Secondary (xbased)", delta, StringComparison.Ordinal);
+
+        var globalSecondary = new EmulatorSettings { CoreSelection = EmulatorSettings.CoreSelectionSecondary };
+        var primaryTitle = new TitleOverride { Core = CoreCapabilities.CoreXGrid };
+        Assert.Contains(
+            "Core: Primary (xgrid) (global Secondary (xbased))",
+            TitleOverrideDescription.DescribeChanges(primaryTitle, globalSecondary),
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AvailabilityDescribesMissingAndFoundCores()
+    {
+        Assert.Equal(
+            "Secondary core (XGridCore2) was not found. Build it or choose another core.",
+            CoreSelectionAvailability.Describe(
+                null,
+                EmulatorSettings.CoreSelectionSecondary,
+                null));
+        Assert.Equal(
+            "The explicit core binary was not found. Choose an existing path in Settings.",
+            CoreSelectionAvailability.Describe(
+                null,
+                EmulatorSettings.CoreSelectionExplicit,
+                null));
+        Assert.Equal(
+            "The primary core (XGridCore) was not found.",
+            CoreSelectionAvailability.Describe(
+                null,
+                EmulatorSettings.CoreSelectionPrimary,
+                null));
+
+        string directory = Path.Combine(_directory, "manifest");
+        Directory.CreateDirectory(directory);
+        File.WriteAllText(
+            Path.Combine(directory, CoreCapabilities.FileName),
+            """{"core":"xbased","version":"1.4.10","build":"abc123","renderers":["VULKAN"],"audioDrivers":["sdl"],"features":["playback"]}""");
+        CoreCapabilities capabilities = Assert.IsType<CoreCapabilities>(
+            CoreCapabilities.ReadFromDirectory(directory));
+        string core = Path.Combine(directory, "XGridCore2.exe");
+
+        string found = CoreSelectionAvailability.Describe(
+            capabilities,
+            EmulatorSettings.CoreSelectionSecondary,
+            core);
+        string withoutManifest = CoreSelectionAvailability.Describe(
+            null,
+            EmulatorSettings.CoreSelectionSecondary,
+            core);
+
+        Assert.Contains(
+            "Secondary core (xbased) 1.4.10 (abc123)",
+            found,
+            StringComparison.Ordinal);
+        Assert.Contains(Path.GetFullPath(core), found, StringComparison.Ordinal);
+        Assert.Contains(
+            "Secondary core (xbased) (manifest not found)",
+            withoutManifest,
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void RecommendationCatalogEntriesAreCompleteAndUnique()
+    {
+        Assert.All(CoreRecommendationCatalog.Entries, entry =>
+        {
+            Assert.NotEqual(0u, entry.TitleId);
+            Assert.False(string.IsNullOrWhiteSpace(entry.Title));
+            Assert.True(
+                string.Equals(entry.Core, CoreCapabilities.CoreXGrid, StringComparison.Ordinal)
+                || string.Equals(entry.Core, CoreCapabilities.CoreXBased, StringComparison.Ordinal));
+            Assert.False(string.IsNullOrWhiteSpace(entry.Reason));
+        });
+        Assert.Equal(
+            CoreRecommendationCatalog.Entries.Count,
+            CoreRecommendationCatalog.Entries.Select(entry => entry.TitleId).Distinct().Count());
+        Assert.Null(CoreRecommendationCatalog.Find(0));
+        Assert.Null(CoreRecommendationCatalog.Find(0x4D530002u));
+    }
+
+    [Fact]
+    public void RecommendationLookupMatchesTheTitleId()
+    {
+        var sample = new CoreRecommendation(
+            0x4D530002u,
+            "Halo",
+            CoreCapabilities.CoreXBased,
+            "Verified on the secondary core.");
+        CoreRecommendation[] entries = [sample];
+
+        Assert.Same(sample, CoreRecommendationCatalog.Find(entries, 0x4D530002u));
+        Assert.Null(CoreRecommendationCatalog.Find(entries, 0x4D530003u));
+        Assert.Null(CoreRecommendationCatalog.Find(entries, 0));
+        Assert.True(sample.RecommendsSecondary);
+        Assert.Equal("Secondary (xbased)", sample.CoreLabel);
+    }
+
+    [Fact]
+    public void TitleTuningShowsTheRecommendationAsASuggestionOnly()
+    {
+        var sample = new CoreRecommendation(
+            0x4D530002u,
+            "Halo",
+            CoreCapabilities.CoreXBased,
+            "Verified on the secondary core.");
+        var title = new TitleOverride();
+        var global = new EmulatorSettings { CoreSelection = EmulatorSettings.CoreSelectionPrimary };
+        var tuning = new TitleTuningViewModel(
+            "Halo",
+            "title:4D530002",
+            title,
+            global,
+            ["VULKAN"],
+            preview: null,
+            pulse: null,
+            recommendation: sample);
+
+        Assert.True(tuning.HasRecommendation);
+        Assert.Equal("Recommended core: Secondary (xbased)", tuning.RecommendationHeading);
+        Assert.Equal(sample.Reason, tuning.RecommendationText);
+        Assert.Contains("still decides", tuning.RecommendationNote, StringComparison.OrdinalIgnoreCase);
+
+        TitleFieldRow core = Assert.IsType<TitleFieldRow>(tuning.Graphics.Find("core"));
+        Assert.Equal("Inherit (Primary (xgrid))", core.InheritLabel);
+        Assert.False(core.IsOverridden);
+        core.SelectedOption = core.Options.Single(option =>
+            string.Equals(option.Key, CoreCapabilities.CoreXBased, StringComparison.Ordinal));
+
+        TitleOverride built = tuning.Build();
+        Assert.Equal(CoreCapabilities.CoreXBased, built.Core);
+
+        tuning.ResetAllCommand.Execute(null);
+        Assert.Null(tuning.Build().Core);
+    }
+
+    [Fact]
+    public void ChangingTheCoreUpdatesRendererChoicesAndDropsUnsupportedSelections()
+    {
+        var title = new TitleOverride
+        {
+            Graphics = new TitleGraphicsOverride { Renderer = GraphicsSettings.RendererOpenGl },
+        };
+        var global = new EmulatorSettings { CoreSelection = EmulatorSettings.CoreSelectionPrimary };
+        var tuning = new TitleTuningViewModel(
+            "Halo",
+            "title:4D530002",
+            title,
+            global,
+            [CoreCapabilities.RendererAuto, CoreCapabilities.RendererOpenGl, CoreCapabilities.RendererVulkan],
+            preview: null,
+            pulse: null,
+            rendererKeysForCore: core =>
+                string.Equals(core, CoreCapabilities.CoreXBased, StringComparison.Ordinal)
+                    ? [CoreCapabilities.RendererAuto, CoreCapabilities.RendererVulkan]
+                    : [CoreCapabilities.RendererAuto, CoreCapabilities.RendererOpenGl, CoreCapabilities.RendererVulkan]);
+
+        TitleFieldRow core = Assert.IsType<TitleFieldRow>(tuning.Graphics.Find("core"));
+        TitleFieldRow renderer = Assert.IsType<TitleFieldRow>(tuning.Graphics.Find("renderer"));
+        Assert.Equal(GraphicsSettings.RendererOpenGl, title.Graphics!.Renderer);
+        core.SelectedOption = core.Options.Single(option =>
+            string.Equals(option.Key, CoreCapabilities.CoreXBased, StringComparison.Ordinal));
+
+        Assert.Equal(
+            [CoreCapabilities.RendererAuto, CoreCapabilities.RendererVulkan],
+            renderer.Options.Where(option => option.Key.Length > 0).Select(option => option.Key).ToArray());
+        Assert.Null(title.Graphics);
+
+        renderer.SelectedOption = renderer.Options.Single(option =>
+            string.Equals(option.Key, CoreCapabilities.RendererVulkan, StringComparison.Ordinal));
+        Assert.Equal(GraphicsSettings.RendererVulkan, title.Graphics!.Renderer);
+    }
+
+    [Fact]
+    public void RecommendationDoesNotOverrideAnExplicitPerTitleCore()
+    {
+        var sample = new CoreRecommendation(
+            0x4D530002u,
+            "Halo",
+            CoreCapabilities.CoreXBased,
+            "Verified on the secondary core.");
+        var title = new TitleOverride { Core = CoreCapabilities.CoreXGrid };
+        var tuning = new TitleTuningViewModel(
+            "Halo",
+            "title:4D530002",
+            title,
+            new EmulatorSettings(),
+            ["OPENGL", "VULKAN"],
+            preview: null,
+            pulse: null,
+            recommendation: sample);
+
+        TitleOverride built = tuning.Build();
+
+        Assert.Equal(CoreCapabilities.CoreXGrid, built.Core);
+        Assert.True(tuning.HasRecommendation);
+    }
+
+    [Fact]
+    public void TitleOverrideRowSummaryIncludesTheCore()
+    {
+        var item = new TitleOverrideItem(
+            "title:4D530002",
+            new TitleOverride { Core = CoreCapabilities.CoreXBased },
+            _ => { },
+            ["VULKAN"],
+            titleName: "Halo");
+
+        Assert.Equal("secondary core (xbased)", item.Summary);
+    }
+
+    /// <inheritdoc />
+    public void Dispose()
+    {
+        if (Directory.Exists(_directory))
+        {
+            Directory.Delete(_directory, recursive: true);
+        }
+    }
+}

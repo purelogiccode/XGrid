@@ -41,14 +41,15 @@ Rules for every step:
   `CoreCapabilities`; expose `IsXBased` and feature queries.
 - [x] Resolve the secondary core through `XGRID_CORE2`, packaged
   `core/xgrid2/XGridCore2.exe` and built `core/dist/xgrid2/XGridCore2.exe`.
-- [ ] Add a Settings core selector (Primary / Secondary / explicit path) with
+- [x] Add a Settings core selector (Primary / Secondary / explicit path) with
   availability diagnostics and a per-title core override.
-- [ ] Add a right-click game-library context menu for per-game settings with a
+- [x] Add a right-click game-library context menu for per-game settings with a
   direct **Game settings...** action and a **Core** submenu (inherit, primary,
   secondary) that saves the per-title override immediately.
-- [ ] Add a curated recommended-core catalog (title id -> primary/secondary
+- [x] Add a curated recommended-core catalog hook (title id -> primary/secondary
   with a short reason), shown as a suggestion in per-game settings and the
-  game-info panel; build it progressively and never override an explicit user
+  game-info panel. The bundled list starts empty; entries are added
+  progressively after verified title checks and never override an explicit user
   or per-title choice.
 - [ ] Gate Settings and title-override controls by the selected core's features
   (renderer, audio backend, save states, recording, cheats, memory cards,
@@ -167,9 +168,9 @@ return `ERR` with a stable status so the shell can degrade cleanly.
 
 ## 7. Shell integration and UX
 
-- [ ] Core selector in Settings (Primary / Secondary / explicit binary) and
-  secondary binary path with clear missing-file diagnostics.
-- [ ] Per-title core override in the game info/title tuning UI, with a
+- [x] Core selector in Settings (Primary / Secondary / explicit binary) with
+  clear missing-file diagnostics.
+- [x] Per-title core override in the game info/title tuning UI, with a
   recommended-core/catalog hook for titles that need Core2.
 - [ ] Capability gating across Library/Game/Settings: renderer choices, audio
   backends, save states, screenshots, recording, cheats, memory cards, mods,

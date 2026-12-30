@@ -1090,6 +1090,26 @@ public sealed partial class SettingsViewModel : PageViewModel
     private string _xemuCorePath = string.Empty;
 
     [ObservableProperty]
+    private KeyedOption? _selectedCoreSelection;
+
+    [ObservableProperty]
+    private string _coreAvailabilityText = string.Empty;
+
+    /// <summary>Gets the global core choices offered by Settings.</summary>
+    public IReadOnlyList<KeyedOption> CoreSelectionOptions { get; } =
+    [
+        new(EmulatorSettings.CoreSelectionPrimary, "Primary core (xgrid)"),
+        new(EmulatorSettings.CoreSelectionSecondary, "Secondary core (xbased)"),
+        new(EmulatorSettings.CoreSelectionExplicit, "Explicit core binary"),
+    ];
+
+    /// <summary>Gets a value indicating whether the explicit path field is active.</summary>
+    public bool IsExplicitCoreSelection => string.Equals(
+        SelectedCoreSelection?.Key,
+        EmulatorSettings.CoreSelectionExplicit,
+        StringComparison.Ordinal);
+
+    [ObservableProperty]
     private AccentOption? _selectedAccent;
 
     [ObservableProperty]
@@ -2305,6 +2325,18 @@ public sealed partial class SettingsViewModel : PageViewModel
         // The core binary decides which renderers can be offered, so capabilities
         // are read before the saved renderer is matched against the list.
         XemuCorePath = settings.XemuCorePath;
+        string coreSelection = settings.CoreSelection;
+        if (string.Equals(coreSelection, EmulatorSettings.CoreSelectionAuto, StringComparison.Ordinal))
+        {
+            coreSelection = string.IsNullOrWhiteSpace(settings.XemuCorePath)
+                ? EmulatorSettings.CoreSelectionPrimary
+                : EmulatorSettings.CoreSelectionExplicit;
+        }
+
+        SelectedCoreSelection = CoreSelectionOptions.FirstOrDefault(
+            option => string.Equals(option.Key, coreSelection, StringComparison.Ordinal))
+            ?? CoreSelectionOptions[0];
+        RefreshCoreAvailability();
         RefreshRenderers(settings.Graphics.Renderer);
         SelectedRenderer = RendererOptions.FirstOrDefault(
             option => string.Equals(option.Key, settings.Graphics.Renderer, StringComparison.Ordinal))
@@ -2657,6 +2689,7 @@ public sealed partial class SettingsViewModel : PageViewModel
             },
             Audio = BuildAudioSettings(),
             Communicator = BuildCommunicatorSettings(),
+            CoreSelection = SelectedCoreSelection?.Key ?? EmulatorSettings.CoreSelectionAuto,
             XemuCorePath = XemuCorePath.Trim(),
             HighPriorityCore = HighPriorityCore,
             PowerOnAtStartup = PowerOnAtStartup,
@@ -3793,14 +3826,20 @@ public sealed partial class SettingsViewModel : PageViewModel
             return;
         }
 
+        uint titleId = EmulatorSettings.TryParseTitleIdKey(item.Path, out uint parsedTitleId)
+            ? parsedTitleId
+            : 0;
+        TitleOverride working = item.ToOverride();
         var tuning = new TitleTuningViewModel(
             item.DisplayName,
             item.PathText,
-            item.ToOverride(),
+            working,
             Shell.Config,
-            OfferableRenderers(),
+            RendererChoices.KeysForSelection(Shell.Config, working.Core),
             Shell.ReadInputPreview,
-            Shell.TryPulseRumble);
+            Shell.TryPulseRumble,
+            CoreRecommendationCatalog.Find(titleId),
+            core => RendererChoices.KeysForSelection(Shell.Config, core));
         bool saved = await TitleTuningWindow.ShowAsync(owner, tuning).ConfigureAwait(true);
         if (saved)
         {
@@ -4209,6 +4248,16 @@ public sealed partial class SettingsViewModel : PageViewModel
     {
         RefreshRenderers();
         RefreshAudioBackends();
+        RefreshCoreAvailability();
+    }
+
+    // ReSharper disable once UnusedParameterInPartialMethod
+    partial void OnSelectedCoreSelectionChanged(KeyedOption? value)
+    {
+        OnPropertyChanged(nameof(IsExplicitCoreSelection));
+        RefreshRenderers();
+        RefreshAudioBackends();
+        RefreshCoreAvailability();
     }
 
     /// <summary>
@@ -4218,7 +4267,9 @@ public sealed partial class SettingsViewModel : PageViewModel
     /// <param name="preferredKey">Renderer key to select instead of the current choice.</param>
     private void RefreshRenderers(string? preferredKey = null)
     {
-        _coreCapabilities = CoreCapabilities.Read(XemuPaths.FindCore(XemuCorePath));
+        _coreCapabilities = CoreCapabilities.Read(
+            XemuPaths.ResolveCore(XemuCorePath, SelectedCoreSelection?.Key));
+        RefreshCoreAvailability();
         _rendererState = RendererStateStore.Load();
         string selected = preferredKey ?? SelectedRenderer?.Key ?? CoreCapabilities.RendererOpenGl;
         RendererOptions = [.. RendererChoices.Keys(_coreCapabilities).Select(key => new KeyedOption(key, RendererChoices.Label(key)))];
@@ -4226,6 +4277,23 @@ public sealed partial class SettingsViewModel : PageViewModel
             option => string.Equals(option.Key, selected, StringComparison.Ordinal))
             ?? RendererOptions[0];
         OnPropertyChanged(nameof(RendererHint));
+    }
+
+    /// <summary>
+    /// Updates the Settings core availability line from the selected core
+    /// choice and manifest.
+    /// </summary>
+    private void RefreshCoreAvailability()
+    {
+        string selection = SelectedCoreSelection?.Key ?? EmulatorSettings.CoreSelectionAuto;
+        string? corePath = XemuPaths.ResolveCore(XemuCorePath, selection);
+        CoreCapabilities? capabilities = string.IsNullOrWhiteSpace(corePath)
+            ? null
+            : CoreCapabilities.Read(corePath);
+        CoreAvailabilityText = CoreSelectionAvailability.Describe(
+            capabilities,
+            selection,
+            corePath);
     }
 
     /// <summary>

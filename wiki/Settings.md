@@ -85,7 +85,11 @@ See [Network play](Network-Play).
 
 **Emulator**
 
-- **Emulator binary** - optional explicit core path.
+- **Core** - Primary core (xgrid), Secondary core (xbased, Core2) or Explicit
+  core binary. The diagnostic line below the selector shows the resolved binary
+  and manifest version/build, or names a missing file.
+- **Explicit core binary path** - used when the core selection is Explicit core
+  binary.
 - **Guest memory** - 64 MB retail, 128 MB debug kit, 256 MB experimental.
 - **Skip startup animation** - skips the full Xbox boot animation sequence.
 - **Hard FPU emulation** - hardware-accelerated floating-point emulation (on by
@@ -248,14 +252,20 @@ values inherit the global configuration. The shader preset row can explicitly
 choose **Off** and the parameters row **Defaults** to override a global preset
 with no preset or with the preset's default parameters.
 
-The gear button opens **Per-title settings**, where every graphics field and
-the console video flags (aspect, 480p, 720p, 1080i and PAL-60) can be inherited,
-overridden or reset individually. A per-title video flag overrides the global
-console profile for that launch and leaves the other flags inherited. The
-**Effective** tab explains the configuration the core receives and can compare
-it with the global one. An optional **Input profile** replaces the bindings,
-player assignment, dead zones, trigger threshold, inversion and stick swap for
-that title. An override the selected core cannot honour falls back to inherit.
+The gear button opens **Per-title settings**, where the **Core** row can force
+Primary core (xgrid) or Secondary core (xbased) for the title or inherit the
+global choice, and every graphics field and the console video flags (aspect,
+480p, 720p, 1080i and PAL-60) can be inherited, overridden or reset
+individually. The renderer list follows the core the title will launch with and
+refreshes when Core changes. The same dialog opens from **Game settings...** in
+the Library game menu; the **Core** submenu there saves the choice immediately.
+A per-title video flag overrides the global console profile for that launch and
+leaves the other flags inherited. The **Effective** tab explains the
+configuration the core receives and can compare it with the global one. An
+optional **Input profile** replaces the bindings, player assignment, dead zones,
+trigger threshold, inversion and stick swap for that title. Curated best-core
+suggestions appear as notes only and never override an explicit choice. An
+override the selected core cannot honour falls back to inherit.
 
 Per-title patches: **Apply patches** enables user-supplied JSON files from the
 `patches` folder, matched by XBE title ID and optional certificate version. An

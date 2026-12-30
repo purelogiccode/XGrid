@@ -417,7 +417,22 @@ public partial class LibraryView : UserControl
         menu.Items.Add(Item("Copy path", viewModel.CopyPathCommand));
         menu.Items.Add(new Separator());
         menu.Items.Add(Item("Reset play time", viewModel.ResetSelectedPlayTimeCommand));
-        menu.Items.Add(Item("Per-title settings", viewModel.OpenTitleSettingsCommand));
+        menu.Items.Add(Item("Game settings...", viewModel.OpenGameSettingsCommand));
+        string? coreOverride = viewModel.GetSelectedCoreOverride();
+        var coreMenu = new MenuItem { Header = "Core" };
+        coreMenu.Items.Add(Item(
+            CoreMenuLabel("Inherit global core", coreOverride is null),
+            viewModel.SetGameCoreOverrideCommand,
+            string.Empty));
+        coreMenu.Items.Add(Item(
+            CoreMenuLabel("Primary core (xgrid)", string.Equals(coreOverride, "xgrid", StringComparison.OrdinalIgnoreCase)),
+            viewModel.SetGameCoreOverrideCommand,
+            "xgrid"));
+        coreMenu.Items.Add(Item(
+            CoreMenuLabel("Secondary core (xbased)", string.Equals(coreOverride, "xbased", StringComparison.OrdinalIgnoreCase)),
+            viewModel.SetGameCoreOverrideCommand,
+            "xbased"));
+        menu.Items.Add(coreMenu);
         menu.Items.Add(BuildSaveStateMenu(viewModel, game));
         menu.Items.Add(Item(
             "Manage patches",
@@ -475,6 +490,11 @@ public partial class LibraryView : UserControl
         menu.Items.Add(load);
         menu.Items.Add(delete);
         return menu;
+    }
+
+    private static string CoreMenuLabel(string text, bool selected)
+    {
+        return selected ? "✓ " + text : "    " + text;
     }
 
     private static MenuItem Item(string header, ICommand command, bool enabled = true)

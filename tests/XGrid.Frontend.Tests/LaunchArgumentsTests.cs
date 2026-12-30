@@ -725,6 +725,20 @@ public sealed class LaunchArgumentsTests
     }
 
     [Fact]
+    public void ApplyTo_MapsTheCoreSwitchToTheExplicitSelection()
+    {
+        var settings = new EmulatorSettings
+        {
+            CoreSelection = EmulatorSettings.CoreSelectionPrimary,
+        };
+
+        LaunchArguments.Parse(["--core", "core/custom/XGridCore2.exe"]).ApplyTo(settings);
+
+        Assert.Equal(Path.GetFullPath("core/custom/XGridCore2.exe"), settings.XemuCorePath);
+        Assert.Equal(EmulatorSettings.CoreSelectionExplicit, settings.CoreSelection);
+    }
+
+    [Fact]
     public void ApplyTo_MapsTheFullscreenSwitchToTheCoreWindow()
     {
         var settings = new EmulatorSettings();

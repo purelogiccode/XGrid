@@ -921,14 +921,34 @@
 
                 <StackPanel Spacing="7">
                   <StackPanel Spacing="2">
-                    <TextBlock Text="Emulator binary" Classes="label" />
-                    <TextBlock Text="Optional. Empty uses the emulator shipped with the app, then the build in this repository."
+                    <TextBlock Text="Core" Classes="label" />
+                    <TextBlock Text="Choose the primary xemu-lineage core, the secondary xbased core (Core2), or an explicit binary path. Per-title settings can override this choice for one game."
+                               Classes="hint" TextWrapping="Wrap" />
+                  </StackPanel>
+                  <ComboBox HorizontalAlignment="Stretch"
+                            ItemsSource="{Binding CoreSelectionOptions}"
+                            SelectedItem="{Binding SelectedCoreSelection, Mode=TwoWay}"
+                            ToolTip.Tip="Default emulation core">
+                    <ComboBox.ItemTemplate>
+                      <DataTemplate DataType="vm:KeyedOption">
+                        <TextBlock Text="{Binding Label}" />
+                      </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                  </ComboBox>
+                  <TextBlock Text="{Binding CoreAvailabilityText}"
+                             Classes="mono" FontSize="10.5"
+                             TextWrapping="Wrap"
+                             Foreground="{DynamicResource XgTextMutedBrush}" />
+                  <StackPanel Spacing="2">
+                    <TextBlock Text="Explicit core binary path" Classes="label" />
+                    <TextBlock Text="Used when the core selection is Explicit core binary."
                                Classes="hint" />
                   </StackPanel>
                   <TextBox Classes="path"
                            Text="{Binding XemuCorePath, Mode=TwoWay}"
+                           IsEnabled="{Binding IsExplicitCoreSelection}"
                            PlaceholderText="Auto-detect"
-                           ToolTip.Tip="Path to an emulator binary; empty uses the bundled core" />
+                           ToolTip.Tip="Path to an emulator binary for the explicit core selection" />
                 </StackPanel>
 
                 <Border Classes="divider" />

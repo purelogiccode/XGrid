@@ -33,7 +33,7 @@ platform.
 | `--autostart` | Power on the console as soon as the shell is ready. |
 | `-fullscreen`, `--fullscreen`, `-f` | Start the launched game fullscreen when a console powers on; otherwise open the shell fullscreen. |
 | `--disc <path>` | Insert this ISO/XISO, CHD, CCI or ZAR image, or a Chihiro netboot `.bin`, and power on. |
-| `--core <path>` | Use this emulator binary for the session. |
+| `--core <path>` | Use this emulator binary for the session (explicit core selection). |
 | `--data-dir <path>` | Use this shell data folder for the session. |
 | `--bios <path>` | Flash ROM image for the session. |
 | `--mcpx <path>` | 512-byte MCPX boot ROM for the session. |
@@ -196,7 +196,8 @@ The shell writes indented JSON. The main fields are:
 | `MemoryCards` | Eight memory-unit image paths, player-major: player 1 slots A and B first. Empty entries leave the slot unused. |
 | `Accent` | Accent palette key. |
 | `Language` | UI locale code, or `system` for the host locale. |
-| `XemuCorePath` | Explicit core executable, or empty for auto-detect. |
+| `CoreSelection` | Default core: `primary` (xemu-lineage `xgrid`), `secondary` (xbased Core2), `explicit` (use `XemuCorePath`) or legacy `auto` (explicit path when set, otherwise primary). |
+| `XemuCorePath` | Explicit core executable for `CoreSelection` `explicit` (or legacy `auto` with a path), or empty. |
 | `LibraryFolders` | Folders scanned by the Library; their XBE certificates also supply per-title keys when imported saves are re-signed. |
 | `LibraryGridView` | `true` for tiles, `false` for the detailed list. |
 | `LibraryIconSize` | Tile width in pixels (128-384). |
@@ -210,7 +211,7 @@ The shell writes indented JSON. The main fields are:
 | `Netplay` | Lobby URL, display name and transport (`auto`, `direct` or `relay`) for Xbox System Link rooms and the Chihiro cabinet-link room. |
 | `Network` | Per-launch network profile (`default`, `insignia` or `lan`), the Insignia primary/secondary IPv4 resolvers, the pcap adapter name and the semicolon-separated NAT port-forward rules (`host:guest:protocol`). Invalid addresses fall back to the defaults and malformed rules are dropped. |
 | `RecentGames` | Recently launched titles (path, title and UTC time), newest first, up to 10. |
-| `TitleOverrides` | Per-title overrides keyed by `title:XXXXXXXX` or image path. Each row is a nullable delta: RAM, presentation filter, an expanded `Graphics` object, an optional `VideoFlags` object (video aspect plus 480p, 720p, 1080i and PAL-60 flags) and an optional `Input` profile. The original `Renderer` and `Filtering` members are read from older files and migrated into `Graphics`. |
+| `TitleOverrides` | Per-title overrides keyed by `title:XXXXXXXX` or image path. Each row is a nullable delta: per-title `Core` (`xgrid` or `xbased`; null inherits `CoreSelection`), RAM, presentation filter, an expanded `Graphics` object, an optional `VideoFlags` object (video aspect plus 480p, 720p, 1080i and PAL-60 flags) and an optional `Input` profile. The original `Renderer` and `Filtering` members are read from older files and migrated into `Graphics`. |
 | `DonationEmail` | Optional email used to recognize a donation; stored locally and sent only to the donation check. |
 | `HasDonated` | `true` after the donation service confirms a completed donation; hides the banner permanently. Closing the banner with its X button is per-run and is not saved. |
 | `DonationLastCheckedUtc` | Last successful or attempted donation check, in UTC. |
@@ -390,9 +391,11 @@ lines are listed in [Developer mode](../guides/developer-mode.md#vulkan-debug-ca
 }
 ```
 
-The shell uses it to filter renderer and audio choices. A missing or malformed
-manifest means “unknown”; the shell keeps the configured choice and the core may
-fall back.
+The shell uses it to identify the selected core (`xgrid` or `xbased`), read its
+features, and filter renderer and audio choices. A missing or malformed manifest
+means "unknown"; the shell keeps the configured choice and the core may fall
+back. Settings and per-title tuning read the manifest of the resolved core, so
+choosing Core2 restricts renderer choices to what Core2 reports.
 
 ## Environment variables
 
