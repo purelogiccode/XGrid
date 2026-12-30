@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.IO;
 using System.Net.Http;
@@ -30,6 +31,7 @@ public enum NetplayKind
 }
 
 /// <summary>The choices returned by the network-play dialog.</summary>
+[SuppressMessage("ReSharper", "NotAccessedPositionalProperty.Global", Justification = "DTO returned by the network-play view model and read by the shell.")]
 public sealed record NetplayLaunchSetup(
     NetplayRoom Room,
     LobbyTransportMode Mode,

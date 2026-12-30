@@ -23,9 +23,6 @@ internal sealed class XboxTrainer
     /// <summary>Gets a value indicating whether the file was scrambled .xbtf form.</summary>
     public bool IsXbtf { get; init; }
 
-    /// <summary>Gets the trainer entry offset from its data start.</summary>
-    public int EntryOffset { get; init; }
-
     /// <summary>Gets a value indicating whether the trainer checks the XBE build timestamp.</summary>
     public bool ChecksBuild { get; init; }
 

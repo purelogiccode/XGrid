@@ -409,28 +409,22 @@ public sealed class MemoryTrainerOptionItem : ObservableObject
     /// <summary>Creates a trainer option row.</summary>
     /// <param name="owner">Workbench that owns the row.</param>
     /// <param name="file">Trainer file the option belongs to.</param>
-    /// <param name="index">Option index in the trainer.</param>
     /// <param name="label">Option label.</param>
     /// <param name="enabled">Whether the option is armed.</param>
     internal MemoryTrainerOptionItem(
         MemoryWorkbenchViewModel owner,
         MemoryTrainerFileItem file,
-        int index,
         string label,
         bool enabled)
     {
         _owner = owner;
         File = file;
-        Index = index;
         Label = label;
         _enabled = enabled;
     }
 
     /// <summary>Gets the owning trainer file.</summary>
     internal MemoryTrainerFileItem File { get; }
-
-    /// <summary>Gets the option index.</summary>
-    internal int Index { get; }
 
     /// <summary>Gets the option label.</summary>
     public string Label { get; }
@@ -474,7 +468,6 @@ public sealed class MemoryTrainerFileItem
         string states,
         MemoryWorkbenchViewModel owner)
     {
-        Entry = entry;
         FileName = entry.FileName;
         Name = string.IsNullOrWhiteSpace(entry.Trainer.Name)
             ? entry.FileName
@@ -499,12 +492,9 @@ public sealed class MemoryTrainerFileItem
             }
 
             bool enabled = index < states.Length && states[index] == '1';
-            Options.Add(new MemoryTrainerOptionItem(owner, this, index, label, enabled));
+            Options.Add(new MemoryTrainerOptionItem(owner, this, label, enabled));
         }
     }
-
-    /// <summary>Gets the discovered trainer file.</summary>
-    internal TrainerFileEntry Entry { get; }
 
     /// <summary>Gets the file name.</summary>
     public string FileName { get; }

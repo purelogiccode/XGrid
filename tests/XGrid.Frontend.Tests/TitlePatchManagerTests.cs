@@ -369,6 +369,27 @@ public sealed class TitlePatchManagerTests : IDisposable
     }
 
     [Fact]
+    public void Apply_ReportsThePatchAndProblemWhenAWriteFails()
+    {
+        WritePatch(
+            "a.json",
+            """
+            { "titleId": "4D530002", "writes": [{ "address": "0x1000", "bytes": "01" }, { "address": "0x1001", "bytes": "02" }] }
+            """);
+        var manager = new TitlePatchManager(_directory);
+        IReadOnlyList<TitlePatch> patches = manager.LoadAll(out _);
+        var memory = new RecordingMemory { FailWrites = true };
+
+        TitlePatchApplyResult result = manager.Apply(memory, patches);
+
+        Assert.False(result.Succeeded);
+        Assert.Equal(0, result.Applied);
+        Assert.Equal("a", result.Failed);
+        Assert.Contains("simulated write failure", result.Problem, StringComparison.Ordinal);
+        Assert.Single(memory.Writes);
+    }
+
+    [Fact]
     public void LoadAll_SkipsMalformedFilesAndKeepsValidOnes()
     {
         WritePatch(
@@ -398,6 +419,8 @@ public sealed class TitlePatchManagerTests : IDisposable
 
         public List<(uint Address, byte[] Bytes)> Writes { get; } = [];
 
+        public bool FailWrites { get; init; }
+
         public bool TryRead(uint address, byte[] destination, out string problem)
         {
             throw new NotSupportedException();
@@ -406,6 +429,12 @@ public sealed class TitlePatchManagerTests : IDisposable
         public bool TryWrite(uint address, ReadOnlySpan<byte> data, out string problem)
         {
             Writes.Add((address, data.ToArray()));
+            if (FailWrites)
+            {
+                problem = "simulated write failure";
+                return false;
+            }
+
             problem = string.Empty;
             return true;
         }
