@@ -3,6 +3,7 @@
  *
  * Standalone test for the dependency-free line parser/response encoder.
  */
+#include "xgrid2_cli.h"
 #include "xgrid2_control.h"
 #include "xgrid2_frame_hash.h"
 #include "xgrid2_input.h"
@@ -85,6 +86,114 @@ static void test_parse_simple(void)
     CHECK(xgrid2_control_parse_line("QUIT", &req) == 0);
     CHECK(req.quit_connection == 1);
     xgrid2_control_request_clear(&req);
+}
+
+static void test_cli_parse(void)
+{
+    Xgrid2CliOptions cli;
+    char error[256] = "";
+
+    char *minimal[] = { "XGridCore2", "game.iso" };
+    CHECK(xgrid2_cli_parse(2, minimal, &cli, error, sizeof(error)) == 0);
+    CHECK(error[0] == '\0');
+    CHECK(cli.disc != NULL && strcmp(cli.disc, "game.iso") == 0);
+    CHECK(cli.width == 1280 && cli.height == 720);
+    CHECK(!cli.help && !cli.media_service && !cli.fullscreen);
+    CHECK(cli.extra_count == 0 && !cli.have_pads);
+
+    char *all[] = {
+        "XGridCore2",
+        "--data-dir", "data",
+        "--screenshot-dir", "shots",
+        "--state-dir", "states",
+        "--mods-dir", "mods",
+        "--width", "960",
+        "--height", "540",
+        "--fullscreen",
+        "--scale=2",
+        "--aspect", "16:9",
+        "--upscale=fsr",
+        "--fxaa", "1",
+        "--downsample=2",
+        "--filter", "5",
+        "--color", "10", "-20", "30", "140",
+        "--crop", "4", "5", "6", "7",
+        "--overscan", "-8",
+        "--anisotropy", "16",
+        "--preset", "crt/crt-geom.slangp",
+        "--preset-params", "CRTgamma=2.4",
+        "--vulkan-device=AMD Radeon RX 7900 XTX",
+        "--controller-kinds", "gamepad,steering_wheel,light_gun,steel_battalion",
+        "--volume", "0.5",
+        "game.chd",
+        "ram=128",
+        "pads=f",
+    };
+    CHECK(xgrid2_cli_parse((int)(sizeof(all) / sizeof(all[0])), all, &cli,
+                           error, sizeof(error)) == 0);
+    CHECK(cli.data_dir != NULL && strcmp(cli.data_dir, "data") == 0);
+    CHECK(cli.screenshot_dir != NULL && strcmp(cli.screenshot_dir, "shots") == 0);
+    CHECK(cli.state_dir != NULL && strcmp(cli.state_dir, "states") == 0);
+    CHECK(cli.mods_dir != NULL && strcmp(cli.mods_dir, "mods") == 0);
+    CHECK(cli.width == 960 && cli.height == 540 && cli.fullscreen);
+    CHECK(cli.scale != NULL && strcmp(cli.scale, "2") == 0);
+    CHECK(cli.aspect != NULL && strcmp(cli.aspect, "16:9") == 0);
+    CHECK(cli.upscale != NULL && strcmp(cli.upscale, "fsr") == 0);
+    CHECK(cli.fxaa != NULL && strcmp(cli.fxaa, "1") == 0);
+    CHECK(cli.downsample != NULL && strcmp(cli.downsample, "2") == 0);
+    CHECK(cli.filter != NULL && strcmp(cli.filter, "5") == 0);
+    CHECK(cli.color[0] != NULL && strcmp(cli.color[0], "10") == 0);
+    CHECK(cli.color[3] != NULL && strcmp(cli.color[3], "140") == 0);
+    CHECK(cli.crop[0] != NULL && strcmp(cli.crop[0], "4") == 0);
+    CHECK(cli.crop[3] != NULL && strcmp(cli.crop[3], "7") == 0);
+    CHECK(cli.overscan != NULL && strcmp(cli.overscan, "-8") == 0);
+    CHECK(cli.anisotropy != NULL && strcmp(cli.anisotropy, "16") == 0);
+    CHECK(cli.preset != NULL && strcmp(cli.preset, "crt/crt-geom.slangp") == 0);
+    CHECK(cli.preset_params != NULL && strcmp(cli.preset_params, "CRTgamma=2.4") == 0);
+    CHECK(cli.vulkan_device != NULL &&
+          strcmp(cli.vulkan_device, "AMD Radeon RX 7900 XTX") == 0);
+    CHECK(cli.controller_kinds != NULL &&
+          strcmp(cli.controller_kinds, "gamepad,steering_wheel,light_gun,steel_battalion") == 0);
+    CHECK(cli.volume != NULL && strcmp(cli.volume, "0.5") == 0);
+    CHECK(cli.disc != NULL && strcmp(cli.disc, "game.chd") == 0);
+    CHECK(cli.extra_count == 2);
+    CHECK(strcmp(cli.extra[0], "ram=128") == 0);
+    CHECK(strcmp(cli.extra[1], "pads=f") == 0);
+    CHECK(cli.have_pads);
+
+    char *dashdash[] = { "XGridCore2", "--", "game.iso", "ram=64" };
+    CHECK(xgrid2_cli_parse(4, dashdash, &cli, error, sizeof(error)) == 0);
+    CHECK(cli.disc != NULL && strcmp(cli.disc, "game.iso") == 0);
+    CHECK(cli.extra_count == 1 && strcmp(cli.extra[0], "ram=64") == 0);
+
+    char *help[] = { "XGridCore2", "--help", "--bogus" };
+    CHECK(xgrid2_cli_parse(3, help, &cli, error, sizeof(error)) == 0);
+    CHECK(cli.help);
+
+    char *service[] = { "XGridCore2", "-media-service" };
+    CHECK(xgrid2_cli_parse(2, service, &cli, error, sizeof(error)) == 0);
+    CHECK(cli.media_service && cli.disc == NULL);
+
+    char *empty[] = { "XGridCore2" };
+    CHECK(xgrid2_cli_parse(1, empty, &cli, error, sizeof(error)) == 0);
+    CHECK(cli.disc == NULL);
+
+    char *unknown[] = { "XGridCore2", "--bogus" };
+    CHECK(xgrid2_cli_parse(2, unknown, &cli, error, sizeof(error)) != 0);
+    CHECK(strstr(error, "--bogus") != NULL);
+
+    char *missing[] = { "XGridCore2", "--width" };
+    CHECK(xgrid2_cli_parse(2, missing, &cli, error, sizeof(error)) != 0);
+
+    char *many[XGRID2_CLI_MAX_EXTRA_OPTIONS + 6];
+    many[0] = "XGridCore2";
+    many[1] = "game.iso";
+    for (int i = 0; i < XGRID2_CLI_MAX_EXTRA_OPTIONS + 1; i++) {
+        many[2 + i] = "ram=64";
+    }
+    CHECK(xgrid2_cli_parse(XGRID2_CLI_MAX_EXTRA_OPTIONS + 3, many, &cli,
+                           error, sizeof(error)) != 0);
+    CHECK(strstr(error, "too many core options") != NULL);
 }
 
 static void test_disc_parse(void)
@@ -2187,6 +2296,7 @@ int main(void)
 {
     test_base64();
     test_parse_simple();
+    test_cli_parse();
     test_disc_parse();
     test_xmu_parse();
     test_stats_and_events();

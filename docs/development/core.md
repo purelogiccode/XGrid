@@ -584,6 +584,13 @@ core starts, `xgrid2_layout_prepare()` resolves and creates the data folder,
 their defaults). `XGridCore2HostTests` checks the created tree, custom folders
 and failure when a path is blocked by a regular file.
 
+Core2's host command line is parsed by `core/xgrid2/xgrid2_cli.c` without SDL
+or xbased dependencies: its own window/presentation options, help and media
+service flags, the positional disc, and the following xbased core options are
+collected in a plain structure for `main`. `XGridCore2HostTests` covers the
+default launch, every option, `--` handling, help, media service and rejected
+command lines.
+
 Presentation uses the `DISPLAY` commands: `PRESENT_FILTER`, `PRESENT_FPS_LIMIT`,
 `PRESENT_FPS_OVERLAY`, `PRESENT_DIAGNOSTIC_OVERLAY`, `PRESENT_FRAME_SKIP`,
 `PRESENT_COLOR` and `PRESENT_GEOMETRY`. Host audio uses `AUDIO`: no argument

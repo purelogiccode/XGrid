@@ -93,9 +93,12 @@ Rules for every step:
   unsupported filters) instead of silently ignoring them.
 - [x] Add shell tests for Core2 capability detection, launch planning, argument
   building, validation and window title selection.
-- [ ] Add Core2 host CLI tests and renderer-choice/UI gating tests beyond the
-  launch foundation. The dependency-free control protocol test
-  (`XGridCore2HostTests`) is in place.
+- [x] Add Core2 host CLI tests and renderer-choice/UI gating tests beyond the
+  launch foundation. `core/xgrid2/xgrid2_cli.c` parses the host arguments and
+  `XGridCore2HostTests` covers every launch flag, positional disc/core options,
+  help, media service and invalid command lines; `RendererChoicesTests`,
+  `CoreFeatureSetTests` and `CoreSelectionShellTests` cover the renderer and
+  capability-gated UI.
 
 ## 4. Control channel and host services
 
