@@ -183,6 +183,7 @@ $manifest = [ordered]@{
         'playback', 'present', 'input', 'stats', 'stats-basic',
         'events', 'diagnostics', 'screenshots', 'controller-kinds', 'network-nat',
         'network-lan-udp', 'network-port-forward', 'network-system-link',
+        'headless',
         'save-states', 'guest-memory', 'cheats', 'mods',
         'input-recording', 'tas', 'frame-hash', 'audio-wav',
         'audio-voice-workers', 'audio-device', 'recording',

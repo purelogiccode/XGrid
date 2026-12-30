@@ -5,6 +5,7 @@
  */
 #include "xgrid2_cli.h"
 #include "xgrid2_control.h"
+#include "xgrid2_display.h"
 #include "xgrid2_events.h"
 #include "xgrid2_filter.h"
 #include "xgrid2_frame_hash.h"
@@ -33,10 +34,13 @@
 #ifdef _WIN32
 #include <direct.h>
 #include <process.h>
+#include <windows.h>
 #define TEST_MKDIR(path) _mkdir(path)
 #define TEST_RMDIR(path) _rmdir(path)
 #define TEST_PID() ((unsigned)_getpid())
 #else
+#include <fcntl.h>
+#include <sys/mman.h>
 #include <sys/stat.h>
 #include <unistd.h>
 #define TEST_MKDIR(path) mkdir(path, 0700)
@@ -1707,6 +1711,75 @@ static uint64_t test_read_le64(const uint8_t *p)
            ((uint64_t)test_read_le32(p + 4) << 32);
 }
 
+static void test_display_sink(void)
+{
+    CHECK(!xgrid2_display_ready());
+    CHECK(!xgrid2_display_open(NULL));
+    CHECK(!xgrid2_display_open(""));
+    CHECK(!xgrid2_display_ready());
+
+    char name[96];
+#ifdef _WIN32
+    snprintf(name, sizeof(name), "Local\\XGridDisplayTest-%u", TEST_PID());
+#else
+    snprintf(name, sizeof(name), "/xgrid-disp-test-%u", TEST_PID());
+#endif
+    CHECK(xgrid2_display_open(name));
+    CHECK(xgrid2_display_ready());
+    xgrid2_display_publish(640, 480, 42);
+
+    const uint8_t *view = NULL;
+#ifdef _WIN32
+    HANDLE map = OpenFileMappingA(FILE_MAP_READ, FALSE, name);
+    CHECK(map != NULL);
+    if (map != NULL) {
+        view = (const uint8_t *)MapViewOfFile(map, FILE_MAP_READ, 0, 0, 32);
+    }
+#else
+    int fd = shm_open(name, O_RDONLY, 0);
+    CHECK(fd >= 0);
+    if (fd >= 0) {
+        void *mapped = mmap(NULL, 32, PROT_READ, MAP_SHARED, fd, 0);
+        if (mapped != MAP_FAILED) {
+            view = (const uint8_t *)mapped;
+        }
+    }
+#endif
+    CHECK(view != NULL);
+    if (view != NULL) {
+        CHECK(test_read_le32(view) == 0x53444758u);
+        CHECK(test_read_le32(view + 4) == 640);
+        CHECK(test_read_le32(view + 8) == 480);
+        CHECK(test_read_le32(view + 12) == 2560);
+        CHECK(test_read_le64(view + 16) == 42);
+        xgrid2_display_publish(800, 600, 43);
+        CHECK(test_read_le32(view + 4) == 800);
+        CHECK(test_read_le32(view + 8) == 600);
+        CHECK(test_read_le32(view + 12) == 3200);
+        CHECK(test_read_le64(view + 16) == 43);
+        xgrid2_display_publish(0, 0, 99);
+        CHECK(test_read_le64(view + 16) == 43);
+    }
+#ifdef _WIN32
+    if (view != NULL) {
+        UnmapViewOfFile(view);
+    }
+    if (map != NULL) {
+        CloseHandle(map);
+    }
+#else
+    if (view != NULL) {
+        munmap((void *)view, 32);
+    }
+    if (fd >= 0) {
+        close(fd);
+    }
+#endif
+    xgrid2_display_close();
+    CHECK(!xgrid2_display_ready());
+    xgrid2_display_publish(100, 100, 50);
+}
+
 static void test_input_module(void)
 {
     const char *tmp = getenv("TEMP");
@@ -2861,6 +2934,7 @@ int main(void)
     test_mods();
     test_pacing();
     test_layout();
+    test_display_sink();
     test_media_parse();
     test_media();
     test_overlay();

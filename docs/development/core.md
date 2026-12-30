@@ -793,6 +793,15 @@ one grow-only CPU readback buffer per process on both renderers; the Vulkan
 readback copies mapped rows straight into destination order, and the
 RGBA-to-BGRA, BGRA/RGBA-to-RGBA and RGB565 row conversions use SSE2 fast paths
 with scalar tails. The counters-only sink keeps its header-only path untouched.
+Core2's headless sink is `core/xgrid2/xgrid2_display.c`: when
+`XGRID_DISPLAY_SHM` is set it creates the same 32-byte `XGDS` header (magic,
+width, height, stride and frame counter) in a Windows named mapping or POSIX
+shared-memory object, keeps the `Console2` window hidden, and publishes each
+new `hle_disp_stats().presented` frame from the main loop. It is counters-only:
+headless screenshots and recordings use Core2's own capture path.
+`XGridCore2HostTests` verifies the shared header, and a shell headless smoke
+runs Core2 through `XGrid.exe --headless`.
+
 On the Vulkan path, a display sync aborts mailbox publication when no 3D
 surface rendered or while an asynchronous VGA upload owns the shared display
 image, and the presenter drops its cached display image view before the core

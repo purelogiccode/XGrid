@@ -9,13 +9,14 @@ The same command line can override settings for one session without changing
 `settings.json`. Use `--locale <code>` to choose the interface language for one
 run, for example `--locale de`, `--locale ja` or `--locale pt-br`.
 
-Headless, benchmark and scripted modes currently require the primary xgrid core.
-The secondary xbased core (Core2) has no headless frame sink yet, so
+Headless, benchmark and scripted modes work with either core. The primary core
+publishes the full shared display section; Core2 publishes the same counters-only
+header and frame counter while keeping its `Console2` window hidden, and its
+screenshots go through the core's own capture path. A core manifest without the
+`headless` feature (for example an older Core2 build) is still rejected by
 `XGrid.exe --headless`, `--benchmark` (and the switches that imply headless) and
-`XGrid.Cli test` reject Core2 with exit code `2` and a message to select the
-primary core before opening a window or starting a core process. Run Core2 with
-its `Console2` window instead; its manifest omits the `headless` feature until
-that changes.
+`XGrid.Cli test` with exit code `2` before opening a window or starting a core
+process.
 
 The release bundle and installer ship two executables: `XGrid.exe` for the
 desktop shell and `XGrid.Cli.exe` for scripted work. The CLI shares the same
@@ -155,8 +156,9 @@ through the core's own screenshot path and writes per-title and aggregate
 reports. No Avalonia window and no game window are shown; the core keeps its
 offscreen display context and its window hidden, like a `--headless` run.
 Scripted tests require a core whose manifest advertises `headless` (or the
-primary xgrid core); passing `--core XGridCore2.exe` fails early with exit code
-`2` and a clear unsupported-core message.
+primary xgrid core). Core2 advertises it and runs hidden with its counters-only
+sink and core-written screenshots; an older Core2 manifest without the feature
+still fails early with exit code `2` and a clear unsupported-core message.
 
 Test every supported Xbox image under a folder:
 
@@ -435,12 +437,12 @@ or pre-provisioned runner assets. See
 
 - Headless mode uses the XGrid display sink. A stock upstream xemu binary has
   neither the sink nor the POSIX shared-memory transport, so it publishes no
-  frames. The secondary xbased core (Core2) does not implement the sink yet and
-  is rejected before launch.
-- The core still creates an OpenGL context for off-screen rendering. A host with
-  a working desktop driver is enough on Windows; on Linux and macOS the SDL video
-  backend must be able to create a hidden window (use Xvfb on a server without a
-  display).
+  frames. Core2 implements the same 32-byte counters-only shared section and
+  publishes its own screenshots through its capture path.
+- The primary core still creates an OpenGL context for off-screen rendering, and
+  Core2 creates a hidden Vulkan swapchain window. A host with a working desktop
+  driver is enough on Windows; on Linux and macOS the SDL video backend must be
+  able to create a hidden window (use Xvfb on a server without a display).
 - Audio defaults to the `none` (null) backend for a headless run. Pass
   `--audio wav` to capture to `audio.wav` in the core working directory instead,
   or `--audio-device` with a backend-specific device.

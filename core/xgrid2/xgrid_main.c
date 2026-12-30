@@ -10,6 +10,7 @@
 #include "present.h"
 #include "xgrid2_cli.h"
 #include "xgrid2_control.h"
+#include "xgrid2_display.h"
 #include "xgrid2_events.h"
 #include "xgrid2_filter.h"
 #include "xgrid2_frame_hash.h"
@@ -194,6 +195,8 @@ static uint32_t g_ram_mb = 64;
 static atomic_uint g_title_id;
 static atomic_uint g_display_hz;
 static atomic_uint g_osd_presented; /* (present stats hook) */
+static bool g_headless_sink;
+static uint64_t g_sink_last_frame;
 static atomic_uint_fast64_t g_input_hook_last_ns;
 
 static HleWindow g_win;
@@ -4222,11 +4225,22 @@ int main(int argc, char *argv[])
     }
     nc_win_thread_name("window");
     SDL_SetHint(SDL_HINT_QUIT_ON_LAST_WINDOW_CLOSE, "0");
+    const char *sink_name = getenv("XGRID_DISPLAY_SHM");
+    g_headless_sink = xgrid2_display_open(sink_name);
+    if (g_headless_sink) {
+        nc_log("xgrid-xbased", "display sink: counters-only %s", sink_name);
+    } else if (sink_name != NULL && sink_name[0] != '\0') {
+        nc_log("xgrid-xbased", "display sink: could not open %s", sink_name);
+    }
 
-    SDL_Window *win = SDL_CreateWindow("Console2", width, height,
-                                       SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
+    Uint32 window_flags = SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY;
+    if (g_headless_sink) {
+        window_flags |= SDL_WINDOW_HIDDEN;
+    }
+    SDL_Window *win = SDL_CreateWindow("Console2", width, height, window_flags);
     if (!win) {
         nc_log("xgrid-xbased", "window failed: %s", SDL_GetError());
+        xgrid2_display_close();
         SDL_Quit();
         return 1;
     }
@@ -4240,10 +4254,14 @@ int main(int argc, char *argv[])
 #endif
     g_win.sdl_window = win;
     win_size();
-    if (fullscreen) {
-        apply_fullscreen(win, true, g_fullscreen_exclusive);
+    if (g_headless_sink) {
+        SDL_HideWindow(win);
+    } else {
+        if (fullscreen) {
+            apply_fullscreen(win, true, g_fullscreen_exclusive);
+        }
+        SDL_ShowWindow(win);
     }
-    SDL_ShowWindow(win);
     update_display_hz();
 
     if (vulkan_device_opt != NULL && vulkan_device_opt[0] != '\0') {
@@ -4257,12 +4275,14 @@ int main(int argc, char *argv[])
     char why[512] = "";
     if (!nc_hle_gpu_init(why, sizeof(why))) {
         nc_log("xgrid-xbased", "no usable Vulkan device: %s", why);
+        xgrid2_display_close();
         SDL_DestroyWindow(win);
         SDL_Quit();
         return 1;
     }
     if (!nc_present_init()) {
         nc_log("xgrid-xbased", "presenter init failed");
+        xgrid2_display_close();
         SDL_DestroyWindow(win);
         SDL_Quit();
         return 1;
@@ -4353,6 +4373,7 @@ int main(int argc, char *argv[])
     if (g_fd < 0) {
         nc_log("xgrid-xbased", "cannot open disc %s", g_disc);
         nc_present_run_end();
+        xgrid2_display_close();
         SDL_DestroyWindow(win);
         SDL_Quit();
         return 1;
@@ -4377,6 +4398,7 @@ int main(int argc, char *argv[])
         nc_io_cache_drives_end();
         nc_audio_close_wav();
         nc_present_run_end();
+        xgrid2_display_close();
         SDL_DestroyWindow(win);
         SDL_Quit();
         return 1;
@@ -4574,6 +4596,13 @@ int main(int argc, char *argv[])
             SDL_Delay(8);
         }
         cadence_observe();
+        if (g_headless_sink) {
+            const uint64_t frame = hle_disp_stats().presented;
+            if (frame != g_sink_last_frame && g_win.width > 0 && g_win.height > 0) {
+                xgrid2_display_publish((uint32_t)g_win.width, (uint32_t)g_win.height, frame);
+                g_sink_last_frame = frame;
+            }
+        }
     }
 
     mouse_capture_release(win);
@@ -4595,6 +4624,7 @@ int main(int argc, char *argv[])
         g_extra_args[i] = NULL;
     }
     g_extra_argc = 0;
+    xgrid2_display_close();
     SDL_DestroyWindow(win);
     SDL_Quit();
     return 0;

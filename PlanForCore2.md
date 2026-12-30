@@ -111,11 +111,11 @@ Rules for every step:
   `screenshots/` (with `--screenshot-dir`/`--state-dir` overrides);
   `docs/reference/data-folders.md` is the map and `XGridCore2HostTests` covers
   the tree, overrides and blocked-path failure.
-- [x] Explicitly report every unsupported launch combination (headless display
-  sink, gdbstub, HDR, custom shader runtime without the `shader-runtime`
-  manifest feature, unsupported audio backend or device, System Link/LAN
-  profiles, card images, non-player-1 Communicator, unsupported filters)
-  instead of silently ignoring them.
+- [x] Explicitly report every unsupported launch combination (gdbstub, HDR,
+  custom shader runtime without the `shader-runtime` manifest feature,
+  unsupported audio backend or device, unsupported profiles, card images,
+  non-player-1 Communicator, unsupported filters) instead of silently ignoring
+  them.
 - [x] Add shell tests for Core2 capability detection, launch planning, argument
   building, validation and window title selection.
 - [x] Add Core2 host CLI tests and renderer-choice/UI gating tests beyond the
@@ -393,13 +393,17 @@ return `ERR` with a stable status so the shell can degrade cleanly.
   data; `Cache shaders to disk` maps to xbased's `prebuild=` option.
 - [x] Core2 status/error reporting in Activity, diagnostics, bug reports and
   logs; manifest version/build and features shown in About/session details.
-- [x] CLI/headless flags either work with Core2 (with Core2's own capture path)
-  or fail early with a clear unsupported-core message. Core2 has no headless
-  frame sink and its manifest omits `headless`; `HeadlessRunner` (all
+- [x] CLI/headless flags work with Core2: `XGRID_DISPLAY_SHM` opens
+  `core/xgrid2/xgrid2_display.c`'s counters-only `XGDS` shared section, hides
+  the `Console2` window, and publishes presented frame counters; screenshots
+  and recordings use Core2's own capture path. The manifest advertises
+  `headless`, `XGridCore2HostTests` covers the shared header, and a shell
+  headless smoke runs Core2 through `XGrid.exe --headless` with a JSON report.
+  A Core2 manifest without `headless` still fails early in `HeadlessRunner` (all
   `--headless`/`--benchmark` and implied-headless switches, including per-title
-  Core2 overrides) and `XGrid.Cli test` reject Core2 before opening a sink or
-  starting a process with exit code 2. The shared capability check lives in
-  `CoreCapabilities`; windowed CLI overrides continue to work with Core2.
+  overrides) and `XGrid.Cli test` with exit code 2; the shared capability check
+  lives in `CoreCapabilities`, and windowed CLI overrides continue to work with
+  Core2.
 - [ ] Keep user documentation and wiki in sync for every user-visible Core2
   behavior.
 

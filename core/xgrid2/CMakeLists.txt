@@ -25,6 +25,7 @@ add_executable(XGridCore2
   xgrid_main.c
   xgrid2_cli.c
   xgrid2_control.c
+  xgrid2_display.c
   xgrid2_events.c
   xgrid2_filter.c
   xgrid2_frame_hash.c
@@ -60,6 +61,9 @@ target_compile_options(XGridCore2 PRIVATE
 target_link_options(XGridCore2 PRIVATE
   -Wl,--high-entropy-va -Wl,--dynamicbase -static)
 target_link_libraries(XGridCore2 PRIVATE xbased_native xbased_hle SDL3::SDL3)
+if(UNIX AND NOT APPLE)
+  target_link_libraries(XGridCore2 PRIVATE rt)
+endif()
 
 # Dependency-free host protocol test; build explicitly with
 # `ninja -C <build> XGridCore2HostTests` (not part of the default target).
@@ -67,6 +71,7 @@ add_executable(XGridCore2HostTests EXCLUDE_FROM_ALL
   tests/xgrid2_control_test.c
   xgrid2_cli.c
   xgrid2_control.c
+  xgrid2_display.c
   xgrid2_events.c
   xgrid2_filter.c
   xgrid2_frame_hash.c
@@ -92,3 +97,6 @@ target_include_directories(XGridCore2HostTests PRIVATE
 target_compile_definitions(XGridCore2HostTests PRIVATE _GNU_SOURCE)
 target_compile_options(XGridCore2HostTests PRIVATE -Wall -Wextra -Wno-unused-parameter)
 target_link_libraries(XGridCore2HostTests PRIVATE Threads::Threads)
+if(UNIX AND NOT APPLE)
+  target_link_libraries(XGridCore2HostTests PRIVATE rt)
+endif()

@@ -487,8 +487,11 @@ public sealed class XemuCoreHostingTests : IDisposable
         };
         File.WriteAllBytes(settings.CorePath, [0]);
 
-        Assert.Contains((settings with { DisplaySinkName = "sink" }).Validate(),
-            error => error.Contains("headless display sink", StringComparison.Ordinal));
+        Assert.Empty((settings with
+        {
+            DisplaySinkName = "sink",
+            DisplaySinkCountersOnly = true,
+        }).Validate());
         Assert.Contains((settings with { GdbEnabled = true }).Validate(),
             error => error.Contains("gdbstub", StringComparison.Ordinal));
         Assert.Contains((settings with { PresentationFilter = "vhs" }).Validate(),
