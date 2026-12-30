@@ -593,6 +593,16 @@ builds the core and runs `XGridCore2HostTests`, the xbased HLE host tests build
 and run with `cmake`/`ctest` over `core/xbased/tests/hle`, and
 `pwsh -File scripts/core2-smoke.ps1 -Disc <bootable-disc>` performs a live
 Vulkan smoke launch (control handshake, screenshot and clean quit). The
+reference-title smoke set runs local titles through the shell's headless Core2
+path with scripted pad presses, a final core-side screenshot and WAV capture,
+checking first-frame time, frames, a non-black sample, the WAV and clean exit;
+it writes per-title logs and `reference-smoke.json`:
+
+```powershell
+pwsh -File scripts/core2-reference-smoke.ps1 -GamesDir 'E:\Microsoft Xbox' -WorkDir 'C:\Temp\core2-reference'
+```
+
+The managed `XGrid.Core.Tests` `Core2ShellIntegrationTests` launch
 managed `XGrid.Core.Tests` `Core2ShellIntegrationTests` launch
 `tests/XGrid.FakeCore` — a protocol-faithful fake Core2 process — through
 `XemuCoreSession`/`XemuCoreProcess` to cover the Core2 launch arguments

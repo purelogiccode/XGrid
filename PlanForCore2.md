@@ -496,6 +496,14 @@ return `ERR` with a stable status so the shell can degrade cleanly.
   Core2 and capability gating.
 - [ ] Reference-title smoke set on Windows x64: boot to first frame, gameplay
   sample, input/rumble, audio and exit; record pass/fail and logs.
+  `scripts/core2-reference-smoke.ps1` runs five local titles (4x4 Evo 2, Dead
+  or Alive 3, Halo, Panzer Dragoon Orta and JSRF) through the shell's headless
+  Core2 path with scripted XGDI pad presses, a final core-side screenshot, WAV
+  audio capture and clean-exit checks (non-black picture, frames, first-frame
+  time, RIFF/WAVE), writing per-title stdout/stderr logs and
+  `reference-smoke.json` (`5/5 titles passed` on the reference host). A
+  physical-controller rumble feedback pass with a title driving continuous and
+  impulse rumble remains a manual check alongside the other rumble item.
 - [x] Fixed-scene benchmark baseline: `scripts/core-benchmark.ps1` detects the
   secondary xbased manifest and skips firmware/HDD inputs, Core2's `STATS`
   fills the guest frame-time percentiles from its rolling presented cadence,
