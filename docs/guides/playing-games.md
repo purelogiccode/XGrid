@@ -55,7 +55,9 @@ Launch from the Library, press `Ctrl+O` to open a disc, or use the toolbar's
   the disc.
 
 Live disc insertion goes through the control channel. If the channel is
-unavailable, power off before changing the disc.
+unavailable, power off before changing the disc. The secondary xbased core
+(Core2) does not support live disc changes while it runs; the shell disables its
+disc-change controls, so power off and launch the new disc instead.
 
 ## Play history
 

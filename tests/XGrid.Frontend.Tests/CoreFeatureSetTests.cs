@@ -46,6 +46,8 @@ public sealed class CoreFeatureSetTests : IDisposable
             Assert.True(features.SupportsNetworkLan);
             Assert.True(features.SupportsSoftFpu);
             Assert.True(features.SupportsRam256);
+            Assert.True(features.SupportsDiscSwap);
+            Assert.True(features.SupportsMemoryUnits);
             Assert.Equal(
                 XemuPresentationFilter.All.Select(item => item.Key).ToArray(),
                 features.SupportedPresentationFilters().ToArray());
@@ -92,6 +94,8 @@ public sealed class CoreFeatureSetTests : IDisposable
         Assert.True(features.SupportsNetworkInsignia);
         Assert.False(features.SupportsMediaReadahead);
         Assert.False(features.SupportsRam256);
+        Assert.False(features.SupportsDiscSwap);
+        Assert.False(features.SupportsMemoryUnits);
         Assert.Equal(
             XemuPresentationFilter.Core2Supported,
             features.SupportedPresentationFilters());
@@ -101,7 +105,7 @@ public sealed class CoreFeatureSetTests : IDisposable
     public void Core2ManifestWithAddedFeaturesUnlocksThem()
     {
         CoreCapabilities capabilities = Read(
-            """{"core":"xbased","version":"1.4.10","features":["save-states","guest-memory","cheats","mods","input-recording","tas","frame-hash","hdr","frame-rate-limit","frame-skip","network-lan","audio-wav","ram-256","shader-runtime","media","overlay-diagnostics","overlay-stats","overlay-input","overlay-style"]}""");
+            """{"core":"xbased","version":"1.4.10","features":["save-states","disc-swap","memory-units","guest-memory","cheats","mods","input-recording","tas","frame-hash","hdr","frame-rate-limit","frame-skip","network-lan","audio-wav","ram-256","shader-runtime","media","overlay-diagnostics","overlay-stats","overlay-input","overlay-style"]}""");
         CoreFeatureSet features = CoreFeatureSet.For(capabilities);
 
         Assert.True(features.SupportsInputRecording);
@@ -123,6 +127,8 @@ public sealed class CoreFeatureSetTests : IDisposable
         Assert.True(features.SupportsAudioWav);
         Assert.True(features.SupportsRam256);
         Assert.True(features.SupportsShaderRuntime);
+        Assert.True(features.SupportsDiscSwap);
+        Assert.True(features.SupportsMemoryUnits);
     }
 
     [Fact]

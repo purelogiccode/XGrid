@@ -130,8 +130,11 @@ return `ERR` with a stable status so the shell can degrade cleanly.
   worker thread while the window keeps presenting, and loads by checking
   compatibility and restarting the run with the state's XBE and `loadstate`;
   the manifest advertises `save-states`.
-- [ ] Disc operations: `DISC LOAD/EJECT/STATUS/ERROR` or a documented
-  unsupported result where the xbased core cannot swap a disc live.
+- [x] Disc operations: `DISC STATUS` returns `Failed` (3) and `DISC ERROR`
+  explains that the xbased core cannot swap a disc live, while `DISC LOAD` and
+  `DISC EJECT` return `ERR -2`. The manifest does not advertise `disc-swap`, so
+  the shell disables live disc-change controls on Core2; users power off and
+  launch the other disc instead.
 - [x] Guest memory: `MEMORY SIZE/READ/WRITE/HASH` restricted to guest physical
   RAM, including the shell's hex viewer, scans, freeze writes and per-title
   patch writes; writes mark the HLE dirty tracking and the manifest advertises

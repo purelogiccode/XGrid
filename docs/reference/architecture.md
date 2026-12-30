@@ -123,7 +123,11 @@ build, so they are not interchangeable with primary-core recordings or
 snapshots. Core2's `FRAME HASH` hashes its presented game picture inside the
 core through the presenter's game-only capture and returns only the 32-bit
 hash, geometry and frame count; its manifest advertises `input-recording`,
-`tas` and `frame-hash`.
+`tas` and `frame-hash`. Core2 binds its disc image for the whole run and cannot
+swap it live: `DISC STATUS` returns `Failed` (3), `DISC ERROR` explains the
+unsupported change, and `DISC LOAD`/`DISC EJECT` return `ERR -2`. Its manifest
+does not advertise `disc-swap`, so the shell disables the live disc-change
+controls and asks for a power cycle and relaunch with another disc.
 Settings selects the default core (primary `xgrid`, secondary `xbased`, or an
 explicit binary) and reports missing paths and manifest details. A per-title
 `Core` value overrides that selection for one game; the Library context menu's

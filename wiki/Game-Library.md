@@ -159,7 +159,9 @@ working offline. Configure it under **Settings → Library → Cover art**.
 
 If the console is stopped, launching a title powers it on with that disc. If it
 is running, XGrid inserts the disc into the running machine through the core
-control channel. **Ctrl+E** ejects; **F5** powers off.
+control channel. **Ctrl+E** ejects; **F5** powers off. The secondary xbased core
+(Core2) cannot swap discs live; the shell disables disc-change controls while it
+runs, so power off and launch another disc instead.
 
 Per-title overrides live under **Settings → Titles** and are keyed by title ID
 when readable, otherwise by image path. Each row has quick memory, renderer,

@@ -230,7 +230,9 @@ own direct-link settings. See [Network play](../guides/network-play.md) and
 
 Yes. Use `Ctrl+O`, the toolbar **Open** button, or click another Library game.
 `Ctrl+E` ejects. Live disc changes go through the core control channel; if the
-channel is unavailable, power off before changing the disc.
+channel is unavailable, power off before changing the disc. The secondary
+xbased core (Core2) does not support live disc changes, so the shell disables
+those controls while it runs; power off and launch the other disc instead.
 
 ## How do I update?
 

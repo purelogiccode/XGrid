@@ -128,7 +128,9 @@ shell.
 ## Can I swap discs while running?
 
 Yes. `Ctrl+O` opens/swaps, `Ctrl+E` ejects. Live disc changes use the core
-control channel; if the channel is unavailable, power off first.
+control channel; if the channel is unavailable, power off first. The secondary
+xbased core (Core2) does not support live disc changes; the shell disables those
+controls while Core2 runs, so power off and launch the other disc instead.
 
 ## Does it support multiple controllers or netplay?
 

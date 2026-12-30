@@ -538,6 +538,14 @@ xbased patch 0007 adds an SBC report hook and `nc_sbc_get()` so SBC guest polls
 are recorded and replayed like standard pads. `XGridCore2HostTests` covers the
 decode/encode round trip, analogue mapping and pointer/reload rules.
 
+Core2's control channel recognises `DISC STATUS`, `DISC ERROR`, `DISC LOAD` and
+`DISC EJECT` to return a stable unsupported result instead of an unknown-command
+error: `DISC STATUS` returns `Failed` (3), `DISC ERROR` returns an explanatory
+message, and `DISC LOAD`/`DISC EJECT` return `ERR -2`. xbased opens its disc at
+boot and has no live block-backend replacement, so its manifest omits
+`disc-swap` and the shell disables live disc-change controls while Core2 runs.
+`XGridCore2HostTests` covers the command parser shapes.
+
 Presentation uses the `DISPLAY` commands: `PRESENT_FILTER`, `PRESENT_FPS_LIMIT`,
 `PRESENT_FPS_OVERLAY`, `PRESENT_DIAGNOSTIC_OVERLAY`, `PRESENT_FRAME_SKIP`,
 `PRESENT_COLOR` and `PRESENT_GEOMETRY`. Host audio uses `AUDIO`: no argument
