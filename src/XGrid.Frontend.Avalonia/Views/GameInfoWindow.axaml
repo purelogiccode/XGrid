@@ -124,6 +124,18 @@
           </Grid>
         </Border>
 
+        <Border Classes="card" IsVisible="{Binding HasCoreRecommendation}">
+          <StackPanel Spacing="6">
+            <TextBlock Text="{Binding CoreRecommendationHeading}" Classes="h3" />
+            <TextBlock Text="{Binding CoreRecommendationReason}"
+                       Classes="body"
+                       TextWrapping="Wrap" />
+            <TextBlock Text="{Binding CoreRecommendationNote}"
+                       Classes="hint"
+                       TextWrapping="Wrap" />
+          </StackPanel>
+        </Border>
+
         <Border Classes="card">
           <StackPanel Spacing="8">
             <TextBlock Text="Play and library state" Classes="h3" />

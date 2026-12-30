@@ -99,7 +99,8 @@ saving.
 
 | Setting | Meaning |
 | --- | --- |
-| **Emulator binary** | Optional explicit path to the core executable. Empty uses the packaged core under `core/xgrid/`, then the in-tree build. |
+| **Core** | Primary xemu-lineage core (`xgrid`), secondary xbased core (Core2, `xbased`) or **Explicit core binary**. The line below shows the resolved binary and manifest version/build, or a clear missing-file diagnostic. |
+| **Explicit core binary path** | Used when **Core** is **Explicit core binary**. Empty or missing paths report an error before launch. |
 | **Guest memory** | 64 MB (retail), 128 MB (debug kit) or 256 MB (experimental). A Chihiro launch is forced to 128 MB. |
 | **Skip startup animation** | Skips the full Xbox boot animation sequence. |
 | **Hard FPU emulation** | Uses hardware-accelerated floating-point emulation. On by default; applies on the next power-on. |
@@ -303,6 +304,10 @@ Per-title overrides:
   title. Every field defaults to **Inherit**, so only the values you change are
   stored. Use a field's reset button to inherit it again, or **Reset all
   overrides** to return the whole title to the global configuration.
+- The **Core** row chooses **Inherit**, **Primary core (xgrid)** or
+  **Secondary core (xbased)** for this title without changing the global
+  selection. The same choice is available directly from the Library context
+  menu's **Core** submenu, which saves immediately.
 - The tuning surface covers the renderer, present mode, VSync, frame-rate limit
   and frame skip, fullscreen, startup size, surface scale, texture filtering,
   anisotropic filtering, FXAA, downsampling, shader preset and parameters,
@@ -310,8 +315,12 @@ Per-title overrides:
   gamma, HDR, AV pack, the console video flags (aspect, 480p, 720p, 1080i and
   PAL-60) and the presentation filter. A per-title video flag overrides the
   global console profile for that launch and leaves the other flags inherited.
-- The renderer list follows the selected core's build. A saved renderer the
-  selected core does not offer falls back to inherit instead of being applied.
+- The renderer list follows the core the title will launch with and refreshes
+  when the Core row changes. A saved renderer the selected core does not offer
+  falls back to inherit instead of being applied.
+- When the built-in curated best-core list has a suggestion for the title, the
+  dialog shows its core and reason as a note only. The suggestion never replaces
+  an explicit Core choice or the global selection.
 - **Effective** explains the configuration the core receives for the title.
   Turn on **Compare with global** to see only the changed values, and copy the
   text with **Copy effective settings**.

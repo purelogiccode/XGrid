@@ -1501,6 +1501,12 @@
     "ui.use_a_square_gate_for_the_left_stick": "Use a square gate for the left stick",
     "ui.use_a_square_gate_for_the_right_stick": "Use a square gate for the right stick",
     "ui.action": "Action",
-    "ui.mouse_button": "Mouse button"
+    "ui.mouse_button": "Mouse button",
+    "ui.core": "Nucleo",
+    "ui.choose_the_primary_xemu_lineage_core_the_secondary_xbased_core_core2_or_an_explicit_binary_path_per_title_settings_can_override_this_choice_for_one_game": "Scegli il nucleo principale della linea xemu, il nucleo secondario xbased (Core2) o un percorso binario esplicito. Le impostazioni per titolo possono sostituire questa scelta per un singolo gioco.",
+    "ui.default_emulation_core": "Nucleo di emulazione predefinito",
+    "ui.explicit_core_binary_path": "Percorso del binario del nucleo esplicito",
+    "ui.used_when_the_core_selection_is_explicit_core_binary": "Usato quando la selezione del nucleo è Binario del nucleo esplicito.",
+    "ui.path_to_an_emulator_binary_for_the_explicit_core_selection": "Percorso di un binario dell'emulatore per la selezione del nucleo esplicita"
   }
 }

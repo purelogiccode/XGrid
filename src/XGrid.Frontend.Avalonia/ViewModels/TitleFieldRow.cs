@@ -79,7 +79,7 @@ public sealed class TitleFieldRow : ObservableObject
     public bool HasHint => Hint.Length > 0;
 
     /// <summary>Gets the choice list; it is empty for a numeric row.</summary>
-    public IReadOnlyList<KeyedOption> Options { get; }
+    public IReadOnlyList<KeyedOption> Options { get; private set; }
 
     /// <summary>Gets a value indicating whether this row is a choice list.</summary>
     public bool HasOptions => Options.Count > 0;
@@ -171,6 +171,43 @@ public sealed class TitleFieldRow : ObservableObject
     /// <summary>Gets the command that clears this field back to inherit.</summary>
     public IRelayCommand ResetCommand { get; }
 
+    /// <summary>
+    /// Replaces the choice list when a dependency changes, such as the core
+    /// used for this title. A selected value the new list no longer offers
+    /// falls back to inherit rather than staying on an unsupported choice.
+    /// </summary>
+    /// <param name="options">New choice list.</param>
+    public void ReplaceOptions(IReadOnlyList<KeyedOption> options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        if (options.Count == 0)
+        {
+            throw new ArgumentException("A choice row needs at least one option.", nameof(options));
+        }
+
+        Options = options;
+        string? current = _get();
+        KeyedOption match = options.FirstOrDefault(option =>
+                               option.Key.Length == 0
+                                   ? string.IsNullOrEmpty(current)
+                                   : string.Equals(option.Key, current, StringComparison.Ordinal))
+                           ?? options[0];
+        if (!ReferenceEquals(match, _selectedOption))
+        {
+            _selectedOption = match;
+        }
+
+        if (match.Key.Length == 0 && !string.IsNullOrEmpty(current))
+        {
+            _set(null);
+        }
+
+        OnPropertyChanged(nameof(Options));
+        OnPropertyChanged(nameof(HasOptions));
+        OnPropertyChanged(nameof(SelectedOption));
+        OnPropertyChanged(nameof(IsOverridden));
+    }
+
     /// <summary>Clears this field back to inherit.</summary>
     public void Reset()
     {
@@ -256,10 +293,15 @@ public sealed class TitleGraphicsEditor
     /// <param name="value">Title override being edited.</param>
     /// <param name="global">Saved global configuration.</param>
     /// <param name="rendererKeys">Renderer keys the selected core reports.</param>
+    /// <param name="rendererKeysForCore">
+    /// Optional resolver for the renderer choices after the user changes the
+    /// per-title Core row. Null keeps the supplied renderer keys.
+    /// </param>
     public TitleGraphicsEditor(
         TitleOverride value,
         EmulatorSettings global,
-        IReadOnlyList<string> rendererKeys)
+        IReadOnlyList<string> rendererKeys,
+        Func<string?, IReadOnlyList<string>>? rendererKeysForCore = null)
     {
         ArgumentNullException.ThrowIfNull(value);
         ArgumentNullException.ThrowIfNull(global);
@@ -278,10 +320,10 @@ public sealed class TitleGraphicsEditor
             new(string.Empty, "Inherit (" + FilterLabel(global.Filter) + ")"),
             .. XemuPresentationFilter.All.Select(filter => new KeyedOption(filter.Key, filter.Label)),
         ];
-        KeyedOption[] rendererOptions =
+        KeyedOption[] RendererOptionsFor(IReadOnlyList<string> keys) =>
         [
             new(string.Empty, "Inherit (" + RendererLabel(global.Graphics.Renderer) + ")"),
-            .. RendererKeys(rendererKeys).Select(key => new KeyedOption(key, RendererLabel(key))),
+            .. RendererKeys(keys).Select(key => new KeyedOption(key, RendererLabel(key))),
         ];
         KeyedOption[] presentModeOptions =
         [
@@ -369,9 +411,42 @@ public sealed class TitleGraphicsEditor
             new(EepromSettings.VideoAspectWidescreen, "Widescreen"),
             new(EepromSettings.VideoAspectLetterbox, "Letterbox"),
         ];
+        KeyedOption[] coreOptions =
+        [
+            new(
+                string.Empty,
+                "Inherit (" + EmulatorSettings.CoreSelectionLabel(global.CoreSelection, global.XemuCorePath) + ")"),
+            new(CoreCapabilities.CoreXGrid, "Primary core (xgrid)"),
+            new(CoreCapabilities.CoreXBased, "Secondary core (xbased)"),
+        ];
+
+        TitleFieldRow rendererRow = ChoiceRow(
+            "renderer",
+            "Renderer",
+            "The list follows the selected core's reported renderers.",
+            RendererOptionsFor(rendererKeys),
+            () => _value.Graphics?.Renderer,
+            key => SetGraphics(graphics => graphics.Renderer = key));
+        TitleFieldRow coreRow = ChoiceRow(
+            "core",
+            "Core",
+            "Which emulation core launches this title; Inherit follows the global Settings selection.",
+            coreOptions,
+            () => _value.Core,
+            key =>
+            {
+                _value.Core = key;
+                rendererRow.ReplaceOptions(RendererOptionsFor(
+                    rendererKeysForCore?.Invoke(_value.Core) ?? rendererKeys));
+            });
 
         var groups = new List<TitleFieldGroup>
         {
+            new(
+                "Core",
+                [
+                    coreRow,
+                ]),
             new(
                 "Memory and presentation",
                 [
@@ -393,13 +468,7 @@ public sealed class TitleGraphicsEditor
             new(
                 "Renderer and frame pacing",
                 [
-                    ChoiceRow(
-                        "renderer",
-                        "Renderer",
-                        "The list follows the selected core's reported renderers.",
-                        rendererOptions,
-                        () => _value.Graphics?.Renderer,
-                        key => SetGraphics(graphics => graphics.Renderer = key)),
+                    rendererRow,
                     ChoiceRow(
                         "present-mode",
                         "Present mode",

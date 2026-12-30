@@ -127,10 +127,13 @@ covers remain local or downloaded still images, never core frames.
 - The game menu contains: **Launch / Resume**, **Game info…**, **Set cover…**,
   **Remove custom cover**, **Rename…**, **Notes…**, **Collections**,
   **Mark completed**, **Mark broken**, **Hide from library**, **Open folder**,
-  **Copy title ID**, **Copy path**, **Reset play time**, **Per-title settings**,
+  **Copy title ID**, **Copy path**, **Reset play time**, **Game settings...**,
+  **Core** (inherit global core, primary xgrid or secondary xbased),
   **Save states** (boot with last state, choose a state, slots 1-4),
   **Manage patches**, **Clear shader cache**,
-  **Create desktop shortcut** and **Create Start-menu shortcut**.
+  **Create desktop shortcut** and **Create Start-menu shortcut**. The **Core**
+  submenu saves the per-title choice immediately and leaves the other per-title
+  settings untouched.
 - Batch actions add the selection to a collection, hide it, reset play time,
   clear each title's shader cache or copy the resolved title IDs.
 
@@ -143,7 +146,9 @@ time, last played, date added, notes, cover provenance and render-test state.
 It never opens the game image for writing. The panel also shows the selected
 title's shader-cache file count, size and last use, with **Refresh** and
 **Clear this title**; the global cache budget and trim remain on the Settings
-page.
+page. When the built-in curated core list has an entry for the title, the panel
+shows the suggested core and its reason as a suggestion only; it never changes
+the global or per-title choice.
 
 ## Notes, custom titles and flags
 
@@ -331,15 +336,22 @@ image path.
 The row's quick selectors set guest memory (64, 128 or 256 MB experimental), the
 renderer, texture filtering, the presentation filter, shader preset and shader
 preset parameters. The gear button opens
-**Per-title settings**: every graphics field can be inherited, overridden or
-reset individually, the effective configuration can be compared with the global
-one and copied, and an optional input profile can replace the global bindings,
-player assignment and stick options for that title.
+**Per-title settings**: the **Core** row can force the primary xgrid core or the
+secondary xbased core (Core2) for that title or inherit the global choice.
+Every graphics field can be inherited, overridden or reset individually, the
+effective configuration can be compared with the global one and copied, and an
+optional input profile can replace the global bindings, player assignment and
+stick options for that title. The renderer list follows the core the title will
+launch with and refreshes when the Core row changes; a saved renderer the core
+cannot offer falls back to inherit.
 
-Unset values inherit the global configuration. The renderer list follows the
-core's reported capabilities, and an override the selected core cannot honour
-falls back to inherit. Overrides apply when the title is launched from the
-Library or **Open Disc**.
+Right-click a library game and choose **Game settings...** to open this surface
+directly; **Core** in the same menu switches inherit/primary/secondary and saves
+immediately. If the curated best-core list has a suggestion for the title, the
+dialog shows it as a note only and never replaces an explicit Core choice.
+
+Unset values inherit the global configuration. Overrides apply when the title
+is launched from the Library or **Open Disc**.
 
 ## Missing games
 

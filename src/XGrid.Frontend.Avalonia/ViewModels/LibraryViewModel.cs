@@ -573,6 +573,7 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
         }
 
         item.EnsureHoverPreviewLoaded();
+        ResolveLibraryIdentity(item);
         var window = new GameInfoWindow(item, Shell);
         await window.ShowDialog(owner).ConfigureAwait(true);
     }
@@ -1917,6 +1918,51 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
         ResolveLibraryIdentity(item);
         Shell.Settings.OpenTitleSettings(item.Game);
         Shell.NavigateTo(PageKind.Settings);
+    }
+
+    /// <summary>Public command: opens the direct per-game settings dialog.</summary>
+    [RelayCommand]
+    private async Task OpenGameSettingsAsync()
+    {
+        GameListItem? item = SelectedGame;
+        if (item is null)
+        {
+            return;
+        }
+
+        ResolveLibraryIdentity(item);
+        await Shell.OpenPerGameSettingsAsync(item.Game).ConfigureAwait(true);
+    }
+
+    /// <summary>
+    /// Public command: sets or clears the selected game's core override:
+    /// <c>xgrid</c>, <c>xbased</c>, or an empty string to inherit.
+    /// </summary>
+    /// <param name="core">Core id or empty to inherit.</param>
+    [RelayCommand]
+    private void SetGameCoreOverride(string? core)
+    {
+        GameListItem? item = SelectedGame;
+        if (item is null)
+        {
+            return;
+        }
+
+        ResolveLibraryIdentity(item);
+        Shell.SetPerGameCoreOverride(item.Game, core);
+    }
+
+    /// <summary>Returns the selected game's per-title core override, or null when it inherits.</summary>
+    public string? GetSelectedCoreOverride()
+    {
+        GameListItem? item = SelectedGame;
+        if (item is null)
+        {
+            return null;
+        }
+
+        ResolveLibraryIdentity(item);
+        return Shell.GetPerGameCoreOverride(item.Game);
     }
 
     /// <summary>Public command: clears the selected game's shader cache.</summary>

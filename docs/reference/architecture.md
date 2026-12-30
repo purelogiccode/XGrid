@@ -97,6 +97,12 @@ memory-unit folder, shader/HLE caches and save-state folder under the shell
 working directory (`hdd/`, `mu/`, `hle/`, `savestates/`) and writes screenshots
 to the shared `screenshots/` folder; its save files and save states are not
 interchangeable with the xemu-lineage core's HDD image or snapshots.
+Settings selects the default core (primary `xgrid`, secondary `xbased`, or an
+explicit binary) and reports missing paths and manifest details. A per-title
+`Core` value overrides that selection for one game; the Library context menu's
+**Core** submenu and **Game settings...** dialog save it immediately. The
+curated best-core catalog is a suggestion-only lookup keyed by title id; it
+never overrides an explicit per-title or global choice.
 
 ## Why the core is native
 

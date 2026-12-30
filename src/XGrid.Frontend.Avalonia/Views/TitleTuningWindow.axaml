@@ -35,6 +35,16 @@
           <StackPanel Margin="20" Spacing="16" MaxWidth="1040" HorizontalAlignment="Stretch">
             <TextBlock Text="Every field starts as inherit. Choose a value to override only that field for this title."
                        Classes="hint" TextWrapping="Wrap" />
+            <Border Classes="card"
+                    IsVisible="{Binding HasRecommendation}"
+                    BorderBrush="{DynamicResource XgAccentBrush}"
+                    BorderThickness="1">
+              <StackPanel Spacing="4">
+                <TextBlock Text="{Binding RecommendationHeading}" Classes="label" />
+                <TextBlock Text="{Binding RecommendationText}" Classes="body" TextWrapping="Wrap" />
+                <TextBlock Text="{Binding RecommendationNote}" Classes="hint" TextWrapping="Wrap" />
+              </StackPanel>
+            </Border>
             <ItemsControl ItemsSource="{Binding Graphics.Groups}">
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="vm:TitleFieldGroup">

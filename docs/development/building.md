@@ -273,8 +273,9 @@ control channel (`HELLO`, `PING`, playback, statistics/events/diagnostics,
 PNG screenshots, audio query and the supported picture options; unsupported
 commands return `ERR -2`) and draws every pixel itself. The tracked
 `core/xbased/` tree has no xbased executable target or UI code; only the core
-libraries, core tests and dependency fetcher remain. Point **Settings → Emulator
-binary** at `XGridCore2.exe` to launch it from the shell; its manifest
+libraries, core tests and dependency fetcher remain. Set **Settings > Emulator >
+Core** to **Secondary core (xbased)**, or choose **Explicit core binary path**
+at `XGridCore2.exe`, to launch it from the shell; its manifest
 (`core: "xbased"`) selects Core2's launch contract, which needs a disc image or
 game folder but no xemu firmware/HDD image.
 
@@ -294,7 +295,7 @@ dotnet run --project src/XGrid.Frontend.Avalonia
 
 `XemuPaths` looks for the core in this order:
 
-1. the explicit **Emulator binary** setting;
+1. the explicit **Core > Explicit core binary path** setting;
 2. `XGRID_CORE`;
 3. `core/xgrid/` beside the application (packaged layout);
 4. `core/dist/` found by walking up from the application or current directory;
@@ -344,7 +345,7 @@ for a development-only bundle. Every bundle also carries `XGrid.Cli`. See [Relea
 - The Avalonia shell builds normally with the .NET SDK on both platforms.
 - On Linux, build the core with `bash scripts/build-native-xemu.sh`. The shell
   finds `core/dist/XGridCore` automatically, or point it there with
-  `XGRID_CORE` or **Emulator binary**.
+  `XGRID_CORE` or **Core > Explicit core binary path**.
 - The `linux-x64` and `linux-arm64` release archives carry the Linux core under
   `core/xgrid/`. The shell runs it as a separate process with its own window.
   Build on the matching architecture; the script has no cross-compiler mode.
@@ -397,7 +398,7 @@ for a development-only bundle. Every bundle also carries `XGrid.Cli`. See [Relea
 | `Dependency "gmp" not found` | Install `libgmp-dev`. |
 | `ModuleNotFoundError: No module named 'yaml'` | Install PyYAML into the Python that runs meson. |
 | Vulkan not listed after build | The core was built with `-NoVulkan`/`--no-vulkan`, the macOS build did not pass `--vulkan`, or the Vulkan dependencies/subprojects could not be fetched. Re-run with Vulkan enabled; OpenGL still builds. |
-| Shell cannot find the core | Set **Emulator binary** or `XGRID_CORE`. |
+| Shell cannot find the core | Set **Core > Explicit core binary path**, choose Secondary for Core2, or set `XGRID_CORE`. |
 
 ## Related pages
 

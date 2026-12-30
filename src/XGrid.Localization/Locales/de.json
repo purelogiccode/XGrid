@@ -1501,6 +1501,12 @@
     "ui.use_a_square_gate_for_the_left_stick": "Use a square gate for the left stick",
     "ui.use_a_square_gate_for_the_right_stick": "Use a square gate for the right stick",
     "ui.action": "Action",
-    "ui.mouse_button": "Mouse button"
+    "ui.mouse_button": "Mouse button",
+    "ui.core": "Emulator-Kern",
+    "ui.choose_the_primary_xemu_lineage_core_the_secondary_xbased_core_core2_or_an_explicit_binary_path_per_title_settings_can_override_this_choice_for_one_game": "Wähle den primären xemu-Kern, den sekundären xbased-Kern (Core2) oder einen expliziten Binärpfad. Per-Titel-Einstellungen können diese Wahl für ein einzelnes Spiel überschreiben.",
+    "ui.default_emulation_core": "Standard-Emulationskern",
+    "ui.explicit_core_binary_path": "Pfad zur expliziten Kern-Binärdatei",
+    "ui.used_when_the_core_selection_is_explicit_core_binary": "Wird verwendet, wenn als Kernauswahl Explizite Kern-Binärdatei gewählt ist.",
+    "ui.path_to_an_emulator_binary_for_the_explicit_core_selection": "Pfad zu einer Emulator-Binärdatei für die explizite Kernauswahl"
   }
 }

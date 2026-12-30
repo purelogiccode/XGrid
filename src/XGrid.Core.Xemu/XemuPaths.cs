@@ -149,6 +149,41 @@ public static class XemuPaths
     }
 
     /// <summary>
+    /// Resolves the core selected by the settings: the primary core, the
+    /// secondary Core2, or an explicit binary path. The legacy <c>auto</c>
+    /// selection uses an explicit path when one is configured and the primary
+    /// core otherwise, preserving settings written before the selector existed.
+    /// </summary>
+    /// <param name="explicitPath">Configured explicit binary path, or null/empty.</param>
+    /// <param name="selection">
+    /// <c>primary</c>, <c>secondary</c>, <c>explicit</c>, or legacy <c>auto</c>.
+    /// </param>
+    /// <returns>The absolute core executable path, or null when it is missing.</returns>
+    public static string? ResolveCore(string? explicitPath, string? selection)
+    {
+        string normalized = (selection ?? string.Empty).Trim().ToLowerInvariant();
+        if (string.Equals(normalized, "secondary", StringComparison.Ordinal))
+        {
+            return FindSecondaryCore();
+        }
+
+        if (string.Equals(normalized, "primary", StringComparison.Ordinal))
+        {
+            return FindCore();
+        }
+
+        if (string.Equals(normalized, "explicit", StringComparison.Ordinal))
+        {
+            return !string.IsNullOrWhiteSpace(explicitPath) && File.Exists(explicitPath)
+                ? Path.GetFullPath(explicitPath)
+                : null;
+        }
+
+        // Empty/auto: keep the pre-selector behavior.
+        return FindCore(explicitPath);
+    }
+
+    /// <summary>
     /// Returns the directory that holds the development firmware images
     /// (<c>data/xemu</c> with the MCPX ROM, flash ROM, EEPROM and HDD), or null.
     /// </summary>

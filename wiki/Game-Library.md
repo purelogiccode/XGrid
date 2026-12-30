@@ -81,16 +81,19 @@ full controller map.
 Right-click a card, or select it and press **Shift+F10** or the Menu key, for
 the game menu: Launch/Resume, Game info, Set/Remove cover, Rename, Notes,
 Collections, completed/broken/hidden flags, Open folder, Copy title ID/path,
-Reset play time, Per-title settings, Save states (boot with the last state,
-choose a state, or use slots 1-4), Manage patches, Clear shader cache and
-shortcut creation. The clicked card is selected first.
+Reset play time, **Game settings...**, **Core** (inherit global core, primary
+xgrid or secondary xbased), Save states (boot with the last state, choose a
+state, or use slots 1-4), Manage patches, Clear shader cache and shortcut
+creation. The clicked card is selected first. **Core** saves the per-title
+choice immediately without disturbing the other per-title settings.
 
 **Game info** shows title, custom title, path, format, size, disc count, title
 ID, XBE version, certificate region, publisher, developer, genre, year, players,
 play time, last played, date added, notes, cover provenance and render-test
 state. It also shows the selected title's shader-cache file count, size and last
-use, with **Refresh** and **Clear this title**. The global cache budget and trim
-stay on the Settings page.
+use, with **Refresh** and **Clear this title**, and any curated core suggestion
+with its reason. The suggestion never changes the global or per-title choice.
+The global cache budget and trim stay on the Settings page.
 
 **Rename** stores a display title without renaming the file. **Notes** stores
 free-form text. The three flags drive the matching filters. User collections
@@ -161,9 +164,14 @@ control channel. **Ctrl+E** ejects; **F5** powers off.
 Per-title overrides live under **Settings → Titles** and are keyed by title ID
 when readable, otherwise by image path. Each row has quick memory, renderer,
 filtering, presentation-filter, shader-preset and shader-parameter selectors;
-the gear button opens the full nullable graphics delta and an optional input
-profile, with an effective-settings view and a comparison against the global
-configuration.
+the gear button opens the full nullable delta and an optional input profile,
+with an effective-settings view and a comparison against the global
+configuration. The **Core** row chooses Inherit, Primary core (xgrid) or
+Secondary core (xbased); the same dialog opens directly from **Game settings...**
+in the game menu, where the **Core** submenu also saves the choice immediately.
+The renderer list follows the core the title will launch with and refreshes when
+Core changes. Curated best-core suggestions appear as notes only and never
+override an explicit choice.
 
 Screenshots moved out of the library into their own page. Use **View →
 Screenshots** to browse them; click a picture to open it, right-click for

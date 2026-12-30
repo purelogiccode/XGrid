@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using XGrid.Core.Xemu;
+using XGrid.Frontend.Avalonia.Models;
 
 namespace XGrid.Frontend.Avalonia.Services;
 
@@ -42,6 +43,28 @@ public static class RendererChoices
 
         keys.Add(CoreCapabilities.RendererNull);
         return keys;
+    }
+
+    /// <summary>
+    /// Returns the renderer keys for the core that would launch a title,
+    /// honoring a per-title Core override or the global selection when
+    /// inherited.
+    /// </summary>
+    /// <param name="settings">Saved global settings.</param>
+    /// <param name="perTitleCore">Per-title Core id, or null/empty to inherit.</param>
+    /// <returns>The renderer keys the resolved core reports.</returns>
+    public static IReadOnlyList<string> KeysForSelection(EmulatorSettings settings, string? perTitleCore)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        string selection = NullSafe.Text(perTitleCore).Trim().ToLowerInvariant() switch
+        {
+            CoreCapabilities.CoreXBased => EmulatorSettings.CoreSelectionSecondary,
+            CoreCapabilities.CoreXGrid => EmulatorSettings.CoreSelectionPrimary,
+            _ => settings.CoreSelection,
+        };
+        CoreCapabilities? capabilities = CoreCapabilities.Read(
+            XemuPaths.ResolveCore(settings.XemuCorePath, selection));
+        return Keys(capabilities);
     }
 
     /// <summary>Returns the display label for a renderer key.</summary>

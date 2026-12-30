@@ -1526,7 +1526,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     /// </summary>
     private void RefreshCoreCapabilities()
     {
-        _coreCapabilities = CoreCapabilities.Read(XemuPaths.FindCore(Config.XemuCorePath));
+        _coreCapabilities = CoreCapabilities.Read(
+            XemuPaths.ResolveCore(Config.XemuCorePath, Config.CoreSelection));
         RefreshMediaService();
         _rendererState = RendererStateStore.Load();
         string requested = _launchOptions.Renderer ?? Config.Graphics.Renderer;
@@ -1581,7 +1582,14 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 return null;
             }
 
-            string? corePath = XemuPaths.FindCore(Config.XemuCorePath);
+            // The machine-less media service is a primary-core feature; when
+            // Core2 is selected, resolve the primary build instead.
+            string? corePath = string.Equals(
+                Config.CoreSelection,
+                EmulatorSettings.CoreSelectionSecondary,
+                StringComparison.Ordinal)
+                ? XemuPaths.FindCore()
+                : XemuPaths.ResolveCore(Config.XemuCorePath, Config.CoreSelection);
             if (string.IsNullOrWhiteSpace(corePath))
             {
                 _mediaServiceUnavailable = true;
@@ -1671,6 +1679,141 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                && host.TryBrowse(path, indices, out CoreMediaListing? listing, out _)
             ? listing
             : null;
+    }
+
+    /// <summary>Returns the per-title core override for a game, or null when it inherits.</summary>
+    /// <param name="game">Library entry.</param>
+    /// <returns><c>xgrid</c>, <c>xbased</c>, or null.</returns>
+    public string? GetPerGameCoreOverride(GameEntry game)
+    {
+        ArgumentNullException.ThrowIfNull(game);
+        Library.ResolveLibraryIdentity(game);
+        TitleOverride? stored = Config.FindTitleOverride(
+            game.Path,
+            game.TitleId == 0 ? null : game.TitleId);
+        return stored?.Core;
+    }
+
+    /// <summary>
+    /// Sets or clears the per-title core override for a game and saves settings
+    /// immediately. Used by the library context menu's Core submenu.
+    /// </summary>
+    /// <param name="game">Library entry.</param>
+    /// <param name="core"><c>xgrid</c>, <c>xbased</c>, or null/empty to inherit.</param>
+    /// <returns>True when settings were saved.</returns>
+    public bool SetPerGameCoreOverride(GameEntry game, string? core)
+    {
+        ArgumentNullException.ThrowIfNull(game);
+        Library.ResolveLibraryIdentity(game);
+        string? normalized = NullSafe.Text(core).Trim().ToLowerInvariant() switch
+        {
+            CoreCapabilities.CoreXGrid => CoreCapabilities.CoreXGrid,
+            CoreCapabilities.CoreXBased => CoreCapabilities.CoreXBased,
+            _ => null,
+        };
+        string key = TitleOverrideKey(game);
+        EmulatorSettings next = Config.Clone();
+        if (!next.TitleOverrides.TryGetValue(key, out TitleOverride? existing))
+        {
+            existing = new TitleOverride();
+        }
+        else
+        {
+            existing = existing.Clone();
+        }
+
+        existing.Core = normalized;
+        existing.Normalize();
+        if (existing.IsEmpty)
+        {
+            next.TitleOverrides.Remove(key);
+        }
+        else
+        {
+            next.TitleOverrides[key] = existing;
+        }
+
+        if (!SaveSettings(next))
+        {
+            ShowToast("Could not save the per-game core selection.");
+            return false;
+        }
+
+        ShowToast(normalized switch
+        {
+            CoreCapabilities.CoreXBased => "This game now uses the secondary core (xbased).",
+            CoreCapabilities.CoreXGrid => "This game now uses the primary core (xgrid).",
+            _ => "This game now inherits the global core selection.",
+        });
+        return true;
+    }
+
+    /// <summary>
+    /// Opens the per-title settings dialog directly for a library game and
+    /// saves the edited override when the user applies it.
+    /// </summary>
+    /// <param name="game">Library entry.</param>
+    public async Task OpenPerGameSettingsAsync(GameEntry game)
+    {
+        ArgumentNullException.ThrowIfNull(game);
+        Library.ResolveLibraryIdentity(game);
+        Window? owner = Dialogs.Window;
+        if (owner is null)
+        {
+            return;
+        }
+
+        string key = TitleOverrideKey(game);
+        TitleOverride working = Config.FindTitleOverride(
+                game.Path,
+                game.TitleId == 0 ? null : game.TitleId)?.Clone()
+            ?? new TitleOverride();
+        working.Normalize();
+
+        IReadOnlyList<string> rendererKeys = RendererChoices.KeysForSelection(Config, working.Core);
+        var tuning = new TitleTuningViewModel(
+            game.Title,
+            key,
+            working,
+            Config,
+            rendererKeys,
+            ReadInputPreview,
+            TryPulseRumble,
+            CoreRecommendationCatalog.Find(game.TitleId),
+            core => RendererChoices.KeysForSelection(Config, core));
+        bool saved = await TitleTuningWindow.ShowAsync(owner, tuning).ConfigureAwait(true);
+        if (!saved)
+        {
+            return;
+        }
+
+        TitleOverride updated = tuning.Build();
+        EmulatorSettings next = Config.Clone();
+        if (updated.IsEmpty)
+        {
+            next.TitleOverrides.Remove(key);
+        }
+        else
+        {
+            next.TitleOverrides[key] = updated;
+        }
+
+        if (SaveSettings(next))
+        {
+            ShowToast("Game settings saved.");
+        }
+        else
+        {
+            ShowToast("Could not save game settings.");
+        }
+    }
+
+    private static string TitleOverrideKey(GameEntry game)
+    {
+        string key = game.HasDistinctTitleId
+            ? EmulatorSettings.TitleIdKey(game.TitleId)
+            : EmulatorSettings.NormalizeTitleKey(game.Path);
+        return EmulatorSettings.CanonicalTitleKey(key);
     }
 
     /// <summary>Saves the supplied settings, applying them immediately.</summary>

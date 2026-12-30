@@ -1,0 +1,66 @@
+using System;
+using System.Collections.Generic;
+using XGrid.Core.Xemu;
+
+namespace XGrid.Frontend.Avalonia.Services;
+
+/// <summary>
+/// One curated recommendation for the best emulation core on a title.
+/// </summary>
+/// <param name="TitleId">XBE certificate title id.</param>
+/// <param name="Title">Display name used to keep the list readable.</param>
+/// <param name="Core">Recommended core id: <c>xgrid</c> or <c>xbased</c>.</param>
+/// <param name="Reason">Short explanation shown beside the suggestion.</param>
+public sealed record CoreRecommendation(uint TitleId, string Title, string Core, string Reason)
+{
+    /// <summary>Gets a value indicating whether the entry recommends Core2.</summary>
+    public bool RecommendsSecondary =>
+        string.Equals(Core, CoreCapabilities.CoreXBased, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Gets the user-facing label for the recommended core.</summary>
+    public string CoreLabel => RecommendsSecondary ? "Secondary (xbased)" : "Primary (xgrid)";
+}
+
+/// <summary>
+/// Curated map from XBE title id to the core that works best for that title.
+/// The list starts empty on purpose: an entry is added only after the title has
+/// been checked on both cores and the reason is recorded. Recommendations are
+/// suggestions only; they never override a per-title Core value or the global
+/// Settings core selection.
+/// </summary>
+public static class CoreRecommendationCatalog
+{
+    /// <summary>Gets the curated entries, in no particular order.</summary>
+    public static IReadOnlyList<CoreRecommendation> Entries { get; } = [];
+
+    /// <summary>Finds the suggestion for one title id.</summary>
+    /// <param name="titleId">XBE certificate title id, or 0 when unknown.</param>
+    /// <returns>The curated recommendation, or null when the title has none.</returns>
+    public static CoreRecommendation? Find(uint titleId)
+    {
+        return Find(Entries, titleId);
+    }
+
+    /// <summary>Finds a suggestion in a supplied catalog list.</summary>
+    /// <param name="entries">Catalog entries to search.</param>
+    /// <param name="titleId">XBE certificate title id, or 0 when unknown.</param>
+    /// <returns>The matching recommendation, or null.</returns>
+    internal static CoreRecommendation? Find(IReadOnlyList<CoreRecommendation> entries, uint titleId)
+    {
+        ArgumentNullException.ThrowIfNull(entries);
+        if (titleId == 0)
+        {
+            return null;
+        }
+
+        for (int index = 0; index < entries.Count; index++)
+        {
+            if (entries[index].TitleId == titleId)
+            {
+                return entries[index];
+            }
+        }
+
+        return null;
+    }
+}

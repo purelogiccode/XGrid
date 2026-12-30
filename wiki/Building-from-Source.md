@@ -67,8 +67,10 @@ Use `-Clean`/`--clean` for a clean rebuild.
 dotnet run --project src/XGrid.Frontend.Avalonia
 ```
 
-The shell finds the core in this order: explicit **Emulator binary**,
-`XGRID_CORE`, `core/xgrid/`, `core/dist/` walking up, then `data/xemu/`.
+The shell finds the primary core in this order: explicit **Core > Explicit
+core binary path**, `XGRID_CORE`, `core/xgrid/`, `core/dist/` walking up, then
+`data/xemu/`. Choose **Secondary** for `core/xgrid2/` or `core/dist/xgrid2/`,
+or set `XGRID_CORE2`.
 
 Both native build scripts copy the bundled `.slangp` presets into
 `core/dist/presets/`. The optional Vulkan preset runtime is not committed.

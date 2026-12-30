@@ -54,7 +54,8 @@ did-not-launch, black-frame and no-capture outcomes.
 | Vulkan shader presets | Supported through the optional librashader 0.12.0 runtime on Vulkan; bundled CRT presets and parameter tuning. Windows packages ship `librashader.dll` and the presets; Linux and macOS load a runtime built from the pinned source when provided |
 | Core FPS, diagnostics and stats overlays | Supported; the core draws them over its own picture and the shell only selects them. Live statistics are also on the Activity page. |
 | EEPROM console profile (region, language, video standard, video/audio flags, DVD region) | Supported; applied at launch to the configured EEPROM, preserving its serial, MAC and keys |
-| Per-title override (memory, graphics delta, console video flags, input profile) | Supported |
+| Core selection (primary xemu-lineage, secondary xbased Core2, explicit binary) | Supported in Settings; missing binaries and manifest mismatches report before launch. Core2 support is limited to its manifest features and launch validation. |
+| Per-title override (core, memory, graphics delta, console video flags, input profile) | Supported; core is chosen under **Game settings...** or the Library **Core** context submenu. |
 | Disc swap while running | Supported through the core control channel |
 | Xbox System Link over the internet | Supported for two to four XGrid consoles with the same System Link title through the lobby; validated with a four-console Halo: Combat Evolved relay session on the production lobby and with Halo 2 |
 | Xbox Live via Insignia | Supported through the **Xbox Live (Insignia)** network profile on a normal launch: core NAT DHCP DNS override, Settings → Network connectivity test, Live badges for 216 supported titles and System Link warnings. Insignia is an external service; supported titles, dashboard `D:1.00.5960.01` and account setup come from insignia.live |

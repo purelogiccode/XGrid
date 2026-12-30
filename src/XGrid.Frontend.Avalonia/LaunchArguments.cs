@@ -350,6 +350,7 @@ public sealed record LaunchArguments
         if (CorePath is not null)
         {
             settings.XemuCorePath = CorePath;
+            settings.CoreSelection = EmulatorSettings.CoreSelectionExplicit;
         }
 
         if (Renderer is not null)

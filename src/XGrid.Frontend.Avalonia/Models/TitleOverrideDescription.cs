@@ -90,6 +90,11 @@ public static class TitleOverrideDescription
             parts.Add(label + ": " + value);
         }
 
+        if (normalized.Core is { } core)
+        {
+            Add("Core", CoreIdLabel(core));
+        }
+
         if (normalized.RamMb is { } ram)
         {
             Add("Guest memory", RamLabel(ram));
@@ -314,6 +319,11 @@ public static class TitleOverrideDescription
 
         var lines = new List<Line>
         {
+            new(
+                "Core",
+                CoreLabel(global),
+                CoreLabel(effective),
+                !string.Equals(CoreKey(global), CoreKey(effective), StringComparison.Ordinal)),
             new(
                 "Guest memory",
                 RamLabel(global.RamMb),
@@ -542,6 +552,39 @@ public static class TitleOverrideDescription
                 normalized.Input is not null),
         };
         return lines;
+    }
+
+    private static string CoreIdLabel(string core)
+    {
+        return string.Equals(core, CoreCapabilities.CoreXBased, StringComparison.Ordinal)
+            ? "Secondary (xbased)"
+            : "Primary (xgrid)";
+    }
+
+    private static string CoreKey(EmulatorSettings settings)
+    {
+        if (string.Equals(settings.CoreSelection, EmulatorSettings.CoreSelectionSecondary, StringComparison.Ordinal))
+        {
+            return CoreCapabilities.CoreXBased;
+        }
+
+        if (string.Equals(settings.CoreSelection, EmulatorSettings.CoreSelectionExplicit, StringComparison.Ordinal))
+        {
+            return "explicit:" + settings.XemuCorePath;
+        }
+
+        if (string.Equals(settings.CoreSelection, EmulatorSettings.CoreSelectionAuto, StringComparison.Ordinal)
+            && !string.IsNullOrWhiteSpace(settings.XemuCorePath))
+        {
+            return "explicit:" + settings.XemuCorePath;
+        }
+
+        return CoreCapabilities.CoreXGrid;
+    }
+
+    private static string CoreLabel(EmulatorSettings settings)
+    {
+        return EmulatorSettings.CoreSelectionLabel(settings.CoreSelection, settings.XemuCorePath);
     }
 
     private static string RamLabel(int megabytes)

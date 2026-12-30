@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using XGrid.Core.Xemu;
+using XGrid.Frontend.Avalonia.Models;
 using XGrid.Frontend.Avalonia.Services;
 using Xunit;
 
@@ -58,6 +59,28 @@ public sealed class RendererChoicesTests : IDisposable
             [CoreCapabilities.RendererAuto, CoreCapabilities.RendererVulkan],
             RendererChoices.Keys(xbased));
         Assert.Contains("Vulkan", RendererChoices.Hint(xbased), StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void KeysForSelection_ReadsTheConfiguredCoreManifest()
+    {
+        File.WriteAllText(
+            Path.Combine(_directory, CoreCapabilities.FileName),
+            """{"core":"xbased","renderers":["VULKAN"]}""");
+        string core = Path.Combine(_directory, "XGridCore2.exe");
+        File.WriteAllBytes(core, []);
+        var settings = new EmulatorSettings
+        {
+            CoreSelection = EmulatorSettings.CoreSelectionExplicit,
+            XemuCorePath = core,
+        };
+
+        Assert.Equal(
+            [CoreCapabilities.RendererAuto, CoreCapabilities.RendererVulkan],
+            RendererChoices.KeysForSelection(settings, null));
+        Assert.Equal(
+            [CoreCapabilities.RendererAuto, CoreCapabilities.RendererVulkan],
+            RendererChoices.KeysForSelection(settings, "unknown"));
     }
 
     [Fact]

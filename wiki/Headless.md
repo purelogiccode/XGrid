@@ -68,7 +68,7 @@ spaces is reassembled first. A `.bin` uses the firmware configured in
 | Switch | Meaning |
 | --- | --- |
 | `--disc <path>` | Disc image to insert and boot. |
-| `--core <path>` | Emulator binary for this run. |
+| `--core <path>` | Explicit emulator binary for this run. |
 | `--data-dir <path>` | Shell data folder for this run. |
 | `--locale <code>` | UI language for this run (`en`, `de`, `ja`, `pt-br`, ...). |
 | `--bios`, `--mcpx`, `--eeprom`, `--hdd` | Firmware and storage overrides. |

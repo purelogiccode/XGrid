@@ -23,6 +23,13 @@ namespace XGrid.Frontend.Avalonia.Models;
 /// </remarks>
 public sealed class TitleOverride
 {
+    /// <summary>
+    /// Gets or sets the per-title core: <c>xgrid</c> (primary) or
+    /// <c>xbased</c> (secondary Core2). Null inherits the global core
+    /// selection.
+    /// </summary>
+    public string? Core { get; set; }
+
     /// <summary>Gets or sets the per-title guest RAM size in megabytes.</summary>
     public int? RamMb { get; set; }
 
@@ -65,6 +72,7 @@ public sealed class TitleOverride
     {
         return new TitleOverride
         {
+            Core = Core,
             RamMb = RamMb,
             Filter = Filter,
             Renderer = Renderer,
@@ -77,7 +85,8 @@ public sealed class TitleOverride
 
     /// <summary>Returns true when the override carries no value at all.</summary>
     public bool IsEmpty =>
-        RamMb is null
+        Core is null
+        && RamMb is null
         && Filter is null
         && Renderer is null
         && Filtering is null
@@ -95,6 +104,12 @@ public sealed class TitleOverride
     /// </summary>
     public void Normalize()
     {
+        Core = NullSafe.Text(Core).Trim().ToLowerInvariant() switch
+        {
+            CoreCapabilities.CoreXGrid => CoreCapabilities.CoreXGrid,
+            CoreCapabilities.CoreXBased => CoreCapabilities.CoreXBased,
+            _ => null,
+        };
         RamMb = RamMb is 64 or 128 or 256 ? RamMb : null;
 
         string? filter = Filter?.Trim().ToLowerInvariant();
@@ -129,6 +144,13 @@ public sealed class TitleOverride
     {
         ArgumentNullException.ThrowIfNull(target);
         MigrateLegacyGraphics();
+        if (Core is { } core)
+        {
+            target.CoreSelection = string.Equals(core, CoreCapabilities.CoreXBased, StringComparison.Ordinal)
+                ? EmulatorSettings.CoreSelectionSecondary
+                : EmulatorSettings.CoreSelectionPrimary;
+        }
+
         if (RamMb is { } ram)
         {
             target.RamMb = ram;
@@ -150,7 +172,14 @@ public sealed class TitleOverride
     /// <summary>Builds a one-line summary for the settings list.</summary>
     public string Describe()
     {
-        var parts = new List<string>(4);
+        var parts = new List<string>(5);
+        if (Core is not null)
+        {
+            parts.Add(string.Equals(Core, CoreCapabilities.CoreXBased, StringComparison.Ordinal)
+                ? "secondary core (xbased)"
+                : "primary core (xgrid)");
+        }
+
         if (RamMb is not null)
         {
             parts.Add(RamMb.Value + " MB");

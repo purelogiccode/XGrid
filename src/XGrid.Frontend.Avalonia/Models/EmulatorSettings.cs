@@ -279,10 +279,28 @@ public sealed class EmulatorSettings
     /// </summary>
     public string Language { get; set; } = Localizer.SystemLocale;
 
+    /// <summary>Legacy selection: explicit path when set, otherwise primary.</summary>
+    public const string CoreSelectionAuto = "auto";
+
+    /// <summary>Use the primary xemu-lineage core.</summary>
+    public const string CoreSelectionPrimary = "primary";
+
+    /// <summary>Use the secondary xbased core (Core2).</summary>
+    public const string CoreSelectionSecondary = "secondary";
+
+    /// <summary>Use the binary in <see cref="XemuCorePath"/>.</summary>
+    public const string CoreSelectionExplicit = "explicit";
+
     /// <summary>
-    /// Gets or sets an explicit xemu executable path. Empty resolves the
-    /// packaged <c>core/xgrid/XGridCore.exe</c> and then the repository's
-    /// <c>data/xemu/XGridCore.exe</c>.
+    /// Gets or sets which core launches by default: <c>primary</c>,
+    /// <c>secondary</c>, <c>explicit</c>, or legacy <c>auto</c>.
+    /// </summary>
+    public string CoreSelection { get; set; } = CoreSelectionAuto;
+
+    /// <summary>
+    /// Gets or sets an explicit core executable path. Used when
+    /// <see cref="CoreSelection"/> is <c>explicit</c> (or legacy <c>auto</c>
+    /// with a path set). Empty falls back to the packaged or development core.
     /// </summary>
     public string XemuCorePath { get; set; } = string.Empty;
 
@@ -469,6 +487,30 @@ public sealed class EmulatorSettings
         return effective;
     }
 
+    /// <summary>Returns a human-readable label for a core selection key.</summary>
+    /// <param name="selection">Selection key: primary, secondary, explicit or auto.</param>
+    /// <param name="explicitPath">Explicit core path used by the explicit/auto rows.</param>
+    /// <returns>A short label for settings and per-title fields.</returns>
+    public static string CoreSelectionLabel(string? selection, string? explicitPath = null)
+    {
+        string normalized = NullSafe.Text(selection).Trim().ToLowerInvariant();
+        if (string.Equals(normalized, CoreSelectionSecondary, StringComparison.Ordinal))
+        {
+            return "Secondary (xbased)";
+        }
+
+        if (string.Equals(normalized, CoreSelectionExplicit, StringComparison.Ordinal)
+            || (!string.Equals(normalized, CoreSelectionPrimary, StringComparison.Ordinal)
+                && !string.IsNullOrWhiteSpace(explicitPath)))
+        {
+            return string.IsNullOrWhiteSpace(explicitPath)
+                ? "Explicit core (not set)"
+                : "Explicit (" + explicitPath + ")";
+        }
+
+        return "Primary (xgrid)";
+    }
+
     /// <summary>Creates an independent copy of these settings.</summary>
     public EmulatorSettings Clone()
     {
@@ -487,6 +529,7 @@ public sealed class EmulatorSettings
             MediaReadahead = MediaReadahead,
             Accent = Accent,
             Language = Language,
+            CoreSelection = CoreSelection,
             XemuCorePath = XemuCorePath,
             ShowFpsOverlay = ShowFpsOverlay,
             ShowDiagnosticOverlay = ShowDiagnosticOverlay,
@@ -591,6 +634,13 @@ public sealed class EmulatorSettings
     public void Normalize()
     {
         SchemaVersion = CurrentSchemaVersion;
+        CoreSelection = NullSafe.Text(CoreSelection).Trim().ToLowerInvariant() switch
+        {
+            CoreSelectionPrimary => CoreSelectionPrimary,
+            CoreSelectionSecondary => CoreSelectionSecondary,
+            CoreSelectionExplicit => CoreSelectionExplicit,
+            _ => CoreSelectionAuto,
+        };
         RamMb = RamMb is 128 or 256 ? RamMb : 64;
         MediaReadahead = Math.Clamp(MediaReadahead, 0, MaxMediaReadahead);
         AutoSaveStateIntervalMinutes = Math.Clamp(

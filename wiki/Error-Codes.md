@@ -18,7 +18,9 @@ Start with the **Activity** page and the rolling log; both hold the full message
 | Settings could not be read | XGrid moves the file to `settings.json.bak` and uses defaults. Restore it if needed. |
 | Settings use a newer schema | XGrid moves the file to `settings.json.newer` and uses defaults. Update XGrid to load it. |
 | Settings are not accessible | Fix data-folder permissions. |
-| Emulator binary was not found | Set **Emulator binary**, `XGRID_CORE`, or install the packaged core. |
+| Emulator binary was not found | Set **Core** to Primary or **Explicit core binary path**, set `XGRID_CORE`, or install the packaged core. |
+| Secondary xbased core (XGridCore2) was not found | Build Core2, set `XGRID_CORE2`, or select another core in **Settings > Emulator**. |
+| Configured core binary was not found | Choose an existing binary under **Settings > Emulator > Explicit core binary path**. |
 | Choose a BIOS image first | Configure the BIOS in **Settings → System**. |
 | Firmware is not configured yet | Same as above. |
 

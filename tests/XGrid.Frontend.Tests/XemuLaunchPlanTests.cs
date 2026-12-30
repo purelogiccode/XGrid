@@ -1392,6 +1392,47 @@ public sealed class XemuLaunchPlanTests : IDisposable
     }
 
     [Fact]
+    public void Create_UsesAnExplicitCoreSelectionForTheXBasedBinary()
+    {
+        string coreDirectory = Path.Combine(_root, "xbased-explicit-core");
+        Directory.CreateDirectory(coreDirectory);
+        string core = Path.Combine(coreDirectory, "XGridCore2.exe");
+        File.WriteAllBytes(core, [0]);
+        File.WriteAllText(
+            Path.Combine(coreDirectory, CoreCapabilities.FileName),
+            """{"core":"xbased","version":"1.4.10","build":"abc123","renderers":["VULKAN"],"audioDrivers":["sdl"],"features":["playback","present","input"]}""");
+        var settings = new EmulatorSettings
+        {
+            CoreSelection = EmulatorSettings.CoreSelectionExplicit,
+            XemuCorePath = core,
+            DvdPath = Path.Combine(_root, "media", "game.iso"),
+        };
+
+        XemuLaunchSettings launch = XemuLaunchPlan.Create(
+            settings, null, 640, 480, Path.Combine(_root, "work"));
+
+        Assert.Equal(Path.GetFullPath(core), launch.CorePath);
+        Assert.True(launch.IsXBased);
+        Assert.Equal(XemuLaunchSettings.CoreFlavorXBased, launch.CoreFlavor);
+        Assert.Empty(launch.Validate());
+    }
+
+    [Fact]
+    public void DescribeProblem_ReportsAMissingExplicitCore()
+    {
+        var settings = Settings();
+        settings.CoreSelection = EmulatorSettings.CoreSelectionExplicit;
+        settings.XemuCorePath = Path.Combine(_root, "missing", "XGridCore.exe");
+
+        string? problem = XemuLaunchPlan.DescribeProblem(
+            settings, null, Path.Combine(_root, "work"));
+
+        Assert.Equal(
+            "The configured core binary was not found. Choose an existing path in Settings.",
+            problem);
+    }
+
+    [Fact]
     public void DescribeProblem_RejectsChihiroForTheXBasedCore()
     {
         string coreDirectory = Path.Combine(_root, "xbased-core");
