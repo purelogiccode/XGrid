@@ -109,11 +109,12 @@ See [Network play](Network-Play).
 - **Core2 capability gating** - with the secondary xbased core selected, a
   notice appears at the top of System and controls for features Core2 does not
   provide are hidden: xemu firmware and HDD files, save-state session switches,
-  audio DSP switches, Chihiro, developer/gdbstub, LAN/NAT forwarding,
+  audio DSP switches, Chihiro, developer/gdbstub, LAN adapter (pcap) controls,
   HDR and exclusive fullscreen. Core2 supports the
   console profile when its manifest lists `console-profile`,
   **Preferred Vulkan GPU** when it lists `vulkan-device`, **Shader runtime**
-  when it lists `shader-runtime`, and video recording
+  when it lists `shader-runtime`, NAT port forwarding when it lists
+  `network-port-forward`, and video recording
   (MJPEG AVI with 48 kHz stereo PCM audio) when it lists `recording`.
   Core2 draws the diagnostics/stats overlays and honours overlay style when its
   manifest lists those features, and provides input recording, TAS studio and
@@ -237,7 +238,8 @@ settings. See [Input recording and replay](Input-Recording).
   80, 443 or 3074.
 - **NAT port forwarding** - semicolon-separated `host:guest:protocol` rules
   (for example `3074:3074:udp; 80:80:tcp`) forwarded through the core NAT by the
-  Default and Insignia profiles.
+  Default and Insignia profiles. Core2 supports up to 32 rules when its manifest
+  lists `network-port-forward`.
 
 System Link and Insignia are mutually exclusive per launch; System Link rooms
 ignore the Insignia profile and warn for Live-enabled titles. XGrid stores no

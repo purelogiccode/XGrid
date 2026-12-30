@@ -158,8 +158,11 @@ file, otherwise it loads librashader beside `XGridCore2.exe` or from the
 platform search (patch 0020); its manifest advertises `shader-runtime`. Core2
 maps the shell's LAN network profile to
 xbased's UDP LAN backend (`net=lan`, manifest feature `network-lan-udp`) and
-omits the primary pcap adapter field; NAT port forwarding and the System Link
-tunnel remain rejected. Core2's WAV capture drains its APU ring to a 48 kHz
+omits the primary pcap adapter field; for the Default and Insignia profiles it
+maps NAT port-forward rules to `hostfwd=HOST:GUEST:PROTO` core options
+(manifest feature `network-port-forward`, patch 0021) which xbased applies with
+libslirp's `slirp_add_hostfwd`; the System Link tunnel remains rejected. Core2's
+WAV capture drains its APU ring to a 48 kHz
 16-bit PCM file, using the six-channel extensible header for 5.1 captures
 (manifest feature `audio-wav`, patch 0015). Core2's `Console2` window forwards the F6/F7/F9/P/F10 shortcuts and Esc as
 coded host events, handles F8, F11, Alt+Enter and Space locally, and emits

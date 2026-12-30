@@ -266,6 +266,9 @@ public sealed record XemuLaunchSettings
     /// <summary>The LAN adapter profile backed by the core pcap network backend.</summary>
     public const string NetworkProfileLan = "lan";
 
+    /// <summary>Maximum NAT port-forward rules supported by the secondary core.</summary>
+    public const int Core2MaxNatForwardPorts = 32;
+
     /// <summary>
     /// Gets the network profile selected for this launch: <c>default</c>,
     /// <c>systemLink</c>, <c>insignia</c> or <c>lan</c>.
@@ -818,9 +821,10 @@ public sealed record XemuLaunchSettings
                 errors.Add("The secondary xbased core does not support the shell's System Link tunnel yet.");
             }
 
-            if (NatForwardPorts.Count > 0)
+            if (NatForwardPorts.Count > Core2MaxNatForwardPorts)
             {
-                errors.Add("The secondary xbased core does not support NAT port forwarding yet.");
+                errors.Add(
+                    $"The secondary xbased core supports at most {Core2MaxNatForwardPorts} NAT port-forward rules.");
             }
 
             if (!string.IsNullOrWhiteSpace(PcapInterface))

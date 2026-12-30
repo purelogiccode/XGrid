@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.IO.MemoryMappedFiles;
+using System.Linq;
 using System.Runtime.InteropServices;
 using XGrid.Core.Xemu;
 using Xunit;
@@ -651,6 +652,47 @@ public sealed class XemuCoreHostingTests : IDisposable
         Assert.Equal("1", VSyncArgument(settings with { VSync = true }));
         Assert.Equal("1", VSyncArgument(settings with { PresentMode = "vsync" }));
         Assert.Equal("0", VSyncArgument(settings with { VSync = false, PresentMode = "auto" }));
+    }
+
+    [Fact]
+    public void BuildCore2Arguments_MapsNatPortForwards()
+    {
+        var settings = new XemuLaunchSettings
+        {
+            CoreFlavor = XemuLaunchSettings.CoreFlavorXBased,
+            WorkingDirectory = @"C:\xgrid\work",
+            DvdPath = @"C:\games\game.iso",
+            NetworkProfile = XemuLaunchSettings.NetworkProfileInsignia,
+            NatForwardPorts =
+            [
+                new XemuPortForward(3074, 3074, "udp"),
+                new XemuPortForward(8080, 80, "tcp"),
+            ],
+        };
+
+        IReadOnlyList<string> arguments = XemuCoreProcess.BuildCore2Arguments(settings);
+
+        Assert.Contains(arguments, value => string.Equals(value, "net=nat", StringComparison.Ordinal));
+        Assert.Contains(arguments, value => string.Equals(value, "hostfwd=3074:3074:udp", StringComparison.Ordinal));
+        Assert.Contains(arguments, value => string.Equals(value, "hostfwd=8080:80:tcp", StringComparison.Ordinal));
+        Assert.DoesNotContain(
+            settings.Validate(),
+            error => error.Contains("NAT port-forward", StringComparison.Ordinal));
+
+        IReadOnlyList<string> lan = XemuCoreProcess.BuildCore2Arguments(
+            settings with { NetworkProfile = XemuLaunchSettings.NetworkProfileLan });
+        Assert.Contains(lan, value => string.Equals(value, "net=lan", StringComparison.Ordinal));
+        Assert.DoesNotContain(lan, argument => argument.StartsWith("hostfwd=", StringComparison.Ordinal));
+
+        XemuLaunchSettings tooMany = settings with
+        {
+            NatForwardPorts = Enumerable.Range(1, XemuLaunchSettings.Core2MaxNatForwardPorts + 1)
+                .Select(index => new XemuPortForward(30000 + index, 30000 + index, "tcp"))
+                .ToArray(),
+        };
+        Assert.Contains(
+            tooMany.Validate(),
+            error => error.Contains("at most 32 NAT port-forward", StringComparison.Ordinal));
     }
 
     [Fact]

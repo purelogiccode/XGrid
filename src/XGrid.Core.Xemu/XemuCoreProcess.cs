@@ -453,6 +453,17 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
             {
                 arguments.Add("dns=" + settings.NetworkDns.Trim());
             }
+
+            foreach (XemuPortForward forward in settings.NatForwardPorts)
+            {
+                arguments.Add(
+                    "hostfwd="
+                    + forward.HostPort.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                    + ":"
+                    + forward.GuestPort.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                    + ":"
+                    + forward.Protocol);
+            }
         }
 
         if (settings.CommunicatorSlot == 0)

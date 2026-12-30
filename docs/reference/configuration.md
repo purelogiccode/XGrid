@@ -434,7 +434,8 @@ recorder/replayer (`INPUT` commands), the TAS studio timeline/rerecord flow and
 headers, so recordings are not interchangeable with the primary core. The built
 Core2 manifest currently advertises `playback`, `present`, `input`, `stats`,
 `stats-basic`, `events`, `diagnostics`, `screenshots`, `controller-kinds`,
-`network-nat`, `network-lan-udp`, `save-states`, `guest-memory`, `cheats`, `mods`,
+`network-nat`, `network-lan-udp`, `network-port-forward`, `save-states`,
+`guest-memory`, `cheats`, `mods`,
 `recording`, `input-recording`, `tas`, `frame-hash`, `audio-wav`,
 `audio-voice-workers`, `audio-device`, `frame-rate-limit`, `frame-skip`,
 `media`, `vulkan-device`, `shader-runtime`, `overlay-diagnostics`, `overlay-stats`,
@@ -444,6 +445,8 @@ Core2's MJPEG AVI video recorder with 48 kHz stereo PCM audio through the
 `--vulkan-device NAME` launch option and xbased's exact-name Vulkan physical
 device selection (patch 0009); `shader-runtime` lists Core2's custom
 `XGRID_LIBRASHADER` librashader runtime path support (patch 0020);
+`network-port-forward` lists Core2's `hostfwd=HOST:GUEST:PROTO` NAT
+port-forward support (patch 0021, up to 32 rules);
 `console-profile` lists Core2's console-profile
 options (patch 0010); `audio-wav` lists Core2's `--audio-wav PATH` WAV capture
 backend (patch 0015); `audio-voice-workers` lists Core2's `--voice-workers N`
