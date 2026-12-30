@@ -761,11 +761,6 @@ public sealed record XemuLaunchSettings
                 errors.Add("The secondary xbased core does not support HDR output yet.");
             }
 
-            if (PresentMode is not ("auto" or "vsync"))
-            {
-                errors.Add($"The secondary xbased core supports only auto or vsync presentation, not '{PresentMode}'.");
-            }
-
             if (FullscreenExclusive)
             {
                 errors.Add("The secondary xbased core does not support exclusive fullscreen yet.");

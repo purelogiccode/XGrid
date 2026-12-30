@@ -1391,6 +1391,30 @@ public sealed class XemuLaunchPlanTests : IDisposable
     }
 
     [Fact]
+    public void Create_MapsCore2PresentModeToLaunchArguments()
+    {
+        string coreDirectory = Path.Combine(_root, "xbased-present-mode");
+        Directory.CreateDirectory(coreDirectory);
+        string core = Path.Combine(coreDirectory, "XGridCore2.exe");
+        File.WriteAllBytes(core, [0]);
+        File.WriteAllText(
+            Path.Combine(coreDirectory, CoreCapabilities.FileName),
+            """{"core":"xbased","version":"1.4.10","features":["playback","present","input","present-mode-advanced"]}""");
+        EmulatorSettings settings = Settings();
+        settings.XemuCorePath = core;
+        settings.Graphics.PresentMode = GraphicsSettings.PresentModeImmediate;
+        settings.Normalize();
+
+        XemuLaunchSettings launch = XemuLaunchPlan.Create(
+            settings, null, 640, 480, Path.Combine(_root, "work"));
+
+        Assert.Equal(GraphicsSettings.PresentModeImmediate, launch.PresentMode);
+        Assert.Empty(launch.Validate());
+        IReadOnlyList<string> arguments = XemuCoreProcess.BuildCore2Arguments(launch);
+        Assert.Contains(arguments, value => string.Equals(value, "immediate", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void Create_GatesCore2NatPortForwardsByManifestFeature()
     {
         string coreDirectory = Path.Combine(_root, "xbased-port-forward");

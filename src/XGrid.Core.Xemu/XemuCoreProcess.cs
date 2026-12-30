@@ -273,6 +273,8 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
             || string.Equals(settings.PresentMode, "vsync", StringComparison.Ordinal)
                 ? "1"
                 : "0");
+        arguments.Add("--present-mode");
+        arguments.Add(string.IsNullOrWhiteSpace(settings.PresentMode) ? "auto" : settings.PresentMode);
 
         if (settings.Brightness != 0 || settings.Contrast != 0 || settings.Saturation != 0 || settings.Gamma != 100)
         {

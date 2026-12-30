@@ -124,6 +124,7 @@ static void test_cli_parse(void)
         "--fxaa", "1",
         "--downsample=2",
         "--vsync", "0",
+        "--present-mode", "mailbox",
         "--filter", "5",
         "--color", "10", "-20", "30", "140",
         "--crop", "4", "5", "6", "7",
@@ -155,6 +156,7 @@ static void test_cli_parse(void)
     CHECK(cli.fxaa != NULL && strcmp(cli.fxaa, "1") == 0);
     CHECK(cli.downsample != NULL && strcmp(cli.downsample, "2") == 0);
     CHECK(cli.vsync != NULL && strcmp(cli.vsync, "0") == 0);
+    CHECK(cli.present_mode != NULL && strcmp(cli.present_mode, "mailbox") == 0);
     CHECK(cli.filter != NULL && strcmp(cli.filter, "5") == 0);
     CHECK(cli.color[0] != NULL && strcmp(cli.color[0], "10") == 0);
     CHECK(cli.color[3] != NULL && strcmp(cli.color[3], "140") == 0);
@@ -187,6 +189,14 @@ static void test_cli_parse(void)
     error[0] = '\0';
     CHECK(xgrid2_cli_parse(3, bad_vsync, &cli, error, sizeof(error)) != 0);
     CHECK(strstr(error, "--vsync") != NULL);
+
+    char *present_eq[] = { "XGridCore2", "--present-mode=immediate", "game.iso" };
+    CHECK(xgrid2_cli_parse(3, present_eq, &cli, error, sizeof(error)) == 0);
+    CHECK(cli.present_mode != NULL && strcmp(cli.present_mode, "immediate") == 0);
+    char *bad_present[] = { "XGridCore2", "--present-mode=scanline", "game.iso" };
+    error[0] = '\0';
+    CHECK(xgrid2_cli_parse(3, bad_present, &cli, error, sizeof(error)) != 0);
+    CHECK(strstr(error, "--present-mode") != NULL);
 
     char *fit_eq[] = { "XGridCore2", "--fit=stretch", "--aspect=native", "game.iso" };
     CHECK(xgrid2_cli_parse(4, fit_eq, &cli, error, sizeof(error)) == 0);

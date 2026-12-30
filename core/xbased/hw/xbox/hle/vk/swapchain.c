@@ -1467,7 +1467,13 @@ static void drop_window(void)
 }
 
 static int g_vsync;                 /* hle_present_set_vsync */
-static uint32_t vsync_now(void);
+static int g_present_mode;          /* hle_present_set_present_mode: 0 auto, 1 vsync, 2 mailbox, 3 immediate, 4 vrr */
+static uint32_t g_present_mode_active = 1;
+static uint32_t present_mode_now(void);
+static bool present_mode_vsynced(uint32_t mode)
+{
+    return mode == 1 || mode == 5;  /* FIFO or legacy adaptive FIFO */
+}
 
 static bool make_swapchain(uint32_t w, uint32_t h, uint32_t top)
 {
@@ -1501,7 +1507,7 @@ static bool make_swapchain(uint32_t w, uint32_t h, uint32_t top)
      * from what the swapchain reports. */
     uint32_t n = MAX(MAX(caps.minImageCount, PS_IMAGES), g_ps.want_imgs);
 #ifdef PRESENT_WAIT
-    if (on_known() && vsync_now()) {
+    if (on_known() && present_mode_vsynced(present_mode_now())) {
         /* what a present for each refresh takes up to 165 Hz (hle_present_set_repeats), from the first one on:
          * another swapchain as the first game starts could be seen */
         n = MAX(n, 6u);
@@ -1547,13 +1553,14 @@ static bool make_swapchain(uint32_t w, uint32_t h, uint32_t top)
                                          ? VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR
                                          : VK_COMPOSITE_ALPHA_INHERIT_BIT_KHR;
     VkPresentModeKHR pm = VK_PRESENT_MODE_FIFO_KHR;
-    const uint32_t vm = vsync_now();
+    const uint32_t vm = present_mode_now();
 #ifdef XBASED_UWP
     const bool newest = true;   /* the Xbox's V-Sync, below */
 #else
     const bool newest = false;
 #endif
     if (vm != 1 || newest) {
+        bool has_relaxed = false, has_mailbox = false, has_immediate = false;
         uint32_t nm = 0;
         VkPresentModeKHR modes[16];
         if (vkGetPhysicalDeviceSurfacePresentModesKHR(g_hvk.phys, g_ps.surf, &nm, NULL) == VK_SUCCESS) {
@@ -1561,27 +1568,34 @@ static bool make_swapchain(uint32_t w, uint32_t h, uint32_t top)
             vkGetPhysicalDeviceSurfacePresentModesKHR(g_hvk.phys, g_ps.surf, &nm, modes);
         }
         for (uint32_t i = 0; i < nm; i++) {
-            if (vm == 1) {
-                /* The Xbox: MAILBOX, the newest picture at each vsync,
-                 * whole (DXGI's interval 0 without its tearing flag). The
-                 * vblank lock (native/app/vsync.c) is the one clock: it
-                 * times each frame midway through a refresh, and nothing
-                 * here waits for a vsync. FIFO waited: a second present in
-                 * one refresh (a frame late for its vsync, the overlay's)
-                 * held the presenter until the vsync, and at 60 fps every
-                 * frame after it was a refresh late. */
-                pm = modes[i] == VK_PRESENT_MODE_MAILBOX_KHR ? modes[i] : pm;
-            } else if (vm == 2) {
-                /* adaptive: FIFO, an image late for its vblank shown at once (FIFO where there's none) */
-                pm = modes[i] == VK_PRESENT_MODE_FIFO_RELAXED_KHR ? modes[i] : pm;
-            } else if (modes[i] == VK_PRESENT_MODE_IMMEDIATE_KHR) {
-                pm = modes[i];
-            } else if (modes[i] == VK_PRESENT_MODE_MAILBOX_KHR && pm == VK_PRESENT_MODE_FIFO_KHR) {
-                pm = modes[i];
-            }
+            has_relaxed |= modes[i] == VK_PRESENT_MODE_FIFO_RELAXED_KHR;
+            has_mailbox |= modes[i] == VK_PRESENT_MODE_MAILBOX_KHR;
+            has_immediate |= modes[i] == VK_PRESENT_MODE_IMMEDIATE_KHR;
+        }
+        if (vm == 1) {
+            /* The Xbox: MAILBOX, the newest picture at each vsync,
+             * whole (DXGI's interval 0 without its tearing flag). */
+            if (has_mailbox) pm = VK_PRESENT_MODE_MAILBOX_KHR;
+        } else if (vm == 5) {
+            /* adaptive: FIFO, an image late for its vblank shown at once (FIFO where there's none) */
+            if (has_relaxed) pm = VK_PRESENT_MODE_FIFO_RELAXED_KHR;
+        } else if (vm == 2) {
+            /* mailbox: the newest whole picture, falling back to immediate then FIFO */
+            pm = has_mailbox ? VK_PRESENT_MODE_MAILBOX_KHR
+               : has_immediate ? VK_PRESENT_MODE_IMMEDIATE_KHR
+               : VK_PRESENT_MODE_FIFO_KHR;
+        } else {
+            /* immediate and VRR: immediate, falling back to mailbox then FIFO */
+            pm = has_immediate ? VK_PRESENT_MODE_IMMEDIATE_KHR
+               : has_mailbox ? VK_PRESENT_MODE_MAILBOX_KHR
+               : VK_PRESENT_MODE_FIFO_KHR;
         }
     }
     g_ps.vmode = vm;
+    const uint32_t active =
+        pm == VK_PRESENT_MODE_IMMEDIATE_KHR ? (vm == 4 ? 4u : 3u)
+        : pm == VK_PRESENT_MODE_MAILBOX_KHR ? 2u : 1u;
+    __atomic_store_n(&g_present_mode_active, active, __ATOMIC_RELEASE);
     VkSwapchainKHR old = g_ps.sc;
     if (old) {
         idle();
@@ -1633,13 +1647,14 @@ static bool make_swapchain(uint32_t w, uint32_t h, uint32_t top)
     static VkPresentModeKHR s_told = (VkPresentModeKHR)-1;
     if (pm != s_told) {
         s_told = pm;
-        hle_log("xbased-hle-back", "present: V-Sync %s%s",
-                pm == VK_PRESENT_MODE_FIFO_KHR                ? "on"
-                : pm == VK_PRESENT_MODE_FIFO_RELAXED_KHR      ? "adaptive (FIFO relaxed)"
-                : pm == VK_PRESENT_MODE_IMMEDIATE_KHR         ? "off (immediate)"
-                : vm == 1                                     ? "on (mailbox)"
-                                                              : "off (mailbox)",
-                vm == 2 && pm == VK_PRESENT_MODE_FIFO_KHR ? " (adaptive: the surface has no FIFO relaxed)" : "");
+        hle_log("xbased-hle-back", "present: V-Sync %s",
+                pm == VK_PRESENT_MODE_FIFO_KHR
+                    ? (vm == 5 ? "on (adaptive: no FIFO relaxed)" : "on")
+                : pm == VK_PRESENT_MODE_FIFO_RELAXED_KHR
+                    ? "adaptive (FIFO relaxed)"
+                : pm == VK_PRESENT_MODE_IMMEDIATE_KHR
+                    ? (vm == 4 ? "immediate (VRR)" : "off (immediate)")
+                : vm == 1 ? "on (mailbox)" : "off (mailbox)");
     }
     uint32_t ni = 0;
     VkResult ri = T.vkGetSwapchainImagesKHR(g_hvk.dev, sc, &ni, NULL);
@@ -1791,6 +1806,7 @@ void hle_present_set_ff(bool on)
  * the picture where they fell (#610: a line across I-Ninja and Jet Set
  * Radio Future, midway down, where the vblank lock puts them). */
 static int g_vsync = 1;
+static int g_present_mode = 0;
 
 void hle_present_set_vsync(int mode)
 {
@@ -1800,6 +1816,16 @@ void hle_present_set_vsync(int mode)
     /* (hle_present_begin makes the swapchain again when it was made for
      * another: set and set back before it looks, it stays) */
     g_vsync = mode < 0 || mode > 2 ? 1 : mode;
+}
+
+void hle_present_set_present_mode(int mode)
+{
+    g_present_mode = mode >= 1 && mode <= 4 ? mode : 0;
+}
+
+uint32_t hle_present_get_present_mode(void)
+{
+    return __atomic_load_n(&g_present_mode_active, __ATOMIC_ACQUIRE);
 }
 
 /* The console's lines that make one of the filter's: 1, but for a high
@@ -1983,11 +2009,22 @@ void hle_present_set_bfi(uint32_t n)
  * picture, none torn or skipped. With V-Sync off the beam simulator's went
  * out as fast as they were made, most of a frame's four in one refresh of
  * a 240 Hz display (#731: one refresh in twenty got the next subframe). */
-static uint32_t vsync_now(void)
+static uint32_t present_mode_now(void)
 {
-    return __atomic_load_n(&g_sl.nsub, __ATOMIC_RELAXED) > 1 &&
-                   (g_sl.run[SL_TUBE] || __atomic_load_n(&g_bfi, __ATOMIC_RELAXED))
-               ? 1u : (uint32_t)g_vsync;
+    if (__atomic_load_n(&g_sl.nsub, __ATOMIC_RELAXED) > 1 &&
+        (g_sl.run[SL_TUBE] || __atomic_load_n(&g_bfi, __ATOMIC_RELAXED))) {
+        return 1u;
+    }
+    if (g_present_mode >= 1 && g_present_mode <= 4) {
+        return (uint32_t)g_present_mode;
+    }
+    if (g_vsync == 0) {
+        return 3u;                  /* auto + V-Sync off: immediate/mailbox */
+    }
+    if (g_vsync == 2) {
+        return 5u;                  /* legacy adaptive FIFO */
+    }
+    return 1u;
 }
 
 /* This refresh's subframe: the first with a new frame, then on in turn;
@@ -2440,7 +2477,7 @@ bool hle_present_unchanged(HleWindow *win, uint64_t key)
         return false;
     }
     if (ov_new() || g_ps.shot_want || !g_ps.shown || !win || win != g_ps.win || g_ps.stale || !have_sc ||
-        g_ps.vmode != vsync_now() ||
+        g_ps.vmode != present_mode_now() ||
         key != g_ps.shown_key || ww != g_ps.wsize.width || wh != g_ps.wsize.height || (uint32_t)win->top != g_ps.top ||
         hle_disp_gamma_seq() != g_ps.ramp_gen || __atomic_load_n(&g_cal, __ATOMIC_RELAXED) != g_ps.cal) {
         return false;
@@ -2451,7 +2488,8 @@ bool hle_present_unchanged(HleWindow *win, uint64_t key)
 
 bool hle_present_vsynced(void)
 {
-    return g_ps.vmode != 0 && g_ps.vmode == vsync_now() && !hle_present_each_refresh() &&
+    return present_mode_vsynced(g_ps.vmode) && g_ps.vmode == present_mode_now() &&
+           !hle_present_each_refresh() &&
            __atomic_load_n(&g_sl.nsub, __ATOMIC_RELAXED) <= 1;
 }
 
@@ -2658,7 +2696,7 @@ static bool ready_for(HleWindow *win)
         g_ps.stale = true;              /* a preset that draws into the images came or went (ps_rect) */
     }
 #endif
-    return (g_ps.sc && !g_ps.stale && g_ps.vmode == vsync_now() && ww == g_ps.wsize.width &&
+    return (g_ps.sc && !g_ps.stale && g_ps.vmode == present_mode_now() && ww == g_ps.wsize.width &&
             wh == g_ps.wsize.height && top == g_ps.top) || make_swapchain(ww, wh, top);
 }
 
@@ -4090,7 +4128,8 @@ static VkResult hand_over(uint32_t idx, uint64_t id)
     const bool vblank = false;
 #endif
     if ((r == VK_SUCCESS || r == VK_SUBOPTIMAL_KHR) && on_known() &&
-        (g_ps.repeats || vblank || (g_ps.vmode && g_ps.nimg > PS_IMAGES))) {
+        (g_ps.repeats || vblank ||
+         (present_mode_vsynced(g_ps.vmode) && g_ps.nimg > PS_IMAGES))) {
         pw_ask(id, vblank);
     }
 #endif

@@ -14,6 +14,14 @@ static void cli_error(char *error, size_t error_size, const char *message)
     }
 }
 
+static bool present_mode_valid(const char *value)
+{
+    return value != NULL &&
+           (!strcmp(value, "auto") || !strcmp(value, "vsync") ||
+            !strcmp(value, "mailbox") || !strcmp(value, "immediate") ||
+            !strcmp(value, "vrr"));
+}
+
 int xgrid2_cli_parse(int argc, char *const argv[], Xgrid2CliOptions *out,
                      char *error, size_t error_size)
 {
@@ -93,6 +101,13 @@ int xgrid2_cli_parse(int argc, char *const argv[], Xgrid2CliOptions *out,
             out->vsync = a + 8;
             if (strcmp(out->vsync, "0") && strcmp(out->vsync, "1")) {
                 cli_error(error, error_size, "invalid --vsync value");
+                return -1;
+            }
+        } else if ((!strcmp(a, "--present-mode") && i + 1 < argc) ||
+                   !strncmp(a, "--present-mode=", 15)) {
+            out->present_mode = a[14] == '=' ? a + 15 : argv[++i];
+            if (!present_mode_valid(out->present_mode)) {
+                cli_error(error, error_size, "invalid --present-mode value");
                 return -1;
             }
         } else if (!strcmp(a, "--filter") && i + 1 < argc) {

@@ -1192,7 +1192,7 @@ static void fill_stats(XGridCoreStatsEx *stats)
     stats->audio_mode = SDL_GetCurrentAudioDriver() != NULL ? 1u : 0u;
     stats->audio_frequency = 48000;
     stats->display_hz = atomic_load(&g_display_hz);
-    stats->present_mode = 1; /* vsync */
+    stats->present_mode = hle_present_get_present_mode();
 
     uint32_t samples[HOST_CADENCE_MAX];
     uint32_t count;
@@ -3870,6 +3870,7 @@ static void usage(void)
             "                       [--aspect auto|native|4:3|16:9|stretch]\n"
             "                       [--fit scale|center|stretch] [--upscale NAME]\n"
             "                       [--fxaa 0|1] [--downsample 0|1|2|4] [--vsync 0|1]\n"
+            "                       [--present-mode auto|vsync|mailbox|immediate|vrr]\n"
             "                       [--filter ID] [--color B C S G] [--crop L R T B]\n"
             "                       [--overscan N] [--anisotropy N] [--preset PATH]\n"
             "                       [--preset-params TEXT] [--vulkan-device NAME]\n"
@@ -3942,6 +3943,7 @@ int main(int argc, char *argv[])
     const char *fxaa = cli.fxaa;
     const char *down = cli.downsample;
     const char *vsync_opt = cli.vsync;
+    const char *present_mode_opt = cli.present_mode;
     const char *filter_opt = cli.filter;
     const char *color_opt[4] = { cli.color[0], cli.color[1], cli.color[2], cli.color[3] };
     const char *crop_opt[4] = { cli.crop[0], cli.crop[1], cli.crop[2], cli.crop[3] };
@@ -3992,6 +3994,21 @@ int main(int argc, char *argv[])
         }
     }
     const int vsync_val = vsync_opt != NULL && !strcmp(vsync_opt, "0") ? 0 : 1;
+    int present_mode_val = 0;
+    if (present_mode_opt != NULL) {
+        if (!strcmp(present_mode_opt, "vsync")) {
+            present_mode_val = 1;
+        } else if (!strcmp(present_mode_opt, "mailbox")) {
+            present_mode_val = 2;
+        } else if (!strcmp(present_mode_opt, "immediate")) {
+            present_mode_val = 3;
+        } else if (!strcmp(present_mode_opt, "vrr")) {
+            present_mode_val = 4;
+        } else if (strcmp(present_mode_opt, "auto")) {
+            fprintf(stderr, "invalid --present-mode value\n");
+            return 2;
+        }
+    }
     if (color_opt[0] != NULL) {
         for (int i = 0; i < 4; i++) {
             color_vals[i] = atoi(color_opt[i]);
@@ -4187,7 +4204,10 @@ int main(int argc, char *argv[])
         return 1;
     }
     hle_present_set_vsync(vsync_val);
-    nc_log("xgrid-xbased", "present: vsync %s", vsync_val ? "on" : "off");
+    hle_present_set_present_mode(present_mode_val);
+    nc_log("xgrid-xbased", "present: vsync %s, present mode %s",
+           vsync_val ? "on" : "off",
+           present_mode_opt != NULL ? present_mode_opt : "auto");
     nc_present_prepare_start(&g_win);
     nc_vsync_start(g_win.hwnd);
 

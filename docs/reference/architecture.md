@@ -140,8 +140,10 @@ per filter, so the four CRT profiles render distinctly; patch 0014 adds the
 additional upscale shaders and pipelines. Out-of-range filter ids return
 `ERR -2`. Core2 maps the shell's VSync toggle and Auto/VSync presentation mode to
 xbased's presenter (`--vsync 0|1`): Auto follows the toggle and an explicit
-VSync mode forces FIFO, while other presentation modes are rejected by launch
-validation. Core2's brightness, contrast, saturation and gamma use the same
+VSync mode forces FIFO. Core2 also maps `--present-mode
+auto|vsync|mailbox|immediate|vrr` to xbased's swapchain selection (patch 0022,
+manifest feature `present-mode-advanced`) with mailbox/immediate/FIFO fallback,
+and reports the active mode in `STATS`. Core2's brightness, contrast, saturation and gamma use the same
 formulas as the primary core's final-blit adjustment through xbased's
 calibration curve (patch 0013). Core2 passes the shell's aspect ratio and fit
 mode with `--aspect auto|native|4:3|16:9` and `--fit scale|center|stretch`;

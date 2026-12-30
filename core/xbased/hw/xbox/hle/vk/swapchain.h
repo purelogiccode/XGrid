@@ -178,6 +178,13 @@ void hle_present_set_bfi(uint32_t n);
  * picture that missed its refresh shown at once, torn; on while the beam
  * simulator runs): applied at the next frame */
 void hle_present_set_vsync(int mode);
+/* Explicit presentation mode: 0 auto (follow hle_present_set_vsync), 1 vsync
+ * (FIFO), 2 mailbox, 3 immediate, 4 VRR (immediate + driver refresh control).
+ * An unsupported mode falls back to immediate, mailbox or FIFO as the surface
+ * allows. Applied at the next frame (any thread). */
+void hle_present_set_present_mode(int mode);
+/* The active presentation mode: 1 vsync, 2 mailbox, 3 immediate or 4 VRR. */
+uint32_t hle_present_get_present_mode(void);
 /* The frame rate shown in the window's corner, 0 none (any thread). */
 void hle_present_set_osd(float fps);
 /* The picture's calibration (#692, hw/xbox/hle/calib.h): RGB range,

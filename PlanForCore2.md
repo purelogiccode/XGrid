@@ -271,6 +271,16 @@ return `ERR` with a stable status so the shell can degrade cleanly.
   Core2: `--vsync 0|1` calls xbased's `hle_present_set_vsync()` before the
   presenter starts (Auto follows the toggle, explicit VSync forces FIFO);
   `XGridCore2HostTests` and the shell launch-argument tests cover both.
+- [x] Map advanced presentation modes to Core2: `--present-mode
+  auto|vsync|mailbox|immediate|vrr` calls xbased's new
+  `hle_present_set_present_mode()` (patch 0022), which chooses the requested
+  Vulkan present mode with mailbox -> immediate -> FIFO and
+  immediate/VRR -> mailbox -> FIFO fallbacks while beam subframes still force
+  FIFO; `STATS` reports the active mode through `hle_present_get_present_mode()`.
+  The manifest advertises `present-mode-advanced`, Settings offers Mailbox,
+  Immediate and VRR for Core2 when listed, and host, launch-plan and shell tests
+  cover the mapping; a live smoke verifies the active `STATS` mode for V-Sync,
+  Mailbox, Immediate and VRR.
 - [x] Map aspect ratio and fit mode to Core2: `--aspect` accepts `native`
   (the frame's own pixel shape), and `--fit scale|center|stretch` carries the
   shell's fit mode. Patch 0012 adds xbased's centered 1:1-pixel fit with
