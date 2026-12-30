@@ -182,7 +182,7 @@ $manifest = [ordered]@{
         'input-recording', 'tas', 'frame-hash', 'audio-wav',
         'audio-voice-workers', 'audio-device', 'recording',
         'frame-rate-limit', 'frame-skip', 'media', 'vulkan-device',
-        'shader-runtime',
+        'shader-runtime', 'present-mode-advanced',
         'overlay-diagnostics', 'overlay-stats', 'overlay-input', 'overlay-style',
         'console-profile'
     )

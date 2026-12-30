@@ -62,8 +62,10 @@ FSR 1.0 and the four CRT profiles. Core2 maps the CRT profiles to xbased's
 beam, curvature/vignette and aperture-grille, staggered slot or shadow-mask dot
 patterns, and runs the remaining filters as xbased presenter shaders, so they
 render as distinct filters. Core2 also honours the **Vertical sync** switch and
-the Auto/VSync presentation modes: Auto follows the switch and VSync forces
-FIFO; the other presentation modes are disabled for Core2. Core2 supports the
+all **Presentation mode** choices when its manifest lists
+`present-mode-advanced`: Auto follows the switch, VSync forces FIFO, and
+Mailbox, Immediate and VRR choose the matching Vulkan mode with driver/surface
+fallback. Core2 supports the
 **Aspect ratio** choices (Auto, Native, 4:3 and 16:9) and **Fit mode** choices
 (Scale, Center and Stretch), including centered 1:1-pixel presentation and
 native pixel aspect ratio.

@@ -53,7 +53,9 @@ VGA/2D frames are converted and uploaded into the Vulkan display image, while
 the 3D path stays zero-copy. With vsync off the swapchain uses `IMMEDIATE`
 (falling back to `MAILBOX`), so the picture is not capped at the display
 refresh. The **Presentation mode** setting can request VSync (`FIFO`), Mailbox,
-Immediate or VRR explicitly; **Auto** follows the Vertical sync toggle. VRR uses
+Immediate or VRR explicitly; **Auto** follows the Vertical sync toggle. Core2
+supports the same choices when its manifest lists `present-mode-advanced`; an
+unsupported mode falls back through mailbox, immediate and FIFO. VRR uses
 immediate presentation and leaves the refresh variation to the GPU driver and
 Windows; `VK_KHR_present_wait`, when available, keeps two frames in flight so
 the core does not run ahead of the display. The image is read back only for

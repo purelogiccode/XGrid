@@ -654,9 +654,14 @@ out-of-range ids, and a live smoke exercises every filter.
 Core2 maps the shell's VSync toggle and its Auto/VSync presentation mode to
 `--vsync 0|1`, calling xbased's `hle_present_set_vsync()` before the presenter
 starts: Auto follows the VSync toggle and an explicit `vsync` mode forces FIFO
-even when the toggle is off. Other presentation modes are rejected by launch
-validation. `XGridCore2HostTests` covers `--vsync` parsing and the shell
-launch-argument tests pin both the toggle and the explicit mode.
+even when the toggle is off. `--present-mode auto|vsync|mailbox|immediate|vrr`
+calls `hle_present_set_present_mode()` (patch 0022), selecting the requested
+Vulkan present mode with mailbox -> immediate -> FIFO and immediate/VRR ->
+mailbox -> FIFO fallbacks (beam subframes still force FIFO); `STATS` reports the
+active mode from `hle_present_get_present_mode()`. The manifest advertises
+`present-mode-advanced`, Settings offers the full mode list for Core2 when
+listed, and `XGridCore2HostTests`, launch-plan and shell tests pin the parsing
+and mapping.
 
 Core2 maps the shell's aspect ratio and fit mode to
 `--aspect auto|native|4:3|16:9` and `--fit scale|center|stretch`. `native` uses

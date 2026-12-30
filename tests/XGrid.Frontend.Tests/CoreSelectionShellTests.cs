@@ -383,6 +383,45 @@ public sealed class CoreSelectionShellTests : IDisposable
     }
 
     [Fact]
+    public void ExplicitCore2ManifestWithAdvancedPresentModes_KeepsPresentMode()
+    {
+        string coreDirectory = Path.Combine(_directory, "core2-present-modes");
+        Directory.CreateDirectory(coreDirectory);
+        string core = Path.Combine(coreDirectory, "XGridCore2.exe");
+        File.WriteAllBytes(core, [0]);
+        File.WriteAllText(
+            Path.Combine(coreDirectory, CoreCapabilities.FileName),
+            """{"core":"xbased","version":"1.4.10","build":"abc123","renderers":["VULKAN"],"audioDrivers":["sdl"],"features":["playback","present","input","present-mode-advanced"]}""");
+        var store = new SettingsStore(_directory);
+        EmulatorSettings saved = store.Load();
+        saved.CoreSelection = EmulatorSettings.CoreSelectionExplicit;
+        saved.XemuCorePath = core;
+        saved.Graphics.PresentMode = GraphicsSettings.PresentModeMailbox;
+        store.Save(saved);
+
+        _headless.Run(() =>
+        {
+            using var shell = new MainWindowViewModel();
+            SettingsViewModel settings = shell.Settings;
+
+            Assert.Equal(
+                [
+                    GraphicsSettings.PresentModeAuto,
+                    GraphicsSettings.PresentModeVsync,
+                    GraphicsSettings.PresentModeMailbox,
+                    GraphicsSettings.PresentModeImmediate,
+                    GraphicsSettings.PresentModeVrr,
+                ],
+                settings.PresentModeOptions.Select(option => option.Key).ToArray());
+            Assert.Equal(GraphicsSettings.PresentModeMailbox, settings.SelectedPresentMode?.Key);
+            settings.SaveCommand.Execute(null);
+            EmulatorSettings reloaded = new SettingsStore(_directory).Load();
+            Assert.Equal(GraphicsSettings.PresentModeMailbox, reloaded.Graphics.PresentMode);
+            return true;
+        });
+    }
+
+    [Fact]
     public void ExplicitCore2ManifestWithPortForward_ShowsNatForwardSettings()
     {
         string coreDirectory = Path.Combine(_directory, "core2-port-forward");

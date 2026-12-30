@@ -370,6 +370,7 @@ public sealed class XemuCoreHostingTests : IDisposable
                 "--fxaa", "1",
                 "--downsample", "2",
                 "--vsync", "0",
+                "--present-mode", "auto",
                 "--controller-kinds", "gamepad,gamepad,gamepad,gamepad",
                 @"C:\games\game.iso",
                 "ram=128",
@@ -631,13 +632,13 @@ public sealed class XemuCoreHostingTests : IDisposable
             DvdPath = @"C:\games\game.iso",
         };
 
-        static string VSyncArgument(XemuLaunchSettings value)
+        static string ArgumentAfter(XemuLaunchSettings value, string option)
         {
             IReadOnlyList<string> arguments = XemuCoreProcess.BuildCore2Arguments(value);
             int index = -1;
             for (int i = 0; i < arguments.Count; i++)
             {
-                if (string.Equals(arguments[i], "--vsync", StringComparison.Ordinal))
+                if (string.Equals(arguments[i], option, StringComparison.Ordinal))
                 {
                     index = i;
                     break;
@@ -648,10 +649,21 @@ public sealed class XemuCoreHostingTests : IDisposable
             return arguments[index + 1];
         }
 
-        Assert.Equal("0", VSyncArgument(settings));
-        Assert.Equal("1", VSyncArgument(settings with { VSync = true }));
-        Assert.Equal("1", VSyncArgument(settings with { PresentMode = "vsync" }));
-        Assert.Equal("0", VSyncArgument(settings with { VSync = false, PresentMode = "auto" }));
+        Assert.Equal("0", ArgumentAfter(settings, "--vsync"));
+        Assert.Equal("1", ArgumentAfter(settings with { VSync = true }, "--vsync"));
+        Assert.Equal("1", ArgumentAfter(settings with { PresentMode = "vsync" }, "--vsync"));
+        Assert.Equal("0", ArgumentAfter(settings with { VSync = false, PresentMode = "auto" }, "--vsync"));
+        Assert.Equal("auto", ArgumentAfter(settings, "--present-mode"));
+        Assert.Equal("vsync", ArgumentAfter(settings with { PresentMode = "vsync" }, "--present-mode"));
+        Assert.Equal("mailbox", ArgumentAfter(settings with { PresentMode = "mailbox" }, "--present-mode"));
+        Assert.Equal("immediate", ArgumentAfter(settings with { PresentMode = "immediate" }, "--present-mode"));
+        Assert.Equal("vrr", ArgumentAfter(settings with { PresentMode = "vrr" }, "--present-mode"));
+        Assert.DoesNotContain(
+            (settings with { PresentMode = "mailbox" }).Validate(),
+            error => error.Contains("presentation mode", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(
+            (settings with { PresentMode = "bogus" }).Validate(),
+            error => error.Contains("presentation mode", StringComparison.OrdinalIgnoreCase));
     }
 
     [Fact]

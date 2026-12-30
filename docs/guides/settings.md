@@ -126,9 +126,10 @@ settings, the developer/gdbstub tab, LAN adapter (pcap) network controls and
 primary-only display controls such as HDR and exclusive fullscreen. Core2
 supports **Preferred Vulkan GPU** when its manifest lists `vulkan-device`,
 **Shader runtime** when it lists `shader-runtime`, NAT port forwarding when it
-lists `network-port-forward`, and video recording (MJPEG
-AVI with 48 kHz stereo PCM audio) when it lists `recording`. Core2 draws the
-diagnostics and stats
+lists `network-port-forward`, advanced **Presentation mode** choices (Mailbox,
+Immediate and VRR) when it lists `present-mode-advanced`, and video recording
+(MJPEG AVI with 48 kHz stereo PCM audio) when it lists `recording`. Core2 draws
+the diagnostics and stats
 overlays and honours the overlay style options when its manifest lists the
 `overlay-diagnostics`, `overlay-stats`, `overlay-input` and `overlay-style`
 features, input recording, TAS studio and `FRAME HASH` verification when it
@@ -165,7 +166,7 @@ primary image editor.
 | **Shader runtime** | Path, or empty | Optional librashader library path for Vulkan shader presets. Empty looks beside the core and then on the platform library path. Core2 supports this when its manifest lists `shader-runtime`. |
 | **Window startup size** | Various; `640x480` is the default. Used when the core opens its game window. |
 | **Vertical sync** | on/off | Waits for display refresh. Off is the low-latency default. |
-| **Presentation mode** | auto/vsync/mailbox/immediate/vrr | Vulkan only. Auto follows Vertical sync; VRR is driver-paced. |
+| **Presentation mode** | auto/vsync/mailbox/immediate/vrr | Vulkan only. Auto follows Vertical sync; Mailbox, Immediate and VRR are explicit modes (VRR is driver-paced with immediate presentation). Core2 supports all five when its manifest lists `present-mode-advanced` and falls back through the surface's available modes. |
 | **HDR output** | on/off | Vulkan only; needs an HDR display and Windows HDR on. Paper/peak white control the mapping. |
 | **HDR format** | hdr10/scrg | HDR10 is 10-bit BT.2020 PQ; scRGB is 16-bit linear with an 80-nit reference. |
 | **Tone-map** | clip/soft | Clip cuts highlights at peak white; soft rolls them off smoothly below it. |
