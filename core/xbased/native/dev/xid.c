@@ -107,6 +107,7 @@ static const char *const k_sbc_strings[] = {"xbased", "Steel Battalion Controlle
 static pthread_mutex_t g_lock = PTHREAD_MUTEX_INITIALIZER;
 static NcPadState g_pad[XID_PLAYERS];
 static NcPadInputHook g_input_hook;
+static NcSbcInputHook g_sbc_input_hook;
 static uint16_t g_rumble[XID_PLAYERS][2];
 static uint64_t g_rumble_end[XID_PLAYERS];   /* a pulse's (nc_pad_rumble_pulse), 0 none */
 static NcSbcState g_sbc[XID_PLAYERS];
@@ -224,6 +225,11 @@ static void make_sbc_report(unsigned player, uint8_t r[26])
     pthread_mutex_lock(&g_lock);
     s = g_sbc[player];
     pthread_mutex_unlock(&g_lock);
+    const NcSbcInputHook hook =
+        __atomic_load_n(&g_sbc_input_hook, __ATOMIC_ACQUIRE);
+    if (hook) {
+        hook(player, &s);
+    }
     memset(r, 0, 26);
     r[1] = 26;
     nc_wr32(r + 2, (uint32_t)s.buttons);
@@ -531,6 +537,11 @@ void nc_xid_set_input_hook(NcPadInputHook hook)
     __atomic_store_n(&g_input_hook, hook, __ATOMIC_RELEASE);
 }
 
+void nc_xid_set_sbc_input_hook(NcSbcInputHook hook)
+{
+    __atomic_store_n(&g_sbc_input_hook, hook, __ATOMIC_RELEASE);
+}
+
 /* ---- the savestate's part: the Steel Battalion controller's positions */
 
 typedef struct NcXidState {
@@ -626,6 +637,18 @@ void nc_sbc_set(unsigned player, const NcSbcState *s)
         }
         pthread_mutex_unlock(&g_lock);
     }
+}
+
+bool nc_sbc_get(unsigned player, NcSbcState *out)
+{
+    if (player >= XID_PLAYERS) {
+        memset(out, 0, sizeof(*out));
+        return false;
+    }
+    pthread_mutex_lock(&g_lock);
+    *out = g_sbc[player];
+    pthread_mutex_unlock(&g_lock);
+    return true;
 }
 
 void nc_sbc_lights(unsigned player, uint8_t out[NC_SBC_LIGHTS])

@@ -178,8 +178,12 @@ return `ERR` with a stable status so the shell can degrade cleanly.
   relative mouse mode in the `Console2` window, accumulated relative motion and
   five buttons in the record, consumed capture click, and release on Esc, focus
   loss or the shell clearing the request.
-- [ ] Map the shell pad buttons/sticks/triggers exactly to xbased's `NcPadState`
-  including black/white, thumb clicks and controller-kind differences.
+- [x] Map the shell pad record exactly to xbased's `NcPadState` and controller
+  kinds: black/white, thumb clicks, trigger scaling and clamped sticks for
+  gamepads and steering wheels; light-gun pointer aim/reload and on-screen report
+  semantics; Steel Battalion seven-word state decoding, pointer aim/buttons,
+  neutral defaults and restored switch/gear/tuner state. SBC guest polls are
+  recorded/replayed through the SBC report hook (patch 0007).
 - [ ] Keep the standalone keyboard fallback and SDL controller path when no
   shell input section is supplied.
 - [ ] Window management: `Console2` title, resize, fullscreen toggles and

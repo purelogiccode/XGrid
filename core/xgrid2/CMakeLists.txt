@@ -34,6 +34,7 @@ add_executable(XGridCore2
   xgrid2_mouse.c
   xgrid2_overlay.c
   xgrid2_pacing.c
+  xgrid2_pad.c
   xgrid2_state.c
   present.c
   vsync.c)
@@ -66,10 +67,12 @@ add_executable(XGridCore2HostTests EXCLUDE_FROM_ALL
   xgrid2_mouse.c
   xgrid2_overlay.c
   xgrid2_pacing.c
+  xgrid2_pad.c
   xgrid2_state.c)
 target_include_directories(XGridCore2HostTests PRIVATE
   "${CMAKE_CURRENT_LIST_DIR}"
-  "${CMAKE_CURRENT_LIST_DIR}/..")
+  "${CMAKE_CURRENT_LIST_DIR}/.."
+  "${XB}")
 target_compile_definitions(XGridCore2HostTests PRIVATE _GNU_SOURCE)
 target_compile_options(XGridCore2HostTests PRIVATE -Wall -Wextra -Wno-unused-parameter)
 target_link_libraries(XGridCore2HostTests PRIVATE Threads::Threads)

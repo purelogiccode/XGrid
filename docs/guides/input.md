@@ -111,6 +111,12 @@ window, so keep the pointer inside the console picture to aim; outside the
 picture the light gun reports off-screen. Keyboard controls need the shell
 window focused; gamepads keep publishing while the core game window has focus.
 
+Core2 (xbased) supports the same controller types and pointer behavior:
+steering wheels use the standard report under the wheel subtype, light guns aim
+and reload from the pointer, and Steel Battalion ports decode the full
+seven-word state and accept pointer aim and the pointer buttons when the right
+stick is centred.
+
 #### Steel Battalion controller layout
 
 The default layout is fixed; the keyboard rows below are read directly rather

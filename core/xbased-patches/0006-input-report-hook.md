@@ -16,6 +16,5 @@
   player number and the assembled `NcPadState` (after any `NC_PAD_SCRIPT`
   state), before encoding the XID report. The hook may replace the state.
 - XGridCore2 installs its hook once per run; when no hook is installed behavior
-  is unchanged. The Steel Battalion report path is not hooked because XGrid's
-  pad recording covers the standard four-pad stream.
+  is unchanged. The Steel Battalion report path has its own hook in patch 0007.
 - No new dependencies or license changes.
