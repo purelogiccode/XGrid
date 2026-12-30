@@ -98,6 +98,7 @@ void nc_cpu_invalidate(struct NcCpu *cpu, uint32_t va, uint32_t len) { (void)cpu
 void hle_host_mem_set_dirty(uint32_t pa, uint32_t len) { (void)pa; (void)len; g_host_writes++; }
 uint64_t nc_dev_nv2a_vblanks(void) { return g_vblanks; }
 void nc_dev_nv2a_vblank_multiply(unsigned n) { (void)n; }
+void nc_dev_nv2a_vblank_rate(unsigned hz) { (void)hz; }
 void nc_memscan_poll(const NcVm *vm) { (void)vm; }
 void nc_memscan_end(void) {}
 

@@ -5,11 +5,14 @@
  */
 #include "xgrid2_control.h"
 #include "xgrid2_memory.h"
+#include "xgrid2_mods.h"
 #include "xgrid2_state.h"
 
+#include <dirent.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 
 #ifdef _WIN32
 #include <direct.h>
@@ -400,6 +403,360 @@ static void test_cheat(void)
     CHECK(xgrid2_control_parse_line("CHEAT UNKNOWN", &req) != 0);
 }
 
+static void test_put_u32(uint8_t *p, uint32_t value)
+{
+    p[0] = (uint8_t)(value & 0xFFu);
+    p[1] = (uint8_t)((value >> 8) & 0xFFu);
+    p[2] = (uint8_t)((value >> 16) & 0xFFu);
+    p[3] = (uint8_t)((value >> 24) & 0xFFu);
+}
+
+static void test_mkdir_p(const char *path)
+{
+    char buffer[1024];
+    snprintf(buffer, sizeof(buffer), "%s", path);
+    for (char *p = buffer + 1; *p != '\0'; p++) {
+        if (*p == '/' || *p == '\\') {
+            char saved = *p;
+            *p = '\0';
+            TEST_MKDIR(buffer);
+            *p = saved;
+        }
+    }
+    TEST_MKDIR(buffer);
+}
+
+static void test_write_file(const char *path, const void *data, size_t length)
+{
+    FILE *file = fopen(path, "wb");
+    CHECK(file != NULL);
+    if (file != NULL) {
+        CHECK(length == 0 || fwrite(data, 1, length, file) == length);
+        fclose(file);
+    }
+}
+
+static void test_write_text(const char *path, const char *text)
+{
+    test_write_file(path, text, strlen(text));
+}
+
+static bool test_read_all(const char *path, uint8_t **out, size_t *length_out)
+{
+    FILE *file = fopen(path, "rb");
+    if (file == NULL) {
+        return false;
+    }
+    fseek(file, 0, SEEK_END);
+    long size = ftell(file);
+    if (size < 0 || size > (1 << 20)) {
+        fclose(file);
+        return false;
+    }
+    fseek(file, 0, SEEK_SET);
+    uint8_t *data = malloc((size_t)size + 1u);
+    if (data == NULL) {
+        fclose(file);
+        return false;
+    }
+    if (size > 0 && fread(data, 1, (size_t)size, file) != (size_t)size) {
+        free(data);
+        fclose(file);
+        return false;
+    }
+    fclose(file);
+    data[size] = 0;
+    *out = data;
+    *length_out = (size_t)size;
+    return true;
+}
+
+static void test_remove_tree(const char *path)
+{
+    DIR *dir = opendir(path);
+    if (dir != NULL) {
+        struct dirent *entry;
+        while ((entry = readdir(dir)) != NULL) {
+            if (strcmp(entry->d_name, ".") == 0 || strcmp(entry->d_name, "..") == 0) {
+                continue;
+            }
+            char child[1024];
+            snprintf(child, sizeof(child), "%s/%s", path, entry->d_name);
+            struct stat st;
+            if (stat(child, &st) == 0 && S_ISDIR(st.st_mode)) {
+                test_remove_tree(child);
+            } else {
+                remove(child);
+            }
+        }
+        closedir(dir);
+        TEST_RMDIR(path);
+    } else {
+        remove(path);
+    }
+}
+
+static void test_build_xbe(uint8_t *xbe, size_t size, uint32_t title_id,
+                           uint32_t version, uint32_t region)
+{
+    memset(xbe, 0x11, size);
+    memcpy(xbe, "XBEH", 4);
+    test_put_u32(xbe + 0x104, 0x10000);
+    test_put_u32(xbe + 0x108, 0x200);
+    test_put_u32(xbe + 0x118, 0x10180);
+    test_put_u32(xbe + 0x11C, 1);
+    test_put_u32(xbe + 0x120, 0x10150);
+    test_put_u32(xbe + 0x188, title_id);
+    test_put_u32(xbe + 0x220, region);
+    test_put_u32(xbe + 0x22C, version);
+    test_put_u32(xbe + 0x150 + 0x04, 0x11000);
+    test_put_u32(xbe + 0x150 + 0x0C, 0x300);
+    test_put_u32(xbe + 0x150 + 0x10, 0x100);
+    xbe[0x310] = 0x74;
+    xbe[0x311] = 0x05;
+    xbe[0x312] = 0x11;
+    xbe[0x313] = 0x22;
+    xbe[0x320] = 0x01;
+    xbe[0x321] = 0x02;
+    xbe[0x322] = 0x03;
+    xbe[0x323] = 0x04;
+    xbe[0x330] = 0x00;
+    xbe[0x331] = 0x00;
+    xbe[0x332] = 0x00;
+    xbe[0x340] = 0xAA;
+    xbe[0x341] = 0xBB;
+}
+
+typedef struct TestModsDisc {
+    uint8_t other[0x400];
+} TestModsDisc;
+
+static bool test_mods_read_file(void *opaque, const char *disc_path,
+                                uint8_t **data_out, size_t *length_out)
+{
+    TestModsDisc *disc = opaque;
+    if (strcmp(disc_path, "other.xbe") != 0) {
+        return false;
+    }
+    uint8_t *data = malloc(sizeof(disc->other));
+    if (data == NULL) {
+        return false;
+    }
+    memcpy(data, disc->other, sizeof(disc->other));
+    *data_out = data;
+    *length_out = sizeof(disc->other);
+    return true;
+}
+
+static bool manifest_find_file(const char *manifest, const char *disc_path,
+                               char *out, size_t out_size)
+{
+    const char *line = manifest;
+    while (*line != '\0') {
+        const char *end = strchr(line, '\n');
+        size_t length = end != NULL ? (size_t)(end - line) : strlen(line);
+        if (length > 5 && strncmp(line, "file\t", 5) == 0) {
+            const char *path_start = line + 5;
+            const char *tab = memchr(path_start, '\t', length - 5);
+            if (tab != NULL) {
+                size_t path_len = (size_t)(tab - path_start);
+                if (path_len == strlen(disc_path) &&
+                    strncmp(path_start, disc_path, path_len) == 0) {
+                    size_t host_start = (size_t)(tab + 1 - line);
+                    if (host_start < length && length - host_start < out_size) {
+                        memcpy(out, line + host_start, length - host_start);
+                        out[length - host_start] = '\0';
+                        return true;
+                    }
+                }
+            }
+        }
+        if (end == NULL) {
+            break;
+        }
+        line = end + 1;
+    }
+    return false;
+}
+
+static void test_mods(void)
+{
+    uint8_t xbe[0x400];
+    test_build_xbe(xbe, sizeof(xbe), 0x4D530002u, 1u, 1u);
+    uint32_t title_id = 0, version = 0, region = 0;
+    CHECK(xgrid2_mods_xbe_identity(xbe, sizeof(xbe), &title_id, &version, &region));
+    CHECK(title_id == 0x4D530002u && version == 1u && region == 1u);
+    CHECK(!xgrid2_mods_xbe_identity(xbe, 0x100, &title_id, &version, &region));
+
+    char normalized[128];
+    CHECK(xgrid2_mods_normalize_disc_path("media\\sub/file.bin", normalized, sizeof(normalized)));
+    CHECK(strcmp(normalized, "media/sub/file.bin") == 0);
+    CHECK(!xgrid2_mods_normalize_disc_path("../escape", normalized, sizeof(normalized)));
+    CHECK(!xgrid2_mods_normalize_disc_path("/absolute", normalized, sizeof(normalized)));
+    CHECK(!xgrid2_mods_normalize_disc_path("too_long_segment_abcdefghijklmnopqrstuvwxyz0123456789", normalized,
+                                           sizeof(normalized)));
+
+    const char *tmp = getenv("TEMP");
+    if (tmp == NULL || tmp[0] == '\0') {
+        tmp = getenv("TMPDIR");
+    }
+    if (tmp == NULL || tmp[0] == '\0') {
+        tmp = ".";
+    }
+    char root[1024];
+    snprintf(root, sizeof(root), "%s/xgrid2-mods-test-%u", tmp, TEST_PID());
+    test_remove_tree(root);
+    test_mkdir_p(root);
+    char mods[1024], staging[1024];
+    snprintf(mods, sizeof(mods), "%s/mods", root);
+    snprintf(staging, sizeof(staging), "%s/staging", root);
+    test_mkdir_p(mods);
+    test_mkdir_p(staging);
+
+    char path[1024];
+    snprintf(path, sizeof(path), "%s/4D530002.1", mods);
+    test_mkdir_p(path);
+    snprintf(path, sizeof(path), "%s/4D530002.1/01-lines", mods);
+    test_mkdir_p(path);
+    snprintf(path, sizeof(path), "%s/4D530002.1/01-lines/files/media", mods);
+    test_mkdir_p(path);
+    snprintf(path, sizeof(path), "%s/4D530002.1/01-lines/mod.txt", mods);
+    test_write_text(path,
+                    "name: Lines\n"
+                    "refresh: 120\n"
+                    "[default.xbe]\n"
+                    "0x00011010: 74 05 -> 90 90\n"
+                    "[other.xbe]\n"
+                    "0x00011010: 11 -> 22\n"
+                    "[$u\\default.xbe]\n"
+                    "0x00020010: 01 02 -> 03 04\n");
+    snprintf(path, sizeof(path), "%s/4D530002.1/01-lines/files/media/hello.txt", mods);
+    test_write_text(path, "hello");
+
+    const uint8_t ips[] = {
+        'P', 'A', 'T', 'C', 'H',
+        0x00, 0x03, 0x12, 0x00, 0x02, 0xAA, 0xBB,
+        'E', 'O', 'F'
+    };
+    snprintf(path, sizeof(path), "%s/4D530002.1/02-ips.ips", mods);
+    test_write_file(path, ips, sizeof(ips));
+    snprintf(path, sizeof(path), "%s/4D530002.1/03-jmp.JMP", mods);
+    test_write_text(path,
+                    "version=4D530002\n"
+                    "region=NTSC\n"
+                    "# test\n"
+                    "0x00000320: 05 06 07 08\n");
+    snprintf(path, sizeof(path), "%s/4D530002.1/04-refresh", mods);
+    test_mkdir_p(path);
+    snprintf(path, sizeof(path), "%s/4D530002.1/04-refresh/mod.txt", mods);
+    test_write_text(path, "refresh: 90\n");
+    snprintf(path, sizeof(path), "%s/4D530002.1/05-bad.ips", mods);
+    test_write_text(path, "PATCHnot-a-valid-ips");
+
+    /* A title folder mod with the same name as a version folder mod loses. */
+    snprintf(path, sizeof(path), "%s/4D530002/01-lines", mods);
+    test_mkdir_p(path);
+    snprintf(path, sizeof(path), "%s/4D530002/01-lines/mod.txt", mods);
+    test_write_text(path, "[default.xbe]\n0x00011040: 77\n");
+
+    /* Root JMP matching the title id, plus a non-matching one. */
+    snprintf(path, sizeof(path), "%s/04-root.JMP", mods);
+    test_write_text(path, "version=4D530002\n0x00000330: 0A 0B\n");
+    snprintf(path, sizeof(path), "%s/05-other.JMP", mods);
+    test_write_text(path, "version=4D530003\n0x00000330: 0C 0D\n");
+
+    /* A later folder mod with another refresh and an added file. */
+    snprintf(path, sizeof(path), "%s/4D530002.1/06-extra/files/extra", mods);
+    test_mkdir_p(path);
+    snprintf(path, sizeof(path), "%s/4D530002.1/06-extra/mod.txt", mods);
+    test_write_text(path, "refresh: 90\n[default.xbe]\n0x00011032: 09\n");
+    snprintf(path, sizeof(path), "%s/4D530002.1/06-extra/files/extra/data.bin", mods);
+    test_write_text(path, "extra");
+
+    TestModsDisc probe;
+    memset(&probe, 0, sizeof(probe));
+    test_build_xbe(probe.other, sizeof(probe.other), 0x4D530002u, 1u, 1u);
+    probe.other[0x310] = 0x11;
+    Xgrid2ModsDisc disc = { .opaque = &probe, .read_file = test_mods_read_file };
+
+    Xgrid2ModsResult result;
+    char error[256] = "";
+    CHECK(xgrid2_mods_prepare(mods, staging, xbe, sizeof(xbe), &disc, &result,
+                              error, sizeof(error)));
+    CHECK(result.title_id == 0x4D530002u && result.version == 1u);
+    CHECK(result.refresh_hz == 120u);
+    CHECK(result.update_patch_count == 1u);
+    CHECK(result.file_count == 4u);
+    CHECK(result.manifest_path != NULL && result.staging_dir != NULL);
+
+    uint8_t *manifest = NULL;
+    size_t manifest_len = 0;
+    CHECK(result.manifest_path != NULL && test_read_all(result.manifest_path, &manifest, &manifest_len));
+    if (manifest != NULL) {
+        CHECK(strstr((char *)manifest, "file\tdefault.xbe\t") != NULL);
+        CHECK(strstr((char *)manifest, "file\tother.xbe\t") != NULL);
+        CHECK(strstr((char *)manifest, "file\textra/data.bin\t") != NULL);
+        CHECK(strstr((char *)manifest, "refresh\t120\n") != NULL);
+        CHECK(strstr((char *)manifest, "patch\t$u\\default.xbe\t01-lines\t0x00020010: 01 02 -> 03 04") != NULL);
+        CHECK(strstr((char *)manifest, "version=4D530003") == NULL);
+
+        char staged_default[1024] = "";
+        char staged_other[1024] = "";
+        char host_extra[1024] = "";
+        CHECK(manifest_find_file((char *)manifest, "default.xbe", staged_default, sizeof(staged_default)));
+        CHECK(manifest_find_file((char *)manifest, "other.xbe", staged_other, sizeof(staged_other)));
+        CHECK(manifest_find_file((char *)manifest, "extra/data.bin", host_extra, sizeof(host_extra)));
+        CHECK(strstr(host_extra, "06-extra/files/extra/data.bin") != NULL);
+
+        uint8_t *staged = NULL;
+        size_t staged_len = 0;
+        CHECK(staged_default[0] != '\0' && test_read_all(staged_default, &staged, &staged_len));
+        if (staged != NULL) {
+            CHECK(staged_len == sizeof(xbe));
+            CHECK(staged[0x310] == 0x90 && staged[0x311] == 0x90);
+            CHECK(staged[0x312] == 0xAA && staged[0x313] == 0xBB);
+            CHECK(staged[0x320] == 0x05 && staged[0x321] == 0x06 &&
+                  staged[0x322] == 0x07 && staged[0x323] == 0x08);
+            CHECK(staged[0x330] == 0x0A && staged[0x331] == 0x0B);
+            CHECK(staged[0x332] == 0x09);
+            CHECK(staged[0x340] == 0xAA && staged[0x341] == 0xBB);
+            free(staged);
+        }
+        staged = NULL;
+        staged_len = 0;
+        CHECK(staged_other[0] != '\0' && test_read_all(staged_other, &staged, &staged_len));
+        if (staged != NULL) {
+            CHECK(staged_len == sizeof(probe.other));
+            CHECK(staged[0x310] == 0x22);
+            free(staged);
+        }
+        free(manifest);
+    }
+
+    char staging_copy[1024];
+    snprintf(staging_copy, sizeof(staging_copy), "%s", result.staging_dir != NULL ? result.staging_dir : "");
+    xgrid2_mods_free(&result);
+    CHECK(result.manifest_path == NULL && result.staging_dir == NULL);
+    struct stat check;
+    if (staging_copy[0] != '\0') {
+        CHECK(stat(staging_copy, &check) != 0);
+    }
+
+    /* Missing or empty roots do nothing. */
+    char empty_mods[1024];
+    snprintf(empty_mods, sizeof(empty_mods), "%s/empty-mods", root);
+    test_mkdir_p(empty_mods);
+    Xgrid2ModsResult empty;
+    CHECK(xgrid2_mods_prepare(empty_mods, staging, xbe, sizeof(xbe), NULL, &empty, error, sizeof(error)));
+    CHECK(empty.manifest_path == NULL && empty.staging_dir == NULL);
+    xgrid2_mods_free(&empty);
+    CHECK(xgrid2_mods_prepare(NULL, staging, xbe, sizeof(xbe), NULL, &empty, error, sizeof(error)));
+    CHECK(empty.manifest_path == NULL);
+    xgrid2_mods_free(&empty);
+
+    test_remove_tree(root);
+}
+
 static void test_format_response(void)
 {
     Xgrid2ControlRequest req;
@@ -448,6 +805,7 @@ int main(void)
     test_memory();
     test_audio();
     test_cheat();
+    test_mods();
     test_format_response();
     if (g_failures != 0) {
         fprintf(stderr, "%d control protocol check(s) failed\n", g_failures);
