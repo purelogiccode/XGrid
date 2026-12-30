@@ -214,6 +214,7 @@
     "ui.import_a_per_title_patch_or_cheat_json_file_into_the_watch_list",
     "ui.import_patch_or_cheat",
     "ui.include_games_hidden_from_the_normal_library_filters",
+    "ui.input_delivery_latency_from_the_shell_publishing_a_pad_update_to_the_core_polling_it",
     "ui.input_profile",
     "ui.input_test",
     "ui.insignia_and_system_link_are_mutually_exclusive_per_launch_system_link_rooms_use_the_local_lan_bridge_and_ignore_the_ins",

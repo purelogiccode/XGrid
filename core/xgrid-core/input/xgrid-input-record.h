@@ -46,9 +46,12 @@ extern "C" {
 #define XGRID_INPUT_RECORD_CORE_VERSION_SIZE 16u
 #define XGRID_INPUT_RECORD_CORE_COMMIT_SIZE 48u
 
+/** Shell-to-core pad words stored per pad in a recording sample. */
+#define XGRID_INPUT_RECORD_PAD_BYTES 32u
+
 /** One sample's size in bytes: virtual offset, frame number and four pads. */
 #define XGRID_INPUT_RECORD_ENTRY_SIZE \
-    (8u + 8u + XGRID_INPUT_INPUT * XGRID_INPUT_PADS)
+    (8u + 8u + XGRID_INPUT_RECORD_PAD_BYTES * XGRID_INPUT_PADS)
 
 /** Number of pads stored in every sample. */
 #define XGRID_INPUT_RECORD_PADS XGRID_INPUT_PADS

@@ -30,11 +30,15 @@
 
 #define XGRID_INPUT_MAGIC 0x49444758u /* 'XGDI' little endian */
 
-_Static_assert(XGRID_INPUT_STRIDE == 48, "XGDI pad record layout");
-_Static_assert(XGRID_INPUT_MOUSE_OFFSET == 208, "XGDI mouse record offset");
-_Static_assert(XGRID_INPUT_MOUSE_FLAGS_OFFSET == 224,
+_Static_assert(XGRID_INPUT_STRIDE == 56, "XGDI pad record layout");
+_Static_assert(XGRID_INPUT_SEQUENCE_OFFSET == 28,
+               "XGDI pad sequence offset");
+_Static_assert(XGRID_INPUT_PUBLISH_OFFSET == 32,
+               "XGDI pad publish time offset");
+_Static_assert(XGRID_INPUT_MOUSE_OFFSET == 240, "XGDI mouse record offset");
+_Static_assert(XGRID_INPUT_MOUSE_FLAGS_OFFSET == 256,
                "XGDI mouse capture flag offset");
-_Static_assert(XGRID_INPUT_SIZE == 240, "XGDI section layout");
+_Static_assert(XGRID_INPUT_SIZE == 272, "XGDI section layout");
 
 struct XGridInput {
     char configured_name[256];
@@ -223,23 +227,34 @@ static bool header_valid(XGridInput *input)
  * The shell publishes each pad with an odd/even sequence word (seqlock): the
  * sequence is incremented before the fields and again after them. Read the
  * sequence on both sides of the record and retry while it is odd or changed.
+ * The publish timestamp sits inside the same seqlock window.
  */
-static bool input_read_pad(const uint8_t *record, uint32_t values[8])
+static bool input_read_pad(const uint8_t *record, uint32_t values[8],
+                           uint64_t *publish_ns)
 {
     for (int attempt = 0; attempt < 4; attempt++) {
-        uint32_t before = __atomic_load_n((const uint32_t *)(record + 28),
-                                          __ATOMIC_ACQUIRE);
+        uint32_t before =
+            __atomic_load_n((const uint32_t *)(record +
+                                               XGRID_INPUT_SEQUENCE_OFFSET),
+                            __ATOMIC_ACQUIRE);
         uint32_t after;
+        uint64_t publish;
 
         if ((before & 1u) != 0) {
             continue;
         }
 
         memcpy(values, record, sizeof(uint32_t) * 8);
+        memcpy(&publish, record + XGRID_INPUT_PUBLISH_OFFSET,
+               sizeof(publish));
         __atomic_thread_fence(__ATOMIC_ACQUIRE);
-        after = __atomic_load_n((const uint32_t *)(record + 28),
-                                __ATOMIC_ACQUIRE);
+        after = __atomic_load_n(
+            (const uint32_t *)(record + XGRID_INPUT_SEQUENCE_OFFSET),
+            __ATOMIC_ACQUIRE);
         if (before == after) {
+            if (publish_ns != NULL) {
+                *publish_ns = publish;
+            }
             return true;
         }
     }
@@ -247,7 +262,7 @@ static bool input_read_pad(const uint8_t *record, uint32_t values[8])
     return false;
 }
 
-bool xgrid_input_state_read(int pad, uint32_t values[8])
+bool xgrid_input_state_read(int pad, uint32_t values[8], uint64_t *publish_ns)
 {
     XGridInput *input = input_current();
 
@@ -261,7 +276,7 @@ bool xgrid_input_state_read(int pad, uint32_t values[8])
 
     if (!input_read_pad(input->view + XGRID_INPUT_HEADER +
                             (size_t)pad * XGRID_INPUT_STRIDE,
-                        values)) {
+                        values, publish_ns)) {
         return false;
     }
 

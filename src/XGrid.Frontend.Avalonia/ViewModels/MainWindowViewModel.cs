@@ -233,6 +233,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private string _coreAudioText = string.Empty;
 
     [ObservableProperty]
+    private string _coreInputText = string.Empty;
+
+    [ObservableProperty]
     private string _hostLoadText = string.Empty;
 
     [ObservableProperty]
@@ -3577,6 +3580,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     /// <summary>Gets a value indicating whether host audio buffer diagnostics are available.</summary>
     public bool HasCoreAudio => CoreAudioText.Length != 0;
 
+    /// <summary>Gets a value indicating whether input delivery latency diagnostics are available.</summary>
+    public bool HasCoreInput => CoreInputText.Length != 0;
+
     /// <summary>Gets a value indicating whether a host-load sample is available.</summary>
     public bool HasHostLoad => HostLoadText.Length != 0;
 
@@ -4295,6 +4301,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         else if (CoreStatsText.Length != 0
                  || CoreCacheText.Length != 0
                  || CoreAudioText.Length != 0
+                 || CoreInputText.Length != 0
                  || _lastCoreStats is not null)
         {
             ClearCoreStatistics();
@@ -4311,6 +4318,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         string text = CoreStatisticsText.FormatPrimary(stats);
         string cache = CoreStatisticsText.FormatCache(stats);
         string audio = CoreStatisticsText.FormatAudio(stats);
+        string input = CoreStatisticsText.FormatInput(stats);
         if (!string.Equals(CoreStatsText, text, StringComparison.Ordinal))
         {
             CoreStatsText = text;
@@ -4325,6 +4333,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         {
             CoreAudioText = audio;
         }
+
+        if (!string.Equals(CoreInputText, input, StringComparison.Ordinal))
+        {
+            CoreInputText = input;
+        }
     }
 
     /// <summary>Drops the mirrored core statistics after a session ends.</summary>
@@ -4334,6 +4347,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         CoreStatsText = string.Empty;
         CoreCacheText = string.Empty;
         CoreAudioText = string.Empty;
+        CoreInputText = string.Empty;
     }
 
     /// <summary>Mirrors the core's recording state into the shell.</summary>
@@ -6641,6 +6655,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     }
 
     // ReSharper disable once UnusedParameterInPartialMethod
+    partial void OnCoreInputTextChanged(string value)
+    {
+        OnPropertyChanged(nameof(HasCoreInput));
+    }
+
+    // ReSharper disable once UnusedParameterInPartialMethod
     partial void OnSaveStatePendingTextChanged(string value)
     {
         OnPropertyChanged(nameof(HasSaveStatePending));
@@ -7235,6 +7255,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             {
                 _ = builder.AppendLine(audio);
             }
+
+            string input = CoreStatisticsText.FormatInput(stats);
+            if (input.Length > 0)
+            {
+                _ = builder.AppendLine(input);
+            }
         }
         else if (CoreStatsText.Length > 0)
         {
@@ -7248,6 +7274,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             if (CoreAudioText.Length > 0)
             {
                 _ = builder.AppendLine(CoreAudioText);
+            }
+
+            if (CoreInputText.Length > 0)
+            {
+                _ = builder.AppendLine(CoreInputText);
             }
         }
 

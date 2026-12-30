@@ -1305,6 +1305,7 @@
     "ui.frame_rate_limit_hint": "코어가 최신 프레임을 표시하는 빈도를 제한합니다. 자동은 활성 디스플레이의 주사율을 따르며 디스플레이 또는 전체 화면 변경 시 다시 확인합니다. 무제한은 기존 동작을 유지하며 빨리 감기는 선택한 제한을 배율에 맞게 조정합니다.",
     "ui.live_shader_and_pipeline_cache_counters": "셰이더 및 파이프라인 캐시 적중, 미스, 컴파일 시간, 퇴출의 실시간 카운터",
     "ui.live_audio_buffer_and_underrun_counters": "오디오 버퍼, 주기, 대기 프레임, 언더런의 실시간 카운터",
+    "ui.input_delivery_latency_from_the_shell_publishing_a_pad_update_to_the_core_polling_it": "Input delivery latency from the shell publishing a pad update to the core polling it",
     "ui.this_session": "이 세션",
     "ui.cancel_the_running_library_scan": "실행 중인 라이브러리 스캔 취소",
     "ui.scan_progress": "검색 중 · 파일 {0}개 확인 · 게임 {1}개 발견 · 폴더 {2}/{3}",

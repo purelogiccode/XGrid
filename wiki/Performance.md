@@ -17,10 +17,19 @@ graph (Standard) or both a frame-time and frame-rate graph (Full) to
 diagnostics; **Overlay corner**, **scale**, **opacity**, **update interval**
 and **margin** place the panel. The same counters and host load appear in the
 Activity header, including shader and pipeline cache hits, misses, compile time
-and evictions, WASAPI buffer/period/queued/underrun counters and the resolved
-frame-rate limit. A low guest rate with high frame time means the renderer or
-host is the bottleneck. A good guest rate with stutter suggests pacing or
-storage.
+and evictions, WASAPI buffer/period/queued/underrun counters, the rolling
+shell-to-controller input delivery latency line and the resolved frame-rate
+limit. Input delivery latency measures the time from the shell publishing a
+changed pad record to the core polling it into the emulated controller,
+ignoring samples over one second as pauses. A low guest rate with high frame
+time means the renderer or host is the bottleneck. A good guest rate with
+stutter suggests pacing or storage.
+
+The headless summary JSON also reports `inputLatencySamples` and
+`inputLatencyP50Ms`/`P95Ms`/`P99Ms`/`MaxMs` when pad updates were sampled. For
+a fixed-scene run that also records startup, steady frame time, 1% low and peak
+core memory, use `scripts/core-performance.ps1`; its reference baselines live
+under `benchmarks/core-performance/` in the repository.
 
 ## Maximum performance preset
 

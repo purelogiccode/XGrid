@@ -509,9 +509,20 @@ return `ERR` with a stable status so the shell can degrade cleanly.
   fills the guest frame-time percentiles from its rolling presented cadence,
   and `benchmarks/core-benchmark/win-x64-core2.json` records the win-x64
   `4x4 Evo 2 (USA)@900` run beside the primary baseline.
-- [ ] Focused performance runs (startup, first frame, steady frame time, 1%
+- [x] Focused performance runs (startup, first frame, steady frame time, 1%
   low, input latency, memory) with no material regression against the primary
-  core where comparable; input-latency and memory measurements remain open.
+  core where comparable. XGDI version 5 adds a shell host monotonic publish
+  timestamp inside each pad seqlock; both cores record the publish-to-
+  controller-poll delay in a rolling 300-sample window exposed as `STATS`
+  version 11 (`input_latency_*`), the Activity Input line and the headless
+  `inputLatency*` summary fields. `scripts/core-performance.ps1` runs the
+  fixed `4x4 Evo 2 (USA).chd@900` scene with pad-3 scripted presses, samples core
+  working set and private bytes, writes `performance.json`, gates p50/p99,
+  1% low, first frame, input p99 and peak private memory against per-runner
+  baselines in `benchmarks/core-performance/`, and records both
+  `win-x64.json` and `win-x64-core2.json` on the reference host. Aggregated
+  `STATS` input latency samples are filled by both cores; guest-reaction
+  latency and physical controller rumble remain manual title checks.
 - [ ] Validate Core2 HDR10 and scRGB presentation on an HDR-enabled display;
   the SDR fallback and byte-identical SDR capture path are covered on the
   current non-HDR test display.

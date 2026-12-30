@@ -25,7 +25,7 @@
  *   samples, 144 bytes each, in nondecreasing guest-frame order
  *     uint64 offset        nanoseconds from record start (timeline display)
  *     uint64 frame         guest frame number
- *     uint8  pads[4][32]   the 32-byte shell-to-core part of each XGDI record
+ *     uint8  pads[4][32]   the seven pad words plus a zero word per port
  *
  * Only a changed pad sample is written, so a long idle recording stays small.
  * The sequence word in each 32-byte pad record is stored as zero because it is
@@ -50,7 +50,6 @@
 #include "../abi/xgrid-core-internal.h"
 #include "../memory/xgrid-memory.h"
 
-#define XGRID_INPUT_RECORD_PAD_BYTES XGRID_INPUT_INPUT
 #define XGRID_INPUT_RECORD_END_FRAME_OFFSET 104u
 #define XGRID_INPUT_RECORD_END_OFFSET_OFFSET 112u
 
@@ -223,7 +222,7 @@ static void input_record_seed_pads_locked(void)
     uint32_t values[8];
 
     for (int pad = 0; pad < XGRID_INPUT_RECORD_PADS; pad++) {
-        if (xgrid_input_state_read(pad, values)) {
+        if (xgrid_input_state_read(pad, values, NULL)) {
             input_record_encode_pad(g_record_pads[pad], values[0],
                                     (int32_t)values[1], (int32_t)values[2],
                                     (int32_t)values[3], (int32_t)values[4],

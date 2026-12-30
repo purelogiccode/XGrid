@@ -1305,6 +1305,7 @@
     "ui.frame_rate_limit_hint": "Caps how often the core presents the latest frame. Auto follows the active display refresh and re-resolves on display or fullscreen changes; Unlimited keeps the historical behavior; fast-forward scales the chosen limit.",
     "ui.live_shader_and_pipeline_cache_counters": "Live shader and pipeline cache hits, misses, compile time and evictions",
     "ui.live_audio_buffer_and_underrun_counters": "Live audio buffer, period, queued frames and underrun counters",
+    "ui.input_delivery_latency_from_the_shell_publishing_a_pad_update_to_the_core_polling_it": "Input delivery latency from the shell publishing a pad update to the core polling it",
     "ui.this_session": "This session",
     "ui.cancel_the_running_library_scan": "Cancel the running library scan",
     "ui.scan_progress": "Scanning · {0} files scanned · {1} games found · folder {2} of {3}",

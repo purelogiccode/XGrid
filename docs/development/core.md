@@ -50,7 +50,8 @@ core/
 | `gl/xgrid-host-gl.h` | Host GL entry-point contract used by the macOS debug loader; `ui/xemu-gl-context.c` implements it and owns the SDL offscreen context behind `gloffscreen.h`. |
 | `gl/xgrid-shader-cache.c`, `.h` | Bounded serializer/parser for the OpenGL shader cache file format. Rejects corrupt, oversized or mismatched records before allocation; covered by `test-xgrid-shader-cache`. |
 | `input/xgrid-host-input.c` | One pad record and source interface: the XGD shared sink is built in, SDL registers as a fallback, and controller/rumble dispatch no longer branches in the sink. |
-| `input/xgrid-input.c` | Input sink; reads one 48-byte pad record per Xbox port, writes the rumble tail and mouse motion/button record for the shell, reads its mouse capture-request flag, and feeds the input recorder/replayer. |
+| `input/xgrid-input.c` | Input sink; reads one 56-byte pad record per Xbox port (including the shell publish timestamp), measures shell-to-controller delivery latency, writes the rumble tail and mouse motion/button record for the shell, reads its mouse capture-request flag, and feeds the input recorder/replayer. |
+| `input/xgrid-input-latency.c`, `.h` | Shared rolling 300-sample input delivery latency window and host monotonic clock used by the primary core and Core2. |
 | `input/xgrid-input-record.c`, `.h` | Core-side `.xgin` input recorder and frame-aligned replayer. |
 | `control/xgrid-control.c`, `.h` | Token-authenticated loopback control channel for the separate-process host. |
 | `control/xgrid-http.c`, `.h` | Optional HTTP listener beside the line channel: `POST /command`, `GET /events` and `GET /health`, sharing the same token and command decoder. |
@@ -522,10 +523,12 @@ Core2's XGDI input host implements the core-to-shell mouse record and capture
 flag in `core/xgrid2/xgrid2_mouse.c`. When the shell sets the capture request, a
 click in the `Console2` window takes relative mouse mode and is consumed;
 relative motion and the five buttons are written with the primary core's
-seqlock layout at offset 208, and Esc, focus loss or clearing the request
-releases the mouse. `XGridCore2HostTests` covers fractional motion
-accumulation, button mapping, clamping, sequence updates and invalid-section
-handling.
+seqlock layout at offset 240, and Esc, focus loss or clearing the request
+releases the mouse. Core2's `input_read_xgdi()` reads the same 272-byte
+version 5 records and feeds the shared input delivery latency window, which
+`fill_stats()` reports through `STATS` version 11. `XGridCore2HostTests` covers
+fractional motion accumulation, button mapping, clamping, sequence updates,
+the latency window and invalid-section handling.
 
 Core2's `Console2` window provides the same host hotkeys and window events as
 the primary core's game window. F6/F7/F9/P/F10 and Esc emit the coded
@@ -924,7 +927,9 @@ the active HDR mode, the configured frame-rate limit (`-1` Auto, `0` unlimited,
 surface downloads/uploads, surface-to-texture fallbacks, shader generations,
 pipeline binds and inline draws, plus the presented-frame count and rolling
 presented-frame interval p50/p95/p99/max/mean from the core overlay cadence
-window. Layout version 10 is 240 bytes; 64-bit cache, compile and underrun
+window, plus the shell-to-controller input delivery latency window (sample
+count and p50/p95/p99/max/last, recorded when a changed XGDI pad sequence is
+polled). Layout version 11 is 264 bytes; 64-bit cache, compile and underrun
 counts saturate at the 32-bit wire maximum. The caller
 passes its buffer size; the core writes the filled size and layout version. The
 endpoint is written to the core log. The Activity page and the headless reports

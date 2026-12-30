@@ -65,4 +65,16 @@ check, WAV audio capture and exit validation:
 pwsh -File scripts/core2-reference-smoke.ps1 -GamesDir 'E:\Microsoft Xbox' -WorkDir 'C:\Temp\core2-reference'
 ```
 
+The focused performance run measures startup/first frame, steady frame time,
+1% low, input delivery latency and core process memory on a fixed scene and
+compares the medians with a saved baseline:
+
+```powershell
+pwsh -File scripts/core-performance.ps1 -Disc 'E:\Microsoft Xbox\4x4 Evo 2 (USA).chd' `
+  -GuestFrames 900 -Runs 3 -WorkDir 'C:\Temp\core-performance'
+pwsh -File scripts/core-performance.ps1 -Core core/dist/xgrid2/XGridCore2.exe `
+  -Disc 'E:\Microsoft Xbox\4x4 Evo 2 (USA).chd' -GuestFrames 900 -Runs 3 `
+  -WorkDir 'C:\Temp\core-performance' -Baseline benchmarks/core-performance/win-x64-core2.json
+```
+
 Full guide: [Testing](https://github.com/purelogiccode/XGrid/blob/master/docs/development/testing.md).

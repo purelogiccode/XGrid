@@ -359,9 +359,9 @@ internal static class Program
 
         public static byte[] MakeStats()
         {
-            byte[] payload = new byte[240];
+            byte[] payload = new byte[264];
             BinaryPrimitives.WriteUInt32LittleEndian(payload.AsSpan(0), (uint)payload.Length);
-            BinaryPrimitives.WriteUInt32LittleEndian(payload.AsSpan(4), 10);
+            BinaryPrimitives.WriteUInt32LittleEndian(payload.AsSpan(4), 11);
             BinaryPrimitives.WriteUInt64LittleEndian(payload.AsSpan(8), 123);
             BinaryPrimitives.WriteUInt32LittleEndian(payload.AsSpan(16), 60);
             BinaryPrimitives.WriteUInt32LittleEndian(payload.AsSpan(20), 16667);
@@ -369,6 +369,12 @@ internal static class Program
             BinaryPrimitives.WriteUInt32LittleEndian(payload.AsSpan(28), 64u * 1024u * 1024u);
             BinaryPrimitives.WriteUInt32LittleEndian(payload.AsSpan(32), 0x4D530004u);
             BinaryPrimitives.WriteUInt32LittleEndian(payload.AsSpan(36), 1);
+            BinaryPrimitives.WriteUInt32LittleEndian(payload.AsSpan(240), 12);
+            BinaryPrimitives.WriteUInt32LittleEndian(payload.AsSpan(244), 250);
+            BinaryPrimitives.WriteUInt32LittleEndian(payload.AsSpan(248), 600);
+            BinaryPrimitives.WriteUInt32LittleEndian(payload.AsSpan(252), 900);
+            BinaryPrimitives.WriteUInt32LittleEndian(payload.AsSpan(256), 1000);
+            BinaryPrimitives.WriteUInt32LittleEndian(payload.AsSpan(260), 320);
             return payload;
         }
     }

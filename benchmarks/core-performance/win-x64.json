@@ -1,0 +1,43 @@
+{
+  "generatedUtc": "2026-12-30T18:34:10.1934436Z",
+  "runner": "win-x64",
+  "core": "D:\\repos\\CSharp_XGrid\\core\\dist\\XGridCore.exe",
+  "hostName": "PETERSONPC",
+  "scene": "4x4 Evo 2 (USA).chd@900",
+  "discBytes": 704673159,
+  "mode": "guest-frames",
+  "guestFrames": 900,
+  "runs": 3,
+  "press": {
+    "everyFrames": 20,
+    "startFrame": 60,
+    "holdMs": 25,
+    "pad": 3
+  },
+  "settings": {
+    "renderer": "OPENGL",
+    "surfaceScale": 1,
+    "filtering": "linear",
+    "presentationFilter": "nearest",
+    "width": 640,
+    "height": 480,
+    "audio": "none"
+  },
+  "metrics": {
+    "fps": 56.05676606859641,
+    "frameTimeP50Ms": 16.655,
+    "frameTimeP95Ms": 18.505,
+    "frameTimeP99Ms": 20.285,
+    "onePercentLowFps": 49.0,
+    "firstFrameSeconds": 0.7417507,
+    "inputLatencySamples": 118.0,
+    "inputLatencyP50Ms": 8.339,
+    "inputLatencyP95Ms": 14.753,
+    "inputLatencyP99Ms": 15.428,
+    "inputLatencyMaxMs": 16.646,
+    "peakWorkingSetMB": 321.3,
+    "peakPrivateMemoryMB": 2045.8,
+    "endWorkingSetMB": 284.3,
+    "endPrivateMemoryMB": 1720.4
+  }
+}

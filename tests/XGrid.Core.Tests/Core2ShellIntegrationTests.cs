@@ -61,6 +61,9 @@ public sealed class Core2ShellIntegrationTests : IDisposable
         Assert.Equal(123ul, stats.FrameCount);
         Assert.Equal(64u * 1024u * 1024u, stats.VramBytes);
         Assert.Equal(60u, stats.FrameRate);
+        Assert.Equal(12u, stats.InputLatencySamples);
+        Assert.Equal(0.25, stats.InputLatencyP50Milliseconds, 3);
+        Assert.Equal(0.9, stats.InputLatencyP99Milliseconds, 3);
 
         ISaveStateService saveStates = session.SaveStates!;
         Assert.True(saveStates.TryRefresh(out problem));

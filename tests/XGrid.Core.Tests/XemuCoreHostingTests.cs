@@ -1144,9 +1144,9 @@ public sealed class XemuCoreHostingTests : IDisposable
         sink.WriteNeutral();
 
         using MemoryMappedFile mapping = OpenSink(name);
-        using MemoryMappedViewAccessor view = mapping.CreateViewAccessor(0, 240);
+        using MemoryMappedViewAccessor view = mapping.CreateViewAccessor(0, 272);
         const uint pad = 2;
-        const uint output = 16 + (pad * 48) + 32;
+        const uint output = 16 + (pad * 56) + 40;
         view.Write(output, (ushort)0x1234);
         view.Write(output + 2, (ushort)0xABCD);
         view.Write(output + 4, 8u);
@@ -1181,10 +1181,10 @@ public sealed class XemuCoreHostingTests : IDisposable
         sink.SetMouseCaptureRequested(true);
 
         using MemoryMappedFile mapping = OpenSink(name);
-        using MemoryMappedViewAccessor view = mapping.CreateViewAccessor(0, 240);
-        Assert.Equal(1u, view.ReadUInt32(224));
+        using MemoryMappedViewAccessor view = mapping.CreateViewAccessor(0, 272);
+        Assert.Equal(1u, view.ReadUInt32(256));
 
-        const uint mouseOffset = 208;
+        const uint mouseOffset = 240;
         view.Write(mouseOffset, 10);
         view.Write(mouseOffset + 4, -4);
         view.Write(mouseOffset + 8, 3u);
@@ -1212,7 +1212,33 @@ public sealed class XemuCoreHostingTests : IDisposable
         Assert.Equal(3u, retried.Buttons);
 
         sink.SetMouseCaptureRequested(false);
-        Assert.Equal(0u, view.ReadUInt32(224));
+        Assert.Equal(0u, view.ReadUInt32(256));
+    }
+
+    [Fact]
+    public void InputSection_PublishesHostTimeInsideThePadSeqlock()
+    {
+        string name = XemuInputSink.CreateName();
+        using var sink = new XemuInputSink(name);
+        sink.Write(1, 0x0001, 10, 20, 30, 40, 50, 60);
+
+        using MemoryMappedFile mapping = OpenSink(name);
+        using MemoryMappedViewAccessor view = mapping.CreateViewAccessor(0, 272);
+        Assert.Equal(0x49444758u, view.ReadUInt32(0));
+        Assert.Equal(5u, view.ReadUInt32(4));
+        Assert.Equal(4u, view.ReadUInt32(8));
+
+        const uint offset = 16 + 56;
+        uint firstSequence = view.ReadUInt32(offset + 28);
+        ulong firstPublish = view.ReadUInt64(offset + 32);
+        Assert.True((firstSequence & 1u) == 0);
+        Assert.True(firstPublish > 0);
+
+        sink.Write(1, 0x0002, 0, 0, 0, 0, 0, 0);
+        uint secondSequence = view.ReadUInt32(offset + 28);
+        ulong secondPublish = view.ReadUInt64(offset + 32);
+        Assert.True(secondSequence > firstSequence);
+        Assert.True(secondPublish >= firstPublish);
     }
 
     [Fact]
@@ -1252,7 +1278,7 @@ public sealed class XemuCoreHostingTests : IDisposable
                 name,
                 FileMode.Open,
                 mapName: null,
-                capacity: 240,
+                capacity: 272,
                 MemoryMappedFileAccess.ReadWrite);
     }
 

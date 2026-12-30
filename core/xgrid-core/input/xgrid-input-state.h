@@ -37,10 +37,12 @@ bool xgrid_input_state_enabled(void);
 /**
  * Reads the latest shell state for @p pad into the XID words.
  *
+ * @p publish_ns receives the shell's host monotonic timestamp for this update,
+ * or zero when the publisher left it unset. It may be NULL.
  * @return false when the source is absent, the layout does not match or the
  *         shell has not published a state yet.
  */
-bool xgrid_input_state_read(int pad, uint32_t values[8]);
+bool xgrid_input_state_read(int pad, uint32_t values[8], uint64_t *publish_ns);
 
 /** Publishes the current speed multiplier into the section header. */
 void xgrid_input_state_set_speed(int multiplier);

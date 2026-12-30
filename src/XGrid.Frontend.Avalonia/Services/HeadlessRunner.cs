@@ -717,6 +717,21 @@ public static class HeadlessRunner
                 OnePercentLowFps = coreStats?.OnePercentLowFps,
                 PresentLateCount = coreStats?.PresentLateCount,
                 PresentLateMaxMs = coreStats?.PresentLateMaxMilliseconds,
+                InputLatencySamples = coreStats is { InputLatencySamples: > 0 } inputStats
+                    ? inputStats.InputLatencySamples
+                    : null,
+                InputLatencyP50Ms = coreStats is { InputLatencySamples: > 0 } inputP50
+                    ? inputP50.InputLatencyP50Milliseconds
+                    : null,
+                InputLatencyP95Ms = coreStats is { InputLatencySamples: > 0 } inputP95
+                    ? inputP95.InputLatencyP95Milliseconds
+                    : null,
+                InputLatencyP99Ms = coreStats is { InputLatencySamples: > 0 } inputP99
+                    ? inputP99.InputLatencyP99Milliseconds
+                    : null,
+                InputLatencyMaxMs = coreStats is { InputLatencySamples: > 0 } inputMax
+                    ? inputMax.InputLatencyMaxMilliseconds
+                    : null,
                 CaptureMs = coreStats?.CaptureMicroseconds / 1000.0,
                 ReadbackMs = coreStats?.ReadbackMicroseconds / 1000.0,
                 EncodeMs = coreStats?.EncodeMicroseconds / 1000.0,
