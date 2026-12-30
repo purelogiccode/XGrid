@@ -13,6 +13,7 @@
 #include "xgrid2_events.h"
 #include "xgrid2_filter.h"
 #include "xgrid2_frame_hash.h"
+#include "xgrid2_hotkeys.h"
 #include "xgrid2_input.h"
 #include "xgrid2_layout.h"
 #include "xgrid2_media_path.h"
@@ -26,6 +27,7 @@
 #include "xgrid2_state.h"
 #include "xgrid-core/abi/xgrid-core.h"
 #include "xgrid-core/display/xgrid-display.h"
+#include "xgrid-core/display/xgrid-speed.h"
 #include "native/core/cheats.h"
 #include "native/core/core.h"
 #include "native/core/fold_image.h"
@@ -3515,6 +3517,83 @@ static void handle_reload_work(bool *reload_boot)
     *reload_boot = true;
 }
 
+static Xgrid2HostKey host_key_from_scancode(SDL_Scancode scancode)
+{
+    switch (scancode) {
+    case SDL_SCANCODE_F6:
+        return XGRID2_HOST_KEY_F6;
+    case SDL_SCANCODE_F7:
+        return XGRID2_HOST_KEY_F7;
+    case SDL_SCANCODE_F8:
+        return XGRID2_HOST_KEY_F8;
+    case SDL_SCANCODE_F9:
+        return XGRID2_HOST_KEY_F9;
+    case SDL_SCANCODE_F10:
+        return XGRID2_HOST_KEY_F10;
+    case SDL_SCANCODE_F11:
+        return XGRID2_HOST_KEY_F11;
+    case SDL_SCANCODE_SPACE:
+        return XGRID2_HOST_KEY_SPACE;
+    case SDL_SCANCODE_P:
+        return XGRID2_HOST_KEY_P;
+    case SDL_SCANCODE_RETURN:
+        return XGRID2_HOST_KEY_RETURN;
+    default:
+        return XGRID2_HOST_KEY_OTHER;
+    }
+}
+
+static void handle_window_key(const SDL_KeyboardEvent *key, SDL_Window *win)
+{
+    if (key->scancode == SDL_SCANCODE_ESCAPE) {
+        if (key->repeat) {
+            return;
+        }
+        if (g_mouse.held) {
+            mouse_capture_release(win);
+            return;
+        }
+        if ((key->mod & SDL_KMOD_CTRL) != 0) {
+            atomic_store(&g_quit, 1);
+            return;
+        }
+        if ((SDL_GetWindowFlags(win) & SDL_WINDOW_FULLSCREEN) != 0) {
+            atomic_store(&g_fullscreen_req, 2);
+        }
+        xgrid2_event_emit(XGRID_EVENT_STATE, XGRID_EVENT_INFO,
+                          XGRID_EVENT_CODE_HOST_ESCAPE, "ui", 0,
+                          "Escape pressed in the game window");
+        return;
+    }
+
+    const Xgrid2HostKeyAction action = xgrid2_host_key_action(
+        host_key_from_scancode(key->scancode),
+        (key->mod & SDL_KMOD_CTRL) != 0,
+        (key->mod & SDL_KMOD_ALT) != 0,
+        (key->mod & SDL_KMOD_GUI) != 0,
+        key->repeat != 0);
+    switch (action.action) {
+    case XGRID2_HOST_ACTION_SHORTCUT:
+        xgrid2_event_emit(XGRID_EVENT_STATE, XGRID_EVENT_INFO,
+                          XGRID_EVENT_CODE_HOST_SHORTCUT, "ui",
+                          action.shortcut,
+                          "Shell shortcut pressed in the game window");
+        break;
+    case XGRID2_HOST_ACTION_SCREENSHOT:
+        (void)screenshot_request();
+        break;
+    case XGRID2_HOST_ACTION_FULLSCREEN_TOGGLE:
+        atomic_store(&g_fullscreen_req, 0);
+        break;
+    case XGRID2_HOST_ACTION_SPEED_CYCLE:
+        atomic_store(&g_speed_req,
+                     xgrid_speed_next_cycle(atomic_load(&g_speed_cur)));
+        break;
+    default:
+        break;
+    }
+}
+
 /* ------------------------------------------------------------------- main */
 static void usage(void)
 {
@@ -3933,8 +4012,26 @@ int main(int argc, char *argv[])
             case SDL_EVENT_GAMEPAD_REMOVED:
                 input_standalone_scan();
                 break;
+            case SDL_EVENT_WINDOW_FOCUS_GAINED:
+                xgrid2_event_emit(XGRID_EVENT_STATE, XGRID_EVENT_INFO,
+                                  XGRID_EVENT_CODE_HOST_FOCUS, "ui", 1,
+                                  "Game window focused");
+                break;
             case SDL_EVENT_WINDOW_FOCUS_LOST:
                 mouse_capture_release(win);
+                xgrid2_event_emit(XGRID_EVENT_STATE, XGRID_EVENT_INFO,
+                                  XGRID_EVENT_CODE_HOST_FOCUS, "ui", 0,
+                                  "Game window lost focus");
+                break;
+            case SDL_EVENT_WINDOW_MINIMIZED:
+                xgrid2_event_emit(XGRID_EVENT_STATE, XGRID_EVENT_INFO,
+                                  XGRID_EVENT_CODE_HOST_MINIMIZE, "ui", 1,
+                                  "Game window minimized");
+                break;
+            case SDL_EVENT_WINDOW_RESTORED:
+                xgrid2_event_emit(XGRID_EVENT_STATE, XGRID_EVENT_INFO,
+                                  XGRID_EVENT_CODE_HOST_MINIMIZE, "ui", 0,
+                                  "Game window restored");
                 break;
             case SDL_EVENT_MOUSE_BUTTON_DOWN:
                 mouse_button_event(&ev, true, win);
@@ -3946,15 +4043,7 @@ int main(int argc, char *argv[])
                 mouse_motion_event(&ev, win);
                 break;
             case SDL_EVENT_KEY_DOWN:
-                if (ev.key.key == SDLK_ESCAPE && g_mouse.held) {
-                    if (!ev.key.repeat) {
-                        mouse_capture_release(win);
-                    }
-                    break;
-                }
-                if (ev.key.key == SDLK_ESCAPE && (ev.key.mod & SDL_KMOD_CTRL)) {
-                    atomic_store(&g_quit, 1);
-                }
+                handle_window_key(&ev.key, win);
                 break;
             default:
                 break;

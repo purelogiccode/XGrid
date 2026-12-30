@@ -208,8 +208,11 @@ return `ERR` with a stable status so the shell can degrade cleanly.
   the host hot-plugs up to four pads with SDL rumble feedback. Steel Battalion
   ports remain neutral without a shell because they need the seven-word SBC
   record.
-- [ ] Window management: `Console2` title, resize, fullscreen toggles and
-  display-change vblank refresh.
+- [x] Window management: `Console2` title, resize, fullscreen toggles and
+  display-change vblank refresh; the game window forwards F6/F7/F9/P/F10 and
+  Esc events, handles F8/F11/Alt+Enter/Space locally, and emits
+  focus/minimize events for auto-pause (`xgrid2_hotkeys.c`, covered by
+  `XGridCore2HostTests` and a live window smoke).
 - [ ] Presentation mapping for aspect/fit, integer scaling, overscan, crop,
   FXAA, downsample, color/gamma/calibration, FSR/nearest/bilinear upscaling,
   built-in filters and librashader preset paths/parameters.

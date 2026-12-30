@@ -5,8 +5,10 @@
  */
 #include "xgrid2_cli.h"
 #include "xgrid2_control.h"
+#include "xgrid2_events.h"
 #include "xgrid2_filter.h"
 #include "xgrid2_frame_hash.h"
+#include "xgrid2_hotkeys.h"
 #include "xgrid2_input.h"
 #include "xgrid2_layout.h"
 #include "xgrid2_media.h"
@@ -315,6 +317,57 @@ static void test_stats_and_events(void)
     CHECK(xgrid2_control_parse_line("DIAGNOSTICS", &req) == 0);
     CHECK(req.id == XGRID_CMD_DIAGNOSTICS && req.result == XGRID2_RESULT_STRING);
     xgrid2_control_request_clear(&req);
+
+    xgrid2_event_emit(XGRID_EVENT_STATE, XGRID_EVENT_INFO,
+                      XGRID_EVENT_CODE_HOST_SHORTCUT, "ui", 4,
+                      "Shell shortcut pressed in the game window");
+    size_t length = 0;
+    char *json = xgrid2_events_recent_json(8, &length);
+    CHECK(json != NULL && length > 0);
+    if (json != NULL) {
+        CHECK(strstr(json, "\"code\":17") != NULL);
+        CHECK(strstr(json, "\"value\":4") != NULL);
+        CHECK(strstr(json, "\"subsystem\":\"ui\"") != NULL);
+        CHECK(strstr(json, "Shell shortcut pressed in the game window") != NULL);
+        free(json);
+    }
+}
+
+static void test_host_hotkeys(void)
+{
+    Xgrid2HostKeyAction action =
+        xgrid2_host_key_action(XGRID2_HOST_KEY_F6, false, false, false, false);
+    CHECK(action.action == XGRID2_HOST_ACTION_SHORTCUT && action.shortcut == 1);
+    action = xgrid2_host_key_action(XGRID2_HOST_KEY_F7, false, false, false, false);
+    CHECK(action.action == XGRID2_HOST_ACTION_SHORTCUT && action.shortcut == 2);
+    action = xgrid2_host_key_action(XGRID2_HOST_KEY_F9, false, false, false, false);
+    CHECK(action.action == XGRID2_HOST_ACTION_SHORTCUT && action.shortcut == 3);
+    action = xgrid2_host_key_action(XGRID2_HOST_KEY_P, false, false, false, false);
+    CHECK(action.action == XGRID2_HOST_ACTION_SHORTCUT && action.shortcut == 4);
+    action = xgrid2_host_key_action(XGRID2_HOST_KEY_F10, false, false, false, false);
+    CHECK(action.action == XGRID2_HOST_ACTION_SHORTCUT && action.shortcut == 5);
+
+    action = xgrid2_host_key_action(XGRID2_HOST_KEY_F8, false, false, false, false);
+    CHECK(action.action == XGRID2_HOST_ACTION_SCREENSHOT);
+    action = xgrid2_host_key_action(XGRID2_HOST_KEY_F11, false, false, false, false);
+    CHECK(action.action == XGRID2_HOST_ACTION_FULLSCREEN_TOGGLE);
+    action = xgrid2_host_key_action(XGRID2_HOST_KEY_SPACE, false, false, false, false);
+    CHECK(action.action == XGRID2_HOST_ACTION_SPEED_CYCLE);
+    action = xgrid2_host_key_action(XGRID2_HOST_KEY_RETURN, false, true, false, false);
+    CHECK(action.action == XGRID2_HOST_ACTION_FULLSCREEN_TOGGLE);
+    action = xgrid2_host_key_action(XGRID2_HOST_KEY_RETURN, false, false, false, false);
+    CHECK(action.action == XGRID2_HOST_ACTION_NONE);
+
+    action = xgrid2_host_key_action(XGRID2_HOST_KEY_F6, false, false, false, true);
+    CHECK(action.action == XGRID2_HOST_ACTION_NONE);
+    action = xgrid2_host_key_action(XGRID2_HOST_KEY_F6, true, false, false, false);
+    CHECK(action.action == XGRID2_HOST_ACTION_NONE);
+    action = xgrid2_host_key_action(XGRID2_HOST_KEY_F8, false, false, true, false);
+    CHECK(action.action == XGRID2_HOST_ACTION_NONE);
+    action = xgrid2_host_key_action(XGRID2_HOST_KEY_SPACE, false, true, false, false);
+    CHECK(action.action == XGRID2_HOST_ACTION_NONE);
+    action = xgrid2_host_key_action(XGRID2_HOST_KEY_OTHER, false, false, false, false);
+    CHECK(action.action == XGRID2_HOST_ACTION_NONE);
 }
 
 static void test_display(void)
@@ -2446,6 +2499,7 @@ int main(void)
     test_disc_parse();
     test_xmu_parse();
     test_stats_and_events();
+    test_host_hotkeys();
     test_display();
     test_snapshot();
     test_memory();

@@ -527,6 +527,16 @@ releases the mouse. `XGridCore2HostTests` covers fractional motion
 accumulation, button mapping, clamping, sequence updates and invalid-section
 handling.
 
+Core2's `Console2` window provides the same host hotkeys and window events as
+the primary core's game window. F6/F7/F9/P/F10 and Esc emit the coded
+`HostShortcut`/`HostEscape` events the shell handles; F8 requests a
+core-written screenshot, F11 and Alt+Enter toggle fullscreen, Space cycles
+1x/4x/8x fast-forward, and focus/minimize/restore changes emit `HostFocus` and
+`HostMinimize` events for auto-pause. The modifier/repeat rules live in the
+SDL-free `core/xgrid2/xgrid2_hotkeys.c`; `XGridCore2HostTests` covers every
+shortcut, modifier and repeat case, and a window smoke verifies F8/F11/Space and
+the event ring against the live `Console2` window.
+
 Core2's controller-kind mapping lives in `core/xgrid2/xgrid2_pad.c`. Standard
 gamepads and steering wheels decode the seven XGDI words into `NcPadState`
 (analog face and shoulder bytes, trigger scaling, thumb clicks and clamped
