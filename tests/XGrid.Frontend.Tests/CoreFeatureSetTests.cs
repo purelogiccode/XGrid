@@ -49,6 +49,8 @@ public sealed class CoreFeatureSetTests : IDisposable
             Assert.True(features.SupportsRam256);
             Assert.True(features.SupportsDiscSwap);
             Assert.True(features.SupportsMemoryUnits);
+            Assert.True(features.SupportsConsoleProfile);
+            Assert.True(features.SupportsHeadless);
             Assert.Equal(
                 XemuPresentationFilter.All.Select(item => item.Key).ToArray(),
                 features.SupportedPresentationFilters().ToArray());
@@ -99,6 +101,7 @@ public sealed class CoreFeatureSetTests : IDisposable
         Assert.False(features.SupportsDiscSwap);
         Assert.False(features.SupportsMemoryUnits);
         Assert.False(features.SupportsConsoleProfile);
+        Assert.False(features.SupportsHeadless);
         Assert.Equal(
             XemuPresentationFilter.Core2Supported,
             features.SupportedPresentationFilters());
@@ -108,7 +111,7 @@ public sealed class CoreFeatureSetTests : IDisposable
     public void Core2ManifestWithAddedFeaturesUnlocksThem()
     {
         CoreCapabilities capabilities = Read(
-            """{"core":"xbased","version":"1.4.10","features":["save-states","disc-swap","memory-units","guest-memory","cheats","mods","input-recording","tas","frame-hash","hdr","frame-rate-limit","frame-skip","network-lan","audio-wav","ram-256","shader-runtime","vulkan-device","media","overlay-diagnostics","overlay-stats","overlay-input","overlay-style","console-profile"]}""");
+            """{"core":"xbased","version":"1.4.10","features":["save-states","disc-swap","memory-units","guest-memory","cheats","mods","input-recording","tas","frame-hash","hdr","frame-rate-limit","frame-skip","network-lan","audio-wav","ram-256","shader-runtime","vulkan-device","media","overlay-diagnostics","overlay-stats","overlay-input","overlay-style","console-profile","headless"]}""");
         CoreFeatureSet features = CoreFeatureSet.For(capabilities);
 
         Assert.True(features.SupportsInputRecording);
@@ -134,6 +137,7 @@ public sealed class CoreFeatureSetTests : IDisposable
         Assert.True(features.SupportsDiscSwap);
         Assert.True(features.SupportsMemoryUnits);
         Assert.True(features.SupportsConsoleProfile);
+        Assert.True(features.SupportsHeadless);
     }
 
     [Fact]

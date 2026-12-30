@@ -266,8 +266,13 @@ return `ERR` with a stable status so the shell can degrade cleanly.
   folder-backed view when `xemu-hdd` is absent.
 - [x] Core2 status/error reporting in Activity, diagnostics, bug reports and
   logs; manifest version/build and features shown in About/session details.
-- [ ] CLI/headless flags either work with Core2 (with Core2's own capture path)
-  or fail early with a clear unsupported-core message.
+- [x] CLI/headless flags either work with Core2 (with Core2's own capture path)
+  or fail early with a clear unsupported-core message. Core2 has no headless
+  frame sink and its manifest omits `headless`; `HeadlessRunner` (all
+  `--headless`/`--benchmark` and implied-headless switches, including per-title
+  Core2 overrides) and `XGrid.Cli test` reject Core2 before opening a sink or
+  starting a process with exit code 2. The shared capability check lives in
+  `CoreCapabilities`; windowed CLI overrides continue to work with Core2.
 - [ ] Keep user documentation and wiki in sync for every user-visible Core2
   behavior.
 

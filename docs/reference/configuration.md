@@ -412,7 +412,10 @@ Shell-side feature keys that Core2 can add as support lands include
 `overlay-input`, `overlay-style`, `vulkan-device`, `shader-runtime`,
 `audio-dsp-options`, `audio-voice-workers`, `audio-wav`, `soft-fpu`,
 `network-lan`, `network-port-forward`, `gdbstub`, `console-profile`,
-`media`, `media-readahead` and `ram-256`. `network-nat` also enables the Insignia DNS
+`headless`, `media`, `media-readahead` and `ram-256`. `headless` lists a core
+that supports headless, benchmark and scripted runs through the display sink;
+the primary `xgrid` core is assumed to support it, and Core2 omits it so those
+runs are rejected before launch with a clear unsupported-core message. `network-nat` also enables the Insignia DNS
 profile on Core2. `media` lists the machine-less `MEDIA PROBE`/`MEDIA BROWSE`
 service (ISO/XISO, CHD, CCI, extracted folders and loose `.xbe`; ZArchive
 returns a clear unsupported error and falls back to the shell's managed

@@ -56,6 +56,30 @@ public sealed class CoreCapabilitiesTests : IDisposable
     }
 
     [Fact]
+    public void HeadlessSupport_IsPrimaryByDefaultAndGatedForXBased()
+    {
+        CoreCapabilities primary = ManifestCapabilities(
+            """{"core":"xgrid","version":"0.8.139","renderers":["OPENGL"]}""");
+        CoreCapabilities core2 = ManifestCapabilities(
+            """{"core":"xbased","version":"1.4.10","renderers":["VULKAN"],"features":["playback","present"]}""");
+        CoreCapabilities core2WithHeadless = ManifestCapabilities(
+            """{"core":"xbased","version":"1.4.10","renderers":["VULKAN"],"features":["playback","headless"]}""");
+
+        Assert.True(primary.SupportsHeadless);
+        Assert.Null(CoreCapabilities.DescribeHeadlessUnsupported(primary));
+        Assert.False(core2.SupportsHeadless);
+        string? unsupported = CoreCapabilities.DescribeHeadlessUnsupported(core2);
+        Assert.NotNull(unsupported);
+        Assert.Contains("secondary xbased core", unsupported, StringComparison.Ordinal);
+        Assert.Contains("headless", unsupported, StringComparison.Ordinal);
+        Assert.Contains("primary core", unsupported, StringComparison.Ordinal);
+        Assert.True(core2WithHeadless.SupportsHeadless);
+        Assert.Null(CoreCapabilities.DescribeHeadlessUnsupported(core2WithHeadless));
+        Assert.Null(CoreCapabilities.DescribeHeadlessUnsupported((CoreCapabilities?)null));
+        Assert.Null(CoreCapabilities.DescribeHeadlessUnsupported((string?)null));
+    }
+
+    [Fact]
     public void Read_WithoutABuildFieldReportsAnEmptyBuild()
     {
         Manifest("""{"version":"0.8.139","renderers":["OPENGL"]}""");
@@ -135,5 +159,12 @@ public sealed class CoreCapabilitiesTests : IDisposable
     private void Manifest(string json)
     {
         File.WriteAllText(Path.Combine(_directory, CoreCapabilities.FileName), json);
+    }
+
+    private CoreCapabilities ManifestCapabilities(string json)
+    {
+        Manifest(json);
+        return CoreCapabilities.ReadFromDirectory(_directory)
+               ?? throw new InvalidOperationException("The manifest did not parse.");
     }
 }
