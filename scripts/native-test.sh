@@ -31,6 +31,7 @@ tests=(
     test-xgrid-stats-overlay
     test-xgrid-renderdoc
     test-xgrid-speed
+    test-xgrid-snapshot
     test-xgrid-mailbox
     test-xgrid-frame
     test-xgrid-host-input

@@ -430,6 +430,13 @@ return `ERR` with a stable status so the shell can degrade cleanly.
 - [x] Decided and documented Chihiro support for Core2: Core2 does not target
   the Sega Chihiro machine and launch validation rejects Chihiro before start
   with a clear message; the Chihiro guides state to select the primary core.
+- [x] Version, compress and integrity-check Core2 save states: `.hxs` payloads
+  (state header + section bodies) are written and read through the shared
+  XGrid snapshot container v1 (`core/xgrid-core/snapshot/xgrid-snapshot-format.*`:
+  zlib stream + SHA-256 header), shared with the primary core's qcow2 VM-state
+  stream. Raw `.hxs` states from older Core2 builds remain readable; damaged
+  payloads are refused with a readable reason (xbased patch 0028, host
+  `cache_test` coverage).
 - [x] Ensure save-state format/version checks and build identity are surfaced
   in the shell with a core id so xgrid and xbased states cannot be confused.
 

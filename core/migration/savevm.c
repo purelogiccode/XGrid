@@ -168,6 +168,7 @@ static bool qemu_loadvm_thread_pool_wait(MigrationState *s,
 /***********************************************************/
 /* savevm/loadvm support */
 
+#ifndef XBOX
 static QEMUFile *qemu_fopen_bdrv(BlockDriverState *bs, int is_writable)
 {
     if (is_writable) {
@@ -175,6 +176,19 @@ static QEMUFile *qemu_fopen_bdrv(BlockDriverState *bs, int is_writable)
     } else {
         return qemu_file_new_input(QIO_CHANNEL(qio_channel_block_new(bs)));
     }
+}
+#endif
+
+static QEMUFile *qemu_fopen_snapshot_bdrv(BlockDriverState *bs,
+                                          int is_writable, Error **errp)
+{
+#ifdef XBOX
+    return is_writable ? xemu_snapshots_vmstate_output(bs, errp)
+                       : xemu_snapshots_vmstate_input(bs, errp);
+#else
+    (void)errp;
+    return qemu_fopen_bdrv(bs, is_writable);
+#endif
 }
 
 
@@ -3282,14 +3296,32 @@ bool save_snapshot(const char *name, bool overwrite, const char *vmstate,
     }
 
     /* save the VM state */
-    f = qemu_fopen_bdrv(bs, 1);
+    f = qemu_fopen_snapshot_bdrv(bs, 1, errp);
     if (!f) {
-        error_setg(errp, "Could not open VM state file");
+        if (errp == NULL || *errp == NULL) {
+            error_setg(errp, "Could not open VM state file");
+        }
         goto the_end;
     }
     ret = qemu_savevm_state(f, errp);
     vm_state_size = qemu_file_transferred(f);
+#ifdef XBOX
+    {
+        /*
+         * The versioned container compresses the VM-state stream, so record
+         * the bytes actually stored in the snapshot region for qcow2 to keep
+         * and later discard.
+         */
+        int closed = 0;
+        uint64_t stored = xemu_snapshots_vmstate_close(f, &closed);
+        ret2 = closed;
+        if (stored != 0) {
+            vm_state_size = stored;
+        }
+    }
+#else
     ret2 = qemu_fclose(f);
+#endif
     if (ret < 0) {
         goto the_end;
     }
@@ -3450,9 +3482,11 @@ bool load_snapshot(const char *name, const char *vmstate,
     }
 
     /* restore the VM state */
-    f = qemu_fopen_bdrv(bs_vm_state, 0);
+    f = qemu_fopen_snapshot_bdrv(bs_vm_state, 0, errp);
     if (!f) {
-        error_setg(errp, "Could not open VM state file");
+        if (errp == NULL || *errp == NULL) {
+            error_setg(errp, "Could not open VM state file");
+        }
         goto err_drain;
     }
 

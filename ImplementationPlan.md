@@ -1412,9 +1412,16 @@ corrupt JSON, and releases carry SPDX plus native CycloneDX SBOMs with an
       commit point: a blocked temporary path, a leftover partial `.tmp`, a
       truncated sidecar, a newer schema and a changed core version all fail
       closed and keep the previous generation selectable.
-- [ ] Compress the state payload and add an integrity hash once the container
+- [x] Compress the state payload and add an integrity hash once the container
       format is versioned; the qcow2 store has no explicit XGrid compression
-      layer today.
+      layer today. Both cores now wrap their machine-state payload in the
+      shared versioned container v1 (`xgrid-core/snapshot/xgrid-snapshot-format.*`:
+      zlib stream + 64-byte header carrying sizes and SHA-256). The primary
+      wraps its qcow2 VM-state stream via `xemu_snapshots_vmstate_output/input`
+      (patch `0260`); Core2 wraps `.hxs` head and sections (xbased patch `0028`).
+      Loads verify sizes and SHA-256 before restoring; raw states from older
+      builds remain readable. `test-xgrid-snapshot`, xbased `cache_test`, and
+      the save/load path cover damage rejection and the compressed round trip.
 
 ### 6.2 Crash safety and safe mode
 

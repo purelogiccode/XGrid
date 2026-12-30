@@ -363,7 +363,8 @@ const char *nc_state_compat(const char *path)
 {
     NcStateInfo want, info;
     if (!nc_state_read_info(path, &info)) {
-        return "not a state this core can read";
+        const char *reason = nc_state_map_error();
+        return reason != NULL && reason[0] != '\0' ? reason : "not a state this core can read";
     }
     if (g_core) {
         /* the disc decides: a title's states may be of its other XBEs (the

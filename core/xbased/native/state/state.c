@@ -7,6 +7,7 @@
  */
 #include "native/core/devenv.h"
 #include "native/state/state.h"
+#include "../../../xgrid-core/snapshot/xgrid-snapshot-format.h"
 
 #include <errno.h>
 #include <stdarg.h>
@@ -332,14 +333,35 @@ const char *nc_state_image_write(NcStateImage *img, const char *path)
     const NcBuf head = img->head;
     NcBuf *body = img->body;
     const unsigned nsecs = img->nsecs;
+    uint8_t *container = NULL;
+    size_t container_len = 0;
     {
+        const uint8_t **parts = calloc(nsecs + 1u, sizeof(*parts));
+        size_t *lengths = calloc(nsecs + 1u, sizeof(*lengths));
+        if (parts == NULL || lengths == NULL) {
+            err = "out of memory";
+        } else {
+            parts[0] = head.p;
+            lengths[0] = head.len;
+            for (unsigned i = 0; i < nsecs; i++) {
+                parts[i + 1u] = body[i].p;
+                lengths[i + 1u] = body[i].len;
+            }
+            char detail[XGRID_SNAPSHOT_DETAIL_SIZE];
+            if (!xgrid_snapshot_encode_parts(parts, lengths, nsecs + 1u, &container,
+                                             &container_len, detail, sizeof(detail))) {
+                snprintf(why, sizeof(why), "can't write %s: %s", path, detail);
+                err = why;
+            }
+        }
+        free(parts);
+        free(lengths);
+    }
+    if (!err) {
         char tmp[600];
         snprintf(tmp, sizeof(tmp), "%s.tmp", path);
         const int fd = open(tmp, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
-        bool ok = fd >= 0 && write_all(fd, head.p, head.len);
-        for (unsigned i = 0; ok && i < nsecs; i++) {
-            ok = write_all(fd, body[i].p, body[i].len);
-        }
+        bool ok = fd >= 0 && write_all(fd, container, container_len);
         ok = ok && fsync(fd) == 0;
         if (fd >= 0) {
             ok = close(fd) == 0 && ok;
@@ -350,6 +372,7 @@ const char *nc_state_image_write(NcStateImage *img, const char *path)
             unlink(tmp);
         }
     }
+    free(container);
     nc_buf_free(&img->head);
     for (unsigned i = 0; i < nsecs; i++) {
         nc_buf_free(&body[i]);
@@ -359,24 +382,69 @@ const char *nc_state_image_write(NcStateImage *img, const char *path)
     return err;
 }
 
-/* The file mapped whole (NULL: can't). */
-static const uint8_t *map_file(const char *path, size_t *len)
+typedef struct MappedState {
+    const uint8_t *p;
+    size_t len;
+    bool heap;
+} MappedState;
+
+static char g_map_error[256];
+
+const char *nc_state_map_error(void)
 {
+    return g_map_error;
+}
+
+/* The state file mapped whole, or decompressed and integrity checked when it
+ * uses the versioned XGrid snapshot container. False: can't read (g_map_error
+ * says why when the payload was rejected). */
+static bool map_file(const char *path, MappedState *out)
+{
+    g_map_error[0] = '\0';
     const int fd = open(path, O_RDONLY | O_CLOEXEC);
     struct stat st;
     if (fd < 0 || fstat(fd, &st) != 0 || st.st_size < 16) {
         if (fd >= 0) {
             close(fd);
         }
-        return NULL;
+        return false;
     }
     void *p = mmap(NULL, (size_t)st.st_size, PROT_READ, MAP_PRIVATE, fd, 0);
     close(fd);
     if (p == MAP_FAILED) {
-        return NULL;
+        return false;
     }
-    *len = (size_t)st.st_size;
-    return p;
+    const size_t file_len = (size_t)st.st_size;
+    if (file_len >= XGRID_SNAPSHOT_HEADER_SIZE &&
+        xgrid_snapshot_has_magic(p, file_len)) {
+        uint8_t *plain = NULL;
+        size_t plain_len = 0;
+        char detail[XGRID_SNAPSHOT_DETAIL_SIZE];
+        const bool ok = xgrid_snapshot_decode(p, file_len, &plain, &plain_len, detail,
+                                              sizeof(detail));
+        munmap(p, file_len);
+        if (!ok) {
+            snprintf(g_map_error, sizeof(g_map_error), "the state is damaged: %s", detail);
+            return false;
+        }
+        out->p = plain;
+        out->len = plain_len;
+        out->heap = true;
+        return true;
+    }
+    out->p = p;
+    out->len = file_len;
+    out->heap = false;
+    return true;
+}
+
+static void unmap_file(MappedState *m)
+{
+    if (m->heap) {
+        free((void *)m->p);
+    } else {
+        munmap((void *)m->p, m->len);
+    }
 }
 
 static bool read_head(NcRd *r, NcStateInfo *info, uint32_t *nsecs)
@@ -393,15 +461,14 @@ static bool read_head(NcRd *r, NcStateInfo *info, uint32_t *nsecs)
 
 bool nc_state_read_info(const char *path, NcStateInfo *info)
 {
-    size_t len = 0;
-    const uint8_t *p = map_file(path, &len);
-    if (!p) {
+    MappedState m;
+    if (!map_file(path, &m)) {
         return false;
     }
-    NcRd r = {p, len, 0, false};
+    NcRd r = {m.p, m.len, 0, false};
     uint32_t n;
     const bool ok = read_head(&r, info, &n);
-    munmap((void *)p, len);
+    unmap_file(&m);
     return ok;
 }
 
@@ -411,12 +478,11 @@ static const char *read_state(const char *path, NcStateInfo *info, const NcState
 const char *nc_state_read_section(const char *path, uint32_t tag, bool (*fn)(NcRd *r, unsigned v, void *ctx),
                                   void *ctx)
 {
-    size_t len = 0;
-    const uint8_t *p = map_file(path, &len);
-    if (!p) {
-        return "can't read the state";
+    MappedState m;
+    if (!map_file(path, &m)) {
+        return g_map_error[0] ? g_map_error : "can't read the state";
     }
-    NcRd r = {p, len, 0, false};
+    NcRd r = {m.p, m.len, 0, false};
     NcStateInfo info;
     uint32_t n = 0;
     const char *err = read_head(&r, &info, &n) ? NULL : "not a state";
@@ -427,16 +493,16 @@ const char *nc_state_read_section(const char *path, uint32_t tag, bool (*fn)(NcR
             continue;
         }
         found = true;
-        if (tab[i].off > len || tab[i].len > len - tab[i].off) {
+        if (tab[i].off > m.len || tab[i].len > m.len - tab[i].off) {
             err = "cut short";
             break;
         }
-        NcRd sr = {p + tab[i].off, (size_t)tab[i].len, 0, false};
+        NcRd sr = {m.p + tab[i].off, (size_t)tab[i].len, 0, false};
         if (!fn(&sr, tab[i].version, ctx)) {
             err = "the section can't be read";
         }
     }
-    munmap((void *)p, len);
+    unmap_file(&m);
     (void)found;                            /* a state without it: nothing of it */
     return err;
 }
@@ -455,12 +521,16 @@ static const char *read_state(const char *path, NcStateInfo *info, const NcState
                               bool restore)
 {
     static char why[256];
-    size_t len = 0;
-    const uint8_t *p = map_file(path, &len);
-    if (!p) {
+    MappedState m;
+    if (!map_file(path, &m)) {
+        if (g_map_error[0]) {
+            return g_map_error;
+        }
         snprintf(why, sizeof(why), "can't read %s", path);
         return why;
     }
+    const uint8_t *p = m.p;
+    const size_t len = m.len;
     NcRd r = {p, len, 0, false};
     uint32_t n = 0;
     const char *err = NULL;
@@ -536,6 +606,6 @@ static const char *read_state(const char *path, NcStateInfo *info, const NcState
             secs[k].absent();
         }
     }
-    munmap((void *)p, len);
+    unmap_file(&m);
     return err;
 }

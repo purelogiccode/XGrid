@@ -57,6 +57,19 @@ xgrid_core_dep = declare_dependency(
   dependencies: [zlib, zstd, liblz4],
 )
 
+# Versioned snapshot container: zlib payload compression and SHA-256 integrity
+# shared by both cores' save-state stores.
+xgrid_snapshot_format_lib = static_library('xgrid_snapshot_format',
+  files('snapshot/xgrid-snapshot-format.c'),
+  dependencies: [zlib],
+)
+xgrid_snapshot_format_dep = declare_dependency(
+  link_with: xgrid_snapshot_format_lib,
+  dependencies: [zlib],
+)
+system_ss.add(files('snapshot/xgrid-snapshot-channel.c'))
+system_ss.add(xgrid_snapshot_format_dep)
+
 block_ss.add(xgrid_core_dep)
 block_ss.add(files('block/xgrid-decode-cache.c'))
 block_ss.add(files('block/xgrid-iso.c'))

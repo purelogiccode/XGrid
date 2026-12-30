@@ -1,0 +1,512 @@
+diff --git a/core/migration/savevm.c b/core/migration/savevm.c
+index 8524c4c4..44a642b4 100644
+--- a/core/migration/savevm.c
++++ b/core/migration/savevm.c
+@@ -168,6 +168,7 @@ static bool qemu_loadvm_thread_pool_wait(MigrationState *s,
+ /***********************************************************/
+ /* savevm/loadvm support */
+ 
++#ifndef XBOX
+ static QEMUFile *qemu_fopen_bdrv(BlockDriverState *bs, int is_writable)
+ {
+     if (is_writable) {
+@@ -176,6 +177,19 @@ static QEMUFile *qemu_fopen_bdrv(BlockDriverState *bs, int is_writable)
+         return qemu_file_new_input(QIO_CHANNEL(qio_channel_block_new(bs)));
+     }
+ }
++#endif
++
++static QEMUFile *qemu_fopen_snapshot_bdrv(BlockDriverState *bs,
++                                          int is_writable, Error **errp)
++{
++#ifdef XBOX
++    return is_writable ? xemu_snapshots_vmstate_output(bs, errp)
++                       : xemu_snapshots_vmstate_input(bs, errp);
++#else
++    (void)errp;
++    return qemu_fopen_bdrv(bs, is_writable);
++#endif
++}
+ 
+ 
+ /* QEMUFile timer support.
+@@ -3282,14 +3296,32 @@ bool save_snapshot(const char *name, bool overwrite, const char *vmstate,
+     }
+ 
+     /* save the VM state */
+-    f = qemu_fopen_bdrv(bs, 1);
++    f = qemu_fopen_snapshot_bdrv(bs, 1, errp);
+     if (!f) {
+-        error_setg(errp, "Could not open VM state file");
++        if (errp == NULL || *errp == NULL) {
++            error_setg(errp, "Could not open VM state file");
++        }
+         goto the_end;
+     }
+     ret = qemu_savevm_state(f, errp);
+     vm_state_size = qemu_file_transferred(f);
++#ifdef XBOX
++    {
++        /*
++         * The versioned container compresses the VM-state stream, so record
++         * the bytes actually stored in the snapshot region for qcow2 to keep
++         * and later discard.
++         */
++        int closed = 0;
++        uint64_t stored = xemu_snapshots_vmstate_close(f, &closed);
++        ret2 = closed;
++        if (stored != 0) {
++            vm_state_size = stored;
++        }
++    }
++#else
+     ret2 = qemu_fclose(f);
++#endif
+     if (ret < 0) {
+         goto the_end;
+     }
+@@ -3450,9 +3482,11 @@ bool load_snapshot(const char *name, const char *vmstate,
+     }
+ 
+     /* restore the VM state */
+-    f = qemu_fopen_bdrv(bs_vm_state, 0);
++    f = qemu_fopen_snapshot_bdrv(bs_vm_state, 0, errp);
+     if (!f) {
+-        error_setg(errp, "Could not open VM state file");
++        if (errp == NULL || *errp == NULL) {
++            error_setg(errp, "Could not open VM state file");
++        }
+         goto err_drain;
+     }
+ 
+diff --git a/core/ui/xemu-snapshots.c b/core/ui/xemu-snapshots.c
+index d0418bf8..ccc47790 100644
+--- a/core/ui/xemu-snapshots.c
++++ b/core/ui/xemu-snapshots.c
+@@ -31,10 +31,15 @@
+ #include "hw/xbox/xbox.h"
+ #include "hw/xbox/chihiro/chihiro.h"
+ #include "migration/qemu-file.h"
++#include "migration/channel-block.h"
+ #include "migration/snapshot.h"
++#include "io/channel-buffer.h"
++#include "block/block-io.h"
+ #include "qapi/error.h"
+ #include "qapi/qapi-commands-block.h"
+ #include "system/runstate.h"
++#include "xgrid-core/snapshot/xgrid-snapshot-channel.h"
++#include "xgrid-core/snapshot/xgrid-snapshot-format.h"
+ 
+ #include "ui/console.h"
+ #include "ui/input.h"
+@@ -111,6 +116,165 @@ static strList *xemu_snapshot_store_devices(const char *node)
+     return devices;
+ }
+ 
++#define XEMU_SNAPSHOT_METADATA_MAX (256u << 10)
++
++static void xemu_snapshots_parse_data(const uint8_t *buf, size_t size,
++                                      XemuSnapshotData *data)
++{
++    if (size < 4) {
++        return;
++    }
++    const uint32_t disc_path_size = ldl_be_p(buf);
++    size_t offset = 4;
++    if (disc_path_size > size - offset) {
++        return;
++    }
++    const char *disc_path = disc_path_size ?
++                                (const char *)buf + offset :
++                                NULL;
++    offset += disc_path_size;
++    if (size - offset < 1) {
++        return;
++    }
++    const size_t xbe_title_name_size = buf[offset++];
++    if (xbe_title_name_size > size - offset) {
++        return;
++    }
++    const char *xbe_title_name = xbe_title_name_size ?
++                                     (const char *)buf + offset :
++                                     NULL;
++    offset += xbe_title_name_size;
++    /* Old snapshots carry a thumbnail PNG after the title. It is skipped; the
++     * shell never displayed it and loading it required a GL context. */
++    if (size - offset < 4) {
++        return;
++    }
++    const uint32_t thumbnail_size = ldl_be_p(buf + offset);
++    offset += 4;
++    if (thumbnail_size > size - offset) {
++        return;
++    }
++
++    if (disc_path != NULL) {
++        data->disc_path = g_malloc(disc_path_size + 1);
++        memcpy(data->disc_path, disc_path, disc_path_size);
++        data->disc_path[disc_path_size] = '\0';
++    }
++    if (xbe_title_name != NULL) {
++        data->xbe_title_name = g_malloc(xbe_title_name_size + 1);
++        memcpy(data->xbe_title_name, xbe_title_name, xbe_title_name_size);
++        data->xbe_title_name[xbe_title_name_size] = '\0';
++    }
++}
++
++/*
++ * Reads the metadata prefix at the start of a versioned container's
++ * uncompressed payload without inflating the whole VM state. Returns the
++ * metadata bytes that follow the 12-byte metadata header, or NULL when the
++ * container is damaged or has no metadata.
++ */
++static uint8_t *xemu_snapshots_decode_container_metadata(BlockDriverState *bs,
++                                                         size_t *size_out)
++{
++    uint8_t header_bytes[XGRID_SNAPSHOT_HEADER_SIZE];
++    char detail[XGRID_SNAPSHOT_DETAIL_SIZE];
++    XGridSnapshotHeader header;
++
++    *size_out = 0;
++    int got = bdrv_load_vmstate(bs, header_bytes, 0, sizeof(header_bytes));
++    if (got != (int)sizeof(header_bytes) ||
++        !xgrid_snapshot_header_unpack(header_bytes, sizeof(header_bytes),
++                                      &header, detail, sizeof(detail)) ||
++        header.original_size < 12) {
++        return NULL;
++    }
++
++    z_stream z;
++    memset(&z, 0, sizeof(z));
++    if (inflateInit(&z) != Z_OK) {
++        return NULL;
++    }
++
++    uint8_t *prefix = g_malloc(XEMU_SNAPSHOT_METADATA_MAX);
++    uint8_t chunk[16u << 10];
++    uint64_t read_pos = XGRID_SNAPSHOT_HEADER_SIZE;
++    const uint64_t stored_end = XGRID_SNAPSHOT_HEADER_SIZE +
++                                header.stored_size;
++    size_t produced = 0;
++    size_t wanted = 0;
++    uint8_t *result = NULL;
++    bool failed = false;
++
++    while (result == NULL && !failed) {
++        const uint64_t left = stored_end - read_pos;
++        const size_t take = left < sizeof(chunk) ? (size_t)left : sizeof(chunk);
++        if (take == 0) {
++            failed = true;
++            break;
++        }
++        got = bdrv_load_vmstate(bs, chunk, read_pos, (int)take);
++        if (got != (int)take) {
++            failed = true;
++            break;
++        }
++        read_pos += take;
++        z.next_in = chunk;
++        z.avail_in = (uInt)take;
++        while (!failed && result == NULL) {
++            if (produced == XEMU_SNAPSHOT_METADATA_MAX) {
++                failed = true;
++                break;
++            }
++            z.next_out = prefix + produced;
++            z.avail_out = (uInt)(XEMU_SNAPSHOT_METADATA_MAX - produced);
++            const int rc = inflate(&z, Z_NO_FLUSH);
++            produced = (size_t)(z.next_out - prefix);
++            if (wanted == 0 && produced >= 12) {
++                if (ldl_be_p(prefix) != XEMU_SNAPSHOT_DATA_MAGIC ||
++                    ldl_be_p(prefix + 4) != XEMU_SNAPSHOT_DATA_VERSION) {
++                    failed = true;
++                    break;
++                }
++                const uint64_t total =
++                    12ull + (uint32_t)ldl_be_p(prefix + 8);
++                if (total > header.original_size ||
++                    total > XEMU_SNAPSHOT_METADATA_MAX) {
++                    failed = true;
++                    break;
++                }
++                wanted = (size_t)total;
++            }
++            if (wanted != 0 && produced >= wanted) {
++                *size_out = wanted - 12;
++                result = g_malloc(*size_out ? *size_out : 1);
++                if (*size_out != 0) {
++                    memcpy(result, prefix + 12, *size_out);
++                }
++                break;
++            }
++            if (rc == Z_STREAM_END) {
++                failed = true;
++                break;
++            }
++            if (rc != Z_OK && rc != Z_BUF_ERROR) {
++                failed = true;
++                break;
++            }
++            if (z.avail_in == 0) {
++                break;
++            }
++            if (rc == Z_BUF_ERROR && z.avail_out != 0) {
++                failed = true;
++                break;
++            }
++        }
++    }
++
++    inflateEnd(&z);
++    g_free(prefix);
++    return result;
++}
++
+ static void xemu_snapshots_load_data(BlockDriverState *bs_ro,
+                                      QEMUSnapshotInfo *info,
+                                      XemuSnapshotData *data, Error **err)
+@@ -123,64 +287,56 @@ static void xemu_snapshots_load_data(BlockDriverState *bs_ro,
+         return;
+     }
+ 
+-    uint32_t header[3];
+-    int64_t offset = 0;
+-    res = bdrv_load_vmstate(bs_ro, (uint8_t *)&header, offset, sizeof(header));
+-    if (res != sizeof(header)) {
++    uint8_t header_bytes[12];
++    res = bdrv_load_vmstate(bs_ro, header_bytes, 0, sizeof(header_bytes));
++    if (res != (int)sizeof(header_bytes)) {
+         return;
+     }
+-    offset += res;
+ 
+-    if (be32_to_cpu(header[0]) != XEMU_SNAPSHOT_DATA_MAGIC ||
+-        be32_to_cpu(header[1]) != XEMU_SNAPSHOT_DATA_VERSION) {
+-        return;
++    uint8_t *buf = NULL;
++    size_t size = 0;
++    if (xgrid_snapshot_has_magic(header_bytes, sizeof(header_bytes))) {
++        buf = xemu_snapshots_decode_container_metadata(bs_ro, &size);
++    } else {
++        if (ldl_be_p(header_bytes) != XEMU_SNAPSHOT_DATA_MAGIC ||
++            ldl_be_p(header_bytes + 4) != XEMU_SNAPSHOT_DATA_VERSION) {
++            return;
++        }
++        const uint32_t data_size = ldl_be_p(header_bytes + 8);
++        if (data_size > INT_MAX) {
++            return;
++        }
++        size = data_size;
++        buf = g_malloc(size ? size : 1);
++        res = bdrv_load_vmstate(bs_ro, buf, sizeof(header_bytes), (int)size);
++        if (res != (int)size) {
++            g_free(buf);
++            return;
++        }
+     }
+ 
+-    size_t size = be32_to_cpu(header[2]);
+-    uint8_t *buf = g_malloc(size);
+-    res = bdrv_load_vmstate(bs_ro, buf, offset, size);
+-    if (res != size) {
++    if (buf != NULL) {
++        xemu_snapshots_parse_data(buf, size, data);
+         g_free(buf);
+-        return;
+-    }
+-
+-    assert(size >= 9);
+-
+-    offset = 0;
+-
+-    const size_t disc_path_size = be32_to_cpu(*(uint32_t *)&buf[offset]);
+-    offset += 4;
+-
+-    if (disc_path_size) {
+-        data->disc_path = (char *)g_malloc(disc_path_size + 1);
+-        assert(size >= (offset + disc_path_size));
+-        memcpy(data->disc_path, &buf[offset], disc_path_size);
+-        data->disc_path[disc_path_size] = 0;
+-        offset += disc_path_size;
+     }
++}
+ 
+-    assert(size >= (offset + 4));
+-    const size_t xbe_title_name_size = buf[offset];
+-    offset += 1;
++/*
++ * The running HDD can be wrapped in the xgridhddmods filter; reopen the
++ * backing file node so the read-only copy is a qcow2 image that supports
++ * loading internal snapshots.
++ */
++static const char *xemu_snapshots_store_file(BlockDriverState *bs)
++{
++    BlockDriverState *base = bs;
+ 
+-    if (xbe_title_name_size) {
+-        data->xbe_title_name = (char *)g_malloc(xbe_title_name_size + 1);
+-        assert(size >= (offset + xbe_title_name_size));
+-        memcpy(data->xbe_title_name, &buf[offset], xbe_title_name_size);
+-        data->xbe_title_name[xbe_title_name_size] = 0;
+-        offset += xbe_title_name_size;
++    while (base->file != NULL && base->file->bs != NULL) {
++        base = base->file->bs;
+     }
+-
+-    /* Old snapshots carry a thumbnail PNG after the title. It is skipped; the
+-     * shell never displayed it and loading it required a GL context. */
+-    const size_t thumbnail_size = be32_to_cpu(*(uint32_t *)&buf[offset]);
+-    offset += 4;
+-    if (thumbnail_size) {
+-        assert(size >= (offset + thumbnail_size));
+-        offset += thumbnail_size;
++    if (base->filename[0] != '\0') {
++        return base->filename;
+     }
+-
+-    g_free(buf);
++    return bs->filename;
+ }
+ 
+ static void xemu_snapshots_all_load_data(BlockDriverState *bs,
+@@ -190,7 +346,7 @@ static void xemu_snapshots_all_load_data(BlockDriverState *bs,
+ {
+     BlockDriverState *bs_ro;
+     QDict *opts = qdict_new();
+-    const char *filename = bs->filename;
++    const char *filename = xemu_snapshots_store_file(bs);
+ 
+     assert(info && data);
+ 
+@@ -458,3 +614,110 @@ void xemu_snapshots_mark_dirty(void)
+ {
+     xemu_snapshots_dirty = true;
+ }
++
++QEMUFile *xemu_snapshots_vmstate_output(BlockDriverState *bs, Error **errp)
++{
++    QIOChannel *inner = QIO_CHANNEL(qio_channel_block_new(bs));
++    QIOChannel *channel = xgrid_snapshot_output_channel_new(inner, errp);
++    object_unref(OBJECT(inner));
++    if (channel == NULL) {
++        return NULL;
++    }
++    QEMUFile *f = qemu_file_new_output(channel);
++    object_unref(OBJECT(channel));
++    return f;
++}
++
++static bool xemu_snapshots_read_vmstate(BlockDriverState *bs, uint8_t *buf,
++                                        int64_t offset, size_t len)
++{
++    size_t done = 0;
++    while (done < len) {
++        const size_t left = len - done;
++        const int take = left > (64u << 20) ? (64u << 20) : (int)left;
++        if (bdrv_load_vmstate(bs, buf + done, offset + (int64_t)done, take) !=
++            take) {
++            return false;
++        }
++        done += (size_t)take;
++    }
++    return true;
++}
++
++QEMUFile *xemu_snapshots_vmstate_input(BlockDriverState *bs, Error **errp)
++{
++    uint8_t header_bytes[XGRID_SNAPSHOT_HEADER_SIZE];
++    int got = bdrv_load_vmstate(bs, header_bytes, 0, sizeof(header_bytes));
++    if (got == (int)sizeof(header_bytes) &&
++        xgrid_snapshot_has_magic(header_bytes, sizeof(header_bytes))) {
++        char detail[XGRID_SNAPSHOT_DETAIL_SIZE];
++        XGridSnapshotHeader header;
++        if (!xgrid_snapshot_header_unpack(header_bytes, sizeof(header_bytes),
++                                          &header, detail, sizeof(detail))) {
++            error_setg(errp, "Snapshot state is damaged: %s", detail);
++            return NULL;
++        }
++        uint8_t *stored = g_try_malloc(header.stored_size
++                                           ? (size_t)header.stored_size
++                                           : 1);
++        if (stored == NULL) {
++            error_setg(errp, "Snapshot state is too large to load");
++            return NULL;
++        }
++        if (header.stored_size != 0 &&
++            !xemu_snapshots_read_vmstate(bs, stored, sizeof(header_bytes),
++                                         (size_t)header.stored_size)) {
++            g_free(stored);
++            error_setg(errp, "Snapshot state is cut short");
++            return NULL;
++        }
++        uint8_t *plain = NULL;
++        size_t plain_len = 0;
++        if (!xgrid_snapshot_decode_payload(
++                header_bytes, stored, (size_t)header.stored_size, &plain,
++                &plain_len, detail, sizeof(detail))) {
++            g_free(stored);
++            error_setg(errp, "Snapshot state is damaged: %s", detail);
++            return NULL;
++        }
++        g_free(stored);
++        QIOChannelBuffer *buffer = qio_channel_buffer_new(plain_len);
++        if (plain_len != 0) {
++            memcpy(buffer->data, plain, plain_len);
++        }
++        free(plain);
++        buffer->usage = plain_len;
++        buffer->offset = 0;
++        QIOChannel *channel = QIO_CHANNEL(buffer);
++        qio_channel_set_name(channel, "xgrid-snapshot-input");
++        QEMUFile *f = qemu_file_new_input(channel);
++        object_unref(OBJECT(channel));
++        return f;
++    }
++
++    /* Snapshots written before the versioned container are raw streams. */
++    QIOChannel *channel = QIO_CHANNEL(qio_channel_block_new(bs));
++    qio_channel_set_name(channel, "xemu-snapshot-vmstate");
++    QEMUFile *f = qemu_file_new_input(channel);
++    object_unref(OBJECT(channel));
++    return f;
++}
++
++uint64_t xemu_snapshots_vmstate_close(QEMUFile *f, int *result)
++{
++    QIOChannel *ioc = qemu_file_get_ioc(f);
++    uint64_t stored = 0;
++
++    if (ioc != NULL) {
++        object_ref(OBJECT(ioc));
++    }
++    int ret = qemu_fclose(f);
++    if (ioc != NULL) {
++        stored = xgrid_snapshot_channel_stored_size(ioc);
++        object_unref(OBJECT(ioc));
++    }
++    if (result != NULL) {
++        *result = ret;
++    }
++    return stored;
++}
+diff --git a/core/ui/xemu-snapshots.h b/core/ui/xemu-snapshots.h
+index cdeeefb8..a59a82f2 100644
+--- a/core/ui/xemu-snapshots.h
++++ b/core/ui/xemu-snapshots.h
+@@ -48,6 +48,16 @@ void xemu_snapshots_save_extra_data(QEMUFile *f);
+ bool xemu_snapshots_offset_extra_data(QEMUFile *f);
+ void xemu_snapshots_mark_dirty(void);
+ 
++/* Versioned compressed VM-state stream in the qcow2 snapshot store. */
++QEMUFile *xemu_snapshots_vmstate_output(BlockDriverState *bs, Error **errp);
++QEMUFile *xemu_snapshots_vmstate_input(BlockDriverState *bs, Error **errp);
++/*
++ * Closes a stream opened by xemu_snapshots_vmstate_output, stores
++ * qemu_fclose()'s result in @result and returns the stored container size in
++ * bytes (0 when closing failed or the stream was not a versioned container).
++ */
++uint64_t xemu_snapshots_vmstate_close(QEMUFile *f, int *result);
++
+ /* Queues a capture of the core's current picture on its render loop. */
+ void xemu_request_screenshot(void);
+ 
