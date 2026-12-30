@@ -26,6 +26,7 @@
 #include <time.h>
 
 static int g_aspect = NC_ASPECT_AUTO;
+static bool g_fit_center;
 static bool g_widescreen;
 static bool g_ws_patch;     /* a widescreen patch on: auto's SD frames 16:9 (#532) */
 static int g_overscan;          /* percent: > 0 the edges cut off, < 0 a border */
@@ -104,6 +105,11 @@ void nc_present_set_down(int k)
 void nc_present_set_aspect(int mode)
 {
     g_aspect = mode;
+}
+
+void nc_present_set_center_fit(bool on)
+{
+    g_fit_center = on;
 }
 
 void nc_present_set_widescreen(bool on)
@@ -216,6 +222,9 @@ static HleFitIn fit_in(uint32_t fw, uint32_t fh, uint32_t ww, uint32_t wh)
                    .overscan = g_overscan};
     bool wide = false;
     switch (g_aspect) {
+    case NC_ASPECT_NATIVE:
+        in.shape = fw > 0 && fh > 0 ? (float)fw / (float)fh : 4.0f / 3.0f;
+        break;
     case NC_ASPECT_4_3:
         in.shape = 4.0f / 3.0f;
         break;
@@ -264,6 +273,8 @@ static HleFitIn fit_in(uint32_t fw, uint32_t fh, uint32_t ww, uint32_t wh)
      * stretched, or set to 16:9 whatever the title draws. */
     in.narrow = m && reg >= 0x0F && reg <= 0x12 && (g_aspect == NC_ASPECT_AUTO || g_aspect == NC_ASPECT_4_3);
     in.fill = in.narrow && wide;
+    in.center = g_fit_center && in.shape > 0.0f;
+    in.frame_h = (float)fh;
     return in;
 }
 
@@ -285,6 +296,7 @@ static uint64_t crops(void)
 static void tween(HleFit *to)
 {
     const uint64_t shape = (uint64_t)(uint32_t)g_aspect | (uint64_t)g_widescreen << 4 |
+                           (uint64_t)g_fit_center << 5 |
                            (uint64_t)(uint32_t)(g_overscan + 64) << 8 | crops() << 16;
     const uint64_t now = now_ns();
     if (!g_cur_on) {
@@ -1117,7 +1129,8 @@ bool nc_present_frame(HleWindow *win)
      * the key, and the shape's tween catches any other) */
     const uint64_t key = ((uint64_t)fxaa | (uint64_t)upscale << 1 | (uint64_t)g_dbg.average << 4 |
                           (uint64_t)g_widescreen << 5 | (uint64_t)(g_down == 4 ? 3 : g_down) << 6 |
-                          (uint64_t)(uint32_t)g_aspect << 8 | (uint64_t)(uint32_t)(g_overscan + 64) << 16 |
+                          (uint64_t)(uint32_t)g_aspect << 8 | (uint64_t)g_fit_center << 11 |
+                          (uint64_t)(uint32_t)(g_overscan + 64) << 16 |
                           (uint64_t)(nc_dev_nv2a_av_mode() >> 16) << 40 | (uint64_t)nc_dev_nv2a_av_title() << 56) ^
                          crops() << 24;
     /* A display that shows each frame as it comes, and a GPU behind the
@@ -1242,6 +1255,7 @@ void nc_present_run_reset(void)
 {
     g_run_over = false;
     g_aspect = NC_ASPECT_AUTO;
+    g_fit_center = false;
     g_widescreen = g_ws_patch = false;
     g_overscan = 0;
     g_crop_l = g_crop_r = g_crop_t = g_crop_b = 0;

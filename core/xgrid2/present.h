@@ -34,8 +34,11 @@ void nc_present_prepare_start(HleWindow *win);
 void nc_present_prepare_wait(void);
 /* The picture's shape on screen: the frame's own (auto: 4:3 for 640x480),
  * 4:3, 16:9 (a widescreen title's anamorphic 640x480), or the whole window. */
-enum { NC_ASPECT_AUTO, NC_ASPECT_4_3, NC_ASPECT_16_9, NC_ASPECT_STRETCH };
+enum { NC_ASPECT_AUTO, NC_ASPECT_NATIVE, NC_ASPECT_4_3, NC_ASPECT_16_9, NC_ASPECT_STRETCH };
 void nc_present_set_aspect(int mode);
+/* Center the picture at one frame line per window pixel instead of scaling it
+ * to the window. */
+void nc_present_set_center_fit(bool on);
 /* The console is set to widescreen: auto shows a 4:3-sized frame as 16:9
  * (a widescreen title renders anamorphic into it). */
 void nc_present_set_widescreen(bool on);

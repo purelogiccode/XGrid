@@ -63,7 +63,10 @@ xbased's beam, curvature/vignette and aperture-grille, staggered slot or
 shadow-mask dot patterns, so they render as distinct filters. Core2 also
 honours the **Vertical sync** switch and the Auto/VSync presentation modes:
 Auto follows the switch and VSync forces FIFO; the other presentation modes
-are disabled for Core2.
+are disabled for Core2. Core2 supports the **Aspect ratio** choices
+(Auto, Native, 4:3 and 16:9) and **Fit mode** choices (Scale, Center and
+Stretch), including centered 1:1-pixel presentation and native pixel aspect
+ratio.
 
 ## Shader presets
 

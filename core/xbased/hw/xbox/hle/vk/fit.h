@@ -42,6 +42,10 @@ typedef struct HleFitIn {
     bool fill;
     int crop[4];        /* off its left, right, top and bottom, in console pixels, of 640x480 */
     int overscan;       /* percent: over 0 hidden past the edges, under 0 a border */
+    /* Center at one frame line per window pixel instead of scaling to the
+     * window (fit mode center): frame_h is the frame's height in pixels. */
+    bool center;
+    float frame_h;
 } HleFitIn;
 
 /* Both x0, y0, x1, y1 in clip space: -1 the window's left and top edges, 1

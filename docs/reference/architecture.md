@@ -140,10 +140,13 @@ distinctly; unsupported filters return `ERR -2` and are gated out by the
 shell. Core2 maps the shell's VSync toggle and Auto/VSync presentation mode to
 xbased's presenter (`--vsync 0|1`): Auto follows the toggle and an explicit
 VSync mode forces FIFO, while other presentation modes are rejected by launch
-validation. Core2's `Console2` window forwards the F6/F7/F9/P/F10 shortcuts and
-Esc as coded host events, handles F8, F11, Alt+Enter and Space locally, and
-emits focus/minimize events for auto-pause, matching the primary core's game
-window. Core2 implements
+validation. Core2 passes the shell's aspect ratio and fit mode with
+`--aspect auto|native|4:3|16:9` and `--fit scale|center|stretch`; patch 0012
+adds xbased's centered one-line-per-pixel fit and native aspect handling.
+Core2's `Console2` window forwards the F6/F7/F9/P/F10 shortcuts and Esc as
+coded host events, handles F8, F11, Alt+Enter and Space locally, and emits
+focus/minimize events for auto-pause, matching the primary core's game window.
+Core2 implements
 the `.xgin` input recorder and replayer (`INPUT RECORD/PLAY/RERECORD`,
 `INPUT INFO`, `INPUT ERROR`) with small xbased input-report hooks (patches 0006
 and 0007) so samples are taken at the guest's controller poll with the guest

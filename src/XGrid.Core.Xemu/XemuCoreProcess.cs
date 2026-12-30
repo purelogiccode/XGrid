@@ -239,14 +239,18 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
         arguments.Add("--scale");
         arguments.Add(settings.SurfaceScale.ToString(System.Globalization.CultureInfo.InvariantCulture));
         arguments.Add("--aspect");
-        arguments.Add(string.Equals(settings.Fit, "stretch", StringComparison.Ordinal)
-            ? "stretch"
-            : settings.AspectRatio switch
-            {
-                "4x3" => "4:3",
-                "16x9" => "16:9",
-                _ => "auto",
-            });
+        arguments.Add(settings.AspectRatio switch
+        {
+            "native" => "native",
+            "4x3" => "4:3",
+            "16x9" => "16:9",
+            _ => "auto",
+        });
+        if (!string.Equals(settings.Fit, "scale", StringComparison.Ordinal))
+        {
+            arguments.Add("--fit");
+            arguments.Add(settings.Fit);
+        }
         arguments.Add("--upscale");
         arguments.Add(settings.IntegerScale
             ? "integer"

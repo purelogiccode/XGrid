@@ -3601,7 +3601,8 @@ static void usage(void)
             "usage: XGridCore2 [--data-dir DIR] [--screenshot-dir DIR] [--state-dir DIR]\n"
             "                       [--mods-dir DIR]\n"
             "                       [--width W] [--height H] [--fullscreen] [--scale N]\n"
-            "                       [--aspect auto|4:3|16:9|stretch] [--upscale NAME]\n"
+            "                       [--aspect auto|native|4:3|16:9|stretch]\n"
+            "                       [--fit scale|center|stretch] [--upscale NAME]\n"
             "                       [--fxaa 0|1] [--downsample 0|1|2|4] [--vsync 0|1]\n"
             "                       [--filter ID] [--color B C S G] [--crop L R T B]\n"
             "                       [--overscan N] [--anisotropy N] [--preset PATH]\n"
@@ -3669,6 +3670,7 @@ int main(int argc, char *argv[])
     const char *mods_opt = cli.mods_dir;
     const char *scale_opt = cli.scale;
     const char *aspect = cli.aspect;
+    const char *fit = cli.fit;
     const char *upscale = cli.upscale;
     const char *fxaa = cli.fxaa;
     const char *down = cli.downsample;
@@ -3888,12 +3890,20 @@ int main(int argc, char *argv[])
     if (scale_opt) {
         g_render_scale = atoi(scale_opt);
     }
+    int aspect_mode = NC_ASPECT_AUTO;
     if (aspect) {
-        nc_present_set_aspect(!strcmp(aspect, "4:3")       ? NC_ASPECT_4_3
-                              : !strcmp(aspect, "16:9")    ? NC_ASPECT_16_9
-                              : !strcmp(aspect, "stretch") ? NC_ASPECT_STRETCH
-                                                           : NC_ASPECT_AUTO);
+        aspect_mode = !strcmp(aspect, "native")    ? NC_ASPECT_NATIVE
+                      : !strcmp(aspect, "4:3")     ? NC_ASPECT_4_3
+                      : !strcmp(aspect, "16:9")    ? NC_ASPECT_16_9
+                      : !strcmp(aspect, "stretch") ? NC_ASPECT_STRETCH
+                                                   : NC_ASPECT_AUTO;
     }
+    if (fit && !strcmp(fit, "stretch")) {
+        aspect_mode = NC_ASPECT_STRETCH;
+    }
+    nc_present_set_aspect(aspect_mode);
+    nc_present_set_center_fit(fit && !strcmp(fit, "center") &&
+                              aspect_mode != NC_ASPECT_STRETCH);
     if (upscale) {
         if (!strcmp(upscale, "integer")) {
             g_integer_scale = true;

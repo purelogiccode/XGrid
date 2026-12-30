@@ -21,16 +21,17 @@ static float clampf(float v, float lo, float hi)
 
 /* lines: `fill` may take lines off (not with integer scaling, where that
  * would only leave black in their place) */
-static Parts parts(const HleFitIn *in, bool lines)
+static Parts parts(const HleFitIn *in, bool lines, bool allow_center)
 {
     const float window = in->ww / in->wh;
     const float whole = in->shape > 0.0f ? in->shape : window;
     const float frame = in->shape > 0.0f && in->narrow ? whole * 10.0f / 11.0f : whole;
+    const bool centered = allow_center && in->center && in->frame_h > 0.0f && in->shape > 0.0f;
     Parts p;
     p.l = (float)in->crop[0] / 640.0f;
     p.w = 1.0f - (float)(in->crop[0] + in->crop[1]) / 640.0f;
     float t = (float)in->crop[2], b = (float)in->crop[3];
-    if (in->fill && lines) {
+    if (in->fill && lines && !centered) {
         const float n = clampf(240.0f * (1.0f - frame * p.w / window), 0.0f, 16.0f);
         t = fmaxf(t, n);
         b = fmaxf(b, n);
@@ -39,6 +40,14 @@ static Parts parts(const HleFitIn *in, bool lines)
     p.h = 1.0f - (t + b) / 480.0f;
     p.lo = in->shape > 0.0f ? frame : 0.0f;
     p.hi = in->shape > 0.0f ? in->fill ? whole : frame : 0.0f;
+    p.k = in->overscan > 0 ? 100.0f / (100.0f - (float)in->overscan) : 1.0f + (float)in->overscan / 100.0f;
+    if (centered) {
+        const float own = frame * p.w / p.h;
+        p.px = in->frame_h * own / in->ww;
+        p.py = in->frame_h / in->wh;
+        p.bx = fminf(p.px, 1.0f);
+        return p;
+    }
     float shape = window;
     if (in->shape > 0.0f) {
         const float own = frame * p.w / p.h;
@@ -47,15 +56,14 @@ static Parts parts(const HleFitIn *in, bool lines)
     p.px = fminf(shape / window, 1.0f);
     p.py = fminf(window / shape, 1.0f);
     p.bx = fmaxf(p.px, fminf(whole / window, 1.0f));
-    p.k = in->overscan > 0 ? 100.0f / (100.0f - (float)in->overscan) : 1.0f + (float)in->overscan / 100.0f;
     return p;
 }
 
 void hle_fit(const HleFitIn *in, HleFit *out)
 {
-    const Parts p = parts(in, true);
-    const float x = p.px * p.k, y = p.py * p.k;             /* the picture's half sizes */
-    const float sx = fminf(x, p.bx), sy = fminf(y, p.py);   /* ... in sight */
+    const Parts p = parts(in, true, true);
+    const float x = p.px * p.k, y = p.py * p.k;                   /* the picture's half sizes */
+    const float sx = fminf(x, p.bx), sy = fminf(y, fminf(p.py, 1.0f)); /* ... in sight */
     const float w = 2.0f * x / p.w, h = 2.0f * y / p.h;     /* the whole frame's size */
     out->frame[0] = -x - p.l * w;
     out->frame[1] = -y - p.t * h;
@@ -102,7 +110,7 @@ static void multiples(const Parts *p, float fw, float fh, float bw, float bh, fl
 bool hle_fit_whole(const HleFitIn *in, uint32_t iw, uint32_t ih, float fw, float fh, float cw, float ch,
                    HleFit *out)
 {
-    const Parts p = parts(in, false);
+    const Parts p = parts(in, false, false);
     const float W = (float)iw, H = (float)ih, bw = p.bx * W, bh = p.py * H;     /* what it may cover */
     float n, m, off;
     multiples(&p, cw, ch, bw, bh, &n, &m, &off);

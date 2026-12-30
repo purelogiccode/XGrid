@@ -649,6 +649,47 @@ public sealed class XemuCoreHostingTests : IDisposable
     }
 
     [Fact]
+    public void BuildCore2Arguments_MapsAspectRatioAndFitMode()
+    {
+        var settings = new XemuLaunchSettings
+        {
+            CoreFlavor = XemuLaunchSettings.CoreFlavorXBased,
+            WorkingDirectory = @"C:\xgrid\work",
+            AspectRatio = "native",
+            Fit = "center",
+            DvdPath = @"C:\games\game.iso",
+        };
+
+        static string ValueAfter(XemuLaunchSettings value, string option)
+        {
+            IReadOnlyList<string> arguments = XemuCoreProcess.BuildCore2Arguments(value);
+            int index = -1;
+            for (int i = 0; i < arguments.Count; i++)
+            {
+                if (string.Equals(arguments[i], option, StringComparison.Ordinal))
+                {
+                    index = i;
+                    break;
+                }
+            }
+
+            Assert.True(index >= 0, $"{option} missing");
+            return arguments[index + 1];
+        }
+
+        Assert.Equal("native", ValueAfter(settings, "--aspect"));
+        Assert.Equal("center", ValueAfter(settings, "--fit"));
+
+        XemuLaunchSettings stretch = settings with { AspectRatio = "4x3", Fit = "stretch" };
+        Assert.Equal("4:3", ValueAfter(stretch, "--aspect"));
+        Assert.Equal("stretch", ValueAfter(stretch, "--fit"));
+
+        Assert.DoesNotContain(
+            XemuCoreProcess.BuildCore2Arguments(settings with { Fit = "scale" }),
+            argument => string.Equals(argument, "--fit", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void BuildCore2Arguments_DefaultsToStereoBilinearAndNoFullscreen()
     {
         var settings = new XemuLaunchSettings
