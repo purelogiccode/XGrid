@@ -437,12 +437,22 @@ channel. See [Playing games](playing-games.md).
 
 ## FPS, diagnostics, stats and pacing
 
-The core draws the **Frame-rate overlay**, **Diagnostics Overlay** and
-**Stats Overlay** itself, over its own picture, when **Settings → Graphics** or
-the **View** menu enables them. All are presentation features selected through
-the control channel; the shell never reads or draws a frame. The overlays are
-composited after every presentation filter, are not recorded, and do not appear
-in screenshots.
+The core draws the **Frame-rate overlay**, **Diagnostics Overlay**, **Stats
+Overlay** and **Input Display Overlay** itself, over its own picture, when
+**Settings → Graphics** or the **View** menu enables them. All are presentation
+features selected through the control channel; the shell never reads or draws a
+frame. The overlays are composited after every presentation filter, are not
+recorded, and do not appear in screenshots.
+
+On Core2 (xbased), the same four overlays and all six style options are drawn
+through xbased's own overlay layer. Core2 advertises `overlay-diagnostics`,
+`overlay-stats`, `overlay-input` and `overlay-style` in its manifest; its
+diagnostics panel reports the counters Core2 tracks (presented cadence, frame
+limits, audio, RAM, title and frame counters) rather than the primary core's
+shader-cache and host-usage rows. Core2 reads the overlay toggles and style from
+the launch environment (`XGRID_*_OVERLAY`, `XGRID_OVERLAY_*`) and applies live
+`DISPLAY DIAGNOSTIC`, `DISPLAY STATS-OVERLAY`, `DISPLAY INPUT-OVERLAY` and
+`DISPLAY OVERLAY-*` changes.
 
 - **Frame-rate overlay** shows the presented frame rate and the average present
   frame time.

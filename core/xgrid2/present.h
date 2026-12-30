@@ -48,8 +48,8 @@ void nc_present_set_overscan(int pct);
 void nc_present_set_crop(int l, int r, int t, int b);
 /* FXAA over each frame before it's scaled to the window. */
 void nc_present_set_fxaa(bool on);
-/* The frame-rate counter's hooks (implemented by xgrid_main.c: the host has
- * no OSD panel yet). */
+/* Legacy presenter callback hooks; Core2 draws its overlays through the
+ * generic overlay API in xgrid2_overlay.c instead of xbased's built-in OSD. */
 int nc_osd_level(void);
 void nc_osd_tick(uint64_t presented);
 float nc_osd_fps(void);

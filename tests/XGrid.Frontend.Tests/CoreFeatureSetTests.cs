@@ -77,6 +77,9 @@ public sealed class CoreFeatureSetTests : IDisposable
         Assert.False(features.SupportsFrameRateLimit);
         Assert.False(features.SupportsFrameSkip);
         Assert.False(features.SupportsOverlayDiagnostics);
+        Assert.False(features.SupportsOverlayStats);
+        Assert.False(features.SupportsOverlayInput);
+        Assert.False(features.SupportsOverlayStyle);
         Assert.False(features.SupportsShaderRuntime);
         Assert.False(features.SupportsVulkanDevice);
         Assert.False(features.SupportsAudioWav);
@@ -95,10 +98,14 @@ public sealed class CoreFeatureSetTests : IDisposable
     public void Core2ManifestWithAddedFeaturesUnlocksThem()
     {
         CoreCapabilities capabilities = Read(
-            """{"core":"xbased","version":"1.4.10","features":["save-states","guest-memory","cheats","mods","hdr","frame-rate-limit","frame-skip","network-lan","audio-wav","ram-256","shader-runtime","media"]}""");
+            """{"core":"xbased","version":"1.4.10","features":["save-states","guest-memory","cheats","mods","hdr","frame-rate-limit","frame-skip","network-lan","audio-wav","ram-256","shader-runtime","media","overlay-diagnostics","overlay-stats","overlay-input","overlay-style"]}""");
         CoreFeatureSet features = CoreFeatureSet.For(capabilities);
 
         Assert.True(features.SupportsMediaService);
+        Assert.True(features.SupportsOverlayDiagnostics);
+        Assert.True(features.SupportsOverlayStats);
+        Assert.True(features.SupportsOverlayInput);
+        Assert.True(features.SupportsOverlayStyle);
         Assert.True(features.SupportsSaveStates);
         Assert.True(features.SupportsGuestMemory);
         Assert.True(features.SupportsCheats);

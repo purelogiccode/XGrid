@@ -565,7 +565,8 @@ library and pre-launch identity, so this gate covers the contract the shell
 depends on. Run the same gate against the fallback core with
 `pwsh -File scripts/media-service-check.ps1 -Core core/dist/xgrid2/XGridCore2.exe`;
 the native `XGridCore2HostTests` target covers the Core2 `MEDIA` command
-parser and XDVDFS/XBE/FATX JSON builders.
+parser, XDVDFS/XBE/FATX JSON builders, and the `DISPLAY` overlay commands,
+style ranges, panel text and rasteriser.
 
 The probe cache has its own native test:
 

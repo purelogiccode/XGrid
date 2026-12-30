@@ -13,6 +13,7 @@
 #include "xgrid2_media_path.h"
 #include "xgrid2_memory.h"
 #include "xgrid2_mods.h"
+#include "xgrid2_overlay.h"
 #include "xgrid2_pacing.h"
 #include "xgrid2_state.h"
 #include "xgrid-core/abi/xgrid-core.h"
@@ -141,7 +142,12 @@ static char g_control_token[128];
 static atomic_int g_control_stop;
 static atomic_int g_control_ready; /* 0 starting, 1 listening, -1 failed */
 static atomic_int g_media_service_only;
-static atomic_int g_osd_level;
+static atomic_int g_overlay_fps;
+static atomic_int g_overlay_diagnostics;
+static atomic_int g_overlay_stats;
+static atomic_int g_overlay_input;
+static atomic_int g_overlay_option_atomic[XGRID2_OVERLAY_OPTION_COUNT];
+static Xgrid2OverlayPad g_overlay_pads[XGRID2_OVERLAY_PADS];
 static atomic_int g_stats_interval_ms;
 static atomic_uint_fast64_t g_stats_next_ns;
 static atomic_int g_frame_rate_limit = -1;
@@ -358,6 +364,24 @@ static void input_close(void)
     g_input_ready = false;
 }
 
+static void overlay_capture_pad(unsigned pad, uint32_t buttons, int32_t lx,
+                                int32_t ly, int32_t rx, int32_t ry, int32_t lt,
+                                int32_t rt)
+{
+    if (pad >= XGRID2_OVERLAY_PADS) {
+        return;
+    }
+    Xgrid2OverlayPad *p = &g_overlay_pads[pad];
+    p->valid = true;
+    p->buttons = buttons;
+    p->lx = lx;
+    p->ly = ly;
+    p->rx = rx;
+    p->ry = ry;
+    p->lt = lt;
+    p->rt = rt;
+}
+
 static void input_read_xgdi(void)
 {
     if (!g_input_ready) {
@@ -381,6 +405,7 @@ static void input_read_xgdi(void)
         if (before != after) {
             continue;
         }
+        overlay_capture_pad(i, b, lx, ly, rx, ry, lt, rt);
         NcPadState s;
         pad_from_xgdi(&s, b, lx, ly, rx, ry, lt, rt);
         if (g_pad_kind[i] == NC_XID_GUN && (lx != 0 || ly != 0)) {
@@ -440,6 +465,7 @@ static void input_keyboard(void)
     int ry = (k[SDL_SCANCODE_T] ? 32767 : 0) - (k[SDL_SCANCODE_G] ? 32767 : 0);
     int lt = k[SDL_SCANCODE_U] ? 32767 : 0;
     int rt = k[SDL_SCANCODE_O] ? 32767 : 0;
+    overlay_capture_pad(0, b, lx, ly, rx, ry, lt, rt);
     NcPadState s;
     pad_from_xgdi(&s, b, lx, ly, rx, ry, lt, rt);
     nc_pad_set(0, &s);
@@ -465,10 +491,11 @@ int nc_win_top(void)
     return g_win.top;
 }
 
-/* xbased's dashboard OSD is not part of the host; the frame-rate counter is
- * the one core-drawn overlay Core2 hosts (its level comes from the shell). */
-void nc_osd_set_level(int level) { atomic_store(&g_osd_level, level); }
-int nc_osd_level(void) { return atomic_load(&g_osd_level); }
+/* xbased's built-in dashboard OSD is not used: Core2 draws all overlays from
+ * xgrid2_overlay.c through the presenter's generic overlay API. The old
+ * frame-rate hooks stay as stubs for the trimmed presenter interface. */
+void nc_osd_set_level(int level) { (void)level; }
+int nc_osd_level(void) { return 0; }
 void nc_osd_set_vcpu(pthread_t t) { (void)t; }
 void nc_osd_tick(uint64_t presented) { (void)presented; }
 float nc_osd_fps(void)
@@ -692,6 +719,303 @@ static void fill_stats(XGridCoreStatsEx *stats)
     stats->frame_rate_limit = limit;
     stats->effective_frame_rate_limit =
         xgrid2_frame_limit_resolve(limit, atomic_load(&g_display_hz));
+}
+
+/* ----------------------------------------------------------- core overlays */
+static Xgrid2OverlayCanvas g_overlay_canvas;
+static uint32_t g_overlay_texture;
+static int g_overlay_texture_w;
+static int g_overlay_texture_h;
+static bool g_overlay_visible;
+static uint32_t g_overlay_last_hash;
+static int g_overlay_last_x;
+static int g_overlay_last_y;
+static int g_overlay_last_w;
+static int g_overlay_last_h;
+static int g_overlay_last_flags;
+static Xgrid2OverlayOptions g_overlay_last_options;
+static bool g_overlay_last_options_valid;
+static int g_overlay_last_surface_w;
+static int g_overlay_last_surface_h;
+static uint64_t g_overlay_last_render_ns;
+
+static void overlay_store_options(const Xgrid2OverlayOptions *options)
+{
+    for (int i = 0; i < XGRID2_OVERLAY_OPTION_COUNT; i++) {
+        atomic_store(&g_overlay_option_atomic[i],
+                     xgrid2_overlay_option_get(options, i));
+    }
+}
+
+static void overlay_load_options(Xgrid2OverlayOptions *options)
+{
+    xgrid2_overlay_options_init(options);
+    for (int i = 0; i < XGRID2_OVERLAY_OPTION_COUNT; i++) {
+        const int value = atomic_load(&g_overlay_option_atomic[i]);
+        (void)xgrid2_overlay_options_set(options, i, value);
+    }
+}
+
+static int overlay_env_flag(const char *name, int fallback)
+{
+    const char *value = getenv(name);
+    if (value == NULL || value[0] == '\0') {
+        return fallback;
+    }
+    if (!strcmp(value, "1") || !strcmp(value, "true") || !strcmp(value, "on") ||
+        !strcmp(value, "TRUE") || !strcmp(value, "ON")) {
+        return 1;
+    }
+    if (!strcmp(value, "0") || !strcmp(value, "false") ||
+        !strcmp(value, "off") || !strcmp(value, "FALSE") ||
+        !strcmp(value, "OFF")) {
+        return 0;
+    }
+    return fallback;
+}
+
+static void overlay_env_option(Xgrid2OverlayOptions *options,
+                               const char *name, int option)
+{
+    const char *value = getenv(name);
+    if (value == NULL || value[0] == '\0') {
+        return;
+    }
+    errno = 0;
+    char *end = NULL;
+    const long parsed = strtol(value, &end, 10);
+    if (errno == 0 && end != value && *end == '\0' && parsed >= INT_MIN &&
+        parsed <= INT_MAX) {
+        (void)xgrid2_overlay_options_set(options, option, (int)parsed);
+    }
+}
+
+static void overlay_state_init_from_env(void)
+{
+    Xgrid2OverlayOptions options;
+    xgrid2_overlay_options_init(&options);
+    overlay_env_option(&options, "XGRID_OVERLAY_POSITION",
+                       XGRID2_OVERLAY_OPTION_POSITION);
+    overlay_env_option(&options, "XGRID_OVERLAY_SCALE",
+                       XGRID2_OVERLAY_OPTION_SCALE);
+    overlay_env_option(&options, "XGRID_OVERLAY_OPACITY",
+                       XGRID2_OVERLAY_OPTION_OPACITY);
+    overlay_env_option(&options, "XGRID_OVERLAY_DETAIL",
+                       XGRID2_OVERLAY_OPTION_DETAIL);
+    overlay_env_option(&options, "XGRID_OVERLAY_INTERVAL",
+                       XGRID2_OVERLAY_OPTION_INTERVAL);
+    overlay_env_option(&options, "XGRID_OVERLAY_MARGIN",
+                       XGRID2_OVERLAY_OPTION_MARGIN);
+    overlay_store_options(&options);
+    atomic_store(&g_overlay_fps, overlay_env_flag("XGRID_FPS_OVERLAY", 0));
+    atomic_store(&g_overlay_diagnostics,
+                 overlay_env_flag("XGRID_DIAGNOSTIC_OVERLAY", 0));
+    atomic_store(&g_overlay_stats, overlay_env_flag("XGRID_STATS_OVERLAY", 0));
+    atomic_store(&g_overlay_input, overlay_env_flag("XGRID_INPUT_OVERLAY", 0));
+    memset(g_overlay_pads, 0, sizeof(g_overlay_pads));
+}
+
+static void overlay_set_option(int option, int value)
+{
+    if (!xgrid2_overlay_option_valid(option, value)) {
+        return;
+    }
+    atomic_store(&g_overlay_option_atomic[option], value);
+}
+
+static uint32_t overlay_copy_samples(uint32_t *out, uint32_t capacity)
+{
+    if (out == NULL || capacity == 0) {
+        return 0;
+    }
+    uint32_t take = 0;
+    pthread_mutex_lock(&g_cadence_lock);
+    const uint32_t total = g_cadence_count;
+    take = total < capacity ? total : capacity;
+    if (take > 0 && g_cadence_next >= total) {
+        const uint32_t first = g_cadence_next - total;
+        const uint32_t skip = total - take;
+        for (uint32_t i = 0; i < take; i++) {
+            out[i] =
+                g_cadence_us[(first + skip + i) % HOST_CADENCE_MAX];
+        }
+    } else {
+        take = 0;
+    }
+    pthread_mutex_unlock(&g_cadence_lock);
+    return take;
+}
+
+static uint32_t overlay_pixel_hash(const uint8_t *data, size_t size)
+{
+    uint32_t hash = 2166136261u;
+    for (size_t i = 0; i < size; i++) {
+        hash ^= data[i];
+        hash *= 16777619u;
+    }
+    return hash;
+}
+
+static void overlay_runtime_update(void)
+{
+    if (g_win.width <= 0 || g_win.height <= 0) {
+        return;
+    }
+    const bool fps = atomic_load(&g_overlay_fps) != 0;
+    const bool diagnostics = atomic_load(&g_overlay_diagnostics) != 0;
+    const bool stats = atomic_load(&g_overlay_stats) != 0;
+    const bool input_enabled = atomic_load(&g_overlay_input) != 0;
+    if (!fps && !diagnostics && !stats && !input_enabled) {
+        if (g_overlay_visible) {
+            hle_present_set_overlay(NULL, 0, NULL, 0, 0);
+            g_overlay_visible = false;
+            g_overlay_last_hash = 0;
+            g_overlay_last_options_valid = false;
+        }
+        return;
+    }
+
+    Xgrid2OverlayOptions options;
+    overlay_load_options(&options);
+    const int flags = (fps ? 1 : 0) | (diagnostics ? 2 : 0) |
+                      (stats ? 4 : 0) | (input_enabled ? 8 : 0);
+    const uint64_t now = mono_ns();
+    const bool changed =
+        !g_overlay_visible || flags != g_overlay_last_flags ||
+        g_win.width != g_overlay_last_surface_w ||
+        g_win.height != g_overlay_last_surface_h ||
+        !g_overlay_last_options_valid ||
+        memcmp(&options, &g_overlay_last_options, sizeof(options)) != 0;
+    if (!changed) {
+        const uint64_t interval =
+            (uint64_t)(options.interval_ms > 0 ? options.interval_ms : 250) *
+            1000000ull;
+        if (now - g_overlay_last_render_ns < interval) {
+            return;
+        }
+    }
+
+    XGridCoreStatsEx stats_snapshot;
+    fill_stats(&stats_snapshot);
+    float present_fps = 0.0f, avg_ms = 0.0f, last_ms = 0.0f;
+    nc_present_stats(&present_fps, &avg_ms, &last_ms);
+    uint32_t samples[HOST_CADENCE_MAX];
+    const uint32_t sample_count =
+        overlay_copy_samples(samples, HOST_CADENCE_MAX);
+
+    Xgrid2OverlayInput overlay;
+    memset(&overlay, 0, sizeof(overlay));
+    overlay.fps = fps;
+    overlay.diagnostics = diagnostics;
+    overlay.stats = stats;
+    overlay.input = input_enabled;
+    overlay.stats_snapshot = &stats_snapshot;
+    overlay.stats_valid = true;
+    overlay.present_fps =
+        present_fps > 0.0f
+            ? (double)present_fps
+            : (stats_snapshot.presented_mean_us > 0
+                   ? 1000000.0 / (double)stats_snapshot.presented_mean_us
+                   : 0.0);
+    overlay.present_ms = avg_ms > 0.0f ? (double)avg_ms : (double)last_ms;
+    overlay.speed = atomic_load(&g_speed_cur);
+    memcpy(overlay.pads, g_overlay_pads, sizeof(overlay.pads));
+    overlay.frame_samples_us = samples;
+    overlay.frame_sample_count = sample_count;
+
+    g_overlay_last_render_ns = now;
+    int x = 0, y = 0;
+    if (!xgrid2_overlay_render(&g_overlay_canvas, &overlay, &options,
+                               g_win.width, g_win.height, &x, &y)) {
+        return;
+    }
+    const size_t bytes = (size_t)g_overlay_canvas.width *
+                         (size_t)g_overlay_canvas.height * 4u;
+    const uint32_t hash = overlay_pixel_hash(g_overlay_canvas.pixels, bytes);
+    const bool geometry_changed =
+        !g_overlay_visible || x != g_overlay_last_x || y != g_overlay_last_y ||
+        g_overlay_canvas.width != g_overlay_last_w ||
+        g_overlay_canvas.height != g_overlay_last_h;
+    bool pixels_changed = geometry_changed || hash != g_overlay_last_hash;
+    bool texture_recreated = false;
+
+    if (g_overlay_texture == 0 || g_overlay_texture_w != g_overlay_canvas.width ||
+        g_overlay_texture_h != g_overlay_canvas.height) {
+        if (g_overlay_texture != 0) {
+            hle_ov_tex_free(g_overlay_texture);
+            g_overlay_texture = 0;
+        }
+        g_overlay_texture = hle_ov_tex_new((uint32_t)g_overlay_canvas.width,
+                                           (uint32_t)g_overlay_canvas.height);
+        if (g_overlay_texture == 0) {
+            return;
+        }
+        g_overlay_texture_w = g_overlay_canvas.width;
+        g_overlay_texture_h = g_overlay_canvas.height;
+        texture_recreated = true;
+        pixels_changed = true;
+    }
+    if (pixels_changed) {
+        hle_ov_tex_put(g_overlay_texture, 0, 0,
+                       (uint32_t)g_overlay_canvas.width,
+                       (uint32_t)g_overlay_canvas.height,
+                       g_overlay_canvas.pixels,
+                       (uint32_t)(g_overlay_canvas.width * 4));
+    }
+    if (geometry_changed || texture_recreated) {
+        const float x0 = (float)x;
+        const float y0 = (float)y;
+        const float x1 = (float)(x + g_overlay_canvas.width);
+        const float y1 = (float)(y + g_overlay_canvas.height);
+        const uint32_t white = 0xFFFFFFFFu;
+        const HleOvVert verts[6] = {
+            { x0, y0, 0.0f, 0.0f, white },
+            { x1, y0, 1.0f, 0.0f, white },
+            { x1, y1, 1.0f, 1.0f, white },
+            { x0, y0, 0.0f, 0.0f, white },
+            { x1, y1, 1.0f, 1.0f, white },
+            { x0, y1, 0.0f, 1.0f, white },
+        };
+        HleOvCmd cmd;
+        memset(&cmd, 0, sizeof(cmd));
+        cmd.tex = g_overlay_texture;
+        cmd.blend = HLE_OV_BLEND;
+        cmd.clip[0] = x;
+        cmd.clip[1] = y;
+        cmd.clip[2] = g_overlay_canvas.width;
+        cmd.clip[3] = g_overlay_canvas.height;
+        cmd.first = 0;
+        cmd.count = 6;
+        cmd.target = 0;
+        hle_present_set_overlay(verts, 6, &cmd, 1, 0);
+    }
+
+    g_overlay_visible = true;
+    g_overlay_last_hash = hash;
+    g_overlay_last_x = x;
+    g_overlay_last_y = y;
+    g_overlay_last_w = g_overlay_canvas.width;
+    g_overlay_last_h = g_overlay_canvas.height;
+    g_overlay_last_flags = flags;
+    g_overlay_last_options = options;
+    g_overlay_last_options_valid = true;
+    g_overlay_last_surface_w = g_win.width;
+    g_overlay_last_surface_h = g_win.height;
+}
+
+static void overlay_runtime_shutdown(void)
+{
+    if (g_overlay_visible) {
+        hle_present_set_overlay(NULL, 0, NULL, 0, 0);
+        g_overlay_visible = false;
+    }
+    if (g_overlay_texture != 0) {
+        hle_ov_tex_free(g_overlay_texture);
+        g_overlay_texture = 0;
+        g_overlay_texture_w = 0;
+        g_overlay_texture_h = 0;
+    }
+    xgrid2_overlay_canvas_free(&g_overlay_canvas);
 }
 
 /* --------------------------------------------------------- diagnostics JSON */
@@ -1616,7 +1940,24 @@ static bool control_apply_command(const char *line, char **reply, bool *close_co
         break;
     }
     case XGRID_CMD_PRESENT_FPS_OVERLAY:
-        atomic_store(&g_osd_level, req.args[0] != 0 ? 1 : 0);
+        atomic_store(&g_overlay_fps, req.args[0] != 0 ? 1 : 0);
+        break;
+    case XGRID_CMD_PRESENT_DIAGNOSTIC_OVERLAY:
+        atomic_store(&g_overlay_diagnostics, req.args[0] != 0 ? 1 : 0);
+        break;
+    case XGRID_CMD_PRESENT_INPUT_OVERLAY:
+        atomic_store(&g_overlay_input, req.args[0] != 0 ? 1 : 0);
+        break;
+    case XGRID_CMD_PRESENT_STATS_OVERLAY:
+        atomic_store(&g_overlay_stats, req.args[0] != 0 ? 1 : 0);
+        break;
+    case XGRID_CMD_PRESENT_OVERLAY:
+        if (req.argc != 2 ||
+            !xgrid2_overlay_option_valid(req.args[0], req.args[1])) {
+            resp.status = -2;
+            break;
+        }
+        overlay_set_option(req.args[0], req.args[1]);
         break;
     case XGRID_CMD_PRESENT_FPS_LIMIT:
         atomic_store(&g_frame_rate_limit, req.args[0]);
@@ -2665,6 +3006,7 @@ int main(int argc, char *argv[])
         }
     }
     gpu_base();
+    overlay_state_init_from_env();
 
     if (!SDL_Init(SDL_INIT_VIDEO)) {
         nc_log("xgrid-xbased", "SDL video failed: %s", SDL_GetError());
@@ -2925,6 +3267,7 @@ int main(int argc, char *argv[])
 
         bool presented = false;
         if (g_win.width > 0) {
+            overlay_runtime_update();
             uint64_t wait_ns = 0;
             if (present_pace_due(&wait_ns)) {
                 presented = nc_present_frame(&g_win);
@@ -2953,6 +3296,7 @@ int main(int argc, char *argv[])
     core_teardown_run("xgrid fallback close");
     xgrid2_mods_free(&g_mods);
     nc_io_cache_drives_end();
+    overlay_runtime_shutdown();
     nc_present_run_end();
     input_close();
     for (int i = 0; i < g_extra_argc; i++) {

@@ -174,6 +174,7 @@ The shell writes indented JSON. The main fields are:
 | `ShowFpsOverlay` | Draw the core-side frame-rate overlay. Applies live. |
 | `ShowDiagnosticOverlay` | Draw the core-side diagnostics overlay. Applies live. |
 | `ShowStatsOverlay` | Draw the core-side 5DO-style stats overlay. Applies live. |
+| `ShowInputOverlay` | Draw the core-side four-pad input display overlay. Applies live. |
 | `OverlayPosition` | Overlay corner: `0` top-left, `1` top-right, `2` bottom-left, `3` bottom-right. Applies live. |
 | `OverlayScale` | Overlay glyph scale: `0` automatic, `1` to `4` fixed. Applies live. |
 | `OverlayOpacity` | Overlay background opacity percentage, 20-100. Applies live. |
@@ -410,11 +411,14 @@ Shell-side feature keys that Core2 can add as support lands include
 profile on Core2. `media` lists the machine-less `MEDIA PROBE`/`MEDIA BROWSE`
 service (ISO/XISO, CHD, CCI, extracted folders and loose `.xbe`; ZArchive
 returns a clear unsupported error and falls back to the shell's managed
-reader). The built Core2 manifest currently advertises `playback`,
-`present`, `input`, `stats`, `stats-basic`, `events`, `diagnostics`,
-`screenshots`, `controller-kinds`, `network-nat`, `save-states`,
-`guest-memory`, `cheats`, `mods`, `frame-rate-limit`, `frame-skip` and
-`media`.
+reader). `overlay-diagnostics`, `overlay-stats`, `overlay-input` and
+`overlay-style` list Core2's own `DISPLAY` overlay commands and style options,
+drawn through xbased's overlay API with the counters Core2 tracks. The built
+Core2 manifest currently advertises `playback`, `present`, `input`, `stats`,
+`stats-basic`, `events`, `diagnostics`, `screenshots`, `controller-kinds`,
+`network-nat`, `save-states`, `guest-memory`, `cheats`, `mods`,
+`frame-rate-limit`, `frame-skip`, `media`, `overlay-diagnostics`,
+`overlay-stats`, `overlay-input` and `overlay-style`.
 
 ## Environment variables
 
@@ -431,6 +435,7 @@ reader). The built Core2 manifest currently advertises `playback`,
 | `XGRID_FPS_OVERLAY` | `1` starts with the core-drawn frame-rate overlay. |
 | `XGRID_DIAGNOSTIC_OVERLAY` | `1` starts with the core-drawn diagnostics overlay. |
 | `XGRID_STATS_OVERLAY` | `1` starts with the core-drawn 5DO-style stats overlay. |
+| `XGRID_INPUT_OVERLAY` | `1` starts with the core-drawn four-pad input display overlay. |
 | `XGRID_CROP_LEFT`, `XGRID_CROP_RIGHT` | Per-edge horizontal crop in console pixels (`0`-`96`). |
 | `XGRID_CROP_TOP`, `XGRID_CROP_BOTTOM` | Per-edge vertical crop in console pixels (`0`-`72`). |
 | `XGRID_ANISOTROPY` | Host anisotropic filtering: `0` (guest request) or `2`, `4`, `8`, `16`. |
