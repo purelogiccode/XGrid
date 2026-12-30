@@ -73,6 +73,10 @@ Override the log folder with `XGRID_LOG_DIRECTORY`. See
     audio.wav                   WAV capture, when selected
     shader-cache/<title>/       per-title OpenGL and Vulkan caches,
                                 keyed by title id + XBE timestamp/size
+    hle/                        Core2 HLE/shader caches and scratch data
+    hdd/                        Core2 memfs hard disk (Partition0..2, EEPROM)
+    mu/                         Core2 memory-unit files
+    savestates/                 Core2 save states
     xbox_snapshots.qcow2        Xbox snapshot store when the HDD cannot hold them
     chihiro_snapshots.qcow2     Chihiro snapshot store
 ```
@@ -108,6 +112,10 @@ Override the log folder with `XGRID_LOG_DIRECTORY`. See
 | `xemu/xgrid-crash.json` | Yes, resets safe-mode tracking | Records an in-progress launch and the consecutive-crash count. |
 | `xemu/audio.wav` | Only if you do not need the capture | Written when the WAV backend is selected. |
 | `xemu/shader-cache/` | Yes | Per-title OpenGL and Vulkan shader/pipeline caches; rebuilt on first use, trimmed to 80% of a 2 GiB budget. |
+| `xemu/hle/` | Yes | Core2 HLE shader/pipeline caches and scratch data; rebuilt on first use. |
+| `xemu/hdd/` | No, unless you accept losing Core2 saves | Core2 memory filesystem (`Partition0`..`Partition2`, EEPROM). Not interchangeable with the primary core's HDD image. |
+| `xemu/mu/` | Only if you do not need the files | Core2 memory-unit files. |
+| `xemu/savestates/` | No, unless you accept losing Core2 save states | Core2 save states; not readable by the primary core. |
 | `xemu/*_snapshots.qcow2` | No, unless you accept losing save states | Contains the snapshot store. |
 
 ## Downloaded updates

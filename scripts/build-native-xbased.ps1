@@ -148,6 +148,12 @@ if (-not (Test-Path $exe)) { throw "The build did not produce $exe" }
 New-Item -ItemType Directory -Force $OutputDirectory | Out-Null
 Copy-Item $exe (Join-Path $OutputDirectory 'XGridCore2.exe') -Force
 if (Test-Path $libraDll) { Copy-Item $libraDll (Join-Path $OutputDirectory 'librashader.dll') -Force }
+$shadersSource = Join-Path $xbasedSource 'shaders'
+if (Test-Path $shadersSource) {
+    $shadersTarget = Join-Path $OutputDirectory 'shaders'
+    if (Test-Path $shadersTarget) { Remove-Item -Recurse -Force $shadersTarget }
+    Copy-Item $shadersSource $shadersTarget -Recurse -Force
+}
 
 $commit = ''
 try { $commit = (& git -C $root rev-parse --short HEAD 2>$null).Trim() } catch { }
@@ -157,7 +163,10 @@ $manifest = [ordered]@{
     build = $commit
     renderers = @('VULKAN')
     audioDrivers = @('sdl')
-    features = @('playback', 'present', 'input', 'stats-basic')
+    features = @(
+        'playback', 'present', 'input', 'stats', 'stats-basic',
+        'events', 'diagnostics', 'screenshots', 'controller-kinds', 'network-nat'
+    )
 }
 $manifest | ConvertTo-Json -Depth 4 | Set-Content -Path (Join-Path $OutputDirectory 'xgrid-core.json') -Encoding utf8
 Copy-Item (Join-Path $xbasedSource 'COPYING') (Join-Path $OutputDirectory 'COPYING') -Force

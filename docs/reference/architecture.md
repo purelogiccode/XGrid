@@ -81,15 +81,22 @@ exists for titles that do not run well on the xemu-lineage core. It is not
 linked with `XGridCore.exe`: it maps the guest's low 4 GiB at host address 0
 with its own fault handlers and owns its own `Console2` window, swapchain and
 every emulated pixel, like the main core. It
-reads the XGrid XGDI input section and exposes the loopback control channel
-(`PAUSE`, `STEP`, `SPEED`, `STOP` and a subset of picture options). The Avalonia
-shell recognises Core2's `core: "xbased"` manifest and launches it through its
-own argument contract (`--data-dir`, window geometry, disc and picture options)
+reads the XGrid XGDI input section on Windows and POSIX hosts and exposes the
+loopback control channel (`HELLO`, `PING`, `PAUSE`, `STEP`, `SPEED`,
+`SPEED_GET`, `SPEED_SET`, `STOP`, `QUIT`, `WINDOW FULLSCREEN`, `STATS`,
+`STATS_EXT`, `STATS_SUBSCRIBE`, `EVENTS`, `DIAGNOSTICS`, `SCREENSHOT`, `AUDIO`
+and the supported `DISPLAY` subset). Unsupported commands return `ERR -2` so
+the shell degrades cleanly. Screenshots are written as PNG by the core's own
+presenter. The Avalonia shell recognises Core2's `core: "xbased"` manifest and
+launches it through its own argument contract (`--data-dir`, window geometry,
+disc, picture options, shader preset, controller kinds and xbased core options)
 without writing a xemu-only `xemu.toml` or requiring xemu firmware images; a
 launch needs a disc image or game folder and rejects Chihiro until Core2
-supports it. The Avalonia shell owns the interface. Its save files and save
-states live in its own data folder and are not interchangeable with the
-xemu-lineage core's HDD image or snapshots.
+supports it. The Avalonia shell owns the interface. Core2 keeps its memfs HDD,
+memory-unit folder, shader/HLE caches and save-state folder under the shell
+working directory (`hdd/`, `mu/`, `hle/`, `savestates/`) and writes screenshots
+to the shared `screenshots/` folder; its save files and save states are not
+interchangeable with the xemu-lineage core's HDD image or snapshots.
 
 ## Why the core is native
 

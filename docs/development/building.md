@@ -269,13 +269,22 @@ The build needs MSYS2's **CLANG64** toolchain (`mingw-w64-clang-x86_64-clang`,
 third-party sources into `wt-data/xbased-deps` with
 `core/xbased/tools/fetch_deps.sh`. The host has no dashboard or menus: it opens
 its own `Console2` window, reads the XGrid input section, exposes the loopback
-control channel (`HELLO`, `PAUSE`, `STEP`, `SPEED`, `STOP`, window fullscreen
-and a subset of picture options) and draws every pixel itself. The tracked
+control channel (`HELLO`, `PING`, playback, statistics/events/diagnostics,
+PNG screenshots, audio query and the supported picture options; unsupported
+commands return `ERR -2`) and draws every pixel itself. The tracked
 `core/xbased/` tree has no xbased executable target or UI code; only the core
 libraries, core tests and dependency fetcher remain. Point **Settings → Emulator
 binary** at `XGridCore2.exe` to launch it from the shell; its manifest
 (`core: "xbased"`) selects Core2's launch contract, which needs a disc image or
 game folder but no xemu firmware/HDD image.
+
+The host protocol parser has a dependency-free test target; build and run it
+after the normal build:
+
+```powershell
+& 'C:\msys64\clang64\bin\ninja.exe' -C wt-data\xgrid-xbased-build XGridCore2HostTests
+.\wt-data\xgrid-xbased-build\XGridCore2HostTests.exe
+```
 
 ## Run the shell
 

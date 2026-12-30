@@ -364,8 +364,10 @@ public sealed class XemuCoreHostingTests : IDisposable
                 "--scale", "2",
                 "--aspect", "16:9",
                 "--upscale", "fsr",
+                "--filter", "12",
                 "--fxaa", "1",
                 "--downsample", "2",
+                "--controller-kinds", "gamepad,gamepad,gamepad,gamepad",
                 @"C:\games\game.iso",
                 "ram=128",
                 "audio=5.1",
@@ -373,8 +375,112 @@ public sealed class XemuCoreHostingTests : IDisposable
                 "avpack=standard",
                 "lang=2",
                 "pal60=0",
+                "prebuild=1",
+                "net=nat",
             ],
             XemuCoreProcess.BuildCore2Arguments(settings));
+    }
+
+    [Fact]
+    public void BuildCore2Arguments_MapsPresentationVideoNetworkAndPeripherals()
+    {
+        var settings = new XemuLaunchSettings
+        {
+            CoreFlavor = XemuLaunchSettings.CoreFlavorXBased,
+            WorkingDirectory = @"C:\xgrid\work",
+            ScreenshotDirectory = @"C:\xgrid\screenshots",
+            WindowWidth = 960,
+            WindowHeight = 540,
+            PresentationFilter = "crt-slot",
+            Filtering = "nearest",
+            IntegerScale = true,
+            Brightness = 20,
+            Contrast = -10,
+            Saturation = 30,
+            Gamma = 140,
+            CropLeft = 4,
+            CropRight = 5,
+            CropTop = 6,
+            CropBottom = 7,
+            Overscan = 8,
+            Anisotropy = 8,
+            ShaderPreset = "crt/crt-geom.slangp",
+            ShaderPresetParams = "CRTgamma=2.4",
+            ControllerKinds = ["gamepad", "steering_wheel", "light_gun", "steel_battalion"],
+            VolumeLimit = 0.5,
+            DvdPath = @"C:\games\game.iso",
+            EepromVideoAspect = "widescreen",
+            EepromVideo480p = "on",
+            EepromVideo720p = "on",
+            EepromVideo1080i = "off",
+            EepromAudioMode = "surround",
+            NetworkProfile = XemuLaunchSettings.NetworkProfileInsignia,
+            NetworkDns = "46.101.64.175",
+            CommunicatorSlot = 0,
+            CacheShaders = false,
+        };
+
+        IReadOnlyList<string> arguments = XemuCoreProcess.BuildCore2Arguments(settings);
+        static void Has(IReadOnlyList<string> values, string expected) =>
+            Assert.Contains(values, value => string.Equals(value, expected, StringComparison.Ordinal));
+
+        Has(arguments, "--screenshot-dir");
+        Has(arguments, @"C:\xgrid\screenshots");
+        Has(arguments, "--filter");
+        Has(arguments, "9");
+        Has(arguments, "--color");
+        Has(arguments, "140");
+        Has(arguments, "--crop");
+        Has(arguments, "--overscan");
+        Has(arguments, "8");
+        Has(arguments, "--anisotropy");
+        Has(arguments, "--preset");
+        Has(arguments, "crt/crt-geom.slangp");
+        Has(arguments, "--preset-params");
+        Has(arguments, "gamepad,steering_wheel,light_gun,steel_battalion");
+        Has(arguments, "--volume");
+        Has(arguments, "0.5");
+        Has(arguments, "audio=5.1");
+        Has(arguments, "video=0xb0000");
+        Has(arguments, "prebuild=0");
+        Has(arguments, "net=nat");
+        Has(arguments, "dns=46.101.64.175");
+        Has(arguments, "voice=1");
+    }
+
+    [Fact]
+    public void Validate_RejectsUnsupportedCore2LaunchCombinations()
+    {
+        string disc = Path.Combine(_root, "game.iso");
+        File.WriteAllBytes(disc, [0]);
+        var settings = new XemuLaunchSettings
+        {
+            CoreFlavor = XemuLaunchSettings.CoreFlavorXBased,
+            CorePath = Path.Combine(_root, "XGridCore2.exe"),
+            WorkingDirectory = _root,
+            DvdPath = disc,
+        };
+        File.WriteAllBytes(settings.CorePath, [0]);
+
+        Assert.Contains((settings with { DisplaySinkName = "sink" }).Validate(),
+            error => error.Contains("headless display sink", StringComparison.Ordinal));
+        Assert.Contains((settings with { GdbEnabled = true }).Validate(),
+            error => error.Contains("gdbstub", StringComparison.Ordinal));
+        Assert.Contains((settings with { PresentationFilter = "bicubic" }).Validate(),
+            error => error.Contains("presentation filter", StringComparison.Ordinal));
+        Assert.Contains((settings with { AudioBackend = AudioBackends.Wasapi }).Validate(),
+            error => error.Contains("SDL audio", StringComparison.Ordinal));
+        Assert.Contains((settings with { NetworkProfile = XemuLaunchSettings.NetworkProfileLan }).Validate(),
+            error => error.Contains("LAN adapter", StringComparison.Ordinal));
+        Assert.Contains((settings with { Hdr = true }).Validate(),
+            error => error.Contains("HDR", StringComparison.Ordinal));
+        Assert.Contains((settings with
+        {
+            MemoryCards = [Path.Combine(_root, "card.bin"), string.Empty, string.Empty, string.Empty,
+                string.Empty, string.Empty, string.Empty, string.Empty],
+        }).Validate(), error => error.Contains("memory-card", StringComparison.Ordinal));
+        Assert.Contains((settings with { CommunicatorSlot = 1 }).Validate(),
+            error => error.Contains("Communicator", StringComparison.Ordinal));
     }
 
     [Fact]

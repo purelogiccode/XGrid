@@ -217,11 +217,17 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
         {
             "--data-dir",
             settings.WorkingDirectory,
-            "--width",
-            settings.WindowWidth.ToString(System.Globalization.CultureInfo.InvariantCulture),
-            "--height",
-            settings.WindowHeight.ToString(System.Globalization.CultureInfo.InvariantCulture),
         };
+        if (!string.IsNullOrWhiteSpace(settings.ScreenshotDirectory))
+        {
+            arguments.Add("--screenshot-dir");
+            arguments.Add(settings.ScreenshotDirectory);
+        }
+
+        arguments.Add("--width");
+        arguments.Add(settings.WindowWidth.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        arguments.Add("--height");
+        arguments.Add(settings.WindowHeight.ToString(System.Globalization.CultureInfo.InvariantCulture));
         if (settings.FullscreenOnStartup)
         {
             arguments.Add("--fullscreen");
@@ -247,10 +253,65 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
                 "fsr" => "fsr",
                 _ => string.Equals(settings.Filtering, "nearest", StringComparison.Ordinal) ? "nearest" : "bilinear",
             });
+        arguments.Add("--filter");
+        arguments.Add(XemuPresentationFilter.ToCoreValue(settings.PresentationFilter)
+            .ToString(System.Globalization.CultureInfo.InvariantCulture));
         arguments.Add("--fxaa");
         arguments.Add(settings.Fxaa ? "1" : "0");
         arguments.Add("--downsample");
         arguments.Add(settings.Downsample.ToString(System.Globalization.CultureInfo.InvariantCulture));
+
+        if (settings.Brightness != 0 || settings.Contrast != 0 || settings.Saturation != 0 || settings.Gamma != 100)
+        {
+            arguments.Add("--color");
+            arguments.Add(settings.Brightness.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            arguments.Add(settings.Contrast.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            arguments.Add(settings.Saturation.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            arguments.Add(settings.Gamma.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        }
+
+        if (settings.CropLeft != 0 || settings.CropRight != 0 || settings.CropTop != 0 || settings.CropBottom != 0)
+        {
+            arguments.Add("--crop");
+            arguments.Add(settings.CropLeft.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            arguments.Add(settings.CropRight.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            arguments.Add(settings.CropTop.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            arguments.Add(settings.CropBottom.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        }
+
+        if (settings.Overscan != 0)
+        {
+            arguments.Add("--overscan");
+            arguments.Add(settings.Overscan.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        }
+
+        if (settings.Anisotropy != 0)
+        {
+            arguments.Add("--anisotropy");
+            arguments.Add(settings.Anisotropy.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        }
+
+        if (!string.IsNullOrWhiteSpace(settings.ShaderPreset))
+        {
+            arguments.Add("--preset");
+            arguments.Add(settings.ShaderPreset.Trim());
+        }
+
+        if (!string.IsNullOrWhiteSpace(settings.ShaderPresetParams))
+        {
+            arguments.Add("--preset-params");
+            arguments.Add(settings.ShaderPresetParams.Trim());
+        }
+
+        arguments.Add("--controller-kinds");
+        arguments.Add(string.Join(
+            ",",
+            XemuControllerKinds.NormalizePorts(settings.ControllerKinds)));
+        if (settings.VolumeLimit < 1.0)
+        {
+            arguments.Add("--volume");
+            arguments.Add(settings.VolumeLimit.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture));
+        }
 
         if (string.IsNullOrWhiteSpace(settings.DvdPath))
         {
@@ -262,7 +323,11 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
         }
 
         arguments.Add("ram=" + (settings.RamMb == 128 ? "128" : "64"));
-        arguments.Add(settings.AudioSurround ? "audio=5.1" : "audio=stereo");
+        arguments.Add(
+            settings.AudioSurround
+            || string.Equals(settings.EepromAudioMode, "surround", StringComparison.Ordinal)
+                ? "audio=5.1"
+                : "audio=stereo");
         arguments.Add(settings.Hrtf ? "hrtf=1" : "hrtf=0");
         arguments.Add("avpack=" + (settings.AvPack switch
         {
@@ -298,7 +363,81 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
             arguments.Add("pal60=0");
         }
 
+        string? videoFlags = BuildCore2VideoFlags(settings.EepromVideoAspect, settings.EepromVideo480p,
+            settings.EepromVideo720p, settings.EepromVideo1080i);
+        if (videoFlags is not null)
+        {
+            arguments.Add(videoFlags);
+        }
+
+        arguments.Add("prebuild=" + (settings.CacheShaders ? "1" : "0"));
+        if (string.Equals(settings.NetworkProfile, XemuLaunchSettings.NetworkProfileLan, StringComparison.Ordinal)
+            || string.Equals(
+                settings.NetworkProfile,
+                XemuLaunchSettings.NetworkProfileSystemLink,
+                StringComparison.Ordinal))
+        {
+            arguments.Add("net=lan");
+        }
+        else
+        {
+            arguments.Add("net=nat");
+            if (!string.IsNullOrWhiteSpace(settings.NetworkDns))
+            {
+                arguments.Add("dns=" + settings.NetworkDns.Trim());
+            }
+        }
+
+        if (settings.CommunicatorSlot == 0)
+        {
+            arguments.Add("voice=1");
+        }
+
         return arguments;
+    }
+
+    private static string? BuildCore2VideoFlags(
+        string aspect,
+        string video480p,
+        string video720p,
+        string video1080i)
+    {
+        const uint Widescreen = 0x00010000u;
+        const uint Mode720p = 0x00020000u;
+        const uint Mode1080i = 0x00040000u;
+        const uint Mode480p = 0x00080000u;
+        const uint Letterbox = 0x00100000u;
+        if (string.Equals(aspect, "auto", StringComparison.Ordinal)
+            && string.Equals(video480p, "auto", StringComparison.Ordinal)
+            && string.Equals(video720p, "auto", StringComparison.Ordinal)
+            && string.Equals(video1080i, "auto", StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        uint flags = 0;
+        flags |= aspect switch
+        {
+            "widescreen" => Widescreen,
+            "letterbox" => Letterbox,
+            _ => 0u,
+        };
+        if (string.Equals(video480p, "on", StringComparison.Ordinal))
+        {
+            flags |= Mode480p;
+        }
+
+        if (string.Equals(video720p, "on", StringComparison.Ordinal))
+        {
+            flags |= Mode720p;
+        }
+
+        if (string.Equals(video1080i, "on", StringComparison.Ordinal))
+        {
+            flags |= Mode1080i;
+        }
+
+        return "video=0x" + flags.ToString("x", System.Globalization.CultureInfo.InvariantCulture);
     }
 
     /// <summary>
@@ -841,6 +980,11 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
 
         startInfo.Environment["XGRID_CONTROL_FILE"] = _controlPath;
         startInfo.Environment["XGRID_CONTROL_TOKEN"] = _controlToken;
+        if (_settings.IsXBased
+            && string.Equals(_settings.AudioBackend, AudioBackends.None, StringComparison.Ordinal))
+        {
+            startInfo.Environment["SDL_AUDIODRIVER"] = "dummy";
+        }
 
         // The core writes its own crash report (a minidump on Windows, a
         // backtrace on POSIX); the shell only names the folder.

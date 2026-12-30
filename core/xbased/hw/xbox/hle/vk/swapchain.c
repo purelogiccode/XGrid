@@ -2168,7 +2168,9 @@ static void shot_write(void)
         px = back;
     }
     const size_t pl = strlen(path);
-    if (pl > 4 && !strcasecmp(path + pl - 4, ".jpg")) {
+    const bool jpg = pl > 4 && !strcasecmp(path + pl - 4, ".jpg");
+    const bool png = pl > 4 && !strcasecmp(path + pl - 4, ".png");
+    if (jpg || png) {
         const uint8_t *src = px;
         uint8_t *rgb = g_malloc((size_t)w * h * 3);
         for (size_t i = 0; i < (size_t)w * h; i++) {
@@ -2177,7 +2179,9 @@ static void shot_write(void)
             rgb[i * 3 + 2] = src[i * 4 + (rgba ? 2 : 0)];
         }
         errno = 0;
-        if (stbi_write_jpg(path, (int)w, (int)h, 3, rgb, 90)) {
+        const int written = png ? stbi_write_png(path, (int)w, (int)h, 3, rgb, (int)w * 3)
+                                : stbi_write_jpg(path, (int)w, (int)h, 3, rgb, 90);
+        if (written) {
             hle_log("xbased-hle-back", "present: picture %ux%u in %s (%.0f ms)", w, h, path,
                     (double)(hle_now_ns() - t0) / 1e6);
             shot_ended_at(path, true, NULL);

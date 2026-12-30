@@ -8,6 +8,10 @@
  * owns the user interface and the core owns every emulated pixel.
  */
 #include "present.h"
+#include "xgrid2_control.h"
+#include "xgrid2_events.h"
+#include "xgrid-core/abi/xgrid-core.h"
+#include "xgrid-core/display/xgrid-display.h"
 #include "native/core/core.h"
 #include "native/core/fold_image.h"
 #include "native/core/irq.h"
@@ -16,16 +20,21 @@
 #include "native/core/xdvdfs.h"
 #include "native/dev/usb.h"
 #include "native/hle/hle_native.h"
+#include "hw/xbox/hle/calib.h"
+#include "hw/xbox/hle/vk/back.h"
+#include "hw/xbox/hle/vk/display.h"
 #include "hw/xbox/hle/vk/swapchain.h"
 #include "hw/xbox/hle/vk/window.h"
 
 #include <SDL3/SDL.h>
 #include <pthread.h>
+#include <stdarg.h>
 #include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <time.h>
 
 #ifdef _WIN32
 #include <io.h>
@@ -40,6 +49,7 @@
 #else
 #include <errno.h>
 #include <fcntl.h>
+#include <sys/mman.h>
 #include <unistd.h>
 #endif
 
@@ -106,15 +116,22 @@ static pthread_t g_core_thread;
 static atomic_int g_core_state; /* 0 booting, 1 running, -1 ended */
 static atomic_int g_quit;
 static atomic_int g_pause_req;
+static atomic_int g_paused_applied;
 static atomic_int g_step_req;
 static atomic_int g_speed_req = 1;
 static atomic_int g_speed_cur = 1;
 static atomic_int g_fullscreen_req = -1;
-static atomic_int g_fxaa_req = -1;
-static atomic_int g_down_req = -1;
 static char g_control_path[1024];
 static char g_control_token[128];
 static atomic_int g_control_stop;
+static atomic_int g_osd_level;
+static atomic_int g_stats_interval_ms;
+static atomic_uint_fast64_t g_stats_next_ns;
+static atomic_int g_frame_rate_limit = -1;
+static uint32_t g_ram_mb = 64;
+static atomic_uint g_title_id;
+static atomic_uint g_display_hz;
+static atomic_uint g_osd_presented; /* (present stats hook) */
 
 static HleWindow g_win;
 static char g_disc[2048];
@@ -122,14 +139,73 @@ static int g_fd = -1;
 static char g_hdd[2048];
 static char g_data_dir[2048];
 static char g_exe_dir[2048];
+static char g_mu_dir[2048];
+static char g_state_dir[2048];
+static char g_screenshot_dir[2048];
+static char g_core_version[64] = "1.4.10";
+static char g_core_build[64] = "";
+
+/* --------------------------------------------------------- live picture */
+typedef struct HostDisplayPending {
+    bool dirty;
+    int fxaa;          /* -1 no change */
+    int down;          /* -1 no change */
+    bool crop_set;
+    int crop[4];
+    bool geometry_set;
+    int integer_scale;
+    int overscan;
+    bool anisotropy_set;
+    int anisotropy;
+    bool filter_set;
+    int filter_id;
+} HostDisplayPending;
+
+static pthread_mutex_t g_display_lock = PTHREAD_MUTEX_INITIALIZER;
+static HostDisplayPending g_display_pending = {
+    .fxaa = -1,
+    .down = -1,
+};
+static int g_base_upscale = NC_UPSCALE_BILINEAR;
+static bool g_integer_scale;
+static int g_crt_kind;
+static char g_preset_path[512];
+static char g_preset_params[4096];
+
+/* ------------------------------------------------------------ screenshots */
+static pthread_mutex_t g_shot_lock = PTHREAD_MUTEX_INITIALIZER;
+static bool g_shot_pending;
+static char g_shot_path[2048];
+static char g_shot_name[256];
+static uint64_t g_shot_deadline_ns;
+
+/* ---------------------------------------------------------- event timing */
+static pthread_mutex_t g_cadence_lock = PTHREAD_MUTEX_INITIALIZER;
+#define HOST_CADENCE_MAX 240u
+static uint32_t g_cadence_us[HOST_CADENCE_MAX];
+static uint32_t g_cadence_count;
+static uint32_t g_cadence_next;
+static uint64_t g_cadence_last_ns;
+static uint64_t g_cadence_last_presented;
+
+static uint64_t mono_ns(void)
+{
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (uint64_t)ts.tv_sec * 1000000000ull + (uint64_t)ts.tv_nsec;
+}
 
 /* ------------------------------------------------------------------ input */
-#ifdef _WIN32
-static HANDLE g_input_map;
+static int g_pad_kind[4]; /* NC_XID_* per player, set before boot */
 static uint8_t *g_input_buf;
 static uint32_t g_rumble_seq[4];
 static bool g_input_ready;
 static uint32_t g_rumble_l[4], g_rumble_r[4];
+#ifdef _WIN32
+static HANDLE g_input_map;
+#else
+static int g_input_fd = -1;
+#endif
 
 static void input_open(void)
 {
@@ -137,6 +213,7 @@ static void input_open(void)
     if (!name || !name[0]) {
         return;
     }
+#ifdef _WIN32
     g_input_map = OpenFileMappingA(FILE_MAP_READ | FILE_MAP_WRITE, FALSE, name);
     if (!g_input_map) {
         nc_log("xgrid-xbased", "input: cannot open section %s", name);
@@ -149,6 +226,28 @@ static void input_open(void)
         g_input_map = NULL;
         return;
     }
+#else
+    g_input_fd = open(name, O_RDWR | O_CLOEXEC);
+    if (g_input_fd < 0) {
+        nc_log("xgrid-xbased", "input: cannot open %s", name);
+        return;
+    }
+    struct stat st;
+    if (fstat(g_input_fd, &st) != 0 || st.st_size < 240) {
+        close(g_input_fd);
+        g_input_fd = -1;
+        nc_log("xgrid-xbased", "input: section %s is too small", name);
+        return;
+    }
+    void *view = mmap(NULL, 240, PROT_READ | PROT_WRITE, MAP_SHARED, g_input_fd, 0);
+    if (view == MAP_FAILED) {
+        close(g_input_fd);
+        g_input_fd = -1;
+        nc_log("xgrid-xbased", "input: cannot map %s", name);
+        return;
+    }
+    g_input_buf = (uint8_t *)view;
+#endif
     g_input_ready = true;
     nc_log("xgrid-xbased", "input: XGDI section %s", name);
 }
@@ -156,13 +255,24 @@ static void input_open(void)
 static void input_close(void)
 {
     if (g_input_buf) {
+#ifdef _WIN32
         UnmapViewOfFile(g_input_buf);
+#else
+        munmap(g_input_buf, 240);
+#endif
         g_input_buf = NULL;
     }
+#ifdef _WIN32
     if (g_input_map) {
         CloseHandle(g_input_map);
         g_input_map = NULL;
     }
+#else
+    if (g_input_fd >= 0) {
+        close(g_input_fd);
+        g_input_fd = -1;
+    }
+#endif
     g_input_ready = false;
 }
 
@@ -191,6 +301,9 @@ static void input_read_xgdi(void)
         }
         NcPadState s;
         pad_from_xgdi(&s, b, lx, ly, rx, ry, lt, rt);
+        if (g_pad_kind[i] == NC_XID_GUN && (lx != 0 || ly != 0)) {
+            s.buttons |= NC_PAD_GUN_ONSCREEN;
+        }
         nc_pad_set(i, &s);
 
         uint16_t l = 0, r = 0;
@@ -216,12 +329,6 @@ static void input_set_speed(unsigned speed)
         }
     }
 }
-#else
-static void input_open(void) {}
-static void input_close(void) {}
-static void input_read_xgdi(void) {}
-static void input_set_speed(unsigned speed) { (void)speed; }
-#endif
 
 static void input_keyboard(void)
 {
@@ -257,96 +364,786 @@ static void input_keyboard(void)
 }
 
 /* ---------------------------------------------------------------- control */
-#ifdef _WIN32
-static pthread_t g_control_thread;
+/* The control channel implementation is below the file and presentation helpers. */
 
-static int control_send_line(SOCKET c, const char *line)
+/* ----------------------------------------------------------------- window */
+static void win_size(void)
 {
-    size_t n = strlen(line);
-    return send(c, line, (int)n, 0) == (int)n ? 0 : -1;
-}
-
-static void control_apply_command(SOCKET c, char *line)
-{
-    /* strip CR/LF and trailing spaces */
-    size_t n = strlen(line);
-    while (n && (line[n - 1] == '\n' || line[n - 1] == '\r' || line[n - 1] == ' ')) {
-        line[--n] = 0;
-    }
-    if (n == 0) {
+    int pw = 0, ph = 0;
+    if (!g_win.sdl_window || !SDL_GetWindowSizeInPixels(g_win.sdl_window, &pw, &ph) || pw <= 0 || ph <= 0) {
         return;
     }
-    if (!strncmp(line, "PAUSE ", 6)) {
-        atomic_store(&g_pause_req, atoi(line + 6) != 0);
-        control_send_line(c, "OK\n");
-    } else if (!strcmp(line, "PAUSE")) {
-        control_send_line(c, "OK\n");
-    } else if (!strcmp(line, "STEP")) {
-        if (!atomic_load(&g_pause_req)) {
-            control_send_line(c, "ERR -2\n");
-        } else {
-            atomic_store(&g_step_req, 1);
-            control_send_line(c, "OK\n");
+    g_win.width = pw;
+    g_win.height = ph;
+    g_win.top = 0;
+}
+
+int nc_win_top(void)
+{
+    return g_win.top;
+}
+
+/* xbased's dashboard OSD is not part of the host; the frame-rate counter is
+ * the one core-drawn overlay Core2 hosts (its level comes from the shell). */
+void nc_osd_set_level(int level) { atomic_store(&g_osd_level, level); }
+int nc_osd_level(void) { return atomic_load(&g_osd_level); }
+void nc_osd_set_vcpu(pthread_t t) { (void)t; }
+void nc_osd_tick(uint64_t presented) { (void)presented; }
+float nc_osd_fps(void)
+{
+    float fps = 0.0f, avg_ms = 0.0f, last_ms = 0.0f;
+    nc_present_stats(&fps, &avg_ms, &last_ms);
+    return fps;
+}
+bool nc_osd_panel(void) { return false; }
+void nc_osd_draw(void) {}
+
+/* ------------------------------------------------------------------ files */
+static void join_path(char *out, size_t n, const char *base, const char *leaf)
+{
+    const size_t len = strlen(base);
+    const bool sep = len > 0 && (base[len - 1] == '/' || base[len - 1] == '\\');
+    snprintf(out, n, "%s%s%s", base, sep ? "" : "/", leaf);
+}
+
+static void mkdir_one(const char *path)
+{
+#ifdef _WIN32
+    _mkdir(path);
+#else
+    mkdir(path, 0775);
+#endif
+}
+
+static void make_dirs(const char *root)
+{
+    char p[2400];
+    mkdir_one(root);
+    for (int i = 0; i <= 2; i++) {
+        snprintf(p, sizeof(p), "%s/Partition%d", root, i);
+        mkdir_one(p);
+    }
+}
+
+static void gpu_base(void)
+{
+    char base[2400];
+    join_path(base, sizeof(base), g_data_dir, "hle");
+    mkdir_one(g_data_dir);
+    mkdir_one(base);
+#ifdef _WIN32
+    _putenv_s("XBASED_NATIVE_BASE", base);
+#else
+    setenv("XBASED_NATIVE_BASE", base, 1);
+#endif
+}
+
+static void mkdir_p(const char *path)
+{
+    if (path == NULL || path[0] == '\0') {
+        return;
+    }
+    char tmp[2400];
+    snprintf(tmp, sizeof(tmp), "%s", path);
+    for (char *p = tmp + 1; *p != '\0'; p++) {
+        if (*p == '/' || *p == '\\') {
+            const char sep = *p;
+            *p = '\0';
+            mkdir_one(tmp);
+            *p = sep;
         }
-    } else if (!strcmp(line, "SPEED")) {
-        char out[64];
-        snprintf(out, sizeof(out), "OK %d\n", atomic_load(&g_speed_cur));
-        control_send_line(c, out);
-    } else if (!strncmp(line, "SPEED ", 6)) {
-        int v = atoi(line + 6);
-        if (v < 1 || v > 8) {
-            control_send_line(c, "ERR -2\n");
-        } else {
-            atomic_store(&g_speed_req, v);
-            control_send_line(c, "OK\n");
+    }
+    mkdir_one(tmp);
+}
+
+static bool file_exists(const char *path)
+{
+    struct stat st;
+    return path != NULL && stat(path, &st) == 0 && S_ISREG(st.st_mode);
+}
+
+static void load_manifest_identity(void)
+{
+    char path[2400];
+    join_path(path, sizeof(path), g_exe_dir, "xgrid-core.json");
+    FILE *f = fopen(path, "rb");
+    if (!f) {
+        return;
+    }
+    char text[4096];
+    const size_t n = fread(text, 1, sizeof(text) - 1, f);
+    fclose(f);
+    text[n] = '\0';
+
+    static const struct {
+        const char *key;
+        char *out;
+        size_t out_size;
+    } fields[] = {
+        { "\"version\"", g_core_version, sizeof(g_core_version) },
+        { "\"build\"", g_core_build, sizeof(g_core_build) },
+    };
+    for (size_t i = 0; i < sizeof(fields) / sizeof(fields[0]); i++) {
+        const char *at = strstr(text, fields[i].key);
+        if (!at) {
+            continue;
         }
-    } else if (!strncmp(line, "SPEED_SET ", 10)) {
-        int v = atoi(line + 10);
-        if (v < 1 || v > 8) {
-            control_send_line(c, "ERR -2\n");
-        } else {
-            atomic_store(&g_speed_req, v);
-            control_send_line(c, "OK\n");
+        at = strchr(at + strlen(fields[i].key), ':');
+        if (!at) {
+            continue;
         }
-    } else if (!strcmp(line, "SPEED_GET")) {
-        char out[64];
-        snprintf(out, sizeof(out), "OK %d\n", atomic_load(&g_speed_cur));
-        control_send_line(c, out);
-    } else if (!strcmp(line, "STOP") || !strcmp(line, "QUIT")) {
+        at = strchr(at + 1, '"');
+        if (!at) {
+            continue;
+        }
+        at++;
+        const char *end = strchr(at, '"');
+        if (!end || end == at) {
+            continue;
+        }
+        size_t len = (size_t)(end - at);
+        if (len >= fields[i].out_size) {
+            len = fields[i].out_size - 1;
+        }
+        memcpy(fields[i].out, at, len);
+        fields[i].out[len] = '\0';
+    }
+}
+
+static void update_display_hz(void)
+{
+    if (!g_win.sdl_window) {
+        return;
+    }
+    const SDL_DisplayID display = SDL_GetDisplayForWindow(g_win.sdl_window);
+    const SDL_DisplayMode *mode = display ? SDL_GetCurrentDisplayMode(display) : NULL;
+    if (mode && mode->refresh_rate > 0.0f) {
+        atomic_store(&g_display_hz, (uint32_t)(mode->refresh_rate + 0.5f));
+    }
+}
+
+/* ------------------------------------------------------------ statistics */
+static void cadence_observe(void)
+{
+    const uint64_t presented = hle_disp_stats().presented;
+    const uint64_t last_presented = atomic_load(&g_osd_presented);
+    if (presented <= last_presented) {
+        return;
+    }
+    const uint64_t now = mono_ns();
+    pthread_mutex_lock(&g_cadence_lock);
+    if (g_cadence_last_presented != 0 && g_cadence_last_ns != 0 &&
+        now > g_cadence_last_ns && presented > g_cadence_last_presented) {
+        const uint64_t delta_count = presented - g_cadence_last_presented;
+        const uint64_t interval_us = (now - g_cadence_last_ns) / 1000u / delta_count;
+        if (interval_us > 0 && interval_us <= UINT32_MAX) {
+            g_cadence_us[g_cadence_next % HOST_CADENCE_MAX] = (uint32_t)interval_us;
+            g_cadence_next++;
+            if (g_cadence_count < HOST_CADENCE_MAX) {
+                g_cadence_count++;
+            }
+        }
+    }
+    g_cadence_last_presented = presented;
+    g_cadence_last_ns = now;
+    pthread_mutex_unlock(&g_cadence_lock);
+    atomic_store(&g_osd_presented, presented);
+}
+
+static int compare_u32(const void *a, const void *b)
+{
+    const uint32_t x = *(const uint32_t *)a;
+    const uint32_t y = *(const uint32_t *)b;
+    return x < y ? -1 : x > y ? 1 : 0;
+}
+
+static void fill_stats(XGridCoreStatsEx *stats)
+{
+    memset(stats, 0, sizeof(*stats));
+    stats->struct_size = sizeof(*stats);
+    stats->version = XGRID_CORE_STATS_EX_VERSION;
+
+    const HleDispStats disp = hle_disp_stats();
+    stats->frame_count = disp.presented;
+    stats->presented_frames = disp.presented;
+    float fps = 0.0f, avg_ms = 0.0f, last_ms = 0.0f;
+    nc_present_stats(&fps, &avg_ms, &last_ms);
+    if (fps > 0.0f) {
+        stats->frame_rate = (uint32_t)(fps + 0.5f);
+    }
+    if (last_ms > 0.0f) {
+        stats->frame_time_us = (uint32_t)(last_ms * 1000.0f + 0.5f);
+    }
+    stats->vram_bytes = g_ram_mb << 20;
+    stats->title_id = atomic_load(&g_title_id);
+    stats->audio_mode = SDL_GetCurrentAudioDriver() != NULL ? 1u : 0u;
+    stats->audio_frequency = 48000;
+    stats->display_hz = atomic_load(&g_display_hz);
+    stats->present_mode = 1; /* vsync */
+
+    uint32_t samples[HOST_CADENCE_MAX];
+    uint32_t count;
+    pthread_mutex_lock(&g_cadence_lock);
+    count = g_cadence_count;
+    if (count > 0) {
+        memcpy(samples, g_cadence_us, (size_t)count * sizeof(samples[0]));
+    }
+    pthread_mutex_unlock(&g_cadence_lock);
+    stats->presented_samples = count;
+    if (count > 0) {
+        qsort(samples, count, sizeof(samples[0]), compare_u32);
+        uint64_t sum = 0;
+        for (uint32_t i = 0; i < count; i++) {
+            sum += samples[i];
+        }
+        stats->presented_p50_us = samples[(count - 1u) * 50u / 100u];
+        stats->presented_p95_us = samples[(count - 1u) * 95u / 100u];
+        stats->presented_p99_us = samples[(count - 1u) * 99u / 100u];
+        stats->presented_max_us = samples[count - 1u];
+        stats->presented_mean_us = (uint32_t)(sum / count);
+        if (stats->presented_p99_us > 0) {
+            stats->one_percent_low_fps = 1000000u / stats->presented_p99_us;
+        }
+    }
+
+    const int limit = atomic_load(&g_frame_rate_limit);
+    stats->frame_rate_limit = limit;
+    stats->effective_frame_rate_limit = limit > 0 ? (uint32_t)limit : 0u;
+}
+
+/* --------------------------------------------------------- diagnostics JSON */
+static char *json_quote_dup(const char *text)
+{
+    const char *s = text != NULL ? text : "";
+    size_t n = 2;
+    for (const char *p = s; *p; p++) {
+        n += (unsigned char)*p < 0x20 ? 6u : 1u;
+    }
+    char *out = malloc(n + 1u);
+    if (!out) {
+        return NULL;
+    }
+    size_t at = 0;
+    out[at++] = '"';
+    for (const unsigned char *p = (const unsigned char *)s; *p; p++) {
+        if (*p == '"' || *p == '\\') {
+            out[at++] = '\\';
+            out[at++] = (char)*p;
+        } else if (*p < 0x20) {
+            at += (size_t)snprintf(out + at, 8, "\\u%04x", (unsigned)*p);
+        } else {
+            out[at++] = (char)*p;
+        }
+    }
+    out[at++] = '"';
+    out[at] = '\0';
+    return out;
+}
+
+static char *build_diagnostics_json(void)
+{
+    char *version = json_quote_dup(g_core_version[0] ? g_core_version : "1.4.10");
+    char *build = json_quote_dup(g_core_build);
+    char *date = json_quote_dup(__DATE__);
+    const char *os = "Windows";
+    const char *cpu = "x86_64";
+#if defined(__linux__)
+    os = "Linux";
+#elif defined(__APPLE__)
+    os = "macOS";
+#endif
+#if defined(__aarch64__)
+    cpu = "ARM64";
+#endif
+    char *os_q = json_quote_dup(os);
+    char *cpu_q = json_quote_dup(cpu);
+    char *renderer = json_quote_dup("Vulkan");
+    char *backend = json_quote_dup("vulkan");
+    char *vendor = json_quote_dup("");
+    char *device = json_quote_dup(hle_back_gpu_name());
+    char *graphics_version = json_quote_dup("");
+    char *crash = json_quote_dup("");
+    size_t events_len = 0;
+    char *events = xgrid2_events_recent_json(24, &events_len);
+    if (!events) {
+        events = strdup("[]");
+    }
+
+    char *out = NULL;
+    if (version && build && date && os_q && cpu_q && renderer && backend &&
+        vendor && device && graphics_version && crash && events) {
+        const char *fmt =
+            "{\"version\":1,\"coreVersion\":%s,\"coreCommit\":%s,"
+            "\"coreDate\":%s,\"os\":%s,\"cpu\":%s,\"renderer\":%s,"
+            "\"graphics\":{\"backend\":%s,\"vendor\":%s,\"device\":%s,"
+            "\"version\":%s},\"crashReport\":%s,\"events\":%s}";
+        int n = snprintf(NULL, 0, fmt, version, build, date, os_q, cpu_q,
+                         renderer, backend, vendor, device, graphics_version,
+                         crash, events);
+        if (n >= 0) {
+            out = malloc((size_t)n + 1u);
+            if (out) {
+                snprintf(out, (size_t)n + 1u, fmt, version, build, date, os_q,
+                         cpu_q, renderer, backend, vendor, device,
+                         graphics_version, crash, events);
+            }
+        }
+    }
+    free(version);
+    free(build);
+    free(date);
+    free(os_q);
+    free(cpu_q);
+    free(renderer);
+    free(backend);
+    free(vendor);
+    free(device);
+    free(graphics_version);
+    free(crash);
+    free(events);
+    return out;
+}
+
+/* ------------------------------------------------------------- screenshots */
+static int screenshot_request(void)
+{
+    pthread_mutex_lock(&g_shot_lock);
+    if (g_shot_pending) {
+        pthread_mutex_unlock(&g_shot_lock);
+        return -2;
+    }
+    if (g_screenshot_dir[0] == '\0') {
+        pthread_mutex_unlock(&g_shot_lock);
+        return -2;
+    }
+    mkdir_p(g_screenshot_dir);
+
+    const time_t now = time(NULL);
+    struct tm tmv;
+    memset(&tmv, 0, sizeof(tmv));
+#ifdef _WIN32
+    localtime_s(&tmv, &now);
+#else
+    localtime_r(&now, &tmv);
+#endif
+    char stem[64];
+    strftime(stem, sizeof(stem), "screenshot-%Y%m%d-%H%M%S", &tmv);
+    char path[2048];
+    char name[256];
+    snprintf(name, sizeof(name), "%s.png", stem);
+    join_path(path, sizeof(path), g_screenshot_dir, name);
+    for (int suffix = 1; file_exists(path) && suffix < 1000; suffix++) {
+        snprintf(name, sizeof(name), "%s-%d.png", stem, suffix);
+        join_path(path, sizeof(path), g_screenshot_dir, name);
+    }
+    if (strlen(path) >= 512 || file_exists(path)) {
+        pthread_mutex_unlock(&g_shot_lock);
+        return -2;
+    }
+    snprintf(g_shot_path, sizeof(g_shot_path), "%s", path);
+    snprintf(g_shot_name, sizeof(g_shot_name), "%s", name);
+    g_shot_deadline_ns = mono_ns() + 5000000000ull;
+    g_shot_pending = true;
+    hle_present_shot_game(g_shot_path);
+    pthread_mutex_unlock(&g_shot_lock);
+    nc_log("xgrid-xbased", "screenshot: %s", path);
+    return 0;
+}
+
+static void screenshot_poll(void)
+{
+    char path[2048];
+    char name[256];
+    bool pending;
+    pthread_mutex_lock(&g_shot_lock);
+    pending = g_shot_pending;
+    snprintf(path, sizeof(path), "%s", g_shot_path);
+    snprintf(name, sizeof(name), "%s", g_shot_name);
+    const uint64_t deadline = g_shot_deadline_ns;
+    pthread_mutex_unlock(&g_shot_lock);
+    if (!pending) {
+        return;
+    }
+
+    char why[160] = "";
+    const int end = hle_present_shot_end(path, why, sizeof(why));
+    if (end > 0) {
+        nc_log("xgrid-xbased", "screenshot: saved %s", path);
+        xgrid2_event_log(XGRID_EVENT_INFO, "screenshot",
+                         "Screenshot Saved: %s", name);
+        pthread_mutex_lock(&g_shot_lock);
+        g_shot_pending = false;
+        pthread_mutex_unlock(&g_shot_lock);
+    } else if (end < 0 || mono_ns() >= deadline) {
+        const char *reason = end < 0 && why[0] ? why : "no picture shown in 5 s";
+        nc_log("xgrid-xbased", "screenshot: not saved (%s)", reason);
+        xgrid2_event_log(XGRID_EVENT_ERROR, "screenshot",
+                         "Screenshot failed: %s", reason);
+        pthread_mutex_lock(&g_shot_lock);
+        g_shot_pending = false;
+        pthread_mutex_unlock(&g_shot_lock);
+    }
+}
+
+/* ---------------------------------------------------------- live picture */
+static bool filter_map(int id, int *base_upscale, int *crt_kind)
+{
+    switch (id) {
+    case XGRID_FILTER_NEAREST:
+        *base_upscale = NC_UPSCALE_NEAREST;
+        *crt_kind = 0;
+        return true;
+    case XGRID_FILTER_BILINEAR:
+        *base_upscale = NC_UPSCALE_BILINEAR;
+        *crt_kind = 0;
+        return true;
+    case XGRID_FILTER_SCANLINE:
+        *base_upscale = NC_UPSCALE_BILINEAR;
+        *crt_kind = 1;
+        return true;
+    case XGRID_FILTER_CRT:
+    case XGRID_FILTER_CRT_CURVED:
+        *base_upscale = NC_UPSCALE_BILINEAR;
+        *crt_kind = 2;
+        return true;
+    case XGRID_FILTER_CRT_SLOT:
+    case XGRID_FILTER_CRT_SHADOW:
+        *base_upscale = NC_UPSCALE_BILINEAR;
+        *crt_kind = 3;
+        return true;
+    case XGRID_FILTER_FSR:
+        *base_upscale = NC_UPSCALE_FSR;
+        *crt_kind = 0;
+        return true;
+    default:
+        return false;
+    }
+}
+
+static void apply_display_pending(void)
+{
+    HostDisplayPending p;
+    pthread_mutex_lock(&g_display_lock);
+    p = g_display_pending;
+    memset(&g_display_pending, 0, sizeof(g_display_pending));
+    g_display_pending.fxaa = -1;
+    g_display_pending.down = -1;
+    pthread_mutex_unlock(&g_display_lock);
+    if (!p.dirty) {
+        return;
+    }
+
+    if (p.filter_set) {
+        int base = g_base_upscale, crt = g_crt_kind;
+        if (filter_map(p.filter_id, &base, &crt)) {
+            g_base_upscale = base;
+            g_crt_kind = crt;
+            hle_present_set_crt(g_crt_kind);
+        }
+    }
+    if (p.geometry_set) {
+        g_integer_scale = p.integer_scale != 0;
+        nc_present_set_overscan(p.overscan);
+    }
+    if (p.crop_set) {
+        nc_present_set_crop(p.crop[0], p.crop[1], p.crop[2], p.crop[3]);
+    }
+    if (p.fxaa >= 0) {
+        nc_present_set_fxaa(p.fxaa != 0);
+    }
+    if (p.down >= 0) {
+        nc_present_set_down(p.down);
+    }
+    if (p.anisotropy_set) {
+        nc_hle_set_anisotropy(p.anisotropy);
+    }
+    if (p.filter_set || p.geometry_set) {
+        nc_present_set_upscale(g_integer_scale ? NC_UPSCALE_INTEGER : g_base_upscale);
+    }
+}
+
+static bool resolve_preset_path(const char *path, char *out, size_t out_size)
+{
+    if (path == NULL || path[0] == '\0') {
+        return false;
+    }
+    if (file_exists(path)) {
+        snprintf(out, out_size, "%s", path);
+        return true;
+    }
+    char candidate[2400];
+    join_path(candidate, sizeof(candidate), g_data_dir, "shaders");
+    char joined[2400];
+    join_path(joined, sizeof(joined), candidate, path);
+    if (file_exists(joined)) {
+        snprintf(out, out_size, "%s", joined);
+        return true;
+    }
+    join_path(candidate, sizeof(candidate), g_exe_dir, "shaders");
+    join_path(joined, sizeof(joined), candidate, path);
+    if (file_exists(joined)) {
+        snprintf(out, out_size, "%s", joined);
+        return true;
+    }
+    return false;
+}
+
+/* ---------------------------------------------------------------- control */
+static pthread_t g_control_thread;
+#ifdef _WIN32
+
+static int control_send_all(SOCKET c, const char *line)
+{
+    const size_t n = strlen(line);
+    size_t sent = 0;
+    while (sent < n) {
+        const int r = send(c, line + sent, (int)(n - sent), 0);
+        if (r <= 0) {
+            return -1;
+        }
+        sent += (size_t)r;
+    }
+    return 0;
+}
+
+static void control_reply_error(char **reply)
+{
+    *reply = strdup("ERR -2\n");
+}
+
+static bool control_apply_command(const char *line, char **reply, bool *close_connection)
+{
+    Xgrid2ControlRequest req;
+    if (xgrid2_control_parse_line(line, &req) != 0) {
+        control_reply_error(reply);
+        *close_connection = false;
+        return true;
+    }
+
+    Xgrid2ControlResponse resp = {0};
+    XGridCoreStatsEx stats;
+    char *owned_json = NULL;
+    const int state = atomic_load(&g_core_state);
+
+    switch (req.id) {
+    case XGRID_CMD_PING:
+        resp.value = XGRID_PROTOCOL_VERSION;
+        break;
+    case XGRID_CMD_PAUSE:
+        if (state != 1) {
+            resp.status = -1;
+        } else {
+            atomic_store(&g_pause_req, req.args[0] != 0);
+        }
+        break;
+    case XGRID_CMD_STEP:
+        if (state != 1) {
+            resp.status = -1;
+        } else if (!atomic_load(&g_pause_req) || !atomic_load(&g_paused_applied)) {
+            resp.status = -2;
+        } else if (atomic_exchange(&g_step_req, 1)) {
+            resp.status = -3;
+        }
+        break;
+    case XGRID_CMD_SPEED_GET:
+        resp.value = atomic_load(&g_speed_cur);
+        break;
+    case XGRID_CMD_SPEED_SET:
+        if (req.args[0] < 1 || req.args[0] > 8) {
+            resp.status = -2;
+        } else if (state != 1) {
+            resp.status = -1;
+        } else {
+            atomic_store(&g_speed_req, req.args[0]);
+        }
+        break;
+    case XGRID_CMD_STOP:
         atomic_store(&g_quit, 1);
         atomic_store(&g_pause_req, 0);
-        control_send_line(c, "OK\n");
-    } else if (!strncmp(line, "WINDOW FULLSCREEN ", 18)) {
-        atomic_store(&g_fullscreen_req, atoi(line + 18) != 0);
-        control_send_line(c, "OK\n");
-    } else if (!strncmp(line, "DISPLAY FXAA ", 13)) {
-        atomic_store(&g_fxaa_req, atoi(line + 13) != 0);
-        control_send_line(c, "OK\n");
-    } else if (!strncmp(line, "DISPLAY DOWNSAMPLE ", 19)) {
-        int v = atoi(line + 19);
-        if (v == 0 || v == 1 || v == 2 || v == 4) {
-            atomic_store(&g_down_req, v);
-            control_send_line(c, "OK\n");
-        } else {
-            control_send_line(c, "ERR -2\n");
-        }
-    } else if (!strcmp(line, "STATS_SUBSCRIBE") || !strncmp(line, "STATS_SUBSCRIBE ", 16) ||
-               !strcmp(line, "DISPLAY FILTER 0") || !strncmp(line, "DISPLAY ", 8) ||
-               !strncmp(line, "EVENTS", 6) || !strcmp(line, "STATS") || !strcmp(line, "STATS_EXT")) {
-        /* Known XGrid services this host does not provide yet. */
-        control_send_line(c, "ERR -2\n");
-    } else {
-        control_send_line(c, "ERR -2\n");
+        break;
+    case XGRID_CMD_WINDOW_FULLSCREEN:
+        atomic_store(&g_fullscreen_req, req.args[0]);
+        break;
+    case XGRID_CMD_SCREENSHOT:
+        resp.status = state == 1 ? screenshot_request() : -1;
+        break;
+    case XGRID_CMD_STATS:
+        fill_stats(&stats);
+        resp.data = &stats;
+        resp.size = sizeof(stats);
+        break;
+    case XGRID_CMD_STATS_SUBSCRIBE: {
+        const int interval = req.args[0];
+        atomic_store(&g_stats_interval_ms, interval);
+        atomic_store(&g_stats_next_ns, interval > 0 ? mono_ns() + (uint64_t)interval * 1000000ull : 0);
+        break;
     }
+    case XGRID_CMD_EVENTS: {
+        size_t length = 0;
+        const uint32_t after = req.argc > 0 ? (uint32_t)req.args[0] : 0u;
+        owned_json = xgrid2_events_to_json(after, &length);
+        if (!owned_json) {
+            resp.status = -1;
+        } else {
+            resp.data = owned_json;
+            resp.size = length;
+        }
+        break;
+    }
+    case XGRID_CMD_DIAGNOSTICS:
+        owned_json = build_diagnostics_json();
+        if (!owned_json) {
+            resp.status = -1;
+        } else {
+            resp.text = owned_json;
+        }
+        break;
+    case XGRID_CMD_AUDIO:
+        if (req.argc == 1 && req.args[0] == 0) {
+            resp.text = "sdl";
+        } else {
+            resp.status = -2;
+        }
+        break;
+    case XGRID_CMD_PRESENT_FXAA:
+        pthread_mutex_lock(&g_display_lock);
+        g_display_pending.fxaa = req.args[0];
+        g_display_pending.dirty = true;
+        pthread_mutex_unlock(&g_display_lock);
+        break;
+    case XGRID_CMD_PRESENT_DOWNSAMPLE:
+        pthread_mutex_lock(&g_display_lock);
+        g_display_pending.down = req.args[0];
+        g_display_pending.dirty = true;
+        pthread_mutex_unlock(&g_display_lock);
+        break;
+    case XGRID_CMD_PRESENT_CROP:
+        pthread_mutex_lock(&g_display_lock);
+        g_display_pending.crop_set = true;
+        for (int i = 0; i < 4; i++) {
+            g_display_pending.crop[i] = req.args[i];
+        }
+        g_display_pending.dirty = true;
+        pthread_mutex_unlock(&g_display_lock);
+        break;
+    case XGRID_CMD_PRESENT_GEOMETRY:
+        pthread_mutex_lock(&g_display_lock);
+        g_display_pending.geometry_set = true;
+        g_display_pending.integer_scale = req.args[0];
+        g_display_pending.overscan = req.args[1];
+        g_display_pending.dirty = true;
+        pthread_mutex_unlock(&g_display_lock);
+        break;
+    case XGRID_CMD_PRESENT_ANISOTROPY:
+        pthread_mutex_lock(&g_display_lock);
+        g_display_pending.anisotropy_set = true;
+        g_display_pending.anisotropy = req.args[0];
+        g_display_pending.dirty = true;
+        pthread_mutex_unlock(&g_display_lock);
+        break;
+    case XGRID_CMD_PRESENT_FILTER: {
+        int base = 0, crt = 0;
+        if (!filter_map(req.args[0], &base, &crt)) {
+            resp.status = -2;
+            break;
+        }
+        pthread_mutex_lock(&g_display_lock);
+        g_display_pending.filter_set = true;
+        g_display_pending.filter_id = req.args[0];
+        g_display_pending.dirty = true;
+        pthread_mutex_unlock(&g_display_lock);
+        break;
+    }
+    case XGRID_CMD_PRESENT_COLOR: {
+        const int32_t brightness = req.args[0];
+        const int32_t contrast = req.args[1];
+        const int32_t saturation = req.args[2];
+        const int32_t gamma = req.args[3];
+        if (brightness < -100 || brightness > 100 ||
+            contrast < -100 || contrast > 100 ||
+            saturation < -100 || saturation > 100 ||
+            gamma < 50 || gamma > 300) {
+            resp.status = -2;
+            break;
+        }
+        HleCalib calib = {
+            .limited = 0,
+            .bright = brightness / 2,
+            .contrast = contrast / 2,
+            .sat = saturation / 2,
+            .gamma = (gamma - 100) / 2,
+        };
+        hle_present_set_calib(&calib);
+        break;
+    }
+    case XGRID_CMD_PRESENT_FPS_OVERLAY:
+        atomic_store(&g_osd_level, req.args[0] != 0 ? 1 : 0);
+        break;
+    case XGRID_CMD_PRESENT_PRESET: {
+        char resolved[2400];
+        if (req.text == NULL || req.text[0] == '\0') {
+            hle_present_set_presets(NULL, "");
+            g_preset_path[0] = '\0';
+            break;
+        }
+        if (strlen(req.text) > 511 ||
+            !resolve_preset_path(req.text, resolved, sizeof(resolved))) {
+            resp.status = -2;
+            break;
+        }
+        hle_present_set_presets(NULL, resolved);
+        snprintf(g_preset_path, sizeof(g_preset_path), "%s", req.text);
+        break;
+    }
+    case XGRID_CMD_PRESENT_PRESET_PARAMS: {
+        if (req.text != NULL && strlen(req.text) > 4095) {
+            resp.status = -2;
+            break;
+        }
+        hle_present_set_preset_params(NULL, req.text != NULL ? req.text : "");
+        snprintf(g_preset_params, sizeof(g_preset_params), "%s",
+                 req.text != NULL ? req.text : "");
+        break;
+    }
+    default:
+        resp.status = -2;
+        break;
+    }
+
+    if (req.quit_connection) {
+        resp.status = 0;
+    }
+    *close_connection = req.quit_connection != 0;
+    int format_rc = 0;
+    if (xgrid2_control_format_response(&req, &resp, reply) != 0) {
+        format_rc = -1;
+    }
+    free(owned_json);
+    xgrid2_control_request_clear(&req);
+    if (format_rc != 0) {
+        control_reply_error(reply);
+    }
+    return true;
 }
 
 static void control_client(SOCKET c)
 {
-    char buf[4096];
+    char buf[16384];
     size_t used = 0;
     bool hello = false;
     for (;;) {
-        int got = recv(c, buf + used, (int)(sizeof(buf) - 1 - used), 0);
+        if (atomic_load(&g_control_stop)) {
+            return;
+        }
+        fd_set rfds;
+        FD_ZERO(&rfds);
+        FD_SET(c, &rfds);
+        struct timeval tv = {0, 250000};
+        const int ready = select(0, &rfds, NULL, NULL, &tv);
+        if (ready <= 0) {
+            continue;
+        }
+        const int got = recv(c, buf + used, (int)(sizeof(buf) - 1 - used), 0);
         if (got <= 0) {
             return;
         }
@@ -359,23 +1156,45 @@ static void control_client(SOCKET c)
                 break;
             }
             *nl = 0;
+            if (nl > start && nl[-1] == '\r') {
+                nl[-1] = 0;
+            }
             if (!hello) {
                 char expect[160];
                 snprintf(expect, sizeof(expect), "HELLO %s", g_control_token);
                 if (strcmp(start, expect) == 0) {
                     hello = true;
-                    control_send_line(c, "OK\n");
+                    if (control_send_all(c, "OK\n") != 0) {
+                        return;
+                    }
                 } else {
-                    control_send_line(c, "ERR -1\n");
+                    control_send_all(c, "ERR -1\n");
                     return;
                 }
             } else {
-                control_apply_command(c, start);
+                char *reply = NULL;
+                bool close_connection = false;
+                if (!control_apply_command(start, &reply, &close_connection)) {
+                    return;
+                }
+                if (reply != NULL) {
+                    const int sent = control_send_all(c, reply);
+                    free(reply);
+                    if (sent != 0) {
+                        return;
+                    }
+                }
+                if (close_connection) {
+                    return;
+                }
+                if (atomic_load(&g_quit)) {
+                    return;
+                }
             }
             start = nl + 1;
         }
-        size_t left = (size_t)(buf + used - start);
-        if (left) {
+        const size_t left = (size_t)(buf + used - start);
+        if (left > 0) {
             memmove(buf, start, left);
         }
         used = left;
@@ -398,7 +1217,7 @@ static void *control_thread(void *arg)
     addr.sin_family = AF_INET;
     addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
     addr.sin_port = 0;
-    if (bind(s, (struct sockaddr *)&addr, sizeof(addr)) != 0 || listen(s, 1) != 0) {
+    if (bind(s, (struct sockaddr *)&addr, sizeof(addr)) != 0 || listen(s, 4) != 0) {
         nc_log("xgrid-xbased", "control: bind/listen failed");
         closesocket(s);
         return NULL;
@@ -409,10 +1228,10 @@ static void *control_thread(void *arg)
         closesocket(s);
         return NULL;
     }
-    unsigned port = ntohs(bound.sin_port);
+    const unsigned port = ntohs(bound.sin_port);
     FILE *f = fopen(g_control_path, "wb");
     if (f) {
-        fprintf(f, "%u", port);
+        fprintf(f, "%u\n", port);
         fclose(f);
     }
     while (!atomic_load(&g_control_stop) && !atomic_load(&g_quit)) {
@@ -467,72 +1286,6 @@ static void control_stop(void)
 #endif
 }
 
-/* ----------------------------------------------------------------- window */
-static void win_size(void)
-{
-    int pw = 0, ph = 0;
-    if (!g_win.sdl_window || !SDL_GetWindowSizeInPixels(g_win.sdl_window, &pw, &ph) || pw <= 0 || ph <= 0) {
-        return;
-    }
-    g_win.width = pw;
-    g_win.height = ph;
-    g_win.top = 0;
-}
-
-int nc_win_top(void)
-{
-    return g_win.top;
-}
-
-/* xbased's dashboard OSD is not part of the host: there is no overlay yet. */
-void nc_osd_set_level(int level) { (void)level; }
-int nc_osd_level(void) { return 0; }
-void nc_osd_set_vcpu(pthread_t t) { (void)t; }
-void nc_osd_tick(uint64_t presented) { (void)presented; }
-float nc_osd_fps(void) { return 0.0f; }
-bool nc_osd_panel(void) { return false; }
-void nc_osd_draw(void) {}
-
-/* ------------------------------------------------------------------ files */
-static void join_path(char *out, size_t n, const char *base, const char *leaf)
-{
-    const size_t len = strlen(base);
-    const bool sep = len > 0 && (base[len - 1] == '/' || base[len - 1] == '\\');
-    snprintf(out, n, "%s%s%s", base, sep ? "" : "/", leaf);
-}
-
-static void mkdir_one(const char *path)
-{
-#ifdef _WIN32
-    _mkdir(path);
-#else
-    mkdir(path, 0775);
-#endif
-}
-
-static void make_dirs(const char *root)
-{
-    char p[2400];
-    mkdir_one(root);
-    for (int i = 0; i <= 2; i++) {
-        snprintf(p, sizeof(p), "%s/Partition%d", root, i);
-        mkdir_one(p);
-    }
-}
-
-static void gpu_base(void)
-{
-    char base[2400];
-    join_path(base, sizeof(base), g_data_dir, "hle");
-    mkdir_one(g_data_dir);
-    mkdir_one(base);
-#ifdef _WIN32
-    _putenv_s("XBASED_NATIVE_BASE", base);
-#else
-    setenv("XBASED_NATIVE_BASE", base, 1);
-#endif
-}
-
 /* ------------------------------------------------------------------- core */
 static void *core_thread(void *arg)
 {
@@ -557,8 +1310,39 @@ static void *core_thread(void *arg)
 static void usage(void)
 {
     fprintf(stderr,
-            "usage: XGridCore2 [--data-dir DIR] [--width W] [--height H] [--fullscreen]\n"
-            "                       <disc.iso|.chd|.cci|folder> [xbased options: scale=2 aspect=16:9 ...]\n");
+            "usage: XGridCore2 [--data-dir DIR] [--screenshot-dir DIR] [--state-dir DIR]\n"
+            "                       [--width W] [--height H] [--fullscreen] [--scale N]\n"
+            "                       [--aspect auto|4:3|16:9|stretch] [--upscale NAME]\n"
+            "                       [--fxaa 0|1] [--downsample 0|1|2|4]\n"
+            "                       [--filter ID] [--color B C S G] [--crop L R T B]\n"
+            "                       [--overscan N] [--anisotropy N] [--preset PATH]\n"
+            "                       [--preset-params TEXT] [--controller-kinds K,K,K,K]\n"
+            "                       [--volume 0..1]\n"
+            "                       <disc.iso|.chd|.cci|folder> [xbased options: scale=2 audio=5.1 ...]\n");
+}
+
+static int parse_controller_kinds(const char *text)
+{
+    char copy[128];
+    snprintf(copy, sizeof(copy), "%s", text);
+    int parsed = 0;
+    char *save = NULL;
+    for (char *part = strtok_r(copy, ",", &save); part && parsed < 4;
+         part = strtok_r(NULL, ",", &save), parsed++) {
+        if (!strcmp(part, "gamepad") || !strcmp(part, "controller_s")) {
+            g_pad_kind[parsed] = NC_XID_GAMEPAD;
+        } else if (!strcmp(part, "steering_wheel")) {
+            g_pad_kind[parsed] = NC_XID_WHEEL;
+        } else if (!strcmp(part, "light_gun")) {
+            g_pad_kind[parsed] = NC_XID_GUN;
+        } else if (!strcmp(part, "steel_battalion")) {
+            g_pad_kind[parsed] = NC_XID_SBC;
+        } else {
+            return -1;
+        }
+        nc_xid_set_kind((unsigned)parsed, g_pad_kind[parsed]);
+    }
+    return parsed == 4 ? 0 : -1;
 }
 
 int main(int argc, char *argv[])
@@ -570,17 +1354,40 @@ int main(int argc, char *argv[])
     int width = 1280, height = 720;
     bool fullscreen = false;
     const char *data_opt = NULL;
+    const char *screenshot_opt = NULL;
+    const char *state_opt = NULL;
     const char *scale_opt = NULL;
     const char *aspect = NULL;
     const char *upscale = NULL;
     const char *fxaa = NULL;
     const char *down = NULL;
+    const char *filter_opt = NULL;
+    const char *color_opt[4] = {0};
+    const char *crop_opt[4] = {0};
+    const char *overscan_opt = NULL;
+    const char *anisotropy_opt = NULL;
+    const char *preset_opt = NULL;
+    const char *preset_params_opt = NULL;
+    const char *controller_kinds_opt = NULL;
+    const char *volume_opt = NULL;
     bool have_pads = false;
 
     for (int i = 1; i < argc; i++) {
         const char *a = argv[i];
+        if (!strcmp(a, "--") && i + 1 < argc) {
+            /* everything after -- is the disc and core options */
+            i++;
+            if (!disc) {
+                disc = argv[i];
+            }
+            continue;
+        }
         if (!strcmp(a, "--data-dir") && i + 1 < argc) {
             data_opt = argv[++i];
+        } else if (!strcmp(a, "--screenshot-dir") && i + 1 < argc) {
+            screenshot_opt = argv[++i];
+        } else if (!strcmp(a, "--state-dir") && i + 1 < argc) {
+            state_opt = argv[++i];
         } else if (!strcmp(a, "--width") && i + 1 < argc) {
             width = atoi(argv[++i]);
         } else if (!strcmp(a, "--height") && i + 1 < argc) {
@@ -590,10 +1397,10 @@ int main(int argc, char *argv[])
         } else if (!strcmp(a, "--help") || !strcmp(a, "-h")) {
             usage();
             return 0;
-        } else if (!strncmp(a, "--scale=", 8)) {
-            scale_opt = a + 8;
         } else if (!strcmp(a, "--scale") && i + 1 < argc) {
             scale_opt = argv[++i];
+        } else if (!strncmp(a, "--scale=", 8)) {
+            scale_opt = a + 8;
         } else if (!strcmp(a, "--aspect") && i + 1 < argc) {
             aspect = argv[++i];
         } else if (!strncmp(a, "--aspect=", 9)) {
@@ -610,6 +1417,28 @@ int main(int argc, char *argv[])
             down = argv[++i];
         } else if (!strncmp(a, "--downsample=", 13)) {
             down = a + 13;
+        } else if (!strcmp(a, "--filter") && i + 1 < argc) {
+            filter_opt = argv[++i];
+        } else if (!strcmp(a, "--color") && i + 4 < argc) {
+            for (int k = 0; k < 4; k++) {
+                color_opt[k] = argv[++i];
+            }
+        } else if (!strcmp(a, "--crop") && i + 4 < argc) {
+            for (int k = 0; k < 4; k++) {
+                crop_opt[k] = argv[++i];
+            }
+        } else if (!strcmp(a, "--overscan") && i + 1 < argc) {
+            overscan_opt = argv[++i];
+        } else if (!strcmp(a, "--anisotropy") && i + 1 < argc) {
+            anisotropy_opt = argv[++i];
+        } else if (!strcmp(a, "--preset") && i + 1 < argc) {
+            preset_opt = argv[++i];
+        } else if (!strcmp(a, "--preset-params") && i + 1 < argc) {
+            preset_params_opt = argv[++i];
+        } else if (!strcmp(a, "--controller-kinds") && i + 1 < argc) {
+            controller_kinds_opt = argv[++i];
+        } else if (!strcmp(a, "--volume") && i + 1 < argc) {
+            volume_opt = argv[++i];
         } else if (a[0] == '-' && a[1] == '-') {
             fprintf(stderr, "unknown option %s\n", a);
             usage();
@@ -617,7 +1446,7 @@ int main(int argc, char *argv[])
         } else if (!disc) {
             disc = a;
         } else {
-            /* xbased core options, e.g. scale=2 audio=5.1 video=... */
+            /* xbased core options, e.g. pads=f audio=5.1 video=0x... */
             if (!strncmp(a, "pads=", 5)) {
                 have_pads = true;
             }
@@ -630,6 +1459,75 @@ int main(int argc, char *argv[])
         usage();
         return 2;
     }
+    if (controller_kinds_opt != NULL && parse_controller_kinds(controller_kinds_opt) != 0) {
+        fprintf(stderr, "unknown controller kind in %s\n", controller_kinds_opt);
+        return 2;
+    }
+
+    int color_vals[4] = { 0, 0, 0, 100 };
+    int crop_vals[4] = { 0, 0, 0, 0 };
+    int overscan_val = 0;
+    bool overscan_set = false;
+    int anisotropy_val = 0;
+    bool anisotropy_set = false;
+    double volume_val = 1.0;
+    int filter_id = -1;
+    if (filter_opt != NULL) {
+        filter_id = atoi(filter_opt);
+        int base = 0, crt = 0;
+        if (!filter_map(filter_id, &base, &crt)) {
+            fprintf(stderr, "unsupported presentation filter %s\n", filter_opt);
+            return 2;
+        }
+    }
+    if (color_opt[0] != NULL) {
+        for (int i = 0; i < 4; i++) {
+            color_vals[i] = atoi(color_opt[i]);
+        }
+        if (color_vals[0] < -100 || color_vals[0] > 100 ||
+            color_vals[1] < -100 || color_vals[1] > 100 ||
+            color_vals[2] < -100 || color_vals[2] > 100 ||
+            color_vals[3] < 50 || color_vals[3] > 300) {
+            fprintf(stderr, "invalid --color values\n");
+            return 2;
+        }
+    }
+    if (crop_opt[0] != NULL) {
+        for (int i = 0; i < 4; i++) {
+            crop_vals[i] = atoi(crop_opt[i]);
+        }
+        if (crop_vals[0] < 0 || crop_vals[0] > 96 || crop_vals[1] < 0 || crop_vals[1] > 96 ||
+            crop_vals[2] < 0 || crop_vals[2] > 72 || crop_vals[3] < 0 || crop_vals[3] > 72) {
+            fprintf(stderr, "invalid --crop values\n");
+            return 2;
+        }
+    }
+    if (overscan_opt != NULL) {
+        overscan_set = true;
+        overscan_val = atoi(overscan_opt);
+        if (overscan_val < -20 || overscan_val > 20) {
+            fprintf(stderr, "invalid --overscan value\n");
+            return 2;
+        }
+    }
+    if (anisotropy_opt != NULL) {
+        anisotropy_set = true;
+        anisotropy_val = atoi(anisotropy_opt);
+        if (anisotropy_val != 0 && anisotropy_val != 2 && anisotropy_val != 4 &&
+            anisotropy_val != 8 && anisotropy_val != 16) {
+            fprintf(stderr, "invalid --anisotropy value\n");
+            return 2;
+        }
+    }
+    if (volume_opt != NULL) {
+        volume_val = atof(volume_opt);
+        if (!(volume_val >= 0.0 && volume_val <= 1.0)) {
+            fprintf(stderr, "invalid --volume value\n");
+            return 2;
+        }
+    }
+    char resolved_preset[2400] = "";
+    bool have_resolved_preset = false;
 
     snprintf(g_disc, sizeof(g_disc), "%s", disc);
 
@@ -650,6 +1548,41 @@ int main(int argc, char *argv[])
         size_t dn = strlen(g_data_dir);
         if (dn && g_data_dir[dn - 1] != '/' && g_data_dir[dn - 1] != '\\') {
             snprintf(g_data_dir + dn, sizeof(g_data_dir) - dn, "/");
+        }
+    }
+    mkdir_p(g_data_dir);
+    if (screenshot_opt != NULL && screenshot_opt[0] != '\0') {
+        snprintf(g_screenshot_dir, sizeof(g_screenshot_dir), "%s", screenshot_opt);
+    } else {
+        join_path(g_screenshot_dir, sizeof(g_screenshot_dir), g_data_dir, "screenshots");
+    }
+    if (state_opt != NULL && state_opt[0] != '\0') {
+        snprintf(g_state_dir, sizeof(g_state_dir), "%s", state_opt);
+    } else {
+        join_path(g_state_dir, sizeof(g_state_dir), g_data_dir, "savestates");
+    }
+    join_path(g_mu_dir, sizeof(g_mu_dir), g_data_dir, "mu");
+    join_path(g_hdd, sizeof(g_hdd), g_data_dir, "hdd");
+    mkdir_p(g_screenshot_dir);
+    mkdir_p(g_state_dir);
+    mkdir_p(g_mu_dir);
+    make_dirs(g_hdd);
+    load_manifest_identity();
+    if (preset_opt != NULL && preset_opt[0] != '\0') {
+        if (!resolve_preset_path(preset_opt, resolved_preset, sizeof(resolved_preset))) {
+            fprintf(stderr, "shader preset not found: %s\n", preset_opt);
+            return 2;
+        }
+        have_resolved_preset = true;
+    }
+    {
+        const char *limit = getenv("XGRID_FPS_LIMIT");
+        if (limit != NULL && limit[0] != '\0') {
+            atomic_store(&g_frame_rate_limit, atoi(limit));
+        }
+        const char *ram = getenv("NC_RAM_MB");
+        if (ram != NULL && atoi(ram) == 128) {
+            g_ram_mb = 128;
         }
     }
     gpu_base();
@@ -682,6 +1615,7 @@ int main(int argc, char *argv[])
         SDL_SetWindowFullscreen(win, true);
     }
     SDL_ShowWindow(win);
+    update_display_hz();
 
     char why[512] = "";
     if (!nc_hle_gpu_init(why, sizeof(why))) {
@@ -710,7 +1644,46 @@ int main(int argc, char *argv[])
                                                            : NC_ASPECT_AUTO);
     }
     if (upscale) {
-        nc_present_set_upscale(nc_upscale_from_name(upscale));
+        if (!strcmp(upscale, "integer")) {
+            g_integer_scale = true;
+            g_base_upscale = NC_UPSCALE_BILINEAR;
+        } else {
+            g_base_upscale = nc_upscale_from_name(upscale);
+        }
+    }
+    if (filter_id >= 0) {
+        int base = g_base_upscale, crt = g_crt_kind;
+        if (filter_map(filter_id, &base, &crt)) {
+            g_base_upscale = base;
+            g_crt_kind = crt;
+        }
+    }
+    nc_present_set_upscale(g_integer_scale ? NC_UPSCALE_INTEGER : g_base_upscale);
+    hle_present_set_crt(g_crt_kind);
+    if (crop_opt[0] != NULL) {
+        nc_present_set_crop(crop_vals[0], crop_vals[1], crop_vals[2], crop_vals[3]);
+    }
+    if (overscan_set) {
+        nc_present_set_overscan(overscan_val);
+    }
+    {
+        HleCalib calib = {
+            .limited = 0,
+            .bright = color_vals[0] / 2,
+            .contrast = color_vals[1] / 2,
+            .sat = color_vals[2] / 2,
+            .gamma = (color_vals[3] - 100) / 2,
+        };
+        hle_present_set_calib(&calib);
+    }
+    if (anisotropy_set) {
+        nc_hle_set_anisotropy(anisotropy_val);
+    }
+    if (have_resolved_preset) {
+        hle_present_set_presets(NULL, resolved_preset);
+    }
+    if (preset_params_opt != NULL) {
+        hle_present_set_preset_params(NULL, preset_params_opt);
     }
     if (fxaa) {
         nc_present_set_fxaa(atoi(fxaa) != 0);
@@ -725,13 +1698,11 @@ int main(int argc, char *argv[])
     }
     nc_options_apply(&g_opt);
     nc_present_set_widescreen(g_opt.video >= 0 && (g_opt.video & NC_VIDEO_WIDESCREEN));
-    nc_audio_set_volume(1.0f);
+    nc_audio_set_volume((float)volume_val);
     nc_audio_set_paused(false);
     nc_speed_set(1);
 
-    /* The hard disk folder (xbased's memfs) and the cache drives. */
-    join_path(g_hdd, sizeof(g_hdd), g_data_dir, "hdd");
-    make_dirs(g_hdd);
+    /* The hard disk folder (xbased's memfs), memory unit and cache drives. */
     nc_io_cache_drives_begin(g_hdd, false);
     nc_io_set_hdd_root(g_hdd);
 
@@ -766,7 +1737,6 @@ int main(int argc, char *argv[])
     pthread_attr_destroy(&attr);
     nc_osd_set_vcpu(g_core_thread);
 
-    bool paused_applied = false;
     while (!atomic_load(&g_quit)) {
         SDL_Event ev;
         while (SDL_PollEvent(&ev)) {
@@ -781,9 +1751,13 @@ int main(int argc, char *argv[])
                 break;
 #if defined(_WIN32) && !defined(XBASED_UWP)
             case SDL_EVENT_WINDOW_DISPLAY_CHANGED:
+                update_display_hz();
+                nc_vsync_look();
+                break;
             case SDL_EVENT_WINDOW_ENTER_FULLSCREEN:
             case SDL_EVENT_WINDOW_LEAVE_FULLSCREEN:
             case SDL_EVENT_DISPLAY_CURRENT_MODE_CHANGED:
+                update_display_hz();
                 nc_vsync_look();
                 break;
 #endif
@@ -802,46 +1776,60 @@ int main(int argc, char *argv[])
 
         int fs = atomic_exchange(&g_fullscreen_req, -1);
         if (fs >= 0) {
-            if (!!(SDL_GetWindowFlags(win) & SDL_WINDOW_FULLSCREEN) != (fs != 0)) {
-                SDL_SetWindowFullscreen(win, fs != 0);
+            const bool current = (SDL_GetWindowFlags(win) & SDL_WINDOW_FULLSCREEN) != 0;
+            const bool want = fs == 0 ? !current : fs == 1;
+            if (current != want) {
+                SDL_SetWindowFullscreen(win, want);
             }
         }
-        int fx = atomic_exchange(&g_fxaa_req, -1);
-        if (fx >= 0) {
-            nc_present_set_fxaa(fx != 0);
+        apply_display_pending();
+        screenshot_poll();
+
+        const int stats_interval = atomic_load(&g_stats_interval_ms);
+        if (stats_interval > 0) {
+            const uint64_t now = mono_ns();
+            uint64_t next = atomic_load(&g_stats_next_ns);
+            if (next == 0 || now >= next) {
+                xgrid2_event_emit(XGRID_EVENT_STATE, XGRID_EVENT_INFO,
+                                  XGRID_EVENT_CODE_STATS_TICK, "stats",
+                                  stats_interval, "stats tick");
+                atomic_store(&g_stats_next_ns,
+                             now + (uint64_t)stats_interval * 1000000ull);
+            }
         }
-        int dn = atomic_exchange(&g_down_req, -1);
-        if (dn >= 0) {
-            nc_present_set_down(dn);
-        }
-        int speed = atomic_load(&g_speed_req);
+
+        const int speed = atomic_load(&g_speed_req);
         if (speed != atomic_load(&g_speed_cur)) {
             atomic_store(&g_speed_cur, speed);
             nc_speed_set((unsigned)speed);
             input_set_speed((unsigned)speed);
         }
 
-        int state = atomic_load(&g_core_state);
+        const int state = atomic_load(&g_core_state);
         if (state < 0) {
             /* The guest quit or the boot failed; the run is over. */
             if (!atomic_load(&g_quit)) {
                 const char *fatal = nc_hle_fatal();
                 nc_log("xgrid-xbased", "core ended: %s", fatal ? fatal : "guest quit");
-                if (g_core.kernel.quit) {
-                    /* a title's quit to the dashboard: the host closes */
+                if (fatal != NULL) {
+                    xgrid2_event_log(XGRID_EVENT_ERROR, "core",
+                                     "The core stopped: %s", fatal);
                 }
             }
             atomic_store(&g_quit, 1);
             break;
         }
+        if (state == 1 && !atomic_load(&g_title_id) && g_core.kernel.title_id != 0) {
+            atomic_store(&g_title_id, g_core.kernel.title_id);
+        }
         if (state == 1) {
-            bool want_pause = atomic_load(&g_pause_req) != 0;
-            if (want_pause != paused_applied) {
+            const bool want_pause = atomic_load(&g_pause_req) != 0;
+            if (want_pause != (atomic_load(&g_paused_applied) != 0)) {
                 nc_kernel_set_paused(&g_core.kernel, want_pause);
                 nc_audio_set_paused(want_pause);
-                paused_applied = want_pause;
+                atomic_store(&g_paused_applied, want_pause ? 1 : 0);
             }
-            if (atomic_exchange(&g_step_req, 0) && paused_applied) {
+            if (atomic_exchange(&g_step_req, 0) && atomic_load(&g_paused_applied)) {
                 nc_kernel_set_paused(&g_core.kernel, false);
                 for (int i = 0; i < 300 && atomic_load(&g_core_state) == 1; i++) {
                     if (nc_present_frame(&g_win)) {
@@ -863,6 +1851,7 @@ int main(int argc, char *argv[])
         if (g_win.width <= 0 || !nc_present_frame(&g_win)) {
             SDL_Delay(8);
         }
+        cadence_observe();
     }
 
     nc_log("xgrid-xbased", "native core: the run ends");
