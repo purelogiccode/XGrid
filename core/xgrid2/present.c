@@ -53,6 +53,11 @@ int nc_upscale_from_name(const char *v)
     return v && (!strcmp(v, "fsr") || !strcmp(v, "sgsr")) ? NC_UPSCALE_FSR
            : v && !strcmp(v, "nearest")                     ? NC_UPSCALE_NEAREST
            : v && !strcmp(v, "integer")                     ? NC_UPSCALE_INTEGER
+           : v && (!strcmp(v, "sharp-bilinear") || !strcmp(v, "sharp")) ? NC_UPSCALE_SHARP_BILINEAR
+           : v && !strcmp(v, "bicubic")                     ? NC_UPSCALE_BICUBIC
+           : v && !strcmp(v, "lanczos")                     ? NC_UPSCALE_LANCZOS
+           : v && !strcmp(v, "scale2x")                     ? NC_UPSCALE_SCALE2X
+           : v && !strcmp(v, "cas")                         ? NC_UPSCALE_CAS
                                                             : NC_UPSCALE_BILINEAR;
 }
 
@@ -78,12 +83,26 @@ void nc_present_prepare_wait(void)
     }
 }
 
+static const char *upscale_name(int mode)
+{
+    switch (mode) {
+    case NC_UPSCALE_FSR:            return "FSR";
+    case NC_UPSCALE_NEAREST:        return "nearest";
+    case NC_UPSCALE_INTEGER:        return "integer";
+    case NC_UPSCALE_SHARP_BILINEAR: return "sharp-bilinear";
+    case NC_UPSCALE_BICUBIC:        return "bicubic";
+    case NC_UPSCALE_LANCZOS:        return "lanczos";
+    case NC_UPSCALE_SCALE2X:        return "scale2x";
+    case NC_UPSCALE_CAS:            return "CAS";
+    default:                        return "bilinear";
+    }
+}
+
 bool nc_present_init(void)
 {
     hle_disp_gamma_by_consumer(true); /* before the core starts: frames come without it */
     nc_log("xbased-app", "present: Vulkan; FXAA %s, upscaling %s", g_fxaa ? "on" : "off",
-           g_upscale == NC_UPSCALE_FSR ? "FSR" : g_upscale == NC_UPSCALE_NEAREST ? "nearest" :
-           g_upscale == NC_UPSCALE_INTEGER ? "integer" : "bilinear");
+           upscale_name(g_upscale));
     return true;
 }
 
@@ -207,6 +226,11 @@ static void debug_poll(void)
     g_dbg.upscale = strstr(v, "fsr")        ? NC_UPSCALE_FSR
                     : strstr(v, "integer")  ? NC_UPSCALE_INTEGER
                     : strstr(v, "nearest")  ? NC_UPSCALE_NEAREST
+                    : strstr(v, "sharp")    ? NC_UPSCALE_SHARP_BILINEAR
+                    : strstr(v, "bicubic")  ? NC_UPSCALE_BICUBIC
+                    : strstr(v, "lanczos")  ? NC_UPSCALE_LANCZOS
+                    : strstr(v, "scale2x")  ? NC_UPSCALE_SCALE2X
+                    : strstr(v, "cas")      ? NC_UPSCALE_CAS
                     : strstr(v, "bilinear") ? NC_UPSCALE_BILINEAR
                                             : -1;
     g_dbg.average = !strstr(v, "noaverage");

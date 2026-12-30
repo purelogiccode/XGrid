@@ -225,12 +225,14 @@ return `ERR` with a stable status so the shell can degrade cleanly.
   contrast, saturation and gamma now use the shell's exact primary-core
   formulas through xbased's calibration curve (patch 0013).
 - [x] Map the built-in presentation filter ids to xbased's presenter:
-  nearest, bilinear, FSR 1.0, soft scanlines, CRT, CRT curved and slot/shadow
-  masks. `xgrid2_filter.c` selects xbased's CRT kind and look, and patch 0011
-  adds the mask kinds (aperture grille, staggered slot, shadow-mask dots) and
-  the orientation-consistent mask track, so the four CRT profiles render
-  distinctly; `XGridCore2HostTests` covers the mapping and unsupported ids
-  return `ERR -2`.
+  nearest, bilinear, FSR 1.0, soft scanlines, CRT, CRT curved, sharp bilinear,
+  bicubic, Lanczos, Scale2x, slot/shadow masks and CAS. `xgrid2_filter.c`
+  selects xbased's CRT kind and look; patch 0011 adds the mask kinds (aperture
+  grille, staggered slot, shadow-mask dots) and the orientation-consistent mask
+  track, so the four CRT profiles render distinctly; patch 0014 adds the
+  sharp-bilinear, bicubic, Lanczos-2, Scale2x and CAS shaders and pipelines.
+  `XGridCore2HostTests` covers the mapping and out-of-range ids return
+  `ERR -2`; a live smoke exercises every filter.
 - [x] Map the shell's VSync setting and Auto/VSync presentation mode to
   Core2: `--vsync 0|1` calls xbased's `hle_present_set_vsync()` before the
   presenter starts (Auto follows the toggle, explicit VSync forces FIFO);

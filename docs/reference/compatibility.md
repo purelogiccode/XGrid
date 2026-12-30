@@ -50,7 +50,7 @@ did-not-launch, black-frame and no-capture outcomes.
 | Powered-off screen and stay-open mode | Supported |
 | Power on when XGrid starts | Supported |
 | Core filters (nearest, bilinear, scanlines, CRT, sharp bilinear, curved CRT, bicubic, Lanczos, Scale2x, CRT slot, CRT shadow, CAS, FSR 1.0) | Supported in the GPU core blit |
-| Core2 presentation filters | Nearest, bilinear, scanlines, CRT, curved CRT, CRT slot, CRT shadow and FSR 1.0 are supported in Core2's Vulkan presenter with xbased's beam, curvature/vignette and aperture-grille, slot or shadow-mask look (patch 0011); other filters are gated out |
+| Core2 presentation filters | All built-in filters are supported in Core2's Vulkan presenter: nearest, bilinear, scanlines, CRT, curved CRT, sharp bilinear, bicubic, Lanczos, Scale2x, CRT slot, CRT shadow, CAS and FSR 1.0, with xbased's beam, curvature/vignette and aperture-grille, slot or shadow-mask look (patches 0011 and 0014) |
 | Core2 VSync | The shell's VSync switch and Auto/VSync presentation mode map to xbased's presenter (`--vsync 0|1`); other presentation modes are rejected for Core2 |
 | Core2 aspect and fit | Aspect ratio Auto/Native/4:3/16:9 and fit mode Scale/Center/Stretch map to xbased's presenter (`--aspect`, `--fit`; patch 0012 adds native aspect and centered 1:1-pixel fit) |
 | Core2 colour calibration | Brightness, contrast and saturation (-100..100) and gamma (50..300) use the primary core's exact formulas through xbased's calibration curve (patch 0013), live through `DISPLAY COLOR` |

@@ -2460,12 +2460,9 @@ static void test_presentation_filter(void)
 {
     Xgrid2PresentFilter f;
     CHECK(!xgrid2_filter_map(0, NULL));
-    CHECK(!xgrid2_filter_map(4, &f));
-    CHECK(!xgrid2_filter_map(6, &f));
-    CHECK(!xgrid2_filter_map(7, &f));
-    CHECK(!xgrid2_filter_map(8, &f));
-    CHECK(!xgrid2_filter_map(11, &f));
     CHECK(!xgrid2_filter_map(-1, &f));
+    CHECK(!xgrid2_filter_map(13, &f));
+    CHECK(!xgrid2_filter_map(99, &f));
 
     CHECK(xgrid2_filter_map(0, &f));
     CHECK(f.base_upscale == 2 && f.crt_kind == 0 && f.crt_mask == 0);
@@ -2473,6 +2470,16 @@ static void test_presentation_filter(void)
     CHECK(f.base_upscale == 0 && f.crt_kind == 0);
     CHECK(xgrid2_filter_map(12, &f));
     CHECK(f.base_upscale == 1 && f.crt_kind == 0);
+    CHECK(xgrid2_filter_map(4, &f));
+    CHECK(f.base_upscale == 4 && f.crt_kind == 0 && f.crt_mask == 0);
+    CHECK(xgrid2_filter_map(6, &f));
+    CHECK(f.base_upscale == 5 && f.crt_kind == 0 && f.crt_mask == 0);
+    CHECK(xgrid2_filter_map(7, &f));
+    CHECK(f.base_upscale == 6 && f.crt_kind == 0 && f.crt_mask == 0);
+    CHECK(xgrid2_filter_map(8, &f));
+    CHECK(f.base_upscale == 7 && f.crt_kind == 0 && f.crt_mask == 0);
+    CHECK(xgrid2_filter_map(11, &f));
+    CHECK(f.base_upscale == 8 && f.crt_kind == 0 && f.crt_mask == 0);
 
     CHECK(xgrid2_filter_map(2, &f));
     CHECK(f.base_upscale == 0 && f.crt_kind == 1 && f.crt_mask == 0);

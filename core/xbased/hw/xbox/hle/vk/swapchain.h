@@ -15,9 +15,21 @@ struct HleDispLook;             /* (display.h) */
 
 typedef struct HleWindow HleWindow;
 
-/* A frame smaller than its place in the window: scaled up bilinearly, or by
- * AMD FidelityFX Super Resolution 1 (a larger one is always averaged down). */
-enum { HLE_UPSCALE_BILINEAR, HLE_UPSCALE_FSR, HLE_UPSCALE_NEAREST, HLE_UPSCALE_INTEGER };
+/* A frame smaller than its place in the window: scaled up bilinearly, by AMD
+ * FidelityFX Super Resolution 1, nearest or whole-multiple integer, or by the
+ * sharp-bilinear, bicubic, Lanczos, Scale2x or CAS filters (a larger one is
+ * always averaged down). */
+enum {
+    HLE_UPSCALE_BILINEAR,
+    HLE_UPSCALE_FSR,
+    HLE_UPSCALE_NEAREST,
+    HLE_UPSCALE_INTEGER,
+    HLE_UPSCALE_SHARP_BILINEAR,
+    HLE_UPSCALE_BICUBIC,
+    HLE_UPSCALE_LANCZOS,
+    HLE_UPSCALE_SCALE2X,
+    HLE_UPSCALE_CAS,
+};
 
 /* This refresh would put up what win already shows (the same front frame,
  * gamma ramp, window and swapchain, and key: the caller's placement and
