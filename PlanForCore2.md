@@ -466,9 +466,14 @@ return `ERR` with a stable status so the shell can degrade cleanly.
   input, screenshot, save state, stop and error paths.
 - [ ] Reference-title smoke set on Windows x64: boot to first frame, gameplay
   sample, input/rumble, audio and exit; record pass/fail and logs.
+- [x] Fixed-scene benchmark baseline: `scripts/core-benchmark.ps1` detects the
+  secondary xbased manifest and skips firmware/HDD inputs, Core2's `STATS`
+  fills the guest frame-time percentiles from its rolling presented cadence,
+  and `benchmarks/core-benchmark/win-x64-core2.json` records the win-x64
+  `4x4 Evo 2 (USA)@900` run beside the primary baseline.
 - [ ] Focused performance runs (startup, first frame, steady frame time, 1%
   low, input latency, memory) with no material regression against the primary
-  core where comparable.
+  core where comparable; input-latency and memory measurements remain open.
 - [ ] Crash/restart and process-job cleanup tests for Core2, including graceful
   stop timeout and orphaned-window prevention.
 

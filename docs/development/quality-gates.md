@@ -295,7 +295,26 @@ pwsh -File scripts/core-benchmark.ps1 `
   -Baseline benchmarks/core-benchmark/win-x64.json
 ```
 
-It needs the built core, the Release frontend and the development firmware/HDD.
+The script also accepts a secondary Core2 binary; when `xgrid-core.json` says
+`core: "xbased"` it skips the firmware and HDD requirements and records the
+Core2 presenter's result. Its baseline is
+`benchmarks/core-benchmark/win-x64-core2.json` (PETERSONPC,
+`4x4 Evo 2 (USA)` at 900 guest frames, Vulkan, 640x480). Core2's `STATS`
+fills the guest frame-time percentiles from its rolling presented cadence, so
+guest-frame gating works for both cores:
+
+```powershell
+pwsh -File scripts/core-benchmark.ps1 `
+  -Core core/dist/xgrid2/XGridCore2.exe `
+  -Disc 'E:\Microsoft Xbox\4x4 Evo 2 (USA).chd' `
+  -GuestFrames 900 -Runs 3 `
+  -RunnerName win-x64-core2 `
+  -SceneName '4x4 Evo 2 (USA)@900' `
+  -Baseline benchmarks/core-benchmark/win-x64-core2.json
+```
+
+It needs the built core, the Release frontend and, for the primary core, the
+development firmware/HDD.
 Run it on an **idle** self-hosted/release host; a large frame-time or 1% low
 regression fails the check. **Performance is a merge gate:** a correct change
 that materially regresses p99, 1% low or first-frame time is not done. Do not

@@ -14,10 +14,13 @@
 #   pwsh -File scripts/core-benchmark.ps1 -Disc 'D:\Games\Halo.iso' -GuestFrames 900
 #   pwsh -File scripts/core-benchmark.ps1 -Disc 'D:\Games\Halo.iso' -UpdateBaseline
 #   pwsh -File scripts/core-benchmark.ps1 -Disc 'D:\Games\Halo.iso' -Baseline 'benchmarks/core-benchmark/win-x64.json'
+#   pwsh -File scripts/core-benchmark.ps1 -Core core/dist/xgrid2/XGridCore2.exe -Disc 'data/test-samples/corpus/xgu-distance_fog_ffp.iso' -GuestFrames 900
 #
-# Requires a built core (scripts/build-native-xemu.ps1), a Release frontend and
-# the development firmware/HDD. The HDD is copied once so runs do not share
-# save data.
+# Requires a built core (scripts/build-native-xemu.ps1), a Release frontend and,
+# for the primary xgrid core, the development firmware/HDD. The HDD is copied
+# once so runs do not share save data. A secondary xbased manifest (`core:
+# xbased`) needs only the frontend, Core2 and a disc/game folder; firmware and
+# HDD arguments are omitted.
 param(
     [Parameter(Mandatory = $true)]
     [string]$Disc,
@@ -74,9 +77,25 @@ if ([string]::IsNullOrWhiteSpace($Baseline)) {
     $Baseline = Join-Path $WorkDir 'baseline.json'
 }
 
-foreach ($required in @($Core, $Frontend, $Bios, $Mcpx, $Eeprom)) {
-    if (-not (Test-Path $required)) {
-        throw "Missing $required. Build the core and the Release frontend first."
+$coreManifestPath = Join-Path (Split-Path -Parent $Core) 'xgrid-core.json'
+$isXBased = $false
+if (Test-Path $coreManifestPath) {
+    try {
+        $coreManifest = Get-Content $coreManifestPath -Raw -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop
+        $isXBased = [string]$coreManifest.core -eq 'xbased'
+    }
+    catch {
+        $isXBased = $false
+    }
+}
+
+$required = @($Core, $Frontend)
+if (-not $isXBased) {
+    $required += @($Bios, $Mcpx, $Eeprom)
+}
+foreach ($requiredPath in $required) {
+    if (-not (Test-Path $requiredPath)) {
+        throw "Missing $requiredPath. Build the core and the Release frontend first."
     }
 }
 
@@ -84,21 +103,23 @@ if (-not (Test-Path $Disc)) {
     throw "Missing disc image $Disc"
 }
 
-if ([string]::IsNullOrWhiteSpace($Hdd)) {
-    $sourceHdd = Join-Path $root 'data/xemu/xbox_hdd.qcow2'
-    if (-not (Test-Path $sourceHdd)) {
-        throw "Missing $sourceHdd; pass -Hdd or add the development HDD image."
-    }
+if (-not $isXBased) {
+    if ([string]::IsNullOrWhiteSpace($Hdd)) {
+        $sourceHdd = Join-Path $root 'data/xemu/xbox_hdd.qcow2'
+        if (-not (Test-Path $sourceHdd)) {
+            throw "Missing $sourceHdd; pass -Hdd or add the development HDD image."
+        }
 
-    $Hdd = Join-Path $WorkDir 'hdd.qcow2'
-    New-Item -ItemType Directory -Force $WorkDir | Out-Null
-    if (-not (Test-Path $Hdd)) {
-        Write-Output "copying the hard disk image to $Hdd ..."
-        Copy-Item $sourceHdd $Hdd -Force
+        $Hdd = Join-Path $WorkDir 'hdd.qcow2'
+        New-Item -ItemType Directory -Force $WorkDir | Out-Null
+        if (-not (Test-Path $Hdd)) {
+            Write-Output "copying the hard disk image to $Hdd ..."
+            Copy-Item $sourceHdd $Hdd -Force
+        }
     }
-}
-elseif (-not (Test-Path $Hdd)) {
-    throw "Missing hard disk image $Hdd"
+    elseif (-not (Test-Path $Hdd)) {
+        throw "Missing hard disk image $Hdd"
+    }
 }
 
 New-Item -ItemType Directory -Force $WorkDir | Out-Null
@@ -125,13 +146,17 @@ for ($run = 1; $run -le $Runs; $run++) {
     ) + $limitArguments + @(
         '--summary', (Quote $summary),
         '--data-dir', (Quote $dataDir),
-        '--core', (Quote $Core),
-        '--bios', (Quote $Bios),
-        '--mcpx', (Quote $Mcpx),
-        '--eeprom', (Quote $Eeprom),
-        '--hdd', (Quote $Hdd),
-        '--disc', (Quote $Disc)
+        '--core', (Quote $Core)
     )
+    if (-not $isXBased) {
+        $arguments += @(
+            '--bios', (Quote $Bios),
+            '--mcpx', (Quote $Mcpx),
+            '--eeprom', (Quote $Eeprom),
+            '--hdd', (Quote $Hdd)
+        )
+    }
+    $arguments += @('--disc', (Quote $Disc))
 
     $limitText = if ($useGuestFrames) { "$GuestFrames guest frames" } else { "$Frames presented frames" }
     Write-Output ("run {0}/{1}: {2}" -f $run, $Runs, $limitText)
