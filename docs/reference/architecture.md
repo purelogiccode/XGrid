@@ -184,7 +184,8 @@ formulas as the primary core's final-blit adjustment through xbased's
 calibration curve (patch 0013). Core2 passes the shell's aspect ratio and fit
 mode with `--aspect auto|native|4:3|16:9` and `--fit scale|center|stretch`;
 patch 0012 adds xbased's centered one-line-per-pixel fit and native aspect
-handling.
+handling. Live changes use `DISPLAY ASPECT <aspect> <fit>` when the manifest
+lists `present-aspect-fit`.
 Core2 also schedules the CRT beam simulator's 2-8 display-refresh subframes
 through xbased's presenter when the emulated vblank fits the display, falling
 back to single-subframe with a warning during fast-forward or on a display

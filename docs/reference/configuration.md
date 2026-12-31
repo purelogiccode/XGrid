@@ -229,7 +229,7 @@ The shell writes indented JSON. The main fields are:
 | `Netplay` | Lobby URL, display name and transport (`auto`, `direct` or `relay`) for Xbox System Link rooms and the Chihiro cabinet-link room. |
 | `Network` | Per-launch network profile (`default`, `insignia` or `lan`), the Insignia primary/secondary IPv4 resolvers, the pcap adapter name and the semicolon-separated NAT port-forward rules (`host:guest:protocol`). Invalid addresses fall back to the defaults and malformed rules are dropped. |
 | `RecentGames` | Recently launched titles (path, title and UTC time), newest first, up to 10. |
-| `TitleOverrides` | Per-title overrides keyed by `title:XXXXXXXX` or image path. Each row is a nullable delta: per-title `Core` (`xgrid` or `xbased`; null inherits `CoreSelection`), RAM, `CpuClock` (`off`, `stock` or `boost`), presentation filter, an expanded `Graphics` object, an optional `VideoFlags` object (video aspect plus 480p, 720p, 1080i and PAL-60 flags) and an optional `Input` profile. The original `Renderer` and `Filtering` members are read from older files and migrated into `Graphics`. When Core2 changes the running program in place, the matched title's live-tunable fields (input profile, filter, frame-rate limit/skip, colour, geometry, crop, anisotropy, FXAA, downsampling, shader preset/parameters, presentation mode, Vertical sync and HDR when the manifest lists them) are applied to the running core and the global values return with the dashboard; launch-only fields still need a direct launch. |
+| `TitleOverrides` | Per-title overrides keyed by `title:XXXXXXXX` or image path. Each row is a nullable delta: per-title `Core` (`xgrid` or `xbased`; null inherits `CoreSelection`), RAM, `CpuClock` (`off`, `stock` or `boost`), presentation filter, an expanded `Graphics` object, an optional `VideoFlags` object (video aspect plus 480p, 720p, 1080i and PAL-60 flags) and an optional `Input` profile. The original `Renderer` and `Filtering` members are read from older files and migrated into `Graphics`. When Core2 changes the running program in place, the matched title's live-tunable fields (input profile, filter, frame-rate limit/skip, colour, geometry, crop, aspect ratio, fit, anisotropy, FXAA, downsampling, shader preset/parameters, presentation mode, Vertical sync and HDR when the manifest lists them) are applied to the running core and the global values return with the dashboard; launch-only fields still need a direct launch. |
 | `DonationEmail` | Optional email used to recognize a donation; stored locally and sent only to the donation check. |
 | `HasDonated` | `true` after the donation service confirms a completed donation; hides the banner permanently. Closing the banner with its X button is per-run and is not saved. |
 | `DonationLastCheckedUtc` | Last successful or attempted donation check, in UTC. |
@@ -439,7 +439,7 @@ manifests predate the `features` list and keep the full primary capability set.
 Shell-side feature keys that Core2 can add as support lands include
 `save-states`, `disc-swap`, `dashboard`, `guest-memory`, `memory-units`, `cheats`, `mods`,
 `trainers`, `texture-packs`, `recording`, `input-recording`, `tas`, `frame-hash`, `xemu-firmware`,
-`xemu-hdd`, `chihiro`, `hdr`, `present-mode-advanced`, `exclusive-fullscreen`,
+`xemu-hdd`, `chihiro`, `hdr`, `present-mode-advanced`, `present-aspect-fit`, `exclusive-fullscreen`,
 `frame-rate-limit`, `frame-skip`, `overlay-diagnostics`, `overlay-stats`,
 `overlay-input`, `overlay-style`, `vulkan-device`, `shader-runtime`,
 `audio-dsp-options`, `audio-voice-workers`, `audio-wav`, `audio-device`, `audio-reopen`,
@@ -467,7 +467,7 @@ Core2 manifest currently advertises `playback`, `present`, `input`, `stats`,
 `guest-memory`, `cheats`, `mods`, `trainers`, `texture-packs`,
 `recording`, `input-recording`, `tas`, `frame-hash`, `audio-wav`,
 `audio-voice-workers`, `audio-device`, `audio-reopen`, `audio-volume`, `frame-rate-limit`, `frame-skip`,
-`media`, `vulkan-device`, `shader-runtime`, `present-mode-advanced`,
+`media`, `vulkan-device`, `shader-runtime`, `present-mode-advanced`, `present-aspect-fit`,
 `exclusive-fullscreen`, `overlay-diagnostics`, `overlay-stats`,
 `overlay-input`, `overlay-style`, `console-profile`, `hdr`, `memory-units`,
 `cpu-clock`, `media-readahead`, `disc-swap` and `dashboard`.
@@ -492,7 +492,8 @@ device selection (patch 0009); `shader-runtime` lists Core2's custom
 `XGRID_LIBRASHADER` librashader runtime path support (patch 0020);
 `present-mode-advanced` lists Core2's `--present-mode
 auto|vsync|mailbox|immediate|vrr` mapping to xbased's swapchain present modes
-(patch 0022); `hdr` lists Core2's `--hdr-mode off|hdr10|scrg`,
+(patch 0022); `present-aspect-fit` lists live `DISPLAY ASPECT` aspect-ratio and
+fit-mode changes; `hdr` lists Core2's `--hdr-mode off|hdr10|scrg`,
 `--paper-white N`, `--peak-white N` and `--tone-map clip|soft` HDR output with
 SDR fallback and SDR-identical captures (patch 0024); `memory-units` lists
 Core2's eight-slot FATX memory-unit support (`--mu PLAYER:SLOT:PATH`, runtime

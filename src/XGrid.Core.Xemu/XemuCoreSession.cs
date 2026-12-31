@@ -562,6 +562,15 @@ public sealed class XemuCoreSession : IDisposable
         return _runtime?.TrySetGeometry(integerScale, overscan) == true;
     }
 
+    /// <summary>Applies the picture aspect ratio and fit mode to a running core.</summary>
+    /// <param name="aspect">auto, native, 4x3 or 16x9.</param>
+    /// <param name="fit">scale, center or stretch.</param>
+    /// <returns>True when the running core accepted the change.</returns>
+    public bool TrySetAspectFit(string aspect, string fit)
+    {
+        return _runtime?.TrySetAspectFit(aspect, fit) == true;
+    }
+
     /// <summary>Applies per-edge cropping to a running core.</summary>
     /// <returns>True when the running core accepted the change.</returns>
     public bool TrySetCrop(int left, int right, int top, int bottom)

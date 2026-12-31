@@ -342,7 +342,9 @@ palette, so the shell still never receives, copies or filters a frame.
   textures by the renderer.
 
 Colour and geometry changes apply live; the shell sends the values over the
-control channel. Screenshots and recordings use the same final-blit shader, so
+control channel. Core2 also applies aspect ratio and fit mode changes live
+through `DISPLAY ASPECT` when its manifest lists `present-aspect-fit`; the
+primary core applies them on the next launch. Screenshots and recordings use the same final-blit shader, so
 they include the colour adjustments, FXAA/downsampling, per-edge crop and
 signed overscan. Integer scaling affects the windowed presentation only. Vulkan
 shader presets are presentation-only and are not part of screenshots or

@@ -1954,6 +1954,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         int previousCropRight = previousEffective.Graphics.CropRight;
         int previousCropTop = previousEffective.Graphics.CropTop;
         int previousCropBottom = previousEffective.Graphics.CropBottom;
+        string previousAspectRatio = previousEffective.Graphics.AspectRatio;
+        string previousFit = previousEffective.Graphics.Fit;
         int previousAnisotropy = previousEffective.Graphics.Anisotropy;
         bool previousFxaa = previousEffective.Graphics.Fxaa;
         int previousDownsample = previousEffective.Graphics.Downsample;
@@ -2152,6 +2154,27 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 liveSettings.Graphics.CropBottom))
         {
             AddLog(LogLevel.Info, "Picture cropping applies on the next launch for a separate core process.");
+        }
+
+        if (IsRunning
+            && (!string.Equals(previousAspectRatio, liveSettings.Graphics.AspectRatio, StringComparison.OrdinalIgnoreCase)
+                || !string.Equals(previousFit, liveSettings.Graphics.Fit, StringComparison.OrdinalIgnoreCase)))
+        {
+            if (ActiveCoreFeatures.IsSecondaryCore && ActiveCoreFeatures.SupportsPresentAspectFit)
+            {
+                if (!_core.TrySetAspectFit(liveSettings.Graphics.AspectRatio, liveSettings.Graphics.Fit))
+                {
+                    AddLog(LogLevel.Info, "The aspect ratio and fit mode apply on the next launch for a running core.");
+                }
+            }
+            else if (!ActiveCoreFeatures.IsSecondaryCore)
+            {
+                AddLog(LogLevel.Info, "The aspect ratio and fit mode apply on the next launch for a separate core process.");
+            }
+            else
+            {
+                AddLog(LogLevel.Info, "The aspect ratio and fit mode apply on the next launch for a running core.");
+            }
         }
 
         if (IsRunning && previousAnisotropy != liveSettings.Graphics.Anisotropy
@@ -3048,6 +3071,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _ = _core.TrySetShaderPresetParams(effective.Graphics.ShaderPresetParams);
         if (ActiveCoreFeatures.IsSecondaryCore)
         {
+            if (ActiveCoreFeatures.SupportsPresentAspectFit)
+            {
+                _ = _core.TrySetAspectFit(effective.Graphics.AspectRatio, effective.Graphics.Fit);
+            }
             string presentMode = Core2LivePresentMode(
                 effective.Graphics,
                 ActiveCoreFeatures.SupportsAdvancedPresentModes);

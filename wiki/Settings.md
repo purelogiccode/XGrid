@@ -184,8 +184,9 @@ See [Network play](Network-Play).
   **Exclusive fullscreen**. Core2 supports HDR output/format/paper/peak/tone-map
   when its manifest lists `hdr`; otherwise the HDR controls are hidden. Core2
   applies presentation mode, Vertical sync and HDR changes to the running core
-  live through `CONFIG SET` (advanced modes need `present-mode-advanced`); the
-  primary core applies them on the next launch.
+  live through `CONFIG SET` (advanced modes need `present-mode-advanced`), and
+  aspect ratio and fit changes live through `DISPLAY ASPECT` when the manifest
+  lists `present-aspect-fit`; the primary core applies them on the next launch.
 - **Frame-rate overlay** - the core draws the presented frame rate and average
   present frame time over its picture. Applies live.
 - **Diagnostics Overlay** — the core draws the full diagnostics panel. Applies
@@ -215,8 +216,10 @@ See [Network play](Network-Play).
 - **Overscan** - -20% to 20%; positive crops every edge, negative adds a border.
 - **Crop left/right** - 0 to 96 console pixels per side.
 - **Crop top/bottom** - 0 to 72 console pixels per side.
-- **Aspect ratio** - Auto, Native, 4:3, 16:9.
-- **Fit mode** — Scale, Center, Stretch.
+- **Aspect ratio** - Auto, Native, 4:3, 16:9; applies live on Core2 when its
+  manifest lists `present-aspect-fit`.
+- **Fit mode** - Scale, Center, Stretch; applies live on Core2 when its manifest
+  lists `present-aspect-fit`.
 - **AV pack** - HDTV, Composite, S-Video, SCART, VGA, RFU, None.
 - **Presentation filter** - Nearest, Bilinear, Scanlines, CRT mask, Sharp bilinear, CRT curved, Bicubic, Lanczos, Scale2x, CRT slot mask, CRT shadow mask, CAS, FSR 1.0; applied by
   the core.
@@ -339,9 +342,9 @@ suggestions appear as notes only and never override an explicit choice. An
 override the selected core cannot honour falls back to inherit. When Core2
 changes the running program in place (a dashboard launch or guest relaunch),
 the shell applies the matching title's live-tunable input profile and
-picture/pacing settings (including presentation mode, Vertical sync and HDR
-when listed) and restores the global ones on dashboard return; launch-only
-fields still need a direct launch. Editing a per-title override while that title runs applies its
+picture/pacing settings (including aspect ratio, fit, presentation mode,
+Vertical sync and HDR when listed) and restores the global ones on dashboard
+return; launch-only fields still need a direct launch. Editing a per-title override while that title runs applies its
 live-tunable fields immediately, and saving global settings keeps the running
 title's override in effect.
 

@@ -158,6 +158,13 @@ public interface IXemuCoreRuntime : IDisposable
     bool TryReopenAudio();
 
     /// <summary>
+    /// Applies the picture aspect ratio and fit mode while the machine runs.
+    /// </summary>
+    /// <param name="aspect">auto, native, 4x3 or 16x9.</param>
+    /// <param name="fit">scale, center or stretch.</param>
+    bool TrySetAspectFit(string aspect, string fit);
+
+    /// <summary>
     /// Sets the running host audio output volume.
     /// </summary>
     /// <param name="volume">Output gain from 0 to 1.</param>

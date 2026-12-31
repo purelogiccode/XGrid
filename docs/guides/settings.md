@@ -199,8 +199,8 @@ primary image editor.
 | **Crop top/bottom** | 0 to 72 px | Console pixels cut from each vertical edge. |
 | **Start fullscreen** | on/off | The core's game window starts in its own fullscreen mode. |
 | **Exclusive fullscreen** | on/off | Uses a display-mode switch whenever the core enters fullscreen (startup, F11, Alt+Enter or the fullscreen command), falling back to borderless fullscreen if unavailable. Core2 supports it when its manifest lists `exclusive-fullscreen`. |
-| **Aspect ratio** | Auto, Native, 4:3, 16:9 | How the core fits the picture inside its window. |
-| **Fit mode** | Scale, Center, Stretch | Scale preserves aspect; stretch fills the window. |
+| **Aspect ratio** | Auto, Native, 4:3, 16:9 | How the core fits the picture inside its window. Applies live on Core2 when its manifest lists `present-aspect-fit`. |
+| **Fit mode** | Scale, Center, Stretch | Scale preserves aspect; center uses a centered 1:1-pixel fit; stretch fills the window. Applies live on Core2 when its manifest lists `present-aspect-fit`. |
 | **AV pack** | HDTV, Composite, S-Video, SCART, VGA, RFU, None | The video output the console reports to the guest. HDTV is the default and recommended setting; some titles do not produce a picture with VGA. |
 
 ### Presentation filter
@@ -387,9 +387,10 @@ Per-title overrides:
 Overrides apply when the title is launched from the Library or **Open Disc**.
 When Core2 changes the running program in place (a disc launched from the guest
 dashboard or a guest relaunch), the shell also applies the matching title's
-live-tunable input profile and picture/pacing settings (including presentation
-mode, Vertical sync and HDR when the manifest lists them) and restores the
-global ones on dashboard return; launch-only fields still need a direct launch. Editing a
+live-tunable input profile and picture/pacing settings (including aspect ratio,
+fit, presentation mode, Vertical sync and HDR when the manifest lists them) and
+restores the global ones on dashboard return; launch-only fields still need a
+direct launch. Editing a
 title's override while that title runs applies its live-tunable fields
 immediately, and saving global settings keeps the running title's override in
 effect.

@@ -185,9 +185,54 @@ static int parse_simple(Xgrid2ControlRequest *request, uint32_t id,
     return 0;
 }
 
+static bool parse_present_aspect(const char *text, int32_t *out)
+{
+    if (strcmp(text, "auto") == 0) {
+        *out = 0;
+    } else if (strcmp(text, "native") == 0) {
+        *out = 1;
+    } else if (strcmp(text, "4x3") == 0 || strcmp(text, "4:3") == 0) {
+        *out = 2;
+    } else if (strcmp(text, "16x9") == 0 || strcmp(text, "16:9") == 0) {
+        *out = 3;
+    } else {
+        return false;
+    }
+    return true;
+}
+
+static bool parse_present_fit(const char *text, int32_t *out)
+{
+    if (strcmp(text, "scale") == 0) {
+        *out = 0;
+    } else if (strcmp(text, "center") == 0) {
+        *out = 1;
+    } else if (strcmp(text, "stretch") == 0) {
+        *out = 2;
+    } else {
+        return false;
+    }
+    return true;
+}
+
 static int parse_display(char **parts, int count,
                          Xgrid2ControlRequest *request)
 {
+    if (count == 4 && strcmp(parts[1], "ASPECT") == 0) {
+        int32_t aspect;
+        int32_t fit;
+        if (!parse_present_aspect(parts[2], &aspect) ||
+            !parse_present_fit(parts[3], &fit)) {
+            return -1;
+        }
+        request->id = XGRID_CMD_PRESENT_ASPECT;
+        request->argc = 2;
+        request->args[0] = aspect;
+        request->args[1] = fit;
+        request->result = XGRID2_RESULT_PLAIN;
+        return 0;
+    }
+
     if (count == 3 && strcmp(parts[1], "FXAA") == 0) {
         int32_t v;
         if (!parse_i32(parts[2], 0, 1, &v)) {

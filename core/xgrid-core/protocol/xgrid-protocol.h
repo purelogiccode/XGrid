@@ -171,9 +171,10 @@ typedef enum XGridCommandId {
     XGRID_CMD_PRESENT_INPUT_OVERLAY = 108,
     /**
      * args[0]: 0 returns the active host backend name, 1 selects a backend
-     * (text), 2 selects a device (text), 3 reopens the output endpoint.
-     * Value 1 means the request is stored for the next launch because the
-     * running QEMU audio backend cannot be replaced live.
+     * (text), 2 selects a device (text), 3 reopens the output endpoint,
+     * 4 sets output volume (text 0..1). Value 1 means the request is stored
+     * for the next launch because the running QEMU audio backend cannot be
+     * replaced live.
      */
     XGRID_CMD_AUDIO = 110,
     /** Returns the core diagnostics snapshot as JSON in the result text. */
@@ -192,6 +193,11 @@ typedef enum XGridCommandId {
     XGRID_CMD_PRESENT_PRESET = 117,
     /** text: "name=value;..." preset parameters; NULL clears the command layer. */
     XGRID_CMD_PRESENT_PRESET_PARAMS = 118,
+    /**
+     * args: aspect mode (0 auto, 1 native, 2 4:3, 3 16:9), fit mode
+     * (0 scale, 1 center, 2 stretch). Applies the picture shape live.
+     */
+    XGRID_CMD_PRESENT_ASPECT = 119,
     /** Clears the scripted cheat list. */
     XGRID_CMD_CHEAT_CLEAR = 120,
     /** args: enabled, once; text: cheat name; returns the new index. */

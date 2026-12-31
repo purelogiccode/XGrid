@@ -400,7 +400,7 @@ public sealed class Core2PlaylistShellTests : IDisposable
         const uint titleId = 0x4D530004u;
         File.WriteAllText(
             Path.Combine(_directory, "cores", CoreCapabilities.FileName),
-            """{"core":"xbased","version":"1.4.10","build":"abc123","renderers":["VULKAN"],"audioDrivers":["sdl"],"features":["playback","present","input","dashboard","present-mode-advanced","hdr"]}""");
+            """{"core":"xbased","version":"1.4.10","build":"abc123","renderers":["VULKAN"],"audioDrivers":["sdl"],"features":["playback","present","input","dashboard","present-mode-advanced","present-aspect-fit","hdr"]}""");
         string gamesDirectory = Path.Combine(_directory, "games");
         Directory.CreateDirectory(gamesDirectory);
         string disc = Path.Combine(gamesDirectory, "Halo.iso");
@@ -434,6 +434,8 @@ public sealed class Core2PlaylistShellTests : IDisposable
                 ShaderPreset = "crt/crt-lottes.slangp",
                 ShaderPresetParams = "scanlines=0.5",
                 PresentMode = GraphicsSettings.PresentModeImmediate,
+                AspectRatio = "16x9",
+                Fit = "center",
                 Hdr = true,
                 HdrFormat = GraphicsSettings.HdrFormatScRgb,
                 HdrPaperWhiteNits = 300,
@@ -494,6 +496,7 @@ public sealed class Core2PlaylistShellTests : IDisposable
                 Assert.Contains("fake-core-display: DISPLAY COLOR 25 -10 15 120", log, StringComparison.Ordinal);
                 Assert.Contains("fake-core-display: DISPLAY GEOMETRY 1 5", log, StringComparison.Ordinal);
                 Assert.Contains("fake-core-display: DISPLAY CROP 8 0 0 0", log, StringComparison.Ordinal);
+                Assert.Contains("fake-core-display: DISPLAY ASPECT 16x9 center", log, StringComparison.Ordinal);
                 Assert.Contains("fake-core-display: DISPLAY ANISOTROPY 4", log, StringComparison.Ordinal);
                 Assert.Contains("fake-core-display: DISPLAY FXAA 1", log, StringComparison.Ordinal);
                 Assert.Contains("fake-core-display: DISPLAY DOWNSAMPLE 2", log, StringComparison.Ordinal);
@@ -535,7 +538,7 @@ public sealed class Core2PlaylistShellTests : IDisposable
         const uint titleId = 0x4D530004u;
         File.WriteAllText(
             Path.Combine(_directory, "cores", CoreCapabilities.FileName),
-            """{"core":"xbased","version":"1.4.10","build":"abc123","renderers":["VULKAN"],"audioDrivers":["sdl"],"features":["playback","present","input","dashboard","present-mode-advanced","hdr"]}""");
+            """{"core":"xbased","version":"1.4.10","build":"abc123","renderers":["VULKAN"],"audioDrivers":["sdl"],"features":["playback","present","input","dashboard","present-mode-advanced","present-aspect-fit","hdr"]}""");
         string gamesDirectory = Path.Combine(_directory, "games");
         Directory.CreateDirectory(gamesDirectory);
         string disc = Path.Combine(gamesDirectory, "Halo.iso");
@@ -553,6 +556,8 @@ public sealed class Core2PlaylistShellTests : IDisposable
         settings.Graphics.FrameSkip = true;
         settings.Graphics.PresentMode = GraphicsSettings.PresentModeMailbox;
         settings.Graphics.Hdr = false;
+        settings.Graphics.AspectRatio = "16x9";
+        settings.Graphics.Fit = "center";
         settings.Input.MouseStick = "off";
         settings.Input.SwapSticks = false;
         settings.TitleOverrides[EmulatorSettings.TitleIdKey(titleId)] = new TitleOverride
@@ -622,6 +627,7 @@ public sealed class Core2PlaylistShellTests : IDisposable
                 Assert.Contains("fake-core-display: DISPLAY FPS 60", log, StringComparison.Ordinal);
                 Assert.Contains("fake-core-display: DISPLAY FRAMESKIP 1", log, StringComparison.Ordinal);
                 Assert.Contains("fake-core-display: DISPLAY COLOR 12 5 0 100", log, StringComparison.Ordinal);
+                Assert.Contains("fake-core-display: DISPLAY ASPECT 16x9 center", log, StringComparison.Ordinal);
                 Assert.Contains("fake-core-config: CONFIG SET present.mode=mailbox", log, StringComparison.Ordinal);
                 Assert.Contains("fake-core-config: CONFIG SET present.hdr=0", log, StringComparison.Ordinal);
                 Assert.Equal("off", shell.ActiveSessionInput.MouseStick);
@@ -644,7 +650,7 @@ public sealed class Core2PlaylistShellTests : IDisposable
         const uint titleId = 0x4D530004u;
         File.WriteAllText(
             Path.Combine(_directory, "cores", CoreCapabilities.FileName),
-            """{"core":"xbased","version":"1.4.10","build":"abc123","renderers":["VULKAN"],"audioDrivers":["sdl"],"features":["playback","present","input","stats","present-mode-advanced","hdr"]}""");
+            """{"core":"xbased","version":"1.4.10","build":"abc123","renderers":["VULKAN"],"audioDrivers":["sdl"],"features":["playback","present","input","stats","present-mode-advanced","present-aspect-fit","hdr"]}""");
         string gamesDirectory = Path.Combine(_directory, "games");
         Directory.CreateDirectory(gamesDirectory);
         string disc = Path.Combine(gamesDirectory, "Halo.iso");
@@ -685,6 +691,8 @@ public sealed class Core2PlaylistShellTests : IDisposable
                         Brightness = 25,
                         FrameRateLimit = 30,
                         PresentMode = GraphicsSettings.PresentModeImmediate,
+                        AspectRatio = "4x3",
+                        Fit = "center",
                     },
                 };
                 Assert.True(shell.SaveSettings(withOverride));
@@ -701,6 +709,7 @@ public sealed class Core2PlaylistShellTests : IDisposable
                     StringComparison.Ordinal);
                 Assert.Contains("fake-core-display: DISPLAY FPS 30", appliedLog, StringComparison.Ordinal);
                 Assert.Contains("fake-core-display: DISPLAY COLOR 25 0 0 100", appliedLog, StringComparison.Ordinal);
+                Assert.Contains("fake-core-display: DISPLAY ASPECT 4x3 center", appliedLog, StringComparison.Ordinal);
 
                 EmulatorSettings globalOnly = shell.Config.Clone();
                 globalOnly.Filter = XemuPresentationFilter.Bilinear;
@@ -708,6 +717,8 @@ public sealed class Core2PlaylistShellTests : IDisposable
                 globalOnly.Graphics.FrameRateLimit = 60;
                 globalOnly.Graphics.PresentMode = GraphicsSettings.PresentModeMailbox;
                 globalOnly.Graphics.ShaderPreset = "crt/crt-lottes.slangp";
+                globalOnly.Graphics.AspectRatio = "16x9";
+                globalOnly.Graphics.Fit = "stretch";
                 Assert.True(shell.SaveSettings(globalOnly));
                 WaitForLog(
                     portPath,
@@ -722,6 +733,7 @@ public sealed class Core2PlaylistShellTests : IDisposable
                     StringComparison.Ordinal);
                 Assert.DoesNotContain("fake-core-display: DISPLAY FPS 60", globalLog, StringComparison.Ordinal);
                 Assert.DoesNotContain("fake-core-display: DISPLAY COLOR 5 0 0 100", globalLog, StringComparison.Ordinal);
+                Assert.DoesNotContain("fake-core-display: DISPLAY ASPECT 16x9 stretch", globalLog, StringComparison.Ordinal);
                 Assert.DoesNotContain("fake-core-config: CONFIG SET present.mode=mailbox", globalLog, StringComparison.Ordinal);
 
                 shell.StopSessionCommand.Execute(null);
@@ -935,6 +947,106 @@ public sealed class Core2PlaylistShellTests : IDisposable
                 Assert.DoesNotContain(
                     shell.LogEntries,
                     entry => entry.Message.Contains("applies on the next launch", StringComparison.Ordinal));
+
+                shell.StopSessionCommand.Execute(null);
+                WaitForStop(shell, "The fake Core2 did not stop.");
+                return true;
+            }
+            finally
+            {
+                shell.Dispose();
+            }
+        });
+    }
+
+    [Fact]
+    public void LiveAspectFitChange_AppliesOnCore2_WhenManifestListsPresentAspectFit()
+    {
+        File.WriteAllText(
+            Path.Combine(_directory, "cores", CoreCapabilities.FileName),
+            """{"core":"xbased","version":"1.4.10","build":"abc123","renderers":["VULKAN"],"audioDrivers":["sdl"],"features":["playback","present","input","stats","present-aspect-fit"]}""");
+        string disc = Path.Combine(_directory, "Halo.iso");
+        File.WriteAllBytes(disc, [1, 2, 3]);
+
+        _headless.Run(() =>
+        {
+            var shell = new MainWindowViewModel();
+            try
+            {
+                string portPath = Path.Combine(_directory, "xemu", "xgrid-control.port");
+                string logPath = Path.Combine(_directory, "xemu", "xgrid.log");
+                GameEntry game = Assert.IsType<GameEntry>(GameEntry.FromFile(disc, resolveTitleId: false));
+                shell.StartGameCommand.Execute(game);
+                WaitForLog(portPath, logPath, disc, "The fake Core2 did not receive the game disc.");
+                WaitFor(shell, static value => value.IsRunning, "The shell did not start the fake Core2.");
+
+                EmulatorSettings next = shell.Config.Clone();
+                next.Graphics.AspectRatio = "4x3";
+                next.Graphics.Fit = "center";
+                Assert.True(shell.SaveSettings(next));
+                WaitForLog(
+                    portPath,
+                    logPath,
+                    "fake-core-display: DISPLAY ASPECT 4x3 center",
+                    "The shell did not apply the aspect ratio and fit mode live.");
+
+                EmulatorSettings stretched = shell.Config.Clone();
+                stretched.Graphics.AspectRatio = "auto";
+                stretched.Graphics.Fit = "stretch";
+                Assert.True(shell.SaveSettings(stretched));
+                WaitForLog(
+                    portPath,
+                    logPath,
+                    "fake-core-display: DISPLAY ASPECT auto stretch",
+                    "The shell did not apply the stretched fit live.");
+                Assert.DoesNotContain(
+                    shell.LogEntries,
+                    entry => entry.Message.Contains(
+                        "aspect ratio and fit mode apply on the next launch",
+                        StringComparison.Ordinal));
+
+                shell.StopSessionCommand.Execute(null);
+                WaitForStop(shell, "The fake Core2 did not stop.");
+                return true;
+            }
+            finally
+            {
+                shell.Dispose();
+            }
+        });
+    }
+
+    [Fact]
+    public void AspectFitChange_SkipsLiveApply_WithoutThePresentAspectFitFeature()
+    {
+        string disc = Path.Combine(_directory, "Halo.iso");
+        File.WriteAllBytes(disc, [1, 2, 3]);
+
+        _headless.Run(() =>
+        {
+            var shell = new MainWindowViewModel();
+            try
+            {
+                string portPath = Path.Combine(_directory, "xemu", "xgrid-control.port");
+                string logPath = Path.Combine(_directory, "xemu", "xgrid.log");
+                GameEntry game = Assert.IsType<GameEntry>(GameEntry.FromFile(disc, resolveTitleId: false));
+                shell.StartGameCommand.Execute(game);
+                WaitForLog(portPath, logPath, disc, "The fake Core2 did not receive the game disc.");
+                WaitFor(shell, static value => value.IsRunning, "The shell did not start the fake Core2.");
+
+                EmulatorSettings next = shell.Config.Clone();
+                next.Graphics.AspectRatio = "16x9";
+                next.Graphics.Fit = "center";
+                Assert.True(shell.SaveSettings(next));
+
+                WaitFor(
+                    shell,
+                    static value => value.LogEntries.Any(
+                        entry => entry.Message.Contains(
+                            "aspect ratio and fit mode apply on the next launch",
+                            StringComparison.Ordinal)),
+                    "The shell did not report the next-launch aspect and fit change.");
+                Assert.DoesNotContain("DISPLAY ASPECT", ReadTextOrDefault(logPath), StringComparison.Ordinal);
 
                 shell.StopSessionCommand.Execute(null);
                 WaitForStop(shell, "The fake Core2 did not stop.");

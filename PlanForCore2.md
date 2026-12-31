@@ -201,10 +201,12 @@ return `ERR` with a stable status so the shell can degrade cleanly.
   `CONFIG SET key=value`, `CONFIG RESET [key]` plus the `DISPLAY` commands use
   the command layer with the primary core's JSON schema, values and sources.
   Effective changes apply live for filter, frame limit, frame skip, overlays
-  and style, geometry, colour, crop, anisotropy, FXAA, downsampling, preset
-  path/parameters, present mode and HDR; `present.sink-mode` stays launch-only.
-  The shell applies live presentation mode and HDR changes (settings and
-  per-title overrides) through `CONFIG SET present.mode` and
+  and style, geometry, colour, crop, aspect/fit, anisotropy, FXAA, downsampling,
+  preset path/parameters, present mode and HDR; `present.sink-mode` stays
+  launch-only.
+  The shell applies live aspect/fit changes (settings and per-title overrides)
+  through `DISPLAY ASPECT` when the manifest lists `present-aspect-fit`, and
+  live presentation mode and HDR changes through `CONFIG SET present.mode` and
   `CONFIG SET present.hdr*` when the manifest lists `present-mode-advanced` and
   `hdr`. The shell also maps the Vertical sync toggle in Auto mode to explicit
   `vsync`/`immediate` values and applies it live with the presentation mode.
@@ -475,6 +477,10 @@ return `ERR` with a stable status so the shell can degrade cleanly.
   shell's fit mode. Patch 0012 adds xbased's centered 1:1-pixel fit with
   crop/overscan clipping and integer-scale precedence; `XGridCore2HostTests`,
   shell launch-argument tests and xbased's `test_fit` cover the mapping.
+  `DISPLAY ASPECT <aspect> <fit>` applies the picture shape live through the
+  main-loop display pending queue, the manifest advertises
+  `present-aspect-fit`, and the shell applies settings and per-title aspect/fit
+  changes live when listed.
 - [x] Schedule librashader subframes for the CRT beam simulator on Core2:
   `xgrid2_preset.c` detects the beam preset path and counts the vblank's 2-8
   display refreshes per frame; while active Core2 sets xbased's subframe

@@ -924,6 +924,12 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
     }
 
     /// <inheritdoc />
+    public bool TrySetAspectFit(string aspect, string fit)
+    {
+        return _presentation.TrySetAspectFit(aspect, fit);
+    }
+
+    /// <inheritdoc />
     public bool TrySetCrop(int left, int right, int top, int bottom)
     {
         return _presentation.TrySetCrop(left, right, top, bottom);

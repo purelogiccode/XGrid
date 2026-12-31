@@ -121,6 +121,28 @@ internal sealed class RemotePresentation
                    + Number(overscan));
     }
 
+    /// <summary>
+    /// Selects the picture aspect ratio and fit mode. Unknown values fall back
+    /// to Auto and Scale.
+    /// </summary>
+    public bool TrySetAspectFit(string? aspect, string? fit)
+    {
+        string aspectValue = (aspect ?? string.Empty).Trim().ToLowerInvariant() switch
+        {
+            "native" => "native",
+            "4x3" or "4:3" => "4x3",
+            "16x9" or "16:9" => "16x9",
+            _ => "auto",
+        };
+        string fitValue = (fit ?? string.Empty).Trim().ToLowerInvariant() switch
+        {
+            "center" => "center",
+            "stretch" => "stretch",
+            _ => "scale",
+        };
+        return Send("DISPLAY ASPECT " + aspectValue + " " + fitValue);
+    }
+
     /// <summary>Selects per-edge cropping in console pixels.</summary>
     public bool TrySetCrop(int left, int right, int top, int bottom)
     {

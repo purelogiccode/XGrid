@@ -478,6 +478,9 @@ public sealed class CoreControlClientTests : IDisposable
         Assert.True(presentation.TrySetColorAdjust(10, 20, 30, 40));
         Assert.True(presentation.TrySetGeometry(true, -5));
         Assert.False(presentation.TrySetGeometry(true, 21));
+        Assert.True(presentation.TrySetAspectFit("4x3", "center"));
+        Assert.True(presentation.TrySetAspectFit("16x9", "stretch"));
+        Assert.True(presentation.TrySetAspectFit(null, null));
         Assert.True(presentation.TrySetCrop(8, 12, 4, 6));
         Assert.False(presentation.TrySetCrop(97, 0, 0, 0));
         Assert.True(presentation.TrySetAnisotropy(16));
@@ -502,6 +505,9 @@ public sealed class CoreControlClientTests : IDisposable
         Assert.Contains("DISPLAY FRAMESKIP 1", received, StringComparer.Ordinal);
         Assert.Contains("DISPLAY COLOR 10 20 30 40", received, StringComparer.Ordinal);
         Assert.Contains("DISPLAY GEOMETRY 1 -5", received, StringComparer.Ordinal);
+        Assert.Contains("DISPLAY ASPECT 4x3 center", received, StringComparer.Ordinal);
+        Assert.Contains("DISPLAY ASPECT 16x9 stretch", received, StringComparer.Ordinal);
+        Assert.Contains("DISPLAY ASPECT auto scale", received, StringComparer.Ordinal);
         Assert.Contains("DISPLAY CROP 8 12 4 6", received, StringComparer.Ordinal);
         Assert.Contains("DISPLAY ANISOTROPY 16", received, StringComparer.Ordinal);
         Assert.Contains("DISPLAY FXAA 1", received, StringComparer.Ordinal);

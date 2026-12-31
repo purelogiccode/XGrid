@@ -619,6 +619,23 @@ static void test_display(void)
     CHECK(xgrid2_control_parse_line("DISPLAY GEOMETRY 1 -20", &req) == 0);
     CHECK(req.id == XGRID_CMD_PRESENT_GEOMETRY && req.args[0] == 1 && req.args[1] == -20);
     xgrid2_control_request_clear(&req);
+    CHECK(xgrid2_control_parse_line("DISPLAY ASPECT auto scale", &req) == 0);
+    CHECK(req.id == XGRID_CMD_PRESENT_ASPECT && req.argc == 2 &&
+          req.args[0] == 0 && req.args[1] == 0);
+    xgrid2_control_request_clear(&req);
+    CHECK(xgrid2_control_parse_line("DISPLAY ASPECT 4x3 center", &req) == 0);
+    CHECK(req.id == XGRID_CMD_PRESENT_ASPECT && req.args[0] == 2 &&
+          req.args[1] == 1);
+    xgrid2_control_request_clear(&req);
+    CHECK(xgrid2_control_parse_line("DISPLAY ASPECT 16:9 stretch", &req) == 0);
+    CHECK(req.id == XGRID_CMD_PRESENT_ASPECT && req.args[0] == 3 &&
+          req.args[1] == 2);
+    xgrid2_control_request_clear(&req);
+    CHECK(xgrid2_control_parse_line("DISPLAY ASPECT 4:3 native", &req) != 0);
+    CHECK(xgrid2_control_parse_line("DISPLAY ASPECT 5x4 scale", &req) != 0);
+    CHECK(xgrid2_control_parse_line("DISPLAY ASPECT 4x3 stretchy", &req) != 0);
+    CHECK(xgrid2_control_parse_line("DISPLAY ASPECT auto", &req) != 0);
+    CHECK(xgrid2_control_parse_line("DISPLAY ASPECT auto scale extra", &req) != 0);
     CHECK(xgrid2_control_parse_line("DISPLAY ANISOTROPY 8", &req) == 0);
     CHECK(req.id == XGRID_CMD_PRESENT_ANISOTROPY && req.args[0] == 8);
     xgrid2_control_request_clear(&req);

@@ -633,13 +633,14 @@ that layer, and lets `CONFIG SET` and the `DISPLAY` commands update the command
 layer. `CONFIG GET`, `CONFIG SET key=value`, `CONFIG RESET [key]`, and the JSON
 `settings`/`strings` arrays with effective values and winning sources therefore
 match the primary core. Changes apply live for filter, frame-rate limit, frame
-skip, overlays and style, integer scale, overscan, colour, crop, anisotropy,
-FXAA, downsampling, preset/parameters, presentation mode and HDR output;
-`present.sink-mode` is fixed at launch. The shell applies live presentation
-mode and HDR changes (including per-title overrides) to a running Core2 through
-`CONFIG SET present.mode` and `CONFIG SET present.hdr*`, gated by the
-`present-mode-advanced` and `hdr` manifest features; the primary core keeps
-those settings launch-only. `XGridCore2HostTests` covers the
+skip, overlays and style, integer scale, overscan, colour, crop, aspect ratio,
+fit, anisotropy, FXAA, downsampling, preset/parameters, presentation mode and
+HDR output; `present.sink-mode` is fixed at launch. The shell applies live
+aspect-ratio and fit changes (including per-title overrides) through `DISPLAY
+ASPECT`, gated by `present-aspect-fit`, and live presentation mode and HDR
+changes through `CONFIG SET present.mode` and `CONFIG SET present.hdr*`, gated
+by `present-mode-advanced` and `hdr`; the primary core keeps those settings
+launch-only. `XGridCore2HostTests` covers the
 command parser and the shared resolver compatibility path (JSON, layers,
 strings, config events); `scripts/core2-smoke.ps1` exercises `CONFIG` over both
 transports.
@@ -973,7 +974,11 @@ one frame line per window pixel instead of scaling to the window, and `stretch`
 fills the window as before. xbased patch 0012 adds the centered fit to
 `HleFitIn`/`hle_fit` with crop, overscan, window clipping and integer-scale
 precedence; `test_fit` covers those cases, and `XGridCore2HostTests` plus the
-shell launch-argument tests cover the CLI and argument mapping.
+shell launch-argument tests cover the CLI and argument mapping. Live changes
+use `DISPLAY ASPECT <auto|native|4x3|16x9> <scale|center|stretch>`, applied on
+the main loop with the other display pending settings; the manifest advertises
+`present-aspect-fit`, and the shell applies aspect/fit changes and per-title
+overrides live when listed.
 
 Core2 schedules librashader subframes for the CRT beam simulator preset.
 `core/xgrid2/xgrid2_preset.c` recognizes the beam preset file name and counts

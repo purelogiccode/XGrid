@@ -75,7 +75,8 @@ an SDR intermediate, encodes that image in the final presenter pass, and keeps
 screenshots, recordings, frame hashes and headless captures SDR-identical. Core2 supports
 the **Aspect ratio** choices (Auto, Native, 4:3 and 16:9) and **Fit mode**
 choices (Scale, Center and Stretch), including centered 1:1-pixel presentation
-and native pixel aspect ratio.
+and native pixel aspect ratio; aspect ratio and fit changes apply live through
+`DISPLAY ASPECT` when its manifest lists `present-aspect-fit`.
 
 ## Shader presets
 

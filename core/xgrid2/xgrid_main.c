@@ -286,6 +286,9 @@ typedef struct HostDisplayPending {
     bool geometry_set;
     int integer_scale;
     int overscan;
+    bool aspect_set;
+    int aspect;
+    int fit;
     bool anisotropy_set;
     int anisotropy;
     bool filter_set;
@@ -2041,6 +2044,16 @@ static void apply_display_pending(void)
     if (p.crop_set) {
         nc_present_set_crop(p.crop[0], p.crop[1], p.crop[2], p.crop[3]);
     }
+    if (p.aspect_set) {
+        int aspect = p.aspect;
+        bool center = p.fit == 1 && aspect != NC_ASPECT_STRETCH;
+        if (p.fit == 2) {
+            aspect = NC_ASPECT_STRETCH;
+            center = false;
+        }
+        nc_present_set_aspect(aspect);
+        nc_present_set_center_fit(center);
+    }
     if (p.fxaa >= 0) {
         nc_present_set_fxaa(p.fxaa != 0);
     }
@@ -3283,6 +3296,14 @@ static bool control_apply_command(const char *line, char **reply, bool *close_co
         setting_set_command_int(XGRID_SETTING_PRESENT_INTEGER_SCALE,
                                 req.args[0] != 0 ? 1 : 0);
         setting_set_command_int(XGRID_SETTING_PRESENT_OVERSCAN, req.args[1]);
+        break;
+    case XGRID_CMD_PRESENT_ASPECT:
+        pthread_mutex_lock(&g_display_lock);
+        g_display_pending.aspect_set = true;
+        g_display_pending.aspect = req.args[0];
+        g_display_pending.fit = req.args[1];
+        g_display_pending.dirty = true;
+        pthread_mutex_unlock(&g_display_lock);
         break;
     case XGRID_CMD_PRESENT_ANISOTROPY:
         pthread_mutex_lock(&g_display_lock);

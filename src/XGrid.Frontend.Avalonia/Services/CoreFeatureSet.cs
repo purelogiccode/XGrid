@@ -103,6 +103,9 @@ public static class CoreFeature
     /// <summary>Presentation modes beyond Auto and VSync.</summary>
     public const string PresentModeAdvanced = "present-mode-advanced";
 
+    /// <summary>Live aspect-ratio and fit-mode changes (Core2).</summary>
+    public const string PresentAspectFit = "present-aspect-fit";
+
     /// <summary>Exclusive fullscreen presentation.</summary>
     public const string ExclusiveFullscreen = "exclusive-fullscreen";
 
@@ -332,6 +335,9 @@ public sealed class CoreFeatureSet
 
     /// <summary>Gets a value indicating whether the core supports advanced presentation modes.</summary>
     public bool SupportsAdvancedPresentModes => Has(CoreFeature.PresentModeAdvanced);
+
+    /// <summary>Gets a value indicating whether the core applies aspect and fit changes live.</summary>
+    public bool SupportsPresentAspectFit => Has(CoreFeature.PresentAspectFit);
 
     /// <summary>Gets a value indicating whether the core supports exclusive fullscreen.</summary>
     public bool SupportsExclusiveFullscreen => Has(CoreFeature.ExclusiveFullscreen);
