@@ -1253,8 +1253,8 @@ than by release. Effort is S (days), M (weeks) or L (months).
       tests and live headless dump/replacement runs on primary OpenGL, primary
       Vulkan and Core2 cover the feature.
 - [x] **Direct Chihiro GD-ROM launch (M)** - cue/bin, CHD, ZIP, XBOXOG ISO and
-      FATX `.bin`; converts on first launch with the saved MAME key and caches
-      the FATX image.
+      FATX `.bin`; the shell resolves the source, asks for the MAME key once and
+      launches the Chihiro machine without a preparation step.
 - [x] **Core-native Chihiro GD-ROM mount (L)** - boot and decrypt the disc in
       the core instead of preparing a cached netboot image. Cue/bin, CHD, ZIP
       and XBOXOG ISO sources mount directly into the DIMM with no converted
