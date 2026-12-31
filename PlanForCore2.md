@@ -295,7 +295,8 @@ return `ERR` with a stable status so the shell can degrade cleanly.
   `frame-hash`.
 - [x] Audio commands: `AUDIO` reports the active SDL backend; `AUDIO
   BACKEND` stores a backend choice for the next launch, `AUDIO DEVICE` stores
-  an SDL device name and updates the selected device, and `AUDIO REOPEN`
+  an SDL device name and updates the selected device (or clears it back to the
+  system default when no name is given), and `AUDIO REOPEN`
   rebuilds the running SDL output stream on the selected device (or the system
   default) through xbased patch 0039's `nc_audio_reopen()`, reporting 0 on
   success or -1 on failure, and switches a silently draining live run to a
@@ -303,8 +304,8 @@ return `ERR` with a stable status so the shell can degrade cleanly.
   current stream or drain pacing, and SDL device add/remove events reopen while
   a run is live; the manifest advertises
   `audio-reopen`, so changing **Output device** while a title runs switches the
-  stream live in the shell. Volume is the launch volume and pause uses the
-  playback `PAUSE` command.
+  stream live in the shell, including clearing it back to the system default.
+  Volume is the launch volume and pause uses the playback `PAUSE` command.
 - [x] WAV audio capture: `--audio-wav PATH` writes the mixed APU output as
   48 kHz 16-bit PCM WAV (stereo, or six-channel WAVE_FORMAT_EXTENSIBLE with
   5.1 surround) through xbased patch 0015; capture-only launches use SDL's

@@ -104,6 +104,54 @@ public sealed class Core2AudioShellTests : IDisposable
     }
 
     [Fact]
+    public void LiveAudioDeviceChange_ToSystemDefault_ReopensTheStream()
+    {
+        var store = new SettingsStore(_directory);
+        EmulatorSettings saved = store.Load();
+        saved.Audio.Device = "USB Headset";
+        store.Save(saved);
+
+        _headless.Run(() =>
+        {
+            var shell = new MainWindowViewModel();
+            try
+            {
+                string portPath = Path.Combine(_directory, "xemu", "xgrid-control.port");
+                string logPath = Path.Combine(_directory, "xemu", "xgrid.log");
+                StartGame(shell, portPath, logPath);
+
+                EmulatorSettings next = shell.Config.Clone();
+                next.Audio.Device = string.Empty;
+                Assert.True(shell.SaveSettings(next));
+
+                WaitForLog(
+                    portPath,
+                    logPath,
+                    "fake-core-audio: AUDIO REOPEN",
+                    "The shell did not ask Core2 to reopen its audio stream on the system default.");
+                WaitFor(
+                    shell,
+                    static value => value.LogEntries.Any(
+                        entry => entry.Message.Contains("switched live", StringComparison.Ordinal)),
+                    "The shell did not report the live audio device switch to the system default.");
+                string[] audioLines = ReadTextOrDefault(logPath).Split(
+                    ['\r', '\n'],
+                    StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+                Assert.Contains("fake-core-audio: AUDIO DEVICE", audioLines, StringComparer.Ordinal);
+                Assert.Contains("fake-core-audio: AUDIO REOPEN", audioLines, StringComparer.Ordinal);
+
+                shell.StopSessionCommand.Execute(null);
+                WaitForStop(shell, "The fake Core2 did not stop.");
+                return true;
+            }
+            finally
+            {
+                shell.Dispose();
+            }
+        });
+    }
+
+    [Fact]
     public void AudioDeviceChange_SkipsLiveReopen_WithoutTheAudioReopenFeature()
     {
         WriteManifest(

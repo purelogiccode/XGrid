@@ -908,8 +908,13 @@ static void test_audio(void)
     CHECK(req.text != NULL && strcmp(req.text, "USB Headset") == 0);
     xgrid2_control_request_clear(&req);
 
+    CHECK(xgrid2_control_parse_line("AUDIO DEVICE", &req) == 0);
+    CHECK(req.id == XGRID_CMD_AUDIO && req.argc == 1 && req.args[0] == 2 &&
+          req.result == XGRID2_RESULT_INT);
+    CHECK(req.text != NULL && strcmp(req.text, "") == 0);
+    xgrid2_control_request_clear(&req);
+
     CHECK(xgrid2_control_parse_line("AUDIO BACKEND", &req) != 0);
-    CHECK(xgrid2_control_parse_line("AUDIO DEVICE", &req) != 0);
     CHECK(xgrid2_control_parse_line("AUDIO REOPEN extra", &req) != 0);
     CHECK(xgrid2_control_parse_line("AUDIO BACKEND sdl extra", &req) != 0);
     CHECK(xgrid2_control_parse_line("AUDIO UNKNOWN", &req) != 0);
@@ -977,6 +982,13 @@ static void test_audio_module(void)
     CHECK(!xgrid2_audio_set_device(&audio, "bad\nname", &host));
     CHECK(strcmp(xgrid2_audio_device(&audio), "Speakers (USB Audio)") == 0);
     CHECK(state.set_calls == 1);
+
+    CHECK(xgrid2_audio_clear_device(&audio, &host));
+    CHECK(strcmp(xgrid2_audio_device(&audio), "") == 0);
+    CHECK(state.set_calls == 2);
+    CHECK(strcmp(state.device, "") == 0);
+    CHECK(xgrid2_audio_clear_device(&audio, NULL));
+    CHECK(!xgrid2_audio_clear_device(NULL, &host));
 
     state.reopen_result = true;
     CHECK(xgrid2_audio_reopen(&host));

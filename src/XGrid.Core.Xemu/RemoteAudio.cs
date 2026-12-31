@@ -33,11 +33,12 @@ internal sealed class RemoteAudio
     }
 
     /// <summary>Records a host audio device choice for the next launch.</summary>
+    /// <param name="device">Backend device name; empty selects the system default.</param>
     public bool TrySetDevice(string device)
     {
-        // An empty device means "system default", which needs no core request.
-        return !string.IsNullOrWhiteSpace(device)
-               && _client.Send("AUDIO DEVICE " + device.Trim()).Ok;
+        string trimmed = string.IsNullOrWhiteSpace(device) ? string.Empty : device.Trim();
+        string command = trimmed.Length == 0 ? "AUDIO DEVICE" : "AUDIO DEVICE " + trimmed;
+        return _client.Send(command).Ok;
     }
 
     /// <summary>Reopens the running host output endpoint.</summary>

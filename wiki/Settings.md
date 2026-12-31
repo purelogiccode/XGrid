@@ -234,7 +234,7 @@ See [Network play](Network-Play).
   PipeWire, ALSA, OSS, sndio and JACK accept an optional device/server name.
   Core2 accepts an optional SDL device name when its manifest lists
   `audio-device`; with `audio-reopen`, changing it while a title runs switches
-  the stream live.
+  the stream live, including clearing it back to the system default.
 - **Shared-mode latency** - WASAPI only: 10 ms or 20 ms use the Windows
   low-latency engine when supported; 50 ms keeps the stable default buffer.
 - **Guest DSP**, **DSP JIT**, **HRTF**, **Volume limit**, **Voice workers**.

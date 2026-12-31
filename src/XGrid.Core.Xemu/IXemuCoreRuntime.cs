@@ -145,7 +145,10 @@ public interface IXemuCoreRuntime : IDisposable
     /// <summary>
     /// Records a host audio device choice for the next launch.
     /// </summary>
-    /// <param name="device">Backend-specific device or server name.</param>
+    /// <param name="device">
+    /// Backend-specific device or server name; empty selects the system
+    /// default on cores that support clearing a selected device.
+    /// </param>
     bool TrySetAudioDevice(string device);
 
     /// <summary>

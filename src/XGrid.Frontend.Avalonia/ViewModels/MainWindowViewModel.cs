@@ -2040,7 +2040,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         if (IsRunning && (audioBackendChanged || audioDeviceChanged))
         {
             bool stored = _core.TrySetAudioBackend(Config.Audio.Backend);
-            if (Config.Audio.Device.Length > 0)
+            bool core2Device = ActiveCoreFeatures.IsSecondaryCore
+                               && ActiveCoreFeatures.SupportsAudioDevice;
+            if (Config.Audio.Device.Length > 0 || core2Device)
             {
                 stored &= _core.TrySetAudioDevice(Config.Audio.Device);
             }
@@ -2052,11 +2054,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             bool sdlBackend = string.Equals(Config.Audio.Backend, AudioBackends.Auto, StringComparison.OrdinalIgnoreCase)
                               || string.Equals(Config.Audio.Backend, AudioBackends.Sdl, StringComparison.OrdinalIgnoreCase);
             bool liveCore2Device = stored
+                                   && core2Device
                                    && !audioBackendChanged
                                    && audioDeviceChanged
-                                   && Config.Audio.Device.Length > 0
                                    && sdlBackend
-                                   && ActiveCoreFeatures.SupportsAudioDevice
                                    && ActiveCoreFeatures.SupportsAudioReopen;
             bool reopened = false;
             if (wasapi || liveCore2Device)

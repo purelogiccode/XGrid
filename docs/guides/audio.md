@@ -102,8 +102,9 @@ during a run: frequency, buffer frames and duration, callback period, queued
 frames and underruns. **Output device** accepts an optional SDL playback device
 name (empty uses the system default; an unknown device logs a warning and falls
 back to the default). When the manifest lists `audio-reopen`, changing **Output
-device** while a title runs switches the stream live, and SDL device add/remove
-events reopen on the selected device. **Voice workers** maps 1 to 16 workers to
+device** while a title runs switches the stream live, including clearing the
+field back to the system default, and SDL device add/remove events reopen on
+the selected device. **Voice workers** maps 1 to 16 workers to
 xbased's voice-processor worker count through the `workers=` option (0 lets the
 core choose).
 

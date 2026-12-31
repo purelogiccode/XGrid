@@ -43,6 +43,10 @@ const char *xgrid2_audio_device(const Xgrid2Audio *audio);
 bool xgrid2_audio_set_device(Xgrid2Audio *audio, const char *name,
                              const Xgrid2AudioHost *host);
 
+/** Clears the selected device back to the system default. */
+bool xgrid2_audio_clear_device(Xgrid2Audio *audio,
+                               const Xgrid2AudioHost *host);
+
 /** Rebuilds the running output stream through the host callback. */
 bool xgrid2_audio_reopen(const Xgrid2AudioHost *host);
 

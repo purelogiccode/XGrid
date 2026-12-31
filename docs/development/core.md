@@ -849,9 +849,12 @@ does not apply to Null/WAV capture.
 Core2 rebuilds its running SDL output stream for a device change through
 `AUDIO DEVICE` and `AUDIO REOPEN` (xbased patch 0039). `core/xgrid2/xgrid2_audio.c/.h`
 owns the validated SDL device name: `AUDIO DEVICE NAME` stores it and updates
-xbased's `audio-device=` selection for later opens, while `AUDIO REOPEN` calls
-`nc_audio_reopen()`, which opens a new stream paused on the selected device (or
-the default) before destroying the old one and preserves the stream shape,
+xbased's `audio-device=` selection for later opens, while `AUDIO DEVICE` with
+no name clears the selection back to the system default (the shell sends it
+when **Output device** is cleared so the running stream can return to the
+default live). `AUDIO REOPEN` calls `nc_audio_reopen()`, which opens a new
+stream paused on the selected device (or the default) before destroying the
+old one and preserves the stream shape,
 gain, speed ratio and pause state. A failed open keeps the existing stream.
 A live run that had no stream and was draining silently switches to a stream
 when reopen succeeds, joining its drain thread first (xbased patch 0040); the

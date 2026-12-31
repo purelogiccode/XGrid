@@ -357,7 +357,7 @@ internal static class Program
                 Console.Error.Flush();
                 return "OK 1";
             case "DEVICE":
-                if (parts.Length < 3)
+                if (parts.Length < 2)
                 {
                     state.Error = "The audio device name is invalid.";
                     return "ERR -2";

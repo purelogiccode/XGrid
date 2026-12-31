@@ -585,11 +585,13 @@ public sealed class CoreControlClientTests : IDisposable
         Assert.Equal("wasapi", audio.GetBackendName());
         Assert.True(audio.TrySetBackend("wasapi"));
         Assert.True(audio.TrySetDevice("Speakers (Realtek)"));
+        Assert.True(audio.TrySetDevice(string.Empty));
         Assert.True(audio.TryReopen());
 
         Assert.Contains("AUDIO", received, StringComparer.Ordinal);
         Assert.Contains("AUDIO BACKEND wasapi", received, StringComparer.Ordinal);
         Assert.Contains("AUDIO DEVICE Speakers (Realtek)", received, StringComparer.Ordinal);
+        Assert.Contains("AUDIO DEVICE", received, StringComparer.Ordinal);
         Assert.Contains("AUDIO REOPEN", received, StringComparer.Ordinal);
     }
 

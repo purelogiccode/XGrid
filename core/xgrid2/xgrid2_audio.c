@@ -43,6 +43,19 @@ bool xgrid2_audio_set_device(Xgrid2Audio *audio, const char *name,
     return true;
 }
 
+bool xgrid2_audio_clear_device(Xgrid2Audio *audio,
+                               const Xgrid2AudioHost *host)
+{
+    if (audio == NULL) {
+        return false;
+    }
+    audio->device[0] = '\0';
+    if (host != NULL && host->set_device != NULL) {
+        host->set_device("", host->context);
+    }
+    return true;
+}
+
 bool xgrid2_audio_reopen(const Xgrid2AudioHost *host)
 {
     return host != NULL && host->reopen != NULL && host->reopen(host->context);

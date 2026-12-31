@@ -3201,7 +3201,13 @@ static bool control_apply_command(const char *line, char **reply, bool *close_co
             }
             break;
         case 2:
-            if (!xgrid2_audio_set_device(&g_audio, req.text, &g_audio_host)) {
+            if (req.text == NULL || req.text[0] == '\0') {
+                if (!xgrid2_audio_clear_device(&g_audio, &g_audio_host)) {
+                    resp.status = -2;
+                } else {
+                    resp.value = 1;
+                }
+            } else if (!xgrid2_audio_set_device(&g_audio, req.text, &g_audio_host)) {
                 resp.status = -2;
             } else {
                 resp.value = 1;
