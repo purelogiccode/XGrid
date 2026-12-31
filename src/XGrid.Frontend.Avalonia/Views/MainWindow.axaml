@@ -23,7 +23,7 @@
         <MenuItem Header="Open Disc..." InputGesture="Ctrl+O" Click="OnMenuOpenDisc"
                   ToolTip.Tip="Choose an ISO, CHD or ZArchive image. With the console running this swaps the disc." />
         <MenuItem Header="Open Chihiro GD-ROM..." Click="OnMenuOpenChihiroDisc"
-                  ToolTip.Tip="Launch a Chihiro cue/bin, CHD, ZIP, XBOXOG ISO or netboot image. A first launch prepares and caches the FATX image." />
+                  ToolTip.Tip="Launch a Chihiro cue/bin, CHD, ZIP, XBOXOG ISO or netboot image. The primary core reads the source directly into the DIMM." />
         <MenuItem Header="Choose Disc Image..." Click="OnMenuChooseDisc"
                   ToolTip.Tip="Select the disc image to boot." />
         <MenuItem Header="Eject Disc" InputGesture="Ctrl+E"

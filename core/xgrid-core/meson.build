@@ -57,6 +57,27 @@ xgrid_core_dep = declare_dependency(
   dependencies: [zlib, zstd, liblz4],
 )
 
+# miniz's ZIP reader for Chihiro source archives. Windows already links QEMU's
+# util/miniz object into qemuutil; use that header/library so only one miniz ABI
+# exists in the binary. Other hosts use the vendored libchdr miniz tree.
+if host_os == 'windows'
+  xgrid_miniz_dep = declare_dependency(
+    include_directories: include_directories('../util/miniz'),
+  )
+else
+  miniz_include = include_directories('thirdparty/libchdr/deps/miniz-3.1.2')
+  libminiz = static_library(
+    'xgrid_miniz',
+    files('thirdparty/libchdr/deps/miniz-3.1.2/miniz.c'),
+    include_directories: miniz_include,
+    c_args: ['-DMINIZ_NO_ZLIB_COMPATIBLE_NAMES'],
+  )
+  xgrid_miniz_dep = declare_dependency(
+    link_with: libminiz,
+    include_directories: miniz_include,
+  )
+endif
+
 # Versioned snapshot container: zlib payload compression and SHA-256 integrity
 # shared by both cores' save-state stores.
 xgrid_snapshot_format_lib = static_library('xgrid_snapshot_format',
@@ -176,6 +197,11 @@ system_ss.add(files(
   'media/xgrid-dvd-auth.c',
   'media/xgrid-dvd-auth-core.c',
 ))
+
+# Sega Chihiro direct source mount: decrypt a Redump cue/bin, CHD or ZIP into
+# the DIMM buffer, or synthesize the FATX volume from an XBOXOG ISO.
+system_ss.add(files('chihiro/xgrid-chihiro-disc.c'))
+system_ss.add(xgrid_miniz_dep)
 
 # Crash reports: a minidump on Windows, a backtrace and an OS core dump on
 # POSIX. The handler lives in the core because only the crashing process can

@@ -247,6 +247,8 @@ public static class XemuTomlWriter
                 AppendPath(text, "net_firmware_path", settings.ChihiroNetFirmwarePath);
             }
 
+            AppendPath(text, "disc_key_path", settings.ChihiroDiscKeyPath);
+
             AppendPath(text, "snapshot_store_path", settings.ChihiroSnapshotStorePath);
 
             ChihiroCardReaderSettings cards = settings.ChihiroCardReader;

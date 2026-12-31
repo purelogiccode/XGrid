@@ -42,7 +42,7 @@ did-not-launch, black-frame and no-capture outcomes.
 | Audio backend and device selection | Supported; the list comes from the core. WASAPI endpoints and DirectSound devices are enumerated, a missing selection falls back to the default, a host with no render endpoint discards audio instead of failing the launch, and WASAPI reopens the endpoint after a removal or default change |
 | Null audio sink for headless runs | Supported (automatic) |
 | Sega Chihiro netboot `.bin` images | Supported with the Chihiro machine; firmware and a FATX netboot image are required |
-| Sega Chihiro GD-ROM sources | Supported through **File → Open Chihiro GD-ROM...**; cue/bin, CHD, ZIP and XBOXOG ISO are prepared and cached on first launch, and a GD-ROM needs its MAME key ZIP |
+| Sega Chihiro GD-ROM sources | Supported through **File → Open Chihiro GD-ROM...**; the primary core mounts cue/bin, CHD, ZIP and XBOXOG ISO sources directly into the DIMM, and a GD-ROM needs its MAME key ZIP |
 | Chihiro cabinet controls, cards and force feedback | Supported; see [Chihiro controls](../guides/chihiro-controls.md) |
 | Four save-state slots | Supported through the core control channel |
 | Xbox memory units (XMU) | Supported on both cores: 8 MB FATX images (Core2 also reads 16 KiB-cluster images and mirrors attached cards into `xemu/mu/slotN` while writing back on eject/clean exit), attach/eject through the control channel, browse, export and edit; Core2 advertises `memory-units` and receives saved cards as `--mu PLAYER:SLOT:PATH` (patch 0025) |
@@ -83,9 +83,10 @@ did-not-launch, black-frame and no-capture outcomes.
 
 **FATX netboot `.bin` images** launch directly from the Library. Redump
 cue/bin sets, MAME `.chd` files, ZIPs and `XBOXOG - Chihiro` ISOs launch through
-**File → Open Chihiro GD-ROM...**; the first launch prepares a cached FATX image
-and later launches reuse it. A GD-ROM needs its MAME key ZIP. A `.bin` in the
-firmware folder is firmware, not a game.
+**File → Open Chihiro GD-ROM...**; the primary core reads the original source
+directly into the DIMM on each launch without writing a converted cache. A
+GD-ROM needs its MAME key ZIP. A `.bin` in the firmware folder is firmware, not
+a game.
 
 | Status | Titles |
 | --- | --- |
@@ -108,7 +109,7 @@ layout, conversion commands, cabinet settings and troubleshooting.
 | **Synthesized XDVDFS names** | File-tree ZArchives and extracted game folders use XDVDFS rules: Latin-1, up to 42 characters, no separators; folder files are limited to 4 GiB and symlinks are skipped. Entry-form ZArchives have no such name limit. |
 | **Custom soundtracks** | **Hard drive > Import music...** writes `ST.DB` and WMA songs to `E:\TDATA\FFFE0000\MUSIC` (up to 100 soundtracks, 500 songs each, names truncated to 31 UTF-16 characters). Non-WMA inputs need ffmpeg on `PATH`, beside XGrid or at `XGRID_FFMPEG`; readable WMA files can be copied without it. Console-created `MUSIC` is preserved as `MUSIC.console`. |
 | **Network play scope** | Two to four XGrid consoles can share one Ethernet segment through the lobby for Xbox System Link, or carry a two-cabinet Chihiro link through the lobby's TCP relay. System Link is not Xbox Live and does not provide deterministic lockstep; for Xbox Live use the **Xbox Live (Insignia)** profile on a normal launch (mutually exclusive with System Link). Three- or four-cabinet Chihiro links remain LAN/direct only. |
-| **Chihiro GD-ROM launch is cached** | The ported machine boots FATX images, not a GD-ROM drive. **File → Open Chihiro GD-ROM...** decrypts a cue/bin set, CHD, ZIP or XBOXOG ISO into `<data>/chihiro-cache/` on first launch and reuses it afterwards. A Redump/CHD source needs its MAME key ZIP; standalone conversion is still available in Settings or the CLI. |
+| **Chihiro GD-ROM launch reads the source directly** | The ported machine boots FATX images in DIMM, not a GD-ROM drive. **File → Open Chihiro GD-ROM...** mounts a cue/bin set, CHD, ZIP or XBOXOG ISO directly in the primary core on each launch; no converted cache is written. A Redump/CHD source needs its MAME key ZIP; standalone conversion is still available in Settings or the CLI. |
 | **Chihiro network titles need the network firmware** | Put `ver1305.bin` in the firmware folder. MJ2, MJ3, MJ3 Evolution and OutRun 2 SP check its version; the MJ titles then wait for their cabinet network. |
 | **Texture packs cover 2D swizzled color textures** | PNG/DDS replacement packs hash and substitute 2D swizzled color textures (up to 4096x4096, 64 MiB per replacement file); linear textures, border textures, cubemaps, volumes, depth textures and YUV video textures are skipped. Changes apply on the next launch. See [Texture packs](../guides/texture-packs.md). |
 | **Chihiro audio is incomplete** | Upstream xemu's Chihiro audio emulation can produce silence or missing effects. The WAV capture and the Xbox audio path work. |

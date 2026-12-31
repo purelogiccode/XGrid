@@ -137,6 +137,13 @@ tests = {
     '../../xgrid-core/textures/xgrid-texture-packs.c',
     xgrid_texture_packs_dep,
   ],
+  'test-xgrid-chihiro-disc': [
+    '../../xgrid-core/chihiro/xgrid-chihiro-disc.c',
+    '../../xgrid-core/block/xgrid-iso.c',
+    '../../hw/xbox/chihiro/chihiro-des.c',
+    xgrid_core_dep,
+    xgrid_miniz_dep,
+  ],
   'test-xgrid-hdd-mods': [
     testblock,
   ],

@@ -132,9 +132,9 @@ game folder or wrap a loose executable that is not `default.xbe` in an image.
 Yes, with **netboot `.bin` images** or **direct GD-ROM sources** and the Chihiro
 firmware. Open **Settings → System → Sega Chihiro**, choose the folder with the
 five firmware files, then launch a `.bin` from the Library. For a cue/bin set,
-CHD, ZIP or XBOXOG ISO, use **File → Open Chihiro GD-ROM...**; the first launch
-prepares and caches the FATX image. A GD-ROM needs its MAME key ZIP. Standalone
-conversion remains in Settings and the CLI. See
+CHD, ZIP or XBOXOG ISO, use **File → Open Chihiro GD-ROM...**; the primary core
+reads the source directly into the DIMM without a converted cache. A GD-ROM
+needs its MAME key ZIP. Standalone conversion remains in Settings and the CLI. See
 [Sega Chihiro](../guides/chihiro.md).
 
 ## Can I use a split CCI set?

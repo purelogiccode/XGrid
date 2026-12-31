@@ -104,6 +104,23 @@ public sealed class GameEntryTests : IDisposable
     }
 
     [Fact]
+    public void FromChihiroSource_ForcesTheMachineForDirectSources()
+    {
+        string path = Path.Combine(_root, "game.cue");
+        File.WriteAllBytes(path, []);
+
+        GameEntry? entry = GameEntry.FromChihiroSource(path, "Ghost Squad");
+
+        Assert.NotNull(entry);
+        Assert.Equal("Ghost Squad", entry.Title);
+        Assert.True(entry.ForceChihiro);
+        Assert.True(entry.IsChihiro);
+        Assert.True(entry.IsLaunchable);
+        Assert.Equal(GameFormat.Iso, entry.Format);
+        Assert.Equal(0u, entry.TitleId);
+    }
+
+    [Fact]
     public void FromFile_UsesAProbedIdentityWithoutOpeningTheImage()
     {
         string path = Path.Combine(_root, "probe-only.iso");

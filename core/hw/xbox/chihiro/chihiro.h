@@ -30,6 +30,13 @@ typedef struct USBDevice USBDevice;
 void chihiro_ide_interface_init(void);
 void chihiro_ide_load_rom(void);
 uint8_t *chihiro_fatx_get_buffer(uint32_t *out_size);
+/* True when the configured game image is a direct cue/bin, CHD, ZIP or XBOXOG
+ * ISO source the core mounts itself instead of a FATX .bin file. */
+bool chihiro_image_is_direct(void);
+/* Mounts the direct source into the DIMM buffer; false and a queued error
+ * when it cannot be read. */
+bool chihiro_direct_mount(uint8_t *destination, uint32_t destination_size,
+                          uint64_t *image_bytes_out);
 bool chihiro_ide_serve(int dma_cmd, uint32_t lba, int n,
                        QEMUSGList *sg, bool *irq);
 

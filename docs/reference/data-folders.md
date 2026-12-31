@@ -49,7 +49,6 @@ Override the log folder with `XGRID_LOG_DIRECTORY`. See
     catalog.json
     catalog.meta.json
     images/
-  chihiro-cache/                prepared Chihiro GD-ROM FATX images
   patches/                      user-supplied per-title JSON patches
     catalog/                    optional signed patch catalog (manifest + patches)
   mods/                         user-supplied community mods
@@ -102,7 +101,6 @@ Override the log folder with `XGRID_LOG_DIRECTORY`. See
 | `covers-cache/` | Yes | Rebuilt on the next catalog refresh. |
 | `covers/` | Only if you have copies | Local cover art is not downloaded again automatically. |
 | `covers/xgrid-custom/` | Only if you do not need imported covers | Managed `Set cover…` files; **Remove custom cover** deletes them safely. |
-| `chihiro-cache/` | Yes | Rebuilt on the next direct Chihiro GD-ROM launch. |
 | `patches/` | Only if you do not need the patches | User-supplied JSON files; toggles live in `xemu/xgrid-patches.json`. See [Per-title patches](../guides/patches.md). |
 | `patches/catalog/` | Only if you do not need the signed catalog | Optional offline `catalog.json`, `catalog.json.sig` and verified patch files. Never downloaded automatically; tampered or unsigned entries are refused. |
 | `mods/` | Only if you do not need your community mods | User-supplied `.ips`/`.JMP` patches and `mod.txt` + `files/` overlays under `<TITLEID>.<version>/`, `<TITLEID>/` or root `.JMP` files. Never bundled or downloaded; the core applies them in memory without editing the game image. See [Community mods](../guides/community-mods.md). |

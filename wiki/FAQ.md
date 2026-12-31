@@ -79,8 +79,9 @@ apply, and symlinks are skipped.
 
 Yes, with netboot `.bin` images or direct GD-ROM sources and the Chihiro
 firmware. Use **File → Open Chihiro GD-ROM...** for a cue/bin set, CHD, ZIP or
-XBOXOG ISO; the first launch caches the FATX image. A GD-ROM needs its MAME key
-ZIP. Standalone conversion remains in Settings and the CLI.
+XBOXOG ISO; the primary core reads the source directly into the DIMM without a
+converted cache. A GD-ROM needs its MAME key ZIP. Standalone conversion remains
+in Settings and the CLI.
 
 ## Can I use a split CCI set?
 

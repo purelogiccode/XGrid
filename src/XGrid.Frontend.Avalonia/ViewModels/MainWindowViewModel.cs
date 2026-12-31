@@ -2955,7 +2955,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             }
         }
 
-        string? problem = XemuLaunchPlan.DescribeProblem(effective, game?.LaunchPath, workingDirectory);
+        string? problem = XemuLaunchPlan.DescribeProblem(
+            effective,
+            game?.LaunchPath,
+            workingDirectory,
+            game?.ForceChihiro == true);
         if (problem is not null)
         {
             throw new XemuConfigurationException(problem);
@@ -2982,7 +2986,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             gameRegion: game?.GameRegion ?? 0,
             gameTitleId: game?.TitleId ?? 0,
             gameXbeTimestamp: game?.XbeTimestamp ?? 0,
-            gameXbeImageSize: game?.XbeImageSize ?? 0);
+            gameXbeImageSize: game?.XbeImageSize ?? 0,
+            forceChihiro: game?.ForceChihiro == true);
         _activeRenderer = launch.Renderer;
         _activeNetworkProfile = launch.NetworkProfile;
         _vulkanReadyRecorded = false;
@@ -5098,7 +5103,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         // game view.
         EmulatorSettings effective = ResolveEffectiveSettings(game, consumeRestartRenderer: false);
         string workingDirectory = Path.Combine(SettingsStore.ResolveDirectory(), "xemu");
-        string? problem = XemuLaunchPlan.DescribeProblem(effective, game?.LaunchPath, workingDirectory);
+        string? problem = XemuLaunchPlan.DescribeProblem(
+            effective,
+            game?.LaunchPath,
+            workingDirectory,
+            game?.ForceChihiro == true);
         if (problem is not null)
         {
             AddLog(LogLevel.Warning, "Power-on refused: " + problem, reportBug: false);
@@ -6357,9 +6366,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>
-    /// Public command: picks a Chihiro GD-ROM source, prepares its FATX image
-    /// (converting a cue/bin, CHD, ZIP or XBOXOG ISO when needed) and launches
-    /// it. The prepared image is cached; later launches reuse it.
+    /// Public command: picks a Chihiro GD-ROM source (cue, CHD, ZIP, XBOXOG
+    /// ISO or FATX netboot .bin) and launches its original path directly in
+    /// the core. A GD-ROM asks for its MAME key archive once and remembers the
+    /// choice; the core decrypts or builds the DIMM image itself.
     /// </summary>
     [RelayCommand]
     private async Task OpenChihiroDiscAsync()
@@ -6379,11 +6389,16 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         }
 
         string sourcePath = Path.GetFullPath(source);
-        string? key = null;
+        if (!ChihiroDiscSource.IsSource(sourcePath))
+        {
+            ShowToast("Choose a Chihiro .cue, .chd, .zip, ISO/XISO or .bin source.");
+            return;
+        }
+
         bool requiresKey;
         try
         {
-            requiresKey = ChihiroDiscCache.RequiresKey(sourcePath);
+            requiresKey = ChihiroDiscSource.RequiresKey(sourcePath);
         }
         catch (Exception exception) when (exception is IOException
                                               or UnauthorizedAccessException
@@ -6397,6 +6412,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
         if (requiresKey)
         {
+            string key;
             if (Config.Chihiro.DiscKeys.TryGetValue(sourcePath, out string? savedKey)
                 && !string.IsNullOrWhiteSpace(savedKey)
                 && File.Exists(savedKey))
@@ -6405,79 +6421,45 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             }
             else
             {
-                key = await Dialogs.PickFileAsync(
+                string? picked = await Dialogs.PickFileAsync(
                     "Choose the game's MAME key archive",
                     FileDialogService.KeyArchiveTypes);
-                if (string.IsNullOrWhiteSpace(key))
+                if (string.IsNullOrWhiteSpace(picked))
                 {
                     ShowToast("A Chihiro GD-ROM needs its MAME key archive.");
                     return;
                 }
+
+                key = Path.GetFullPath(picked);
+            }
+
+            Config.Chihiro.DiscKeys[sourcePath] = key;
+            try
+            {
+                _settingsStore.Save(Config);
+            }
+            catch (Exception exception) when (
+                exception is IOException or UnauthorizedAccessException)
+            {
+                AddLog(
+                    LogLevel.Warning,
+                    "The Chihiro key path could not be saved: " + exception.Message);
             }
         }
 
-        StatusText = "Preparing";
-        StatusDetail = "Reading " + Path.GetFileName(sourcePath);
-        AddLog(LogLevel.Info, "Preparing Chihiro GD-ROM " + Path.GetFileName(sourcePath) + "...");
-        try
+        string title = CoverMatcher.StripAnnotations(
+            Path.GetFileNameWithoutExtension(sourcePath));
+        GameEntry? entry = GameEntry.FromChihiroSource(sourcePath, titleOverride: title);
+        if (entry is null)
         {
-            string cacheDirectory = Path.Combine(
-                SettingsStore.ResolveDirectory(),
-                "chihiro-cache");
-            var progress = new Progress<double>(value =>
-            {
-                StatusDetail = "Preparing Chihiro image... " + value.ToString("P0", CultureInfo.CurrentCulture);
-            });
-            ChihiroDiscImage prepared = await Task.Run(
-                () => ChihiroDiscCache.Prepare(sourcePath, key, cacheDirectory, progress));
-
-            if (key is not null)
-            {
-                Config.Chihiro.DiscKeys[sourcePath] = key;
-                try
-                {
-                    _settingsStore.Save(Config);
-                }
-                catch (Exception exception) when (
-                    exception is IOException or UnauthorizedAccessException)
-                {
-                    AddLog(
-                        LogLevel.Warning,
-                        "The Chihiro key path could not be saved: " + exception.Message);
-                }
-            }
-
-            string title = CoverMatcher.StripAnnotations(
-                Path.GetFileNameWithoutExtension(sourcePath));
-            GameEntry? entry = GameEntry.FromFile(prepared.ImagePath, titleOverride: title);
-            if (entry is null)
-            {
-                throw new InvalidDataException(
-                    "The prepared Chihiro image could not be read.");
-            }
-
-            AddLog(
-                LogLevel.Info,
-                prepared.FromCache
-                    ? "Using the cached Chihiro image " + Path.GetFileName(prepared.ImagePath) + "."
-                    : "Chihiro image ready: " + Path.GetFileName(prepared.ImagePath) + ".");
-            StartGame(entry);
+            ShowToast("That Chihiro source could not be read.");
+            return;
         }
-        catch (Exception exception) when (exception is not OutOfMemoryException)
-        {
-            StatusText = "Idle";
-            StatusDetail = "Chihiro disc failed";
-            bool expected = exception is InvalidDataException
-                or IOException
-                or UnauthorizedAccessException
-                or ArgumentException
-                or XemuConfigurationException;
-            AddLog(
-                LogLevel.Error,
-                "Chihiro disc preparation failed: " + exception.Message,
-                reportBug: !expected);
-            ShowToast("Chihiro disc failed: " + exception.Message);
-        }
+
+        AddLog(
+            LogLevel.Info,
+            "Opening Chihiro source " + Path.GetFileName(sourcePath) + " directly in the core.");
+        StartGame(entry);
     }
 
     /// <summary>Public command: ejects the inserted disc while the console runs.</summary>

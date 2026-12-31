@@ -439,48 +439,68 @@ void xbox_init_common(MachineState *machine,
 
         chihiro_ide_load_rom();
 
-        /* Load pre-built FATX netboot image into DIMM buffer */
+        /* Load the game image into the DIMM buffer: a direct cue/bin, CHD,
+         * ZIP or XBOXOG ISO is mounted in place; a pre-built FATX netboot
+         * .bin is copied as before. */
         {
             const char *dvd = xemu_chihiro_image();
             if (dvd && strlen(dvd) > 0) {
                 uint32_t fs_size = 0;
                 uint8_t *fs_buf = chihiro_fatx_get_buffer(&fs_size);
                 if (fs_buf) {
-                    FILE *f = qemu_fopen(dvd, "rb");
-                    if (f) {
-                        uint8_t magic[4];
-                        if (fread(magic, 1, 4, f) == 4 &&
-                            memcmp(magic, "FATX", 4) == 0) {
-                            rewind(f);
-                            gint64 t0 = g_get_monotonic_time();
-                            struct stat st;
-                            fstat(fileno(f), &st);
-                            uint32_t file_size = (uint32_t)st.st_size;
-                            if (file_size > fs_size) file_size = fs_size;
-                            size_t nread = fread(fs_buf, 1, file_size, f);
-                            printf("Chihiro: FATX image loaded '%s'"
-                                   " (%zu bytes, %lld ms)\n",
-                                   dvd, nread,
-                                   (long long)(g_get_monotonic_time() - t0)
-                                   / 1000);
+                    uint32_t loaded_size = 0;
+                    bool loaded = false;
 
-                            /* The game executable, from the image's boot.id */
-                            for (uint32_t off = 0;
-                                 off + CHIHIRO_BOOTID_LEN <= file_size; off++) {
-                                char name[64];
-                                if (memcmp(fs_buf + off, "BTID", 4) == 0 &&
-                                    chihiro_bootid_executable(fs_buf + off, name,
-                                                              sizeof(name))) {
-                                    chihiro_set_game_executable(name);
-                                    break;
-                                }
-                            }
-                        } else {
-                            fprintf(stderr,
-                                    "Chihiro: '%s' is not a FATX image\n",
-                                    dvd);
+                    if (chihiro_image_is_direct()) {
+                        uint64_t image_bytes = 0;
+                        loaded = chihiro_direct_mount(fs_buf, fs_size,
+                                                      &image_bytes);
+                        if (loaded) {
+                            loaded_size = (uint32_t)image_bytes;
                         }
-                        fclose(f);
+                    } else {
+                        FILE *f = qemu_fopen(dvd, "rb");
+                        if (f) {
+                            uint8_t magic[4];
+                            if (fread(magic, 1, 4, f) == 4 &&
+                                memcmp(magic, "FATX", 4) == 0) {
+                                rewind(f);
+                                gint64 t0 = g_get_monotonic_time();
+                                struct stat st;
+                                fstat(fileno(f), &st);
+                                uint32_t file_size = (uint32_t)st.st_size;
+                                if (file_size > fs_size) file_size = fs_size;
+                                size_t nread = fread(fs_buf, 1, file_size, f);
+                                loaded_size = (uint32_t)nread;
+                                loaded = true;
+                                printf("Chihiro: FATX image loaded '%s'"
+                                       " (%zu bytes, %lld ms)\n",
+                                       dvd, nread,
+                                       (long long)(g_get_monotonic_time() - t0)
+                                       / 1000);
+                            } else {
+                                fprintf(stderr,
+                                        "Chihiro: '%s' is not a FATX image\n",
+                                        dvd);
+                            }
+                            fclose(f);
+                        } else {
+                            fprintf(stderr, "Chihiro: cannot open '%s'\n", dvd);
+                        }
+                    }
+
+                    if (loaded) {
+                        /* The game executable, from the image's boot.id */
+                        for (uint32_t off = 0;
+                             off + CHIHIRO_BOOTID_LEN <= loaded_size; off++) {
+                            char name[64];
+                            if (memcmp(fs_buf + off, "BTID", 4) == 0 &&
+                                chihiro_bootid_executable(fs_buf + off, name,
+                                                          sizeof(name))) {
+                                chihiro_set_game_executable(name);
+                                break;
+                            }
+                        }
                     }
                 }
                 /* The image's folder, where a boot.id file may sit

@@ -12,9 +12,10 @@ launch with a clear message before the core starts.
 > **Netboot images and direct GD-ROM sources.** XGrid boots Chihiro **`.bin`
 > netboot images** (raw FATX images). It can also launch a Redump `.cue`/`.bin`
 > set, MAME `.chd`, ZIP or `XBOXOG - Chihiro` ISO from **File → Open Chihiro
-> GD-ROM...**; the first launch prepares and caches the FATX image. A GD-ROM
-> needs the game's MAME key ZIP, which XGrid asks for once and remembers.
-> Standalone conversion remains in **Settings → System → Sega Chihiro**.
+> GD-ROM...**; the primary core reads the source directly into the DIMM without
+> a converted cache. A GD-ROM needs the game's MAME key ZIP, which XGrid asks
+> for once and remembers. Standalone conversion remains in **Settings → System
+> → Sega Chihiro**.
 
 ## What XGrid boots
 
@@ -51,8 +52,8 @@ ISO/ZIP sources; add the `Netboot` folder instead.
 4. Launch a netboot `.bin` from the Library, or use **File → Open Chihiro
    GD-ROM...** for a root ISO, ZIP, cue/bin set or CHD. The first GD-ROM launch
    reads the game's small MAME key ZIP; the XBOXOG ISO needs no key.
-5. A `.bin` or prepared Chihiro image selects the Chihiro machine for that
-   launch even if **Enable Chihiro** is off.
+5. A `.bin` or a source opened through **File → Open Chihiro GD-ROM...** selects
+   the Chihiro machine for that launch even if **Enable Chihiro** is off.
 
 ## Firmware
 
@@ -200,14 +201,12 @@ conversion step:
 2. A Redump cue/bin set, CHD or ZIP also needs the game's small MAME key ZIP.
    Pick it once; XGrid remembers the key for that source. An XBOXOG ISO needs
    no key.
-3. The first launch reads the disc, decrypts the FATX image and stores it under
-   `<data>/chihiro-cache/`. Later launches reuse the cache.
-4. The cached image is a normal netboot image. Delete the `chihiro-cache` folder
-   to force a fresh conversion, for example after replacing a disc or key.
-
-The cache is keyed by the source files, their sizes and timestamps, and the key
-archive. Changing any of them prepares a new image. The source files are never
-modified, and no key, firmware or game data is bundled with XGrid.
+3. The primary core reads the original source directly into the DIMM on every
+   launch: it decrypts the FATX image named by the key, or builds the FATX tree
+   from an XBOXOG ISO in memory. No converted image is written to the data
+   folder.
+4. The source and key are never modified, and no key, firmware or game data is
+   bundled with XGrid.
 
 Standalone conversion is still available in **Settings → System → Sega Chihiro
 → Convert ISO...** and **Convert GD-ROM...**, and through the CLI below.
@@ -234,8 +233,8 @@ renamed the executable. The output `.bin` is ready for the Library.
 ## Converting a GD-ROM
 
 The Redump cue/bin sets and MAME CHD sets are raw GD-ROM dumps. Direct launch
-uses the same converter and caches its result. To write a standalone `.bin`
-yourself, XGrid converts either form:
+reads them in the core with the same format handling. To write a standalone
+`.bin` yourself, XGrid converts either form:
 
 1. For a Redump set, extract the `.cue` and its `.bin` tracks into one folder.
    A MAME `.chd` is read directly.
@@ -319,9 +318,9 @@ boot-tested table.
 
 ## Limits
 
-- **GD-ROM launch uses a cached conversion.** The first launch decrypts the disc
-  into a FATX image under `<data>/chihiro-cache/`; it does not emulate a GD-ROM
-  drive. A matching MAME key ZIP is required and is not included.
+- **GD-ROM launch reads the source directly.** The core decrypts the disc into
+  the DIMM without emulating a GD-ROM drive and without writing a cached image.
+  A matching MAME key ZIP is required and is not included.
 - **Chihiro audio is incomplete.** Upstream xemu's Chihiro audio emulation can
   produce silence or missing effects. The host audio backend and the Xbox path
   work; the Chihiro APU stream is a known upstream limitation.
@@ -342,6 +341,7 @@ boot-tested table.
 | "Chihiro files not found" | All five required files are in the chosen folder and the names match the table above. Add `ver1305.bin` for MJ2/MJ3. |
 | "is not a Chihiro BIOS" | Use `chihiro_xbox_bios.bin`, not `Complex_4627.bin` or another Xbox BIOS. |
 | `is not a FATX image` | The `.bin` is a GD-ROM or encrypted image; use **File → Open Chihiro GD-ROM...** or convert it to netboot format first. |
+| `Chihiro could not read ...` or `did not produce a FATX image` | Check the source and MAME key ZIP, then choose the source again with **File → Open Chihiro GD-ROM...**. |
 | Stuck on SEGABOOT or a black screen | Check the core log for the media-board flash and the game's `boot.id`; a bad or missing image leaves SEGABOOT waiting. |
 | "Error 14" / "Network firmware version" | Put `ver1305.bin` in the firmware folder. MJ2 needs 12.06, MJ3 13.05. |
 | "Error 05" / region error | Try another **Region** in Settings; the game may not accept the cabinet's current region. |

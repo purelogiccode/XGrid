@@ -101,8 +101,15 @@ public sealed class GameEntry
         : Format is GameFormat.Iso or GameFormat.Chd or GameFormat.Cci
             or GameFormat.Zar or GameFormat.Folder or GameFormat.Bin;
 
-    /// <summary>Gets a value indicating whether this entry is a Chihiro netboot image.</summary>
-    public bool IsChihiro => Format == GameFormat.Bin;
+    /// <summary>
+    /// Gets a value indicating whether this entry was opened explicitly as a
+    /// Chihiro GD-ROM source (so its launch forces the Chihiro machine even
+    /// when Chihiro is disabled in Settings).
+    /// </summary>
+    public bool ForceChihiro { get; private set; }
+
+    /// <summary>Gets a value indicating whether this entry is a Chihiro launch.</summary>
+    public bool IsChihiro => ForceChihiro || Format == GameFormat.Bin;
 
     /// <summary>Gets the short format label.</summary>
     public string FormatText => Format switch
@@ -316,6 +323,28 @@ public sealed class GameEntry
             Log.Debug(exception, "Could not read disc {Path}", path);
             return null;
         }
+    }
+
+    /// <summary>
+    /// Creates a transient entry for a source opened through the Chihiro
+    /// GD-ROM picker. The core mounts the original source directly; no image
+    /// is converted or cached and the Chihiro machine is forced for the
+    /// launch.
+    /// </summary>
+    /// <param name="path">Cue, CHD, ZIP, XBOXOG ISO or FATX <c>.bin</c> source.</param>
+    /// <param name="titleOverride">Display title, or null to use the file name.</param>
+    /// <returns>The entry, or null when the source cannot be inspected.</returns>
+    public static GameEntry? FromChihiroSource(string path, string? titleOverride = null)
+    {
+        GameEntry? entry = FromFile(path, resolveTitleId: false, titleOverride: titleOverride);
+        if (entry is null)
+        {
+            return null;
+        }
+
+        entry.ForceChihiro = true;
+        entry._cacheIdentityResolved = true;
+        return entry;
     }
 
     /// <summary>

@@ -55,6 +55,7 @@
 #include "chihiro-netboard.h"
 #include "ui/xemu-notifications.h"
 #include "hw/xbox/nv2a/nv2a.h"
+#include "../../../xgrid-core/chihiro/xgrid-chihiro-disc.h"
 
 /*
  * Chihiro Mediaboard LPC I/O
@@ -217,6 +218,7 @@ char chihiro_game_dir[1024];   /* Game directory path (from dvd_path) */
 static char chihiro_save_path[2048];
 static bool chihiro_resolve_save_path(void);
 /* The DIMM's system area follows the save file (see the IDE map below). */
+static const char *chihiro_image_basename(void);
 static void chihiro_dimm_sys_load(void);
 static bool chihiro_dimm_sys_flush(void);
 static bool chihiro_dimm_sys_dirty;
@@ -409,6 +411,101 @@ static uint16_t mediaboard_net_firmware_version(void)
     return ver;
 }
 
+/* Direct Chihiro sources: cue/bin, CHD, ZIP and XBOXOG ISO are mounted by
+ * xgrid-chihiro-disc straight into the DIMM, with no shell-prepared cache. */
+static XGridChihiroDiscInfo chihiro_direct_info;
+static bool chihiro_direct_probed;
+static bool chihiro_direct_probe_ok;
+static bool chihiro_direct_mounted;
+static char chihiro_direct_error[256];
+
+bool chihiro_image_is_direct(void)
+{
+    return xgrid_chihiro_disc_is_source(xemu_chihiro_image());
+}
+
+static const char *chihiro_disc_key_path(void)
+{
+    const char *path = g_config.chihiro.roms.disc_key_path;
+    return (path && path[0]) ? path : NULL;
+}
+
+static bool chihiro_direct_ensure_probed(void)
+{
+    const char *path;
+
+    if (chihiro_direct_probed) {
+        return chihiro_direct_probe_ok;
+    }
+    chihiro_direct_probed = true;
+    chihiro_direct_probe_ok = false;
+    chihiro_direct_error[0] = '\0';
+    path = xemu_chihiro_image();
+    if (!xgrid_chihiro_disc_is_source(path)) {
+        snprintf(chihiro_direct_error, sizeof(chihiro_direct_error),
+                 "not a direct Chihiro source");
+    } else if (xgrid_chihiro_disc_probe(path, chihiro_disc_key_path(),
+                                        &chihiro_direct_info,
+                                        chihiro_direct_error,
+                                        sizeof(chihiro_direct_error))) {
+        chihiro_direct_probe_ok = true;
+    }
+
+    if (chihiro_direct_probe_ok) {
+        fprintf(stderr,
+                "Chihiro: direct source %s: %s, %llu MiB FATX, %llu MiB DIMM%s%s\n",
+                chihiro_image_basename(), chihiro_direct_info.loader,
+                (unsigned long long)(chihiro_direct_info.image_bytes >> 20),
+                (unsigned long long)(chihiro_direct_info.dimm_bytes >> 20),
+                chihiro_direct_info.key_source[0] ? ", key " : "",
+                chihiro_direct_info.key_source);
+    } else {
+        char msg[384];
+        fprintf(stderr, "Chihiro: cannot read direct source %s: %s\n",
+                chihiro_image_basename(), chihiro_direct_error);
+        snprintf(msg, sizeof(msg), "Chihiro could not read %s: %s",
+                 chihiro_image_basename(), chihiro_direct_error);
+        xemu_queue_error_message(msg);
+    }
+    return chihiro_direct_probe_ok;
+}
+
+bool chihiro_direct_mount(uint8_t *destination, uint32_t destination_size,
+                          uint64_t *image_bytes_out)
+{
+    const char *path = xemu_chihiro_image();
+    XGridChihiroDiscInfo info;
+    char error[256] = "";
+    gint64 t0;
+    char msg[384];
+
+    if (!chihiro_direct_ensure_probed()) {
+        return false;
+    }
+    memset(&info, 0, sizeof(info));
+    t0 = g_get_monotonic_time();
+    if (!xgrid_chihiro_disc_mount(path, chihiro_disc_key_path(), destination,
+                                  destination_size, &info, error,
+                                  sizeof(error))) {
+        fprintf(stderr, "Chihiro: cannot mount %s: %s\n",
+                chihiro_image_basename(), error);
+        snprintf(msg, sizeof(msg), "Chihiro could not mount %s: %s",
+                 chihiro_image_basename(), error);
+        xemu_queue_error_message(msg);
+        return false;
+    }
+    chihiro_direct_info = info;
+    chihiro_direct_mounted = true;
+    if (image_bytes_out) {
+        *image_bytes_out = info.image_bytes;
+    }
+    fprintf(stderr, "Chihiro: mounted %s directly (%llu MiB, %s, %lld ms)\n",
+            chihiro_image_basename(),
+            (unsigned long long)(info.image_bytes >> 20),
+            info.loader, (long long)(g_get_monotonic_time() - t0) / 1000);
+    return true;
+}
+
 /* The JP1/JP2 jumpers the kernel reads at SEGA_DIMM_SIZE: 0 is 128 MB, 3 is
  * 1024 MB (the setting's enum index). Past those, Auto: the smallest module
  * that holds the game's image (Gundam's 576 MiB needs 1024; the others fit
@@ -433,6 +530,25 @@ unsigned chihiro_dimm_factor(void)
     factor = SEGA_DIMM_SIZE_512M;
     const char *path = xemu_chihiro_image();
     int64_t size = -1;
+    if (path && path[0] && chihiro_image_is_direct()) {
+        if (chihiro_direct_ensure_probed()) {
+            for (unsigned i = SEGA_DIMM_SIZE_128M;
+                 i <= SEGA_DIMM_SIZE_1024M; i++) {
+                if (chihiro_direct_info.dimm_bytes ==
+                    (((uint64_t)128 << 20) << i)) {
+                    factor = i;
+                    break;
+                }
+            }
+            fprintf(stderr, "Chihiro: media board DIMM %u MB, worked out from "
+                    "the direct source %s\n", 128u << factor,
+                    chihiro_image_basename());
+        } else {
+            fprintf(stderr, "Chihiro: media board DIMM %u MB — the direct "
+                    "source could not be read\n", 128u << factor);
+        }
+        return factor;
+    }
     if (path && path[0]) {
         FILE *f = qemu_fopen(path, "rb");
         if (f) {
@@ -3474,6 +3590,60 @@ static uint64_t chihiro_fs_size(void)
     return (uint64_t)chihiro_mbcom_base() * 512;
 }
 
+/* The FATX root directory of an in-RAM mounted direct image. */
+static bool chihiro_read_bootid_from_buffer(const uint8_t *buf,
+                                            uint64_t buf_size, uint8_t *bid)
+{
+    uint32_t spc;
+    uint32_t root;
+    uint32_t cluster;
+    uint64_t entries;
+    uint64_t data;
+    uint64_t root_offset;
+    const uint8_t *dir;
+
+    if (buf_size < 4096 || memcmp(buf, "FATX", 4) != 0) {
+        return false;
+    }
+    spc = ldl_le_p(buf + 8);
+    root = ldl_le_p(buf + 12);
+    if (spc == 0 || spc > 128 || (spc & (spc - 1)) || root == 0) {
+        return false;
+    }
+    cluster = spc * 512;
+    entries = chihiro_fs_size() / cluster + 1;
+    data = 4096 + ROUND_UP(entries * (entries < 0xFFF0 ? 2 : 4), 4096);
+    root_offset = data + (uint64_t)(root - 1) * cluster;
+    if (root_offset > buf_size || cluster > buf_size - root_offset) {
+        return false;
+    }
+    dir = buf + root_offset;
+    for (uint32_t i = 0; i + 64 <= cluster; i += 64) {
+        const uint8_t *e = dir + i;
+        uint32_t first;
+        uint64_t offset;
+
+        if (e[0] == 0 || e[0] == 0xFF) {
+            break;
+        }
+        if (e[0] != 7 ||
+            g_ascii_strncasecmp((const char *)e + 2, "boot.id", 7) != 0) {
+            continue;
+        }
+        first = ldl_le_p(e + 0x2C);
+        if (first == 0) {
+            return false;
+        }
+        offset = data + (uint64_t)(first - 1) * cluster;
+        if (offset > buf_size || CHIHIRO_BOOTID_LEN > buf_size - offset) {
+            return false;
+        }
+        memcpy(bid, buf + offset, CHIHIRO_BOOTID_LEN);
+        return memcmp(bid, "BTID", 4) == 0;
+    }
+    return false;
+}
+
 /* boot.id, found as the kernel finds it (FatxMountVolume): in mbfs, a FAT of
  * one entry per cluster plus one (16-bit below 0xFFF0 entries, else 32-bit),
  * rounded up to a page, then the root directory; 64-byte entries (name
@@ -3484,6 +3654,13 @@ static bool chihiro_read_image_bootid(uint8_t *bid)
     const char *path = xemu_chihiro_image();
     if (!path || !path[0]) {
         return false;
+    }
+    if (chihiro_image_is_direct()) {
+        uint32_t fs_size = 0;
+        uint8_t *fs = chihiro_direct_mounted
+                          ? chihiro_fatx_get_buffer(&fs_size)
+                          : NULL;
+        return fs && chihiro_read_bootid_from_buffer(fs, fs_size, bid);
     }
     if (g_file_test(path, G_FILE_TEST_IS_DIR)) {
         char *bootid_path = g_strdup_printf("%s/boot.id", path);
@@ -3637,6 +3814,27 @@ static uint8_t *chihiro_dimm_read_image(uint64_t buf_size,
                                         uint64_t *file_size, uint32_t *crc)
 {
     const char *path = xemu_chihiro_image();
+    if (chihiro_image_is_direct()) {
+        XGridChihiroDiscInfo info;
+        char error[256] = "";
+        uint8_t *buf = g_malloc0(buf_size);
+
+        if (!chihiro_direct_ensure_probed() ||
+            !xgrid_chihiro_disc_mount(path, chihiro_disc_key_path(), buf,
+                                      (size_t)buf_size, &info, error,
+                                      sizeof(error))) {
+            if (error[0]) {
+                fprintf(stderr,
+                        "Chihiro: cannot re-read direct source %s: %s\n",
+                        chihiro_image_basename(), error);
+            }
+            g_free(buf);
+            return NULL;
+        }
+        *file_size = info.image_bytes;
+        *crc = crc32(0, buf, (uInt)info.image_bytes);
+        return buf;
+    }
     FILE *f = (path && path[0]) ? qemu_fopen(path, "rb") : NULL;
     if (!f) {
         return NULL;

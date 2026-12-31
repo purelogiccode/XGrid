@@ -201,6 +201,13 @@ public sealed record XemuLaunchSettings
     /// </summary>
     public string ChihiroNetFirmwarePath { get; init; } = string.Empty;
 
+    /// <summary>
+    /// Gets the MAME key ZIP that unlocks a direct Chihiro GD-ROM source
+    /// (cue/bin, CHD or ZIP) mounted by the core, or an empty string when no
+    /// key applies (XBOXOG ISO or FATX <c>.bin</c> netboot image).
+    /// </summary>
+    public string ChihiroDiscKeyPath { get; init; } = string.Empty;
+
     /// <summary>Gets the qcow2 file that holds the Chihiro snapshots.</summary>
     public string ChihiroSnapshotStorePath { get; init; } = string.Empty;
 
@@ -912,11 +919,17 @@ public sealed record XemuLaunchSettings
             RequireFile(errors, "SC EEPROM (pc20)", ChihiroPc20Path);
             if (string.IsNullOrWhiteSpace(DvdPath))
             {
-                errors.Add("The Chihiro netboot image (.bin) is not set.");
+                errors.Add("The Chihiro game image is not set.");
             }
             else if (!File.Exists(DvdPath))
             {
-                errors.Add($"The Chihiro netboot image does not exist: {DvdPath}");
+                errors.Add($"The Chihiro game image does not exist: {DvdPath}");
+            }
+
+            if (!string.IsNullOrWhiteSpace(ChihiroDiscKeyPath)
+                && !File.Exists(ChihiroDiscKeyPath))
+            {
+                errors.Add($"The Chihiro key archive was not found: {ChihiroDiscKeyPath}");
             }
 
             if (ChihiroLinkEnabled)

@@ -49,6 +49,11 @@ public static class XemuLaunchPlan
     /// XBE header image size used with the timestamp to invalidate a title's
     /// shader cache when the executable changes, or 0 when unknown.
     /// </param>
+    /// <param name="forceChihiro">
+    /// True when the source was opened explicitly as a Chihiro GD-ROM, so it
+    /// boots the Chihiro machine even when <see cref="ChihiroSettings.Enabled"/>
+    /// is off.
+    /// </param>
     public static XemuLaunchSettings Create(
         EmulatorSettings settings,
         string? discPath,
@@ -60,7 +65,8 @@ public static class XemuLaunchPlan
         uint gameRegion = 0,
         uint gameTitleId = 0,
         uint gameXbeTimestamp = 0,
-        uint gameXbeImageSize = 0)
+        uint gameXbeImageSize = 0,
+        bool forceChihiro = false)
     {
         ArgumentNullException.ThrowIfNull(settings);
 
@@ -116,7 +122,7 @@ public static class XemuLaunchPlan
         TexturePackLaunchSelection texturePacks = texturePacksSupported && gameTitleId != 0
             ? TexturePackCatalog.LoadSelectionsForLaunch(shellDataDirectory, gameTitleId)
             : TexturePackLaunchSelection.Empty;
-        bool chihiro = settings.Chihiro.Enabled || IsChihiroImage(dvd);
+        bool chihiro = forceChihiro || settings.Chihiro.Enabled || IsChihiroImage(dvd);
         string chihiroDirectory = settings.Chihiro.ResolveDirectory(settings.BiosPath);
         if (string.IsNullOrWhiteSpace(chihiroDirectory) && firmwareDirectory is not null)
         {
@@ -244,6 +250,9 @@ public static class XemuLaunchPlan
                 : string.Empty,
             ChihiroNetFirmwarePath = chihiro
                 ? ResolveChihiroOptional(chihiroDirectory, ChihiroSettings.NetFirmwareFileName, firmwareDirectory)
+                : string.Empty,
+            ChihiroDiscKeyPath = chihiro
+                ? ResolveChihiroDiscKey(settings, dvd)
                 : string.Empty,
             ChihiroSnapshotStorePath = chihiro
                 ? Path.Combine(workingDirectory, "chihiro_snapshots.qcow2")
@@ -418,7 +427,14 @@ public static class XemuLaunchPlan
     /// <param name="settings">Shell settings.</param>
     /// <param name="discPath">Disc to insert, or null.</param>
     /// <param name="workingDirectory">Core working directory.</param>
-    public static string? DescribeProblem(EmulatorSettings settings, string? discPath, string workingDirectory)
+    /// <param name="forceChihiro">
+    /// True when the source was opened explicitly as a Chihiro GD-ROM.
+    /// </param>
+    public static string? DescribeProblem(
+        EmulatorSettings settings,
+        string? discPath,
+        string workingDirectory,
+        bool forceChihiro = false)
     {
         ArgumentNullException.ThrowIfNull(settings);
 
@@ -439,7 +455,9 @@ public static class XemuLaunchPlan
         }
 
         bool xbased = CoreCapabilities.Read(core)?.IsXBased == true;
-        bool chihiro = settings.Chihiro.Enabled || IsChihiroImage(discPath ?? settings.DvdPath);
+        bool chihiro = forceChihiro
+                       || settings.Chihiro.Enabled
+                       || IsChihiroImage(discPath ?? settings.DvdPath);
         if (xbased && chihiro)
         {
             return "The secondary xbased core does not support Sega Chihiro yet.";
@@ -450,7 +468,13 @@ public static class XemuLaunchPlan
             return "Choose a BIOS image first.";
         }
 
-        XemuLaunchSettings launch = Create(settings, discPath, 640, 480, workingDirectory);
+        XemuLaunchSettings launch = Create(
+            settings,
+            discPath,
+            640,
+            480,
+            workingDirectory,
+            forceChihiro: forceChihiro);
         IReadOnlyList<string> errors = launch.Validate();
         if (errors.Count > 0)
         {
@@ -693,6 +717,19 @@ public static class XemuLaunchPlan
     {
         string path = ResolveChihiro(directory, fileName, firmwareDirectory);
         return File.Exists(path) ? path : string.Empty;
+    }
+
+    private static string ResolveChihiroDiscKey(EmulatorSettings settings, string? imagePath)
+    {
+        if (string.IsNullOrWhiteSpace(imagePath)
+            || settings.Chihiro.DiscKeys is not { } keys
+            || !keys.TryGetValue(imagePath, out string? key)
+            || string.IsNullOrWhiteSpace(key))
+        {
+            return string.Empty;
+        }
+
+        return key;
     }
 
     /// <summary>

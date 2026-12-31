@@ -69,9 +69,10 @@ folder and select it in **Settings → System → Sega Chihiro**.
 
 XGrid boots Chihiro **FATX `.bin` netboot images** and **direct GD-ROM
 sources**. Choose **File → Open Chihiro GD-ROM...** for a cue/bin set, CHD, ZIP
-or XBOXOG ISO; the first launch prepares and caches the FATX image. A GD-ROM
-needs the matching MAME key ZIP, asked for once. The Settings converter remains
-available for standalone output. Without `ver1305.bin`, network titles report
+or XBOXOG ISO; the primary core reads the source directly into the DIMM without
+a converted cache. A GD-ROM needs the matching MAME key ZIP, asked for once.
+The Settings converter remains available for standalone output. Without
+`ver1305.bin`, network titles report
 the older board version; MJ2/MJ3, OutRun 2 SP and Gundam need it. See the
 [Sega Chihiro guide](../guides/chihiro.md) for setup, cabinet, light-gun and
 linked-cabinet details.
@@ -86,7 +87,7 @@ linked-cabinet details.
 | **ZArchive (`.zar`)** | Yes | Entry form or file-tree form. |
 | **Game folder (`default.xbe`)** | Yes | Extracted game; synthesized XDVDFS volume read from the host files. |
 | **Chihiro `.bin`** | Yes | Sega Chihiro netboot image; not an Xbox disc. |
-| **Chihiro `.cue`/`.chd`/`.zip`** | File menu | Prepared and cached by **File → Open Chihiro GD-ROM...**; key needed for a GD-ROM. |
+| **Chihiro `.cue`/`.chd`/`.zip`** | File menu | Mounted directly by **File → Open Chihiro GD-ROM...**; key needed for a GD-ROM. |
 | **XBE** | Inspect only | A loose executable is not bootable on its own unless it is a game folder's `default.xbe`. |
 
 See [Media formats](../guides/media.md).

@@ -98,10 +98,10 @@ folder from **Settings → System → Sega Chihiro**. Netboot images normally st
 with the ASCII bytes `FATX`.
 
 **File → Open Chihiro GD-ROM...** also accepts a Redump `.cue`/`.bin` set, a
-MAME `.chd`, a ZIP or an `XBOXOG - Chihiro` ISO. The first launch prepares and
-caches the FATX image under `<data>/chihiro-cache/`; later launches reuse it. A
-Redump or CHD source needs the game's small MAME key ZIP, which XGrid asks for
-once and remembers.
+MAME `.chd`, a ZIP or an `XBOXOG - Chihiro` ISO. The primary core reads the
+source directly into the DIMM on every launch; no converted image is written to
+the data folder. A Redump or CHD source needs the game's small MAME key ZIP,
+which XGrid asks for once and remembers.
 
 Standalone conversion remains in Settings or the CLI: an Xbox-format Chihiro
 ISO uses `XGrid.Cli chihiro-netboot`; a Redump cue/bin set or MAME `.chd` uses

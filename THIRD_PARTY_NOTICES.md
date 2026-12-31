@@ -116,19 +116,20 @@ memory-backed block driver `core/block/blkmemory.c` is GPL-2.0-or-later and
 comes from the same lineage (originally espes / IBM). `core/xemu-patches/0018-core-chihiro.patch`
 records the changes to the vendored xemu tree.
 
-The Chihiro netboot converters are part of XGrid. The Redump GD-ROM
-converter (`src/XGrid.XboxFs/ChihiroRedumpConverter.cs`) is an independent
-C# implementation of the format used by the MIT-licensed
+The Chihiro netboot converters and direct source mount are part of XGrid. The
+Redump GD-ROM converter (`src/XGrid.XboxFs/ChihiroRedumpConverter.cs`) and the
+core-native mount (`core/xgrid-core/chihiro/xgrid-chihiro-disc.c`, `.h`) are
+independent implementations of the format used by the MIT-licensed
 `chihiro-netboot` tool (Tovarichtch/chihiro-netboot, based on JayFoxRox's
-Chihiro-Tools); its format and DES byte-swap scheme follow that tool, and
-its MIT notice is kept in the file. XGrid ships no game keys, GD-ROM data or
-firmware.
+Chihiro-Tools); their format and DES byte-swap scheme follow that tool, and
+its MIT notice is kept in the converter file. XGrid ships no game keys,
+GD-ROM data or firmware.
 
 Vendored inside the core additions:
 
 | Package | Version | License | Use |
 |---|---|---|---|
-| libchdr | 0.3.0 | BSD-3-Clause (Copyright Romain Tisserand) | CHD hunk decoding behind `block/xgridchd.c`; ships its LZMA decoder, zlib/zstd come from the host. |
+| libchdr | 0.3.0 | BSD-3-Clause (Copyright Romain Tisserand) | CHD hunk decoding behind `block/xgridchd.c` and the Chihiro direct source mount (`xgrid-core/chihiro/`); ships its LZMA decoder, zlib/zstd come from the host. |
 | libCCI | 0.1.0 | GPL-2.0-or-later (Copyright Team-Resurgent) | CCI header/index and LZ4 sector decoding behind `block/xgridcci.c`; built against the host LZ4. |
 | stb_image_write | 1.16 | Public domain OR MIT (Copyright Sean Barrett) | Baseline JPEG encoding for the MJPEG AVI fallback recorder and canonical PNG texture dumps (`xgrid-core/record/`, `xgrid-core/textures/`); vendored as a single header. |
 | stb_image | 2.30 | Public domain OR MIT (Copyright Sean Barrett) | PNG decoding for replacement texture packs (`xgrid-core/thirdparty/stb_image/`, `xgrid-core/textures/`); vendored as a single header with PNG-only build flags. |
@@ -141,8 +142,10 @@ Vendored inside the core additions:
 | librashader C headers | 0.12.0 (API 5, ABI 2) | MIT (Copyright 2022 chyyran) | Runtime-loaded Vulkan shader-preset interface (`ui/xemu-vk-present.cc`); `librashader.h`, `librashader_ld.h` with XGrid's guarded loader hook, and `LICENSE` are vendored under `core/xgrid-core/thirdparty/librashader/`. The librashader runtime is MPL-2.0, loaded dynamically, and is not linked or committed to the repository. |
 
 libchdr's source tree also contains miniz 3.1.2 (MIT) and a single-file zstd
-1.6.0 decoder (BSD-3-Clause). The XGrid build compiles only the LZMA decoder and
-uses the host zlib/zstd; the copies remain in the corresponding source tree.
+1.6.0 decoder (BSD-3-Clause). The XGrid build compiles the LZMA decoder, uses
+host zlib/zstd and uses miniz for ZIP-wrapped Chihiro sources on non-Windows
+hosts (Windows uses QEMU's bundled `util/miniz`); the zstd copy remains in the
+source tree.
 
 The hardware encoder backends load the vendor runtime at run time from the host
 OS or driver (`nvEncodeAPI64.dll`/CUDA, `amfrt64.dll` or `libamfrt64.so.1`,
