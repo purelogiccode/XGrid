@@ -18,9 +18,9 @@ namespace XGrid.XboxFs;
 /// </summary>
 public static class XboxSaveImporter
 {
-    private const int MaxDepth = 28;
-    private const int MaxContentMetaBytes = 1024 * 1024;
-    private const int ContentMetaResignDepth = 4;
+    internal const int MaxDepth = 28;
+    internal const int MaxContentMetaBytes = 1024 * 1024;
+    internal const int ContentMetaResignDepth = 4;
 
     /// <summary>
     /// Imports the UDATA and TDATA trees from an xemu hard-disk image named by
@@ -39,20 +39,39 @@ public static class XboxSaveImporter
         ArgumentException.ThrowIfNullOrWhiteSpace(destinationHddPath);
         ArgumentNullException.ThrowIfNull(options);
 
+        var warnings = new List<string>();
+        DestinationKeySet destination = LoadDestinationKeys(options, warnings, requireCertificateKey: true);
+        using XemuSaveSource source = LoadXemuSaveSource(xemuConfigPath, destinationHddPath, warnings);
+
+        return ImportSaveTitles(
+            destinationHddPath,
+            source.Titles,
+            source.Source,
+            destination,
+            options,
+            warnings);
+    }
+
+    internal static XemuSaveSource LoadXemuSaveSource(
+        string xemuConfigPath,
+        string? destinationHddPath,
+        List<string> warnings)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(xemuConfigPath);
+        ArgumentNullException.ThrowIfNull(warnings);
+
         XemuConfiguration config = XemuConfiguration.Read(xemuConfigPath);
         if (string.IsNullOrWhiteSpace(config.HddPath))
         {
             throw new InvalidDataException("xemu's configuration names no hard-disk image (hdd_path).");
         }
 
-        if (SamePath(config.HddPath, destinationHddPath))
+        if (!string.IsNullOrWhiteSpace(destinationHddPath) && SamePath(config.HddPath, destinationHddPath))
         {
             throw new InvalidOperationException(
                 "The source and destination hard-disk images must be different files.");
         }
 
-        var warnings = new List<string>();
-        DestinationKeySet destination = LoadDestinationKeys(options, warnings, requireCertificateKey: true);
         if (string.IsNullOrWhiteSpace(config.EepromPath) || !File.Exists(config.EepromPath))
         {
             throw new FileNotFoundException(
@@ -65,31 +84,35 @@ public static class XboxSaveImporter
             config.BootRomPath,
             config.FlashRomPath,
             "xemu's BIOS",
-            warnings);
+            warnings,
+            out bool fromBios);
         SourceKeySet source = new(
             sourceEeprom.HdKey,
             sourceEeprom.MacAddress,
             sourceCertificate,
-            HasEeprom: true);
+            HasEeprom: true,
+            CertificateFromBios: fromBios);
 
-        using XboxHddImage sourceHdd = XboxHddImage.Open(config.HddPath);
-        XboxHddPartition sourcePartition = sourceHdd.FindPartition("E")
-            ?? throw new InvalidDataException("xemu's hard-disk image has no E: partition.");
-        FatxFileSystem sourceVolume = sourceHdd.OpenVolume(sourcePartition);
-        List<SaveTitleSource> titles = ResolveFatxSaveTitles(sourceVolume);
-        if (titles.Count == 0)
+        XboxHddImage sourceHdd = XboxHddImage.Open(config.HddPath);
+        try
         {
-            throw new InvalidDataException(
-                "No UDATA or TDATA title folders were found in xemu's hard-disk image.");
-        }
+            XboxHddPartition sourcePartition = sourceHdd.FindPartition("E")
+                ?? throw new InvalidDataException("xemu's hard-disk image has no E: partition.");
+            FatxFileSystem sourceVolume = sourceHdd.OpenVolume(sourcePartition);
+            List<SaveTitleSource> titles = ResolveFatxSaveTitles(sourceVolume);
+            if (titles.Count == 0)
+            {
+                throw new InvalidDataException(
+                    "No UDATA or TDATA title folders were found in xemu's hard-disk image.");
+            }
 
-        return ImportSaveTitles(
-            destinationHddPath,
-            titles,
-            source,
-            destination,
-            options,
-            warnings);
+            return new XemuSaveSource(titles, source, sourceHdd);
+        }
+        catch
+        {
+            sourceHdd.Dispose();
+            throw;
+        }
     }
 
     /// <summary>
@@ -178,7 +201,7 @@ public static class XboxSaveImporter
                 + "$c/$u, or a download folder with ContentMeta.xbx).");
         }
 
-        var transaction = new ImportTransaction(
+        var transaction = new FatxImportTransaction(
             options.OverwriteExisting,
             options.Limits ?? XboxHddLimits.Default);
         var touchedTitles = new Dictionary<uint, string>();
@@ -190,49 +213,16 @@ public static class XboxSaveImporter
             {
                 FatxFileSystem volume = image.OpenVolume(partition);
                 transaction.Begin(image.Disk, volume);
-                string tdataName = transaction.EnsureDirectory("\\", "TDATA");
-                string tdataPath = CombinePath("\\", tdataName);
-                foreach (ContentImportAction action in actions)
-                {
-                    string titleName = transaction.EnsureDirectory(
-                        tdataPath,
-                        action.TitleId.ToString("x8", CultureInfo.InvariantCulture));
-                    string titlePath = CombinePath(tdataPath, titleName);
-                    string destinationPath = titlePath;
-                    if (!string.IsNullOrEmpty(action.Subfolder))
-                    {
-                        destinationPath = CombinePath(
-                            titlePath,
-                            transaction.EnsureDirectory(titlePath, action.Subfolder));
-                    }
-                    else if (!string.IsNullOrEmpty(action.SingleDownloadFolder))
-                    {
-                        string contentPath = CombinePath(
-                            titlePath,
-                            transaction.EnsureDirectory(titlePath, "$c"));
-                        destinationPath = CombinePath(
-                            contentPath,
-                            transaction.EnsureDirectory(contentPath, action.SingleDownloadFolder));
-                    }
-
-                    CopyContentDirectory(transaction, action.Source, destinationPath);
-                    touchedTitles[action.TitleId] = titlePath;
-                }
-
-                if (transaction.FilesImported == 0)
-                {
-                    throw new InvalidDataException(
-                        "No downloads or updates were found in the folder.");
-                }
-
+                CopyContentActions(transaction, actions, touchedTitles);
                 transaction.Commit();
                 foreach (string titlePath in touchedTitles.Values.Distinct(StringComparer.OrdinalIgnoreCase))
                 {
-                    ResignContentMetaTree(
-                        transaction,
+                    transaction.ResignContentMetaTree(
                         destinationHdKey,
                         titlePath,
-                        depth: 0);
+                        ContentMetaResignDepth,
+                        MaxContentMetaBytes,
+                        markInstalled: false);
                 }
 
                 transaction.Commit();
@@ -260,14 +250,7 @@ public static class XboxSaveImporter
         XboxSaveImportOptions options,
         List<string> warnings)
     {
-        XboxTitleKeyCatalog catalog = options.TitleKeys
-            ?? XboxTitleKeyCatalog.Scan(options.TitleSearchFolders, options.TitleSearchFiles);
-        XboxHmacKey? sourceHmac = source.HdKey is { Length: 16 }
-            ? XboxHmacKey.FromKey(source.HdKey)
-            : null;
-        XboxHmacKey destinationHmac = XboxHmacKey.FromKey(destination.HdKey);
-
-        var transaction = new ImportTransaction(
+        var transaction = new FatxImportTransaction(
             options.OverwriteExisting,
             options.Limits ?? XboxHddLimits.Default);
         var missingTitles = new HashSet<uint>();
@@ -280,47 +263,15 @@ public static class XboxSaveImporter
             {
                 FatxFileSystem volume = image.OpenVolume(partition);
                 transaction.Begin(image.Disk, volume);
-                foreach (SaveTitleSource title in titles)
-                {
-                    string areaName = transaction.EnsureDirectory("\\", title.Area);
-                    string areaPath = CombinePath("\\", areaName);
-                    string titleName = transaction.EnsureDirectory(
-                        areaPath,
-                        title.TitleId.ToString("x8", CultureInfo.InvariantCulture));
-                    string titlePath = CombinePath(areaPath, titleName);
-
-                    XboxHmacKey? sourceTitleKey = null;
-                    XboxHmacKey? destinationTitleKey = null;
-                    bool hasTitleKey = false;
-                    if (catalog.TryGetSignatureKey(title.TitleId, out byte[] signatureKey))
-                    {
-                        sourceTitleKey = DeriveTitleKey(source.CertificateKey, signatureKey);
-                        destinationTitleKey = DeriveTitleKey(destination.CertificateKey, signatureKey);
-                        hasTitleKey = true;
-                    }
-
-                    bool needsTitleKey = false;
-                    ImportSaveDirectory(
-                        transaction,
-                        title.Directory,
-                        titlePath,
-                        title.TitleId,
-                        sourceTitleKey,
-                        destinationTitleKey,
-                        sourceHmac,
-                        destinationHmac,
-                        source,
-                        destination,
-                        options.ReencryptMacBoundSaves,
-                        ref needsTitleKey);
-                    if (!hasTitleKey && needsTitleKey)
-                    {
-                        missingTitles.Add(title.TitleId);
-                    }
-
-                    importedTitles.Add(title.TitleId);
-                }
-
+                ImportSaveTitleSet(
+                    transaction,
+                    titles,
+                    source,
+                    destination,
+                    options,
+                    missingTitles,
+                    importedTitles,
+                    sourceTitleKeys: null);
                 transaction.Commit();
             },
             (image, partition) =>
@@ -349,8 +300,72 @@ public static class XboxSaveImporter
         };
     }
 
+    internal static void ImportSaveTitleSet(
+        IXboxSaveImportTransaction transaction,
+        List<SaveTitleSource> titles,
+        SourceKeySet source,
+        DestinationKeySet destination,
+        XboxSaveImportOptions options,
+        HashSet<uint> missingTitles,
+        HashSet<uint> importedTitles,
+        Dictionary<uint, byte[]>? sourceTitleKeys)
+    {
+        XboxTitleKeyCatalog catalog = options.TitleKeys
+            ?? XboxTitleKeyCatalog.Scan(options.TitleSearchFolders, options.TitleSearchFiles);
+        XboxHmacKey? sourceHmac = source.HdKey is { Length: 16 }
+            ? XboxHmacKey.FromKey(source.HdKey)
+            : null;
+        XboxHmacKey destinationHmac = XboxHmacKey.FromKey(destination.HdKey);
+
+        foreach (SaveTitleSource title in titles)
+        {
+            string areaName = transaction.EnsureDirectory("\\", title.Area);
+            string areaPath = CombinePath("\\", areaName);
+            string titleName = transaction.EnsureDirectory(
+                areaPath,
+                title.TitleId.ToString("x8", CultureInfo.InvariantCulture));
+            string titlePath = CombinePath(areaPath, titleName);
+
+            XboxHmacKey? sourceTitleKey = null;
+            XboxHmacKey? destinationTitleKey = null;
+            bool hasTitleKey = false;
+            if (catalog.TryGetSignatureKey(title.TitleId, out byte[] signatureKey))
+            {
+                byte[] sourceTitleKeyBytes = DeriveTitleKeyBytes(source.CertificateKey, signatureKey);
+                sourceTitleKey = XboxHmacKey.FromKey(sourceTitleKeyBytes);
+                destinationTitleKey = DeriveTitleKey(destination.CertificateKey, signatureKey);
+                hasTitleKey = true;
+                if (sourceTitleKeys is not null)
+                {
+                    sourceTitleKeys[title.TitleId] = sourceTitleKeyBytes;
+                }
+            }
+
+            bool needsTitleKey = false;
+            ImportSaveDirectory(
+                transaction,
+                title.Directory,
+                titlePath,
+                title.TitleId,
+                sourceTitleKey,
+                destinationTitleKey,
+                sourceHmac,
+                destinationHmac,
+                source,
+                destination,
+                options.ReencryptMacBoundSaves,
+                ref needsTitleKey);
+            if (!hasTitleKey && needsTitleKey)
+            {
+                missingTitles.Add(title.TitleId);
+            }
+
+            importedTitles.Add(title.TitleId);
+        }
+    }
+
     private static void ImportSaveDirectory(
-        ImportTransaction transaction,
+        IXboxSaveImportTransaction transaction,
         XboxImportNode sourceDirectory,
         string destinationPath,
         uint titleId,
@@ -452,8 +467,49 @@ public static class XboxSaveImporter
                || name.Equals("SaveImage.xbx", StringComparison.OrdinalIgnoreCase);
     }
 
+    internal static void CopyContentActions(
+        IXboxSaveImportTransaction transaction,
+        List<ContentImportAction> actions,
+        Dictionary<uint, string> touchedTitles)
+    {
+        string tdataName = transaction.EnsureDirectory("\\", "TDATA");
+        string tdataPath = CombinePath("\\", tdataName);
+        foreach (ContentImportAction action in actions)
+        {
+            string titleName = transaction.EnsureDirectory(
+                tdataPath,
+                action.TitleId.ToString("x8", CultureInfo.InvariantCulture));
+            string titlePath = CombinePath(tdataPath, titleName);
+            string destinationPath = titlePath;
+            if (!string.IsNullOrEmpty(action.Subfolder))
+            {
+                destinationPath = CombinePath(
+                    titlePath,
+                    transaction.EnsureDirectory(titlePath, action.Subfolder));
+            }
+            else if (!string.IsNullOrEmpty(action.SingleDownloadFolder))
+            {
+                string contentPath = CombinePath(
+                    titlePath,
+                    transaction.EnsureDirectory(titlePath, "$c"));
+                destinationPath = CombinePath(
+                    contentPath,
+                    transaction.EnsureDirectory(contentPath, action.SingleDownloadFolder));
+            }
+
+            CopyContentDirectory(transaction, action.Source, destinationPath);
+            touchedTitles[action.TitleId] = titlePath;
+        }
+
+        if (transaction.FilesImported == 0)
+        {
+            throw new InvalidDataException(
+                "No downloads or updates were found in the folder.");
+        }
+    }
+
     private static void CopyContentDirectory(
-        ImportTransaction transaction,
+        IXboxSaveImportTransaction transaction,
         XboxImportNode sourceDirectory,
         string destinationPath)
     {
@@ -481,60 +537,6 @@ public static class XboxSaveImporter
 
                 using Stream stream = child.OpenRead();
                 transaction.WriteStream(currentDestination, child.Name, stream, child.Size);
-            }
-        }
-    }
-
-    private static void ResignContentMetaTree(
-        ImportTransaction transaction,
-        XboxHmacKey destinationHdKey,
-        string titlePath,
-        int depth)
-    {
-        var contentMetaFiles = new List<(string Path, string Directory, string Name, FatxFileSystem.Entry Entry)>();
-        CollectContentMetaFiles(transaction.Volume, titlePath, depth, contentMetaFiles);
-        foreach ((string path, string directory, string name, FatxFileSystem.Entry entry) in contentMetaFiles)
-        {
-            if (entry.Size > MaxContentMetaBytes)
-            {
-                transaction.Warnings.Add(
-                    $"The file '{path}' is too large to be content metadata and was not re-signed.");
-                continue;
-            }
-
-            byte[] data = transaction.Volume.ReadFile(entry);
-            if (!SaveSignatureResigner.ResignContentMetaFile(data, destinationHdKey))
-            {
-                continue;
-            }
-
-            transaction.RewriteBytes(directory, name, data);
-            transaction.ContentMetaResigned++;
-        }
-    }
-
-    private static void CollectContentMetaFiles(
-        FatxFileSystem volume,
-        string directoryPath,
-        int depth,
-        List<(string Path, string Directory, string Name, FatxFileSystem.Entry Entry)> output)
-    {
-        foreach (FatxFileSystem.Entry entry in volume.ListDirectory(directoryPath))
-        {
-            string path = CombinePath(directoryPath, entry.Name);
-            if (entry.IsDirectory)
-            {
-                if (depth < ContentMetaResignDepth)
-                {
-                    CollectContentMetaFiles(volume, path, depth + 1, output);
-                }
-
-                continue;
-            }
-
-            if (entry.Name.Equals("ContentMeta.xbx", StringComparison.OrdinalIgnoreCase))
-            {
-                output.Add((path, directoryPath, entry.Name, entry));
             }
         }
     }
@@ -569,7 +571,7 @@ public static class XboxSaveImporter
         }
     }
 
-    private static List<SaveTitleSource> ResolveFatxSaveTitles(FatxFileSystem volume)
+    internal static List<SaveTitleSource> ResolveFatxSaveTitles(FatxFileSystem volume)
     {
         var titles = new List<SaveTitleSource>();
         IReadOnlyList<FatxFileSystem.Entry> root = volume.ListDirectory("\\");
@@ -601,7 +603,7 @@ public static class XboxSaveImporter
         return titles;
     }
 
-    private static List<SaveTitleSource> ResolveHostSaveTitles(string folder)
+    internal static List<SaveTitleSource> ResolveHostSaveTitles(string folder)
     {
         var titles = new List<SaveTitleSource>();
         string? udata = FindSubdirectory(folder, "UDATA");
@@ -660,7 +662,7 @@ public static class XboxSaveImporter
         }
     }
 
-    private static List<ContentImportAction> ResolveContentActions(string folder)
+    internal static List<ContentImportAction> ResolveContentActions(string folder)
     {
         var actions = new List<ContentImportAction>();
         string? tdata = FindSubdirectory(folder, "TDATA");
@@ -751,7 +753,7 @@ public static class XboxSaveImporter
         }
     }
 
-    private static DestinationKeySet LoadDestinationKeys(
+    internal static DestinationKeySet LoadDestinationKeys(
         XboxSaveImportOptions options,
         List<string> warnings,
         bool requireCertificateKey)
@@ -768,27 +770,31 @@ public static class XboxSaveImporter
                 options.DestinationMcpxRomPath,
                 options.DestinationBiosPath,
                 "the destination BIOS",
-                warnings)
+                warnings,
+                out _)
             : XboxKnownKeys.RetailCertificate;
         return new DestinationKeySet(eeprom.HdKey, eeprom.MacAddress, certificate);
     }
 
-    private static XboxHmacKey ResolveBiosCertificateKey(
+    internal static XboxHmacKey ResolveBiosCertificateKey(
         string? mcpxPath,
         string? biosPath,
         string label,
-        List<string> warnings)
+        List<string> warnings,
+        out bool fromBios)
     {
         if (XboxBiosKeys.TryExtractCertificateKey(mcpxPath, biosPath, out byte[] rawKey, out string reason))
         {
+            fromBios = true;
             return XboxHmacKey.FromKey(rawKey);
         }
 
         warnings.Add($"{label}: the retail certificate key is used ({reason}).");
+        fromBios = false;
         return XboxKnownKeys.RetailCertificate;
     }
 
-    private static SourceKeySet LoadFolderSourceKeys(
+    internal static SourceKeySet LoadFolderSourceKeys(
         string folder,
         XboxSaveImportOptions options,
         List<string> warnings)
@@ -852,11 +858,17 @@ public static class XboxSaveImporter
         }
 
         XboxHmacKey certificate;
+        bool certificateFromBios;
         string? explicitMcpx = options.SourceMcpxRomPath;
         string? explicitBios = options.SourceBiosPath;
         if (!string.IsNullOrWhiteSpace(explicitMcpx) || !string.IsNullOrWhiteSpace(explicitBios))
         {
-            certificate = ResolveBiosCertificateKey(explicitMcpx, explicitBios, "the source BIOS", warnings);
+            certificate = ResolveBiosCertificateKey(
+                explicitMcpx,
+                explicitBios,
+                "the source BIOS",
+                warnings,
+                out certificateFromBios);
         }
         else
         {
@@ -884,7 +896,12 @@ public static class XboxSaveImporter
             if (rawKey is not null)
             {
                 certificate = XboxHmacKey.FromKey(rawKey);
-                return new SourceKeySet(sourceHdKey, sourceMac, certificate, hasEeprom);
+                return new SourceKeySet(
+                    sourceHdKey,
+                    sourceMac,
+                    certificate,
+                    hasEeprom,
+                    CertificateFromBios: true);
             }
 
             bool fromFallback = false;
@@ -923,9 +940,16 @@ public static class XboxSaveImporter
                     $"The source BIOS certificate key was not read ({folderReason}); "
                     + "the retail certificate key is used.");
             }
+
+            certificateFromBios = fromFallback;
         }
 
-        return new SourceKeySet(sourceHdKey, sourceMac, certificate, hasEeprom);
+        return new SourceKeySet(
+            sourceHdKey,
+            sourceMac,
+            certificate,
+            hasEeprom,
+            certificateFromBios);
     }
 
     private static string[] FolderKeySearchDirectories(string folder)
@@ -943,13 +967,18 @@ public static class XboxSaveImporter
         return [.. directories];
     }
 
-    private static XboxHmacKey DeriveTitleKey(XboxHmacKey certificateKey, ReadOnlySpan<byte> signatureKey)
+    internal static XboxHmacKey DeriveTitleKey(XboxHmacKey certificateKey, ReadOnlySpan<byte> signatureKey)
     {
-        byte[] digest = certificateKey.Compute(signatureKey);
-        return XboxHmacKey.FromKey(digest.AsSpan(0, 16));
+        return XboxHmacKey.FromKey(DeriveTitleKeyBytes(certificateKey, signatureKey));
     }
 
-    private static byte[] ReadNodeBytes(XboxImportNode node)
+    internal static byte[] DeriveTitleKeyBytes(XboxHmacKey certificateKey, ReadOnlySpan<byte> signatureKey)
+    {
+        byte[] digest = certificateKey.Compute(signatureKey);
+        return digest.AsSpan(0, 16).ToArray();
+    }
+
+    internal static byte[] ReadNodeBytes(XboxImportNode node)
     {
         if (node.Size > int.MaxValue)
         {
@@ -989,7 +1018,7 @@ public static class XboxSaveImporter
         return null;
     }
 
-    private static bool TryParseTitleId(string name, out uint titleId)
+    internal static bool TryParseTitleId(string name, out uint titleId)
     {
         titleId = 0;
         if (name.Length != 8)
@@ -1000,7 +1029,7 @@ public static class XboxSaveImporter
         return uint.TryParse(name, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out titleId);
     }
 
-    private static string CombinePath(string directoryPath, string name)
+    internal static string CombinePath(string directoryPath, string name)
     {
         return string.Equals(directoryPath, "\\", StringComparison.Ordinal)
             ? "\\" + name
@@ -1015,14 +1044,14 @@ public static class XboxSaveImporter
         return string.Equals(Path.GetFullPath(left), Path.GetFullPath(right), comparison);
     }
 
-    private sealed class ImportTransaction
+    private sealed class FatxImportTransaction : IXboxSaveImportTransaction
     {
         private readonly bool _overwrite;
         private readonly XboxHddLimits _limits;
         private long _totalBytes;
         private int _totalFiles;
 
-        public ImportTransaction(bool overwrite, XboxHddLimits limits)
+        public FatxImportTransaction(bool overwrite, XboxHddLimits limits)
         {
             _overwrite = overwrite;
             _limits = limits;
@@ -1062,10 +1091,10 @@ public static class XboxSaveImporter
             return Writer.EnsureDirectory(parentPath, desiredName);
         }
 
-        public void WriteBytes(string directoryPath, string name, byte[] data, bool overwrite = false)
+        public void WriteBytes(string directoryPath, string name, byte[] data)
         {
             ValidateIncomingFile(name, data.Length);
-            Writer.ImportBytes(directoryPath, name, data, overwrite || _overwrite);
+            Writer.ImportBytes(directoryPath, name, data, _overwrite);
             RegisterExpected(CombinePath(directoryPath, name), (uint)data.Length, SHA256.HashData(data));
             FilesImported++;
         }
@@ -1094,6 +1123,73 @@ public static class XboxSaveImporter
             byte[] hash = hashing.GetHashAndReset();
             RegisterExpected(CombinePath(directoryPath, name), (uint)size, hash);
             FilesImported++;
+        }
+
+        public void ResignContentMetaTree(
+            XboxHmacKey destinationHdKey,
+            string titlePath,
+            int maxDepth,
+            int maxBytes,
+            bool markInstalled)
+        {
+            var contentMetaFiles = new List<(
+                string Path,
+                string Directory,
+                string Name,
+                FatxFileSystem.Entry Entry)>();
+            CollectContentMetaFiles(titlePath, depth: 0, maxDepth, contentMetaFiles);
+            foreach ((
+                string path,
+                string directory,
+                string name,
+                FatxFileSystem.Entry entry) in contentMetaFiles)
+            {
+                if (entry.Size > maxBytes)
+                {
+                    Warnings.Add(
+                        $"The file '{path}' is too large to be content metadata and was not re-signed.");
+                    continue;
+                }
+
+                byte[] data = Volume.ReadFile(entry);
+                if (!SaveSignatureResigner.ResignContentMetaFile(data, destinationHdKey, markInstalled))
+                {
+                    continue;
+                }
+
+                RewriteBytes(directory, name, data);
+                ContentMetaResigned++;
+            }
+        }
+
+        private void CollectContentMetaFiles(
+            string directoryPath,
+            int depth,
+            int maxDepth,
+            List<(
+                string Path,
+                string Directory,
+                string Name,
+                FatxFileSystem.Entry Entry)> output)
+        {
+            foreach (FatxFileSystem.Entry entry in Volume.ListDirectory(directoryPath))
+            {
+                string path = CombinePath(directoryPath, entry.Name);
+                if (entry.IsDirectory)
+                {
+                    if (depth < maxDepth)
+                    {
+                        CollectContentMetaFiles(path, depth + 1, maxDepth, output);
+                    }
+
+                    continue;
+                }
+
+                if (entry.Name.Equals("ContentMeta.xbx", StringComparison.OrdinalIgnoreCase))
+                {
+                    output.Add((path, directoryPath, entry.Name, entry));
+                }
+            }
         }
 
         private void ValidateIncomingFile(string name, long size)
@@ -1222,24 +1318,49 @@ public static class XboxSaveImporter
         }
     }
 
-    private sealed record SaveTitleSource(string Area, uint TitleId, XboxImportNode Directory);
+    internal sealed record SaveTitleSource(string Area, uint TitleId, XboxImportNode Directory);
 
-    private sealed record ContentImportAction(
+    internal sealed record ContentImportAction(
         uint TitleId,
         string? Subfolder,
         string? SingleDownloadFolder,
         XboxImportNode Source);
 
+    internal sealed class XemuSaveSource : IDisposable
+    {
+        private readonly XboxHddImage _hdd;
+
+        public XemuSaveSource(
+            List<SaveTitleSource> titles,
+            SourceKeySet source,
+            XboxHddImage hdd)
+        {
+            Titles = titles;
+            Source = source;
+            _hdd = hdd;
+        }
+
+        public List<SaveTitleSource> Titles { get; }
+
+        public SourceKeySet Source { get; }
+
+        public void Dispose()
+        {
+            _hdd.Dispose();
+        }
+    }
+
     private sealed record ExpectedFile(uint Size, byte[] Hash);
 
-    private sealed record DestinationKeySet(byte[] HdKey, byte[] MacAddress, XboxHmacKey CertificateKey)
+    internal sealed record DestinationKeySet(byte[] HdKey, byte[] MacAddress, XboxHmacKey CertificateKey)
     {
         public bool HasMac => MacAddress.Length == 6;
     }
 
-    private sealed record SourceKeySet(
+    internal sealed record SourceKeySet(
         byte[]? HdKey,
         byte[]? MacAddress,
         XboxHmacKey CertificateKey,
-        bool HasEeprom);
+        bool HasEeprom,
+        bool CertificateFromBios);
 }

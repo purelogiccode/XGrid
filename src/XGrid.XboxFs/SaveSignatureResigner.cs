@@ -66,7 +66,7 @@ internal static class SaveSignatureResigner
             string baseName = file.Name;
             if (baseName.Equals("ContentMeta.xbx", StringComparison.OrdinalIgnoreCase))
             {
-                if (ResignContentMeta(file.Data, destinationHdKey))
+                if (ResignContentMeta(file.Data, destinationHdKey, markInstalled: false))
                 {
                     outcome.ContentMetaResigned++;
                 }
@@ -226,14 +226,20 @@ internal static class SaveSignatureResigner
                && baseName.Equals("ups.dat", StringComparison.OrdinalIgnoreCase);
     }
 
-    public static bool ResignContentMetaFile(byte[] data, XboxHmacKey destinationHdKey)
+    public static bool ResignContentMetaFile(
+        byte[] data,
+        XboxHmacKey destinationHdKey,
+        bool markInstalled = false)
     {
         ArgumentNullException.ThrowIfNull(data);
         ArgumentNullException.ThrowIfNull(destinationHdKey);
-        return ResignContentMeta(data, destinationHdKey);
+        return ResignContentMeta(data, destinationHdKey, markInstalled);
     }
 
-    private static bool ResignContentMeta(byte[] data, XboxHmacKey destinationHdKey)
+    private static bool ResignContentMeta(
+        byte[] data,
+        XboxHmacKey destinationHdKey,
+        bool markInstalled)
     {
         if (data.Length < 0x28)
         {
@@ -246,13 +252,23 @@ internal static class SaveSignatureResigner
             return false;
         }
 
+        bool changed = false;
+        if (markInstalled && data.AsSpan(0x14, 4).SequenceEqual("XCSF"u8))
+        {
+            if ((data[0x20] & 1) == 0)
+            {
+                data[0x20] |= 1;
+                changed = true;
+            }
+        }
+
         byte[] titleId = data.AsSpan(0x24, 4).ToArray();
         byte[] contentKey = destinationHdKey.Compute(titleId);
         XboxHmacKey key = XboxHmacKey.FromKey(contentKey);
         byte[] signature = key.Compute(data.AsSpan(0x14, (int)headerSize - 0x14));
         if (data.AsSpan(0, SignatureBytes).SequenceEqual(signature))
         {
-            return false;
+            return changed;
         }
 
         signature.CopyTo(data, 0);

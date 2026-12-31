@@ -156,7 +156,7 @@ Exit codes are:
     save-state-previews/ bounded PNG previews copied from core screenshots
     shader-cache/        per-title OpenGL and Vulkan caches (safe to delete)
     hle/                 Core2 HLE/shader caches and scratch data
-    hdd/                 Core2 memfs hard disk (Partition0..2, EEPROM)
+    hdd/                 Core2 memfs hard disk (Partition0..2, eeprom.bin, eeprom.mac, imported notes)
     mu/                  Core2 memory-unit working folders (written back on eject/exit)
     savestates/          Core2 save states
     shaders/             Core2 librashader preset lookup folder

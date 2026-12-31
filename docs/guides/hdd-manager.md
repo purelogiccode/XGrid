@@ -26,10 +26,32 @@ The secondary xbased core (Core2) does not use a raw or qcow2 hard-disk image.
 When Core2 is selected, the **Hard drive** page shows Core2's folder-backed
 memfs hard disk instead: `<data>/xemu/hdd`, with `Partition1` holding UDATA and
 TDATA saves and `Partition2` holding the dashboard. Use **Open HDD folder** to
-import or export those ordinary files while the console is off; the image
-editor remains for the primary core. Core2's manifest omits `xemu-hdd`, so its
-hard-disk path setting is hidden and the primary image controls are disabled
-while Core2 is selected.
+manage those ordinary files directly, or the same **Import xemu saves...**,
+**Import saves folder...** and **Import downloads...** actions as for an image.
+Those imports write into `Partition1` while Core2 is off and are disabled while
+it runs; the image editor remains for the primary core. Core2's manifest omits
+`xemu-hdd`, so its hard-disk path setting is hidden and the primary image
+controls are disabled while Core2 is selected.
+
+Core2 imports re-sign saves and `ContentMeta.xbx` metadata for the console
+identity in `<data>/xemu/hdd/eeprom.bin`. When that file exists, its decrypted
+hard-disk key and MAC address are used (a clear-section legacy EEPROM uses its
+key and MAC bytes, as Core2 does). Before Core2's first run, the legacy
+hard-disk key is used and a unicast MAC address in Microsoft's `00:50:F2` block
+is planned in `<data>/xemu/hdd/eeprom.mac`, so Core2 creates its first
+`eeprom.bin` with that MAC and MAC-bound saves follow it; Core2 removes
+`eeprom.mac` once the EEPROM exists. Saves that cannot be
+fully re-signed are noted under `<data>/xemu/hdd/imported/<title id>.txt` with
+the source console keys, so Core2's kernel can still accept them.
+`ContentMeta.xbx` files under imported titles are signed with the destination
+hard-disk key and marked installed, matching Core2's own import behavior, and
+the core's retail certificate key is used for title signatures.
+
+A folder import stages files in a sibling `.xgrid-import-*` folder, checks for
+conflicts before changing the destination, moves existing files aside only
+while applying the import, verifies every written file, and rolls back on
+failure. A successful import leaves no staging folder or backup; direct files
+you copied into the HDD folder are never touched beyond imported titles.
 
 ## Partitions
 
@@ -89,17 +111,19 @@ partition fails with an error and leaves the image unchanged.
 ## Import saves and downloads
 
 The **Saves and downloads** buttons import saves, downloads and title updates
-with signatures rewritten for the console configured in XGrid. They use the
-same temporary-copy, verification and `<image>.bak` transaction as every other
-edit, are disabled while the console runs or the image is read-only, and honour
-**Overwrite existing files**.
+with signatures rewritten for the active core's console: the configured EEPROM
+for a hard-disk image, or Core2's folder identity for its folder-backed disk.
+Image imports use the same temporary-copy, verification and `<image>.bak`
+transaction as every other edit; Core2 folder imports stage, verify and roll
+back as described above. They are disabled while the console runs (and for an
+image when it is read-only) and honour **Overwrite existing files**.
 
 - **Import xemu saves...** asks for an `xemu.toml`. XGrid reads its
   `[sys.files]` section (`hdd_path`, `eeprom_path`, `bootrom_path`,
   `flashrom_path`), copies the `E:\UDATA` and `E:\TDATA` title folders from
   xemu's raw or qcow2 hard-disk image, and re-signs them. xemu's EEPROM supplies
   the source hard-disk key and MAC address. Missing or unreadable files are
-  reported before the image is touched.
+  reported before the destination is touched.
 - **Import saves folder...** accepts a folder containing `UDATA`/`TDATA`, a
   `UDATA` or `TDATA` folder itself, a folder with title-id folders, or one
   title-id folder. A folder `eeprom.bin` supplies the source hard-disk key, MAC
@@ -110,15 +134,19 @@ edit, are disabled while the console runs or the image is read-only, and honour
   console-locked signatures are left unchanged and counted as unsigned.
 - **Import downloads...** accepts a folder containing `TDATA`, a `TDATA` folder,
   a title-id folder, a title's `$c` or `$u` folder, or one download folder with
-  `ContentMeta.xbx`. Files are copied into `E:\TDATA\<title id>` at the
-  matching location and every `ContentMeta.xbx` under the affected titles is
-  re-signed for the destination EEPROM's hard-disk key.
+  `ContentMeta.xbx`. Files are copied into `E:\TDATA\<title id>` (or
+  `Partition1\TDATA\<title id>` for Core2) at the matching location and every
+  `ContentMeta.xbx` under the affected titles is re-signed for the destination
+  hard-disk key (and marked installed for Core2).
 
-Re-signing uses the configured destination EEPROM (`EepromPath`, or
-`eeprom.bin` beside the core) for the console hard-disk key and MAC address and
-the destination BIOS (`BiosPath` plus the MCPX 1.0 boot ROM) for the certificate
-key. When the BIOS certificate key cannot be read, the retail Xbox certificate
-key is used. Save signatures are matched under the source title keys derived
+For a hard-disk image, re-signing uses the configured destination EEPROM
+(`EepromPath`, or `eeprom.bin` beside the core) for the console hard-disk key
+and MAC address and the destination BIOS (`BiosPath` plus the MCPX 1.0 boot
+ROM) for the certificate key. When the BIOS certificate key cannot be read, the
+retail Xbox certificate key is used. For Core2's folder-backed disk, the
+destination identity comes from `<data>/xemu/hdd/eeprom.bin` as described
+above (with the retail certificate key and a planned `eeprom.mac` before the
+first run). Save signatures are matched under the source title keys derived
 from the source certificate key and each game's XBE signature key; the game
 images are read from the configured Library folders (and the current/default
 disc). When a title is not found in the library, its files are copied without

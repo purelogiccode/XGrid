@@ -489,7 +489,13 @@ return `ERR` with a stable status so the shell can degrade cleanly.
   Core2's media service when it is active.
 - [x] Save-data location and persistence for Core2: the folder-backed hard disk
   is documented under `<data>/xemu/hdd`; the shell's Hard drive page switches to
-  that folder and opens it for explicit import/export while Core2 is selected.
+  that folder, imports xemu saves, saves folders and downloads/title updates into
+  `Partition1` with signatures rewritten for Core2's `eeprom.bin` identity (or
+  the legacy hard-disk key and a planned `eeprom.mac` before its first run,
+  retail certificate key, installed ContentMeta.xbx metadata and `imported/`
+  source-key notes), and opens it for explicit file management while Core2 is
+  selected. `XboxHddFolderImporterTests` and `Core2HddImportShellTests` cover the
+  folder importer, rollback and shell wiring.
   Memory-card images live wherever `MemoryCards` points; Core2 keeps attached
   cards' extracted files under `<data>/xemu/mu/slotN` and writes them back to
   their FATX images on eject and clean shutdown, with the Memory cards page

@@ -100,6 +100,9 @@ public sealed class HddPartitionItem
 /// </summary>
 public sealed partial class HddManagerViewModel : PageViewModel
 {
+    private const string Core2BrowserStatus =
+        "Use the save and download imports or open the HDD folder to manage Core2 saves.";
+
     private string _browserPath = "\\";
     private string _selectedLetter = "C";
     private bool _rebuilding;
@@ -201,14 +204,14 @@ public sealed partial class HddManagerViewModel : PageViewModel
 
     /// <summary>Gets the page introduction for the active core's hard-disk storage.</summary>
     public string Core2PageDescription { get; } =
-        "Core2 keeps its hard disk as a folder of ordinary files. Browse Partition1 and Partition2 in the data folder to import or export saves.";
+        "Core2 keeps its hard disk as a folder of ordinary files. Import saves, downloads and title updates with signatures rewritten for its console, or open the HDD folder to manage files directly.";
 
     /// <summary>Gets the Core2 hard-disk heading.</summary>
     public string Core2FolderHeading { get; } = "Core2 hard disk";
 
     /// <summary>Gets the explanation of Core2's folder-backed hard disk.</summary>
     public string Core2FolderSummary { get; } =
-        "Core2 does not use a raw or qcow2 hard-disk image. Its memfs hard disk is the xemu/hdd folder: Partition1 holds UDATA and TDATA saves and Partition2 holds the dashboard. Copy files in or out while the console is off, then start Core2 again.";
+        "Core2 does not use a raw or qcow2 hard-disk image. Its memfs hard disk is the xemu/hdd folder: Partition1 holds UDATA and TDATA saves and Partition2 holds the dashboard. Saves and ContentMeta.xbx metadata imported here are re-signed for this console's eeprom.bin identity; before its first run the legacy HD key is used and the console MAC is planned in eeprom.mac. Stop Core2, import, then start it again.";
 
     /// <summary>Gets the Core2 folder action label.</summary>
     public string OpenCore2FolderLabel { get; } = "Open HDD folder";
@@ -216,6 +219,18 @@ public sealed partial class HddManagerViewModel : PageViewModel
     /// <summary>Gets the tooltip for the Core2 folder action.</summary>
     public string OpenCore2FolderToolTip { get; } =
         "Open the Core2 folder-backed hard-disk folder in the host file manager";
+
+    /// <summary>Gets the tooltip for importing xemu saves into Core2's folder-backed hard disk.</summary>
+    public string Core2ImportXemuToolTip { get; } =
+        "Import UDATA and TDATA from an xemu hard-disk image into the Core2 folder and re-sign them for this Core2 console";
+
+    /// <summary>Gets the tooltip for importing a saves folder into Core2's folder-backed hard disk.</summary>
+    public string Core2ImportSavesFolderToolTip { get; } =
+        "Import saves from a folder and re-sign them for this Core2 console";
+
+    /// <summary>Gets the tooltip for importing downloads into Core2's folder-backed hard disk.</summary>
+    public string Core2ImportDownloadsToolTip { get; } =
+        "Import downloads or title updates into the Core2 folder and re-sign their ContentMeta.xbx metadata";
 
     /// <summary>Gets a value indicating whether another hard-disk image can be chosen.</summary>
     public bool CanChooseImage => IsImageMode && !IsBusy && !Shell.IsRunning;
@@ -229,13 +244,11 @@ public sealed partial class HddManagerViewModel : PageViewModel
         && !_imageReadOnly
         && SelectedPartition is { IsFormatted: true, IsDamaged: false };
 
-    /// <summary>Gets a value indicating whether saves or content can be imported into the image.</summary>
+    /// <summary>Gets a value indicating whether saves or content can be imported into the hard disk.</summary>
     public bool CanImport =>
-        IsImageMode
-        && !IsBusy
-        && HasImage
+        !IsBusy
         && !Shell.IsRunning
-        && !_imageReadOnly;
+        && (IsSecondaryCoreFolder || (HasImage && !_imageReadOnly));
 
     /// <summary>Gets a value indicating whether custom soundtracks can be imported into E:.</summary>
     public bool CanImportSoundtracks =>
@@ -439,7 +452,7 @@ public sealed partial class HddManagerViewModel : PageViewModel
     [RelayCommand(CanExecute = nameof(CanImport))]
     private async Task ImportXemuSavesAsync()
     {
-        if (!EnsureImageAvailable(out string imagePath))
+        if (!EnsureImportAvailable(out _))
         {
             return;
         }
@@ -452,10 +465,34 @@ public sealed partial class HddManagerViewModel : PageViewModel
             return;
         }
 
-        XboxSaveImportOptions options = CreateSaveImportOptions();
-        _ = await RunImportActionAsync(() =>
+        _ = await ImportXemuSavesFromPathAsync(config);
+    }
+
+    internal Task<bool> ImportXemuSavesFromPathAsync(string configPath)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(configPath);
+        if (!EnsureImportAvailable(out string destination))
         {
-            XboxSaveImportResult result = XboxSaveImporter.ImportFromXemu(config, imagePath, options);
+            return Task.FromResult(false);
+        }
+
+        if (IsSecondaryCoreFolder)
+        {
+            XboxHddFolderImportOptions folderOptions = CreateFolderImportOptions();
+            return RunImportActionAsync(() =>
+            {
+                XboxSaveImportResult result = XboxHddFolderImporter.ImportFromXemu(
+                    configPath,
+                    destination,
+                    folderOptions);
+                return (result.Describe(), result.Warnings);
+            });
+        }
+
+        XboxSaveImportOptions options = CreateSaveImportOptions();
+        return RunImportActionAsync(() =>
+        {
+            XboxSaveImportResult result = XboxSaveImporter.ImportFromXemu(configPath, destination, options);
             return (result.Describe(), result.Warnings);
         });
     }
@@ -463,7 +500,7 @@ public sealed partial class HddManagerViewModel : PageViewModel
     [RelayCommand(CanExecute = nameof(CanImport))]
     private async Task ImportSavesFolderAsync()
     {
-        if (!EnsureImageAvailable(out string imagePath))
+        if (!EnsureImportAvailable(out _))
         {
             return;
         }
@@ -475,10 +512,37 @@ public sealed partial class HddManagerViewModel : PageViewModel
             return;
         }
 
-        XboxSaveImportOptions options = CreateSaveImportOptions();
-        _ = await RunImportActionAsync(() =>
+        _ = await ImportSavesFolderFromPathAsync(folder);
+    }
+
+    internal Task<bool> ImportSavesFolderFromPathAsync(string sourceFolderPath)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(sourceFolderPath);
+        if (!EnsureImportAvailable(out string destination))
         {
-            XboxSaveImportResult result = XboxSaveImporter.ImportSavesFromFolder(folder, imagePath, options);
+            return Task.FromResult(false);
+        }
+
+        if (IsSecondaryCoreFolder)
+        {
+            XboxHddFolderImportOptions folderOptions = CreateFolderImportOptions();
+            return RunImportActionAsync(() =>
+            {
+                XboxSaveImportResult result = XboxHddFolderImporter.ImportSavesFromFolder(
+                    sourceFolderPath,
+                    destination,
+                    folderOptions);
+                return (result.Describe(), result.Warnings);
+            });
+        }
+
+        XboxSaveImportOptions options = CreateSaveImportOptions();
+        return RunImportActionAsync(() =>
+        {
+            XboxSaveImportResult result = XboxSaveImporter.ImportSavesFromFolder(
+                sourceFolderPath,
+                destination,
+                options);
             return (result.Describe(), result.Warnings);
         });
     }
@@ -511,7 +575,7 @@ public sealed partial class HddManagerViewModel : PageViewModel
     [RelayCommand(CanExecute = nameof(CanImport))]
     private async Task ImportContentFolderAsync()
     {
-        if (!EnsureImageAvailable(out string imagePath))
+        if (!EnsureImportAvailable(out _))
         {
             return;
         }
@@ -523,19 +587,71 @@ public sealed partial class HddManagerViewModel : PageViewModel
             return;
         }
 
+        _ = await ImportContentFolderFromPathAsync(folder);
+    }
+
+    internal Task<bool> ImportContentFolderFromPathAsync(string sourceFolderPath)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(sourceFolderPath);
+        if (!EnsureImportAvailable(out string destination))
+        {
+            return Task.FromResult(false);
+        }
+
+        if (IsSecondaryCoreFolder)
+        {
+            XboxHddFolderImportOptions folderOptions = CreateFolderImportOptions();
+            return RunImportActionAsync(() =>
+            {
+                XboxContentImportResult result = XboxHddFolderImporter.ImportContentFromFolder(
+                    sourceFolderPath,
+                    destination,
+                    folderOptions);
+                return (result.Describe(), result.Warnings);
+            });
+        }
+
         var options = new XboxContentImportOptions
         {
             OverwriteExisting = OverwriteExisting,
             DestinationEepromPath = XemuLaunchPlan.ResolveEepromPath(Shell.Config),
         };
-        _ = await RunImportActionAsync(() =>
+        return RunImportActionAsync(() =>
         {
-            XboxContentImportResult result = XboxSaveImporter.ImportContentFromFolder(folder, imagePath, options);
+            XboxContentImportResult result = XboxSaveImporter.ImportContentFromFolder(
+                sourceFolderPath,
+                destination,
+                options);
             return (result.Describe(), result.Warnings);
         });
     }
 
     private XboxSaveImportOptions CreateSaveImportOptions()
+    {
+        return new XboxSaveImportOptions
+        {
+            OverwriteExisting = OverwriteExisting,
+            DestinationEepromPath = XemuLaunchPlan.ResolveEepromPath(Shell.Config),
+            DestinationBiosPath = XemuLaunchPlan.ResolveBiosPath(Shell.Config),
+            DestinationMcpxRomPath = XemuLaunchPlan.ResolveBootRomPath(Shell.Config),
+            TitleSearchFolders = [.. Shell.Config.LibraryFolders],
+            TitleSearchFiles = CreateTitleSearchFiles(),
+            FallbackXemuConfigPath = XemuConfiguration.FindDefaultPath(),
+        };
+    }
+
+    private XboxHddFolderImportOptions CreateFolderImportOptions()
+    {
+        return new XboxHddFolderImportOptions
+        {
+            OverwriteExisting = OverwriteExisting,
+            TitleSearchFolders = [.. Shell.Config.LibraryFolders],
+            TitleSearchFiles = CreateTitleSearchFiles(),
+            FallbackXemuConfigPath = XemuConfiguration.FindDefaultPath(),
+        };
+    }
+
+    private List<string> CreateTitleSearchFiles()
     {
         var extraPaths = new List<string>();
         if (!string.IsNullOrWhiteSpace(Shell.Config.DvdPath))
@@ -548,16 +664,7 @@ public sealed partial class HddManagerViewModel : PageViewModel
             extraPaths.Add(current.Path);
         }
 
-        return new XboxSaveImportOptions
-        {
-            OverwriteExisting = OverwriteExisting,
-            DestinationEepromPath = XemuLaunchPlan.ResolveEepromPath(Shell.Config),
-            DestinationBiosPath = XemuLaunchPlan.ResolveBiosPath(Shell.Config),
-            DestinationMcpxRomPath = XemuLaunchPlan.ResolveBootRomPath(Shell.Config),
-            TitleSearchFolders = [.. Shell.Config.LibraryFolders],
-            TitleSearchFiles = extraPaths,
-            FallbackXemuConfigPath = XemuConfiguration.FindDefaultPath(),
-        };
+        return extraPaths;
     }
 
     [RelayCommand(CanExecute = nameof(CanEditPartition))]
@@ -843,7 +950,7 @@ public sealed partial class HddManagerViewModel : PageViewModel
                 Partitions.Clear();
                 ImageState = Directory.Exists(ImagePath) ? "Folder" : "Not created";
                 ImageSummary = "Core2 keeps its saves and dashboard as ordinary files under Partition1 and Partition2.";
-                BrowserStatus = "Use Open HDD folder to import or export Core2 save files.";
+                BrowserStatus = Core2BrowserStatus;
             }
             finally
             {
@@ -951,7 +1058,7 @@ public sealed partial class HddManagerViewModel : PageViewModel
         HasEntries = false;
         if (IsSecondaryCoreFolder)
         {
-            BrowserStatus = "Use Open HDD folder to import or export Core2 save files.";
+            BrowserStatus = Core2BrowserStatus;
             return;
         }
 
@@ -1036,6 +1143,29 @@ public sealed partial class HddManagerViewModel : PageViewModel
         }
     }
 
+    private bool EnsureImportAvailable(out string destination)
+    {
+        destination = ImagePath;
+        if (IsBusy)
+        {
+            return false;
+        }
+
+        if (IsSecondaryCoreFolder)
+        {
+            if (Shell.IsRunning)
+            {
+                Report("Power off Core2 before importing saves into its hard disk.", error: true);
+                return false;
+            }
+
+            destination = Core2FolderPath;
+            return true;
+        }
+
+        return EnsureImageAvailable(out destination);
+    }
+
     private bool EnsureImageAvailable(out string imagePath)
     {
         imagePath = ImagePath;
@@ -1046,7 +1176,7 @@ public sealed partial class HddManagerViewModel : PageViewModel
 
         if (IsSecondaryCoreFolder)
         {
-            Report("Core2 uses the folder-backed hard disk; open its HDD folder instead.", error: true);
+            Report("Core2 uses the folder-backed hard disk; open its HDD folder or use its save imports instead.", error: true);
             return false;
         }
 
@@ -1112,7 +1242,7 @@ public sealed partial class HddManagerViewModel : PageViewModel
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
-            Report("The hard-disk image could not be changed: " + exception.Message, error: true);
+            Report("The hard disk could not be changed: " + exception.Message, error: true);
             return false;
         }
         finally

@@ -26,6 +26,22 @@
                    FontSize="11"
                    TextTrimming="CharacterEllipsis"
                    ToolTip.Tip="{Binding Core2FolderPath}" />
+        <CheckBox Content="Overwrite existing files"
+                  IsChecked="{Binding OverwriteExisting}"
+                  ToolTip.Tip="Replace files with the same name instead of refusing an import" />
+        <TextBlock Text="Saves and downloads" Classes="h3" Margin="0,6,0,0" />
+        <Button Content="Import xemu saves..."
+                Command="{Binding ImportXemuSavesCommand}"
+                ToolTip.Tip="{Binding Core2ImportXemuToolTip}"
+                HorizontalAlignment="Left" />
+        <Button Content="Import saves folder..."
+                Command="{Binding ImportSavesFolderCommand}"
+                ToolTip.Tip="{Binding Core2ImportSavesFolderToolTip}"
+                HorizontalAlignment="Left" />
+        <Button Content="Import downloads..."
+                Command="{Binding ImportContentFolderCommand}"
+                ToolTip.Tip="{Binding Core2ImportDownloadsToolTip}"
+                HorizontalAlignment="Left" />
         <Button Content="{Binding OpenCore2FolderLabel}"
                 Command="{Binding OpenCore2HddFolderCommand}"
                 ToolTip.Tip="{Binding OpenCore2FolderToolTip}"
