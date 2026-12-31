@@ -581,9 +581,12 @@ Both the primary core and Core2 start an optional HTTP listener beside this
 line channel. It writes its port to `<port_file>.http`, requires the same token
 as `Authorization: Bearer <token>` (or `X-XGrid-Token`), and runs every request
 through the same line-command dispatcher; see
-[HTTP control transport](http-transport.md). Core2 has no `CONFIG` command
-layer, so its `/config` route returns the unsupported-command envelope and its
-binary `STATS` result is carried base64-encoded in the JSON envelope's `data`.
+[HTTP control transport](http-transport.md). Core2 compiles the shared runtime
+settings resolver: its launch options populate the base configuration layer,
+environment variables override them, and `CONFIG GET/SET/RESET` plus the
+`DISPLAY` commands use the command layer in the same JSON schema as the primary
+core. Core2's binary `STATS` result is carried base64-encoded in the JSON
+envelope's `data`.
 
 ## Disc change
 

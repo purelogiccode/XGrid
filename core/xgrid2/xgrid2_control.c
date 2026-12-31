@@ -1047,6 +1047,35 @@ static int parse_command(char **parts, int count,
         return -1;
     }
 
+    if (strcmp(parts[0], "CONFIG") == 0) {
+        if (count == 1) {
+            return parse_simple(request, XGRID_CMD_CONFIG_GET,
+                                XGRID2_RESULT_STRING);
+        }
+        if (count == 2 && strcmp(parts[1], "RESET") == 0) {
+            return parse_simple(request, XGRID_CMD_CONFIG_RESET,
+                                XGRID2_RESULT_PLAIN);
+        }
+        if (count == 3 && strcmp(parts[1], "SET") == 0) {
+            request->id = XGRID_CMD_CONFIG_SET;
+            request->text = strdup(parts[2]);
+            if (request->text == NULL) {
+                return -1;
+            }
+            request->result = XGRID2_RESULT_PLAIN;
+            return 0;
+        }
+        if (count == 3 && strcmp(parts[1], "RESET") == 0) {
+            request->id = XGRID_CMD_CONFIG_RESET;
+            request->text = strdup(parts[2]);
+            if (request->text == NULL) {
+                return -1;
+            }
+            request->result = XGRID2_RESULT_PLAIN;
+            return 0;
+        }
+        return -1;
+    }
     if (strcmp(parts[0], "PING") == 0 && count == 1) {
         return parse_simple(request, XGRID_CMD_PING, XGRID2_RESULT_INT);
     }

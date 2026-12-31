@@ -156,8 +156,35 @@ try {
         -Headers $httpHeaders -ContentType 'text/plain' -Body 'PING'
     if ($httpPing.ok -ne $true) { throw 'Core2 HTTP PING failed.' }
     $httpConfig = Invoke-RestMethod -Uri "$httpBase/config" -Headers $httpHeaders
-    if ($httpConfig.ok -ne $false -or [int]$httpConfig.status -ne -2) {
-        throw 'Core2 HTTP CONFIG did not report the unsupported command.'
+    if ([int]$httpConfig.version -ne 1) {
+        throw 'Core2 HTTP CONFIG did not return a versioned settings document.'
+    }
+    $brightnessEntry = @($httpConfig.settings |
+        Where-Object { $_.key -eq 'present.brightness' })[0]
+    if ($null -eq $brightnessEntry -or [int]$brightnessEntry.value -ne 0) {
+        throw 'Core2 HTTP CONFIG did not report the default brightness.'
+    }
+    $httpSetLimit = Invoke-RestMethod -Uri "$httpBase/command" -Method Post `
+        -Headers $httpHeaders -ContentType 'text/plain' `
+        -Body 'CONFIG SET present.fps-limit=45'
+    if ($httpSetLimit.ok -ne $true) { throw 'Core2 HTTP CONFIG SET failed.' }
+    $httpConfigSet = Invoke-RestMethod -Uri "$httpBase/config" -Headers $httpHeaders
+    $limitEntry = @($httpConfigSet.settings |
+        Where-Object { $_.key -eq 'present.fps-limit' })[0]
+    if ($null -eq $limitEntry -or [int]$limitEntry.value -ne 45 -or
+        [string]$limitEntry.source -ne 'command') {
+        throw 'Core2 HTTP CONFIG SET did not update the effective frame limit.'
+    }
+    $httpResetLimit = Invoke-RestMethod -Uri "$httpBase/command" -Method Post `
+        -Headers $httpHeaders -ContentType 'text/plain' `
+        -Body 'CONFIG RESET present.fps-limit'
+    if ($httpResetLimit.ok -ne $true) { throw 'Core2 HTTP CONFIG RESET failed.' }
+    $httpConfigReset = Invoke-RestMethod -Uri "$httpBase/config" -Headers $httpHeaders
+    $limitReset = @($httpConfigReset.settings |
+        Where-Object { $_.key -eq 'present.fps-limit' })[0]
+    if ($null -eq $limitReset -or [int]$limitReset.value -ne -1 -or
+        [string]$limitReset.source -ne 'toml') {
+        throw 'Core2 HTTP CONFIG RESET did not restore the launch frame limit.'
     }
     try {
         Invoke-WebRequest -Uri "$httpBase/health" -Headers @{

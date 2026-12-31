@@ -610,6 +610,7 @@ gate covers the contract the shell depends on. Run the same gate against the
 fallback core with
 `pwsh -File scripts/media-service-check.ps1 -Core core/dist/xgrid2/XGridCore2.exe`;
 the native `XGridCore2HostTests` target covers the Core2 `MEDIA` command
+parser, the shared `CONFIG` settings resolver compatibility path and command
 parser, XMU memory-unit FATX validation/attach/writeback, the `--mu` CLI
 options, XDVDFS/XBE/FATX JSON builders, and the `DISPLAY` overlay commands,
 style ranges, panel text and rasteriser.
@@ -635,8 +636,9 @@ decode, hash, PNG/DDS load, pack priority and dumps. The xbased HLE host tests b
 and run with `cmake`/`ctest` over `core/xbased/tests/hle`, and
 `pwsh -File scripts/core2-smoke.ps1 -Disc <bootable-disc>` performs a live
 Vulkan smoke launch (line control handshake, HTTP `/health`, `/stats`,
-`/events`, `/command` and `/config` checks, invalid-token rejection, screenshot
-and clean quit with both port files removed). The
+`/events`, `/command` and `/config` checks including `CONFIG SET`/`RESET`
+effective-value updates, invalid-token rejection, screenshot and clean quit with
+both port files removed). The
 reference-title smoke set runs local titles through the shell's headless Core2
 path with scripted pad presses, a final core-side screenshot and WAV capture,
 checking first-frame time, frames, a non-black sample, the WAV and clean exit;

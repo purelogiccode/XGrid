@@ -26,6 +26,7 @@
 #include "xgrid2_state.h"
 #include "xgrid2_xmu.h"
 #include "xgrid-core/input/xgrid-input-latency.h"
+#include "xgrid-core/settings/xgrid-settings.h"
 #include "native/core/console_profile.h"
 #include "native/cpu/cpu_pace.h"
 
@@ -3859,6 +3860,97 @@ static void test_http_listener(void)
     test_remove_tree(root);
 }
 
+static void test_config_parse(void)
+{
+    Xgrid2ControlRequest req;
+    CHECK(xgrid2_control_parse_line("CONFIG", &req) == 0);
+    CHECK(req.id == XGRID_CMD_CONFIG_GET &&
+          req.result == XGRID2_RESULT_STRING && req.text == NULL);
+    xgrid2_control_request_clear(&req);
+
+    CHECK(xgrid2_control_parse_line("CONFIG SET present.filter=crt", &req) == 0);
+    CHECK(req.id == XGRID_CMD_CONFIG_SET &&
+          req.result == XGRID2_RESULT_PLAIN && req.text != NULL &&
+          strcmp(req.text, "present.filter=crt") == 0);
+    xgrid2_control_request_clear(&req);
+
+    CHECK(xgrid2_control_parse_line("CONFIG RESET", &req) == 0);
+    CHECK(req.id == XGRID_CMD_CONFIG_RESET &&
+          req.result == XGRID2_RESULT_PLAIN && req.text == NULL);
+    xgrid2_control_request_clear(&req);
+
+    CHECK(xgrid2_control_parse_line("CONFIG RESET present.filter", &req) == 0);
+    CHECK(req.id == XGRID_CMD_CONFIG_RESET &&
+          req.result == XGRID2_RESULT_PLAIN && req.text != NULL &&
+          strcmp(req.text, "present.filter") == 0);
+    xgrid2_control_request_clear(&req);
+
+    CHECK(xgrid2_control_parse_line("CONFIG SET", &req) != 0);
+    CHECK(xgrid2_control_parse_line("CONFIG SET a b", &req) != 0);
+    CHECK(xgrid2_control_parse_line("CONFIG UNKNOWN", &req) != 0);
+    CHECK(xgrid2_control_parse_line("CONFIG RESET a b", &req) != 0);
+}
+
+static void test_config_settings_compat(void)
+{
+    xgrid_setting_reset();
+
+    XGridSettingKey key;
+    XGridStringSettingKey string_key;
+    const char *string_value = NULL;
+    int value = 0;
+    CHECK(xgrid_setting_parse("present.filter=crt", &key, &value));
+    CHECK(key == XGRID_SETTING_PRESENT_FILTER && value == 3);
+    CHECK(xgrid_setting_parse("present.brightness=12", &key, &value));
+    CHECK(key == XGRID_SETTING_PRESENT_BRIGHTNESS && value == 12);
+    CHECK(!xgrid_setting_parse("present.unknown=1", &key, &value));
+    CHECK(!xgrid_setting_parse("present.brightness=999", &key, &value));
+
+    CHECK(xgrid_setting_set(XGRID_SETTING_PRESENT_BRIGHTNESS, 10,
+                            XGRID_SETTING_TOML));
+    CHECK(xgrid_setting_set(XGRID_SETTING_PRESENT_BRIGHTNESS, 25,
+                            XGRID_SETTING_COMMAND));
+    XGridSettingSource source = XGRID_SETTING_DEFAULT;
+    CHECK(xgrid_setting_get(XGRID_SETTING_PRESENT_BRIGHTNESS, &source) == 25);
+    CHECK(source == XGRID_SETTING_COMMAND);
+    char *json = xgrid_setting_to_json(NULL);
+    CHECK(json != NULL && strstr(json, "\"version\":1,\"settings\":[") != NULL);
+    CHECK(json != NULL &&
+          strstr(json, "{\"key\":\"present.brightness\",\"value\":25,"
+                       "\"source\":\"command\"}") != NULL);
+    free(json);
+    CHECK(xgrid_setting_clear(XGRID_SETTING_PRESENT_BRIGHTNESS,
+                              XGRID_SETTING_COMMAND));
+    CHECK(xgrid_setting_get(XGRID_SETTING_PRESENT_BRIGHTNESS, &source) == 10);
+    CHECK(source == XGRID_SETTING_TOML);
+
+    CHECK(xgrid_setting_parse_string(
+        "present.preset=crt/crt-lottes.slangp", &string_key, &string_value));
+    CHECK(string_key == XGRID_STRING_SETTING_PRESENT_PRESET &&
+          strcmp(string_value, "crt/crt-lottes.slangp") == 0);
+    CHECK(xgrid_setting_set_string(XGRID_STRING_SETTING_PRESENT_PRESET,
+                                   string_value, XGRID_SETTING_COMMAND));
+    char preset[128] = "";
+    CHECK(xgrid_setting_get_string(XGRID_STRING_SETTING_PRESENT_PRESET, preset,
+                                   sizeof(preset), &source));
+    CHECK(strcmp(preset, "crt/crt-lottes.slangp") == 0);
+    CHECK(source == XGRID_SETTING_COMMAND);
+    CHECK(!xgrid_setting_parse_string("present.unknown=x", &string_key,
+                                      &string_value));
+
+    uint32_t before = xgrid2_event_sequence();
+    xgrid_setting_emit_one(XGRID_SETTING_PRESENT_BRIGHTNESS);
+    size_t events_length = 0;
+    char *events = xgrid2_events_to_json(before, &events_length);
+    CHECK(events != NULL && events_length > 0);
+    if (events != NULL) {
+        CHECK(strstr(events, "\"type\":4") != NULL);
+        CHECK(strstr(events, "present.brightness") != NULL);
+        free(events);
+    }
+    xgrid_setting_reset();
+}
+
 static void test_format_response(void)
 {
     Xgrid2ControlRequest req;
@@ -3933,6 +4025,8 @@ int main(void)
     test_record_module();
     test_cpu_pace();
     test_format_response();
+    test_config_parse();
+    test_config_settings_compat();
     test_http_protocol();
     test_http_listener();
     if (g_failures != 0) {

@@ -355,6 +355,13 @@ settings; `DISPLAY PRESET [base64]` and `DISPLAY PRESET-PARAMS [base64]` set
 the command layer, with an empty value disabling the preset or restoring the
 preset defaults.
 
+Core2 compiles the same settings resolver. Its launch flags seed the base
+configuration layer (reported with source `toml` for schema compatibility; Core2
+has no TOML file), environment variables apply above it, and `CONFIG SET` plus
+the `DISPLAY` commands update the command layer. All presentation settings are
+reported by Core2's `CONFIG` JSON and applied live where the presenter supports
+it; `present.sink-mode` remains a launch-only setting.
+
 The presentation filter, frame-rate limit, frame-skip choice, overlays and host
 audio selection can also be selected through the `DISPLAY` and `AUDIO` commands
 over the control channel, or through the `XGRID_PRESENT_FILTER`,

@@ -177,17 +177,29 @@ return `ERR` with a stable status so the shell can degrade cleanly.
   `SPEED_GET`, `SPEED_SET`, `STOP`, `QUIT`, `WINDOW FULLSCREEN`.
 - [x] Statistics and events: `STATS`, `STATS_SUBSCRIBE`, `STATS_EXT`, `EVENTS`,
   `DIAGNOSTICS` with the shell's binary/text layouts.
+- [x] Runtime settings and `CONFIG`: Core2 compiles the shared
+  `core/xgrid-core/settings/xgrid-settings.c` resolver through the
+  `core/xgrid2/xgrid-core-compat` shim (with an `xgrid_event_emit` bridge into
+  Core2's event ring). Launch flags populate the base configuration layer,
+  environment variables override it, and `CONFIG GET`,
+  `CONFIG SET key=value`, `CONFIG RESET [key]` plus the `DISPLAY` commands use
+  the command layer with the primary core's JSON schema, values and sources.
+  Effective changes apply live for filter, frame limit, frame skip, overlays
+  and style, geometry, colour, crop, anisotropy, FXAA, downsampling, preset
+  path/parameters, present mode and HDR; `present.sink-mode` stays launch-only.
+  `XGridCore2HostTests` covers the parser, resolver layers, JSON, strings and
+  config events; `scripts/core2-smoke.ps1` verifies `CONFIG` over HTTP.
 - [x] Optional HTTP control transport: `core/xgrid2/xgrid2_http.c` starts
   beside the line channel from `XGRID_CONTROL_FILE`/`XGRID_CONTROL_TOKEN`,
   writes the port to `<control-file>.http`, requires the same Bearer token and
   serves `GET /health`, `GET /events?after=N`, `GET /stats`, `GET /config` and
   `POST /command` through the same serialized dispatcher (including
-  `-media-service` gating). Core2 has no `CONFIG` command layer, so `/config`
-  returns the unsupported-command envelope; `/stats` carries the binary `STATS`
-  snapshot base64 in `data`. `XGridCore2HostTests` covers the envelope/raw-JSON
-  conversions and a live listener (routes, auth, invalid requests, limits and
-  restart), `scripts/media-service-check.ps1` verifies HTTP in machine-less
-  mode, and `scripts/core2-smoke.ps1` checks the full-session endpoints.
+  `-media-service` gating). Both cores serve `/config` from `CONFIG`; `/stats`
+  carries the binary `STATS` snapshot base64 in `data`. `XGridCore2HostTests`
+  covers the envelope/raw-JSON conversions and a live listener (routes, auth,
+  invalid requests, limits and restart), `scripts/media-service-check.ps1`
+  verifies HTTP in machine-less mode, and `scripts/core2-smoke.ps1` checks the
+  full-session endpoints.
 - [x] Presentation (xbased-supported subset): `DISPLAY FILTER` (nearest,
   bilinear, scanlines, CRT, CRT curved, slot/shadow masks, FSR), core FPS
   overlay, color, geometry, crop, anisotropy, FXAA, downsample,

@@ -580,13 +580,31 @@ port to `<control-file>.http`, and serves one request per connection with the
 same token and limits (`GET /health`, `GET /events?after=N`, `GET /stats`,
 `GET /config`, `POST /command`). Requests call the serialized line dispatcher
 in `core/xgrid2/xgrid_main.c`, so both transports share media-service gating
-and command handling. Core2 has no `CONFIG` command layer, so `/config` returns
-`{"ok":false,"status":-2}`, and its binary `STATS` payload is base64-encoded in
-the envelope's `data` field. `XGridCore2HostTests` covers the envelope and raw
+and command handling. Core2's binary `STATS` payload is base64-encoded in the
+envelope's `data` field. `XGridCore2HostTests` covers the envelope and raw
 JSON conversions plus a live listener (all routes, Bearer/X-XGrid-Token auth,
 rejection, invalid requests, body/header limits and restart);
 `scripts/media-service-check.ps1` verifies HTTP in media-service mode and
-`scripts/core2-smoke.ps1` checks the live session endpoints.
+`scripts/core2-smoke.ps1` checks the live session endpoints, including
+`CONFIG GET/SET/RESET` through `/config` and `/command`.
+
+Core2 also compiles the shared runtime settings resolver
+(`core/xgrid-core/settings/xgrid-settings.c`) into its host through the small
+`core/xgrid2/xgrid-core-compat` GLib/QEMU shim (the same shim the shared
+ZArchive reader uses); a compatibility bridge emits `XGRID_EVENT_CONFIG`
+through Core2's own event ring. Core2 seeds the base configuration layer
+(reported with source `toml`, matching the primary core's configuration-file
+layer) from its launch flags and defaults, lets environment variables override
+that layer, and lets `CONFIG SET` and the `DISPLAY` commands update the command
+layer. `CONFIG GET`, `CONFIG SET key=value`, `CONFIG RESET [key]`, and the JSON
+`settings`/`strings` arrays with effective values and winning sources therefore
+match the primary core. Changes apply live for filter, frame-rate limit, frame
+skip, overlays and style, integer scale, overscan, colour, crop, anisotropy,
+FXAA, downsampling, preset/parameters, presentation mode and HDR output;
+`present.sink-mode` is fixed at launch. `XGridCore2HostTests` covers the
+command parser and the shared resolver compatibility path (JSON, layers,
+strings, config events); `scripts/core2-smoke.ps1` exercises `CONFIG` over both
+transports.
 
 Core2's control channel recognises `DISC STATUS`, `DISC ERROR`, `DISC LOAD` and
 `DISC EJECT` to return a stable unsupported result instead of an unknown-command

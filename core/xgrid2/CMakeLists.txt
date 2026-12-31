@@ -47,6 +47,8 @@ add_executable(XGridCore2
   xgrid2_state.c
   xgrid2_xmu.c
   "${CMAKE_CURRENT_LIST_DIR}/../xgrid-core/input/xgrid-input-latency.c"
+  "${CMAKE_CURRENT_LIST_DIR}/../xgrid-core/settings/xgrid-settings.c"
+  xgrid-core-compat/xgrid_event_compat.c
   present.c
   vsync.c)
 if(WIN32)
@@ -55,6 +57,8 @@ endif()
 
 target_include_directories(XGridCore2 BEFORE PRIVATE
   "${XB}/native/compat/win/include"
+  "${CMAKE_CURRENT_LIST_DIR}"
+  "${CMAKE_CURRENT_LIST_DIR}/xgrid-core-compat"
   "${CMAKE_CURRENT_LIST_DIR}/..")
 target_compile_definitions(XGridCore2 PRIVATE
   _GNU_SOURCE WIN32_LEAN_AND_MEAN NOMINMAX _WIN32_WINNT=0x0A00)
@@ -95,11 +99,15 @@ add_executable(XGridCore2HostTests EXCLUDE_FROM_ALL
   xgrid2_state.c
   xgrid2_xmu.c
   "${CMAKE_CURRENT_LIST_DIR}/../xgrid-core/input/xgrid-input-latency.c"
+  "${CMAKE_CURRENT_LIST_DIR}/../xgrid-core/settings/xgrid-settings.c"
+  xgrid-core-compat/xgrid_event_compat.c
+  xgrid-core-compat/xgrid_qemu_compat.c
   "${XB}/native/core/console_profile.c"
   "${XB}/native/cpu/cpu_pace.c")
 target_include_directories(XGridCore2HostTests PRIVATE
   "${CMAKE_CURRENT_LIST_DIR}"
   "${CMAKE_CURRENT_LIST_DIR}/.."
+  "${CMAKE_CURRENT_LIST_DIR}/xgrid-core-compat"
   "${XB}")
 target_compile_definitions(XGridCore2HostTests PRIVATE _GNU_SOURCE)
 target_compile_options(XGridCore2HostTests PRIVATE -Wall -Wextra -Wno-unused-parameter)

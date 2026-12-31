@@ -34,6 +34,7 @@
 #include "xgrid-core/display/xgrid-display.h"
 #include "xgrid-core/display/xgrid-speed.h"
 #include "xgrid-core/input/xgrid-input-latency.h"
+#include "xgrid-core/settings/xgrid-settings.h"
 #include "native/core/cheats.h"
 #include "native/core/core.h"
 #include "native/core/disc_cache.h"
@@ -1383,67 +1384,6 @@ static void overlay_load_options(Xgrid2OverlayOptions *options)
     }
 }
 
-static int overlay_env_flag(const char *name, int fallback)
-{
-    const char *value = getenv(name);
-    if (value == NULL || value[0] == '\0') {
-        return fallback;
-    }
-    if (!strcmp(value, "1") || !strcmp(value, "true") || !strcmp(value, "on") ||
-        !strcmp(value, "TRUE") || !strcmp(value, "ON")) {
-        return 1;
-    }
-    if (!strcmp(value, "0") || !strcmp(value, "false") ||
-        !strcmp(value, "off") || !strcmp(value, "FALSE") ||
-        !strcmp(value, "OFF")) {
-        return 0;
-    }
-    return fallback;
-}
-
-static void overlay_env_option(Xgrid2OverlayOptions *options,
-                               const char *name, int option)
-{
-    const char *value = getenv(name);
-    if (value == NULL || value[0] == '\0') {
-        return;
-    }
-    errno = 0;
-    char *end = NULL;
-    const long parsed = strtol(value, &end, 10);
-    if (errno == 0 && end != value && *end == '\0' && parsed >= INT_MIN &&
-        parsed <= INT_MAX) {
-        (void)xgrid2_overlay_options_set(options, option, (int)parsed);
-    }
-}
-
-static void overlay_state_init_from_env(void)
-{
-    Xgrid2OverlayOptions options;
-    xgrid2_overlay_options_init(&options);
-    overlay_env_option(&options, "XGRID_OVERLAY_POSITION",
-                       XGRID2_OVERLAY_OPTION_POSITION);
-    overlay_env_option(&options, "XGRID_OVERLAY_SCALE",
-                       XGRID2_OVERLAY_OPTION_SCALE);
-    overlay_env_option(&options, "XGRID_OVERLAY_OPACITY",
-                       XGRID2_OVERLAY_OPTION_OPACITY);
-    overlay_env_option(&options, "XGRID_OVERLAY_DETAIL",
-                       XGRID2_OVERLAY_OPTION_DETAIL);
-    overlay_env_option(&options, "XGRID_OVERLAY_INTERVAL",
-                       XGRID2_OVERLAY_OPTION_INTERVAL);
-    overlay_env_option(&options, "XGRID_OVERLAY_MARGIN",
-                       XGRID2_OVERLAY_OPTION_MARGIN);
-    overlay_store_options(&options);
-    atomic_store(&g_overlay_fps, overlay_env_flag("XGRID_FPS_OVERLAY", 0));
-    atomic_store(&g_overlay_diagnostics,
-                 overlay_env_flag("XGRID_DIAGNOSTIC_OVERLAY", 0));
-    atomic_store(&g_overlay_stats, overlay_env_flag("XGRID_STATS_OVERLAY", 0));
-    atomic_store(&g_overlay_input, overlay_env_flag("XGRID_INPUT_OVERLAY", 0));
-    pthread_mutex_lock(&g_overlay_pads_lock);
-    memset(g_overlay_pads, 0, sizeof(g_overlay_pads));
-    pthread_mutex_unlock(&g_overlay_pads_lock);
-}
-
 static void overlay_set_option(int option, int value)
 {
     if (!xgrid2_overlay_option_valid(option, value)) {
@@ -2251,6 +2191,342 @@ static void preset_tick(void)
     }
 }
 
+/* ------------------------------------------------------------- settings */
+static XGridSettingKey overlay_option_setting_key(int option)
+{
+    switch (option) {
+    case XGRID2_OVERLAY_OPTION_POSITION:
+        return XGRID_SETTING_PRESENT_OVERLAY_POSITION;
+    case XGRID2_OVERLAY_OPTION_SCALE:
+        return XGRID_SETTING_PRESENT_OVERLAY_SCALE;
+    case XGRID2_OVERLAY_OPTION_OPACITY:
+        return XGRID_SETTING_PRESENT_OVERLAY_OPACITY;
+    case XGRID2_OVERLAY_OPTION_DETAIL:
+        return XGRID_SETTING_PRESENT_OVERLAY_DETAIL;
+    case XGRID2_OVERLAY_OPTION_INTERVAL:
+        return XGRID_SETTING_PRESENT_OVERLAY_INTERVAL;
+    case XGRID2_OVERLAY_OPTION_MARGIN:
+        return XGRID_SETTING_PRESENT_OVERLAY_MARGIN;
+    default:
+        return XGRID_SETTING__COUNT;
+    }
+}
+
+static int overlay_setting_option(XGridSettingKey key)
+{
+    switch (key) {
+    case XGRID_SETTING_PRESENT_OVERLAY_POSITION:
+        return XGRID2_OVERLAY_OPTION_POSITION;
+    case XGRID_SETTING_PRESENT_OVERLAY_SCALE:
+        return XGRID2_OVERLAY_OPTION_SCALE;
+    case XGRID_SETTING_PRESENT_OVERLAY_OPACITY:
+        return XGRID2_OVERLAY_OPTION_OPACITY;
+    case XGRID_SETTING_PRESENT_OVERLAY_DETAIL:
+        return XGRID2_OVERLAY_OPTION_DETAIL;
+    case XGRID_SETTING_PRESENT_OVERLAY_INTERVAL:
+        return XGRID2_OVERLAY_OPTION_INTERVAL;
+    case XGRID_SETTING_PRESENT_OVERLAY_MARGIN:
+        return XGRID2_OVERLAY_OPTION_MARGIN;
+    default:
+        return -1;
+    }
+}
+
+static void setting_set_command_int(XGridSettingKey key, int value)
+{
+    if (xgrid_setting_set(key, value, XGRID_SETTING_COMMAND)) {
+        xgrid_setting_emit_one(key);
+    }
+}
+
+static void setting_set_command_string(XGridStringSettingKey key,
+                                       const char *value)
+{
+    if (xgrid_setting_set_string(key, value, XGRID_SETTING_COMMAND)) {
+        xgrid_setting_emit_string_one(key);
+    }
+}
+
+static void setting_set_base_int(XGridSettingKey key, int value)
+{
+    (void)xgrid_setting_set(key, value, XGRID_SETTING_TOML);
+}
+
+static void setting_set_base_string(XGridStringSettingKey key,
+                                    const char *value)
+{
+    (void)xgrid_setting_set_string(key, value, XGRID_SETTING_TOML);
+}
+
+static void config_seed_launch_environment(const Xgrid2CliOptions *cli,
+                                           int filter_id,
+                                           const int color_vals[4],
+                                           const int crop_vals[4],
+                                           bool overscan_set, int overscan_val,
+                                           bool anisotropy_set,
+                                           int anisotropy_val,
+                                           int present_mode_val)
+{
+    int base_filter = filter_id;
+    if (base_filter < 0) {
+        if (cli->upscale != NULL && !strcmp(cli->upscale, "nearest")) {
+            base_filter = XGRID_FILTER_NEAREST;
+        } else if (cli->upscale != NULL && !strcmp(cli->upscale, "fsr")) {
+            base_filter = XGRID_FILTER_FSR;
+        } else {
+            base_filter = XGRID_FILTER_BILINEAR;
+        }
+    }
+    setting_set_base_int(XGRID_SETTING_PRESENT_FILTER, base_filter);
+    setting_set_base_int(XGRID_SETTING_PRESENT_FPS_LIMIT,
+                         XGRID2_FRAME_LIMIT_AUTO);
+    setting_set_base_int(XGRID_SETTING_PRESENT_FRAME_SKIP, 0);
+    setting_set_base_int(XGRID_SETTING_PRESENT_FPS_OVERLAY, 0);
+    setting_set_base_int(XGRID_SETTING_PRESENT_DIAGNOSTIC_OVERLAY, 0);
+    setting_set_base_int(XGRID_SETTING_PRESENT_INPUT_OVERLAY, 0);
+    setting_set_base_int(XGRID_SETTING_PRESENT_STATS_OVERLAY, 0);
+    setting_set_base_int(
+        XGRID_SETTING_PRESENT_INTEGER_SCALE,
+        cli->upscale != NULL && !strcmp(cli->upscale, "integer") ? 1 : 0);
+    setting_set_base_int(XGRID_SETTING_PRESENT_OVERSCAN,
+                         overscan_set ? overscan_val : 0);
+    setting_set_base_int(XGRID_SETTING_PRESENT_BRIGHTNESS, color_vals[0]);
+    setting_set_base_int(XGRID_SETTING_PRESENT_CONTRAST, color_vals[1]);
+    setting_set_base_int(XGRID_SETTING_PRESENT_SATURATION, color_vals[2]);
+    setting_set_base_int(XGRID_SETTING_PRESENT_GAMMA, color_vals[3]);
+    const char *sink_name = getenv("XGRID_DISPLAY_SHM");
+    setting_set_base_int(XGRID_SETTING_PRESENT_SINK_MODE,
+                         sink_name != NULL && sink_name[0] != '\0' ? 1 : 0);
+    setting_set_base_int(XGRID_SETTING_PRESENT_MODE, present_mode_val);
+    setting_set_base_int(XGRID_SETTING_PRESENT_HDR,
+                         cli->hdr_mode != 0 ? 1 : 0);
+    setting_set_base_int(XGRID_SETTING_PRESENT_HDR_MODE, cli->hdr_mode);
+    setting_set_base_int(XGRID_SETTING_PRESENT_PAPER_WHITE, cli->paper_white);
+    setting_set_base_int(XGRID_SETTING_PRESENT_PEAK_WHITE, cli->peak_white);
+    setting_set_base_int(XGRID_SETTING_PRESENT_TONE_MAP, cli->tone_map);
+    Xgrid2OverlayOptions options;
+    xgrid2_overlay_options_init(&options);
+    setting_set_base_int(XGRID_SETTING_PRESENT_OVERLAY_POSITION,
+                         options.position);
+    setting_set_base_int(XGRID_SETTING_PRESENT_OVERLAY_SCALE,
+                         options.scale);
+    setting_set_base_int(XGRID_SETTING_PRESENT_OVERLAY_OPACITY,
+                         options.opacity);
+    setting_set_base_int(XGRID_SETTING_PRESENT_OVERLAY_DETAIL,
+                         options.detail);
+    setting_set_base_int(XGRID_SETTING_PRESENT_OVERLAY_INTERVAL,
+                         options.interval_ms);
+    setting_set_base_int(XGRID_SETTING_PRESENT_OVERLAY_MARGIN,
+                         options.margin);
+    setting_set_base_int(XGRID_SETTING_PRESENT_CROP_LEFT, crop_vals[0]);
+    setting_set_base_int(XGRID_SETTING_PRESENT_CROP_RIGHT, crop_vals[1]);
+    setting_set_base_int(XGRID_SETTING_PRESENT_CROP_TOP, crop_vals[2]);
+    setting_set_base_int(XGRID_SETTING_PRESENT_CROP_BOTTOM, crop_vals[3]);
+    setting_set_base_int(XGRID_SETTING_PRESENT_ANISOTROPY,
+                         anisotropy_set ? anisotropy_val : 0);
+    int fxaa_value = cli->fxaa != NULL ? (atoi(cli->fxaa) != 0) : 0;
+    setting_set_base_int(XGRID_SETTING_PRESENT_FXAA, fxaa_value);
+    int downsample_value = cli->downsample != NULL ? atoi(cli->downsample) : 0;
+    if (downsample_value != 0 && downsample_value != 1 &&
+        downsample_value != 2 && downsample_value != 4) {
+        downsample_value = 0;
+    }
+    setting_set_base_int(XGRID_SETTING_PRESENT_DOWNSAMPLE, downsample_value);
+    setting_set_base_string(XGRID_STRING_SETTING_PRESENT_PRESET,
+                            cli->preset != NULL ? cli->preset : "");
+    setting_set_base_string(XGRID_STRING_SETTING_PRESET_PARAMS,
+                            cli->preset_params != NULL ? cli->preset_params
+                                                       : "");
+}
+
+static void config_apply_pacing_overlays(void)
+{
+    int values[XGRID_SETTING__COUNT];
+    xgrid_setting_snapshot(values);
+    atomic_store(&g_frame_rate_limit, values[XGRID_SETTING_PRESENT_FPS_LIMIT]);
+    atomic_store(&g_frame_skip,
+                 values[XGRID_SETTING_PRESENT_FRAME_SKIP] != 0 ? 1 : 0);
+    atomic_store(&g_overlay_fps,
+                 values[XGRID_SETTING_PRESENT_FPS_OVERLAY] != 0 ? 1 : 0);
+    atomic_store(&g_overlay_diagnostics,
+                 values[XGRID_SETTING_PRESENT_DIAGNOSTIC_OVERLAY] != 0 ? 1 : 0);
+    atomic_store(&g_overlay_stats,
+                 values[XGRID_SETTING_PRESENT_STATS_OVERLAY] != 0 ? 1 : 0);
+    atomic_store(&g_overlay_input,
+                 values[XGRID_SETTING_PRESENT_INPUT_OVERLAY] != 0 ? 1 : 0);
+    Xgrid2OverlayOptions options;
+    xgrid2_overlay_options_init(&options);
+    options.position = values[XGRID_SETTING_PRESENT_OVERLAY_POSITION];
+    options.scale = values[XGRID_SETTING_PRESENT_OVERLAY_SCALE];
+    options.opacity = values[XGRID_SETTING_PRESENT_OVERLAY_OPACITY];
+    options.detail = values[XGRID_SETTING_PRESENT_OVERLAY_DETAIL];
+    options.interval_ms = values[XGRID_SETTING_PRESENT_OVERLAY_INTERVAL];
+    options.margin = values[XGRID_SETTING_PRESENT_OVERLAY_MARGIN];
+    overlay_store_options(&options);
+}
+
+static void config_apply_int_key(XGridSettingKey key)
+{
+    int values[XGRID_SETTING__COUNT];
+    xgrid_setting_snapshot(values);
+    switch (key) {
+    case XGRID_SETTING_PRESENT_FILTER: {
+        Xgrid2PresentFilter mapped;
+        if (xgrid2_filter_map(values[key], &mapped)) {
+            pthread_mutex_lock(&g_display_lock);
+            g_display_pending.filter_set = true;
+            g_display_pending.filter_id = values[key];
+            g_display_pending.dirty = true;
+            pthread_mutex_unlock(&g_display_lock);
+        }
+        break;
+    }
+    case XGRID_SETTING_PRESENT_FPS_LIMIT:
+        atomic_store(&g_frame_rate_limit, values[key]);
+        break;
+    case XGRID_SETTING_PRESENT_FRAME_SKIP:
+        atomic_store(&g_frame_skip, values[key] != 0 ? 1 : 0);
+        break;
+    case XGRID_SETTING_PRESENT_FPS_OVERLAY:
+        atomic_store(&g_overlay_fps, values[key] != 0 ? 1 : 0);
+        break;
+    case XGRID_SETTING_PRESENT_DIAGNOSTIC_OVERLAY:
+        atomic_store(&g_overlay_diagnostics, values[key] != 0 ? 1 : 0);
+        break;
+    case XGRID_SETTING_PRESENT_INPUT_OVERLAY:
+        atomic_store(&g_overlay_input, values[key] != 0 ? 1 : 0);
+        break;
+    case XGRID_SETTING_PRESENT_STATS_OVERLAY:
+        atomic_store(&g_overlay_stats, values[key] != 0 ? 1 : 0);
+        break;
+    case XGRID_SETTING_PRESENT_INTEGER_SCALE:
+    case XGRID_SETTING_PRESENT_OVERSCAN:
+        pthread_mutex_lock(&g_display_lock);
+        g_display_pending.geometry_set = true;
+        g_display_pending.integer_scale =
+            values[XGRID_SETTING_PRESENT_INTEGER_SCALE] != 0 ? 1 : 0;
+        g_display_pending.overscan = values[XGRID_SETTING_PRESENT_OVERSCAN];
+        g_display_pending.dirty = true;
+        pthread_mutex_unlock(&g_display_lock);
+        break;
+    case XGRID_SETTING_PRESENT_BRIGHTNESS:
+    case XGRID_SETTING_PRESENT_CONTRAST:
+    case XGRID_SETTING_PRESENT_SATURATION:
+    case XGRID_SETTING_PRESENT_GAMMA: {
+        HleCalib calib = {
+            .limited = 0,
+            .bright = values[XGRID_SETTING_PRESENT_BRIGHTNESS],
+            .contrast = values[XGRID_SETTING_PRESENT_CONTRAST],
+            .sat = values[XGRID_SETTING_PRESENT_SATURATION],
+            .gamma = values[XGRID_SETTING_PRESENT_GAMMA],
+        };
+        hle_present_set_calib(&calib);
+        break;
+    }
+    case XGRID_SETTING_PRESENT_MODE:
+        hle_present_set_present_mode(values[key]);
+        break;
+    case XGRID_SETTING_PRESENT_HDR:
+    case XGRID_SETTING_PRESENT_HDR_MODE:
+    case XGRID_SETTING_PRESENT_PAPER_WHITE:
+    case XGRID_SETTING_PRESENT_PEAK_WHITE:
+    case XGRID_SETTING_PRESENT_TONE_MAP: {
+        const int hdr_mode = values[XGRID_SETTING_PRESENT_HDR] != 0
+                                 ? values[XGRID_SETTING_PRESENT_HDR_MODE]
+                                 : 0;
+        hle_present_set_hdr(hdr_mode,
+                            values[XGRID_SETTING_PRESENT_PAPER_WHITE],
+                            values[XGRID_SETTING_PRESENT_PEAK_WHITE],
+                            values[XGRID_SETTING_PRESENT_TONE_MAP]);
+        break;
+    }
+    case XGRID_SETTING_PRESENT_OVERLAY_POSITION:
+    case XGRID_SETTING_PRESENT_OVERLAY_SCALE:
+    case XGRID_SETTING_PRESENT_OVERLAY_OPACITY:
+    case XGRID_SETTING_PRESENT_OVERLAY_DETAIL:
+    case XGRID_SETTING_PRESENT_OVERLAY_INTERVAL:
+    case XGRID_SETTING_PRESENT_OVERLAY_MARGIN: {
+        const int option = overlay_setting_option(key);
+        if (option >= 0) {
+            overlay_set_option(option, values[key]);
+        }
+        break;
+    }
+    case XGRID_SETTING_PRESENT_CROP_LEFT:
+    case XGRID_SETTING_PRESENT_CROP_RIGHT:
+    case XGRID_SETTING_PRESENT_CROP_TOP:
+    case XGRID_SETTING_PRESENT_CROP_BOTTOM:
+        pthread_mutex_lock(&g_display_lock);
+        g_display_pending.crop_set = true;
+        g_display_pending.crop[0] = values[XGRID_SETTING_PRESENT_CROP_LEFT];
+        g_display_pending.crop[1] = values[XGRID_SETTING_PRESENT_CROP_RIGHT];
+        g_display_pending.crop[2] = values[XGRID_SETTING_PRESENT_CROP_TOP];
+        g_display_pending.crop[3] = values[XGRID_SETTING_PRESENT_CROP_BOTTOM];
+        g_display_pending.dirty = true;
+        pthread_mutex_unlock(&g_display_lock);
+        break;
+    case XGRID_SETTING_PRESENT_ANISOTROPY:
+        pthread_mutex_lock(&g_display_lock);
+        g_display_pending.anisotropy_set = true;
+        g_display_pending.anisotropy = values[key];
+        g_display_pending.dirty = true;
+        pthread_mutex_unlock(&g_display_lock);
+        break;
+    case XGRID_SETTING_PRESENT_FXAA:
+        pthread_mutex_lock(&g_display_lock);
+        g_display_pending.fxaa = values[key] != 0 ? 1 : 0;
+        g_display_pending.dirty = true;
+        pthread_mutex_unlock(&g_display_lock);
+        break;
+    case XGRID_SETTING_PRESENT_DOWNSAMPLE:
+        pthread_mutex_lock(&g_display_lock);
+        g_display_pending.down = values[key];
+        g_display_pending.dirty = true;
+        pthread_mutex_unlock(&g_display_lock);
+        break;
+    case XGRID_SETTING_PRESENT_SINK_MODE:
+    default:
+        break;
+    }
+}
+
+static void config_apply_string_key(XGridStringSettingKey key)
+{
+    char value[XGRID_PRESET_PARAMS_MAX] = "";
+    (void)xgrid_setting_get_string(key, value, sizeof(value), NULL);
+    if (key == XGRID_STRING_SETTING_PRESENT_PRESET) {
+        char resolved[2400] = "";
+        bool signal = false;
+        if (value[0] != '\0') {
+            if (!resolve_preset_path(value, resolved, sizeof(resolved),
+                                     &signal)) {
+                resolved[0] = '\0';
+                signal = false;
+            }
+        }
+        pthread_mutex_lock(&g_preset_lock);
+        snprintf(g_preset_pending_path, sizeof(g_preset_pending_path), "%s",
+                 resolved);
+        g_preset_pending_signal = signal;
+        g_preset_pending = true;
+        pthread_mutex_unlock(&g_preset_lock);
+        snprintf(g_preset_path, sizeof(g_preset_path), "%s", value);
+    } else if (key == XGRID_STRING_SETTING_PRESET_PARAMS) {
+        hle_present_set_preset_params(NULL, value);
+        snprintf(g_preset_params, sizeof(g_preset_params), "%s", value);
+    }
+}
+
+static void config_apply_all_keys(void)
+{
+    for (int i = 0; i < (int)XGRID_SETTING__COUNT; i++) {
+        config_apply_int_key((XGridSettingKey)i);
+    }
+    for (int i = 0; i < (int)XGRID_STRING_SETTING__COUNT; i++) {
+        config_apply_string_key((XGridStringSettingKey)i);
+    }
+}
+
 /* -------------------------------------------------------------- save state */
 typedef enum Xgrid2SnapshotOp {
     XGRID2_SNAPSHOT_OP_NONE = 0,
@@ -2733,6 +3009,75 @@ static bool control_apply_command(const char *line, char **reply, bool *close_co
     const int state = atomic_load(&g_core_state);
 
     switch (req.id) {
+    case XGRID_CMD_CONFIG_GET:
+        owned_json = xgrid_setting_to_json(NULL);
+        if (owned_json == NULL) {
+            resp.status = -1;
+        } else {
+            resp.text = owned_json;
+        }
+        break;
+    case XGRID_CMD_CONFIG_SET: {
+        if (req.text == NULL || req.text[0] == '\0') {
+            resp.status = -2;
+            break;
+        }
+        XGridSettingKey int_key;
+        XGridStringSettingKey string_key;
+        const char *string_value = NULL;
+        int int_value = 0;
+        if (xgrid_setting_parse(req.text, &int_key, &int_value)) {
+            setting_set_command_int(int_key, int_value);
+            config_apply_int_key(int_key);
+            break;
+        }
+        if (!xgrid_setting_parse_string(req.text, &string_key,
+                                        &string_value)) {
+            resp.status = -2;
+            break;
+        }
+        if (string_key == XGRID_STRING_SETTING_PRESENT_PRESET &&
+            string_value[0] != '\0') {
+            char resolved[2400];
+            bool signal = false;
+            if (!resolve_preset_path(string_value, resolved,
+                                     sizeof(resolved), &signal)) {
+                resp.status = -2;
+                break;
+            }
+        }
+        setting_set_command_string(string_key, string_value);
+        config_apply_string_key(string_key);
+        break;
+    }
+    case XGRID_CMD_CONFIG_RESET:
+        if (req.text == NULL || req.text[0] == '\0') {
+            xgrid_setting_clear_source(XGRID_SETTING_COMMAND);
+            xgrid_setting_emit_all();
+            for (int i = 0; i < (int)XGRID_STRING_SETTING__COUNT; i++) {
+                xgrid_setting_emit_string_one((XGridStringSettingKey)i);
+            }
+            config_apply_all_keys();
+            break;
+        }
+        {
+            XGridSettingKey int_key;
+            XGridStringSettingKey string_key;
+            if (xgrid_setting_key_from_name(req.text, &int_key)) {
+                (void)xgrid_setting_clear(int_key, XGRID_SETTING_COMMAND);
+                xgrid_setting_emit_one(int_key);
+                config_apply_int_key(int_key);
+            } else if (xgrid_string_setting_key_from_name(req.text,
+                                                          &string_key)) {
+                (void)xgrid_setting_clear_string(string_key,
+                                                 XGRID_SETTING_COMMAND);
+                xgrid_setting_emit_string_one(string_key);
+                config_apply_string_key(string_key);
+            } else {
+                resp.status = -2;
+            }
+        }
+        break;
     case XGRID_CMD_PING:
         resp.value = XGRID_PROTOCOL_VERSION;
         break;
@@ -2868,12 +3213,15 @@ static bool control_apply_command(const char *line, char **reply, bool *close_co
         g_display_pending.fxaa = req.args[0];
         g_display_pending.dirty = true;
         pthread_mutex_unlock(&g_display_lock);
+        setting_set_command_int(XGRID_SETTING_PRESENT_FXAA,
+                                req.args[0] != 0 ? 1 : 0);
         break;
     case XGRID_CMD_PRESENT_DOWNSAMPLE:
         pthread_mutex_lock(&g_display_lock);
         g_display_pending.down = req.args[0];
         g_display_pending.dirty = true;
         pthread_mutex_unlock(&g_display_lock);
+        setting_set_command_int(XGRID_SETTING_PRESENT_DOWNSAMPLE, req.args[0]);
         break;
     case XGRID_CMD_PRESENT_CROP:
         pthread_mutex_lock(&g_display_lock);
@@ -2883,6 +3231,13 @@ static bool control_apply_command(const char *line, char **reply, bool *close_co
         }
         g_display_pending.dirty = true;
         pthread_mutex_unlock(&g_display_lock);
+        setting_set_command_int(XGRID_SETTING_PRESENT_CROP_LEFT,
+                                req.args[0]);
+        setting_set_command_int(XGRID_SETTING_PRESENT_CROP_RIGHT,
+                                req.args[1]);
+        setting_set_command_int(XGRID_SETTING_PRESENT_CROP_TOP, req.args[2]);
+        setting_set_command_int(XGRID_SETTING_PRESENT_CROP_BOTTOM,
+                                req.args[3]);
         break;
     case XGRID_CMD_PRESENT_GEOMETRY:
         pthread_mutex_lock(&g_display_lock);
@@ -2891,6 +3246,9 @@ static bool control_apply_command(const char *line, char **reply, bool *close_co
         g_display_pending.overscan = req.args[1];
         g_display_pending.dirty = true;
         pthread_mutex_unlock(&g_display_lock);
+        setting_set_command_int(XGRID_SETTING_PRESENT_INTEGER_SCALE,
+                                req.args[0] != 0 ? 1 : 0);
+        setting_set_command_int(XGRID_SETTING_PRESENT_OVERSCAN, req.args[1]);
         break;
     case XGRID_CMD_PRESENT_ANISOTROPY:
         pthread_mutex_lock(&g_display_lock);
@@ -2898,6 +3256,8 @@ static bool control_apply_command(const char *line, char **reply, bool *close_co
         g_display_pending.anisotropy = req.args[0];
         g_display_pending.dirty = true;
         pthread_mutex_unlock(&g_display_lock);
+        setting_set_command_int(XGRID_SETTING_PRESENT_ANISOTROPY,
+                                req.args[0]);
         break;
     case XGRID_CMD_PRESENT_FILTER: {
         Xgrid2PresentFilter mapped;
@@ -2910,6 +3270,7 @@ static bool control_apply_command(const char *line, char **reply, bool *close_co
         g_display_pending.filter_id = req.args[0];
         g_display_pending.dirty = true;
         pthread_mutex_unlock(&g_display_lock);
+        setting_set_command_int(XGRID_SETTING_PRESENT_FILTER, req.args[0]);
         break;
     }
     case XGRID_CMD_PRESENT_COLOR: {
@@ -2932,33 +3293,54 @@ static bool control_apply_command(const char *line, char **reply, bool *close_co
             .gamma = gamma,
         };
         hle_present_set_calib(&calib);
+        setting_set_command_int(XGRID_SETTING_PRESENT_BRIGHTNESS, brightness);
+        setting_set_command_int(XGRID_SETTING_PRESENT_CONTRAST, contrast);
+        setting_set_command_int(XGRID_SETTING_PRESENT_SATURATION, saturation);
+        setting_set_command_int(XGRID_SETTING_PRESENT_GAMMA, gamma);
         break;
     }
     case XGRID_CMD_PRESENT_FPS_OVERLAY:
         atomic_store(&g_overlay_fps, req.args[0] != 0 ? 1 : 0);
+        setting_set_command_int(XGRID_SETTING_PRESENT_FPS_OVERLAY,
+                                req.args[0] != 0 ? 1 : 0);
         break;
     case XGRID_CMD_PRESENT_DIAGNOSTIC_OVERLAY:
         atomic_store(&g_overlay_diagnostics, req.args[0] != 0 ? 1 : 0);
+        setting_set_command_int(XGRID_SETTING_PRESENT_DIAGNOSTIC_OVERLAY,
+                                req.args[0] != 0 ? 1 : 0);
         break;
     case XGRID_CMD_PRESENT_INPUT_OVERLAY:
         atomic_store(&g_overlay_input, req.args[0] != 0 ? 1 : 0);
+        setting_set_command_int(XGRID_SETTING_PRESENT_INPUT_OVERLAY,
+                                req.args[0] != 0 ? 1 : 0);
         break;
     case XGRID_CMD_PRESENT_STATS_OVERLAY:
         atomic_store(&g_overlay_stats, req.args[0] != 0 ? 1 : 0);
+        setting_set_command_int(XGRID_SETTING_PRESENT_STATS_OVERLAY,
+                                req.args[0] != 0 ? 1 : 0);
         break;
-    case XGRID_CMD_PRESENT_OVERLAY:
+    case XGRID_CMD_PRESENT_OVERLAY: {
         if (req.argc != 2 ||
             !xgrid2_overlay_option_valid(req.args[0], req.args[1])) {
             resp.status = -2;
             break;
         }
         overlay_set_option(req.args[0], req.args[1]);
+        XGridSettingKey overlay_key =
+            overlay_option_setting_key(req.args[0]);
+        if (overlay_key < XGRID_SETTING__COUNT) {
+            setting_set_command_int(overlay_key, req.args[1]);
+        }
         break;
+    }
     case XGRID_CMD_PRESENT_FPS_LIMIT:
         atomic_store(&g_frame_rate_limit, req.args[0]);
+        setting_set_command_int(XGRID_SETTING_PRESENT_FPS_LIMIT, req.args[0]);
         break;
     case XGRID_CMD_PRESENT_FRAME_SKIP:
         atomic_store(&g_frame_skip, req.args[0] != 0 ? 1 : 0);
+        setting_set_command_int(XGRID_SETTING_PRESENT_FRAME_SKIP,
+                                req.args[0] != 0 ? 1 : 0);
         break;
     case XGRID_CMD_PRESENT_PRESET: {
         char resolved[2400];
@@ -2979,6 +3361,8 @@ static bool control_apply_command(const char *line, char **reply, bool *close_co
         pthread_mutex_unlock(&g_preset_lock);
         snprintf(g_preset_path, sizeof(g_preset_path), "%s",
                  req.text != NULL ? req.text : "");
+        setting_set_command_string(XGRID_STRING_SETTING_PRESENT_PRESET,
+                                   req.text != NULL ? req.text : "");
         break;
     }
     case XGRID_CMD_PRESENT_PRESET_PARAMS: {
@@ -2989,6 +3373,8 @@ static bool control_apply_command(const char *line, char **reply, bool *close_co
         hle_present_set_preset_params(NULL, req.text != NULL ? req.text : "");
         snprintf(g_preset_params, sizeof(g_preset_params), "%s",
                  req.text != NULL ? req.text : "");
+        setting_set_command_string(XGRID_STRING_SETTING_PRESET_PARAMS,
+                                   req.text != NULL ? req.text : "");
         break;
     }
     case XGRID_CMD_SNAPSHOT_REFRESH:
@@ -4132,8 +4518,6 @@ int main(int argc, char *argv[])
     const char *aspect = cli.aspect;
     const char *fit = cli.fit;
     const char *upscale = cli.upscale;
-    const char *fxaa = cli.fxaa;
-    const char *down = cli.downsample;
     const char *vsync_opt = cli.vsync;
     const char *present_mode_opt = cli.present_mode;
     const char *filter_opt = cli.filter;
@@ -4141,8 +4525,6 @@ int main(int argc, char *argv[])
     const char *crop_opt[4] = { cli.crop[0], cli.crop[1], cli.crop[2], cli.crop[3] };
     const char *overscan_opt = cli.overscan;
     const char *anisotropy_opt = cli.anisotropy;
-    const char *preset_opt = cli.preset;
-    const char *preset_params_opt = cli.preset_params;
     const char *vulkan_device_opt = cli.vulkan_device;
     const char *controller_kinds_opt = cli.controller_kinds;
     const char *cpu_clock_opt = cli.cpu_clock;
@@ -4287,6 +4669,10 @@ int main(int argc, char *argv[])
         }
         g_voice_workers = (int)value;
     }
+    config_seed_launch_environment(&cli, filter_id, color_vals, crop_vals,
+                                   overscan_set, overscan_val,
+                                   anisotropy_set, anisotropy_val,
+                                   present_mode_val);
     char resolved_preset[2400] = "";
     bool have_resolved_preset = false;
     bool preset_signal = false;
@@ -4320,37 +4706,35 @@ int main(int argc, char *argv[])
     snprintf(g_hdd, sizeof(g_hdd), "%s", layout.hdd_dir);
     load_manifest_identity();
     xgrid2_input_configure(g_core_version, g_core_build);
-    if (preset_opt != NULL && preset_opt[0] != '\0') {
-        if (!resolve_preset_path(preset_opt, resolved_preset,
+    char preset_value[XGRID_PRESET_PATH_MAX] = "";
+    xgrid_setting_get_string(XGRID_STRING_SETTING_PRESENT_PRESET,
+                             preset_value, sizeof(preset_value), NULL);
+    if (preset_value[0] != '\0') {
+        if (!resolve_preset_path(preset_value, resolved_preset,
                                  sizeof(resolved_preset), &preset_signal)) {
-            fprintf(stderr, "shader preset not found: %s\n", preset_opt);
+            fprintf(stderr, "shader preset not found: %s\n", preset_value);
             return 2;
         }
         have_resolved_preset = true;
     }
-    {
-        const char *limit = getenv("XGRID_FPS_LIMIT");
-        if (limit != NULL && limit[0] != '\0') {
-            if (!strcmp(limit, "auto")) {
-                atomic_store(&g_frame_rate_limit, XGRID2_FRAME_LIMIT_AUTO);
-            } else {
-                char *end = NULL;
-                errno = 0;
-                long value = strtol(limit, &end, 10);
-                if (errno == 0 && end != limit && *end == '\0' &&
-                    value >= XGRID2_FRAME_LIMIT_AUTO && value <= XGRID2_FRAME_LIMIT_MAX) {
-                    atomic_store(&g_frame_rate_limit, (int)value);
-                }
-            }
-        }
-        const char *skip = getenv("XGRID_FRAME_SKIP");
-        if (skip != NULL &&
-            (!strcmp(skip, "1") || !strcmp(skip, "true") || !strcmp(skip, "on"))) {
-            atomic_store(&g_frame_skip, 1);
-        }
-    }
+    int setting_values[XGRID_SETTING__COUNT];
+    xgrid_setting_snapshot(setting_values);
+    filter_id = setting_values[XGRID_SETTING_PRESENT_FILTER];
+    color_vals[0] = setting_values[XGRID_SETTING_PRESENT_BRIGHTNESS];
+    color_vals[1] = setting_values[XGRID_SETTING_PRESENT_CONTRAST];
+    color_vals[2] = setting_values[XGRID_SETTING_PRESENT_SATURATION];
+    color_vals[3] = setting_values[XGRID_SETTING_PRESENT_GAMMA];
+    crop_vals[0] = setting_values[XGRID_SETTING_PRESENT_CROP_LEFT];
+    crop_vals[1] = setting_values[XGRID_SETTING_PRESENT_CROP_RIGHT];
+    crop_vals[2] = setting_values[XGRID_SETTING_PRESENT_CROP_TOP];
+    crop_vals[3] = setting_values[XGRID_SETTING_PRESENT_CROP_BOTTOM];
+    overscan_set = true;
+    overscan_val = setting_values[XGRID_SETTING_PRESENT_OVERSCAN];
+    anisotropy_set = true;
+    anisotropy_val = setting_values[XGRID_SETTING_PRESENT_ANISOTROPY];
+    present_mode_val = setting_values[XGRID_SETTING_PRESENT_MODE];
     gpu_base();
-    overlay_state_init_from_env();
+    config_apply_pacing_overlays();
 
     if (!SDL_Init(SDL_INIT_VIDEO)) {
         nc_log("xgrid-xbased", "SDL video failed: %s", SDL_GetError());
@@ -4422,13 +4806,28 @@ int main(int argc, char *argv[])
     }
     hle_present_set_vsync(vsync_val);
     hle_present_set_present_mode(present_mode_val);
-    hle_present_set_hdr(cli.hdr_mode, cli.paper_white, cli.peak_white, cli.tone_map);
+    const int hdr_enabled = setting_values[XGRID_SETTING_PRESENT_HDR] != 0;
+    const int hdr_mode_value =
+        hdr_enabled ? setting_values[XGRID_SETTING_PRESENT_HDR_MODE] : 0;
+    const int paper_white_value =
+        setting_values[XGRID_SETTING_PRESENT_PAPER_WHITE];
+    const int peak_white_value =
+        setting_values[XGRID_SETTING_PRESENT_PEAK_WHITE];
+    const int tone_map_value =
+        setting_values[XGRID_SETTING_PRESENT_TONE_MAP];
+    hle_present_set_hdr(hdr_mode_value, paper_white_value, peak_white_value,
+                        tone_map_value);
+    const char *present_mode_name = present_mode_val == 1 ? "vsync"
+                                    : present_mode_val == 2 ? "mailbox"
+                                    : present_mode_val == 3 ? "immediate"
+                                    : present_mode_val == 4 ? "vrr"
+                                                            : "auto";
     nc_log("xgrid-xbased", "present: vsync %s, present mode %s, HDR %s (paper %d nits, peak %d nits, tone %s)",
            vsync_val ? "on" : "off",
-           present_mode_opt != NULL ? present_mode_opt : "auto",
-           cli.hdr_mode == 2 ? "scRGB" : cli.hdr_mode == 1 ? "HDR10" : "off",
-           cli.paper_white, cli.peak_white,
-           cli.tone_map ? "soft" : "clip");
+           present_mode_name,
+           hdr_mode_value == 2 ? "scRGB" : hdr_mode_value == 1 ? "HDR10" : "off",
+           paper_white_value, peak_white_value,
+           tone_map_value ? "soft" : "clip");
     nc_present_prepare_start(&g_win);
     nc_vsync_start(g_win.hwnd);
 
@@ -4466,16 +4865,14 @@ int main(int argc, char *argv[])
             memcpy(g_crt_look, mapped.crt_look, sizeof(g_crt_look));
         }
     }
+    g_integer_scale =
+        setting_values[XGRID_SETTING_PRESENT_INTEGER_SCALE] != 0;
     nc_present_set_upscale(g_integer_scale ? NC_UPSCALE_INTEGER : g_base_upscale);
     hle_present_set_crt(g_crt_kind);
     hle_present_set_crt_mask(g_crt_mask);
     hle_present_set_crt_look(g_crt_look);
-    if (crop_opt[0] != NULL) {
-        nc_present_set_crop(crop_vals[0], crop_vals[1], crop_vals[2], crop_vals[3]);
-    }
-    if (overscan_set) {
-        nc_present_set_overscan(overscan_val);
-    }
+    nc_present_set_crop(crop_vals[0], crop_vals[1], crop_vals[2], crop_vals[3]);
+    nc_present_set_overscan(overscan_val);
     {
         HleCalib calib = {
             .limited = 0,
@@ -4486,20 +4883,19 @@ int main(int argc, char *argv[])
         };
         hle_present_set_calib(&calib);
     }
-    if (anisotropy_set) {
-        g_anisotropy_setting = anisotropy_val;
-    }
-    if (preset_params_opt != NULL) {
-        hle_present_set_preset_params(NULL, preset_params_opt);
-    }
+    g_anisotropy_setting = anisotropy_val;
+    char preset_params_value[XGRID_PRESET_PARAMS_MAX] = "";
+    xgrid_setting_get_string(XGRID_STRING_SETTING_PRESET_PARAMS,
+                             preset_params_value, sizeof(preset_params_value),
+                             NULL);
+    hle_present_set_preset_params(NULL, preset_params_value);
+    snprintf(g_preset_params, sizeof(g_preset_params), "%s",
+             preset_params_value);
+    snprintf(g_preset_path, sizeof(g_preset_path), "%s", preset_value);
     preset_set_resolved(have_resolved_preset ? resolved_preset : "",
                         have_resolved_preset && preset_signal);
-    if (fxaa) {
-        nc_present_set_fxaa(atoi(fxaa) != 0);
-    }
-    if (down) {
-        nc_present_set_down(atoi(down));
-    }
+    nc_present_set_fxaa(setting_values[XGRID_SETTING_PRESENT_FXAA] != 0);
+    nc_present_set_down(setting_values[XGRID_SETTING_PRESENT_DOWNSAMPLE]);
     g_audio_volume = (float)volume_val;
 
     /* The hard disk folder (xbased's memfs), memory unit and cache drives. */

@@ -25,14 +25,16 @@ Authorization: Bearer <token>
 | `GET` | `/health` | `{"ok":true}`. |
 | `GET` | `/events?after=N` | Event array from sequence `N`. |
 | `GET` | `/stats` | The `STATS` result: raw JSON when the command returns JSON, otherwise the envelope with base64 `data`. |
-| `GET` | `/config` | Effective-settings JSON from `CONFIG` on the primary core; Core2 has no `CONFIG` command layer and returns `{"ok":false,"status":-2}`. |
+| `GET` | `/config` | Effective-settings JSON from `CONFIG` (both cores). |
 | `POST` | `/command` | Runs one line-protocol command from the body. |
 
 `POST /command` returns an envelope with `ok` and, depending on the command,
 `value`, `json`, `text` or `data`. Paths and names use the same base64 encoding
 as the line channel. Core2 serves its supported line-command subset through
 the same route and applies the same `-media-service` gating as its line
-channel.
+channel. Both cores support `CONFIG GET/SET/RESET`; Core2 populates the base
+configuration layer from its launch options and environment, and its
+`CONFIG`/`DISPLAY` commands update the command layer.
 
 ## Example
 

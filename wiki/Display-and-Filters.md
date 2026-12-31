@@ -130,7 +130,9 @@ Empty resets the parameters to defaults. The settings are also
 `present.preset` / `present.preset-params` (or `XGRID_PRESET` /
 `XGRID_PRESET_PARAMS`, TOML `[display.quality] shader_preset` /
 `shader_preset_params`) and `DISPLAY PRESET` / `DISPLAY PRESET-PARAMS` control
-lines. `CONFIG RESET present.preset` clears the command layer. Paths are limited
+lines. `CONFIG RESET present.preset` clears the command layer. Core2 supports the same
+`CONFIG` settings commands, seeding the base configuration layer from its launch
+options and applying environment variables above it. Paths are limited
 to 511 UTF-8 bytes and parameters to 4095 UTF-8 bytes. A per-title override can
 choose **Off** to disable a global preset or **Defaults** to clear its global
 parameters; an empty field without the checkbox inherits the global value. A

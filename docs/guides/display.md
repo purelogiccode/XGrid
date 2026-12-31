@@ -193,7 +193,8 @@ channel:
   default; `present.preset-params` works the same way. An empty `DISPLAY PRESET`
   or `DISPLAY PRESET-PARAMS` sets an empty value on the command layer (disabling
   the preset or restoring the preset defaults), while `CONFIG RESET` removes that
-  layer.
+  layer. Core2 supports the same settings commands; its launch options seed the
+  base configuration layer and environment variables apply above it.
 
 The limits are 511 UTF-8 bytes for a preset path and 4095 UTF-8 bytes for the
 parameter list. A per-title override can explicitly disable a global preset
