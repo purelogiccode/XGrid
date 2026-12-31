@@ -251,9 +251,11 @@ These belong to the emulator and affect the picture before the final blit:
   waits for the display before rendering the next one; a bounded timeout falls
   back to the driver's pacing. For VRR, leave the frame-rate limit Unlimited or
   at the display's maximum; a lower cap fixes the cadence and defeats the
-  variable refresh. On Core2 the shell applies a mode change to the running
-  core live through `CONFIG SET present.mode` when the manifest lists
-  `present-mode-advanced`; the primary core applies it on the next launch. The
+  variable refresh. Vertical sync controls the auto mode (FIFO when on,
+  immediate/mailbox fallback when off). On Core2 the shell applies a mode or
+  Vertical sync change to the running core live through `CONFIG SET
+  present.mode` (advanced explicit modes need the `present-mode-advanced`
+  manifest feature); the primary core applies them on the next launch. The
   Activity page and headless reports show the mode the core actually selected
   after fallback.
 - **HDR output** - Vulkan only and off by default. On a display that supports

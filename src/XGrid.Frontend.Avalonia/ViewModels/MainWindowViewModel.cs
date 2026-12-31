@@ -1959,6 +1959,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         string previousShaderPreset = previousEffective.Graphics.ShaderPreset;
         string previousShaderPresetParams = previousEffective.Graphics.ShaderPresetParams;
         string previousPresentMode = previousEffective.Graphics.PresentMode;
+        bool previousVsync = previousEffective.Graphics.VSync;
         bool previousHdr = previousEffective.Graphics.Hdr;
         string previousHdrFormat = previousEffective.Graphics.HdrFormat;
         int previousHdrPaperWhite = previousEffective.Graphics.HdrPaperWhiteNits;
@@ -2164,13 +2165,14 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         }
 
         if (IsRunning
-            && !string.Equals(previousPresentMode, liveSettings.Graphics.PresentMode, StringComparison.OrdinalIgnoreCase))
+            && (!string.Equals(previousPresentMode, liveSettings.Graphics.PresentMode, StringComparison.OrdinalIgnoreCase)
+                || previousVsync != liveSettings.Graphics.VSync))
         {
             if (ActiveCoreFeatures.IsSecondaryCore)
             {
-                string mode = ActiveCoreFeatures.SupportsAdvancedPresentModes
-                    ? liveSettings.Graphics.PresentMode
-                    : GraphicsSettings.PresentModeAuto;
+                string mode = Core2LivePresentMode(
+                    liveSettings.Graphics,
+                    ActiveCoreFeatures.SupportsAdvancedPresentModes);
                 if (!_core.TrySetPresentMode(mode))
                 {
                     AddLog(LogLevel.Info, "The presentation mode applies on the next launch for a running core.");
@@ -3025,9 +3027,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _ = _core.TrySetShaderPresetParams(effective.Graphics.ShaderPresetParams);
         if (ActiveCoreFeatures.IsSecondaryCore)
         {
-            string presentMode = ActiveCoreFeatures.SupportsAdvancedPresentModes
-                ? effective.Graphics.PresentMode
-                : GraphicsSettings.PresentModeAuto;
+            string presentMode = Core2LivePresentMode(
+                effective.Graphics,
+                ActiveCoreFeatures.SupportsAdvancedPresentModes);
             _ = _core.TrySetPresentMode(presentMode);
             if (ActiveCoreFeatures.SupportsHdr)
             {
@@ -3041,6 +3043,27 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                     effective.Graphics.HdrToneMap);
             }
         }
+    }
+
+    /// <summary>
+    /// Maps the shell's presentation mode and VSync toggle to the Core2
+    /// present mode applied live. Auto follows VSync as FIFO or immediate.
+    /// </summary>
+    /// <param name="graphics">Effective graphics settings.</param>
+    /// <param name="advancedSupported">True when the manifest lists the advanced present modes.</param>
+    private static string Core2LivePresentMode(GraphicsSettings graphics, bool advancedSupported)
+    {
+        string mode = graphics.PresentMode.Trim().ToLowerInvariant();
+        return mode switch
+        {
+            GraphicsSettings.PresentModeVsync => GraphicsSettings.PresentModeVsync,
+            GraphicsSettings.PresentModeMailbox when advancedSupported => GraphicsSettings.PresentModeMailbox,
+            GraphicsSettings.PresentModeImmediate when advancedSupported => GraphicsSettings.PresentModeImmediate,
+            GraphicsSettings.PresentModeVrr when advancedSupported => GraphicsSettings.PresentModeVrr,
+            _ => graphics.VSync
+                ? GraphicsSettings.PresentModeVsync
+                : GraphicsSettings.PresentModeImmediate,
+        };
     }
 
     /// <summary>Resolves the HDR white points for a live core update.</summary>

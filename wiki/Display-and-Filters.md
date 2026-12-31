@@ -170,10 +170,12 @@ not included in screenshots or recordings.
   level. Paper white defaults to **Auto (match display)**; the core performs its
   own surface probe at launch. Core2 supports these controls when its manifest
   lists `hdr`; otherwise the row is hidden and the launch plan disables HDR.
-  On Core2, presentation mode and HDR changes apply to the running core live
-  through `CONFIG SET` (when the matching manifest feature is listed); the
-  primary core applies them on the next launch. The Activity page and headless
-  reports show the presentation and HDR modes actually selected after fallback.
+  On Core2, presentation mode, Vertical sync and HDR changes apply to the
+  running core live through `CONFIG SET` (advanced explicit modes need
+  `present-mode-advanced`, HDR needs `hdr`); Vertical sync drives the auto mode
+  as FIFO or immediate. The primary core applies them on the next launch. The
+  Activity page and headless reports show the presentation and HDR modes
+  actually selected after fallback.
 - **Frame-rate limit** - Auto is the default for new settings; it follows the
   active display refresh and re-resolves on display or fullscreen changes
   (unknown refresh falls back to 60 fps), or pick Unlimited or a fixed

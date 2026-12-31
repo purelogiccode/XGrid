@@ -75,10 +75,10 @@ returning to the dashboard ends that session and restores the dashboard view
 while the console stays powered on. The shell also applies the matching title's
 live-tunable settings (input profile, presentation filter, frame-rate limit and
 skip, colour, geometry, crop, anisotropy, FXAA, downsampling, shader
-preset/parameters, and presentation mode and HDR when the manifest lists those
-features) when the guest program changes, loads and applies the matching
-title's per-title patch files once it is running, and restores the global
-values on return to the dashboard. Launch-only settings such as renderer,
+preset/parameters, and presentation mode, Vertical sync and HDR when the
+manifest lists those features) when the guest program changes, loads and
+applies the matching title's per-title patch files once it is running, and
+restores the global values on return to the dashboard. Launch-only settings such as renderer,
 internal resolution, guest RAM, CPU clock, fullscreen/startup mode, console
 video flags and audio still need a direct launch of the title.
 

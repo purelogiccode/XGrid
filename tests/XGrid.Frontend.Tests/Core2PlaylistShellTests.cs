@@ -877,7 +877,61 @@ public sealed class Core2PlaylistShellTests : IDisposable
                     "fake-core-config: CONFIG SET present.hdr=0",
                     "The shell did not disable live HDR output.");
                 string offLog = ReadTextOrDefault(logPath);
-                Assert.Contains("fake-core-config: CONFIG SET present.mode=auto", offLog, StringComparison.Ordinal);
+                Assert.Contains("fake-core-config: CONFIG SET present.mode=immediate", offLog, StringComparison.Ordinal);
+                Assert.DoesNotContain(
+                    shell.LogEntries,
+                    entry => entry.Message.Contains("applies on the next launch", StringComparison.Ordinal));
+
+                shell.StopSessionCommand.Execute(null);
+                WaitForStop(shell, "The fake Core2 did not stop.");
+                return true;
+            }
+            finally
+            {
+                shell.Dispose();
+            }
+        });
+    }
+
+    [Fact]
+    public void LiveVsyncChange_AppliesThroughPresentModeOnCore2()
+    {
+        File.WriteAllText(
+            Path.Combine(_directory, "cores", CoreCapabilities.FileName),
+            """{"core":"xbased","version":"1.4.10","build":"abc123","renderers":["VULKAN"],"audioDrivers":["sdl"],"features":["playback","present","input","stats","present-mode-advanced"]}""");
+        string disc = Path.Combine(_directory, "Halo.iso");
+        File.WriteAllBytes(disc, [1, 2, 3]);
+
+        _headless.Run(() =>
+        {
+            var shell = new MainWindowViewModel();
+            try
+            {
+                string portPath = Path.Combine(_directory, "xemu", "xgrid-control.port");
+                string logPath = Path.Combine(_directory, "xemu", "xgrid.log");
+                GameEntry game = Assert.IsType<GameEntry>(GameEntry.FromFile(disc, resolveTitleId: false));
+                shell.StartGameCommand.Execute(game);
+                WaitForLog(portPath, logPath, disc, "The fake Core2 did not receive the game disc.");
+                WaitFor(shell, static value => value.IsRunning, "The shell did not start the fake Core2.");
+
+                EmulatorSettings on = shell.Config.Clone();
+                on.Graphics.PresentMode = GraphicsSettings.PresentModeAuto;
+                on.Graphics.VSync = true;
+                Assert.True(shell.SaveSettings(on));
+                WaitForLog(
+                    portPath,
+                    logPath,
+                    "fake-core-config: CONFIG SET present.mode=vsync",
+                    "Enabling VSync in auto mode did not update the running core.");
+
+                EmulatorSettings off = shell.Config.Clone();
+                off.Graphics.VSync = false;
+                Assert.True(shell.SaveSettings(off));
+                WaitForLog(
+                    portPath,
+                    logPath,
+                    "fake-core-config: CONFIG SET present.mode=immediate",
+                    "Disabling VSync in auto mode did not update the running core.");
                 Assert.DoesNotContain(
                     shell.LogEntries,
                     entry => entry.Message.Contains("applies on the next launch", StringComparison.Ordinal));
@@ -926,8 +980,8 @@ public sealed class Core2PlaylistShellTests : IDisposable
                 WaitForLog(
                     portPath,
                     logPath,
-                    "fake-core-config: CONFIG SET present.mode=auto",
-                    "The shell did not clamp unsupported live present mode to auto.");
+                    "fake-core-config: CONFIG SET present.mode=immediate",
+                    "The shell did not clamp unsupported live present mode to the VSync-auto mode.");
                 string log = ReadTextOrDefault(logPath);
                 Assert.DoesNotContain("CONFIG SET present.mode=mailbox", log, StringComparison.Ordinal);
                 Assert.DoesNotContain("CONFIG SET present.hdr=1", log, StringComparison.Ordinal);

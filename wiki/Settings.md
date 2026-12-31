@@ -183,9 +183,9 @@ See [Network play](Network-Play).
   **HDR format**, **Tone-map**, **Start fullscreen**,
   **Exclusive fullscreen**. Core2 supports HDR output/format/paper/peak/tone-map
   when its manifest lists `hdr`; otherwise the HDR controls are hidden. Core2
-  applies presentation mode and HDR changes to the running core live through
-  `CONFIG SET` (advanced modes need `present-mode-advanced`); the primary core
-  applies them on the next launch.
+  applies presentation mode, Vertical sync and HDR changes to the running core
+  live through `CONFIG SET` (advanced modes need `present-mode-advanced`); the
+  primary core applies them on the next launch.
 - **Frame-rate overlay** - the core draws the presented frame rate and average
   present frame time over its picture. Applies live.
 - **Diagnostics Overlay** — the core draws the full diagnostics panel. Applies
@@ -338,9 +338,9 @@ suggestions appear as notes only and never override an explicit choice. An
 override the selected core cannot honour falls back to inherit. When Core2
 changes the running program in place (a dashboard launch or guest relaunch),
 the shell applies the matching title's live-tunable input profile and
-picture/pacing settings (including presentation mode and HDR when listed) and
-restores the global ones on dashboard return; launch-only fields still need a
-direct launch. Editing a per-title override while that title runs applies its
+picture/pacing settings (including presentation mode, Vertical sync and HDR
+when listed) and restores the global ones on dashboard return; launch-only
+fields still need a direct launch. Editing a per-title override while that title runs applies its
 live-tunable fields immediately, and saving global settings keeps the running
 title's override in effect.
 

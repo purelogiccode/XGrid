@@ -91,10 +91,10 @@ multiplier.
   the session to the matching library title or back to the dashboard without
   powering off. It also applies that title's live-tunable settings (input
   profile, filter, frame-rate limit/skip, colour, geometry, crop, anisotropy,
-  FXAA, downsampling, shader preset/parameters, and presentation mode and HDR
-  when the manifest lists those features), loads the matching title's
-  per-title patch files, and restores the global ones on dashboard return;
-  launch-only settings still need a direct launch.
+  FXAA, downsampling, shader preset/parameters, and presentation mode,
+  Vertical sync and HDR when the manifest lists those features), loads the
+  matching title's per-title patch files, and restores the global ones on
+  dashboard return; launch-only settings still need a direct launch.
 
 ## Save states and screenshots
 
