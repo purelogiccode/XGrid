@@ -17,7 +17,7 @@
     "ui.higher_quality_keeps_more_detail_and_uses_more_disk_and_memory": "Une qualité supérieure conserve plus de détails et utilise plus d'espace disque et de mémoire.",
     "ui.jpeg_quality": "Qualité vidéo",
     "ui.language": "Langue",
-    "ui.launch_a_chihiro_cue_bin_chd_zip_xboxog_iso_or_netboot_image_a_first": "Launch a Chihiro cue/bin, CHD, ZIP, XBOXOG ISO or netboot image. A first launch prepares and caches the FATX image.",
+    "ui.launch_a_chihiro_cue_bin_chd_zip_xboxog_iso_or_netboot_image_a_first": "Launch a Chihiro cue/bin, CHD, ZIP, XBOXOG ISO or netboot image. The primary core reads the source directly into the DIMM.",
     "ui.live_guest_frame_draw_call_and_vram_counters": "Compteurs en direct des images, appels de dessin et VRAM de l'invité",
     "ui.open_chihiro_gd_rom": "Open Chihiro GD-ROM...",
     "ui.open_recordings_folder": "Ouvrir le dossier des enregistrements",

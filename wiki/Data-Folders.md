@@ -34,7 +34,6 @@ folder or the application folder, so an update never replaces them.
   covers/
     xgrid-custom/
   covers-cache/
-  chihiro-cache/
   patches/
     catalog/
   mods/
@@ -103,8 +102,7 @@ previews; `save-state-previews/` is bounded to 64 files and 64 MiB.
 `xgrid-patches.json` stores per-file patch toggles and
 `xgrid-patch-catalog.json` records enabled signed-catalog entries plus the
 previous per-title overrides needed to undo them. `covers-cache/`,
-`chihiro-cache/`, `shader-cache/` and `xemu.toml` are safe to delete and are
-rebuilt. `renderer-state.json` records the last Vulkan launch result; AUTO stays
+`shader-cache/` and `xemu.toml` are safe to delete and are rebuilt. `renderer-state.json` records the last Vulkan launch result; AUTO stays
 on OpenGL after a failure until Vulkan is selected explicitly or the file is
 removed. Save states live in the HDD image, or in `xbox_snapshots.qcow2` when
 the HDD cannot hold them; a Chihiro launch uses its own snapshot store. Quick

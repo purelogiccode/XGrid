@@ -49,8 +49,9 @@ and the shell passes the same setting in `XGRID_MEDIA_READAHEAD`.
 
 A raw FATX netboot image for the Sega Chihiro, not an Xbox disc. An
 `XBOXOG - Chihiro` ISO, cue/bin set, CHD or ZIP can also be launched with
-**File → Open Chihiro GD-ROM...**; the first launch prepares and caches the FATX
-image, with a MAME key ZIP needed for a GD-ROM. See [Chihiro](Chihiro).
+**File → Open Chihiro GD-ROM...**; the primary core reads the source directly
+into the DIMM without a converted cache, with a MAME key ZIP needed for a
+GD-ROM. See [Chihiro](Chihiro).
 
 ### Extracted game folder
 

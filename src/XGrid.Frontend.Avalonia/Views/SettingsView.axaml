@@ -434,7 +434,7 @@
                 <Grid ColumnDefinitions="*,Auto">
                   <StackPanel Spacing="2">
                     <TextBlock Text="Enable Chihiro" Classes="label" />
-                    <TextBlock Text="Uses the Chihiro BIOS and 128 MB RAM. A .bin image also selects it for that launch."
+                    <TextBlock Text="Uses the Chihiro BIOS and 128 MB RAM. A .bin image or a source opened through Open Chihiro GD-ROM... also selects it for that launch."
                                Classes="hint" TextWrapping="Wrap" />
                   </StackPanel>
                   <ToggleSwitch Grid.Column="1" IsChecked="{Binding ChihiroEnabled, Mode=TwoWay}"

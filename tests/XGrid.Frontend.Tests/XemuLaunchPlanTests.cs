@@ -483,6 +483,94 @@ public sealed class XemuLaunchPlanTests : IDisposable
     }
 
     [Fact]
+    public void Create_ForcesChihiroForADirectSourceOpenedExplicitly()
+    {
+        EmulatorSettings settings = Settings();
+        string source = Path.Combine(_root, "media", "game.iso");
+
+        XemuLaunchSettings launch = XemuLaunchPlan.Create(
+            settings,
+            source,
+            640,
+            480,
+            Path.Combine(_root, "work"),
+            forceChihiro: true);
+
+        Assert.Equal(XemuLaunchSettings.MachineChihiro, launch.Machine);
+        Assert.True(launch.IsChihiro);
+        Assert.Equal(source, launch.DvdPath);
+        Assert.Equal(string.Empty, launch.ChihiroDiscKeyPath);
+        Assert.Empty(launch.Validate());
+    }
+
+    [Fact]
+    public void Create_ResolvesTheSavedChihiroDiscKey()
+    {
+        EmulatorSettings settings = Settings();
+        string source = Path.Combine(_root, "media", "game.cue");
+        string key = Path.Combine(_root, "media", "game-key.zip");
+        File.WriteAllBytes(source, []);
+        File.WriteAllBytes(key, []);
+        settings.Chihiro.DiscKeys[source] = key;
+
+        XemuLaunchSettings launch = XemuLaunchPlan.Create(
+            settings,
+            source,
+            640,
+            480,
+            Path.Combine(_root, "work"),
+            forceChihiro: true);
+
+        Assert.Equal(key, launch.ChihiroDiscKeyPath);
+        Assert.Empty(launch.Validate());
+    }
+
+    [Fact]
+    public void Create_ReportsAMissingSavedChihiroDiscKey()
+    {
+        EmulatorSettings settings = Settings();
+        string source = Path.Combine(_root, "media", "game.cue");
+        File.WriteAllBytes(source, []);
+        settings.Chihiro.DiscKeys[source] = Path.Combine(_root, "media", "missing-key.zip");
+
+        XemuLaunchSettings launch = XemuLaunchPlan.Create(
+            settings,
+            source,
+            640,
+            480,
+            Path.Combine(_root, "work"),
+            forceChihiro: true);
+
+        Assert.Contains(
+            launch.Validate(),
+            error => error.Contains("key archive", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public void DescribeProblem_RejectsCore2ForAForcedChihiroSource()
+    {
+        string coreDirectory = Path.Combine(_root, "xbased-chihiro");
+        _ = Directory.CreateDirectory(coreDirectory);
+        string core = Path.Combine(coreDirectory, "XGridCore2.exe");
+        File.WriteAllBytes(core, [0]);
+        File.WriteAllText(
+            Path.Combine(coreDirectory, CoreCapabilities.FileName),
+            """{"core":"xbased","version":"1.4.10"}""");
+        EmulatorSettings settings = Settings();
+        settings.XemuCorePath = core;
+        settings.Normalize();
+
+        string? problem = XemuLaunchPlan.DescribeProblem(
+            settings,
+            Path.Combine(_root, "media", "game.iso"),
+            Path.Combine(_root, "work"),
+            forceChihiro: true);
+
+        Assert.NotNull(problem);
+        Assert.Contains("Sega Chihiro", problem, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Create_LeavesTheNetworkFirmwareEmptyWhenItIsNotPresent()
     {
         EmulatorSettings settings = Settings();

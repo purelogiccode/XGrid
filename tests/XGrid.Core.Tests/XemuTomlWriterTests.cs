@@ -46,6 +46,7 @@ public sealed class XemuTomlWriterTests
             ChihiroIc11Path = "C:\\firmware\\ic11_24lc024.bin",
             ChihiroPc20Path = "C:\\firmware\\pc20_g24lc64.bin",
             ChihiroNetFirmwarePath = "C:\\firmware\\ver1305.bin",
+            ChihiroDiscKeyPath = "C:\\firmware\\game-key.zip",
             ChihiroSnapshotStorePath = "C:\\data\\xemu\\chihiro_snapshots.qcow2",
             SnapshotStorePath = string.Empty,
             HddFormat = "auto",
@@ -74,6 +75,7 @@ public sealed class XemuTomlWriterTests
         Assert.Contains("ic11_path = 'C:\\firmware\\ic11_24lc024.bin'", toml, StringComparison.Ordinal);
         Assert.Contains("pc20_path = 'C:\\firmware\\pc20_g24lc64.bin'", toml, StringComparison.Ordinal);
         Assert.Contains("net_firmware_path = 'C:\\firmware\\ver1305.bin'", toml, StringComparison.Ordinal);
+        Assert.Contains("disc_key_path = 'C:\\firmware\\game-key.zip'", toml, StringComparison.Ordinal);
         Assert.Contains(
             "snapshot_store_path = 'C:\\data\\xemu\\chihiro_snapshots.qcow2'",
             toml,
@@ -105,6 +107,29 @@ public sealed class XemuTomlWriterTests
         string toml = XemuTomlWriter.Build(settings);
 
         Assert.DoesNotContain("net_firmware_path", toml, StringComparison.Ordinal);
+        Assert.DoesNotContain("disc_key_path", toml, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Validate_ReportsAMissingChihiroKeyArchive()
+    {
+        using var files = new TemporaryFiles();
+        XemuLaunchSettings settings = files.Settings with
+        {
+            Machine = XemuLaunchSettings.MachineChihiro,
+            ChihiroBiosPath = files.Settings.FlashRomPath,
+            ChihiroMediaboardPath = files.Settings.FlashRomPath,
+            ChihiroIc10Path = files.Settings.FlashRomPath,
+            ChihiroIc11Path = files.Settings.FlashRomPath,
+            ChihiroPc20Path = files.Settings.FlashRomPath,
+            ChihiroDiscKeyPath = Path.Combine(
+                Path.GetTempPath(),
+                "xgrid-missing-key-" + Guid.NewGuid().ToString("N") + ".zip"),
+        };
+
+        Assert.Contains(
+            settings.Validate(),
+            error => error.Contains("key archive", StringComparison.OrdinalIgnoreCase));
     }
 
     [Fact]

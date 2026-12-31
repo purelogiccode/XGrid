@@ -19,7 +19,7 @@ described in the guides.
 | Recorded upstream commit | `aa54c34cae1c09410d74c69a44210a9867fe2d16` (`core/XEMU_COMMIT`) |
 | Reviewed upstream commit | `9896f073e739a46102d8f4b97c7eaa3bac54c1aa` (`core/XEMU_REVIEWED_COMMIT`) |
 | XGrid-native code | `core/xgrid-core/` |
-| Upstream edit record | `core/xemu-patches/` (retained patches through `0261`) |
+| Upstream edit record | `core/xemu-patches/` (retained patches through `0262`) |
 | Ported arcade machine | `core/hw/xbox/chihiro/` |
 | Third-party notices | `THIRD_PARTY_NOTICES.md`, `docs/legal/licensing.md` |
 
@@ -32,9 +32,9 @@ comparison, not a claim that every changed line is listed.
 | Measure | Count |
 | --- | --- |
 | Existing upstream source/build files changed | 166 |
-| Patch files in the current record | 256 |
+| Patch files in the current record | 257 |
 | New Sega Chihiro files | 34 |
-| Files under `core/xgrid-core/` (including vendored libraries and presets) | 297 |
+| Files under `core/xgrid-core/` (including vendored libraries and presets) | 299 |
 
 `ui/xemu-input.c` alone accounts for 2,720 added lines because it carries the
 Chihiro JVS, gun, card and force-feedback input paths as well as the shell pad
@@ -286,6 +286,7 @@ read the current location from the map at the end of this page.
 | `0259-cpu-clock-pace.patch` | Add the optional CPU clock cap (`[perf] cpu_clock = 'off'|'stock'|'boost'`) and its TCG instruction-budget path: translated blocks draw instructions from `icount_decr` and `cpu_loop_exec_tb` refills the budget against the 733 MHz or 1.4 GHz wall-clock deadline | `config_spec.yml`, `accel/tcg/translator.c`, `accel/tcg/cpu-exec.c`, `ui/xemu.c` |
 | `0260-snapshot-container.patch` | Wrap the snapshot VM-state stream in XGrid's versioned compressed container (zlib + SHA-256 header) on save and decode/integrity-check it on load, falling back to raw streams for older snapshots; record the stored byte count and load snapshot metadata from the backing qcow2 file | `migration/savevm.c`, `ui/xemu-snapshots.c`, `ui/xemu-snapshots.h` |
 | `0261-texture-packs.patch` | Add the NV2A texture-pack identity helper to the PGRAPH build and substitute replacement RGBA8 images/mip chains in the OpenGL and Vulkan texture paths, including a pack hash in the Vulkan texture key and identity view/shader component swizzles for overridden bindings; register the shared texture-pack unit test | `hw/xbox/nv2a/pgraph/gl/texture.c`, `hw/xbox/nv2a/pgraph/vk/texture.c`, `hw/xbox/nv2a/pgraph/vk/renderer.h`, `hw/xbox/nv2a/pgraph/vk/shaders.c`, `hw/xbox/nv2a/pgraph/meson.build`, `tests/unit/meson.build` |
+| `0262-chihiro-direct-disc.patch` | Mount direct Chihiro sources in the core: probe cue/bin, CHD, ZIP and XBOXOG ISO sources for DIMM sizing, decrypt or synthesize the FATX image into the DIMM, read `boot.id` from the mounted buffer and re-read the source for snapshot deltas; add the `chihiro.roms.disc_key_path` setting and register the native source-mount test | `config_spec.yml`, `hw/xbox/xbox.c`, `hw/xbox/chihiro/chihiro.c`, `hw/xbox/chihiro/chihiro.h`, `tests/unit/meson.build` |
 
 Later patch records are kept in the same directory; this table is selective and
 the patch files are the authoritative provenance record.
@@ -318,6 +319,7 @@ upstream files; new XGrid-native files are ordinary commits in this repository.
 | `block/xgrid-hdd-mods.c`, `.h` | `xgridhddmods` block filter wrapping the hard disk: overlays title-update read patches, forwards writes (trimming replaced bytes), and builds the JSON `-drive` file option with a raw or qcow2 child. |
 | `block/xgrid-title-update.c`, `.h` | Resolves `[$u\...]` mod lines against the title-update XBE in the hard disk's E: FATX partition and maps changed bytes to hard-disk offsets. |
 | `cheats/xgrid-cheats.c`, `.h`, `cheats/xgrid-cheat-runtime.c`, `.h` | Per-title scripted cheat parsing, condition and pointer-expression evaluation, and core-side memory writes. |
+| `chihiro/xgrid-chihiro-disc.c`, `.h` | Core-native Chihiro source mount: cue/bin (MODE1/2352 or MODE1/2048), MAME CHD (libchdr), ZIP (miniz) and XBOXOG ISO/XISO; parses ISO 9660 and key archives, verifies the key against the FATX magic, decrypts the DIMM image and synthesizes the FATX volume from an XBOXOG ISO. |
 | `trainers/xgrid-trainers.c`, `.h`, `trainers/xgrid-trainer-helpers.h` | Xbox scene `.etm`/`.xbtf` trainer parsing, `.xbtf` unscrambling, option states and injection into a new preloaded XBE section before entry; guest `.xbtf` helper bytes from XBMC4Xbox (GPL-2.0-or-later). |
 | `textures/xgrid-texture-packs.c`, `.h`, `textures/stb_image_impl.c` | Shared PNG/DDS replacement texture pack loader, canonical Xbox color format decoder, FNV-1a 64 identity, generated mip chains and canonical PNG dumps; compiled into both cores, with stb_image 2.30 vendored under `thirdparty/stb_image/`. |
 | `media/` | Direct media readers, XDVDFS/XBE/FATX identity parsing, the one-thread media worker and the probe cache. |
@@ -366,9 +368,15 @@ XPSemu-Chihiro machine. It adds:
 
 The DIMM is memory-backed through `block/blkmemory.c` and
 `include/block/blkmemory.h`, which are also new. The machine is selectable with
-`sys.default_machine = 'chihiro'`, a Chihiro `.bin` image, or the shell's
-`Enable Chihiro` switch. It uses 128 MB of guest RAM, its own BIOS and no Xbox
-HDD.
+`sys.default_machine = 'chihiro'`, a Chihiro `.bin` image, a source opened
+through **File → Open Chihiro GD-ROM...**, or the shell's `Enable Chihiro`
+switch. It uses 128 MB of guest RAM, its own BIOS and no Xbox HDD.
+
+Direct Chihiro sources (cue/bin, CHD, ZIP and XBOXOG ISO) are mounted by
+`core/xgrid-core/chihiro/xgrid-chihiro-disc.c` instead of a shell-prepared
+cache; the selected MAME key archive is passed through `[chihiro.roms]
+disc_key_path`. The format and DES scheme follow the same MIT-licensed
+`chihiro-netboot` reference as the managed converter.
 
 Chihiro source keeps its original licenses (LGPL-2.0-or-later, with the PIC
 LGPL-2.1-or-later and DES BSD-3-Clause); provenance is in
@@ -404,6 +412,7 @@ and Vulkan) instead of maintaining a Windows-only third one; patch
 | `tests/unit/test-xgrid-mods.c` | Unit test for community mod overlay parsing (IPS, JMP with `APPEND:`, `mod.txt` with `refresh:` and `[$u\...]`), patch validation, in-memory disc overlay, the hard-disk patch store and title-update resolution. |
 | `tests/unit/test-xgrid-trainers.c` | Unit test for `.etm`/`.xbtf` trainer parsing, `.xbtf` unscrambling, option states, helper-table patching and XBE entry/section injection. |
 | `tests/unit/test-xgrid-texture-packs.c` | Unit test for canonical Xbox texture format decode, the FNV-1a RGBA texture hash, PNG/DDS loading with mip generation, pack priority, lazy damage handling and canonical dumps. |
+| `tests/unit/test-xgrid-chihiro-disc.c` | Unit test for direct Chihiro source detection, cue/bin DES decryption, `.data`/`.pic` keys, CHD v5 tracks, ZIP-wrapped sources and XBOXOG ISO-to-FATX synthesis. |
 | `tests/unit/test-xgrid-hdd-mods.c` | Unit test for the `xgridhddmods` block filter over a raw image: JSON drive option, node registration, read overlay, raw reads, partial reads and write trimming. |
 | `tests/unit/test-xgrid-cheats.c` | Unit test for scripted cheat syntax, condition evaluation and core-side cheat execution. |
 | `XEMU_VERSION`, `XEMU_COMMIT` | Lineage base release and commit markers. |
@@ -634,7 +643,7 @@ because they carry more than one feature.
 | `block/meson.build` | Build `blkmemory.c` into the system sources. |
 | `block/snapshot.c` | Skip non-snapshot-capable devices in the all-device path; keep the strict check for explicit lists. |
 | `build.sh` | Keep the MinGW system libraries on the link line instead of in `CFLAGS`, so the Windows ARM64 build does not treat them as unused compile arguments. |
-| `config_spec.yml` | Add `general.shader_cache_dir`, `display.quality` FXAA/downsampling/anisotropy and shader preset path/parameters, `display.color`, `display.geometry` signed overscan and per-edge crops, `sys.default_machine`/`last_machine`, and the full `chihiro.*` schema. |
+| `config_spec.yml` | Add `general.shader_cache_dir`, `display.quality` FXAA/downsampling/anisotropy and shader preset path/parameters, `display.color`, `display.geometry` signed overscan and per-edge crops, `sys.default_machine`/`last_machine`, the full `chihiro.*` schema and `chihiro.roms.disc_key_path`. |
 | `hw/ide/core.c` | Chihiro baseboard IDENTIFY geometry, DIMM capacity and DMA service hook. |
 | `hw/usb/hcd-ohci.c` | Chihiro USB enumeration/re-enumeration hooks and port behavior. |
 | `hw/xbox/meson.build` | Build the `chihiro` subdirectory. |
@@ -658,7 +667,7 @@ because they carry more than one feature.
 | `hw/xbox/nv2a/pgraph/pgraph.h` | Add the `post_load` renderer operation and `pgraph_set_point_size`; track the framebuffer claim and the `REQUESTED` switch phase. |
 | `hw/xbox/nv2a/pgraph/vertex.c` | Convert inline UB_D3D attributes from BGRA to RGBA. |
 | `hw/xbox/smbus_xbox_smc.c` | Chihiro AV pack, tray state and QuickReboot scratch handling. |
-| `hw/xbox/xbox.c` | Add the `chihiro` machine property, media/base boards, DIMM image load, FS454, QC/SC USB and save flush. |
+| `hw/xbox/xbox.c` | Add the `chihiro` machine property, media/base boards, DIMM image load (including direct source mount), FS454, QC/SC USB and save flush. |
 | `hw/xbox/xbox.h` | Add the Chihiro machine flag. |
 | `include/system/cpu-timers.h` | Declare the virtual-clock scale. |
 | `Makefile` | Read Meson build options from the configured build directory. |

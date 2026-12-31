@@ -196,8 +196,8 @@ Read [Memory and cheats](guides/memory-cheats.md).
 
 The ported Chihiro machine boots netboot `.bin` images with its own firmware,
 media board, DIMM, JVS, card readers, force feedback and linked cabinets. It also
-launches cue/bin, CHD, ZIP and XBOXOG ISO sources from **File → Open Chihiro
-GD-ROM...**, preparing a cached FATX image on first use. Xbox discs and Chihiro
+mounts cue/bin, CHD, ZIP and XBOXOG ISO sources directly in the primary core
+from **File → Open Chihiro GD-ROM...**. Xbox discs and Chihiro
 images can share one library.
 
 Read [Sega Chihiro](guides/chihiro.md).

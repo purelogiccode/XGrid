@@ -57,6 +57,7 @@ XGrid's additions live in `core/xgrid-core/`:
 | `input/xgrid-input.c` | Reads pad records from a named shared section and records shell-to-controller input delivery latency. |
 | `abi/xgrid-core.c` | Core operations behind the command handlers: playback, save states, disc changes, memory units, host audio, guest-memory access and statistics. |
 | `hw/xbox/chihiro/` | Sega Chihiro machine, media/base boards and cabinet devices. |
+| `xgrid-core/chihiro/xgrid-chihiro-disc.c`, `.h` | Core-native Chihiro source mount: cue/bin, CHD, ZIP and XBOXOG ISO into the DIMM, with key decryption and FATX synthesis. |
 | `block/blkmemory.c` | Memory-backed block driver used by the Chihiro DIMM. |
 | `record/` | Core-side H.264 MP4 writer with x264, MJPEG AVI fallback, PCM audio tracks and one bounded encode worker. |
 | `thirdparty/libchdr/` | Vendored libchdr 0.3.0 (BSD-3-Clause). |

@@ -9,9 +9,9 @@ core for Chihiro launches. A Chihiro launch with Core2 selected is rejected
 with a clear message before the core starts.
 
 > **Netboot images and direct GD-ROM sources.** XGrid boots FATX `.bin` images
-> and can prepare a Redump cue/bin set, MAME `.chd`, ZIP or XBOXOG ISO from
-> **File → Open Chihiro GD-ROM...**. The first launch caches the FATX image; a
-> GD-ROM needs its MAME key ZIP, asked for once.
+> and mounts a Redump cue/bin set, MAME `.chd`, ZIP or XBOXOG ISO directly from
+> **File → Open Chihiro GD-ROM...**. No converted image is cached; a GD-ROM
+> needs its MAME key ZIP, asked for once.
 
 ## What works
 
@@ -37,11 +37,11 @@ netboot image starts with `FATX`; a `.bin` in `Firmware` is firmware.
 2. Pick a `.cue`, `.chd`, `.zip`, XBOXOG `.iso` or FATX `.bin`.
 3. For a cue/bin set, CHD or ZIP containing one, choose the game's MAME key ZIP
    once. XGrid remembers it for that source.
-4. The first launch writes a cached FATX image under `<data>/chihiro-cache/`;
-   later launches reuse it. Delete that folder to force a fresh conversion.
+4. The primary core reads the original source directly into the DIMM on every
+   launch; no converted image is written to the data folder.
 
-The cached image is a normal netboot image. The source is not modified, and no
-firmware, key or game data is bundled.
+The source and key are not modified, and no firmware, key or game data is
+bundled.
 
 ## Titles
 

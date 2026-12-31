@@ -132,7 +132,6 @@ Exit codes are:
   recordings/            F9 videos
   covers/                local game cover art
   covers-cache/          online catalog and downloaded covers (safe to delete)
-  chihiro-cache/         prepared Chihiro GD-ROM FATX images (safe to delete)
   patches/               user-supplied per-title JSON patches
     catalog/             optional signed patch catalog (manifest + verified patches)
   mods/                  user-supplied community mods (.ips/.JMP/mod.txt + files/)
@@ -180,7 +179,7 @@ The shell writes indented JSON. The main fields are:
 | `EepromPath` | 256-byte EEPROM image. The core updates its region, language, video standard, video flags, audio flags and DVD region in place; save/content import reads its hard-disk key and MAC address. |
 | `Eeprom` | Console profile: region, language, video standard, video flags, audio flags and DVD region. Automatic choices are resolved or left to preserve the EEPROM before launch. |
 | `HddPath` | Raw or qcow2 HDD image. Also opened offline by the [Hard drive](../guides/hdd-manager.md) page for browsing, FATX edits and save/content import. |
-| `DvdPath` | Default disc image, or a Chihiro netboot `.bin`. |
+| `DvdPath` | Default disc image, Chihiro GD-ROM source or netboot `.bin`. |
 | `Chihiro` | Chihiro switch, firmware directory, GD-ROM key paths, cabinet, pointer, card, JVS and link settings. |
 | `Developer` | QEMU gdbstub switch, port, start-paused and remote-access opt-in, plus the XBE and symbol paths for the gdb script builder. |
 | `RamMb` | 64, 128 or 256 experimental (a Chihiro launch is forced to 128). |
@@ -283,7 +282,7 @@ complete file, so two launches cannot inherit each other's state.
 | `[sys]` | `default_machine`, `mem_limit`, `avpack` |
 | `[sys.eeprom]` | `region`, `language`, `video_standard`, `video_aspect`, `video_480p`, `video_720p`, `video_1080i`, `video_pal60`, `audio_mode`, `audio_ac3`, `audio_dts`, `dvd_region` |
 | `[sys.files]` | `bootrom_path`, `flashrom_path`, `eeprom_path`, `hdd_path`, `hdd_format`, `dvd_path`, `snapshot_store_path` |
-| `[chihiro.roms]` | Chihiro only: BIOS, media board, board EEPROMs, optional network firmware and the Chihiro `snapshot_store_path` |
+| `[chihiro.roms]` | Chihiro only: BIOS, media board, board EEPROMs, optional network firmware, the direct GD-ROM key archive (`disc_key_path`) and the Chihiro `snapshot_store_path` |
 | `[chihiro.card_reader]` | Chihiro only: enable and card-file paths |
 | `[chihiro.jvs]` | Chihiro only: profile and cabinet keys |
 | `[chihiro.jvs_p2]` | Chihiro only: player-2 gun keys |

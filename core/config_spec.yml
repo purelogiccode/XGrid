@@ -1066,6 +1066,12 @@ chihiro:
     net_firmware_path:
       type: string
       default: ""
+    # The MAME key ZIP that unlocks a direct Chihiro GD-ROM source (cue/bin,
+    # CHD or ZIP) mounted by the core. Not needed for an XBOXOG ISO or a FATX
+    # .bin netboot image.
+    disc_key_path:
+      type: string
+      default: ""
     # The qcow2 that holds the Chihiro VM snapshots. Empty: chihiro_snapshots.qcow2
     # in the data directory, created when missing; that path is then saved
     # here.
