@@ -991,13 +991,13 @@ void xemu_present_scale(int src_width, int src_height, int window_width,
     int th = src_height;
 
     // Calculate scaling factors
-    int fit;
-    __atomic_load(&g_config.display.ui.fit, &fit, __ATOMIC_RELAXED);
-    if (fit == CONFIG_DISPLAY_UI_FIT_STRETCH) {
+    int fit_mode;
+    __atomic_load(&g_config.display.ui.fit, &fit_mode, __ATOMIC_RELAXED);
+    if (fit_mode == CONFIG_DISPLAY_UI_FIT_STRETCH) {
         // Stretch to fit
         scale[0] = 1.0;
         scale[1] = 1.0;
-    } else if (fit == CONFIG_DISPLAY_UI_FIT_CENTER) {
+    } else if (fit_mode == CONFIG_DISPLAY_UI_FIT_CENTER) {
         // Centered
         float t_ratio = GetDisplayAspectRatio(tw, th);
         scale[0] = t_ratio*(float)th/(float)window_width;
