@@ -285,6 +285,10 @@ internal static class Program
                 return "ERR -2";
             case "AUDIO":
                 return HandleAudio(parts, state);
+            case "DISPLAY":
+                Console.Error.WriteLine("fake-core-display: " + line);
+                Console.Error.Flush();
+                return "OK";
             case "SNAPSHOT":
                 return HandleSnapshot(parts, state);
             case "DISC":

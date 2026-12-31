@@ -89,7 +89,10 @@ multiplier.
   same Core2 process with cache drives and memory-card working copies kept.
   The shell follows the core's `TitleChanged`/`DashboardShown` events, switching
   the session to the matching library title or back to the dashboard without
-  powering off.
+  powering off. It also applies that title's live-tunable settings (input
+  profile, filter, frame-rate limit/skip, colour, geometry, crop, anisotropy,
+  FXAA, downsampling and shader preset/parameters) and restores the global ones
+  on dashboard return; launch-only settings still need a direct launch.
 
 ## Save states and screenshots
 

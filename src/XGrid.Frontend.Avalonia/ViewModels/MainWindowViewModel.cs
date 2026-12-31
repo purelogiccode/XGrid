@@ -2831,6 +2831,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         ConfigureGamepads();
     }
 
+    /// <summary>Gets the input configuration currently applied to the session.</summary>
+    internal InputSettings ActiveSessionInput => _activeInput;
+
     /// <summary>Returns the input configuration that applies to a launch.</summary>
     /// <param name="game">Launched title, or null for the dashboard.</param>
     private InputSettings SessionInputFor(GameEntry? game)
@@ -2920,6 +2923,43 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         int lt = analog[6] * 32767 / 255;
         int rt = analog[7] * 32767 / 255;
         _core.SetPad(port, mask, sticks[0], sticks[1], sticks[2], sticks[3], lt, rt);
+    }
+
+    /// <summary>
+    /// Applies the live-tunable settings for the running guest program. Core2
+    /// can change titles in place from the dashboard or a guest relaunch, so
+    /// the new title's input profile and picture/pacing overrides replace the
+    /// previous program's while launch-only settings still need a direct launch.
+    /// </summary>
+    /// <param name="game">Running title, or null for the dashboard.</param>
+    private void ApplyGuestTitleSettings(GameEntry? game)
+    {
+        if (!IsRunning)
+        {
+            return;
+        }
+
+        ApplySessionInput(SessionInputFor(game));
+        EmulatorSettings effective = ResolveEffectiveSettings(game, consumeRestartRenderer: false);
+        _ = _core.TrySetPresentationFilter(effective.Filter);
+        _ = _core.TrySetFrameRateLimit(effective.Graphics.FrameRateLimit);
+        _ = _core.TrySetFrameSkip(effective.Graphics.FrameSkip);
+        _ = _core.TrySetColorAdjust(
+            effective.Graphics.Brightness,
+            effective.Graphics.Contrast,
+            effective.Graphics.Saturation,
+            effective.Graphics.Gamma);
+        _ = _core.TrySetGeometry(effective.Graphics.IntegerScale, effective.Graphics.Overscan);
+        _ = _core.TrySetCrop(
+            effective.Graphics.CropLeft,
+            effective.Graphics.CropRight,
+            effective.Graphics.CropTop,
+            effective.Graphics.CropBottom);
+        _ = _core.TrySetAnisotropy(effective.Graphics.Anisotropy);
+        _ = _core.TrySetFxaa(effective.Graphics.Fxaa);
+        _ = _core.TrySetDownsample(effective.Graphics.Downsample);
+        _ = _core.TrySetShaderPreset(effective.Graphics.ShaderPreset);
+        _ = _core.TrySetShaderPresetParams(effective.Graphics.ShaderPresetParams);
     }
 
     /// <summary>Creates the effective launch settings for a title before launch.</summary>
@@ -7189,6 +7229,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 History.BeginSession(current);
             }
 
+            ApplyGuestTitleSettings(current);
             StatusText = IsPaused ? "Paused" : "Running";
             StatusDetail = current.Title + (IsPaused ? " - paused" : string.Empty);
             OnPropertyChanged(nameof(CurrentTitleId));
@@ -7223,6 +7264,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                            + (IsPaused ? " - paused" : string.Empty);
         }
 
+        ApplyGuestTitleSettings(match);
         StatusText = IsPaused ? "Paused" : "Running";
         OnPropertyChanged(nameof(CurrentGameTitle));
         OnPropertyChanged(nameof(CurrentGameFormat));
@@ -7253,6 +7295,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         CurrentGame = null;
         _runningGame = null;
         _lastTitleId = 0;
+        ApplyGuestTitleSettings(null);
         StatusText = IsPaused ? "Paused" : "Running";
         StatusDetail = IsPaused ? "Xbox dashboard - paused" : "Xbox dashboard";
         OnPropertyChanged(nameof(CurrentGameTitle));

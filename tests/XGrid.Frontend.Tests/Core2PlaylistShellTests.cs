@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Text;
 using System.Threading;
 using Avalonia.Threading;
 using XGrid.Core.Xemu;
@@ -393,6 +394,224 @@ public sealed class Core2PlaylistShellTests : IDisposable
         });
     }
 
+    [Fact]
+    public void GuestTitleChange_AppliesPerTitleRuntimeSettings()
+    {
+        const uint titleId = 0x4D530004u;
+        string gamesDirectory = Path.Combine(_directory, "games");
+        Directory.CreateDirectory(gamesDirectory);
+        string disc = Path.Combine(gamesDirectory, "Halo.iso");
+        File.WriteAllBytes(disc, [1, 2, 3]);
+        var store = new SettingsStore(_directory);
+        EmulatorSettings settings = store.Load();
+        settings.LibraryFolders = [gamesDirectory];
+        settings.LibraryTitleIds[EmulatorSettings.NormalizeTitleKey(disc)] = titleId;
+        settings.ResumeStateOnStart = false;
+        settings.SaveStateOnExit = false;
+        settings.Filter = XemuPresentationFilter.Nearest;
+        settings.Input.MouseStick = "off";
+        settings.Input.SwapSticks = false;
+        settings.TitleOverrides[EmulatorSettings.TitleIdKey(titleId)] = new TitleOverride
+        {
+            Filter = XemuPresentationFilter.Crt,
+            Graphics = new TitleGraphicsOverride
+            {
+                Brightness = 25,
+                Contrast = -10,
+                Saturation = 15,
+                Gamma = 120,
+                IntegerScale = true,
+                Overscan = 5,
+                CropLeft = 8,
+                Anisotropy = 4,
+                Fxaa = true,
+                Downsample = 2,
+                FrameRateLimit = 30,
+                FrameSkip = false,
+                ShaderPreset = "crt/crt-lottes.slangp",
+                ShaderPresetParams = "scanlines=0.5",
+            },
+            Input = new InputSettings
+            {
+                MouseStick = "left",
+                SwapSticks = true,
+            },
+        };
+        store.Save(settings);
+
+        using var environment = new EnvironmentScope(
+            ("XGRID_FAKE_EVENT_CODE", "19"),
+            ("XGRID_FAKE_EVENT_VALUE", "0x" + titleId.ToString("X8", CultureInfo.InvariantCulture)),
+            ("XGRID_FAKE_EVENT_SUBSYSTEM", "core"),
+            ("XGRID_FAKE_EVENT_MESSAGE", "Program running: Halo"),
+            ("XGRID_FAKE_TITLE_ID", "0x" + titleId.ToString("X8", CultureInfo.InvariantCulture)));
+        _headless.Run(() =>
+        {
+            var shell = new MainWindowViewModel();
+            try
+            {
+                string portPath = Path.Combine(_directory, "xemu", "xgrid-control.port");
+                string logPath = Path.Combine(_directory, "xemu", "xgrid.log");
+                _ = shell.Library.RefreshAsync();
+                WaitFor(
+                    shell,
+                    static value => value.Library.Games.Any(item => item.Game.TitleId == titleId),
+                    "The library scan did not load the test title.");
+
+                shell.StartGameCommand.Execute(null);
+                WaitForLog(
+                    portPath,
+                    logPath,
+                    "--dashboard none",
+                    "The fake Core2 did not receive the dashboard launch arguments.");
+                WaitFor(
+                    shell,
+                    static value => value.IsRunning && value.CurrentGame?.TitleId == titleId,
+                    "The shell did not follow the guest title change.");
+                WaitForLog(
+                    portPath,
+                    logPath,
+                    "fake-core-display: DISPLAY PRESET-PARAMS ",
+                    "The shell did not apply the title's live picture settings.");
+
+                string log = ReadTextOrDefault(logPath);
+                Assert.Contains(
+                    "fake-core-display: DISPLAY FILTER "
+                    + XemuPresentationFilter.ToCoreValue(XemuPresentationFilter.Crt),
+                    log,
+                    StringComparison.Ordinal);
+                Assert.Contains("fake-core-display: DISPLAY FPS 30", log, StringComparison.Ordinal);
+                Assert.Contains("fake-core-display: DISPLAY FRAMESKIP 0", log, StringComparison.Ordinal);
+                Assert.Contains("fake-core-display: DISPLAY COLOR 25 -10 15 120", log, StringComparison.Ordinal);
+                Assert.Contains("fake-core-display: DISPLAY GEOMETRY 1 5", log, StringComparison.Ordinal);
+                Assert.Contains("fake-core-display: DISPLAY CROP 8 0 0 0", log, StringComparison.Ordinal);
+                Assert.Contains("fake-core-display: DISPLAY ANISOTROPY 4", log, StringComparison.Ordinal);
+                Assert.Contains("fake-core-display: DISPLAY FXAA 1", log, StringComparison.Ordinal);
+                Assert.Contains("fake-core-display: DISPLAY DOWNSAMPLE 2", log, StringComparison.Ordinal);
+                Assert.Contains(
+                    "fake-core-display: DISPLAY PRESET "
+                    + Convert.ToBase64String(Encoding.UTF8.GetBytes("crt/crt-lottes.slangp")),
+                    log,
+                    StringComparison.Ordinal);
+                Assert.Contains(
+                    "fake-core-display: DISPLAY PRESET-PARAMS "
+                    + Convert.ToBase64String(Encoding.UTF8.GetBytes("scanlines=0.5")),
+                    log,
+                    StringComparison.Ordinal);
+                Assert.Equal("left", shell.ActiveSessionInput.MouseStick);
+                Assert.True(shell.ActiveSessionInput.SwapSticks);
+
+                shell.StopSessionCommand.Execute(null);
+                WaitForStop(shell, "The fake Core2 did not stop.");
+                return true;
+            }
+            finally
+            {
+                shell.Dispose();
+            }
+        });
+    }
+
+    [Fact]
+    public void DashboardShown_RestoresGlobalRuntimeSettings()
+    {
+        const uint titleId = 0x4D530004u;
+        string gamesDirectory = Path.Combine(_directory, "games");
+        Directory.CreateDirectory(gamesDirectory);
+        string disc = Path.Combine(gamesDirectory, "Halo.iso");
+        File.WriteAllBytes(disc, [1, 2, 3]);
+        var store = new SettingsStore(_directory);
+        EmulatorSettings settings = store.Load();
+        settings.LibraryFolders = [gamesDirectory];
+        settings.LibraryTitleIds[EmulatorSettings.NormalizeTitleKey(disc)] = titleId;
+        settings.ResumeStateOnStart = false;
+        settings.SaveStateOnExit = false;
+        settings.Filter = XemuPresentationFilter.Bilinear;
+        settings.Graphics.Brightness = 12;
+        settings.Graphics.Contrast = 5;
+        settings.Graphics.FrameRateLimit = 60;
+        settings.Graphics.FrameSkip = true;
+        settings.Input.MouseStick = "off";
+        settings.Input.SwapSticks = false;
+        settings.TitleOverrides[EmulatorSettings.TitleIdKey(titleId)] = new TitleOverride
+        {
+            Filter = XemuPresentationFilter.Crt,
+            Graphics = new TitleGraphicsOverride
+            {
+                Brightness = 25,
+                FrameRateLimit = 30,
+            },
+            Input = new InputSettings
+            {
+                MouseStick = "left",
+                SwapSticks = true,
+            },
+        };
+        store.Save(settings);
+
+        using var environment = new EnvironmentScope(
+            ("XGRID_FAKE_EVENT_CODE", "20"),
+            ("XGRID_FAKE_EVENT_VALUE", "0xFFFE0001"),
+            ("XGRID_FAKE_EVENT_SUBSYSTEM", "core"),
+            ("XGRID_FAKE_EVENT_MESSAGE", "The Xbox dashboard is running"),
+            ("XGRID_FAKE_TITLE_ID", "0x" + titleId.ToString("X8", CultureInfo.InvariantCulture)));
+        _headless.Run(() =>
+        {
+            var shell = new MainWindowViewModel();
+            try
+            {
+                string portPath = Path.Combine(_directory, "xemu", "xgrid-control.port");
+                string logPath = Path.Combine(_directory, "xemu", "xgrid.log");
+                _ = shell.Library.RefreshAsync();
+                WaitFor(
+                    shell,
+                    static value => value.Library.Games.Any(item => item.Game.TitleId == titleId),
+                    "The library scan did not load the test title.");
+                GameEntry game = shell.Library.Games
+                    .Single(item => item.Game.TitleId == titleId)
+                    .Game;
+
+                shell.StartGameCommand.Execute(game);
+                WaitForLog(
+                    portPath,
+                    logPath,
+                    disc,
+                    "The fake Core2 did not receive the game disc.");
+                WaitFor(
+                    shell,
+                    static value => value.IsRunning
+                        && !value.HasCurrentGame
+                        && string.Equals(value.StatusDetail, "Xbox dashboard", StringComparison.Ordinal),
+                    "The shell did not return its session to the dashboard.");
+                WaitForLog(
+                    portPath,
+                    logPath,
+                    "fake-core-display: DISPLAY PRESET-PARAMS",
+                    "The shell did not restore the global picture settings.");
+
+                string log = ReadTextOrDefault(logPath);
+                Assert.Contains(
+                    "fake-core-display: DISPLAY FILTER "
+                    + XemuPresentationFilter.ToCoreValue(XemuPresentationFilter.Bilinear),
+                    log,
+                    StringComparison.Ordinal);
+                Assert.Contains("fake-core-display: DISPLAY FPS 60", log, StringComparison.Ordinal);
+                Assert.Contains("fake-core-display: DISPLAY FRAMESKIP 1", log, StringComparison.Ordinal);
+                Assert.Contains("fake-core-display: DISPLAY COLOR 12 5 0 100", log, StringComparison.Ordinal);
+                Assert.Equal("off", shell.ActiveSessionInput.MouseStick);
+                Assert.False(shell.ActiveSessionInput.SwapSticks);
+
+                shell.StopSessionCommand.Execute(null);
+                WaitForStop(shell, "The fake Core2 did not stop.");
+                return true;
+            }
+            finally
+            {
+                shell.Dispose();
+            }
+        });
+    }
+
     private static void WaitFor(
         MainWindowViewModel shell,
         Func<MainWindowViewModel, bool> condition,
@@ -469,7 +688,18 @@ public sealed class Core2PlaylistShellTests : IDisposable
     {
         try
         {
-            return File.Exists(path) ? File.ReadAllText(path) : string.Empty;
+            if (!File.Exists(path))
+            {
+                return string.Empty;
+            }
+
+            using var stream = new FileStream(
+                path,
+                FileMode.Open,
+                FileAccess.Read,
+                FileShare.ReadWrite | FileShare.Delete);
+            using var reader = new StreamReader(stream);
+            return reader.ReadToEnd();
         }
         catch (IOException)
         {

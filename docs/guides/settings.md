@@ -385,6 +385,10 @@ Per-title overrides:
 - Remove a row with its remove button.
 
 Overrides apply when the title is launched from the Library or **Open Disc**.
+When Core2 changes the running program in place (a disc launched from the guest
+dashboard or a guest relaunch), the shell also applies the matching title's
+live-tunable input profile and picture/pacing settings and restores the global
+ones on dashboard return; launch-only fields still need a direct launch.
 The full value set is nullable and additive, so a `settings.json` written by an
 older build continues to load: the original `Renderer` and `Filtering` fields
 are folded into the expanded graphics delta on load.

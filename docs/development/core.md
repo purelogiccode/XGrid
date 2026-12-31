@@ -549,7 +549,9 @@ again, attaching any live-inserted disc. `XGridCore2HostTests` covers the CLI
 and run-end decision module. After a run after the first starts, the host emits
 `TitleChanged` (value = XBE title id) for a game or `DashboardShown` for the
 dashboard; the shell follows those events to update its session, play history
-and status without stopping the core. The live smoke boots a dashboard HDD,
+and status, reapply the matching title's input profile and live picture/pacing
+overrides, and restore the global values on dashboard return without stopping
+the core. The live smoke boots a dashboard HDD,
 inserts a disc live, captures a screenshot and quits cleanly.
 
 Core2's XGDI input host lives in `core/xgrid2/xgrid2_xgdi.c` and `.h`: it opens

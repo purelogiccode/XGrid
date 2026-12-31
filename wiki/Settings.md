@@ -332,7 +332,11 @@ configuration the core receives and can compare it with the global one. An
 optional **Input profile** replaces the bindings, player assignment, dead zones,
 trigger threshold, inversion and stick swap for that title. Curated best-core
 suggestions appear as notes only and never override an explicit choice. An
-override the selected core cannot honour falls back to inherit.
+override the selected core cannot honour falls back to inherit. When Core2
+changes the running program in place (a dashboard launch or guest relaunch),
+the shell applies the matching title's live-tunable input profile and
+picture/pacing settings and restores the global ones on dashboard return;
+launch-only fields still need a direct launch.
 
 Per-title patches: **Apply patches** enables user-supplied JSON files from the
 `patches` folder, matched by XBE title ID and optional certificate version. An
