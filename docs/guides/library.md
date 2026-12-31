@@ -68,7 +68,7 @@ The Library header contains:
   machine. Chihiro entries are FATX netboot `.bin` images and carry a **Chihiro**
   badge; the Xbox filter hides them. The choice is remembered. GD-ROM sources
   (cue/bin, CHD, ZIP, XBOXOG ISO) launch from **File → Open Chihiro GD-ROM...**
-  and cache a prepared image.
+  and are read directly into the DIMM.
 - **Search games…** filters as you type by title, path, format, title ID, region,
   year, publisher, developer, genre, description and notes.
 - **All games / Favorites / Played / Unplayed / Completed / Broken / Hidden**

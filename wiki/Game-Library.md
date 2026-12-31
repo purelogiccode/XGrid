@@ -38,7 +38,7 @@ same. The automatic insert prompt is still pending.
 - Platform: **All platforms**, **Xbox** or **Chihiro**. Chihiro entries are
   netboot `.bin` images and carry a Chihiro badge; the choice is remembered.
   GD-ROM sources (cue/bin, CHD, ZIP, XBOXOG ISO) launch from
-  **File → Open Chihiro GD-ROM...**, which caches a FATX image on first use.
+  **File → Open Chihiro GD-ROM...**, which mounts the source directly.
 - Search by title, path, format, title ID, region, year, publisher, developer,
   genre, description or notes.
 - Filter: **All games**, **Favorites**, **Played**, **Unplayed**, **Completed**,

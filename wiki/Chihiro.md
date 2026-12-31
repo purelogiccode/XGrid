@@ -121,8 +121,8 @@ XGrid.Cli.exe chihiro-netboot --image "Ghost Squad (XBOXOG).iso" --out "ghost-sq
 
 ## Convert a GD-ROM
 
-Direct launch uses the same converter and caches the result. To write a
-standalone `.bin`, use the game's MAME key ZIP:
+Direct launch reads the source into the DIMM without writing a converted
+image. To write a standalone `.bin`, use the game's MAME key ZIP:
 
 ```text
 XGrid.Cli.exe chihiro-redump --disc "House of the Dead 3, The (World).cue" --key hotd3.zip --out hotd3.bin

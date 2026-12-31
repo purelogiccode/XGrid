@@ -18,8 +18,8 @@
   - `ic10_g24lc64.bin` (8 KB), `ic11_24lc024.bin` (128 bytes) and
     `pc20_g24lc64.bin` (8 KB) - required;
   - `ver1305.bin` (1 MiB) - optional network firmware;
-  - a game `.bin` netboot image (128–1024 MiB) - required. Raw cue/bin GD-ROM
-    sets and CHDs must be converted first.
+  - a game `.bin` netboot image (128-1024 MiB), or a cue/bin, CHD, ZIP or
+    XBOXOG ISO launched through **File → Open Chihiro GD-ROM...**.
 - Keep **AV pack** at **HDTV**. VGA can leave some titles black; switch back to
   HDTV if a game does not appear after the boot animation.
 
