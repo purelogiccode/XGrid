@@ -169,6 +169,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private DiscChangeRunner? _discs;
     private GameEntry? _playlistEntry;
     private int _playlistDiscIndex;
+    private GameEntry? _pendingRestartGame;
+    private string? _pendingRestartDiscPath;
+    private int _pendingRestartPlaylistIndex;
+    private bool _pendingRestartContinuation;
     private bool _firstRunPending;
     private bool _saveStatesNeedRefresh;
     private int _saveStateRefreshFailures;
@@ -905,9 +909,14 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     /// <summary>Gets a value indicating whether another disc can be inserted.</summary>
     public bool CanAdvanceDisc => IsRunning
-        && _discs?.IsSupported == true
+        && !_stopRequested
         && _playlistEntry is { } playlist
         && _playlistDiscIndex + 1 < playlist.DiscCount;
+
+    /// <summary>Gets the Next disc button hint for the running core.</summary>
+    public string NextDiscHint => HasDiscChange
+        ? "Insert the next disc from the running playlist"
+        : "Restart the core with the next disc from the running playlist";
 
     /// <summary>Gets the current game format label.</summary>
     public string CurrentGameFormat => CurrentGame?.FormatText ?? Localizer.Translate("ui.no_disc");
@@ -997,7 +1006,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     public string OpenDiscHint => IsRunning
         ? HasDiscChange
             ? "Change the inserted disc (Ctrl+O)"
-            : "Choose a disc image; this core does not expose disc control"
+            : "Choose a disc image; the core restarts with it (Ctrl+O)"
         : "Choose the disc image to boot";
 
     /// <summary>Gets the eject hint for the current state.</summary>
@@ -2917,7 +2926,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>Builds and starts the core for a title, logging why it cannot.</summary>
-    private void StartCore(GameEntry? game)
+    private void StartCore(GameEntry? game, string? launchDiscPath)
     {
         // The library scan is metadata-only; resolve this one disc now so a
         // title-id override still applies to the launch.
@@ -2926,6 +2935,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             Library.ResolveLibraryIdentity(game);
         }
 
+        string? discPath = launchDiscPath ?? game?.LaunchPath;
         string workingDirectory = Path.Combine(SettingsStore.ResolveDirectory(), "xemu");
         EmulatorSettings effective = ResolveEffectiveSettings(game, consumeRestartRenderer: true);
 
@@ -2957,7 +2967,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
         string? problem = XemuLaunchPlan.DescribeProblem(
             effective,
-            game?.LaunchPath,
+            discPath,
             workingDirectory,
             game?.ForceChihiro == true);
         if (problem is not null)
@@ -2977,7 +2987,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
         XemuLaunchSettings launch = XemuLaunchPlan.Create(
             effective,
-            game?.LaunchPath,
+            discPath,
             _coreDisplayWidth,
             _coreDisplayHeight,
             workingDirectory,
@@ -3085,6 +3095,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             ? new DiscChangeRunner(_core.Discs)
             : null;
         OnPropertyChanged(nameof(HasDiscChange));
+        OnPropertyChanged(nameof(NextDiscHint));
         OnPropertyChanged(nameof(OpenDiscHint));
         OnPropertyChanged(nameof(EjectDiscHint));
         EjectDiscCommand.NotifyCanExecuteChanged();
@@ -5012,6 +5023,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             : 0;
         OnPropertyChanged(nameof(IsPlaylistRunning));
         OnPropertyChanged(nameof(PlaylistDiscText));
+        NotifyNextDiscState();
+    }
+
+    private void NotifyNextDiscState()
+    {
         OnPropertyChanged(nameof(CanAdvanceDisc));
         NextDiscCommand.NotifyCanExecuteChanged();
     }
@@ -5037,18 +5053,30 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private void StartGame(GameEntry? game)
     {
-        if (_bootStateArmed)
+        StartGame(game, null, 0, continuation: false);
+    }
+
+    /// <summary>Starts a game or disc, optionally after a disc-swap core restart.</summary>
+    private void StartGame(GameEntry? game, string? discPathOverride, int playlistIndex, bool continuation)
+    {
+        bool restarting = discPathOverride is not null;
+        bool playlistContinuation = restarting && continuation;
+        string? launchDiscPath = discPathOverride ?? game?.LaunchPath;
+        if (!restarting)
         {
-            _bootStateArmed = false;
-            _bootStateFound = false;
-            _bootStateAttempts = 0;
-        }
-        else
-        {
-            ClearBootState();
+            if (_bootStateArmed)
+            {
+                _bootStateArmed = false;
+                _bootStateFound = false;
+                _bootStateAttempts = 0;
+            }
+            else
+            {
+                ClearBootState();
+            }
         }
 
-        if (game is null && _launchOptions.DiscPath is { Length: > 0 } requested)
+        if (!restarting && game is null && _launchOptions.DiscPath is { Length: > 0 } requested)
         {
             game = CreateGameEntry(requested);
             if (game is null)
@@ -5057,6 +5085,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 ShowToast("The disc image could not be read.");
                 return;
             }
+            launchDiscPath = game.LaunchPath;
         }
 
         if (_stopRequested)
@@ -5073,6 +5102,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
         if (_core.IsRunning)
         {
+            if (restarting)
+            {
+                ShowToast("The console is still stopping.");
+                return;
+            }
+
             // Choosing the running title again returns to its picture instead
             // of treating it as a disc swap.
             if (game is not null
@@ -5084,13 +5119,20 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             }
 
             // Clicking another game in the Library is a disc swap, not a launch.
-            if (game is not null && _discs?.IsSupported == true)
+            if (game is not null)
             {
-                if (InsertDisc(game.LaunchPath))
+                string discPath = launchDiscPath ?? game.LaunchPath;
+                if (_discs?.IsSupported == true)
                 {
-                    SetPlaylistContext(game, 0);
+                    if (InsertDisc(discPath))
+                    {
+                        SetPlaylistContext(game, 0);
+                    }
+
+                    return;
                 }
 
+                _ = RequestRestart(game, discPath, 0, continuation: false);
                 return;
             }
 
@@ -5105,11 +5147,17 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         string workingDirectory = Path.Combine(SettingsStore.ResolveDirectory(), "xemu");
         string? problem = XemuLaunchPlan.DescribeProblem(
             effective,
-            game?.LaunchPath,
+            launchDiscPath,
             workingDirectory,
             game?.ForceChihiro == true);
         if (problem is not null)
         {
+            if (playlistContinuation)
+            {
+                Library.CompletePlaySession();
+                History.CompleteSession(faulted: false);
+            }
+
             AddLog(LogLevel.Warning, "Power-on refused: " + problem, reportBug: false);
             StatusText = "Idle";
             StatusDetail = problem;
@@ -5125,9 +5173,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             _coreDiagnostics = null;
             _diagnosticsPollTicks = 0;
             _diagnosticsPollAttempts = 0;
-            StartCore(game);
-            SetPlaylistContext(game, 0);
-            if (game is not null)
+            StartCore(game, launchDiscPath);
+            SetPlaylistContext(game, playlistContinuation ? playlistIndex : 0);
+            if (game is not null && !playlistContinuation)
             {
                 RememberRecentGame(game);
                 Library.RecordLaunch(game);
@@ -5140,10 +5188,14 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             IsRunning = true;
             Memory.OnSessionStarted();
             StatusText = "Running";
-            StatusDetail = game?.Title ?? "Xbox dashboard";
-            AddLog(LogLevel.Info, game is null
-                ? "Powering on the console."
-                : "Launching " + game.Title + ".");
+            StatusDetail = playlistContinuation
+                ? (game?.Title ?? "Xbox dashboard") + " - " + PlaylistDiscText
+                : game?.Title ?? "Xbox dashboard";
+            AddLog(LogLevel.Info, restarting
+                ? "Restarted the core with " + Path.GetFileName(launchDiscPath ?? string.Empty) + "."
+                : game is null
+                    ? "Powering on the console."
+                    : "Launching " + game.Title + ".");
 
             // The core owns its own top-level game window, so the shell keeps
             // the library the user launched from visible.
@@ -5151,7 +5203,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             _sessionDeleteAfterResume = false;
             _sessionDeleteQueue.Clear();
             _sessionSnapshotName = ReadSessionSnapshotName();
-            if (_bootStateName is null
+            if (!restarting
+                && _bootStateName is null
                 && SessionPolicy.ShouldResumeAfterStart(
                     Config,
                     hasGame: game is not null,
@@ -5164,7 +5217,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 _sessionResume.Begin(Environment.TickCount64);
                 AddLog(LogLevel.Info, "Will resume the saved session when the core is ready.");
             }
-            else if (Config.ResumeStateOnStart && game is null && _saveStates?.IsSupported != true)
+            else if (!restarting && Config.ResumeStateOnStart && game is null && _saveStates?.IsSupported != true)
             {
                 AddLog(LogLevel.Info, "Resume needs core save-state controls; starting a fresh dashboard.");
             }
@@ -5183,9 +5236,16 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             _discs = null;
             OnPropertyChanged(nameof(HasPlayback));
             OnPropertyChanged(nameof(HasDiscChange));
+            OnPropertyChanged(nameof(NextDiscHint));
             OnPropertyChanged(nameof(OpenDiscHint));
             OnPropertyChanged(nameof(EjectDiscHint));
             EjectDiscCommand.NotifyCanExecuteChanged();
+            if (playlistContinuation)
+            {
+                Library.CompletePlaySession();
+                History.CompleteSession(faulted: false);
+            }
+
             StatusText = "Idle";
             StatusDetail = "Power-on failed";
             bool configuration = exception is XemuConfigurationException;
@@ -5256,6 +5316,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         Memory.OnSessionEnded();
         _sessionAutoSave?.Stop();
         OnPropertyChanged(nameof(RunStateLabel));
+        NotifyNextDiscState();
 
         if (SessionPolicy.ShouldSaveBeforeStop(
                 Config,
@@ -6351,7 +6412,20 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
         if (IsRunning)
         {
-            InsertDisc(path);
+            if (_discs?.IsSupported == true)
+            {
+                InsertDisc(path);
+                return;
+            }
+
+            GameEntry? restartEntry = CreateGameEntry(path);
+            if (restartEntry is null)
+            {
+                ShowToast("That file could not be read as a disc image.");
+                return;
+            }
+
+            _ = RequestRestart(restartEntry, restartEntry.LaunchPath, 0, continuation: false);
             return;
         }
 
@@ -6496,7 +6570,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private void NextDisc()
     {
         GameEntry? playlist = _playlistEntry;
-        if (playlist is null)
+        if (playlist is null || _stopRequested)
         {
             return;
         }
@@ -6507,14 +6581,75 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             return;
         }
 
-        if (!InsertDisc(playlist.Discs[next]))
+        if (HasDiscChange)
         {
+            if (!InsertDisc(playlist.Discs[next]))
+            {
+                return;
+            }
+
+            SetPlaylistContext(playlist, next);
+            StatusDetail = playlist.Title + " - " + PlaylistDiscText;
+            AddLog(LogLevel.Info, "Inserting " + PlaylistDiscText + " of " + playlist.Title + ".", category: LogCategory.Media);
             return;
         }
 
-        SetPlaylistContext(playlist, next);
-        StatusDetail = playlist.Title + " - " + PlaylistDiscText;
-        AddLog(LogLevel.Info, "Inserting " + PlaylistDiscText + " of " + playlist.Title + ".", category: LogCategory.Media);
+        _ = RequestRestart(playlist, playlist.Discs[next], next, continuation: true);
+    }
+
+    /// <summary>
+    /// Stops the running core so its next start can mount another disc when
+    /// the core cannot change discs live. Session snapshots are not written or
+    /// resumed across the restart.
+    /// </summary>
+    /// <param name="game">Playlist or game entry to start, or null.</param>
+    /// <param name="discPath">Disc image the restarted core should mount.</param>
+    /// <param name="playlistIndex">Zero-based playlist disc index, or 0.</param>
+    /// <param name="continuation">True when the restart continues the same playlist session.</param>
+    /// <returns>True when the stop was requested.</returns>
+    private bool RequestRestart(GameEntry? game, string discPath, int playlistIndex, bool continuation)
+    {
+        if (!IsRunning || _stopRequested)
+        {
+            return false;
+        }
+
+        if (string.IsNullOrWhiteSpace(discPath))
+        {
+            return false;
+        }
+
+        SaveStateRunner? busyRunner = _saveStates;
+        if (busyRunner is { IsBusy: true })
+        {
+            const string problem = "Wait for the current save-state operation to finish before changing discs.";
+            AddLog(LogLevel.Warning, problem, reportBug: false, category: LogCategory.Media);
+            ShowToast(problem);
+            return false;
+        }
+
+        _pendingRestartGame = game;
+        _pendingRestartDiscPath = discPath;
+        _pendingRestartPlaylistIndex = playlistIndex;
+        _pendingRestartContinuation = continuation;
+        _stopRequested = true;
+        Memory.OnSessionEnded();
+        _sessionAutoSave?.Stop();
+        _sessionAutoSave = null;
+        _sessionResume?.Cancel();
+        _sessionResume = null;
+        FinishInputTools();
+        StatusText = "Changing disc";
+        StatusDetail = "Restarting with " + Path.GetFileName(discPath);
+        OnPropertyChanged(nameof(RunStateLabel));
+        NotifyNextDiscState();
+        StopSessionCommand.NotifyCanExecuteChanged();
+        AddLog(
+            LogLevel.Info,
+            "Restarting the core with " + Path.GetFileName(discPath) + "...",
+            category: LogCategory.Media);
+        _core.Stop();
+        return true;
     }
 
     /// <summary>Inserts a disc into the running console through the control channel.</summary>
@@ -6666,10 +6801,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(IsSecondaryCore));
         OnPropertyChanged(nameof(RunStateLabel));
         OnPropertyChanged(nameof(OpenDiscHint));
-        OnPropertyChanged(nameof(CanAdvanceDisc));
+        OnPropertyChanged(nameof(NextDiscHint));
         OnPropertyChanged(nameof(NetworkProfileText));
         OnPropertyChanged(nameof(ShowInsigniaSystemLinkWarning));
-        NextDiscCommand.NotifyCanExecuteChanged();
+        NotifyNextDiscState();
         NotifyRecordingState();
         NotifyInputRecordingState();
         StopSessionCommand.NotifyCanExecuteChanged();
@@ -7056,8 +7191,24 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         {
             bool storageConflict = e.Faulted
                 && XemuCoreFaults.IsStorageConflict(e.Message, e.LogTail, _activeHddPath);
-            Library.CompletePlaySession();
-            History.CompleteSession(e.Faulted && !storageConflict);
+            GameEntry? pendingRestartGame = _pendingRestartGame;
+            string? pendingRestartDiscPath = _pendingRestartDiscPath;
+            int pendingRestartPlaylistIndex = _pendingRestartPlaylistIndex;
+            bool pendingRestartContinuation = _pendingRestartContinuation;
+            _pendingRestartGame = null;
+            _pendingRestartDiscPath = null;
+            _pendingRestartPlaylistIndex = 0;
+            _pendingRestartContinuation = false;
+            bool continuesPlaylist = pendingRestartContinuation
+                && pendingRestartDiscPath is not null
+                && !e.Faulted
+                && !storageConflict;
+            if (!continuesPlaylist)
+            {
+                Library.CompletePlaySession();
+                History.CompleteSession(e.Faulted && !storageConflict);
+            }
+
             EndNetplay();
             StopGamepadVibration();
             FinishInputTools();
@@ -7114,6 +7265,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             OnPropertyChanged(nameof(SupportsXemuHdd));
             OnPropertyChanged(nameof(IsSecondaryCore));
             OnPropertyChanged(nameof(HasDiscChange));
+            OnPropertyChanged(nameof(NextDiscHint));
             OnPropertyChanged(nameof(ShowExternalDisplayHint));
             OnPropertyChanged(nameof(OpenDiscHint));
             OnPropertyChanged(nameof(EjectDiscHint));
@@ -7176,6 +7328,18 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             {
                 _crashGuard.CompleteCleanStop();
                 _safeModeActive = false;
+            }
+
+            if (!e.Faulted && !storageConflict && pendingRestartDiscPath is not null)
+            {
+                GameEntry? nextGame = pendingRestartGame;
+                string nextDiscPath = pendingRestartDiscPath;
+                int nextPlaylistIndex = pendingRestartPlaylistIndex;
+                bool nextContinuation = pendingRestartContinuation;
+                Dispatcher.UIThread.Post(
+                    () => StartGame(nextGame, nextDiscPath, nextPlaylistIndex, nextContinuation),
+                    DispatcherPriority.Background);
+                return;
             }
 
             if (_closeWhenStopped)

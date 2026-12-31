@@ -49,15 +49,20 @@ Launch from the Library, press `Ctrl+O` to open a disc, or use the toolbar's
 
 - If the console is stopped, XGrid starts it with the chosen disc and shows the
   game view.
-- If the console is running, XGrid inserts another disc into the running machine
-  instead of rebooting. This is a tray cycle; the game notices a disc change.
+- If the console is running and its core supports live disc control, XGrid
+  inserts another disc into the running machine instead of rebooting. This is a
+  tray cycle; the game notices a disc change.
+- If the core does not support live disc control (Core2), XGrid stops the core
+  and restarts it with the chosen disc. A **Next disc** playlist change keeps the
+  same play session and playlist position.
 - Choosing the running title again returns to its picture instead of swapping
   the disc.
 
 Live disc insertion goes through the control channel. If the channel is
 unavailable, power off before changing the disc. The secondary xbased core
-(Core2) does not support live disc changes while it runs; the shell disables its
-disc-change controls, so power off and launch the new disc instead.
+(Core2) binds its disc at boot: its manifest omits `disc-swap`, so eject is
+unavailable, while changing to another disc or playlist entry restarts Core2
+with that image.
 
 ## Play history
 
@@ -136,16 +141,21 @@ focused.
 
 While the console runs:
 
-- **File → Open Disc…** (`Ctrl+O`) chooses a new disc and inserts it.
-- **File → Eject Disc** (`Ctrl+E`) opens the tray and leaves it empty.
-- Clicking another game in the Library swaps to that disc.
+- **File → Open Disc…** (`Ctrl+O`) chooses a new disc and inserts it or, on a
+  core without live disc control, restarts the core with it.
+- **File → Eject Disc** (`Ctrl+E`) opens the tray and leaves it empty when the
+  core supports live disc control.
+- Clicking another game in the Library swaps to that disc or restarts the core
+  with it.
 - A multi-disc playlist shows **Disc N of M** and a **Next disc** button; the
   same command is in the File menu.
 
-The core changes the block medium on its own loop, so the guest sees a tray
-cycle rather than a reboot. Multi-disc games that ask for the next disc accept
-the swap directly. The separate process carries the request over the control
-channel.
+On a core with live disc control, the core changes the block medium on its own
+loop, so the guest sees a tray cycle rather than a reboot. Multi-disc games that
+ask for the next disc accept the swap directly. The separate process carries the
+request over the control channel. On Core2, choosing another disc or **Next
+disc** stops and restarts the core with the new image; a **Next disc** playlist
+restart keeps the current playlist position and play session.
 
 ## Save states
 

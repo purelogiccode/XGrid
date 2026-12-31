@@ -611,7 +611,9 @@ Core2's control channel recognises `DISC STATUS`, `DISC ERROR`, `DISC LOAD` and
 error: `DISC STATUS` returns `Failed` (3), `DISC ERROR` returns an explanatory
 message, and `DISC LOAD`/`DISC EJECT` return `ERR -2`. xbased opens its disc at
 boot and has no live block-backend replacement, so its manifest omits
-`disc-swap` and the shell disables live disc-change controls while Core2 runs.
+`disc-swap` and the shell disables live disc changes. The shell's non-live
+fallback stops Core2 and starts a new process with the selected or next
+playlist image; `Core2PlaylistShellTests` covers the playlist restart and
 `XGridCore2HostTests` covers the command parser shapes.
 
 Core2's memory units live in `core/xgrid2/xgrid2_xmu.c` and implement the

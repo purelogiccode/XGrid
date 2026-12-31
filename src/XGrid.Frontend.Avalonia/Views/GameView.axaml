@@ -106,7 +106,7 @@
           <Button Classes="chrome"
                   Command="{Binding Shell.NextDiscCommand}"
                   IsVisible="{Binding Shell.IsPlaylistRunning}"
-                  ToolTip.Tip="Insert the next disc from the running playlist">
+                  ToolTip.Tip="{Binding Shell.NextDiscHint}">
             <StackPanel Orientation="Horizontal" Spacing="5">
               <PathIcon Width="13" Height="13" Data="{x:Static local:AppIcons.Disc}" />
               <TextBlock Text="Next disc" FontSize="12" />

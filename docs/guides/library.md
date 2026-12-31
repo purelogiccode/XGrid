@@ -52,10 +52,13 @@ A `.m3u` or `.m3u8` file becomes one **M3U** entry. It accepts relative or
 absolute disc paths, comments and blank lines; unsupported or missing files are
 ignored. Discs referenced by a playlist are hidden from the main list so the
 playlist is the single entry. Launching it boots the first disc; use
-**File → Open Disc** or **Ctrl+O** to insert another disc while the console runs.
+**File → Open Disc** or **Ctrl+O** to change the disc while the console runs.
 When the running title comes from a playlist, the game view shows **Disc N of M**
-and a **Next disc** button; **File → Next disc** does the same. The automatic
-"insert disc" prompt is not implemented yet.
+and a **Next disc** button; **File → Next disc** does the same. A core with live
+disc control swaps the tray in place; on a core without it such as Core2, the
+shell restarts the core with the chosen or next disc and keeps the playlist
+position and play session. The automatic "insert disc" prompt is not implemented
+yet.
 
 The library is capped at 4,096 entries per scan. If you have a very large
 collection, split it across multiple roots.

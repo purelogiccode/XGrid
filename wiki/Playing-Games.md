@@ -21,7 +21,8 @@ fault ends it, and [Play history](Play-History) lists the title, local start and
 end time, duration and result. Open it from **View > Play history** or the
 toolbar's **History** button. The newest 500 sessions live in
 `<data>/play-history.json`, separate from the Library's play time and recent
-list. Dashboard-only sessions and disc swaps do not add rows.
+list. Dashboard-only sessions and disc swaps, including a Core2 **Next disc**
+restart, do not add rows.
 
 ## Network play
 
@@ -71,11 +72,12 @@ multiplier.
 
 ## Discs
 
-- **Ctrl+O** or **File → Open Disc…** inserts a new disc.
-- **Ctrl+E** ejects and leaves the tray empty.
-- Clicking another Library game swaps to it.
+- **Ctrl+O** or **File → Open Disc…** inserts a new disc (or restarts Core2 with it).
+- **Ctrl+E** ejects and leaves the tray empty when the core supports live disc control.
+- Clicking another Library game swaps to it (or restarts Core2 with it).
 - A multi-disc playlist shows **Disc N of M**; **Next disc** inserts the next
-  disc from the playlist.
+  disc from the playlist, restarting Core2 if it cannot swap live while keeping
+  the playlist position and play session.
 - Live swap goes through the core's local control channel. If the channel is
   unavailable, power off first.
 

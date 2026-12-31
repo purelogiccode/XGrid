@@ -211,8 +211,11 @@ writes the two-stream AVI with an `idx1` index. Its manifest advertises
 option. Core2 binds its disc image for the whole run and cannot
 swap it live: `DISC STATUS` returns `Failed` (3), `DISC ERROR` explains the
 unsupported change, and `DISC LOAD`/`DISC EJECT` return `ERR -2`. Its manifest
-does not advertise `disc-swap`, so the shell disables the live disc-change
-controls and asks for a power cycle and relaunch with another disc.
+does not advertise `disc-swap`, so the shell disables live disc changes and
+eject. Choosing another disc, another Library game or the next playlist entry
+stops the core and starts a fresh Core2 process with the requested image; a
+playlist **Next disc** restart keeps the playlist position and active history
+session without saving or resuming a session snapshot.
 Settings selects the default core (primary `xgrid`, secondary `xbased`, or an
 explicit binary) and reports missing paths and manifest details. A per-title
 `Core` value overrides that selection for one game; the Library context menu's
@@ -602,7 +605,10 @@ expects it. The medium format follows the file extension (`.iso`/`.xiso` through
 `xgridzar`); a folder with `default.xbe` (or its `default.xbe`) selects
 `xgridfolder` and opens the executable as the block provider. The tray is cycled
 so the guest notices. The shell polls the status, then updates the current
-title. This goes through the separate-process control channel.
+title. This goes through the separate-process control channel. When the core
+manifest lacks `disc-swap`, the shell instead stops the core and starts a new
+process with the chosen image; a playlist **Next disc** restart keeps the
+playlist position and play session.
 
 ## Media probe and browse
 

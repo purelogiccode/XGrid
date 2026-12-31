@@ -86,10 +86,12 @@ disc image.
 ## Disc swap
 
 While the console runs, `Ctrl+O`, the toolbar **Open** button or another Library
-game inserts a new disc. `Ctrl+E` ejects. Both go through the core's local
+game inserts a new disc, or restarts Core2 with it. `Ctrl+E` ejects when the
+core supports live disc control. Live changes go through the core's local
 control channel. The secondary xbased core (Core2) does not support live disc
-changes; its manifest omits `disc-swap`, so the shell disables those controls
-while Core2 runs.
+changes; its manifest omits `disc-swap`, so eject is disabled while Core2 runs
+and disc changes restart Core2 with the chosen image, keeping the playlist
+position and play session for **Next disc**.
 
 ## Core2 media service
 

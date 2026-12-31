@@ -6,7 +6,8 @@ time, duration and whether the session stopped or faulted. Open it from
 
 - A row is added when a game launched from the Library stops, powers off or
   faults.
-- Dashboard-only sessions and disc swaps during a session do not add rows.
+- Dashboard-only sessions and disc swaps during a session (including a Core2
+  **Next disc** restart) do not add rows.
 - The newest 500 sessions are kept.
 - The history is stored in `<data>/play-history.json`, separate from the
   Library's aggregate play time in `settings.json`.
