@@ -598,6 +598,26 @@ public sealed class XemuCoreSession : IDisposable
         return _runtime?.TrySetShaderPresetParams(parameters) == true;
     }
 
+    /// <summary>Selects the Vulkan presentation mode on a running core.</summary>
+    /// <param name="mode">auto, vsync, mailbox, immediate or vrr.</param>
+    /// <returns>True when the running core accepted the change.</returns>
+    public bool TrySetPresentMode(string mode)
+    {
+        return _runtime?.TrySetPresentMode(mode) == true;
+    }
+
+    /// <summary>Applies HDR output settings to a running core.</summary>
+    /// <returns>True when the running core accepted the change.</returns>
+    public bool TrySetHdr(
+        bool enabled,
+        string format,
+        int paperWhiteNits,
+        int peakWhiteNits,
+        string toneMap)
+    {
+        return _runtime?.TrySetHdr(enabled, format, paperWhiteNits, peakWhiteNits, toneMap) == true;
+    }
+
     /// <summary>
     /// Gets guest memory access for the running core over the control channel,
     /// or null when the running core does not expose the command.

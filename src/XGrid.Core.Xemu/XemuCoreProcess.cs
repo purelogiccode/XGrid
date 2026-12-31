@@ -954,6 +954,23 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
     }
 
     /// <inheritdoc />
+    public bool TrySetPresentMode(string mode)
+    {
+        return _presentation.TrySetPresentMode(mode);
+    }
+
+    /// <inheritdoc />
+    public bool TrySetHdr(
+        bool enabled,
+        string format,
+        int paperWhiteNits,
+        int peakWhiteNits,
+        string toneMap)
+    {
+        return _presentation.TrySetHdr(enabled, format, paperWhiteNits, peakWhiteNits, toneMap);
+    }
+
+    /// <inheritdoc />
     public ICoreMemory? Memory { get; }
 
     /// <summary>Reads the events newer than a sequence from the core ring.</summary>

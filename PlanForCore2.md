@@ -203,8 +203,12 @@ return `ERR` with a stable status so the shell can degrade cleanly.
   Effective changes apply live for filter, frame limit, frame skip, overlays
   and style, geometry, colour, crop, anisotropy, FXAA, downsampling, preset
   path/parameters, present mode and HDR; `present.sink-mode` stays launch-only.
-  `XGridCore2HostTests` covers the parser, resolver layers, JSON, strings and
-  config events; `scripts/core2-smoke.ps1` verifies `CONFIG` over HTTP.
+  The shell applies live presentation mode and HDR changes (settings and
+  per-title overrides) through `CONFIG SET present.mode` and
+  `CONFIG SET present.hdr*` when the manifest lists `present-mode-advanced` and
+  `hdr`. `XGridCore2HostTests` covers the parser, resolver layers, JSON,
+  strings and config events; `scripts/core2-smoke.ps1` verifies `CONFIG` over
+  HTTP.
 - [x] Optional HTTP control transport: `core/xgrid2/xgrid2_http.c` starts
   beside the line channel from `XGRID_CONTROL_FILE`/`XGRID_CONTROL_TOKEN`,
   writes the port to `<control-file>.http`, requires the same Bearer token and

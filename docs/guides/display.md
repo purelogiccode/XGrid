@@ -251,8 +251,11 @@ These belong to the emulator and affect the picture before the final blit:
   waits for the display before rendering the next one; a bounded timeout falls
   back to the driver's pacing. For VRR, leave the frame-rate limit Unlimited or
   at the display's maximum; a lower cap fixes the cadence and defeats the
-  variable refresh. The Activity page and headless reports show the mode the
-  core actually selected after fallback.
+  variable refresh. On Core2 the shell applies a mode change to the running
+  core live through `CONFIG SET present.mode` when the manifest lists
+  `present-mode-advanced`; the primary core applies it on the next launch. The
+  Activity page and headless reports show the mode the core actually selected
+  after fallback.
 - **HDR output** - Vulkan only and off by default. On a display that supports
   HDR, enable Windows HDR first, then select **HDR output**. **HDR format**
   chooses 10-bit HDR10 (BT.2020 PQ) or 16-bit scRGB (linear, 80-nit reference
@@ -272,8 +275,11 @@ These belong to the emulator and affect the picture before the final blit:
   selects HDR10 or scRGB with the same scRGB -> HDR10 -> SDR fallback, encodes
   an SDR window image (including filters, presets and overlays) in the final
   presenter pass, and keeps screenshots, recordings, frame hashes and headless
-  captures on the SDR image. A manifest without `hdr` hides the controls and
-  the launch plan disables HDR for that launch.
+  captures on the SDR image. On Core2, changing HDR output, format, white
+  points or tone-map while a title runs applies live through `CONFIG SET
+  present.hdr*` when the manifest lists `hdr`; the primary core applies them on
+  the next launch. A manifest without `hdr` hides the controls and the launch
+  plan disables HDR for that launch.
 - **Frame-rate limit** - how often the core presents the latest guest frame.
   **Auto** is the default for new settings; it follows the active display
   refresh and re-resolves when the display or fullscreen mode changes, falling

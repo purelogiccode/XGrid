@@ -270,6 +270,29 @@ public interface IXemuCoreRuntime : IDisposable
     bool TrySetShaderPresetParams(string? parameters);
 
     /// <summary>
+    /// Selects the Vulkan presentation mode while the machine runs. Returns
+    /// false when the running core does not support the mode or the request.
+    /// </summary>
+    /// <param name="mode">auto, vsync, mailbox, immediate or vrr.</param>
+    bool TrySetPresentMode(string mode);
+
+    /// <summary>
+    /// Applies HDR output settings while the machine runs. Returns false when
+    /// the values are invalid or the core refuses the request.
+    /// </summary>
+    /// <param name="enabled">True to enable HDR output.</param>
+    /// <param name="format">hdr10 or scrg.</param>
+    /// <param name="paperWhiteNits">Paper-white level in nits (100 to 1000).</param>
+    /// <param name="peakWhiteNits">Peak-white level in nits (400 to 4000).</param>
+    /// <param name="toneMap">clip or soft.</param>
+    bool TrySetHdr(
+        bool enabled,
+        string format,
+        int paperWhiteNits,
+        int peakWhiteNits,
+        string toneMap);
+
+    /// <summary>
     /// Asks the core to write a screenshot of the current picture. Returns
     /// false when the running core cannot capture the core's picture.
     /// </summary>

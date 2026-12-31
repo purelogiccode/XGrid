@@ -1955,6 +1955,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         int previousDownsample = Config.Graphics.Downsample;
         string previousShaderPreset = Config.Graphics.ShaderPreset;
         string previousShaderPresetParams = Config.Graphics.ShaderPresetParams;
+        string previousPresentMode = Config.Graphics.PresentMode;
+        bool previousHdr = Config.Graphics.Hdr;
+        string previousHdrFormat = Config.Graphics.HdrFormat;
+        int previousHdrPaperWhite = Config.Graphics.HdrPaperWhiteNits;
+        int previousHdrPeak = Config.Graphics.HdrPeakNits;
+        string previousHdrToneMap = Config.Graphics.HdrToneMap;
         string[] previousLibraryFolders = [.. Config.LibraryFolders];
         CoverSettings previousCovers = Config.Covers.Clone();
         string previousLanguage = Config.Language;
@@ -2149,6 +2155,56 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             && !_core.TrySetShaderPresetParams(Config.Graphics.ShaderPresetParams))
         {
             AddLog(LogLevel.Info, "Shader preset parameters apply on the next launch for a separate core process.");
+        }
+
+        if (IsRunning
+            && !string.Equals(previousPresentMode, Config.Graphics.PresentMode, StringComparison.OrdinalIgnoreCase))
+        {
+            if (ActiveCoreFeatures.IsSecondaryCore)
+            {
+                string mode = ActiveCoreFeatures.SupportsAdvancedPresentModes
+                    ? Config.Graphics.PresentMode
+                    : GraphicsSettings.PresentModeAuto;
+                if (!_core.TrySetPresentMode(mode))
+                {
+                    AddLog(LogLevel.Info, "The presentation mode applies on the next launch for a running core.");
+                }
+            }
+            else
+            {
+                AddLog(LogLevel.Info, "The presentation mode applies on the next launch for a separate core process.");
+            }
+        }
+
+        bool hdrChanged = previousHdr != Config.Graphics.Hdr
+                          || !string.Equals(previousHdrFormat, Config.Graphics.HdrFormat, StringComparison.OrdinalIgnoreCase)
+                          || previousHdrPaperWhite != Config.Graphics.HdrPaperWhiteNits
+                          || previousHdrPeak != Config.Graphics.HdrPeakNits
+                          || !string.Equals(previousHdrToneMap, Config.Graphics.HdrToneMap, StringComparison.OrdinalIgnoreCase);
+        if (IsRunning && hdrChanged)
+        {
+            if (ActiveCoreFeatures.IsSecondaryCore && ActiveCoreFeatures.SupportsHdr)
+            {
+                bool hdr = Config.Graphics.Hdr;
+                (int paperWhite, int peakWhite) = ResolveHdrWhitePoints(Config.Graphics, hdr);
+                if (!_core.TrySetHdr(
+                        hdr,
+                        Config.Graphics.HdrFormat,
+                        paperWhite,
+                        peakWhite,
+                        Config.Graphics.HdrToneMap))
+                {
+                    AddLog(LogLevel.Info, "HDR output applies on the next launch for a running core.");
+                }
+            }
+            else if (!ActiveCoreFeatures.IsSecondaryCore)
+            {
+                AddLog(LogLevel.Info, "HDR output applies on the next launch for a separate core process.");
+            }
+            else if (Config.Graphics.Hdr)
+            {
+                AddLog(LogLevel.Info, "HDR output applies on the next launch for a running core.");
+            }
         }
 
         try
@@ -2960,6 +3016,37 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _ = _core.TrySetDownsample(effective.Graphics.Downsample);
         _ = _core.TrySetShaderPreset(effective.Graphics.ShaderPreset);
         _ = _core.TrySetShaderPresetParams(effective.Graphics.ShaderPresetParams);
+        if (ActiveCoreFeatures.IsSecondaryCore)
+        {
+            string presentMode = ActiveCoreFeatures.SupportsAdvancedPresentModes
+                ? effective.Graphics.PresentMode
+                : GraphicsSettings.PresentModeAuto;
+            _ = _core.TrySetPresentMode(presentMode);
+            if (ActiveCoreFeatures.SupportsHdr)
+            {
+                bool hdr = effective.Graphics.Hdr;
+                (int paperWhite, int peakWhite) = ResolveHdrWhitePoints(effective.Graphics, hdr);
+                _ = _core.TrySetHdr(
+                    hdr,
+                    effective.Graphics.HdrFormat,
+                    paperWhite,
+                    peakWhite,
+                    effective.Graphics.HdrToneMap);
+            }
+        }
+    }
+
+    /// <summary>Resolves the HDR white points for a live core update.</summary>
+    /// <param name="graphics">Effective graphics settings.</param>
+    /// <param name="enabled">True when HDR output is requested.</param>
+    private static (int PaperWhite, int PeakWhite) ResolveHdrWhitePoints(GraphicsSettings graphics, bool enabled)
+    {
+        int paperWhite = HdrPaperWhite.Resolve(
+            graphics.HdrPaperWhiteNits,
+            enabled && graphics.HdrPaperWhiteNits == GraphicsSettings.HdrPaperWhiteAuto
+                ? DisplayHdrProbe.ProbeInfo().SdrWhiteLevelNits
+                : null);
+        return (paperWhite, HdrPaperWhite.ResolvePeak(graphics.HdrPeakNits, paperWhite));
     }
 
     /// <summary>Creates the effective launch settings for a title before launch.</summary>

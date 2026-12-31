@@ -289,6 +289,10 @@ internal static class Program
                 Console.Error.WriteLine("fake-core-display: " + line);
                 Console.Error.Flush();
                 return "OK";
+            case "CONFIG":
+                Console.Error.WriteLine("fake-core-config: " + line);
+                Console.Error.Flush();
+                return "OK";
             case "SNAPSHOT":
                 return HandleSnapshot(parts, state);
             case "DISC":

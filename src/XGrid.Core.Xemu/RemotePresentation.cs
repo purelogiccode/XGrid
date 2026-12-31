@@ -153,6 +153,63 @@ internal sealed class RemotePresentation
                && Send("DISPLAY DOWNSAMPLE " + Number(factor));
     }
 
+    /// <summary>
+    /// Selects the Vulkan swapchain presentation mode through the core's
+    /// runtime settings (Core2 rebuilds its swapchain on the next frame).
+    /// </summary>
+    public bool TrySetPresentMode(string? mode)
+    {
+        string normalized = (mode ?? string.Empty).Trim().ToLowerInvariant();
+        if (normalized is not ("auto" or "vsync" or "mailbox" or "immediate" or "vrr"))
+        {
+            return false;
+        }
+
+        return Send("CONFIG SET present.mode=" + normalized);
+    }
+
+    /// <summary>
+    /// Applies HDR output enablement, format, white points and tone map through
+    /// the core's runtime settings. Values are validated before any request.
+    /// </summary>
+    public bool TrySetHdr(
+        bool enabled,
+        string? format,
+        int paperWhiteNits,
+        int peakWhiteNits,
+        string? toneMap)
+    {
+        string formatName = string.Equals(format, "scrg", StringComparison.OrdinalIgnoreCase)
+            ? "scrg"
+            : "hdr10";
+        string toneName = string.Equals(toneMap, "soft", StringComparison.OrdinalIgnoreCase)
+            ? "soft"
+            : "clip";
+        if (paperWhiteNits is < 100 or > 1000
+            || peakWhiteNits is < 400 or > 4000
+            || peakWhiteNits < paperWhiteNits)
+        {
+            return false;
+        }
+
+        bool ok = true;
+        if (!enabled)
+        {
+            ok &= Send("CONFIG SET present.hdr=0");
+        }
+
+        ok &= Send("CONFIG SET present.hdr-mode=" + formatName);
+        ok &= Send("CONFIG SET present.paper-white=" + Number(paperWhiteNits));
+        ok &= Send("CONFIG SET present.peak-white=" + Number(peakWhiteNits));
+        ok &= Send("CONFIG SET present.tone-map=" + toneName);
+        if (enabled)
+        {
+            ok &= Send("CONFIG SET present.hdr=1");
+        }
+
+        return ok;
+    }
+
     /// <summary>Selects the Vulkan shader preset path, or disables it when empty.</summary>
     public bool TrySetShaderPreset(string? preset)
     {

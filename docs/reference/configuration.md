@@ -229,7 +229,7 @@ The shell writes indented JSON. The main fields are:
 | `Netplay` | Lobby URL, display name and transport (`auto`, `direct` or `relay`) for Xbox System Link rooms and the Chihiro cabinet-link room. |
 | `Network` | Per-launch network profile (`default`, `insignia` or `lan`), the Insignia primary/secondary IPv4 resolvers, the pcap adapter name and the semicolon-separated NAT port-forward rules (`host:guest:protocol`). Invalid addresses fall back to the defaults and malformed rules are dropped. |
 | `RecentGames` | Recently launched titles (path, title and UTC time), newest first, up to 10. |
-| `TitleOverrides` | Per-title overrides keyed by `title:XXXXXXXX` or image path. Each row is a nullable delta: per-title `Core` (`xgrid` or `xbased`; null inherits `CoreSelection`), RAM, `CpuClock` (`off`, `stock` or `boost`), presentation filter, an expanded `Graphics` object, an optional `VideoFlags` object (video aspect plus 480p, 720p, 1080i and PAL-60 flags) and an optional `Input` profile. The original `Renderer` and `Filtering` members are read from older files and migrated into `Graphics`. When Core2 changes the running program in place, the matched title's live-tunable fields (input profile, filter, frame-rate limit/skip, colour, geometry, crop, anisotropy, FXAA, downsampling and shader preset/parameters) are applied to the running core and the global values return with the dashboard; launch-only fields still need a direct launch. |
+| `TitleOverrides` | Per-title overrides keyed by `title:XXXXXXXX` or image path. Each row is a nullable delta: per-title `Core` (`xgrid` or `xbased`; null inherits `CoreSelection`), RAM, `CpuClock` (`off`, `stock` or `boost`), presentation filter, an expanded `Graphics` object, an optional `VideoFlags` object (video aspect plus 480p, 720p, 1080i and PAL-60 flags) and an optional `Input` profile. The original `Renderer` and `Filtering` members are read from older files and migrated into `Graphics`. When Core2 changes the running program in place, the matched title's live-tunable fields (input profile, filter, frame-rate limit/skip, colour, geometry, crop, anisotropy, FXAA, downsampling, shader preset/parameters, and presentation mode and HDR when the manifest lists them) are applied to the running core and the global values return with the dashboard; launch-only fields still need a direct launch. |
 | `DonationEmail` | Optional email used to recognize a donation; stored locally and sent only to the donation check. |
 | `HasDonated` | `true` after the donation service confirms a completed donation; hides the banner permanently. Closing the banner with its X button is per-run and is not saved. |
 | `DonationLastCheckedUtc` | Last successful or attempted donation check, in UTC. |
@@ -391,7 +391,10 @@ Vulkan swapchain mode, and `present.hdr-mode` selects the HDR output: `0` off,
 `present.tone-map` selects `clip` (highlights clip at peak white) or `soft`
 (highlights roll off smoothly below peak white). The older `present.hdr`
 boolean is still accepted as an alias for HDR10. HDR falls back to the other
-HDR format or to SDR when the surface does not list a matching format.
+HDR format or to SDR when the surface does not list a matching format. Core2
+also accepts these keys through `CONFIG SET` while a title runs, which the
+shell uses for live presentation mode and HDR changes when the manifest lists
+`present-mode-advanced` and `hdr`.
 
 ### Vulkan debug overrides
 

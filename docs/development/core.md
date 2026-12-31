@@ -635,7 +635,11 @@ layer. `CONFIG GET`, `CONFIG SET key=value`, `CONFIG RESET [key]`, and the JSON
 match the primary core. Changes apply live for filter, frame-rate limit, frame
 skip, overlays and style, integer scale, overscan, colour, crop, anisotropy,
 FXAA, downsampling, preset/parameters, presentation mode and HDR output;
-`present.sink-mode` is fixed at launch. `XGridCore2HostTests` covers the
+`present.sink-mode` is fixed at launch. The shell applies live presentation
+mode and HDR changes (including per-title overrides) to a running Core2 through
+`CONFIG SET present.mode` and `CONFIG SET present.hdr*`, gated by the
+`present-mode-advanced` and `hdr` manifest features; the primary core keeps
+those settings launch-only. `XGridCore2HostTests` covers the
 command parser and the shared resolver compatibility path (JSON, layers,
 strings, config events); `scripts/core2-smoke.ps1` exercises `CONFIG` over both
 transports.

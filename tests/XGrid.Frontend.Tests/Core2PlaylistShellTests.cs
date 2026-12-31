@@ -398,6 +398,9 @@ public sealed class Core2PlaylistShellTests : IDisposable
     public void GuestTitleChange_AppliesPerTitleRuntimeSettings()
     {
         const uint titleId = 0x4D530004u;
+        File.WriteAllText(
+            Path.Combine(_directory, "cores", CoreCapabilities.FileName),
+            """{"core":"xbased","version":"1.4.10","build":"abc123","renderers":["VULKAN"],"audioDrivers":["sdl"],"features":["playback","present","input","dashboard","present-mode-advanced","hdr"]}""");
         string gamesDirectory = Path.Combine(_directory, "games");
         Directory.CreateDirectory(gamesDirectory);
         string disc = Path.Combine(gamesDirectory, "Halo.iso");
@@ -430,6 +433,12 @@ public sealed class Core2PlaylistShellTests : IDisposable
                 FrameSkip = false,
                 ShaderPreset = "crt/crt-lottes.slangp",
                 ShaderPresetParams = "scanlines=0.5",
+                PresentMode = GraphicsSettings.PresentModeImmediate,
+                Hdr = true,
+                HdrFormat = GraphicsSettings.HdrFormatScRgb,
+                HdrPaperWhiteNits = 300,
+                HdrPeakNits = 900,
+                HdrToneMap = GraphicsSettings.ToneMapSoft,
             },
             Input = new InputSettings
             {
@@ -471,7 +480,7 @@ public sealed class Core2PlaylistShellTests : IDisposable
                 WaitForLog(
                     portPath,
                     logPath,
-                    "fake-core-display: DISPLAY PRESET-PARAMS ",
+                    "fake-core-config: CONFIG SET present.hdr=1",
                     "The shell did not apply the title's live picture settings.");
 
                 string log = ReadTextOrDefault(logPath);
@@ -498,6 +507,14 @@ public sealed class Core2PlaylistShellTests : IDisposable
                     + Convert.ToBase64String(Encoding.UTF8.GetBytes("scanlines=0.5")),
                     log,
                     StringComparison.Ordinal);
+                Assert.Contains(
+                    "fake-core-config: CONFIG SET present.mode=immediate",
+                    log,
+                    StringComparison.Ordinal);
+                Assert.Contains("fake-core-config: CONFIG SET present.hdr-mode=scrg", log, StringComparison.Ordinal);
+                Assert.Contains("fake-core-config: CONFIG SET present.paper-white=300", log, StringComparison.Ordinal);
+                Assert.Contains("fake-core-config: CONFIG SET present.peak-white=900", log, StringComparison.Ordinal);
+                Assert.Contains("fake-core-config: CONFIG SET present.tone-map=soft", log, StringComparison.Ordinal);
                 Assert.Equal("left", shell.ActiveSessionInput.MouseStick);
                 Assert.True(shell.ActiveSessionInput.SwapSticks);
 
@@ -516,6 +533,9 @@ public sealed class Core2PlaylistShellTests : IDisposable
     public void DashboardShown_RestoresGlobalRuntimeSettings()
     {
         const uint titleId = 0x4D530004u;
+        File.WriteAllText(
+            Path.Combine(_directory, "cores", CoreCapabilities.FileName),
+            """{"core":"xbased","version":"1.4.10","build":"abc123","renderers":["VULKAN"],"audioDrivers":["sdl"],"features":["playback","present","input","dashboard","present-mode-advanced","hdr"]}""");
         string gamesDirectory = Path.Combine(_directory, "games");
         Directory.CreateDirectory(gamesDirectory);
         string disc = Path.Combine(gamesDirectory, "Halo.iso");
@@ -531,6 +551,8 @@ public sealed class Core2PlaylistShellTests : IDisposable
         settings.Graphics.Contrast = 5;
         settings.Graphics.FrameRateLimit = 60;
         settings.Graphics.FrameSkip = true;
+        settings.Graphics.PresentMode = GraphicsSettings.PresentModeMailbox;
+        settings.Graphics.Hdr = false;
         settings.Input.MouseStick = "off";
         settings.Input.SwapSticks = false;
         settings.TitleOverrides[EmulatorSettings.TitleIdKey(titleId)] = new TitleOverride
@@ -540,6 +562,8 @@ public sealed class Core2PlaylistShellTests : IDisposable
             {
                 Brightness = 25,
                 FrameRateLimit = 30,
+                PresentMode = GraphicsSettings.PresentModeImmediate,
+                Hdr = true,
             },
             Input = new InputSettings
             {
@@ -586,7 +610,7 @@ public sealed class Core2PlaylistShellTests : IDisposable
                 WaitForLog(
                     portPath,
                     logPath,
-                    "fake-core-display: DISPLAY PRESET-PARAMS",
+                    "fake-core-config: CONFIG SET present.tone-map=clip",
                     "The shell did not restore the global picture settings.");
 
                 string log = ReadTextOrDefault(logPath);
@@ -598,8 +622,132 @@ public sealed class Core2PlaylistShellTests : IDisposable
                 Assert.Contains("fake-core-display: DISPLAY FPS 60", log, StringComparison.Ordinal);
                 Assert.Contains("fake-core-display: DISPLAY FRAMESKIP 1", log, StringComparison.Ordinal);
                 Assert.Contains("fake-core-display: DISPLAY COLOR 12 5 0 100", log, StringComparison.Ordinal);
+                Assert.Contains("fake-core-config: CONFIG SET present.mode=mailbox", log, StringComparison.Ordinal);
+                Assert.Contains("fake-core-config: CONFIG SET present.hdr=0", log, StringComparison.Ordinal);
                 Assert.Equal("off", shell.ActiveSessionInput.MouseStick);
                 Assert.False(shell.ActiveSessionInput.SwapSticks);
+
+                shell.StopSessionCommand.Execute(null);
+                WaitForStop(shell, "The fake Core2 did not stop.");
+                return true;
+            }
+            finally
+            {
+                shell.Dispose();
+            }
+        });
+    }
+
+    [Fact]
+    public void LivePresentModeAndHdrChange_UsesConfigSet_OnCore2()
+    {
+        File.WriteAllText(
+            Path.Combine(_directory, "cores", CoreCapabilities.FileName),
+            """{"core":"xbased","version":"1.4.10","build":"abc123","renderers":["VULKAN"],"audioDrivers":["sdl"],"features":["playback","present","input","stats","present-mode-advanced","hdr"]}""");
+        string disc = Path.Combine(_directory, "Halo.iso");
+        File.WriteAllBytes(disc, [1, 2, 3]);
+
+        _headless.Run(() =>
+        {
+            var shell = new MainWindowViewModel();
+            try
+            {
+                string portPath = Path.Combine(_directory, "xemu", "xgrid-control.port");
+                string logPath = Path.Combine(_directory, "xemu", "xgrid.log");
+                GameEntry game = Assert.IsType<GameEntry>(GameEntry.FromFile(disc, resolveTitleId: false));
+                shell.StartGameCommand.Execute(game);
+                WaitForLog(portPath, logPath, disc, "The fake Core2 did not receive the game disc.");
+                WaitFor(shell, static value => value.IsRunning, "The shell did not start the fake Core2.");
+
+                EmulatorSettings next = shell.Config.Clone();
+                next.Graphics.PresentMode = GraphicsSettings.PresentModeMailbox;
+                next.Graphics.Hdr = true;
+                next.Graphics.HdrFormat = GraphicsSettings.HdrFormatScRgb;
+                next.Graphics.HdrPaperWhiteNits = 350;
+                next.Graphics.HdrPeakNits = 1200;
+                next.Graphics.HdrToneMap = GraphicsSettings.ToneMapSoft;
+                Assert.True(shell.SaveSettings(next));
+
+                WaitForLog(
+                    portPath,
+                    logPath,
+                    "fake-core-config: CONFIG SET present.hdr=1",
+                    "The shell did not apply the live HDR settings.");
+                string log = ReadTextOrDefault(logPath);
+                Assert.Contains("fake-core-config: CONFIG SET present.mode=mailbox", log, StringComparison.Ordinal);
+                Assert.Contains("fake-core-config: CONFIG SET present.hdr-mode=scrg", log, StringComparison.Ordinal);
+                Assert.Contains("fake-core-config: CONFIG SET present.paper-white=350", log, StringComparison.Ordinal);
+                Assert.Contains("fake-core-config: CONFIG SET present.peak-white=1200", log, StringComparison.Ordinal);
+                Assert.Contains("fake-core-config: CONFIG SET present.tone-map=soft", log, StringComparison.Ordinal);
+                Assert.DoesNotContain(
+                    shell.LogEntries,
+                    entry => entry.Message.Contains("applies on the next launch", StringComparison.Ordinal));
+
+                EmulatorSettings off = shell.Config.Clone();
+                off.Graphics.PresentMode = GraphicsSettings.PresentModeAuto;
+                off.Graphics.Hdr = false;
+                Assert.True(shell.SaveSettings(off));
+                WaitForLog(
+                    portPath,
+                    logPath,
+                    "fake-core-config: CONFIG SET present.hdr=0",
+                    "The shell did not disable live HDR output.");
+                string offLog = ReadTextOrDefault(logPath);
+                Assert.Contains("fake-core-config: CONFIG SET present.mode=auto", offLog, StringComparison.Ordinal);
+                Assert.DoesNotContain(
+                    shell.LogEntries,
+                    entry => entry.Message.Contains("applies on the next launch", StringComparison.Ordinal));
+
+                shell.StopSessionCommand.Execute(null);
+                WaitForStop(shell, "The fake Core2 did not stop.");
+                return true;
+            }
+            finally
+            {
+                shell.Dispose();
+            }
+        });
+    }
+
+    [Fact]
+    public void PresentModeAndHdrChange_DoesNotSendUnsupportedLiveConfig()
+    {
+        string disc = Path.Combine(_directory, "Halo.iso");
+        File.WriteAllBytes(disc, [1, 2, 3]);
+
+        _headless.Run(() =>
+        {
+            var shell = new MainWindowViewModel();
+            try
+            {
+                string portPath = Path.Combine(_directory, "xemu", "xgrid-control.port");
+                string logPath = Path.Combine(_directory, "xemu", "xgrid.log");
+                GameEntry game = Assert.IsType<GameEntry>(GameEntry.FromFile(disc, resolveTitleId: false));
+                shell.StartGameCommand.Execute(game);
+                WaitForLog(portPath, logPath, disc, "The fake Core2 did not receive the game disc.");
+                WaitFor(shell, static value => value.IsRunning, "The shell did not start the fake Core2.");
+
+                EmulatorSettings next = shell.Config.Clone();
+                next.Graphics.PresentMode = GraphicsSettings.PresentModeMailbox;
+                next.Graphics.Hdr = true;
+                Assert.True(shell.SaveSettings(next));
+
+                WaitFor(
+                    shell,
+                    static value => value.LogEntries.Any(
+                        entry => entry.Message.Contains(
+                            "HDR output applies on the next launch",
+                            StringComparison.Ordinal)),
+                    "The shell did not report that HDR needs the next launch.");
+                WaitForLog(
+                    portPath,
+                    logPath,
+                    "fake-core-config: CONFIG SET present.mode=auto",
+                    "The shell did not clamp unsupported live present mode to auto.");
+                string log = ReadTextOrDefault(logPath);
+                Assert.DoesNotContain("CONFIG SET present.mode=mailbox", log, StringComparison.Ordinal);
+                Assert.DoesNotContain("CONFIG SET present.hdr=1", log, StringComparison.Ordinal);
+                Assert.DoesNotContain("CONFIG SET present.hdr-mode", log, StringComparison.Ordinal);
 
                 shell.StopSessionCommand.Execute(null);
                 WaitForStop(shell, "The fake Core2 did not stop.");

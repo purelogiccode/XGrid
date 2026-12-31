@@ -182,7 +182,10 @@ See [Network play](Network-Play).
 - **Vertical sync**, **Presentation mode**, **HDR output**,
   **HDR format**, **Tone-map**, **Start fullscreen**,
   **Exclusive fullscreen**. Core2 supports HDR output/format/paper/peak/tone-map
-  when its manifest lists `hdr`; otherwise the HDR controls are hidden.
+  when its manifest lists `hdr`; otherwise the HDR controls are hidden. Core2
+  applies presentation mode and HDR changes to the running core live through
+  `CONFIG SET` (advanced modes need `present-mode-advanced`); the primary core
+  applies them on the next launch.
 - **Frame-rate overlay** - the core draws the presented frame rate and average
   present frame time over its picture. Applies live.
 - **Diagnostics Overlay** — the core draws the full diagnostics panel. Applies
@@ -335,8 +338,9 @@ suggestions appear as notes only and never override an explicit choice. An
 override the selected core cannot honour falls back to inherit. When Core2
 changes the running program in place (a dashboard launch or guest relaunch),
 the shell applies the matching title's live-tunable input profile and
-picture/pacing settings and restores the global ones on dashboard return;
-launch-only fields still need a direct launch.
+picture/pacing settings (including presentation mode and HDR when listed) and
+restores the global ones on dashboard return; launch-only fields still need a
+direct launch.
 
 Per-title patches: **Apply patches** enables user-supplied JSON files from the
 `patches` folder, matched by XBE title ID and optional certificate version. An

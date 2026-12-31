@@ -181,8 +181,8 @@ primary image editor.
 | **Shader runtime** | Path, or empty | Optional librashader library path for Vulkan shader presets. Empty looks beside the core and then on the platform library path. Core2 supports this when its manifest lists `shader-runtime`. |
 | **Window startup size** | Various; `640x480` is the default. Used when the core opens its game window. |
 | **Vertical sync** | on/off | Waits for display refresh. Off is the low-latency default. |
-| **Presentation mode** | auto/vsync/mailbox/immediate/vrr | Vulkan only. Auto follows Vertical sync; Mailbox, Immediate and VRR are explicit modes (VRR is driver-paced with immediate presentation). Core2 supports all five when its manifest lists `present-mode-advanced` and falls back through the surface's available modes. |
-| **HDR output** | on/off | Vulkan only; needs an HDR display and Windows HDR on. Paper/peak white control the mapping. Core2 supports it when its manifest lists `hdr`. |
+| **Presentation mode** | auto/vsync/mailbox/immediate/vrr | Vulkan only. Auto follows Vertical sync; Mailbox, Immediate and VRR are explicit modes (VRR is driver-paced with immediate presentation). Core2 supports all five when its manifest lists `present-mode-advanced`, falls back through the surface's available modes and applies a mode change to the running core live. |
+| **HDR output** | on/off | Vulkan only; needs an HDR display and Windows HDR on. Paper/peak white control the mapping. Core2 supports it when its manifest lists `hdr` and applies changes to the running core live. |
 | **HDR format** | hdr10/scrg | HDR10 is 10-bit BT.2020 PQ; scRGB is 16-bit linear with an 80-nit reference. |
 | **Tone-map** | clip/soft | Clip cuts highlights at peak white; soft rolls them off smoothly below it. |
 | **Frame-rate overlay** | on/off | The core draws the presented frame rate and average present frame time over its picture. Applies live. |
@@ -387,8 +387,9 @@ Per-title overrides:
 Overrides apply when the title is launched from the Library or **Open Disc**.
 When Core2 changes the running program in place (a disc launched from the guest
 dashboard or a guest relaunch), the shell also applies the matching title's
-live-tunable input profile and picture/pacing settings and restores the global
-ones on dashboard return; launch-only fields still need a direct launch.
+live-tunable input profile and picture/pacing settings (including presentation
+mode and HDR when the manifest lists them) and restores the global ones on
+dashboard return; launch-only fields still need a direct launch.
 The full value set is nullable and additive, so a `settings.json` written by an
 older build continues to load: the original `Renderer` and `Filtering` fields
 are folded into the expanded graphics delta on load.

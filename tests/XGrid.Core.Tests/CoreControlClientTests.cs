@@ -520,6 +520,42 @@ public sealed class CoreControlClientTests : IDisposable
     }
 
     [Fact]
+    public void RemotePresentation_SetsPresentModeAndHdrThroughConfig()
+    {
+        const string token = "0123456789abcdef";
+        string portFile = Path.Combine(_root, "control.port");
+        var received = new ConcurrentQueue<string>();
+        using var server = new FakeCoreServer(
+            portFile,
+            token,
+            line =>
+            {
+                received.Enqueue(line);
+                return line.StartsWith("CONFIG SET ", StringComparison.Ordinal)
+                    ? "OK"
+                    : "ERR -2";
+            });
+        using var client = new CoreControlClient(portFile, token);
+        var presentation = new RemotePresentation(client);
+
+        Assert.True(presentation.TrySetPresentMode("mailbox"));
+        Assert.False(presentation.TrySetPresentMode("bogus"));
+        Assert.True(presentation.TrySetHdr(true, "scrg", 350, 1200, "soft"));
+        Assert.True(presentation.TrySetHdr(false, "hdr10", 200, 1000, "clip"));
+        Assert.False(presentation.TrySetHdr(true, "hdr10", 50, 1000, "clip"));
+        Assert.False(presentation.TrySetHdr(true, "hdr10", 500, 450, "clip"));
+
+        Assert.Contains("CONFIG SET present.mode=mailbox", received, StringComparer.Ordinal);
+        Assert.Contains("CONFIG SET present.hdr-mode=scrg", received, StringComparer.Ordinal);
+        Assert.Contains("CONFIG SET present.paper-white=350", received, StringComparer.Ordinal);
+        Assert.Contains("CONFIG SET present.peak-white=1200", received, StringComparer.Ordinal);
+        Assert.Contains("CONFIG SET present.tone-map=soft", received, StringComparer.Ordinal);
+        Assert.Contains("CONFIG SET present.hdr=1", received, StringComparer.Ordinal);
+        Assert.Contains("CONFIG SET present.hdr=0", received, StringComparer.Ordinal);
+        Assert.DoesNotContain("CONFIG SET present.mode=bogus", received, StringComparer.Ordinal);
+    }
+
+    [Fact]
     public void RemoteAudio_UsesAudioCommands()
     {
         const string token = "0123456789abcdef";
