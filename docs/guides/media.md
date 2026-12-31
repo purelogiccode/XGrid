@@ -164,7 +164,8 @@ game folder with `default.xbe`, and the tray cycle makes the guest notice the
 change. The secondary xbased core (Core2) cannot swap discs live; its manifest
 omits `disc-swap`, so the shell disables eject while Core2 runs and restarts
 Core2 with the chosen image when you use **Open Disc**, **Next disc** or another
-Library entry.
+Library entry. When a running playlist has another disc and the game asks for
+it, the shell shows a **Next disc** prompt naming the next image.
 
 ## Hard-disk images
 

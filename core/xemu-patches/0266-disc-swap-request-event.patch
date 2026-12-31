@@ -1,0 +1,54 @@
+diff --git a/core/hw/ide/atapi.c b/core/hw/ide/atapi.c
+index 1a6a63ac..8d55948c 100644
+--- a/core/hw/ide/atapi.c
++++ b/core/hw/ide/atapi.c
+@@ -30,6 +30,7 @@
+ #include "scsi/constants.h"
+ #include "ide-internal.h"
+ #include "trace.h"
++#include "xgrid-core/events/xgrid-events.h"
+ #include "xgrid-core/media/xgrid-dvd-auth.h"
+ 
+ #define ATAPI_SECTOR_BITS (2 + BDRV_SECTOR_BITS)
+@@ -1155,6 +1156,13 @@ static void cmd_start_stop_unit(IDEState *s, uint8_t* buf)
+             return;
+         }
+ 
++        if (!start && !s->tray_open && media_present(s)) {
++            xgrid_event_emit_code(
++                XGRID_EVENT_STATE, XGRID_EVENT_INFO,
++                XGRID_EVENT_CODE_DISC_SWAP_REQUEST, "disc", 1,
++                "The game asked for the disc tray to be opened.");
++        }
++
+         if (s->tray_open != !start) {
+             blk_eject(s->blk, !start);
+             s->tray_open = !start;
+diff --git a/core/hw/xbox/smbus_xbox_smc.c b/core/hw/xbox/smbus_xbox_smc.c
+index 84323116..aa33a589 100644
+--- a/core/hw/xbox/smbus_xbox_smc.c
++++ b/core/hw/xbox/smbus_xbox_smc.c
+@@ -39,6 +39,7 @@
+ #include "system/runstate.h"
+ #include "hw/qdev-properties.h"
+ #include "block/block_int-io.h"
++#include "xgrid-core/events/xgrid-events.h"
+ 
+ #define TYPE_XBOX_SMC "smbus-xbox-smc"
+ #define XBOX_SMC(obj) OBJECT_CHECK(SMBusSMCDevice, (obj), TYPE_XBOX_SMC)
+@@ -142,6 +143,15 @@ static int smc_write_data(SMBusDevice *dev, uint8_t *buf, uint8_t len)
+         }
+         break;
+ 
++    case SMC_REG_TRAYEJECT:
++        if (buf[0]) {
++            xgrid_event_emit_code(
++                XGRID_EVENT_STATE, XGRID_EVENT_INFO,
++                XGRID_EVENT_CODE_DISC_SWAP_REQUEST, "disc", 1,
++                "The game asked for the disc tray to be opened.");
++        }
++        break;
++
+     case SMC_REG_ERROR_WRITE:
+         smc->error_reg = buf[0];
+         break;

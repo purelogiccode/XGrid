@@ -10,6 +10,7 @@
 #include "present.h"
 #include "xgrid2_cli.h"
 #include "xgrid2_control.h"
+#include "xgrid2_disc_probe.h"
 #include "xgrid2_display.h"
 #include "xgrid2_events.h"
 #include "xgrid2_filter.h"
@@ -318,6 +319,30 @@ static uint64_t mono_ns(void)
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);
     return (uint64_t)ts.tv_sec * 1000000000ull + (uint64_t)ts.tv_nsec;
+}
+
+static Xgrid2DiscProbe g_disc_probe;
+
+/* Called by xbased's HLE file/tray paths on the guest CPU thread. */
+static void disc_probe_hook(void *opaque, int kind, const char *path)
+{
+    (void)opaque;
+    const uint64_t now = mono_ns();
+    bool request;
+    if (kind == NC_DISC_PROBE_TRAY) {
+        request = xgrid2_disc_probe_tray(&g_disc_probe, now);
+    } else {
+        request = xgrid2_disc_probe_miss(&g_disc_probe, path, now);
+    }
+    if (!request) {
+        return;
+    }
+    xgrid2_event_emit(
+        XGRID_EVENT_STATE, XGRID_EVENT_INFO,
+        XGRID_EVENT_CODE_DISC_SWAP_REQUEST, "disc", 0,
+        kind == NC_DISC_PROBE_TRAY
+            ? "The game is waiting for the disc tray."
+            : "The game asked for a file that is not on this disc.");
 }
 
 static void present_pace_reset(void)
@@ -3923,6 +3948,8 @@ static bool core_launch_run(int fd, const char *load_path, char *err,
     nc_hle_set_anisotropy(g_anisotropy_setting);
     nc_audio_set_volume(g_audio_volume);
     nc_io_set_hdd_root(g_hdd);
+    xgrid2_disc_probe_init(&g_disc_probe, mono_ns());
+    nc_io_set_disc_probe_hook(disc_probe_hook, NULL);
     /* Keep a loaded state paused when the load was requested from a paused
      * machine: the guest stops at the loaded kernel entry before touching
      * RAM, so TAS recordings bound to the snapshot hash match on reload. */
@@ -3946,6 +3973,7 @@ static bool core_launch_run(int fd, const char *load_path, char *err,
         close(fd);
 #endif
         g_fd = -1;
+        nc_io_set_disc_probe_hook(NULL, NULL);
         atomic_store(&g_core_state, -1);
         snprintf(err, err_size, "The game process could not start.");
         pthread_mutex_unlock(&g_memory_lock);
@@ -3972,6 +4000,7 @@ static void core_teardown_run(const char *why)
     nc_core_end(&g_core, false);
     nc_io_closes_wait(-1);
     nc_core_left_wait();
+    nc_io_set_disc_probe_hook(NULL, NULL);
     pthread_mutex_unlock(&g_memory_lock);
     (void)xgrid2_xmu_sync_all();
 }

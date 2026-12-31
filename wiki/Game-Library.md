@@ -32,8 +32,9 @@ paths, comments and blank lines are accepted; discs referenced by a playlist are
 hidden from the main list. Launch boots the first disc; the game view shows
 **Disc N of M** with a **Next disc** button, and **File → Next disc** does the
 same. Cores with live disc control swap the tray; Core2 restarts with the chosen
-or next disc and keeps the playlist position and play session. The automatic
-insert prompt is still pending.
+or next disc and keeps the playlist position and play session. When the game
+asks for the disc to change, XGrid shows a **Next disc** prompt naming the next
+playlist image; the manual command remains available.
 
 ## Search, filters and sorts
 

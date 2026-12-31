@@ -91,7 +91,8 @@ core supports live disc control. Live changes go through the core's local
 control channel. The secondary xbased core (Core2) does not support live disc
 changes; its manifest omits `disc-swap`, so eject is disabled while Core2 runs
 and disc changes restart Core2 with the chosen image, keeping the playlist
-position and play session for **Next disc**.
+position and play session for **Next disc**. When the game asks for the next
+disc in a playlist, a **Next disc** prompt names the next image.
 
 ## Core2 media service
 

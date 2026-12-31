@@ -215,7 +215,9 @@ does not advertise `disc-swap`, so the shell disables live disc changes and
 eject. Choosing another disc, another Library game or the next playlist entry
 stops the core and starts a fresh Core2 process with the requested image; a
 playlist **Next disc** restart keeps the playlist position and active history
-session without saving or resuming a session snapshot.
+session without saving or resuming a session snapshot. Core2 reports repeated
+guest tray-state reads or missing-file disc probes as `DiscSwapRequest` events
+so a running playlist can show the next-disc prompt.
 Settings selects the default core (primary `xgrid`, secondary `xbased`, or an
 explicit binary) and reports missing paths and manifest details. A per-title
 `Core` value overrides that selection for one game; the Library context menu's
@@ -611,7 +613,9 @@ so the guest notices. The shell polls the status, then updates the current
 title. This goes through the separate-process control channel. When the core
 manifest lacks `disc-swap`, the shell instead stops the core and starts a new
 process with the chosen image; a playlist **Next disc** restart keeps the
-playlist position and play session.
+playlist position and play session. When the guest requests a disc change
+during a running playlist, the shell shows a **Next disc** prompt naming the
+next image.
 
 ## Media probe and browse
 

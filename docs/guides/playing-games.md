@@ -148,7 +148,8 @@ While the console runs:
 - Clicking another game in the Library swaps to that disc or restarts the core
   with it.
 - A multi-disc playlist shows **Disc N of M** and a **Next disc** button; the
-  same command is in the File menu.
+  same command is in the File menu. When the game asks for the next disc, a
+  **Next disc** prompt names the next playlist image.
 
 On a core with live disc control, the core changes the block medium on its own
 loop, so the guest sees a tray cycle rather than a reboot. Multi-disc games that

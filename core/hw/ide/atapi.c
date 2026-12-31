@@ -30,6 +30,7 @@
 #include "scsi/constants.h"
 #include "ide-internal.h"
 #include "trace.h"
+#include "xgrid-core/events/xgrid-events.h"
 #include "xgrid-core/media/xgrid-dvd-auth.h"
 
 #define ATAPI_SECTOR_BITS (2 + BDRV_SECTOR_BITS)
@@ -1153,6 +1154,13 @@ static void cmd_start_stop_unit(IDEState *s, uint8_t* buf)
                 ? NOT_READY : ILLEGAL_REQUEST;
             ide_atapi_cmd_error(s, sense, ASC_MEDIA_REMOVAL_PREVENTED);
             return;
+        }
+
+        if (!start && !s->tray_open && media_present(s)) {
+            xgrid_event_emit_code(
+                XGRID_EVENT_STATE, XGRID_EVENT_INFO,
+                XGRID_EVENT_CODE_DISC_SWAP_REQUEST, "disc", 1,
+                "The game asked for the disc tray to be opened.");
         }
 
         if (s->tray_open != !start) {

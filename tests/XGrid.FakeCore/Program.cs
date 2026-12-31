@@ -181,6 +181,23 @@ internal static class Program
 
                 return "OK";
             case "EVENTS":
+                if (!state.EventSent
+                    && uint.TryParse(
+                        Environment.GetEnvironmentVariable("XGRID_FAKE_EVENT_CODE"),
+                        NumberStyles.Integer,
+                        CultureInfo.InvariantCulture,
+                        out uint eventCode))
+                {
+                    state.EventSent = true;
+                    string eventJson =
+                        "[{\"version\":1,\"type\":1,\"level\":0,\"sequence\":1,"
+                        + "\"timestampMs\":1,\"value\":0,\"code\":"
+                        + eventCode.ToString(CultureInfo.InvariantCulture)
+                        + ",\"subsystem\":\"disc\","
+                        + "\"message\":\"The game is waiting for the next disc.\"}]";
+                    return "OK " + Encode(eventJson);
+                }
+
                 return "OK " + Encode("[]");
             case "STATS":
                 return "OK " + Convert.ToBase64String(FakeState.MakeStats());
@@ -346,6 +363,8 @@ internal static class Program
     private sealed class FakeState
     {
         public string Error { get; set; } = string.Empty;
+
+        public bool EventSent { get; set; }
 
         public int SnapshotStatus { get; set; } = 2;
 

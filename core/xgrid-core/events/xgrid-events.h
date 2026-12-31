@@ -81,6 +81,12 @@ typedef enum XGridEventCode {
     XGRID_EVENT_CODE_HOST_MINIMIZE = 16,
     /** A shell shortcut was pressed in the game window (value is the action). */
     XGRID_EVENT_CODE_HOST_SHORTCUT = 17,
+    /**
+     * The guest asked for the disc to be changed: value 1 is an explicit tray
+     * eject request and value 0 is a repeated disc read/tray-state probe. The
+     * shell uses it to prompt for the next playlist disc when one is running.
+     */
+    XGRID_EVENT_CODE_DISC_SWAP_REQUEST = 18,
     XGRID_EVENT_CODE__COUNT
 } XGridEventCode;
 

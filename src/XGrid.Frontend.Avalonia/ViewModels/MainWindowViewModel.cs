@@ -169,6 +169,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private DiscChangeRunner? _discs;
     private GameEntry? _playlistEntry;
     private int _playlistDiscIndex;
+    private int _playlistPromptedDiscIndex = -1;
     private GameEntry? _pendingRestartGame;
     private string? _pendingRestartDiscPath;
     private int _pendingRestartPlaylistIndex;
@@ -5021,6 +5022,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _playlistDiscIndex = _playlistEntry is { } current
             ? Math.Clamp(index, 0, current.DiscCount - 1)
             : 0;
+        _playlistPromptedDiscIndex = -1;
         OnPropertyChanged(nameof(IsPlaylistRunning));
         OnPropertyChanged(nameof(PlaylistDiscText));
         NotifyNextDiscState();
@@ -7055,6 +7057,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 return;
             }
 
+            if (coreEvent.Code == CoreEventCode.DiscSwapRequest
+                && TryPromptForNextDisc())
+            {
+                return;
+            }
+
             /*
              * F8 is served by the core when its own game window has focus. The
              * shell never sees that key, so announce the file from the core's
@@ -7117,6 +7125,38 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 ShowToast(coreEvent.Message);
             }
         });
+    }
+
+    /// <summary>
+    /// Shows the next-disc prompt when the core reports that the guest is
+    /// waiting for the disc to change and the running playlist has another
+    /// disc. Returns true when the event was consumed (including a repeat for
+    /// the same disc) so it is not also logged as an ordinary core event.
+    /// </summary>
+    private bool TryPromptForNextDisc()
+    {
+        if (!IsRunning || _stopRequested || _playlistEntry is not { } playlist)
+        {
+            return false;
+        }
+
+        int next = _playlistDiscIndex + 1;
+        if (_playlistDiscIndex < 0 || next >= playlist.DiscCount)
+        {
+            return false;
+        }
+
+        if (_playlistPromptedDiscIndex == _playlistDiscIndex)
+        {
+            return true;
+        }
+
+        _playlistPromptedDiscIndex = _playlistDiscIndex;
+        string nextDisc = Path.GetFileName(playlist.Discs[next]);
+        string message = "Next disc ready: insert " + nextDisc + " with Next disc.";
+        AddLog(LogLevel.Info, message, reportBug: false, category: LogCategory.Media);
+        ShowToast(message);
+        return true;
     }
 
     private void ExecuteHostShortcut(int value)

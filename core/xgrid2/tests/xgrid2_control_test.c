@@ -5,6 +5,7 @@
  */
 #include "xgrid2_cli.h"
 #include "xgrid2_control.h"
+#include "xgrid2_disc_probe.h"
 #include "xgrid2_display.h"
 #include "xgrid2_events.h"
 #include "xgrid2_filter.h"
@@ -4392,6 +4393,69 @@ static void test_config_settings_compat(void)
     xgrid_setting_reset();
 }
 
+static void test_disc_probe_module(void)
+{
+    Xgrid2DiscProbe probe;
+    const uint64_t boot = 1000000000ull;
+    const uint64_t ready = boot + XGRID2_DISC_PROBE_MIN_RUNTIME_NS;
+
+    xgrid2_disc_probe_init(&probe, boot);
+    CHECK(!xgrid2_disc_probe_miss(&probe, "\\game\\disc2.xbe", ready - 1));
+    CHECK(!xgrid2_disc_probe_miss(NULL, "\\x", ready));
+    CHECK(!xgrid2_disc_probe_miss(&probe, NULL, ready));
+    CHECK(!xgrid2_disc_probe_miss(&probe, "", ready));
+
+    /* Three probes of the same missing path in one window fire once. */
+    CHECK(!xgrid2_disc_probe_miss(&probe, "\\game\\disc2.xbe", ready));
+    CHECK(!xgrid2_disc_probe_miss(&probe, "\\game\\disc2.xbe",
+                                  ready + 1000000000ull));
+    CHECK(xgrid2_disc_probe_miss(&probe, "\\game\\disc2.xbe",
+                                 ready + 2000000000ull));
+    CHECK(!xgrid2_disc_probe_miss(&probe, "\\game\\disc2.xbe",
+                                  ready + 3000000000ull));
+    /* A different path starts a new count instead of adding to it. */
+    CHECK(!xgrid2_disc_probe_miss(&probe, "\\other", ready + 61000000000ull));
+    CHECK(!xgrid2_disc_probe_miss(&probe, "\\game\\disc2.xbe",
+                                  ready + 62000000000ull));
+    CHECK(!xgrid2_disc_probe_miss(&probe, "\\game\\disc2.xbe",
+                                  ready + 63000000000ull));
+    CHECK(xgrid2_disc_probe_miss(&probe, "\\game\\disc2.xbe",
+                                 ready + 64000000000ull));
+
+    /* Gaps beyond the window restart the count. */
+    xgrid2_disc_probe_init(&probe, boot);
+    CHECK(!xgrid2_disc_probe_miss(&probe, "\\x", ready));
+    CHECK(!xgrid2_disc_probe_miss(&probe, "\\x",
+                                  ready + XGRID2_DISC_PROBE_WINDOW_NS + 1));
+    CHECK(!xgrid2_disc_probe_miss(&probe, "\\x",
+                                  ready + XGRID2_DISC_PROBE_WINDOW_NS + 2));
+    CHECK(xgrid2_disc_probe_miss(&probe, "\\x",
+                                 ready + XGRID2_DISC_PROBE_WINDOW_NS + 3));
+
+    /* Five tray-state reads in the same window fire after the cooldown. */
+    xgrid2_disc_probe_init(&probe, boot);
+    for (unsigned i = 0; i < XGRID2_DISC_PROBE_TRAY_THRESHOLD - 1u; i++) {
+        CHECK(!xgrid2_disc_probe_tray(&probe, ready + i * 1000ull));
+    }
+    CHECK(xgrid2_disc_probe_tray(&probe, ready + 10000ull));
+    CHECK(!xgrid2_disc_probe_tray(&probe, ready + 20000ull));
+    /* The suppression also covers the miss counter. */
+    const uint64_t suppressed_until =
+        ready + 10000ull + XGRID2_DISC_PROBE_SUPPRESS_NS;
+    CHECK(!xgrid2_disc_probe_miss(&probe, "\\x", suppressed_until - 1));
+    CHECK(!xgrid2_disc_probe_miss(&probe, "\\x", suppressed_until));
+    CHECK(!xgrid2_disc_probe_miss(&probe, "\\x", suppressed_until + 1));
+    CHECK(xgrid2_disc_probe_miss(&probe, "\\x", suppressed_until + 2));
+    /* A tray poll gap longer than the window restarts its count. */
+    xgrid2_disc_probe_init(&probe, boot);
+    for (unsigned i = 0; i < XGRID2_DISC_PROBE_TRAY_THRESHOLD - 1u; i++) {
+        CHECK(!xgrid2_disc_probe_tray(&probe, ready + i * 1000ull));
+    }
+    CHECK(!xgrid2_disc_probe_tray(
+        &probe, ready + (XGRID2_DISC_PROBE_TRAY_THRESHOLD - 1u) * 1000ull
+                    + XGRID2_DISC_PROBE_WINDOW_NS + 1));
+}
+
 static void test_format_response(void)
 {
     Xgrid2ControlRequest req;
@@ -4458,6 +4522,7 @@ int main(void)
     test_input_latency_window();
     test_mouse_module();
     test_xgdi_module();
+    test_disc_probe_module();
     test_pad_mapping();
     test_standalone_mapping();
     test_frame_hash();

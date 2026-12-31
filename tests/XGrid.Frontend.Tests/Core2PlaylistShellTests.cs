@@ -127,6 +127,80 @@ public sealed class Core2PlaylistShellTests : IDisposable
         });
     }
 
+    [Fact]
+    public void AutomaticNextDiscPrompt_FollowsTheCoreDiscRequest()
+    {
+        string discOne = Path.Combine(_directory, "trilogy (Disc 1).iso");
+        string discTwo = Path.Combine(_directory, "trilogy (Disc 2).iso");
+        File.WriteAllBytes(discOne, [1, 2, 3]);
+        File.WriteAllBytes(discTwo, [4, 5, 6]);
+        string playlistPath = Path.Combine(_directory, "trilogy.m3u");
+        File.WriteAllLines(
+            playlistPath,
+            ["trilogy (Disc 1).iso", "trilogy (Disc 2).iso"]);
+        GameEntry playlist = Assert.IsType<GameEntry>(GameEntry.FromFile(
+            playlistPath,
+            resolveTitleId: false));
+
+        string? previousEvent = Environment.GetEnvironmentVariable("XGRID_FAKE_EVENT_CODE");
+        Environment.SetEnvironmentVariable("XGRID_FAKE_EVENT_CODE", "18");
+        try
+        {
+            _headless.Run(() =>
+            {
+                var shell = new MainWindowViewModel();
+                try
+                {
+                    string portPath = Path.Combine(_directory, "xemu", "xgrid-control.port");
+                    string logPath = Path.Combine(_directory, "xemu", "xgrid.log");
+                    shell.StartGameCommand.Execute(playlist);
+                    WaitForDisc(
+                        portPath,
+                        logPath,
+                        discOne,
+                        "The fake Core2 did not accept the first playlist disc.");
+
+                    WaitForPrompt(
+                        shell,
+                        "trilogy (Disc 2).iso",
+                        "The shell did not show the next-disc prompt after the core disc request.");
+                    Assert.Contains("Next disc", shell.ToastMessage, StringComparison.Ordinal);
+                    Assert.True(shell.CanAdvanceDisc);
+                    Assert.Equal("Disc 1 of 2", shell.PlaylistDiscText);
+
+                    shell.StopSessionCommand.Execute(null);
+                    WaitForStop(shell, "The fake Core2 did not stop.");
+                    return true;
+                }
+                finally
+                {
+                    shell.Dispose();
+                }
+            });
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("XGRID_FAKE_EVENT_CODE", previousEvent);
+        }
+    }
+
+    private static void WaitForPrompt(MainWindowViewModel shell, string expected, string message)
+    {
+        long deadline = Environment.TickCount64 + 15_000;
+        while (Environment.TickCount64 < deadline)
+        {
+            Dispatcher.UIThread.RunJobs();
+            if (shell.ToastMessage?.Contains(expected, StringComparison.Ordinal) == true)
+            {
+                return;
+            }
+
+            Thread.Sleep(20);
+        }
+
+        Assert.Fail(message + " Toast: " + (shell.ToastMessage ?? "<none>"));
+    }
+
     private static string ReadTextOrDefault(string path)
     {
         try

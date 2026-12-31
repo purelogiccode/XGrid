@@ -633,6 +633,19 @@ fallback stops Core2 and starts a new process with the selected or next
 playlist image; `Core2PlaylistShellTests` covers the playlist restart and
 `XGridCore2HostTests` covers the command parser shapes.
 
+Core2's disc-change probe lives in `core/xgrid2/xgrid2_disc_probe.c` and `.h`:
+xbased patch 0035 adds a process-wide host hook for a missing disc file open
+and for the two virtual-tray-state read paths. The callback runs on the guest
+CPU thread; the probe state machine ignores the first 10 seconds after launch,
+requires three repeated misses of the same path or five tray-state reads within
+an 8-second window, and suppresses repeats for 60 seconds before emitting
+`DiscSwapRequest` with value 0. The primary core emits the same code with value
+1 from the guest ATAPI eject command and SMC tray-eject register write (xemu
+patch 0266). The shell shows one non-modal **Next disc** toast per playlist disc
+when the next playlist image exists; `XGridCore2HostTests` covers the probe
+state machine and `Core2PlaylistShellTests` covers the prompt through the fake
+core event stream.
+
 Core2's memory units live in `core/xgrid2/xgrid2_xmu.c` and implement the
 primary core's `XMU STATUS/ERROR/ATTACH/DETACH/ATTACHED/PATH` contract across
 the eight player-major expansion slots. An attached card is an 8 MiB FATX image

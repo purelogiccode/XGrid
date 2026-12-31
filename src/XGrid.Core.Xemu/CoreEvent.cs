@@ -82,6 +82,9 @@ public static class CoreEventCode
 
     /// <summary>A shell shortcut was pressed in the core window (value is the action).</summary>
     public const uint HostShortcut = 17;
+
+    /// <summary>The guest asked for a disc change (value 1 for an eject request, 0 for a read probe).</summary>
+    public const uint DiscSwapRequest = 18;
 }
 
 /// <summary>Action values carried by <see cref="CoreEventCode.HostShortcut"/>.</summary>

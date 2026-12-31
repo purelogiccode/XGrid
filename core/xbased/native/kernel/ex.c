@@ -1634,7 +1634,10 @@ static uint64_t HalReadSMBusValue(NcKernel *k, NcFrame *f, const uint32_t *a)
     if ((a[0] & 0xFE) == 0x20) {
         switch (a[1]) {
         case 0x01: v = (uint8_t)version[g_smc_version_idx++ % 3]; break;
-        case 0x03: v = k->disc && k->disc->fd >= 0 ? 0x60 : 0x40; break; /* tray closed, media present or not */
+        case 0x03:
+            nc_io_note_disc_probe(NC_DISC_PROBE_TRAY, NULL);
+            v = k->disc && k->disc->fd >= 0 ? 0x60 : 0x40; /* tray closed, media present or not */
+            break;
         case 0x04: v = av_pack_smc(); break; /* the AV pack, as the TV encoder reports it */
         default: break;
         }
@@ -1664,6 +1667,7 @@ static uint64_t HalWriteSMBusValue(NcKernel *k, NcFrame *f, const uint32_t *a)
  * disc in it or none (the dashboard booted alone); it never moves. */
 static uint64_t HalReadSMCTrayState(NcKernel *k, NcFrame *f, const uint32_t *a)
 {
+    nc_io_note_disc_probe(NC_DISC_PROBE_TRAY, NULL);
     nc_vm_wr32(k->vm, a[0], k->disc && k->disc->fd >= 0 ? 0x60 : 0x40);
     if (a[1]) {
         nc_vm_wr32(k->vm, a[1], 0);

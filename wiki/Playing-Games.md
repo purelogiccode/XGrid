@@ -77,7 +77,8 @@ multiplier.
 - Clicking another Library game swaps to it (or restarts Core2 with it).
 - A multi-disc playlist shows **Disc N of M**; **Next disc** inserts the next
   disc from the playlist, restarting Core2 if it cannot swap live while keeping
-  the playlist position and play session.
+  the playlist position and play session. When the game asks for the next disc,
+  a **Next disc** prompt names the next playlist image.
 - Live swap goes through the core's local control channel. If the channel is
   unavailable, power off first.
 

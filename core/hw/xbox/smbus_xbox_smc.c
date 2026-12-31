@@ -39,6 +39,7 @@
 #include "system/runstate.h"
 #include "hw/qdev-properties.h"
 #include "block/block_int-io.h"
+#include "xgrid-core/events/xgrid-events.h"
 
 #define TYPE_XBOX_SMC "smbus-xbox-smc"
 #define XBOX_SMC(obj) OBJECT_CHECK(SMBusSMCDevice, (obj), TYPE_XBOX_SMC)
@@ -139,6 +140,15 @@ static int smc_write_data(SMBusDevice *dev, uint8_t *buf, uint8_t len)
             qemu_system_reset_request(SHUTDOWN_CAUSE_GUEST_RESET);
         } else if (buf[0] & SMC_REG_POWER_SHUTDOWN) {
             qemu_system_shutdown_request(SHUTDOWN_CAUSE_GUEST_SHUTDOWN);
+        }
+        break;
+
+    case SMC_REG_TRAYEJECT:
+        if (buf[0]) {
+            xgrid_event_emit_code(
+                XGRID_EVENT_STATE, XGRID_EVENT_INFO,
+                XGRID_EVENT_CODE_DISC_SWAP_REQUEST, "disc", 1,
+                "The game asked for the disc tray to be opened.");
         }
         break;
 

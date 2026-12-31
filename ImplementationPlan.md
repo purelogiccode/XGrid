@@ -1024,9 +1024,11 @@ portability gaps and the deterministic parity scene pass.
 - [x] Multi-disc playlists (`.m3u`/`.m3u8`): one library entry, relative or
       absolute discs, first disc on launch and referenced discs hidden.
 - [x] **Next disc** command and a **Disc N of M** indicator.
-- [ ] Automatic "insert disc" prompt for the next playlist disc. The manual
-      swap remains the fallback; the guest usually leaves the virtual tray
-      closed, so revisit with a title-tested tray or read probe.
+- [x] Automatic "insert disc" prompt for the next playlist disc. The core
+      reports guest disc requests (`DiscSwapRequest`: explicit ATAPI/SMC eject
+      on the primary core; rate-limited missing-file and tray-state probes on
+      Core2) and the shell shows one **Next disc** toast per playlist disc
+      naming the next image. The manual swap remains the fallback.
 
 ### 4.6 Platform
 
@@ -1640,9 +1642,8 @@ core owns every emulated pixel, host operations go through the command
 contract, the shell never parses a frame and upstream edits need a patch
 record. Effort is S (days), M (weeks) or L (months).
 
-The automatic next-disc prompt stays in §4.5, texture packs, core-native
-Chihiro GD-ROM mounting stay in §3.7/§5.3-§5.4, and
-accuracy work stays in §5.4. Those are not duplicated below.
+Texture packs and core-native Chihiro GD-ROM mounting stay in §3.7/§5.3-§5.4,
+and accuracy work stays in §5.4. Those are not duplicated below.
 
 | Candidate | Owner | Effort | Status |
 | --- | --- | --- | --- |
@@ -2013,7 +2014,6 @@ security work.
   Xbox core is listed as unsupported/alpha, so there are no sets to integrate.
   Revisit if RA adds Xbox support. A local watch/achievement engine is possible
   but is a content project, not an emulator feature.
-- **Automatic next-disc prompt** - already tracked in §4.5.
 - **Texture packs, core-native Chihiro GD-ROM** - already
   tracked in §3.7 and §5.3-§5.4.
 - **A new core-accuracy feature** - §5.4 remains first: the remaining Chihiro

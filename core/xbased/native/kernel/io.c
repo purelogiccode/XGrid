@@ -244,6 +244,24 @@ static NcLink g_links[MAX_LINKS];
  * none till then): its own takes their place. Not in the states: titles make
  * them as they start. */
 static bool g_link_ours[MAX_LINKS];
+/* The host's observer for guest disc-change probes (kernel.h). Kept for the
+ * process: the app sets it before a run, not a savestate. */
+static NcDiscProbeHook g_disc_probe_hook;
+static void *g_disc_probe_opaque;
+
+void nc_io_set_disc_probe_hook(NcDiscProbeHook hook, void *opaque)
+{
+    g_disc_probe_hook = hook;
+    g_disc_probe_opaque = opaque;
+}
+
+void nc_io_note_disc_probe(int kind, const char *path)
+{
+    if (g_disc_probe_hook != NULL) {
+        g_disc_probe_hook(g_disc_probe_opaque, kind, path);
+    }
+}
+
 /* Kept for the process: the app sets it (nc_io_set_hdd_root), not a run. */
 static char g_hdd_root[256] = "/data/local/tmp/native/hdd";
 
@@ -2230,6 +2248,7 @@ static uint32_t do_open(NcKernel *k, uint32_t access, uint32_t share, uint32_t a
                 path_gone = !nc_disc_find(k->disc, parent, &pd) ||
                             !((pd.attr & 0x10) || disc_lost_folder(last_name(parent), pd.size, pd.attr));
             }
+            nc_io_note_disc_probe(NC_DISC_PROBE_MISS, rel);
             nc_log("xbased-native-io", "open %s: not on the disc%s", path, path_gone ? " (nor its folder)" : "");
             return path_gone ? STATUS_OBJECT_PATH_NOT_FOUND : STATUS_OBJECT_NAME_NOT_FOUND;
         }

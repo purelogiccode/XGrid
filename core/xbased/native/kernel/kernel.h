@@ -831,6 +831,13 @@ void nc_dpc_return(NcKernel *k);
 
 /* io.c: files, devices and the object namespace. */
 void nc_io_register(NcKernel *k);
+/* The host's observer for guest disc-change probes: a missing file on the
+ * disc (NC_DISC_PROBE_MISS) or a read of the virtual tray state
+ * (NC_DISC_PROBE_TRAY). host may be NULL to clear it. */
+enum { NC_DISC_PROBE_MISS = 0, NC_DISC_PROBE_TRAY = 1 };
+typedef void (*NcDiscProbeHook)(void *opaque, int kind, const char *path);
+void nc_io_set_disc_probe_hook(NcDiscProbeHook hook, void *opaque);
+void nc_io_note_disc_probe(int kind, const char *path);
 /* xc.c: crypto exports. */
 void nc_xc_register(NcKernel *k);
 /* ... the kernel's public key (XePublicKeyData, 0x11C bytes), xbased's own */
