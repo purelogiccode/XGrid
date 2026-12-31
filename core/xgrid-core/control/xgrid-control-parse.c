@@ -726,6 +726,15 @@ static bool control_parse_audio(char **parts, int count,
         return true;
     }
 
+    if (count == 3 && strcmp(parts[1], "VOLUME") == 0) {
+        request->id = XGRID_CMD_AUDIO;
+        request->argc = 1;
+        request->args[0] = 4;
+        request->text = g_strdup(parts[2]);
+        request->result = XGRID_CONTROL_RESULT_INT;
+        return true;
+    }
+
     if (count >= 3 && strcmp(parts[1], "DEVICE") == 0) {
         request->id = XGRID_CMD_AUDIO;
         request->argc = 1;

@@ -26,7 +26,7 @@ With Core2 selected, Auto, SDL, Null and WAV capture are offered from the
 manifest; `AUDIO` reports `sdl`, a backend change is stored for the next launch,
 and `AUDIO REOPEN` rebuilds the SDL stream on the selected device (or the system
 default) with the current volume and normal `PAUSE` control; **Volume limit**
-changes apply live when the manifest lists `audio-volume`. WAV capture writes
+changes apply live on both cores (Core2 requires `audio-volume`). WAV capture writes
 `<data>/xemu/audio.wav` at 48 kHz 16-bit stereo, or six channels when **5.1
 surround (Dolby Digital)** is on, instead of playing to speakers. **Output
 device** takes an optional SDL playback device name (empty uses the system

@@ -27,9 +27,17 @@
 #define MONITOR_AUDIO_RING 32
 #define MONITOR_MAX_CHANNELS 6
 
+static double monitor_volume_limit(void)
+{
+    float limit = 0.0f;
+
+    __atomic_load(&g_config.audio.volume_limit, &limit, __ATOMIC_RELAXED);
+    return (double)limit;
+}
+
 static uint8_t monitor_audio_volume(void)
 {
-    double limit = fmax(0.0, fmin(g_config.audio.volume_limit, 1.0));
+    double limit = fmax(0.0, fmin(monitor_volume_limit(), 1.0));
     double scaled = pow(limit, M_E) * 255.0;
 
     if (scaled <= 0.0) {
@@ -273,8 +281,9 @@ void mcpx_apu_monitor_frame(MCPXAPUState *d)
     }
 
     if (d->monitor.stream) {
+        double limit = monitor_volume_limit();
         float vu = d->monitor.muted ? 0.0f :
-            pow(fmax(0.0, fmin(g_config.audio.volume_limit, 1.0)), M_E);
+            pow(fmax(0.0, fmin(limit, 1.0)), M_E);
         xgrid_host_audio_set_gain(d->monitor.stream, vu);
         xgrid_host_audio_write(d->monitor.stream, out, out_bytes);
     }

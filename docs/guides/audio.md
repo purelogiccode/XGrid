@@ -93,9 +93,10 @@ applies on the next launch, while `AUDIO REOPEN` rebuilds the running SDL
 output stream on the selected device (or the system default). If a Core2 run started without an output device and is draining silently, a
 later `AUDIO REOPEN` or SDL device add/remove event opens the selected device
 and stops the drain thread; a failed open leaves the drain pacing intact.
-Changing **Volume limit** while a title runs applies live to Core2 when its
-manifest lists `audio-volume` (the launch volume otherwise), and pause follows
-the normal playback `PAUSE` control. **WAV capture** writes `audio.wav` in the Core2 data folder at
+Changing **Volume limit** while a title runs applies live on both cores
+(Core2 requires its manifest's `audio-volume` feature; otherwise it applies on
+the next launch), and pause follows the normal playback `PAUSE` control.
+**WAV capture** writes `audio.wav` in the Core2 data folder at
 48 kHz, 16-bit PCM, as
 stereo or six channels with **5.1 surround (Dolby Digital)**; the capture
 replaces the speaker output. The Activity page reports Core2's SDL output ring

@@ -109,7 +109,8 @@ Known platform limits:
   the shell switches the output device live from Settings when the manifest
   lists it, including clearing it back to the system default, and applies
   **Volume limit** changes live through `AUDIO VOLUME` when the manifest lists
-  `audio-volume`; a backend change still applies on the next launch.
+  `audio-volume`; a backend change still applies on the next launch. The
+  primary core also applies `AUDIO VOLUME` live.
 - Core2 applies aspect ratio and fit mode changes live through `DISPLAY ASPECT`
   when its manifest lists `present-aspect-fit`, and exclusive-fullscreen
   preference changes live through `WINDOW EXCLUSIVE` when it lists

@@ -1507,6 +1507,22 @@ int xgrid_internal_audio_command(int operation, const char *value, char *name,
 #else
         return -1;
 #endif
+    case 4: {
+        char *end = NULL;
+        double volume;
+
+        if (value == NULL || value[0] == '\0') {
+            return -2;
+        }
+        volume = g_ascii_strtod(value, &end);
+        if (end == value || *end != '\0' ||
+            !(volume >= 0.0 && volume <= 1.0)) {
+            return -2;
+        }
+        float limit = (float)volume;
+        __atomic_store(&g_config.audio.volume_limit, &limit, __ATOMIC_RELAXED);
+        return 0;
+    }
     default:
         return -2;
     }

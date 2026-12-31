@@ -2090,18 +2090,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
         if (IsRunning && previousAudioVolume != Config.Audio.VolumeLimit)
         {
-            if (ActiveCoreFeatures.IsSecondaryCore && ActiveCoreFeatures.SupportsAudioVolume)
+            if (ActiveCoreFeatures.IsSecondaryCore && !ActiveCoreFeatures.SupportsAudioVolume)
             {
-                if (!_core.TrySetAudioVolume(Config.Audio.VolumeLimit))
-                {
-                    AddLog(LogLevel.Info, "The audio volume applies on the next launch for a running core.");
-                }
+                AddLog(LogLevel.Info, "The audio volume applies on the next launch for a running core.");
             }
-            else if (!ActiveCoreFeatures.IsSecondaryCore)
-            {
-                AddLog(LogLevel.Info, "The audio volume applies on the next launch for a separate core process.");
-            }
-            else
+            else if (!_core.TrySetAudioVolume(Config.Audio.VolumeLimit))
             {
                 AddLog(LogLevel.Info, "The audio volume applies on the next launch for a running core.");
             }

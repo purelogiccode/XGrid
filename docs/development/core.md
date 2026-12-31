@@ -864,8 +864,12 @@ a run transition. `AUDIO VOLUME 0..1` applies output gain to the running stream
 through xbased's `nc_audio_set_volume()` (preserving the value across reopens
 and relaunches), updates the stored launch value, and the manifest advertises
 `audio-volume`; the shell applies **Volume limit** changes live when listed.
-SDL audio device add/remove events also reopen the selected device while a
-core run is live; a backend change still applies on the next launch. The
+On the primary core, `AUDIO VOLUME 0..1` updates the atomic
+`g_config.audio.volume_limit` read by the APU monitor (xemu patch 0267), so
+both cores apply the setting live; the shell requests it for either core when
+`audio-volume` is available. SDL audio device add/remove events also reopen the
+selected device while a core run is live; a backend change still applies on the
+next launch. The
 manifest advertises `audio-reopen`, the shell switches **Output device** live
 when a Core2 manifest lists both `audio-device` and `audio-reopen`, and
 `XGridCore2HostTests` covers device validation, state changes, volume and

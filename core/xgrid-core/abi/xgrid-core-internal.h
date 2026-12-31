@@ -114,8 +114,9 @@ int xgrid_internal_get_stats_ex(XGridCoreStatsEx *stats, uint32_t size);
 /*
  * Host audio control. Operation 0 returns the active backend name; 1 and 2
  * record a backend/device choice for the next launch; 3 reopens the running
- * output endpoint when the backend supports it. Returns 0 when applied now,
- * 1 when the change needs a restart, and -1/-2 for unavailable/bad requests.
+ * output endpoint when the backend supports it; 4 updates the running output
+ * volume limit (0..1). Returns 0 when applied now, 1 when the change needs a
+ * restart, and -1/-2 for unavailable/bad requests.
  */
 int xgrid_internal_audio_command(int operation, const char *value, char *name,
                                  size_t name_size);

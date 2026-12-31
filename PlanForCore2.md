@@ -309,7 +309,8 @@ return `ERR` with a stable status so the shell can degrade cleanly.
   stream live in the shell, including clearing it back to the system default.
   `AUDIO VOLUME 0..1` changes the running gain through
   `nc_audio_set_volume()` and updates the launch value; the manifest advertises
-  `audio-volume`, so **Volume limit** changes apply live in the shell. Pause
+  `audio-volume`, so **Volume limit** changes apply live in the shell; the
+  primary core also implements `AUDIO VOLUME` through xemu patch 0267. Pause
   uses the playback `PAUSE` command.
 - [x] WAV audio capture: `--audio-wav PATH` writes the mixed APU output as
   48 kHz 16-bit PCM WAV (stereo, or six-channel WAVE_FORMAT_EXTENSIBLE with
