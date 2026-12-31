@@ -38,7 +38,8 @@ Stopping the game ends the room. See [Network play](Network-Play).
 
 - **Emulation → Power On / Off** (**F5**) powers the console on or off; there is
   no Power toolbar button.
-- With no disc, XGrid boots the dashboard from the HDD image.
+- With no disc, XGrid boots the dashboard from the HDD image (for Core2, its
+  `xemu/hdd/Partition2/xboxdash.xbe` when its manifest lists `dashboard`).
 - By default the shell stays open on the library after shutdown.
 - **Settings → System → Session** controls power-on at launch, stay-open,
   automatic session save and resume.
@@ -82,7 +83,10 @@ multiplier.
   position and play session. When the game asks for the next disc, a **Next
   disc** prompt names the next playlist image.
 - Live swap goes through the core's local control channel. If the channel is
-  unavailable, power off first.
+  unavailable, power off first. With Core2's `dashboard` feature, a disc
+  inserted while the dashboard runs can be launched from the guest dashboard,
+  and titles returning to the dashboard or relaunching themselves stay in the
+  same Core2 process with cache drives and memory-card working copies kept.
 
 ## Save states and screenshots
 

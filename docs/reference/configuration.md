@@ -434,7 +434,7 @@ resolved core, so choosing Core2 restricts renderer choices to what Core2
 reports and hides controls for features Core2 does not list. Primary `xgrid`
 manifests predate the `features` list and keep the full primary capability set.
 Shell-side feature keys that Core2 can add as support lands include
-`save-states`, `disc-swap`, `guest-memory`, `memory-units`, `cheats`, `mods`,
+`save-states`, `disc-swap`, `dashboard`, `guest-memory`, `memory-units`, `cheats`, `mods`,
 `trainers`, `texture-packs`, `recording`, `input-recording`, `tas`, `frame-hash`, `xemu-firmware`,
 `xemu-hdd`, `chihiro`, `hdr`, `present-mode-advanced`, `exclusive-fullscreen`,
 `frame-rate-limit`, `frame-skip`, `overlay-diagnostics`, `overlay-stats`,
@@ -466,7 +466,7 @@ Core2 manifest currently advertises `playback`, `present`, `input`, `stats`,
 `media`, `vulkan-device`, `shader-runtime`, `present-mode-advanced`,
 `exclusive-fullscreen`, `overlay-diagnostics`, `overlay-stats`,
 `overlay-input`, `overlay-style`, `console-profile`, `hdr`, `memory-units`,
-`cpu-clock`, `media-readahead` and `disc-swap`.
+`cpu-clock`, `media-readahead`, `disc-swap` and `dashboard`.
 `trainers` lists the shell's Xbox console trainer support on Core2: the launch
 planner passes each armed `.etm`/`.xbtf` file as
 `xcheat=<path>|<states>` to xbased's native loader, and a manifest without the
@@ -510,7 +510,10 @@ mapping to xbased's voice-processor `workers=` option (patch 0016);
 `audio-device` lists Core2's `--audio-device NAME` SDL playback device
 selection (patch 0017); `disc-swap` lists Core2's live `DISC LOAD`/`DISC EJECT`
 support at the guest CPU's pause point (patch 0037), replacing the restart
-fallback when omitted.
+fallback when omitted; `dashboard` lists Core2's dashboard boot without a disc
+(`--dashboard none`, xbased's `dash` option) and in-process handling of guest
+relaunches and returns to the dashboard (patch 0038). A Core2 manifest without
+`dashboard` still requires a disc image or game folder for a launch.
 
 ## Environment variables
 

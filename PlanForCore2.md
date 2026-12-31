@@ -65,7 +65,8 @@ Rules for every step:
 
 - [x] Shell launch plan detects a Core2 manifest and skips xemu-only firmware,
   EEPROM and HDD-image requirements; Core2 needs a disc image or game folder,
-  not a BIOS/MCPX/HDD.
+  or boots the dashboard from its own HDD folder when the manifest lists
+  `dashboard`, not a BIOS/MCPX/HDD image.
 - [x] Build Core2 arguments and environment from `XemuLaunchSettings`:
   working/data directory, window size, fullscreen, disc, picture options,
   input sink, control file/token and basic Core2 core options.
@@ -256,6 +257,21 @@ return `ERR` with a stable status so the shell can degrade cleanly.
   (`Core2PlaylistShellTests`), and the fake-core shell test covers live
   `Next disc` insertion. `XGridCore2HostTests`, xbased host tests and the live
   `core2-smoke.ps1` disc reload cover the path.
+- [x] Dashboard boot and in-process relaunch: Core2 accepts `--dashboard`
+  (with the `none` disc positional, xbased's `dash` option) to boot
+  `hdd/Partition2/xboxdash.xbe` with an empty tray, and the shell maps an empty
+  disc path to `--dashboard none` when the manifest lists `dashboard` while
+  still rejecting dashboard launches for a manifest without it. The host keeps
+  its window, presenter, cache drives and memory-unit working folder across a
+  guest relaunch: `core/xgrid2/xgrid2_session.c/.h` chooses the run-end action,
+  the main loop tears down with `nc_core_end(&g_core, true)` for a relaunch
+  handoff and reboots with `nc_core_set_relaunch(true)`, or boots the dashboard
+  again after `HalReturnToFirmware` using xbased patch 0038's
+  `nc_ex_returned_to_dashboard()` flag. Live disc inserts supply a disc launched
+  from the dashboard. `XGridCore2HostTests`, the fake-core shell test and the
+  launch-plan tests cover the CLI, session decision, argument mapping,
+  validation and feature gate; a live dashboard smoke boots from a local HDD
+  folder, inserts a disc live, captures a screenshot and quits.
 - [x] Guest memory: `MEMORY SIZE/READ/WRITE/HASH` restricted to guest physical
   RAM, including the shell's hex viewer, scans, freeze writes and per-title
   patch writes; writes mark the HLE dirty tracking and the manifest advertises

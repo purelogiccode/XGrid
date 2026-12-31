@@ -1376,6 +1376,15 @@ static struct {
     uint8_t page[NC_LAUNCH_PAGE];
 } g_handoff;
 
+/* Set when a run ends by HalReturnToFirmware without a relaunch target: the
+ * host can boot the dashboard again in the same process. */
+static bool g_returned_to_dashboard;
+
+bool nc_ex_returned_to_dashboard(void)
+{
+    return g_returned_to_dashboard;
+}
+
 bool nc_kernel_relaunch_take(uint8_t page[NC_LAUNCH_PAGE], bool *test_run)
 {
     if (!g_handoff.have) {
@@ -1607,6 +1616,7 @@ static uint64_t HalReturnToFirmware(NcKernel *k, NcFrame *f, const uint32_t *a)
      * the dashboard for a page of its (an Xbox Live account's creation or
      * recovery) with none installed, the app says why */
     k->quit = true;
+    g_returned_to_dashboard = true;
     if (a[0] == 2 && page) {
         const uint8_t *pg = nc_vm_host(k->vm, page);
         k->quit_no_dash = nc_rd32(pg) == LDT_LAUNCH_DASHBOARD && nc_rd32(pg + LAUNCH_DATA_OFF) &&
@@ -1926,6 +1936,7 @@ void nc_ex_end(bool relaunch)
     g_smc_version_idx = 0;
     g_tray_changes = 0;
     g_fsc_pages = 16;
+    g_returned_to_dashboard = false;
     if (!relaunch) {
         nc_ex_handoff_drop();
     }

@@ -251,7 +251,10 @@ during the short restart and the current picture settings are kept. A state
 for another game, another disc copy or another memory size is refused with the
 reason shown in Activity and in the toast, leaving the running game alone. After
 a live disc swap the current disc is the inserted one, so loading restarts the
-run on that disc.
+run on that disc. Dashboard states reload with the dashboard's empty tray, or
+with a disc inserted through live disc control; a core relaunch or return to
+the dashboard (manifest feature `dashboard`, patch 0038) keeps the cache drives
+and memory-card working folder across the next boot.
 
 Core2 does not need the primary core's EEPROM/HDD firmware files for save
 states; its own I/O data lives under `xemu/hdd/` and `xemu/mu/`. Because the

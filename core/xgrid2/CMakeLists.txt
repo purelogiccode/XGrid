@@ -46,6 +46,7 @@ add_executable(XGridCore2
   xgrid2_preset.c
   xgrid2_record.c
   xgrid2_server.c
+  xgrid2_session.c
   xgrid2_standalone.c
   xgrid2_state.c
   xgrid2_xgdi.c
@@ -126,6 +127,7 @@ add_executable(XGridCore2HostTests EXCLUDE_FROM_ALL
   xgrid2_preset.c
   xgrid2_record.c
   xgrid2_server.c
+  xgrid2_session.c
   xgrid2_standalone.c
   xgrid2_state.c
   xgrid2_xgdi.c

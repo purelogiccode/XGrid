@@ -66,7 +66,9 @@ The same fields stay available in **Settings → System**:
 4. Open **Settings → Library** and add your game folders.
 5. Open **Library** and double-click a game tile (or press **Enter**).
 7. To boot the dashboard without a disc, use **Emulation → Power On / Off**
-   (or press **F5**).
+   (or press **F5**). With Core2 selected, the dashboard comes from
+   `<data>/xemu/hdd/Partition2/xboxdash.xbe` when its manifest lists
+   `dashboard`.
 
 ## Where files live
 

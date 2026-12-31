@@ -58,7 +58,9 @@ inaccessible folders.
 
 Use **Emulation → Power On / Off**, or press `F5`.
 
-- With no disc selected, XGrid boots the Xbox dashboard from the HDD image.
+- With no disc selected, XGrid boots the Xbox dashboard from the HDD image (for
+  Core2, `xemu/hdd/Partition2/xboxdash.xbe` when its manifest lists
+  `dashboard`).
 - With a default disc configured, the disc is inserted at power-on.
 - Launching a title from the Library boots that disc.
 

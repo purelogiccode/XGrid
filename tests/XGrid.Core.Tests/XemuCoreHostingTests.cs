@@ -1202,6 +1202,49 @@ public sealed class XemuCoreHostingTests : IDisposable
     }
 
     [Fact]
+    public void BuildCore2Arguments_MapsDashboardBootAndGatesByFeature()
+    {
+        var settings = new XemuLaunchSettings
+        {
+            CoreFlavor = XemuLaunchSettings.CoreFlavorXBased,
+            WorkingDirectory = @"C:\xgrid\work",
+            DvdPath = string.Empty,
+            DashboardSupported = true,
+        };
+
+        IReadOnlyList<string> arguments = XemuCoreProcess.BuildCore2Arguments(settings);
+        int option = arguments.ToList().IndexOf("--dashboard");
+        Assert.True(option >= 0);
+        Assert.Equal("none", arguments[option + 1]);
+
+        IReadOnlyList<string> gated = XemuCoreProcess.BuildCore2Arguments(
+            settings with { DashboardSupported = false });
+        Assert.DoesNotContain(gated, argument => string.Equals(argument, "--dashboard", StringComparison.Ordinal));
+        Assert.Contains(gated, argument => string.Equals(argument, "none", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Validate_AllowsDashboardBootOnlyWhenTheCoreSupportsIt()
+    {
+        string core = Path.Combine(_root, "XGridCore2.exe");
+        File.WriteAllBytes(core, [0]);
+        var settings = new XemuLaunchSettings
+        {
+            CoreFlavor = XemuLaunchSettings.CoreFlavorXBased,
+            CorePath = core,
+            WorkingDirectory = _root,
+            DvdPath = string.Empty,
+            DashboardSupported = true,
+        };
+
+        Assert.Empty(settings.Validate());
+        Assert.Contains((settings with { DashboardSupported = false }).Validate(),
+            error => error.Contains("disc", StringComparison.Ordinal));
+        Assert.Contains((settings with { DvdPath = Path.Combine(_root, "missing.iso") }).Validate(),
+            error => error.Contains("does not exist", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void BuildCore2Arguments_DefaultsToStereoBilinearAndNoFullscreen()
     {
         var settings = new XemuLaunchSettings

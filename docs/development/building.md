@@ -298,7 +298,8 @@ libraries, core tests and dependency fetcher remain. Set **Settings > Emulator >
 Core** to **Secondary core (xbased)**, or choose **Explicit core binary path**
 at `XGridCore2.exe`, to launch it from the shell; its manifest
 (`core: "xbased"`) selects Core2's launch contract, which needs a disc image or
-game folder but no xemu firmware/HDD image.
+game folder, or boots the Xbox dashboard from its own HDD folder when the
+manifest lists `dashboard`, and no xemu firmware/HDD image.
 
 The host protocol parser has a dependency-free test target; `-HostTests` builds
 and runs it after the build, or run it explicitly:

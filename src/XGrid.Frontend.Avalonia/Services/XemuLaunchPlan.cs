@@ -86,6 +86,7 @@ public static class XemuLaunchPlan
         bool core2MemoryUnits = xbased && capabilities?.HasFeature(CoreFeature.MemoryUnits) == true;
         bool core2CpuClock = xbased && capabilities?.HasFeature(CoreFeature.CpuClock) == true;
         bool core2MediaReadahead = xbased && capabilities?.HasFeature(CoreFeature.MediaReadahead) == true;
+        bool core2Dashboard = xbased && capabilities?.HasFeature(CoreFeature.Dashboard) == true;
         bool trainersSupported = !xbased || capabilities?.HasFeature(CoreFeature.Trainers) == true;
         bool texturePacksSupported = !xbased || capabilities?.HasFeature(CoreFeature.TexturePacks) == true;
         string shaderRuntimePath = xbased
@@ -346,6 +347,7 @@ public static class XemuLaunchPlan
                 ? core2MediaReadahead ? settings.MediaReadahead : 2
                 : settings.MediaReadahead,
             MediaReadaheadSupported = !xbased || core2MediaReadahead,
+            DashboardSupported = !xbased || core2Dashboard,
             ShowMenuBar = false,
             AudioDsp = xbased || settings.Audio.UseDsp,
             AudioDspJit = settings.Audio.UseDspJit,

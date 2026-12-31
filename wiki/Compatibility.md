@@ -103,6 +103,10 @@ Known platform limits:
   reads, re-binding open disc files by path, replaying mods file overlays,
   restarting its disc cache and advancing the virtual tray change count. A
   manifest without `disc-swap` keeps the restart fallback.
+- Core2 boots the Xbox dashboard from its `xemu/hdd` folder with no disc when its
+  manifest lists `dashboard` (patch 0038), accepts a live-inserted disc in the
+  guest dashboard, and handles guest relaunches and returns to the dashboard in
+  the same process while keeping cache drives and memory-card working copies.
 - Core2 supports HDR10 and scRGB output with paper/peak white and clip/soft
   tone-mapping when its manifest lists `hdr` (patch 0024). The existing window
   passes, shader presets and overlays render into an SDR image and a final pass

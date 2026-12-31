@@ -292,7 +292,8 @@ The command line applies to the one process. It never rewrites the saved
 settings, so a normal launch afterwards uses the configured values again.
 
 If `--disc` is omitted, a configured default disc is used. With no disc at all,
-the core boots the dashboard from the hard-disk image.
+the core boots the dashboard from the hard-disk image; Core2 uses its
+`xemu/hdd` folder and needs the manifest's `dashboard` feature.
 
 ## Debugger
 

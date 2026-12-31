@@ -133,9 +133,12 @@ presenting. Loading checks the state against the current disc and memory size,
 then restarts the Core2 run from the saved state; the picture and window stay
 up, and an incompatible state is refused with the reason in Activity without
 stopping the current game. Loading while paused starts the restored run paused,
-and repeated loads produce the same paused state for TAS replays. The slot
-sidecar's store fingerprint and core id keep Core2 states and primary-core
-snapshots apart.
+and repeated loads produce the same paused state for TAS replays. Dashboard
+states reload with the empty tray (or the live-inserted disc), and guest
+relaunches or returns to the dashboard keep the cache drives and memory-card
+working folder across the next boot (manifest feature `dashboard`, patch 0038).
+The slot sidecar's store fingerprint and core id keep Core2 states and
+primary-core snapshots apart.
 
 ## Caveats
 

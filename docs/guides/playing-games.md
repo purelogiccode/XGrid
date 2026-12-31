@@ -32,8 +32,9 @@ running title in the Library also returns to its picture.
 The Power control is in **Emulation → Power On / Off** (`F5`). It is no longer a
 toolbar button:
 
-- **Power On** boots the Xbox dashboard from the HDD image, or the selected disc
-  if one is configured.
+- **Power On** boots the Xbox dashboard from the HDD image (for Core2, its
+  `xemu/hdd/Partition2/xboxdash.xbe` when the manifest lists `dashboard`), or
+  the selected disc if one is configured.
 - **Power Off** shuts the guest down cleanly.
 - **Stop** ends the session immediately and returns to the library.
 
@@ -62,6 +63,12 @@ Launch from the Library, press `Ctrl+O` to open a disc, or use the toolbar's
 Live disc insertion goes through the control channel. If the channel is
 unavailable, power off before changing the disc. A core without `disc-swap`
 restores the restart-on-change fallback.
+
+With Core2's `dashboard` manifest feature, a dashboard session stays in the
+same Core2 process: insert a disc while the dashboard runs and launch it from
+the guest dashboard, or let a title return to the dashboard or relaunch itself
+(title updates and quick-reboot handoffs). Core2 keeps its window, cache drives
+and memory-card working copies across that handoff.
 
 ## Play history
 

@@ -116,6 +116,8 @@ int xgrid2_cli_parse(int argc, char *const argv[], Xgrid2CliOptions *out,
             out->width = atoi(argv[++i]);
         } else if (!strcmp(a, "--height") && i + 1 < argc) {
             out->height = atoi(argv[++i]);
+        } else if (!strcmp(a, "--dashboard")) {
+            out->dashboard = true;
         } else if (!strcmp(a, "--fullscreen")) {
             out->fullscreen = true;
         } else if (!strcmp(a, "--fullscreen-exclusive")) {
@@ -307,6 +309,11 @@ int xgrid2_cli_parse(int argc, char *const argv[], Xgrid2CliOptions *out,
             }
             out->extra[out->extra_count++] = a;
         }
+    }
+    if (out->dashboard && out->disc != NULL && strcmp(out->disc, "none") != 0) {
+        cli_error(error, error_size,
+                  "--dashboard cannot be combined with a disc image");
+        return -1;
     }
     return 0;
 }

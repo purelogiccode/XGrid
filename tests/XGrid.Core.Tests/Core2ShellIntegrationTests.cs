@@ -219,6 +219,33 @@ public sealed class Core2ShellIntegrationTests : IDisposable
     }
 
     [Fact]
+    public async Task Core2Launch_PassesDashboardArgumentsWithoutADisc()
+    {
+        using var environment = new EnvironmentScope(
+            ("XGRID_FAKE_IGNORE_STOP", null),
+            ("XGRID_FAKE_EXIT_AFTER_MS", null),
+            ("XGRID_FAKE_EXIT_CODE", null),
+            ("XGRID_FAKE_REFUSE_COMMAND", null),
+            ("XGRID_FAKE_ERROR_TEXT", null));
+        XemuLaunchSettings launch = CreateLaunch("dashboard") with
+        {
+            DvdPath = string.Empty,
+            DashboardSupported = true,
+        };
+        using var session = new XemuCoreSession();
+        Task<XemuCoreStoppedEventArgs> stopped = NextStop(session);
+        session.Start(launch);
+        WaitForControlPort(launch);
+        WaitForText(
+            Path.Combine(launch.WorkingDirectory, "xgrid.log"),
+            "--dashboard none");
+        session.Stop();
+        XemuCoreStoppedEventArgs stop = await stopped.WaitAsync(TimeSpan.FromSeconds(8));
+        Assert.False(stop.Faulted);
+        Assert.Equal(0, stop.ExitCode);
+    }
+
+    [Fact]
     public void Core2Process_StopTimeoutKillsACoreThatIgnoresStop()
     {
         using var environment = new EnvironmentScope(

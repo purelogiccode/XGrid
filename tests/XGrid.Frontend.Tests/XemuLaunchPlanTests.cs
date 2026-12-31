@@ -2261,6 +2261,40 @@ public sealed class XemuLaunchPlanTests : IDisposable
     }
 
     [Fact]
+    public void DescribeProblem_AllowsDashboardBootForCore2WithDashboardFeature()
+    {
+        string coreDirectory = Path.Combine(_root, "xbased-dashboard");
+        Directory.CreateDirectory(coreDirectory);
+        string core = Path.Combine(coreDirectory, "XGridCore2.exe");
+        File.WriteAllBytes(core, [0]);
+        File.WriteAllText(
+            Path.Combine(coreDirectory, CoreCapabilities.FileName),
+            """{"core":"xbased","renderers":["VULKAN"],"features":["playback","present","input","dashboard"]}""");
+        var settings = new EmulatorSettings
+        {
+            XemuCorePath = core,
+            DvdPath = string.Empty,
+        };
+
+        string? problem = XemuLaunchPlan.DescribeProblem(
+            settings, null, Path.Combine(_root, "work"));
+        XemuLaunchSettings launch = XemuLaunchPlan.Create(
+            settings, null, 640, 480, Path.Combine(_root, "work"));
+
+        Assert.Null(problem);
+        Assert.True(launch.IsXBased);
+        Assert.True(launch.DashboardSupported);
+        Assert.Equal(string.Empty, launch.DvdPath);
+        Assert.Empty(launch.Validate());
+        IReadOnlyList<string> arguments = XemuCoreProcess.BuildCore2Arguments(launch);
+        Assert.Contains(arguments, value => string.Equals(value, "--dashboard", StringComparison.Ordinal));
+        Assert.Contains(arguments, value => string.Equals(value, "none", StringComparison.Ordinal));
+        Assert.Equal(
+            Path.Combine(_root, "work", "shader-cache", "dashboard"),
+            launch.ShaderCacheDirectory);
+    }
+
+    [Fact]
     public void ResolvePaths_UseConfiguredFilesAndFirmwareFallbacks()
     {
         EmulatorSettings settings = Settings();

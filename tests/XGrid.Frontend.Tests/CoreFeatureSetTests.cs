@@ -55,6 +55,7 @@ public sealed class CoreFeatureSetTests : IDisposable
             Assert.True(features.SupportsMediaReadahead);
             Assert.True(features.SupportsRam256);
             Assert.True(features.SupportsDiscSwap);
+            Assert.True(features.SupportsDashboard);
             Assert.True(features.SupportsMemoryUnits);
             Assert.True(features.SupportsConsoleProfile);
             Assert.True(features.SupportsHeadless);
@@ -113,6 +114,7 @@ public sealed class CoreFeatureSetTests : IDisposable
         Assert.False(features.SupportsMediaReadahead);
         Assert.False(features.SupportsRam256);
         Assert.False(features.SupportsDiscSwap);
+        Assert.False(features.SupportsDashboard);
         Assert.False(features.SupportsMemoryUnits);
         Assert.False(features.SupportsConsoleProfile);
         Assert.False(features.SupportsHeadless);
@@ -125,7 +127,7 @@ public sealed class CoreFeatureSetTests : IDisposable
     public void Core2ManifestWithAddedFeaturesUnlocksThem()
     {
         CoreCapabilities capabilities = Read(
-            """{"core":"xbased","version":"1.4.10","features":["save-states","disc-swap","memory-units","guest-memory","cheats","mods","trainers","texture-packs","recording","input-recording","tas","frame-hash","hdr","exclusive-fullscreen","present-mode-advanced","frame-rate-limit","frame-skip","network-lan","network-lan-udp","network-port-forward","network-system-link","audio-wav","audio-voice-workers","audio-device","ram-256","cpu-clock","media-readahead","shader-runtime","vulkan-device","media","overlay-diagnostics","overlay-stats","overlay-input","overlay-style","console-profile","headless"]}""");
+            """{"core":"xbased","version":"1.4.10","features":["save-states","disc-swap","dashboard","memory-units","guest-memory","cheats","mods","trainers","texture-packs","recording","input-recording","tas","frame-hash","hdr","exclusive-fullscreen","present-mode-advanced","frame-rate-limit","frame-skip","network-lan","network-lan-udp","network-port-forward","network-system-link","audio-wav","audio-voice-workers","audio-device","ram-256","cpu-clock","media-readahead","shader-runtime","vulkan-device","media","overlay-diagnostics","overlay-stats","overlay-input","overlay-style","console-profile","headless"]}""");
         CoreFeatureSet features = CoreFeatureSet.For(capabilities);
 
         Assert.True(features.SupportsRecording);
@@ -161,6 +163,7 @@ public sealed class CoreFeatureSetTests : IDisposable
         Assert.True(features.SupportsShaderRuntime);
         Assert.True(features.SupportsVulkanDevice);
         Assert.True(features.SupportsDiscSwap);
+        Assert.True(features.SupportsDashboard);
         Assert.True(features.SupportsMemoryUnits);
         Assert.True(features.SupportsConsoleProfile);
         Assert.True(features.SupportsHeadless);

@@ -559,6 +559,13 @@ public sealed record XemuLaunchSettings
     public bool MediaReadaheadSupported { get; init; } = true;
 
     /// <summary>
+    /// Gets a value indicating whether the core can boot the Xbox dashboard
+    /// from its hard disk without a disc. Secondary-core manifests gate
+    /// <c>dashboard</c>.
+    /// </summary>
+    public bool DashboardSupported { get; init; } = true;
+
+    /// <summary>
     /// Gets the AV pack the core reports: <c>hdtv</c>, <c>scart</c>, <c>vga</c>,
     /// <c>rfu</c>, <c>svideo</c>, <c>composite</c> or <c>none</c>.
     /// </summary>
@@ -816,7 +823,10 @@ public sealed record XemuLaunchSettings
 
             if (string.IsNullOrWhiteSpace(DvdPath))
             {
-                errors.Add("The secondary xbased core needs a disc image or game folder.");
+                if (!DashboardSupported)
+                {
+                    errors.Add("The secondary xbased core needs a disc image or game folder.");
+                }
             }
             else if (!MediaPathExists(DvdPath))
             {

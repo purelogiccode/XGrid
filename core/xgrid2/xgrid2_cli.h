@@ -27,6 +27,7 @@ typedef struct Xgrid2MemoryUnitArg {
 typedef struct Xgrid2CliOptions {
     bool help;
     bool media_service;
+    bool dashboard;
     bool fullscreen;
     bool fullscreen_exclusive;
     bool have_pads;

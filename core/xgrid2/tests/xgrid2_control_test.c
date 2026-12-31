@@ -28,6 +28,7 @@
 #include "xgrid2_standalone.h"
 #include "xgrid2_state.h"
 #include "xgrid2_xgdi.h"
+#include "xgrid2_session.h"
 #include "xgrid2_xmu.h"
 #include "xgrid-core/input/xgrid-input-latency.h"
 #include "xgrid-core/settings/xgrid-settings.h"
@@ -143,7 +144,7 @@ static void test_cli_parse(void)
     CHECK(cli.disc != NULL && strcmp(cli.disc, "game.iso") == 0);
     CHECK(cli.width == 1280 && cli.height == 720);
     CHECK(cli.media_readahead == 2);
-    CHECK(!cli.help && !cli.media_service && !cli.fullscreen);
+    CHECK(!cli.help && !cli.media_service && !cli.dashboard && !cli.fullscreen);
     CHECK(!cli.fullscreen_exclusive);
     CHECK(cli.vsync == NULL && cli.fit == NULL);
     CHECK(cli.extra_count == 0 && !cli.have_pads);
@@ -241,7 +242,19 @@ static void test_cli_parse(void)
     CHECK(cli.extra_count == 2);
     CHECK(strcmp(cli.extra[0], "ram=128") == 0);
     CHECK(strcmp(cli.extra[1], "pads=f") == 0);
-    CHECK(cli.have_pads);
+    CHECK(cli.have_pads && !cli.dashboard);
+
+    char *dashboard[] = { "XGridCore2", "--dashboard" };
+    CHECK(xgrid2_cli_parse(2, dashboard, &cli, error, sizeof(error)) == 0);
+    CHECK(cli.dashboard && cli.disc == NULL && cli.extra_count == 0);
+    char *dashboard_none[] = { "XGridCore2", "--dashboard", "none", "ram=64" };
+    CHECK(xgrid2_cli_parse(4, dashboard_none, &cli, error, sizeof(error)) == 0);
+    CHECK(cli.dashboard && cli.disc != NULL && strcmp(cli.disc, "none") == 0);
+    CHECK(cli.extra_count == 1 && strcmp(cli.extra[0], "ram=64") == 0);
+    char *dashboard_disc[] = { "XGridCore2", "--dashboard", "game.iso" };
+    error[0] = '\0';
+    CHECK(xgrid2_cli_parse(3, dashboard_disc, &cli, error, sizeof(error)) != 0);
+    CHECK(strstr(error, "--dashboard") != NULL);
 
     char *vsync_eq[] = { "XGridCore2", "--vsync=1", "game.iso" };
     CHECK(xgrid2_cli_parse(3, vsync_eq, &cli, error, sizeof(error)) == 0);
@@ -376,6 +389,22 @@ static void test_cli_parse(void)
     CHECK(xgrid2_cli_parse(XGRID2_CLI_MAX_EXTRA_OPTIONS + 3, many, &cli,
                            error, sizeof(error)) != 0);
     CHECK(strstr(error, "too many core options") != NULL);
+}
+
+static void test_session_run_end(void)
+{
+    CHECK(xgrid2_run_end_action(false, false, false, false) ==
+          XGRID2_RUN_END_QUIT);
+    CHECK(xgrid2_run_end_action(false, false, true, false) ==
+          XGRID2_RUN_END_RELAUNCH);
+    CHECK(xgrid2_run_end_action(false, false, false, true) ==
+          XGRID2_RUN_END_DASHBOARD);
+    CHECK(xgrid2_run_end_action(false, false, true, true) ==
+          XGRID2_RUN_END_RELAUNCH);
+    CHECK(xgrid2_run_end_action(true, false, true, true) ==
+          XGRID2_RUN_END_QUIT);
+    CHECK(xgrid2_run_end_action(false, true, true, true) ==
+          XGRID2_RUN_END_QUIT);
 }
 
 static void test_disc_parse(void)
@@ -4569,6 +4598,7 @@ int main(void)
     test_base64();
     test_parse_simple();
     test_cli_parse();
+    test_session_run_end();
     test_disc_parse();
     test_disc_swap_module();
     test_xmu_parse();

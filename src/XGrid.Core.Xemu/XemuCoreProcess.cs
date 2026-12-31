@@ -532,6 +532,11 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
 
         if (string.IsNullOrWhiteSpace(settings.DvdPath))
         {
+            if (settings.DashboardSupported)
+            {
+                arguments.Add("--dashboard");
+            }
+
             arguments.Add("none");
         }
         else

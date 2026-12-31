@@ -896,6 +896,10 @@ void nc_io_closes_wait(int ms);
  * run's handoff (the launch page, the kept memory, the RAM) stays. */
 void nc_io_end(void);
 void nc_ex_end(bool relaunch);
+/* The run ended by HalReturnToFirmware without a relaunch target: the title
+ * returned to the firmware, so a host that keeps the console running can boot
+ * the dashboard again. Cleared by nc_ex_end and on every fresh run. */
+bool nc_ex_returned_to_dashboard(void);
 /* The tray state changed (a live disc change): HalReadSMCTrayState's change
  * count moves on so the title notices. */
 void nc_ex_tray_changed(void);

@@ -22,6 +22,7 @@ did-not-launch, black-frame and no-capture outcomes.
 | Area | Status |
 | --- | --- |
 | Retail boot chain and dashboard from an HDD image | Supported |
+| Core2 dashboard boot and in-process title relaunch | Supported when the Core2 manifest lists `dashboard` (patch 0038): `--dashboard none` boots `hdd/Partition2/xboxdash.xbe` with an empty tray, live disc control can insert a disc, guest relaunch launch data pages boot the next XBE in the same process while keeping cache drives and memory-unit working copies, and a title's return to firmware boots the dashboard again instead of closing Core2 |
 | ISO/XISO disc images | Supported, optimized or full Redump (game partition mapped automatically) |
 | Compressed CHD disc images | Supported (real-time decode, optimized or full Redump) |
 | Compressed CCI disc images | Supported (single part or split set, real-time LZ4 decode) |

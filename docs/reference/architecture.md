@@ -98,8 +98,17 @@ disc, picture options, shader preset, controller kinds, `--cpu-clock`,
 options,
 parsed by `core/xgrid2/xgrid2_cli.c`) without writing a xemu-only `xemu.toml`
 or requiring xemu firmware images; a
-launch needs a disc image or game folder and rejects Chihiro until Core2
-supports it. Core2 opens the `XGRID_DISPLAY_SHM` section through `core/xgrid2/xgrid2_display.c`,
+launch needs a disc image or game folder, or with the manifest's `dashboard`
+feature boots the Xbox dashboard from the hard disk with an empty tray
+(`--dashboard none` / xbased's `dash` option). Core2 rejects Chihiro until it
+supports it. Guest relaunches (`XLaunchNewImage` and other quick-reboot launch
+data pages) and returns to the dashboard are handled in-process: the main loop
+keeps its window, presenter, cache drives and memory-unit working copies,
+tears the run down with xbased's relaunch handoff when one is present, boots
+the next program from the handoff, or boots the dashboard again after
+`HalReturnToFirmware` (xbased patch 0038); a disc inserted through live disc
+control supplies the next title's image. `core/xgrid2/xgrid2_session.c/.h`
+holds the run-end decision used by the host. Core2 opens the `XGRID_DISPLAY_SHM` section through `core/xgrid2/xgrid2_display.c`,
 keeps its `Console2` window hidden and publishes the counters-only 32-byte
 `XGDS` header and presented-frame counter for headless, benchmark and scripted
 runs; its manifest advertises `headless`, and screenshots use its own capture

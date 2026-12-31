@@ -30,6 +30,7 @@
 #include "xgrid2_preset.h"
 #include "xgrid2_record.h"
 #include "xgrid2_server.h"
+#include "xgrid2_session.h"
 #include "xgrid2_standalone.h"
 #include "xgrid2_state.h"
 #include "xgrid2_xgdi.h"
@@ -227,6 +228,10 @@ static const char *g_audio_device = NULL;
 static int g_voice_workers = -1;
 static Xgrid2ModsResult g_mods;
 static char g_mods_dir[2048];
+/* The last run booted the Xbox dashboard from the hard disk, and whether the
+ * running boot's image has been classified yet. */
+static bool g_run_is_dashboard;
+static bool g_run_mode_seen;
 
 static void xmu_hook_attach(int slot, const char *folder, const char *image_path)
 {
@@ -3871,7 +3876,8 @@ static void *core_thread(void *arg)
     return NULL;
 }
 
-static void core_apply_options(const char *load_path)
+static void core_apply_options(const char *load_path, bool relaunch,
+                               bool dashboard)
 {
     NcOptions opt;
     bool have_mods = false;
@@ -3915,6 +3921,12 @@ static void core_apply_options(const char *load_path)
         snprintf(device_option, sizeof(device_option), "audio-device=%s", g_audio_device);
         nc_option(&opt, device_option);
     }
+    if (relaunch) {
+        nc_core_set_relaunch(true);
+    }
+    if (dashboard) {
+        nc_core_set_dashboard(true);
+    }
     if (load_path != NULL && load_path[0] != '\0') {
         nc_core_set_loadstate(load_path);
     }
@@ -3943,6 +3955,24 @@ static int core_open_disc_path_fd(const char *path)
 static int core_open_disc_fd(void)
 {
     return core_open_disc_path_fd(g_disc);
+}
+
+/* Opens the inserted disc for a new boot when one is in the tray. A dashboard
+ * boot has no disc, so *fd_out stays -1 and true is returned. */
+static bool core_open_inserted_disc(int *fd_out, char *err, size_t err_size)
+{
+    *fd_out = -1;
+    if (g_disc[0] == '\0') {
+        return true;
+    }
+    const int fd = core_open_disc_fd();
+    if (fd < 0) {
+        snprintf(err, err_size, "Could not reopen the game image: %s",
+                 strerror(errno));
+        return false;
+    }
+    *fd_out = fd;
+    return true;
 }
 
 /* --------------------------------------------------------------- mods */
@@ -4008,17 +4038,18 @@ static void mods_prepare_for_disc(const char *disc_path, Xgrid2ModsResult *resul
     nc_disc_close(&probe);
 }
 
-static bool core_launch_run(int fd, const char *load_path, char *err,
-                            size_t err_size)
+static bool core_launch_run(int fd, const char *load_path, bool relaunch,
+                            bool dashboard, char *err, size_t err_size)
 {
     pthread_mutex_lock(&g_memory_lock);
-    core_apply_options(load_path);
+    core_apply_options(load_path, relaunch, dashboard);
     atomic_store(&g_core_state, 0);
     atomic_store(&g_paused_applied, 0);
     atomic_store(&g_step_req, 0);
     atomic_store(&g_title_id, 0);
     atomic_store(&g_osd_presented, 0);
     atomic_store(&g_input_hook_last_ns, 0);
+    g_run_mode_seen = false;
     input_reset_runtime();
     present_pace_reset();
     present_stats_reset();
@@ -4052,11 +4083,13 @@ static bool core_launch_run(int fd, const char *load_path, char *err,
     const int rc = pthread_create(&g_core_thread, &attr, core_thread, NULL);
     pthread_attr_destroy(&attr);
     if (rc != 0) {
+        if (fd >= 0) {
 #ifdef _WIN32
-        _close(fd);
+            _close(fd);
 #else
-        close(fd);
+            close(fd);
 #endif
+        }
         g_fd = -1;
         nc_io_set_disc_probe_hook(NULL, NULL);
         atomic_store(&g_core_state, -1);
@@ -4070,7 +4103,7 @@ static bool core_launch_run(int fd, const char *load_path, char *err,
     return true;
 }
 
-static void core_teardown_run(const char *why)
+static void core_teardown_run(const char *why, bool relaunch_handoff)
 {
     xgrid2_xmu_wait();
     pthread_mutex_lock(&g_memory_lock);
@@ -4082,30 +4115,43 @@ static void core_teardown_run(const char *why)
     nc_core_stop(&g_core, why);
     pthread_join(g_core_thread, NULL);
     g_core_thread_started = false;
-    nc_core_end(&g_core, false);
+    nc_core_end(&g_core, relaunch_handoff);
     nc_io_closes_wait(-1);
     nc_core_left_wait();
     nc_io_set_disc_probe_hook(NULL, NULL);
     pthread_mutex_unlock(&g_memory_lock);
-    (void)xgrid2_xmu_sync_all();
+    /* Keep the memory-unit working copies across an in-session relaunch and
+     * write them back when the session ends. */
+    if (!relaunch_handoff) {
+        (void)xgrid2_xmu_sync_all();
+    }
+}
+
+static bool core_launch_fresh_run(char *err, size_t err_size)
+{
+    int fd = -1;
+    if (!core_open_inserted_disc(&fd, err, err_size)) {
+        return false;
+    }
+    if (!g_run_is_dashboard && fd < 0) {
+        snprintf(err, err_size, "No disc is inserted.");
+        return false;
+    }
+    return core_launch_run(fd, NULL, false, g_run_is_dashboard, err,
+                           err_size);
 }
 
 static bool core_restart_run(const char *load_path, char *err, size_t err_size)
 {
-    if (g_disc[0] == '\0') {
-        snprintf(err, err_size, "No disc is inserted.");
-        return false;
-    }
-    const int fd = core_open_disc_fd();
-    if (fd < 0) {
-        snprintf(err, err_size, "Could not reopen the game image: %s",
-                 strerror(errno));
+    int fd = -1;
+    if (!core_open_inserted_disc(&fd, err, err_size)) {
         return false;
     }
     core_teardown_run(load_path != NULL && load_path[0] != '\0'
                           ? "a state to load"
-                          : "a restart");
-    return core_launch_run(fd, load_path, err, err_size);
+                          : "a restart",
+                      false);
+    return core_launch_run(fd, load_path, false, fd < 0, err, err_size);
 }
 
 static void handle_reload_work(bool *reload_boot)
@@ -4124,18 +4170,10 @@ static void handle_reload_work(bool *reload_boot)
                          ? fatal
                          : "The save state could not be loaded.");
             *reload_boot = false;
-            core_teardown_run("a state to load");
+            core_teardown_run("a state to load", false);
             snapshot_complete_reload(false, reason);
             char recover_err[512];
-            const int fd = core_open_disc_fd();
-            if (fd < 0) {
-                snprintf(recover_err, sizeof(recover_err),
-                         "Could not reopen the game image: %s", strerror(errno));
-                nc_log("xgrid-xbased", "state load recovery failed: %s", recover_err);
-                xgrid2_event_log(XGRID_EVENT_ERROR, "core", "The core stopped: %s",
-                                 recover_err);
-                atomic_store(&g_quit, 1);
-            } else if (!core_launch_run(fd, NULL, recover_err, sizeof(recover_err))) {
+            if (!core_launch_fresh_run(recover_err, sizeof(recover_err))) {
                 nc_log("xgrid-xbased", "state load recovery failed: %s", recover_err);
                 xgrid2_event_log(XGRID_EVENT_ERROR, "core", "The core stopped: %s",
                                  recover_err);
@@ -4336,7 +4374,8 @@ static void usage(void)
             "                       [--media-readahead 0..4] [--volume 0..1]\n"
             "                       [--mu PLAYER:SLOT:PATH] (repeatable; 8 MiB FATX card)\n"
             "                       [--audio-wav PATH] [--audio-device NAME] [--voice-workers N]\n"
-            "                       <disc.iso|.chd|.cci|folder> [xbased options: scale=2 audio=5.1 ...]\n"
+            "                       [--dashboard] <disc.iso|.chd|.cci|folder|none>\n"
+            "                       [xbased options: scale=2 audio=5.1 ...]\n"
             "       XGridCore2 -media-service (XGRID_CONTROL_FILE/TOKEN in the environment)\n");
 }
 
@@ -4387,12 +4426,13 @@ int main(int argc, char *argv[])
     if (cli.media_service) {
         return media_service_run();
     }
-    if (!cli.disc) {
+    if (!cli.disc && !cli.dashboard) {
         usage();
         return 2;
     }
 
     const char *disc = cli.disc;
+    const bool dashboard_launch = cli.dashboard;
     int width = cli.width, height = cli.height;
     bool fullscreen = cli.fullscreen;
     g_fullscreen_exclusive = cli.fullscreen_exclusive;
@@ -4579,7 +4619,11 @@ int main(int argc, char *argv[])
     bool have_resolved_preset = false;
     bool preset_signal = false;
 
-    snprintf(g_disc, sizeof(g_disc), "%s", disc);
+    if (dashboard_launch) {
+        g_disc[0] = '\0';
+    } else {
+        snprintf(g_disc, sizeof(g_disc), "%s", disc);
+    }
 
     /* Guest low 4 GiB before SDL and any DLL that hooks low addresses. */
     nc_vm_reserve_early();
@@ -4803,18 +4847,27 @@ int main(int argc, char *argv[])
     /* The hard disk folder (xbased's memfs), memory unit and cache drives. */
     nc_io_cache_drives_begin(g_hdd, false);
 
-    /* The title's disc: a folder opens its default.xbe. */
-    g_fd = core_open_disc_fd();
-    if (g_fd < 0) {
-        nc_log("xgrid-xbased", "cannot open disc %s", g_disc);
-        nc_present_run_end();
-        xgrid2_display_close();
-        SDL_DestroyWindow(win);
-        SDL_Quit();
-        return 1;
+    /* The title's disc: a folder opens its default.xbe. The dashboard boot
+     * leaves the tray empty. */
+    if (dashboard_launch) {
+        g_fd = -1;
+    } else {
+        g_fd = core_open_disc_fd();
+        if (g_fd < 0) {
+            nc_log("xgrid-xbased", "cannot open disc %s", g_disc);
+            nc_present_run_end();
+            xgrid2_display_close();
+            SDL_DestroyWindow(win);
+            SDL_Quit();
+            return 1;
+        }
     }
 
-    nc_log("xgrid-xbased", "disc %s, hdd %s", g_disc, g_hdd);
+    if (dashboard_launch) {
+        nc_log("xgrid-xbased", "dashboard, hdd %s", g_hdd);
+    } else {
+        nc_log("xgrid-xbased", "disc %s, hdd %s", g_disc, g_hdd);
+    }
     {
         static const Xgrid2XmuHooks k_xmu_hooks = {
             .attach = xmu_hook_attach,
@@ -4859,8 +4912,14 @@ int main(int argc, char *argv[])
     record_host_configure();
     snapshot_worker_start();
     (void)control_start();
+    g_run_is_dashboard = dashboard_launch;
+    g_run_mode_seen = false;
+    if (dashboard_launch) {
+        xgrid2_event_log(XGRID_EVENT_INFO, "core", "Booting the Xbox dashboard.");
+    }
     char launch_err[512];
-    if (!core_launch_run(g_fd, NULL, launch_err, sizeof(launch_err))) {
+    if (!core_launch_run(g_fd, NULL, false, dashboard_launch, launch_err,
+                         sizeof(launch_err))) {
         nc_log("xgrid-xbased", "core: %s", launch_err);
         xgrid2_mods_free(&g_mods);
         xgrid2_xmu_shutdown();
@@ -4995,17 +5054,82 @@ int main(int argc, char *argv[])
 
         const int state = atomic_load(&g_core_state);
         if (state < 0) {
-            /* The guest quit or the boot failed; the run is over. */
-            if (!atomic_load(&g_quit)) {
-                const char *fatal = nc_hle_fatal();
-                nc_log("xgrid-xbased", "core ended: %s", fatal ? fatal : "guest quit");
-                if (fatal != NULL) {
+            const bool host_quit = atomic_load(&g_quit) != 0;
+            const char *fatal = nc_hle_fatal();
+            const bool had_fatal = fatal != NULL && fatal[0] != '\0';
+            const bool relaunch = g_core.kernel.relaunch;
+            const bool returned = nc_ex_returned_to_dashboard();
+            const Xgrid2RunEnd action = xgrid2_run_end_action(
+                host_quit, had_fatal, relaunch, returned);
+            if (!host_quit) {
+                nc_log("xgrid-xbased", "core ended: %s",
+                       had_fatal ? fatal
+                                 : action == XGRID2_RUN_END_RELAUNCH
+                                       ? "relaunch requested"
+                                       : action == XGRID2_RUN_END_DASHBOARD
+                                             ? "returned to the dashboard"
+                                             : "guest quit");
+            }
+            if (action == XGRID2_RUN_END_QUIT) {
+                if (had_fatal && !host_quit) {
                     xgrid2_event_log(XGRID_EVENT_ERROR, "core",
                                      "The core stopped: %s", fatal);
                 }
+                atomic_store(&g_quit, 1);
+                break;
             }
-            atomic_store(&g_quit, 1);
-            break;
+            char err[512];
+            if (action == XGRID2_RUN_END_RELAUNCH) {
+                int fd = -1;
+                if (!core_open_inserted_disc(&fd, err, sizeof(err))) {
+                    core_teardown_run("the title's relaunch", false);
+                    nc_log("xgrid-xbased", "relaunch failed: %s", err);
+                    xgrid2_event_log(XGRID_EVENT_ERROR, "core",
+                                     "The core stopped: %s", err);
+                    atomic_store(&g_quit, 1);
+                    break;
+                }
+                core_teardown_run("the title's relaunch", true);
+                xgrid2_event_log(XGRID_EVENT_INFO, "core",
+                                 "The title requested a relaunch.");
+                if (!core_launch_run(fd, NULL, true, fd < 0, err,
+                                     sizeof(err))) {
+                    nc_kernel_handoff_drop();
+                    nc_log("xgrid-xbased", "relaunch failed: %s", err);
+                    xgrid2_event_log(XGRID_EVENT_ERROR, "core",
+                                     "The core stopped: %s", err);
+                    atomic_store(&g_quit, 1);
+                    break;
+                }
+                continue;
+            }
+            /* The guest returned to the firmware: boot the dashboard again
+             * in the same process. */
+            int fd = -1;
+            if (!core_open_inserted_disc(&fd, err, sizeof(err))) {
+                core_teardown_run("back to the dashboard", false);
+                nc_log("xgrid-xbased", "dashboard return failed: %s", err);
+                xgrid2_event_log(XGRID_EVENT_ERROR, "core",
+                                 "The core stopped: %s", err);
+                atomic_store(&g_quit, 1);
+                break;
+            }
+            core_teardown_run("back to the dashboard", false);
+            xgrid2_event_log(XGRID_EVENT_INFO, "core",
+                             "The title returned to the dashboard.");
+            if (!core_launch_run(fd, NULL, false, true, err, sizeof(err))) {
+                nc_log("xgrid-xbased", "dashboard return failed: %s", err);
+                xgrid2_event_log(XGRID_EVENT_ERROR, "core",
+                                 "The core stopped: %s", err);
+                atomic_store(&g_quit, 1);
+                break;
+            }
+            continue;
+        }
+        if (state == 1 && !g_run_mode_seen) {
+            g_run_mode_seen = true;
+            g_run_is_dashboard =
+                strcmp(g_core.kernel.image_path, NC_DASHBOARD_PATH) == 0;
         }
         if (state == 1 && !atomic_load(&g_title_id) && g_core.kernel.title_id != 0) {
             atomic_store(&g_title_id, g_core.kernel.title_id);
@@ -5092,7 +5216,7 @@ int main(int argc, char *argv[])
     xgrid2_record_shutdown();
     snapshot_worker_stop();
     xgrid2_xmu_wait();
-    core_teardown_run("xgrid fallback close");
+    core_teardown_run("xgrid fallback close", false);
     xgrid2_xmu_shutdown();
     nc_audio_close_wav();
     xgrid2_mods_free(&g_mods);

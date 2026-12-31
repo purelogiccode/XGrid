@@ -20,7 +20,9 @@ to edit it.
 
 With the secondary xbased core (Core2) selected, the page instead shows
 Core2's folder-backed memfs hard disk, `<data>/xemu/hdd`, and its browser for
-`Partition1` (E:) and `Partition2` (C:). Select a partition to browse folders,
+`Partition1` (E:) and `Partition2` (C:). `Partition2/xboxdash.xbe` is the
+dashboard Core2 boots with an empty tray when its manifest lists `dashboard`
+(patch 0038). Select a partition to browse folders,
 create folders, import or export individual files, rename and delete entries
 while the console is off, or use **Open HDD folder** for the host file manager.
 The browser uses FATX name validation, case-insensitive lookups, staged

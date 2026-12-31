@@ -55,6 +55,9 @@ public static class CoreFeature
     /// <summary>Live disc swap.</summary>
     public const string DiscSwap = "disc-swap";
 
+    /// <summary>Dashboard boot without a disc.</summary>
+    public const string Dashboard = "dashboard";
+
     /// <summary>Guest memory reads and writes.</summary>
     public const string GuestMemory = "guest-memory";
 
@@ -284,6 +287,9 @@ public sealed class CoreFeatureSet
 
     /// <summary>Gets a value indicating whether the core supports live disc swap.</summary>
     public bool SupportsDiscSwap => Has(CoreFeature.DiscSwap);
+
+    /// <summary>Gets a value indicating whether the core can boot the dashboard without a disc.</summary>
+    public bool SupportsDashboard => Has(CoreFeature.Dashboard);
 
     /// <summary>Gets a value indicating whether the core supports guest memory access.</summary>
     public bool SupportsGuestMemory => Has(CoreFeature.GuestMemory);
