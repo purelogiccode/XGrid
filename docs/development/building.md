@@ -312,8 +312,8 @@ pwsh -File scripts/build-native-xbased.ps1 -HostTests
 On Linux x86-64 the same `core/xgrid2` CMake project builds `XGridCore2` and
 `XGridCore2HostTests` with the system CMake, Ninja and clang toolchain against
 `wt-data/xbased-deps`; the host test target links libm on POSIX and covers the
-line and HTTP control listeners as well as the media service and protocol
-parsers.
+line and HTTP control listeners, the XGDI v5 shared-input mapping and seqlock
+paths, and the media service and protocol parsers.
 
 The xbased core's own HLE host tests build with the same CLANG64 toolchain and
 dependency checkout:

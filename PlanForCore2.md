@@ -347,9 +347,16 @@ return `ERR` with a stable status so the shell can degrade cleanly.
 - [x] Read the XGDI shared-input section on Windows: four pads, speed, rumble
   return, the shell publish timestamp inside each pad seqlock and the rolling
   shell-to-controller input delivery latency window reported through `STATS`.
-- [ ] Read and verify the XGDI v5 shared-input section on POSIX hosts (the
-  host has the shared-memory-file path and the same latency window; the
-  Windows host carries the verified gate).
+- [x] Read and verify the XGDI v5 shared-input section on POSIX hosts: the
+  mapping, pad seqlock reader, latency window, speed write and rumble tail live
+  in `core/xgrid2/xgrid2_xgdi.c`/`.h`; it opens a Windows named mapping or the
+  POSIX shared-memory file path the shell publishes. `XGridCore2HostTests`
+  creates each host's section and verifies header validation, startup skip,
+  odd mid-write retry, changed-sequence latency, speed clamping and rumble
+  writes on Windows and Linux. Rumble writes now complete an odd/even sequence
+  (previously a single increment left the shell reading an odd sequence after
+  the first change), so one-shot and continuous rumble changes become visible
+  immediately. The Linux WSL build and host tests pass against the same code.
 - [x] Mouse record and capture flag on the XGDI section: click-to-capture
   relative mouse mode in the `Console2` window, accumulated relative motion and
   five buttons in the record, consumed capture click, and release on Esc, focus

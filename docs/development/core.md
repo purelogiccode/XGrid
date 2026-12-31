@@ -531,16 +531,22 @@ environment variables `XGRID_FPS_OVERLAY`, `XGRID_DIAGNOSTIC_OVERLAY`,
 initial state. `XGridCore2HostTests` covers the option ranges, text formatting,
 rasterisation, placement and command parsing.
 
-Core2's XGDI input host implements the core-to-shell mouse record and capture
-flag in `core/xgrid2/xgrid2_mouse.c`. When the shell sets the capture request, a
-click in the `Console2` window takes relative mouse mode and is consumed;
-relative motion and the five buttons are written with the primary core's
-seqlock layout at offset 240, and Esc, focus loss or clearing the request
-releases the mouse. Core2's `input_read_xgdi()` reads the same 272-byte
-version 5 records and feeds the shared input delivery latency window, which
-`fill_stats()` reports through `STATS` version 11. `XGridCore2HostTests` covers
-fractional motion accumulation, button mapping, clamping, sequence updates,
-the latency window and invalid-section handling.
+Core2's XGDI input host lives in `core/xgrid2/xgrid2_xgdi.c` and `.h`: it opens
+the shell's 272-byte version 5 section (a Windows named mapping or the POSIX
+shared-memory file path), validates the header, reads the four pad records with
+the odd/even sequence check, records publish-to-poll latency in the rolling
+window reported through `STATS` version 11 and `fill_stats()`, writes the speed
+multiplier and updates each pad's rumble tail with an odd/even sequence.
+`core/xgrid2/xgrid2_mouse.c` implements the core-to-shell mouse record and
+capture flag: when the shell sets the capture request, a click in the
+`Console2` window takes relative mouse mode and is consumed, relative motion
+and the five buttons are written with the primary core's seqlock layout at
+offset 240, and Esc, focus loss or clearing the request releases the mouse.
+`XGridCore2HostTests` creates real Windows named mappings or POSIX
+shared-memory files and covers header validation, pad seqlock reads, startup
+skip, mid-write retry, latency updates, speed clamping, rumble writes, mouse
+fractional motion accumulation, button mapping and invalid-section handling on
+both host families.
 
 Core2's `Console2` window provides the same host hotkeys and window events as
 the primary core's game window. F6/F7/F9/P/F10 and Esc emit the coded

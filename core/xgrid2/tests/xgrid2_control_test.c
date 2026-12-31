@@ -25,6 +25,7 @@
 #include "xgrid2_server.h"
 #include "xgrid2_standalone.h"
 #include "xgrid2_state.h"
+#include "xgrid2_xgdi.h"
 #include "xgrid2_xmu.h"
 #include "xgrid-core/input/xgrid-input-latency.h"
 #include "xgrid-core/settings/xgrid-settings.h"
@@ -2482,6 +2483,242 @@ static void test_mouse_module(void)
     xgrid2_mouse_end(&bad);
 }
 
+typedef struct TestXgdiSection {
+    uint8_t *bytes;
+#ifdef _WIN32
+    HANDLE mapping;
+#else
+    int fd;
+    char path[512];
+#endif
+} TestXgdiSection;
+
+static bool test_xgdi_section_open(TestXgdiSection *section, const char *name)
+{
+    memset(section, 0, sizeof(*section));
+#ifndef _WIN32
+    section->fd = -1;
+#endif
+#ifdef _WIN32
+    section->mapping = CreateFileMappingA(
+        INVALID_HANDLE_VALUE, NULL, PAGE_READWRITE, 0, XGRID_INPUT_SIZE, name);
+    if (section->mapping == NULL) {
+        return false;
+    }
+    section->bytes = (uint8_t *)MapViewOfFile(
+        section->mapping, FILE_MAP_ALL_ACCESS, 0, 0, XGRID_INPUT_SIZE);
+    if (section->bytes == NULL) {
+        CloseHandle(section->mapping);
+        section->mapping = NULL;
+        return false;
+    }
+#else
+    snprintf(section->path, sizeof(section->path), "%s", name);
+    remove(name);
+    section->fd = open(name, O_CREAT | O_RDWR | O_TRUNC, 0600);
+    if (section->fd < 0) {
+        return false;
+    }
+    if (ftruncate(section->fd, (off_t)XGRID_INPUT_SIZE) != 0) {
+        close(section->fd);
+        section->fd = -1;
+        remove(name);
+        return false;
+    }
+    void *view = mmap(NULL, XGRID_INPUT_SIZE, PROT_READ | PROT_WRITE,
+                      MAP_SHARED, section->fd, 0);
+    if (view == MAP_FAILED) {
+        close(section->fd);
+        section->fd = -1;
+        remove(name);
+        return false;
+    }
+    section->bytes = (uint8_t *)view;
+#endif
+    memset(section->bytes, 0, XGRID_INPUT_SIZE);
+    return true;
+}
+
+static void test_xgdi_section_close(TestXgdiSection *section)
+{
+    if (section->bytes == NULL) {
+        return;
+    }
+#ifdef _WIN32
+    UnmapViewOfFile(section->bytes);
+    if (section->mapping != NULL) {
+        CloseHandle(section->mapping);
+        section->mapping = NULL;
+    }
+#else
+    munmap(section->bytes, XGRID_INPUT_SIZE);
+    if (section->fd >= 0) {
+        close(section->fd);
+        section->fd = -1;
+    }
+    if (section->path[0] != '\0') {
+        remove(section->path);
+        section->path[0] = '\0';
+    }
+#endif
+    section->bytes = NULL;
+}
+
+static uint16_t test_window_u16(const void *base, size_t offset)
+{
+    uint16_t value;
+    memcpy(&value, (const uint8_t *)base + offset, sizeof(value));
+    return value;
+}
+
+static void test_xgdi_module(void)
+{
+    const char *tmp = getenv("TEMP");
+    if (tmp == NULL || tmp[0] == '\0') {
+        tmp = getenv("TMPDIR");
+    }
+    if (tmp == NULL || tmp[0] == '\0') {
+        tmp = ".";
+    }
+    char name[512];
+#ifdef _WIN32
+    snprintf(name, sizeof(name), "Local\\XGridInputTest-%u", TEST_PID());
+#else
+    snprintf(name, sizeof(name), "%s/xgrid2-xgdi-test-%u.shm", tmp,
+             TEST_PID());
+#endif
+    TestXgdiSection section;
+    CHECK(test_xgdi_section_open(&section, name));
+    if (section.bytes == NULL) {
+        return;
+    }
+
+    Xgrid2Xgdi xgdi;
+    xgrid2_xgdi_init(&xgdi);
+    CHECK(!xgrid2_xgdi_ready(&xgdi));
+    CHECK(xgrid2_xgdi_section(&xgdi) == NULL);
+    CHECK(!xgrid2_xgdi_open(&xgdi, NULL));
+    CHECK(!xgrid2_xgdi_open(&xgdi, ""));
+    CHECK(!xgrid2_xgdi_open(&xgdi, "/xgrid2-missing-xgdi-section"));
+    CHECK(xgrid2_xgdi_open(&xgdi, name));
+    CHECK(xgrid2_xgdi_ready(&xgdi));
+    CHECK(xgrid2_xgdi_section(&xgdi) != NULL);
+    CHECK(xgrid2_xgdi_open(&xgdi, name));
+
+    const uint32_t words[XGRID2_XGDI_PAD_WORDS] = {
+        0x1111u, 0x2222u, 0x3333u, 0x4444u, 0x5555u, 0x6666u, 0x7777u};
+    uint32_t header[3] = {0x49444758u, XGRID_INPUT_VERSION,
+                          XGRID_INPUT_PADS};
+    memcpy(section.bytes, header, sizeof(header));
+    uint8_t *record = section.bytes + XGRID_INPUT_HEADER;
+    uint64_t publish = xgrid_input_host_ns();
+    uint32_t sequence = 2;
+    memcpy(record, words, sizeof(words));
+    memcpy(record + XGRID_INPUT_PUBLISH_OFFSET, &publish, sizeof(publish));
+    memcpy(record + XGRID_INPUT_SEQUENCE_OFFSET, &sequence,
+           sizeof(sequence));
+
+    Xgrid2XgdiPad pad;
+    CHECK(xgrid2_xgdi_read(&xgdi, 0, &pad));
+    CHECK(pad.valid && !pad.updated);
+    CHECK(pad.publish_ns == publish);
+    CHECK(memcmp(pad.words, words, sizeof(words)) == 0);
+    CHECK(!xgrid2_xgdi_read(&xgdi, XGRID_INPUT_PADS, &pad));
+    CHECK(!xgrid2_xgdi_read(NULL, 0, &pad));
+
+    /* The first sequence after open is the startup state, not latency. */
+    XGridInputLatencyStats stats;
+    xgrid2_xgdi_latency(&xgdi, &stats);
+    CHECK(stats.samples == 0);
+
+    uint64_t now = xgrid_input_host_ns();
+    uint64_t changed_publish = now > 2000000ull ? now - 2000000ull : now / 2;
+    uint32_t changed_words[XGRID2_XGDI_PAD_WORDS];
+    memcpy(changed_words, words, sizeof(changed_words));
+    changed_words[0] = 0x1234u;
+    sequence = 4;
+    memcpy(record, changed_words, sizeof(changed_words));
+    memcpy(record + XGRID_INPUT_PUBLISH_OFFSET, &changed_publish,
+           sizeof(changed_publish));
+    memcpy(record + XGRID_INPUT_SEQUENCE_OFFSET, &sequence,
+           sizeof(sequence));
+    CHECK(xgrid2_xgdi_read(&xgdi, 0, &pad));
+    CHECK(pad.valid && pad.updated && pad.words[0] == 0x1234u);
+    CHECK(pad.publish_ns == changed_publish);
+    xgrid2_xgdi_latency(&xgdi, &stats);
+    CHECK(stats.samples == 1);
+    CHECK(stats.last_us >= 1000u);
+
+    /* Same sequence is steady; an odd sequence is mid-write. */
+    CHECK(xgrid2_xgdi_read(&xgdi, 0, &pad));
+    CHECK(pad.valid && !pad.updated);
+    xgrid2_xgdi_latency(&xgdi, &stats);
+    CHECK(stats.samples == 1);
+    sequence = 5;
+    changed_words[0] = 0x2345u;
+    memcpy(record, changed_words, sizeof(changed_words));
+    memcpy(record + XGRID_INPUT_SEQUENCE_OFFSET, &sequence,
+           sizeof(sequence));
+    CHECK(!xgrid2_xgdi_read(&xgdi, 0, &pad));
+    sequence = 6;
+    memcpy(record + XGRID_INPUT_SEQUENCE_OFFSET, &sequence,
+           sizeof(sequence));
+    CHECK(xgrid2_xgdi_read(&xgdi, 0, &pad));
+    CHECK(pad.valid && pad.updated && pad.words[0] == 0x2345u);
+    xgrid2_xgdi_latency(&xgdi, &stats);
+    CHECK(stats.samples == 2);
+
+    /* Bad header magic: reads, speed and rumble are inert. */
+    uint32_t bad_magic = 0;
+    memcpy(section.bytes, &bad_magic, sizeof(bad_magic));
+    CHECK(!xgrid2_xgdi_read(&xgdi, 0, &pad));
+    CHECK(!xgrid2_xgdi_set_speed(&xgdi, 4));
+    CHECK(!xgrid2_xgdi_write_rumble(&xgdi, 0, 1, 2));
+    memcpy(section.bytes, header, sizeof(header));
+    bad_magic = XGRID_INPUT_VERSION + 1u;
+    memcpy(section.bytes + 4, &bad_magic, sizeof(bad_magic));
+    CHECK(!xgrid2_xgdi_read(&xgdi, 0, &pad));
+    memcpy(section.bytes, header, sizeof(header));
+
+    /* Speed clamps to 1..8 in the header's fourth word. */
+    CHECK(xgrid2_xgdi_set_speed(&xgdi, 4));
+    CHECK(test_window_u32(section.bytes, 12) == 4);
+    CHECK(xgrid2_xgdi_set_speed(&xgdi, 0));
+    CHECK(test_window_u32(section.bytes, 12) == 1);
+    CHECK(xgrid2_xgdi_set_speed(&xgdi, 99));
+    CHECK(test_window_u32(section.bytes, 12) == 8);
+
+    /* Rumble writes complete an odd/even seqlock and skip repeats. */
+    const size_t tail0 = XGRID_INPUT_HEADER + XGRID_INPUT_INPUT;
+    CHECK(xgrid2_xgdi_write_rumble(&xgdi, 0, 0x1234, 0x5678));
+    CHECK(test_window_u32(section.bytes, tail0 + 4) == 2);
+    CHECK(test_window_u16(section.bytes, tail0) == 0x1234);
+    CHECK(test_window_u16(section.bytes, tail0 + 2) == 0x5678);
+    CHECK(!xgrid2_xgdi_write_rumble(&xgdi, 0, 0x1234, 0x5678));
+    CHECK(test_window_u32(section.bytes, tail0 + 4) == 2);
+    CHECK(xgrid2_xgdi_write_rumble(&xgdi, 0, 0, 0xffff));
+    CHECK(test_window_u32(section.bytes, tail0 + 4) == 4);
+    CHECK(test_window_u16(section.bytes, tail0) == 0);
+    CHECK(test_window_u16(section.bytes, tail0 + 2) == 0xffff);
+    const size_t tail1 = XGRID_INPUT_HEADER + XGRID_INPUT_STRIDE +
+                         XGRID_INPUT_INPUT;
+    CHECK(xgrid2_xgdi_write_rumble(&xgdi, 1, 7, 9));
+    CHECK(test_window_u32(section.bytes, tail1 + 4) == 2);
+    CHECK(!xgrid2_xgdi_write_rumble(&xgdi, XGRID_INPUT_PADS, 1, 2));
+
+    /* Reopening an existing section resets tracking and keeps values. */
+    xgrid2_xgdi_close(&xgdi);
+    CHECK(!xgrid2_xgdi_ready(&xgdi));
+    CHECK(xgrid2_xgdi_open(&xgdi, name));
+    CHECK(xgrid2_xgdi_read(&xgdi, 0, &pad));
+    CHECK(pad.valid && !pad.updated);
+    CHECK(xgrid2_xgdi_write_rumble(&xgdi, 0, 0x1111, 0x2222));
+    CHECK(test_window_u32(section.bytes, tail0 + 4) == 6);
+    xgrid2_xgdi_destroy(&xgdi);
+
+    test_xgdi_section_close(&section);
+}
+
 static void test_input_latency_window(void)
 {
     XGridInputLatencyWindow window;
@@ -4220,6 +4457,7 @@ int main(void)
     test_input_module();
     test_input_latency_window();
     test_mouse_module();
+    test_xgdi_module();
     test_pad_mapping();
     test_standalone_mapping();
     test_frame_hash();

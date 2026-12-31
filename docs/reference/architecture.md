@@ -413,9 +413,9 @@ immediately at start, so the core never reads uninitialized state. The core
 writes the speed multiplier in the header so the shell can mirror a pace
 changed by the core's own `Space` handling, not only one requested by the
 shell. The core also writes each XID output report's left and right actuator
-strengths into the pad's output tail; the shell applies them to the matching
-host pad (SDL or XInput) and stops vibration when the machine pauses, the
-binding changes or the window loses focus.
+strengths into the pad's output tail with an odd/even sequence; the shell
+applies them to the matching host pad (SDL or XInput) and stops vibration when
+the machine pauses, the binding changes or the window loses focus.
 
 When the shell's mouse stick or mouse buttons are active it sets the capture
 request flag. A click in the core game window then takes relative mouse mode;
@@ -427,8 +427,10 @@ input events; the shell owns the pad report it publishes back.
 
 The core reads the section only when the input sink is configured. It binds a
 controller to every port the keyboard did not take, so all four records reach the
-guest; the bindings are not persisted. The sink is used on Windows, Linux and
-macOS for normal Xbox launches: the shell maps host gamepads (SDL3 on every
+guest; the bindings are not persisted. Core2's implementation is
+`core/xgrid2/xgrid2_xgdi.c`, which opens the named section on Windows or the
+shared-memory file path on POSIX and uses the same seqlock and latency rules.
+The sink is used on Windows, Linux and macOS for normal Xbox launches: the shell maps host gamepads (SDL3 on every
 host, including DirectInput/HID PlayStation pads, with native XInput fallback
 on Windows) and publishes all four ports. A Chihiro launch leaves the sink
 empty because the cabinet reads its controls through the core's SDL path.

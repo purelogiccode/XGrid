@@ -30,6 +30,7 @@
 #include "xgrid2_server.h"
 #include "xgrid2_standalone.h"
 #include "xgrid2_state.h"
+#include "xgrid2_xgdi.h"
 #include "xgrid2_xmu.h"
 #include "xgrid-core/abi/xgrid-core.h"
 #include "xgrid-core/display/xgrid-display.h"
@@ -380,14 +381,7 @@ static void present_pace_after(bool presented)
 }
 
 /* ------------------------------------------------------------------ input */
-static uint8_t *g_input_buf;
-static uint32_t g_rumble_seq[4];
-static bool g_input_ready;
-static uint32_t g_rumble_l[4], g_rumble_r[4];
-static pthread_mutex_t g_input_latency_lock = PTHREAD_MUTEX_INITIALIZER;
-static XGridInputLatencyWindow g_input_latency;
-static uint32_t g_input_sequence[XGRID_INPUT_PADS];
-static bool g_input_sequence_seen[XGRID_INPUT_PADS];
+static Xgrid2Xgdi g_xgdi;
 static Xgrid2Mouse g_mouse;
 static Xgrid2LightgunState g_lightgun[XGRID_INPUT_PADS];
 static Xgrid2SbcPointerState g_sbc_pointer[XGRID_INPUT_PADS];
@@ -401,55 +395,19 @@ typedef struct StandaloneGamepad {
 
 static StandaloneGamepad g_standalone_gamepads[XGRID_INPUT_PADS];
 static bool g_standalone_gamepads_ready;
-#ifdef _WIN32
-static HANDLE g_input_map;
-#else
-static int g_input_fd = -1;
-#endif
 
 static void input_open(void)
 {
+    xgrid2_xgdi_init(&g_xgdi);
     const char *name = getenv("XGRID_INPUT_SHM");
     if (!name || !name[0]) {
         return;
     }
-#ifdef _WIN32
-    g_input_map = OpenFileMappingA(FILE_MAP_READ | FILE_MAP_WRITE, FALSE, name);
-    if (!g_input_map) {
-        nc_log("xgrid-xbased", "input: cannot open section %s", name);
+    if (!xgrid2_xgdi_open(&g_xgdi, name)) {
+        nc_log("xgrid-xbased", "input: cannot open or map section %s", name);
         return;
     }
-    g_input_buf = (uint8_t *)MapViewOfFile(g_input_map, FILE_MAP_READ | FILE_MAP_WRITE, 0, 0, 0);
-    if (!g_input_buf) {
-        nc_log("xgrid-xbased", "input: cannot map section %s", name);
-        CloseHandle(g_input_map);
-        g_input_map = NULL;
-        return;
-    }
-#else
-    g_input_fd = open(name, O_RDWR | O_CLOEXEC);
-    if (g_input_fd < 0) {
-        nc_log("xgrid-xbased", "input: cannot open %s", name);
-        return;
-    }
-    struct stat st;
-    if (fstat(g_input_fd, &st) != 0 || st.st_size < XGRID_INPUT_SIZE) {
-        close(g_input_fd);
-        g_input_fd = -1;
-        nc_log("xgrid-xbased", "input: section %s is too small", name);
-        return;
-    }
-    void *view = mmap(NULL, XGRID_INPUT_SIZE, PROT_READ | PROT_WRITE, MAP_SHARED, g_input_fd, 0);
-    if (view == MAP_FAILED) {
-        close(g_input_fd);
-        g_input_fd = -1;
-        nc_log("xgrid-xbased", "input: cannot map %s", name);
-        return;
-    }
-    g_input_buf = (uint8_t *)view;
-#endif
-    g_input_ready = true;
-    xgrid2_mouse_init(&g_mouse, g_input_buf);
+    xgrid2_mouse_init(&g_mouse, xgrid2_xgdi_section(&g_xgdi));
     nc_log("xgrid-xbased", "input: XGDI section %s", name);
 }
 
@@ -500,26 +458,7 @@ static void input_close(void)
 {
     mouse_capture_release(NULL);
     xgrid2_mouse_init(&g_mouse, NULL);
-    if (g_input_buf) {
-#ifdef _WIN32
-        UnmapViewOfFile(g_input_buf);
-#else
-        munmap(g_input_buf, XGRID_INPUT_SIZE);
-#endif
-        g_input_buf = NULL;
-    }
-#ifdef _WIN32
-    if (g_input_map) {
-        CloseHandle(g_input_map);
-        g_input_map = NULL;
-    }
-#else
-    if (g_input_fd >= 0) {
-        close(g_input_fd);
-        g_input_fd = -1;
-    }
-#endif
-    g_input_ready = false;
+    xgrid2_xgdi_destroy(&g_xgdi);
 }
 
 static void overlay_capture_pad(unsigned pad, uint32_t buttons, int32_t lx,
@@ -647,11 +586,7 @@ static void input_after_state_load(void)
 
 static void input_read_xgdi(void)
 {
-    if (!g_input_ready) {
-        return;
-    }
-    volatile uint32_t *hdr = (volatile uint32_t *)g_input_buf;
-    if (hdr[0] != XGRID_INPUT_MAGIC || hdr[1] != XGRID_INPUT_VERSION) {
+    if (!xgrid2_xgdi_ready(&g_xgdi)) {
         return;
     }
     Xgrid2PadPointer pointer;
@@ -662,61 +597,20 @@ static void input_read_xgdi(void)
     }
     const int64_t now_ms = (int64_t)(mono_ns() / 1000000ull);
     for (unsigned i = 0; i < XGRID_INPUT_PADS; i++) {
-        uint8_t *rec = g_input_buf + XGRID_INPUT_HEADER + i * XGRID_INPUT_STRIDE;
-        volatile uint32_t *w = (volatile uint32_t *)rec;
-        uint32_t before = w[XGRID_INPUT_SEQUENCE_OFFSET / 4u];
-        if (before & 1u) {
+        Xgrid2XgdiPad pad;
+        if (!xgrid2_xgdi_read(&g_xgdi, i, &pad)) {
             continue;
         }
-        uint32_t words[XGRID2_PAD_WORDS];
-        for (unsigned k = 0; k < XGRID2_PAD_WORDS; k++) {
-            words[k] = w[k];
-        }
-        uint64_t publish_ns = 0;
-        memcpy(&publish_ns, rec + XGRID_INPUT_PUBLISH_OFFSET,
-               sizeof(publish_ns));
-        uint32_t after = w[XGRID_INPUT_SEQUENCE_OFFSET / 4u];
-        if (before != after) {
-            continue;
-        }
-        if (after != 0 && !g_input_sequence_seen[i]) {
-            /* The startup state predates the emulation loop; skip it. */
-            g_input_sequence_seen[i] = true;
-            g_input_sequence[i] = after;
-        }
-        else if (after != 0 && after != g_input_sequence[i]) {
-            g_input_sequence[i] = after;
-            pthread_mutex_lock(&g_input_latency_lock);
-            (void)xgrid_input_latency_add(&g_input_latency, publish_ns,
-                                          xgrid_input_host_ns());
-            pthread_mutex_unlock(&g_input_latency_lock);
-        }
-        input_apply_words(i, words, &pointer, now_ms);
-
+        input_apply_words(i, pad.words, &pointer, now_ms);
         uint16_t l = 0, r = 0;
         nc_pad_rumble(i, &l, &r);
-        if (l != g_rumble_l[i] || r != g_rumble_r[i]) {
-            g_rumble_l[i] = l;
-            g_rumble_r[i] = r;
-            volatile uint16_t *tail = (volatile uint16_t *)(rec + XGRID_INPUT_INPUT);
-            tail[0] = l;
-            tail[1] = r;
-            g_rumble_seq[i]++;
-            volatile uint32_t *tail_seq =
-                (volatile uint32_t *)(rec + XGRID_INPUT_INPUT + 4u);
-            *tail_seq = g_rumble_seq[i];
-        }
+        (void)xgrid2_xgdi_write_rumble(&g_xgdi, i, l, r);
     }
 }
 
 static void input_set_speed(unsigned speed)
 {
-    if (g_input_ready && g_input_buf) {
-        volatile uint32_t *hdr = (volatile uint32_t *)g_input_buf;
-        if (hdr[0] == XGRID_INPUT_MAGIC && hdr[1] == XGRID_INPUT_VERSION) {
-            hdr[3] = speed;
-        }
-    }
+    (void)xgrid2_xgdi_set_speed(&g_xgdi, speed);
 }
 
 static void input_keyboard_words(const bool *k,
@@ -828,7 +722,7 @@ static void input_standalone_scan(void)
 
 static void input_standalone_open(void)
 {
-    if (g_input_buf != NULL) {
+    if (xgrid2_xgdi_ready(&g_xgdi)) {
         return;
     }
     if (!SDL_InitSubSystem(SDL_INIT_GAMEPAD)) {
@@ -1336,9 +1230,7 @@ static void fill_stats(XGridCoreStatsEx *stats)
         xgrid2_frame_limit_resolve(limit, atomic_load(&g_display_hz));
 
     XGridInputLatencyStats input_latency;
-    pthread_mutex_lock(&g_input_latency_lock);
-    xgrid_input_latency_snapshot(&g_input_latency, &input_latency);
-    pthread_mutex_unlock(&g_input_latency_lock);
+    xgrid2_xgdi_latency(&g_xgdi, &input_latency);
     stats->input_latency_samples = input_latency.samples;
     stats->input_latency_p50_us = input_latency.p50_us;
     stats->input_latency_p95_us = input_latency.p95_us;
@@ -4944,7 +4836,7 @@ int main(int argc, char *argv[])
         }
 
         /* pads: the shell's section when present, else keyboard and SDL pads */
-        if (g_input_buf) {
+        if (xgrid2_xgdi_ready(&g_xgdi)) {
             input_read_xgdi();
         } else {
             input_standalone_poll();
