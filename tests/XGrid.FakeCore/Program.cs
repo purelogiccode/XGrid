@@ -247,34 +247,51 @@ internal static class Program
 
                 return "OK";
             case "EVENTS":
-                if (!state.EventSent
-                    && uint.TryParse(
+                if (!state.EventSent)
+                {
+                    var events = new List<string>();
+                    if (uint.TryParse(
                         Environment.GetEnvironmentVariable("XGRID_FAKE_EVENT_CODE"),
                         NumberStyles.Integer,
                         CultureInfo.InvariantCulture,
                         out uint eventCode))
-                {
-                    state.EventSent = true;
-                    int eventValue = unchecked((int)ReadUInt(
-                        "XGRID_FAKE_EVENT_VALUE",
-                        0));
-                    string subsystem =
-                        Environment.GetEnvironmentVariable("XGRID_FAKE_EVENT_SUBSYSTEM") ?? "disc";
-                    string message =
-                        Environment.GetEnvironmentVariable("XGRID_FAKE_EVENT_MESSAGE")
-                        ?? "The game is waiting for the next disc.";
-                    string eventJson =
-                        "[{\"version\":1,\"type\":1,\"level\":0,\"sequence\":1,"
-                        + "\"timestampMs\":1,\"value\":"
-                        + eventValue.ToString(CultureInfo.InvariantCulture)
-                        + ",\"code\":"
-                        + eventCode.ToString(CultureInfo.InvariantCulture)
-                        + ",\"subsystem\":"
-                        + JsonString(subsystem)
-                        + ",\"message\":"
-                        + JsonString(message)
-                        + "}]";
-                    return "OK " + Encode(eventJson);
+                    {
+                        int eventValue = unchecked((int)ReadUInt(
+                            "XGRID_FAKE_EVENT_VALUE",
+                            0));
+                        string subsystem =
+                            Environment.GetEnvironmentVariable("XGRID_FAKE_EVENT_SUBSYSTEM") ?? "disc";
+                        string message =
+                            Environment.GetEnvironmentVariable("XGRID_FAKE_EVENT_MESSAGE")
+                            ?? "The game is waiting for the next disc.";
+                        events.Add(
+                            "{\"version\":1,\"type\":1,\"level\":0,\"sequence\":1,"
+                            + "\"timestampMs\":1,\"value\":"
+                            + eventValue.ToString(CultureInfo.InvariantCulture)
+                            + ",\"code\":"
+                            + eventCode.ToString(CultureInfo.InvariantCulture)
+                            + ",\"subsystem\":"
+                            + JsonString(subsystem)
+                            + ",\"message\":"
+                            + JsonString(message)
+                            + "}");
+                    }
+
+                    if (ReadFlag("XGRID_FAKE_STATS_TICK"))
+                    {
+                        int sequence = events.Count + 1;
+                        events.Add(
+                            "{\"version\":1,\"type\":1,\"level\":0,\"sequence\":"
+                            + sequence.ToString(CultureInfo.InvariantCulture)
+                            + ",\"timestampMs\":100,\"value\":100,\"code\":11,"
+                            + "\"subsystem\":\"stats\",\"message\":\"stats tick\"}");
+                    }
+
+                    if (events.Count > 0)
+                    {
+                        state.EventSent = true;
+                        return "OK " + Encode("[" + string.Join(",", events) + "]");
+                    }
                 }
 
                 return "OK " + Encode("[]");
@@ -293,6 +310,21 @@ internal static class Program
                 Console.Error.WriteLine("fake-core-config: " + line);
                 Console.Error.Flush();
                 return "OK";
+            case "MEMORY":
+                if (parts.Length >= 2 && string.Equals(parts[1], "SIZE", StringComparison.Ordinal))
+                {
+                    return "OK 67108864";
+                }
+
+                if (parts.Length >= 4 && string.Equals(parts[1], "WRITE", StringComparison.Ordinal))
+                {
+                    Console.Error.WriteLine("fake-core-memory: " + line);
+                    Console.Error.Flush();
+                    return "OK";
+                }
+
+                state.Error = "Unknown memory command.";
+                return "ERR -2";
             case "SNAPSHOT":
                 return HandleSnapshot(parts, state);
             case "DISC":

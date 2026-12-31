@@ -75,7 +75,10 @@ folder.
 The global **Apply patches at launch** switch in Settings > Titles gates
 automatic application when a game starts. The per-file toggles decide which
 enabled files run. **Apply now** is an explicit manual action and still works
-when the launch switch is off.
+when the launch switch is off. With Core2's in-process title changes, the
+matching title's patch files are also loaded for a disc launched from the guest
+dashboard or a title that relaunches itself, and the pending set is cleared
+when the dashboard returns.
 
 Toggles are saved in:
 

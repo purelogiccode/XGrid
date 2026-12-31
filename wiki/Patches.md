@@ -60,7 +60,10 @@ author, description, notes, write count, apply order and conflict status. Each
 file has its own toggle. **Apply now** applies the enabled, conflict-free patches
 to the running title. The global **Apply patches at launch** switch gates
 automatic application; per-file toggles decide which files run. **Apply now**
-still works when the launch switch is off.
+still works when the launch switch is off. With Core2's in-process title
+changes, the matching title's patches are also loaded for a disc launched from
+the guest dashboard or a relaunch, and the pending set is cleared on dashboard
+return.
 
 Toggles live in `<data>/xemu/xgrid-patches.json`, keyed by file name. A patch edit
 does not reset its toggle, and a corrupt sidecar falls back to each file's

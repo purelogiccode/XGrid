@@ -2997,6 +2997,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
         ApplySessionInput(SessionInputFor(game));
         EmulatorSettings effective = ResolveEffectiveSettings(game, consumeRestartRenderer: false);
+        BeginTitlePatches(game, effective);
         _ = _core.TrySetPresentationFilter(effective.Filter);
         _ = _core.TrySetFrameRateLimit(effective.Graphics.FrameRateLimit);
         _ = _core.TrySetFrameSkip(effective.Graphics.FrameSkip);

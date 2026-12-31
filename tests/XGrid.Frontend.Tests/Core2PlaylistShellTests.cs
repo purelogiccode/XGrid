@@ -639,6 +639,93 @@ public sealed class Core2PlaylistShellTests : IDisposable
     }
 
     [Fact]
+    public void GuestTitleChange_AppliesPerTitlePatches()
+    {
+        const uint titleId = 0x4D530004u;
+        File.WriteAllText(
+            Path.Combine(_directory, "cores", CoreCapabilities.FileName),
+            """{"core":"xbased","version":"1.4.10","build":"abc123","renderers":["VULKAN"],"audioDrivers":["sdl"],"features":["playback","present","input","stats","guest-memory","dashboard"]}""");
+        string patches = Path.Combine(_directory, "patches");
+        Directory.CreateDirectory(patches);
+        File.WriteAllText(
+            Path.Combine(patches, "runtime.json"),
+            """
+            {
+              "titleId": "4D530004",
+              "name": "Runtime patch",
+              "writes": [
+                { "address": "0x00100000", "bytes": "90 90" }
+              ]
+            }
+            """);
+        string gamesDirectory = Path.Combine(_directory, "games");
+        Directory.CreateDirectory(gamesDirectory);
+        string disc = Path.Combine(gamesDirectory, "Halo.iso");
+        File.WriteAllBytes(disc, [1, 2, 3]);
+        var store = new SettingsStore(_directory);
+        EmulatorSettings settings = store.Load();
+        settings.LibraryFolders = [gamesDirectory];
+        settings.LibraryTitleIds[EmulatorSettings.NormalizeTitleKey(disc)] = titleId;
+        settings.ResumeStateOnStart = false;
+        settings.SaveStateOnExit = false;
+        settings.ApplyPatches = true;
+        store.Save(settings);
+
+        using var environment = new EnvironmentScope(
+            ("XGRID_FAKE_EVENT_CODE", "19"),
+            ("XGRID_FAKE_EVENT_VALUE", "0x" + titleId.ToString("X8", CultureInfo.InvariantCulture)),
+            ("XGRID_FAKE_EVENT_SUBSYSTEM", "core"),
+            ("XGRID_FAKE_EVENT_MESSAGE", "Program running: Halo"),
+            ("XGRID_FAKE_TITLE_ID", "0x" + titleId.ToString("X8", CultureInfo.InvariantCulture)),
+            ("XGRID_FAKE_STATS_TICK", "1"));
+        _headless.Run(() =>
+        {
+            var shell = new MainWindowViewModel();
+            try
+            {
+                string portPath = Path.Combine(_directory, "xemu", "xgrid-control.port");
+                string logPath = Path.Combine(_directory, "xemu", "xgrid.log");
+                _ = shell.Library.RefreshAsync();
+                WaitFor(
+                    shell,
+                    static value => value.Library.Games.Any(item => item.Game.TitleId == titleId),
+                    "The library scan did not load the test title.");
+
+                shell.StartGameCommand.Execute(null);
+                WaitForLog(
+                    portPath,
+                    logPath,
+                    "--dashboard none",
+                    "The fake Core2 did not receive the dashboard launch arguments.");
+                WaitFor(
+                    shell,
+                    static value => value.IsRunning && value.CurrentGame?.TitleId == titleId,
+                    "The shell did not follow the guest title change.");
+                WaitForLog(
+                    portPath,
+                    logPath,
+                    "fake-core-memory: MEMORY WRITE 1048576 kJA=",
+                    "The shell did not apply the per-title patch.");
+                WaitFor(
+                    shell,
+                    static value => value.LogEntries.Any(
+                        entry => entry.Message.Contains(
+                            "Applied per-title patch 'Runtime patch' (1 write(s)).",
+                            StringComparison.Ordinal)),
+                    "The shell did not report the applied per-title patch.");
+
+                shell.StopSessionCommand.Execute(null);
+                WaitForStop(shell, "The fake Core2 did not stop.");
+                return true;
+            }
+            finally
+            {
+                shell.Dispose();
+            }
+        });
+    }
+
+    [Fact]
     public void LivePresentModeAndHdrChange_UsesConfigSet_OnCore2()
     {
         File.WriteAllText(

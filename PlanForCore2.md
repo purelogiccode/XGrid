@@ -277,7 +277,8 @@ return `ERR` with a stable status so the shell can degrade cleanly.
   matching library title, starts or completes play-history and play-time
   sessions, applies the matching title's live-tunable input profile and
   picture/pacing overrides (restoring the global values on dashboard return),
-  and restores the dashboard view without stopping the core.
+  loads its per-title patch files for automatic application, and restores the
+  dashboard view without stopping the core.
   `XGridCore2HostTests`, the fake-core shell tests and the launch-plan tests
   cover the CLI, session decision, argument mapping, validation, feature gate
   and shell title/dashboard following; a live dashboard smoke boots from a
