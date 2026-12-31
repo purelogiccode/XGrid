@@ -177,7 +177,7 @@ internal sealed class RemotePresentation
 
     /// <summary>
     /// Selects the Vulkan swapchain presentation mode through the core's
-    /// runtime settings (Core2 rebuilds its swapchain on the next frame).
+    /// runtime settings (both cores rebuild their swapchain on the next frame).
     /// </summary>
     public bool TrySetPresentMode(string? mode)
     {

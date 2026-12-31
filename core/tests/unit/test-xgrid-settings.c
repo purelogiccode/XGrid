@@ -245,6 +245,7 @@ static void test_environment(void)
     g_setenv("XGRID_FXAA", "on", TRUE);
     g_setenv("XGRID_CROP_LEFT", "12", TRUE);
     g_setenv("XGRID_DOWNSAMPLE", "2", TRUE);
+    g_setenv("XGRID_PRESENT_MODE", "vsync", TRUE);
     g_assert_cmpint(
         xgrid_setting_get(XGRID_SETTING_PRESENT_FPS_LIMIT, &source), ==, 60);
     g_assert_cmpint(source, ==, XGRID_SETTING_ENVIRONMENT);
@@ -260,6 +261,20 @@ static void test_environment(void)
         xgrid_setting_get(XGRID_SETTING_PRESENT_CROP_LEFT, &source), ==, 12);
     g_assert_cmpint(
         xgrid_setting_get(XGRID_SETTING_PRESENT_DOWNSAMPLE, &source), ==, 2);
+    g_assert_cmpint(
+        xgrid_setting_get(XGRID_SETTING_PRESENT_MODE, &source), ==, 1);
+    g_assert_cmpint(source, ==, XGRID_SETTING_ENVIRONMENT);
+    /* A live command-layer change overrides the initial environment value. */
+    g_assert_true(xgrid_setting_set(XGRID_SETTING_PRESENT_MODE, 2,
+                                    XGRID_SETTING_COMMAND));
+    g_assert_cmpint(
+        xgrid_setting_get(XGRID_SETTING_PRESENT_MODE, &source), ==, 2);
+    g_assert_cmpint(source, ==, XGRID_SETTING_COMMAND);
+    g_assert_true(xgrid_setting_clear(XGRID_SETTING_PRESENT_MODE,
+                                      XGRID_SETTING_COMMAND));
+    g_assert_cmpint(
+        xgrid_setting_get(XGRID_SETTING_PRESENT_MODE, &source), ==, 1);
+    g_assert_cmpint(source, ==, XGRID_SETTING_ENVIRONMENT);
 
     /* An invalid value is ignored instead of becoming zero. */
     g_setenv("XGRID_ANISOTROPY", "3", TRUE);

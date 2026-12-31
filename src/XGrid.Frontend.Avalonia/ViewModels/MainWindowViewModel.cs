@@ -2211,19 +2211,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             && (!string.Equals(previousPresentMode, liveSettings.Graphics.PresentMode, StringComparison.OrdinalIgnoreCase)
                 || previousVsync != liveSettings.Graphics.VSync))
         {
-            if (ActiveCoreFeatures.IsSecondaryCore)
+            string mode = LivePresentMode(
+                liveSettings.Graphics,
+                ActiveCoreFeatures.SupportsAdvancedPresentModes);
+            if (!_core.TrySetPresentMode(mode))
             {
-                string mode = Core2LivePresentMode(
-                    liveSettings.Graphics,
-                    ActiveCoreFeatures.SupportsAdvancedPresentModes);
-                if (!_core.TrySetPresentMode(mode))
-                {
-                    AddLog(LogLevel.Info, "The presentation mode applies on the next launch for a running core.");
-                }
-            }
-            else
-            {
-                AddLog(LogLevel.Info, "The presentation mode applies on the next launch for a separate core process.");
+                AddLog(LogLevel.Info, "The presentation mode applies on the next launch for a running core.");
             }
         }
 
@@ -3076,33 +3069,30 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         {
             _ = _core.TrySetFullscreenExclusive(effective.Graphics.FullscreenExclusive);
         }
-        if (ActiveCoreFeatures.IsSecondaryCore)
+        string presentMode = LivePresentMode(
+            effective.Graphics,
+            ActiveCoreFeatures.SupportsAdvancedPresentModes);
+        _ = _core.TrySetPresentMode(presentMode);
+        if (ActiveCoreFeatures.IsSecondaryCore && ActiveCoreFeatures.SupportsHdr)
         {
-            string presentMode = Core2LivePresentMode(
-                effective.Graphics,
-                ActiveCoreFeatures.SupportsAdvancedPresentModes);
-            _ = _core.TrySetPresentMode(presentMode);
-            if (ActiveCoreFeatures.SupportsHdr)
-            {
-                bool hdr = effective.Graphics.Hdr;
-                (int paperWhite, int peakWhite) = ResolveHdrWhitePoints(effective.Graphics, hdr);
-                _ = _core.TrySetHdr(
-                    hdr,
-                    effective.Graphics.HdrFormat,
-                    paperWhite,
-                    peakWhite,
-                    effective.Graphics.HdrToneMap);
-            }
+            bool hdr = effective.Graphics.Hdr;
+            (int paperWhite, int peakWhite) = ResolveHdrWhitePoints(effective.Graphics, hdr);
+            _ = _core.TrySetHdr(
+                hdr,
+                effective.Graphics.HdrFormat,
+                paperWhite,
+                peakWhite,
+                effective.Graphics.HdrToneMap);
         }
     }
 
     /// <summary>
-    /// Maps the shell's presentation mode and VSync toggle to the Core2
+    /// Maps the shell's presentation mode and VSync toggle to the core
     /// present mode applied live. Auto follows VSync as FIFO or immediate.
     /// </summary>
     /// <param name="graphics">Effective graphics settings.</param>
     /// <param name="advancedSupported">True when the manifest lists the advanced present modes.</param>
-    private static string Core2LivePresentMode(GraphicsSettings graphics, bool advancedSupported)
+    private static string LivePresentMode(GraphicsSettings graphics, bool advancedSupported)
     {
         string mode = graphics.PresentMode.Trim().ToLowerInvariant();
         return mode switch

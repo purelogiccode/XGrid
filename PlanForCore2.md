@@ -209,7 +209,9 @@ return `ERR` with a stable status so the shell can degrade cleanly.
   live presentation mode and HDR changes through `CONFIG SET present.mode` and
   `CONFIG SET present.hdr*` when the manifest lists `present-mode-advanced` and
   `hdr`. The shell also maps the Vertical sync toggle in Auto mode to explicit
-  `vsync`/`immediate` values and applies it live with the presentation mode.
+  `vsync`/`immediate` values and applies it live with the presentation mode on
+  both cores; the primary Vulkan presenter rebuilds its swapchain when the
+  requested present mode changes (xemu patch 0270).
   `XGridCore2HostTests` covers the parser, resolver layers, JSON, strings and
   config events; `scripts/core2-smoke.ps1` verifies `CONFIG` over HTTP.
 - [x] Optional HTTP control transport: `core/xgrid2/xgrid2_http.c` starts

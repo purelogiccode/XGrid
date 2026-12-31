@@ -112,7 +112,8 @@ Known platform limits:
   `audio-volume`; a backend change still applies on the next launch. The
   primary core also applies `AUDIO VOLUME` live.
 - Both cores apply aspect ratio and fit mode changes live through
-  `DISPLAY ASPECT` (Core2 requires `present-aspect-fit`) and exclusive-fullscreen
+  `DISPLAY ASPECT` (Core2 requires `present-aspect-fit`), presentation mode and
+  Vertical sync changes live through `present.mode`, and exclusive-fullscreen
   preference changes live through `WINDOW EXCLUSIVE` (Core2 requires
   `exclusive-fullscreen-live`).
 - Core2 boots the Xbox dashboard from its `xemu/hdd` folder with no disc when its

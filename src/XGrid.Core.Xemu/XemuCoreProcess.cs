@@ -194,8 +194,11 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
 
     /// <summary>
     /// Applies the optional runtime environment overrides that have no TOML
-    /// key: the media read-ahead depth, an explicit librashader library and
-    /// the primary core's armed trainer selection file.
+    /// key: the media read-ahead depth, the initial Vulkan presentation mode,
+    /// an explicit librashader library and the primary core's armed trainer
+    /// selection file. The presentation mode travels through the environment
+    /// rather than <c>-xgrid-config</c> so a live <c>CONFIG SET present.mode</c>
+    /// command-layer change can override it.
     /// </summary>
     /// <param name="startInfo">Process start information to update.</param>
     /// <param name="settings">Launch settings.</param>
@@ -207,6 +210,11 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
         ArgumentNullException.ThrowIfNull(settings);
         startInfo.Environment["XGRID_MEDIA_READAHEAD"] =
             settings.MediaReadahead.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        string presentMode = settings.PresentMode.Trim().ToLowerInvariant();
+        startInfo.Environment["XGRID_PRESENT_MODE"] = presentMode is
+            "vsync" or "mailbox" or "immediate" or "vrr"
+            ? presentMode
+            : "auto";
         if (!string.IsNullOrWhiteSpace(settings.ShaderRuntimePath))
         {
             startInfo.Environment["XGRID_LIBRASHADER"] = settings.ShaderRuntimePath;
@@ -304,12 +312,6 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
             {
                 arguments.Add("-S");
             }
-        }
-
-        if (!string.Equals(settings.PresentMode, "auto", StringComparison.Ordinal))
-        {
-            arguments.Add("-xgrid-config");
-            arguments.Add("present.mode=" + settings.PresentMode);
         }
 
         if (settings.Hdr && string.Equals(settings.Renderer, "VULKAN", StringComparison.Ordinal))

@@ -385,16 +385,19 @@ apply on the next presented frame.
 
 The presentation-only keys `present.mode`, `present.hdr-mode`,
 `present.paper-white`, `present.peak-white` and `present.tone-map` are launch
-arguments; they are not written to `xemu.toml`. `present.mode` selects the
-Vulkan swapchain mode, and `present.hdr-mode` selects the HDR output: `0` off,
-`1` HDR10 or `2` scRGB. The paper and peak white levels are nits.
-`present.tone-map` selects `clip` (highlights clip at peak white) or `soft`
-(highlights roll off smoothly below peak white). The older `present.hdr`
-boolean is still accepted as an alias for HDR10. HDR falls back to the other
-HDR format or to SDR when the surface does not list a matching format. Core2
-also accepts these keys through `CONFIG SET` while a title runs, which the
-shell uses for live presentation mode and HDR changes when the manifest lists
-`present-mode-advanced` and `hdr`.
+options rather than `xemu.toml` keys. The shell passes the primary core's
+initial `present.mode` through `XGRID_PRESENT_MODE` so a live `CONFIG SET
+present.mode` command-layer change can override it; the HDR keys use
+`-xgrid-config`. `present.mode` selects the Vulkan swapchain mode, and
+`present.hdr-mode` selects the HDR output: `0` off, `1` HDR10 or `2` scRGB.
+The paper and peak white levels are nits. `present.tone-map` selects `clip`
+(highlights clip at peak white) or `soft` (highlights roll off smoothly below
+peak white). The older `present.hdr` boolean is still accepted as an alias for
+HDR10. HDR falls back to the other HDR format or to SDR when the surface does
+not list a matching format. Both cores accept `present.mode` through `CONFIG
+SET` while a title runs and apply it live; Core2 also accepts the HDR keys live
+when its manifest lists `present-mode-advanced` and `hdr` (the primary core
+keeps HDR launch-only).
 
 ### Vulkan debug overrides
 
@@ -561,7 +564,7 @@ relaunches and returns to the dashboard (patch 0038). A Core2 manifest without
 | `XGRID_TEXTURE_PACKS_FILE` | Enabled texture pack folder list written per launch (`xemu/xgrid-texture-packs.txt`), one absolute pack folder per line. Both cores index `<16-hex-hash>.png`/`.dds` replacements from these folders in order; see [Texture packs](../guides/texture-packs.md). |
 | `XGRID_TEXTURE_DUMP_DIR` | Folder where both cores write canonical `<hash>.png` RGBA dumps when texture dumping is enabled for a title (`texture-dumps/<TITLEID>`); set only while the workbench/Games info dump switch is on for the launch. |
 | `XGRID_FRAME_SKIP` | `1` drops missed presentation deadlines when a frame-rate limit is set; the shell sets it on by default. |
-| `XGRID_PRESENT_MODE` | Vulkan swapchain mode: `auto`, `vsync`, `mailbox`, `immediate` or `vrr`. |
+| `XGRID_PRESENT_MODE` | Vulkan swapchain mode: `auto`, `vsync`, `mailbox`, `immediate` or `vrr`. The shell sets the initial primary-core mode through this variable so live `CONFIG SET present.mode` changes override it. |
 | `XGRID_PRESENT_HDR` | `1` requests HDR10 output; older alias for `present.hdr-mode=1`. |
 | `XGRID_PRESENT_HDR_MODE` | HDR output: `off`, `hdr10` or `scrg`. |
 | `XGRID_PRESENT_PAPER_WHITE` | HDR paper-white level in nits (100-1000). |

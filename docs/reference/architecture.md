@@ -166,7 +166,10 @@ VSync mode forces FIFO. Core2 also maps `--present-mode
 auto|vsync|mailbox|immediate|vrr` to xbased's swapchain selection (patch 0022,
 manifest feature `present-mode-advanced`) with mailbox/immediate/FIFO fallback
 (the launch plan forces Auto and omits `--present-mode` for a manifest without
-the feature), and reports the active mode in `STATS`. Core2 also maps HDR output
+the feature), and reports the active mode in `STATS`. Both cores apply live
+presentation mode and Vertical sync changes through `CONFIG SET present.mode`;
+the primary Vulkan presenter rebuilds its swapchain when the requested mode
+changes (xemu patch 0270). Core2 also maps HDR output
 through `--hdr-mode off|hdr10|scrg`, `--paper-white N`, `--peak-white N` and
 `--tone-map clip|soft`: xbased patch 0024 checks Windows advanced colour for the
 game window's display, selects an HDR10 or scRGB swapchain with scRGB -> HDR10

@@ -308,14 +308,25 @@ public sealed class XemuCoreHostingTests : IDisposable
     }
 
     [Fact]
-    public void BuildExtraArguments_SelectsThePresentMode()
+    public void ApplyOptionalEnvironment_MapsThePresentModeThroughTheEnvironment()
     {
-        Assert.Equal(
-            ["-xgrid-config", "present.mode=mailbox"],
-            XemuCoreProcess.BuildExtraArguments(new XemuLaunchSettings
-            {
-                PresentMode = "mailbox",
-            }));
+        var startInfo = new System.Diagnostics.ProcessStartInfo();
+        XemuCoreProcess.ApplyOptionalEnvironment(
+            startInfo,
+            new XemuLaunchSettings { PresentMode = "mailbox" });
+        Assert.Equal("mailbox", startInfo.Environment["XGRID_PRESENT_MODE"]);
+
+        var auto = new System.Diagnostics.ProcessStartInfo();
+        auto.Environment["XGRID_PRESENT_MODE"] = "stale";
+        XemuCoreProcess.ApplyOptionalEnvironment(
+            auto,
+            new XemuLaunchSettings { PresentMode = "bogus" });
+        Assert.Equal("auto", auto.Environment["XGRID_PRESENT_MODE"]);
+
+        Assert.Empty(XemuCoreProcess.BuildExtraArguments(new XemuLaunchSettings
+        {
+            PresentMode = "mailbox",
+        }));
     }
 
     [Fact]

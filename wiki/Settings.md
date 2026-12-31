@@ -189,8 +189,8 @@ See [Network play](Network-Play).
   aspect ratio and fit changes live through `DISPLAY ASPECT` when the manifest
   lists `present-aspect-fit`, and exclusive-fullscreen changes live through
   `WINDOW EXCLUSIVE` when it lists `exclusive-fullscreen-live`. The primary
-  core also applies aspect ratio, fit and exclusive-fullscreen preference
-  changes live for the next fullscreen entry.
+  core also applies presentation mode, Vertical sync, aspect ratio, fit and
+  exclusive-fullscreen preference changes live (HDR remains launch-only).
 - **Frame-rate overlay** - the core draws the presented frame rate and average
   present frame time over its picture. Applies live.
 - **Diagnostics Overlay** — the core draws the full diagnostics panel. Applies

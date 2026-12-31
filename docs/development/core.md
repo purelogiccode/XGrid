@@ -639,9 +639,16 @@ HDR output; `present.sink-mode` is fixed at launch. The shell applies live
 aspect-ratio and fit changes (including per-title overrides) through `DISPLAY
 ASPECT` on both cores (Core2 gates it on `present-aspect-fit`; the primary
 core reads the atomically updated config in its presenter, xemu patch 0268).
-Live presentation mode and HDR changes use `CONFIG SET present.mode` and
-`CONFIG SET present.hdr*` on Core2, gated by `present-mode-advanced` and
-`hdr`; the primary core keeps those settings launch-only. `XGridCore2HostTests` covers the
+Live presentation mode changes use `CONFIG SET present.mode` on both cores
+(Core2 gates advanced explicit modes on `present-mode-advanced`; the primary
+core's Vulkan presenter detects a requested-mode change and rebuilds its
+swapchain, xemu patch 0270). The shell passes the primary core's initial
+presentation mode through `XGRID_PRESENT_MODE` rather than `-xgrid-config` so
+the command layer can override the environment value live.
+`XemuCoreHostingTests` and `test-xgrid-settings` pin that launch mapping and
+environment/command precedence. Live HDR changes use `CONFIG SET present.hdr*`
+on Core2 when `hdr` is listed; the primary core keeps HDR launch-only.
+`XGridCore2HostTests` covers the
 command parser and the shared resolver compatibility path (JSON, layers,
 strings, config events); `scripts/core2-smoke.ps1` exercises `CONFIG` over both
 transports.

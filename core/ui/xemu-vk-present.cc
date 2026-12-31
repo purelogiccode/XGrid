@@ -3022,9 +3022,25 @@ bool ensure_swapchain(int width, int height, bool force = false)
         return false;
     }
 
+    /*
+     * present.mode: 0 auto (follow the legacy vsync toggle), 1 vsync,
+     * 2 mailbox, 3 immediate, 4 VRR. VRR uses immediate presentation and lets
+     * the OS/driver vary the refresh; an unsupported request falls back to the
+     * next usable mode.
+     */
+    int requested_mode = xgrid_setting_get(XGRID_SETTING_PRESENT_MODE, nullptr);
+    if (requested_mode <= 0) {
+        requested_mode = g_config.display.window.vsync ? 1 : 3;
+    }
+    const bool mode_changed = p.requested_mode != (uint32_t)requested_mode;
+
     if (!force && p.swapchain != VK_NULL_HANDLE &&
-        p.extent.width == extent.width && p.extent.height == extent.height) {
+        p.extent.width == extent.width && p.extent.height == extent.height &&
+        !mode_changed) {
         return true;
+    }
+    if (mode_changed) {
+        p.logged_swapchain = false;
     }
 
     xemu_vk_queue_lock();
@@ -3062,16 +3078,6 @@ bool ensure_swapchain(int width, int height, bool force = false)
                                                &present_mode_count,
                                                present_modes.data());
 
-    /*
-     * present.mode: 0 auto (follow the legacy vsync toggle), 1 vsync,
-     * 2 mailbox, 3 immediate, 4 VRR. VRR uses immediate presentation and lets
-     * the OS/driver vary the refresh; an unsupported request falls back to the
-     * next usable mode.
-     */
-    int requested_mode = xgrid_setting_get(XGRID_SETTING_PRESENT_MODE, nullptr);
-    if (requested_mode <= 0) {
-        requested_mode = g_config.display.window.vsync ? 1 : 3;
-    }
     p.requested_mode = (uint32_t)requested_mode;
 
     VkPresentModeKHR present_mode = VK_PRESENT_MODE_FIFO_KHR;
