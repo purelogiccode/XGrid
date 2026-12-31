@@ -210,16 +210,18 @@ xbased's quality-controlled shot path (patch 0018), the APU spools raw stereo
 PCM (patch 0019), and the module resamples the audio to the video duration and
 writes the two-stream AVI with an `idx1` index. Its manifest advertises
 `recording`, so the shell enables Record/F9 and shows a Core2 MJPEG encoder
-option. Core2 binds its disc image for the whole run and cannot
-swap it live: `DISC STATUS` returns `Failed` (3), `DISC ERROR` explains the
-unsupported change, and `DISC LOAD`/`DISC EJECT` return `ERR -2`. Its manifest
-does not advertise `disc-swap`, so the shell disables live disc changes and
-eject. Choosing another disc, another Library game or the next playlist entry
-stops the core and starts a fresh Core2 process with the requested image; a
-playlist **Next disc** restart keeps the playlist position and active history
-session without saving or resuming a session snapshot. Core2 reports repeated
-guest tray-state reads or missing-file disc probes as `DiscSwapRequest` events
-so a running playlist can show the next-disc prompt.
+option. Core2 also swaps and ejects discs live (`DISC STATUS/ERROR/LOAD/EJECT`,
+manifest feature `disc-swap`): `core/xgrid2/xgrid2_disc_swap.c/.h` queues the
+single request, the main loop serializes it against snapshot saves, and xbased
+patch 0037 runs the change at the guest CPU's pause point with disc reads
+drained, open disc files re-bound by path or ended, mods file overlays
+reapplied, the disc cache restarted and `HalReadSMCTrayState`'s change count
+advanced. Failed loads keep the current disc and emit `DISC_INVALID`. A core
+manifest without `disc-swap` keeps the restart fallback: choosing another disc,
+another Library game or the next playlist entry stops the core and starts a
+fresh process with the requested image. Core2 reports repeated guest tray-state
+reads, missing-file disc probes or SMC tray-eject writes as `DiscSwapRequest`
+events so a running playlist can show the next-disc prompt.
 Settings selects the default core (primary `xgrid`, secondary `xbased`, or an
 explicit binary) and reports missing paths and manifest details. A per-title
 `Core` value overrides that selection for one game; the Library context menu's
@@ -616,12 +618,17 @@ expects it. The medium format follows the file extension (`.iso`/`.xiso` through
 `xgridzar`); a folder with `default.xbe` (or its `default.xbe`) selects
 `xgridfolder` and opens the executable as the block provider. The tray is cycled
 so the guest notices. The shell polls the status, then updates the current
-title. This goes through the separate-process control channel. When the core
-manifest lacks `disc-swap`, the shell instead stops the core and starts a new
-process with the chosen image; a playlist **Next disc** restart keeps the
-playlist position and play session. When the guest requests a disc change
-during a running playlist, the shell shows a **Next disc** prompt naming the
-next image.
+title. This goes through the separate-process control channel. Core2 performs
+the change on its own main loop at the guest CPU's pause point: the new image is
+validated before the old disc closes, disc reads and reader folder walks are
+drained, open disc files are re-bound by path or ended, mods file overlays are
+reapplied, the disc cache restarts, and the virtual tray change count advances.
+A failed load keeps the current disc and reports `Failed` plus `DISC_INVALID`.
+When the core manifest lacks `disc-swap`, the shell instead stops the core and
+starts a new process with the chosen image; a playlist **Next disc** restart
+keeps the playlist position and play session. When the guest requests a disc
+change during a running playlist, the shell shows a **Next disc** prompt naming
+the next image.
 
 ## Media probe and browse
 

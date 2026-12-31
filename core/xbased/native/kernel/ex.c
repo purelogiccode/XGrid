@@ -1651,26 +1651,37 @@ static uint64_t HalReadSMBusValue(NcKernel *k, NcFrame *f, const uint32_t *a)
 /* HalWriteSMBusValue(Address, Command, WriteWord, DataValue): the SMC's
  * reset register (command 2) powers the console off (0x80), resets it
  * (0x01) or cycles its power (0x40); nxdk programs end that way. The game
- * closes, as on HalInitiateShutdown. The LED, the fan and the TV encoder's
- * writes go nowhere. */
+ * closes, as on HalInitiateShutdown. The tray-eject register (command 0x0c)
+ * is reported to the host so it can prompt for and insert another disc. The
+ * LED, the fan and the TV encoder's writes go nowhere. */
 static uint64_t HalWriteSMBusValue(NcKernel *k, NcFrame *f, const uint32_t *a)
 {
     if ((a[0] & 0xFE) == 0x20 && a[1] == 0x02 && (a[3] & 0xC1u)) {
         k->quit = true;
         nc_kernel_request_stop(k, f, "title %s the console through the SMC",
                                a[3] & 0x80u ? "shut down" : "reset");
+    } else if ((a[0] & 0xFE) == 0x20 && a[1] == 0x0C && a[3] != 0) {
+        nc_io_note_disc_probe(NC_DISC_PROBE_EJECT, NULL);
     }
     return NC_STATUS_SUCCESS;
 }
 
 /* HalReadSMCTrayState(TrayState, TrayStateChangeCount): the tray closed, a
- * disc in it or none (the dashboard booted alone); it never moves. */
+ * disc in it or none (the dashboard booted alone). A live disc change moves
+ * it and counts one more change. */
+static uint32_t g_tray_changes;
+
+void nc_ex_tray_changed(void)
+{
+    g_tray_changes++;
+}
+
 static uint64_t HalReadSMCTrayState(NcKernel *k, NcFrame *f, const uint32_t *a)
 {
     nc_io_note_disc_probe(NC_DISC_PROBE_TRAY, NULL);
     nc_vm_wr32(k->vm, a[0], k->disc && k->disc->fd >= 0 ? 0x60 : 0x40);
     if (a[1]) {
-        nc_vm_wr32(k->vm, a[1], 0);
+        nc_vm_wr32(k->vm, a[1], g_tray_changes);
     }
     return NC_STATUS_SUCCESS;
 }
@@ -1913,6 +1924,7 @@ void nc_ex_end(bool relaunch)
     g_av_saved_logged = 0;
     g_tv_option_logged = 0;
     g_smc_version_idx = 0;
+    g_tray_changes = 0;
     g_fsc_pages = 16;
     if (!relaunch) {
         nc_ex_handoff_drop();

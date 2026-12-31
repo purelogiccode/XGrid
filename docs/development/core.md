@@ -623,28 +623,43 @@ command parser and the shared resolver compatibility path (JSON, layers,
 strings, config events); `scripts/core2-smoke.ps1` exercises `CONFIG` over both
 transports.
 
-Core2's control channel recognises `DISC STATUS`, `DISC ERROR`, `DISC LOAD` and
-`DISC EJECT` to return a stable unsupported result instead of an unknown-command
-error: `DISC STATUS` returns `Failed` (3), `DISC ERROR` returns an explanatory
-message, and `DISC LOAD`/`DISC EJECT` return `ERR -2`. xbased opens its disc at
-boot and has no live block-backend replacement, so its manifest omits
-`disc-swap` and the shell disables live disc changes. The shell's non-live
-fallback stops Core2 and starts a new process with the selected or next
-playlist image; `Core2PlaylistShellTests` covers the playlist restart and
-`XGridCore2HostTests` covers the command parser shapes.
+Core2's control channel implements live `DISC STATUS`, `DISC ERROR`, `DISC LOAD`
+and `DISC EJECT`. `core/xgrid2/xgrid2_disc_swap.c/.h` holds the single
+outstanding request (status `Idle`/`Pending`/`Completed`/`Failed`, error text,
+path up to 2047 bytes, busy `-3` while pending) and rejects an empty/oversized
+path with `-2`; the main loop takes it when the core is running, opens the new
+image (including an extracted folder's `default.xbe`), regenerates the new
+disc's mods manifest, and calls xbased's live swap at the guest CPU's pause
+point, serialized against snapshot saves. xbased patch 0037 adds that path:
+`nc_pause_run_work` runs a host callback on the guest CPU's pause point with
+device threads held; `nc_core_disc_swap` validates the new image before closing
+the old disc, drains in-flight disc reads and holds off the reader threads'
+folder walks, replaces the disc in place, re-binds open guest disc files by
+path or ends them, updates the running XBE entry, `disc_as_own` markers and
+mods file overlays, restarts the disc cache, and advances the
+`HalReadSMCTrayState` change count so multi-disc titles see the tray cycle.
+Guest SMC tray-eject writes (command `0x0c`) report `DiscSwapRequest` value 1.
+A failed load leaves the old disc in place, completes `DISC STATUS` as `Failed`
+and emits a `DISC_INVALID` error event. The manifest advertises `disc-swap`, so
+the shell uses live insertion/ejection and playlist **Next disc** on Core2; a
+manifest without the feature keeps the restart fallback.
+`XGridCore2HostTests` covers the request slot and parser, `Core2PlaylistShellTests`
+covers both the live fake-core swap and the restart fallback, and
+`scripts/core2-smoke.ps1` reloads its disc live before the screenshot.
 
 Core2's disc-change probe lives in `core/xgrid2/xgrid2_disc_probe.c` and `.h`:
 xbased patch 0035 adds a process-wide host hook for a missing disc file open
-and for the two virtual-tray-state read paths. The callback runs on the guest
+and for the two virtual-tray-state read paths, and patch 0037 adds the SMC
+tray-eject register write (command `0x0c`), which emits `DiscSwapRequest` value
+1 immediately (rate-limited to one per second) like the primary core's ATAPI
+eject command and SMC write (xemu patch 0266). The callback runs on the guest
 CPU thread; the probe state machine ignores the first 10 seconds after launch,
 requires three repeated misses of the same path or five tray-state reads within
 an 8-second window, and suppresses repeats for 60 seconds before emitting
-`DiscSwapRequest` with value 0. The primary core emits the same code with value
-1 from the guest ATAPI eject command and SMC tray-eject register write (xemu
-patch 0266). The shell shows one non-modal **Next disc** toast per playlist disc
-when the next playlist image exists; `XGridCore2HostTests` covers the probe
-state machine and `Core2PlaylistShellTests` covers the prompt through the fake
-core event stream.
+`DiscSwapRequest` with value 0. The shell shows one non-modal **Next disc**
+toast per playlist disc when the next playlist image exists;
+`XGridCore2HostTests` covers the probe state machine and
+`Core2PlaylistShellTests` covers the prompt through the fake core event stream.
 
 Core2's memory units live in `core/xgrid2/xgrid2_xmu.c` and implement the
 primary core's `XMU STATUS/ERROR/ATTACH/DETACH/ATTACHED/PATH` contract across

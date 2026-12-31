@@ -466,7 +466,7 @@ Core2 manifest currently advertises `playback`, `present`, `input`, `stats`,
 `media`, `vulkan-device`, `shader-runtime`, `present-mode-advanced`,
 `exclusive-fullscreen`, `overlay-diagnostics`, `overlay-stats`,
 `overlay-input`, `overlay-style`, `console-profile`, `hdr`, `memory-units`,
-`cpu-clock` and `media-readahead`.
+`cpu-clock`, `media-readahead` and `disc-swap`.
 `trainers` lists the shell's Xbox console trainer support on Core2: the launch
 planner passes each armed `.etm`/`.xbtf` file as
 `xcheat=<path>|<states>` to xbased's native loader, and a manifest without the
@@ -508,7 +508,9 @@ options (patch 0010); `audio-wav` lists Core2's `--audio-wav PATH` WAV capture
 backend (patch 0015); `audio-voice-workers` lists Core2's `--voice-workers N`
 mapping to xbased's voice-processor `workers=` option (patch 0016);
 `audio-device` lists Core2's `--audio-device NAME` SDL playback device
-selection (patch 0017).
+selection (patch 0017); `disc-swap` lists Core2's live `DISC LOAD`/`DISC EJECT`
+support at the guest CPU's pause point (patch 0037), replacing the restart
+fallback when omitted.
 
 ## Environment variables
 

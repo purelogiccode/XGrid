@@ -130,10 +130,11 @@ shell.
 
 Yes. `Ctrl+O` opens/swaps, `Ctrl+E` ejects while the core supports live disc
 control. Live disc changes use the core control channel; if the channel is
-unavailable, power off first. The secondary xbased core (Core2) binds its disc
-at boot and does not support live disc changes or eject, but choosing another
-disc or **Next disc** restarts Core2 with that image; a playlist change keeps
-the playlist position and play session.
+unavailable, power off first. Both the primary core and Core2 (manifest feature
+`disc-swap`) support live swap and eject; Core2 changes the disc in place at
+the guest CPU's pause point. A core whose manifest omits `disc-swap` restarts
+with the chosen image, and a playlist change keeps the playlist position and
+play session.
 
 ## Does it support multiple controllers or netplay?
 

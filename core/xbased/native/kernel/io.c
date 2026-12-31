@@ -1475,6 +1475,7 @@ typedef struct Reader {
     unsigned ndone;
     unsigned busy;           /* queued, reading or done: at most DISC_JOBS */
     bool started;
+    bool walking;            /* reading ahead the disc's folder tables (held off for a swap) */
     uint64_t next_id;        /* the ids its jobs get, in order */
     uint64_t landed;         /* the last job whose data moved */
     const DiscJob *cur;      /* the job moving its data (the reader's copy), till it landed, or
@@ -1492,6 +1493,7 @@ static Reader g_readers[2] = {{PTHREAD_MUTEX_INITIALIZER, PTHREAD_COND_INITIALIZ
 static unsigned g_file_jobs[MAX_FILES];    /* each file's jobs queued and not yet completed (the guest CPU's) */
 static uint64_t g_async_seq, g_async_done; /* overlapped jobs queued, and completed in that order (the guest CPU's) */
 static bool g_io_hurry;      /* a savestate's drain, the run's end: no drive time left to wait (atomic) */
+static bool g_disc_hold;     /* a live disc swap: the drives' folder walks wait (atomic) */
 /* overlapped jobs done, held for those asked before them (io_complete_done;
  * the guest CPU's thread only) */
 static DiscJob g_held[2 * DISC_JOBS];
@@ -1530,13 +1532,15 @@ static void *reader_thread(void *arg)
     pthread_mutex_lock(&r->mu);
     for (;;) {
         while (!r->n && !r->stop) {
-            if (disc) {
-                pthread_mutex_unlock(&r->mu);
-                disc = nc_disc_folder_ahead(disc) ? disc : NULL;
-                pthread_mutex_lock(&r->mu);
+            if (!disc || __atomic_load_n(&g_disc_hold, __ATOMIC_ACQUIRE)) {
+                pthread_cond_wait(&r->cv, &r->mu);
                 continue;
             }
-            pthread_cond_wait(&r->cv, &r->mu);
+            r->walking = true;
+            pthread_mutex_unlock(&r->mu);
+            disc = nc_disc_folder_ahead(disc) ? disc : NULL;
+            pthread_mutex_lock(&r->mu);
+            r->walking = false;
         }
         if (!r->n) {
             break;                      /* stopped, every job done */
@@ -5033,6 +5037,87 @@ typedef struct NcFileState {
 #define NC_DEF_FILE "native/state/file.def"
 #include "native/state/def.h"
 #include "native/state/sections.h"
+
+const char *nc_io_disc_swap_hold(NcKernel *k, uint64_t timeout_ns)
+{
+    /* Hold the drives' folder walks off, hurry the reads asked for before
+     * this to their end, and complete them: none may touch the old disc. */
+    __atomic_store_n(&g_disc_hold, true, __ATOMIC_RELEASE);
+    __atomic_store_n(&g_io_hurry, true, __ATOMIC_RELEASE);
+    for (uint64_t waited = 0;; waited += 1000000) {
+        bool idle = true;
+        for (unsigned d = 0; d < 2; d++) {
+            pthread_mutex_lock(&g_readers[d].mu);
+            idle &= g_readers[d].busy == g_readers[d].ndone && !g_readers[d].walking;
+            pthread_mutex_unlock(&g_readers[d].mu);
+        }
+        if (idle) {
+            nc_irq_post_work();
+            nc_io_poll(k);
+            bool clean = true;
+            for (unsigned d = 0; d < 2; d++) {
+                pthread_mutex_lock(&g_readers[d].mu);
+                clean &= g_readers[d].busy == 0 && g_readers[d].ndone == 0 && !g_readers[d].walking;
+                pthread_mutex_unlock(&g_readers[d].mu);
+            }
+            if (clean) {
+                __atomic_store_n(&g_io_hurry, false, __ATOMIC_RELEASE);
+                return NULL;
+            }
+        }
+        if (waited > timeout_ns) {
+            __atomic_store_n(&g_io_hurry, false, __ATOMIC_RELEASE);
+            __atomic_store_n(&g_disc_hold, false, __ATOMIC_RELEASE);
+            for (unsigned d = 0; d < 2; d++) {
+                pthread_mutex_lock(&g_readers[d].mu);
+                pthread_cond_broadcast(&g_readers[d].cv);
+                pthread_mutex_unlock(&g_readers[d].mu);
+            }
+            return "a disc read did not finish";
+        }
+        usleep(1000);
+    }
+}
+
+void nc_io_disc_swap_resume(void)
+{
+    __atomic_store_n(&g_disc_hold, false, __ATOMIC_RELEASE);
+    for (unsigned d = 0; d < 2; d++) {
+        pthread_mutex_lock(&g_readers[d].mu);
+        pthread_cond_broadcast(&g_readers[d].cv);
+        pthread_mutex_unlock(&g_readers[d].mu);
+    }
+}
+
+void nc_io_disc_swapped(NcKernel *k)
+{
+    for (unsigned i = 0; i < MAX_FILES; i++) {
+        NcFile *nf = &g_files[i];
+        if (!nf->used || nf->kind != F_DISC) {
+            continue;
+        }
+        const char *rel;
+        NcDiscFile df;
+        const int dev = device_of(nf->path, &rel);
+        if (dev == -1 && k->disc && k->disc->fd >= 0 && nc_disc_find(k->disc, rel, &df) &&
+            (((df.attr & 0x10) != 0) == nf->is_dir)) {
+            nf->disc = df;
+        } else {
+            nf->disc.sector = 0;
+            nf->disc.size = 0;
+            nf->disc.attr = 0;
+            nf->pos = 0;
+        }
+        memset(&g_fs_cache[i], 0, sizeof(g_fs_cache[i]));
+        if (nf->is_dir && nf->listing) {
+            free(nf->listing);
+            nf->listing = NULL;
+            nf->nlisting = 0;
+            nf->dir_next = 0;
+        }
+    }
+    g_disc_head = 0;
+}
 
 const char *nc_io_state_drain(NcKernel *k, uint64_t timeout_ns)
 {

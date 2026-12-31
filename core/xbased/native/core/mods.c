@@ -565,6 +565,38 @@ void nc_mods_install(NcDisc *disc)
            nc_cheat_count(), on, lines, bad);
 }
 
+void nc_mods_install_disc(NcDisc *disc)
+{
+    if (!g_manifest[0]) {
+        return;
+    }
+    FILE *fp = fopen(g_manifest, "r");
+    if (!fp) {
+        nc_log("xbased-native-mods", "no manifest at %s", g_manifest);
+        return;
+    }
+    static char line[MOD_PATCH_MAX * 6 + 512];
+    unsigned files = 0;
+    while (fgets(line, sizeof(line), fp)) {
+        line[strcspn(line, "\r\n")] = 0;
+        char *s = line;
+        const char *kind = field(&s);
+        if (strcmp(kind, "file") != 0) {
+            continue;
+        }
+        const char *path = field(&s);
+        if (nc_disc_overlay_file(disc, path, s)) {
+            files++;
+        } else {
+            nc_log("xbased-native-mods", "live disc: file %s from %s: can't be used", path, s);
+        }
+    }
+    fclose(fp);
+    if (files) {
+        nc_log("xbased-native-mods", "live disc: %u files over the disc", files);
+    }
+}
+
 /* ---- cheats ---- */
 
 static bool mem_read(void *opaque, uint32_t va, void *buf, unsigned n)

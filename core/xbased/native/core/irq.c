@@ -7,6 +7,7 @@
 #include "native/core/irq.h"
 #include "native/core/waitline.h"
 
+#include <errno.h>
 #include <fcntl.h>
 #include <pthread.h>
 #include <stdio.h>
@@ -26,6 +27,14 @@ static NcCpu *g_cpu;
 static pthread_mutex_t g_mu = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t g_cv;
 static pthread_once_t g_once = PTHREAD_ONCE_INIT;
+/* One host operation to run on the guest CPU's thread at its pause point. */
+static pthread_mutex_t g_pwork_mu = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t g_pwork_cv;
+static struct {
+    bool pending, running, done;
+    NcPauseWorkFn fn;
+    void *opaque;
+} g_pwork;
 
 /* Interrupt latency: from a line rising to the guest taking it (its ISR
  * lowers it), the most per statistics period; over 8 ms is logged (a vblank
@@ -188,6 +197,7 @@ static void init_cv(void)
     pthread_condattr_setclock(&attr, CLOCK_MONOTONIC);
     pthread_cond_init(&g_cv, &attr);
     pthread_cond_init(&g_pause_cv, &attr);
+    pthread_cond_init(&g_pwork_cv, &attr);
     pthread_condattr_destroy(&attr);
 }
 
@@ -532,6 +542,85 @@ void nc_pause_release(void)
     g_released = true;
     pthread_cond_broadcast(&g_pause_cv);
     pthread_mutex_unlock(&g_mu);
+}
+
+bool nc_pause_run_work(NcPauseWorkFn fn, void *opaque, uint64_t timeout_ns)
+{
+    if (!fn) {
+        return false;
+    }
+    pthread_once(&g_once, init_cv);
+    pthread_mutex_lock(&g_pwork_mu);
+    if (g_pwork.pending || g_pwork.running) {
+        pthread_mutex_unlock(&g_pwork_mu);
+        return false;
+    }
+    g_pwork.fn = fn;
+    g_pwork.opaque = opaque;
+    g_pwork.pending = true;
+    g_pwork.running = false;
+    g_pwork.done = false;
+    pthread_mutex_unlock(&g_pwork_mu);
+
+    /* Hold the machine (devices and CPU) while the work runs; a front-end
+     * pause stays as it was when this ends. */
+    nc_pause_load(true);
+    nc_pause_kick();
+
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    const uint64_t until = (uint64_t)ts.tv_sec * 1000000000ull + (uint64_t)ts.tv_nsec + timeout_ns;
+    const struct timespec deadline = {(time_t)(until / 1000000000ull), (long)(until % 1000000000ull)};
+    pthread_mutex_lock(&g_pwork_mu);
+    for (;;) {
+        if (g_pwork.done) {
+            break;
+        }
+        if (g_pwork.pending && !g_pwork.running) {
+            const int rc = pthread_cond_timedwait(&g_pwork_cv, &g_pwork_mu, &deadline);
+            if (rc == ETIMEDOUT && !g_pwork.done && g_pwork.pending && !g_pwork.running) {
+                /* The guest CPU never reached its pause point: withdraw. */
+                g_pwork.pending = false;
+                g_pwork.fn = NULL;
+                g_pwork.opaque = NULL;
+                pthread_mutex_unlock(&g_pwork_mu);
+                nc_pause_load(false);
+                return false;
+            }
+        } else {
+            /* Taken by the guest CPU: wait for it to finish. */
+            pthread_cond_wait(&g_pwork_cv, &g_pwork_mu);
+        }
+    }
+    g_pwork.done = false;
+    g_pwork.fn = NULL;
+    g_pwork.opaque = NULL;
+    pthread_mutex_unlock(&g_pwork_mu);
+    nc_pause_load(false);
+    return true;
+}
+
+void nc_pause_work_take(void)
+{
+    NcPauseWorkFn fn = NULL;
+    void *opaque = NULL;
+    pthread_mutex_lock(&g_pwork_mu);
+    if (g_pwork.pending) {
+        g_pwork.pending = false;
+        g_pwork.running = true;
+        fn = g_pwork.fn;
+        opaque = g_pwork.opaque;
+    }
+    pthread_mutex_unlock(&g_pwork_mu);
+    if (!fn) {
+        return;
+    }
+    fn(opaque);
+    pthread_mutex_lock(&g_pwork_mu);
+    g_pwork.running = false;
+    g_pwork.done = true;
+    pthread_cond_broadcast(&g_pwork_cv);
+    pthread_mutex_unlock(&g_pwork_mu);
 }
 
 bool nc_irq_take_work(void)

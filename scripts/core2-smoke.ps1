@@ -221,6 +221,23 @@ try {
         throw "Core2 reported a recording error: $recordError"
     }
 
+    $encodedDisc = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($Disc))
+    $liveLoad = Send-Control "DISC LOAD $encodedDisc"
+    if ($liveLoad -ne 'OK') { throw "DISC LOAD failed: $liveLoad" }
+    $discDeadline = [DateTime]::UtcNow.AddSeconds(30)
+    while ($true) {
+        $discStatus = Send-Control 'DISC STATUS'
+        if ($discStatus -eq 'OK 2') { break }
+        if ([DateTime]::UtcNow -ge $discDeadline) {
+            throw "DISC LOAD did not complete: $discStatus"
+        }
+        Start-Sleep -Milliseconds 50
+    }
+    $statsAfterSwap = Send-Control 'STATS'
+    if (-not $statsAfterSwap.StartsWith('OK ')) {
+        throw 'STATS failed after the live disc swap.'
+    }
+
     $shot = Send-Control 'SCREENSHOT'
     if (-not $shot.StartsWith('OK')) { throw "SCREENSHOT failed: $shot" }
     Start-Sleep -Milliseconds 1000
@@ -267,6 +284,9 @@ if ($stderr -notmatch 'present: ready') {
 }
 if ($stderr -notmatch 'screenshot: saved') {
     throw "XGridCore2 did not save a screenshot. Log: $logPath"
+}
+if ($stderr -notmatch 'disc: changed live') {
+    throw "XGridCore2 did not report the live disc swap. Log: $logPath"
 }
 if (-not (Test-Path -LiteralPath $videoPath)) {
     throw "XGridCore2 did not write the smoke recording. Log: $logPath"

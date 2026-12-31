@@ -215,7 +215,7 @@ cat > "$output_dir/xgrid-core.json" <<EOF
     "shader-runtime", "present-mode-advanced", "exclusive-fullscreen",
     "overlay-diagnostics", "overlay-stats", "overlay-input", "overlay-style",
     "console-profile", "hdr", "memory-units", "cpu-clock",
-    "media-readahead"
+    "media-readahead", "disc-swap"
   ]
 }
 EOF

@@ -55,9 +55,9 @@ playlist is the single entry. Launching it boots the first disc; use
 **File → Open Disc** or **Ctrl+O** to change the disc while the console runs.
 When the running title comes from a playlist, the game view shows **Disc N of M**
 and a **Next disc** button; **File → Next disc** does the same. A core with live
-disc control swaps the tray in place; on a core without it such as Core2, the
-shell restarts the core with the chosen or next disc and keeps the playlist
-position and play session. When the game asks for the disc to change, XGrid
+disc control (both the primary core and Core2) swaps the tray in place; on a
+manifest without it, the shell restarts the core with the chosen or next disc
+and keeps the playlist position and play session. When the game asks for the disc to change, XGrid
 shows a **Next disc** prompt naming the next playlist image; the manual command
 remains available.
 

@@ -209,6 +209,7 @@ void nc_ram_image_detach(int fd)
         g.parts = NULL;
         g.n = 0;
         free(data);
+        __atomic_store_n(&g.result, NC_RAM_NONE, __ATOMIC_RELEASE);
     }
 }
 

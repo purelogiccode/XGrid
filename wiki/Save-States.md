@@ -141,7 +141,8 @@ snapshots apart.
 
 - Load with the same HDD image (or netboot `.bin`) and core version and source
   commit that wrote the state. For Core2, load with the same disc image, memory
-  size and Core2 build.
+  size and Core2 build; after a live disc swap the inserted disc is the current
+  one.
 - Snapshots are not portable between different emulator implementations or core
   versions. A primary-core snapshot cannot load in Core2, and a Core2 state
   cannot load in the primary core.

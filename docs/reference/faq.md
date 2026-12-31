@@ -231,10 +231,11 @@ own direct-link settings. See [Network play](../guides/network-play.md) and
 Yes. Use `Ctrl+O`, the toolbar **Open** button, or click another Library game.
 `Ctrl+E` ejects while the core supports live disc control. Live disc changes
 go through the core control channel; if the channel is unavailable, power off
-before changing the disc. The secondary xbased core (Core2) binds its disc at
-boot and does not support live disc changes or eject, but choosing another disc
-or **Next disc** restarts Core2 with that image; a playlist change keeps the
-playlist position and play session.
+before changing the disc. Both the primary core and Core2 (manifest feature
+`disc-swap`) support live swap and eject; Core2 performs the change in place at
+the guest CPU's pause point. A core whose manifest omits `disc-swap` restarts
+with the chosen image, and a playlist change keeps the playlist position and
+play session.
 
 ## How do I update?
 

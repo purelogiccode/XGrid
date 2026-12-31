@@ -1877,6 +1877,7 @@ void nc_kernel_pause_point(NcKernel *k, NcFrame *f, bool idle)
         }
         if (nc_pause_cpu_work()) {
             nc_state_cpu_work(k, f, idle);
+            nc_pause_work_take();
         }
         if (host_stop_asked()) {
             break;                      /* the host ends the run: out of the pause, its time left out as a resume's */

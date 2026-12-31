@@ -98,6 +98,11 @@ Known platform limits:
   primary decoded-block cache and Core2's adaptive xbased disc cache (levels
   1-4 give 8-32 MiB ahead, default 2 = 16 MiB, 0 off; Core2 advertises
   `media-readahead`, patch 0027).
+- Both cores swap and eject discs live: Core2 advertises `disc-swap` and performs
+  the change in place at the guest CPU's pause point (patch 0037), draining disc
+  reads, re-binding open disc files by path, replaying mods file overlays,
+  restarting its disc cache and advancing the virtual tray change count. A
+  manifest without `disc-swap` keeps the restart fallback.
 - Core2 supports HDR10 and scRGB output with paper/peak white and clip/soft
   tone-mapping when its manifest lists `hdr` (patch 0024). The existing window
   passes, shader presets and overlays render into an SDR image and a final pass

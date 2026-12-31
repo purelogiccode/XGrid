@@ -206,7 +206,8 @@ $manifest = [ordered]@{
         'frame-rate-limit', 'frame-skip', 'media', 'vulkan-device',
         'shader-runtime', 'present-mode-advanced', 'exclusive-fullscreen',
         'overlay-diagnostics', 'overlay-stats', 'overlay-input', 'overlay-style',
-        'console-profile', 'hdr', 'memory-units', 'cpu-clock', 'media-readahead'
+        'console-profile', 'hdr', 'memory-units', 'cpu-clock', 'media-readahead',
+        'disc-swap'
     )
 }
 $manifest | ConvertTo-Json -Depth 4 | Set-Content -Path (Join-Path $OutputDirectory 'xgrid-core.json') -Encoding utf8

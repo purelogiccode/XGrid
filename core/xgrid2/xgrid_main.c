@@ -11,6 +11,7 @@
 #include "xgrid2_cli.h"
 #include "xgrid2_control.h"
 #include "xgrid2_disc_probe.h"
+#include "xgrid2_disc_swap.h"
 #include "xgrid2_display.h"
 #include "xgrid2_events.h"
 #include "xgrid2_filter.h"
@@ -43,6 +44,7 @@
 #include "native/core/disc_cache.h"
 #include "native/core/fold_image.h"
 #include "native/core/irq.h"
+#include "native/core/mods.h"
 #include "native/core/options.h"
 #include "native/cpu/cpu_pace.h"
 #include "native/core/vm.h"
@@ -224,6 +226,7 @@ static float g_audio_volume = 1.0f;
 static const char *g_audio_device = NULL;
 static int g_voice_workers = -1;
 static Xgrid2ModsResult g_mods;
+static char g_mods_dir[2048];
 
 static void xmu_hook_attach(int slot, const char *folder, const char *image_path)
 {
@@ -329,6 +332,18 @@ static void disc_probe_hook(void *opaque, int kind, const char *path)
 {
     (void)opaque;
     const uint64_t now = mono_ns();
+    if (kind == NC_DISC_PROBE_EJECT) {
+        static uint64_t last_eject_ns;
+        if (last_eject_ns != 0 && now - last_eject_ns < 1000000000ull) {
+            return;
+        }
+        last_eject_ns = now;
+        xgrid2_event_emit(
+            XGRID_EVENT_STATE, XGRID_EVENT_INFO,
+            XGRID_EVENT_CODE_DISC_SWAP_REQUEST, "disc", 1,
+            "The game asked for the disc tray to be opened.");
+        return;
+    }
     bool request;
     if (kind == NC_DISC_PROBE_TRAY) {
         request = xgrid2_disc_probe_tray(&g_disc_probe, now);
@@ -2497,6 +2512,8 @@ typedef enum Xgrid2SnapshotOp {
 
 static pthread_mutex_t g_snapshot_lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t g_snapshot_cv = PTHREAD_COND_INITIALIZER;
+/* Serializes a snapshot save's machine hold with a live disc change. */
+static pthread_mutex_t g_guest_ops_lock = PTHREAD_MUTEX_INITIALIZER;
 static int g_snapshot_status = XGRID_SNAPSHOT_IDLE;
 static char g_snapshot_error[512];
 static Xgrid2Snapshot *g_snapshot_items;
@@ -2521,6 +2538,14 @@ static int snapshot_get_status(void)
     const int status = g_snapshot_status;
     pthread_mutex_unlock(&g_snapshot_lock);
     return status;
+}
+
+static bool snapshot_is_busy(void)
+{
+    pthread_mutex_lock(&g_snapshot_lock);
+    const bool busy = g_snapshot_busy || g_snapshot_op != XGRID2_SNAPSHOT_OP_NONE;
+    pthread_mutex_unlock(&g_snapshot_lock);
+    return busy;
 }
 
 static int snapshot_get_count(void)
@@ -2775,7 +2800,13 @@ static void *snapshot_worker_main(void *arg)
         pthread_mutex_unlock(&g_snapshot_lock);
 
         char err[512] = "";
+        if (op == XGRID2_SNAPSHOT_OP_SAVE) {
+            pthread_mutex_lock(&g_guest_ops_lock);
+        }
         const bool ok = snapshot_run_op(op, name, err, sizeof(err));
+        if (op == XGRID2_SNAPSHOT_OP_SAVE) {
+            pthread_mutex_unlock(&g_guest_ops_lock);
+        }
         if (!ok && op != XGRID2_SNAPSHOT_OP_REFRESH) {
             xgrid2_event_emit(XGRID_EVENT_LOG, XGRID_EVENT_ERROR,
                               XGRID_EVENT_CODE_SNAPSHOT_MISMATCH, "snapshot",
@@ -2944,6 +2975,7 @@ static bool control_apply_command(const char *line, char **reply, bool *close_co
     XGridCoreFrameHash frame_hash_value;
     char input_error[512];
     char record_error[512];
+    char disc_error[512];
     char xmu_text[XGRID2_XMU_PATH_MAX];
     uint32_t memory_hash_value = 0;
     char *owned_json = NULL;
@@ -3363,15 +3395,22 @@ static bool control_apply_command(const char *line, char **reply, bool *close_co
         resp.status = snapshot_request(XGRID2_SNAPSHOT_OP_DELETE, req.text);
         break;
     case XGRID_CMD_DISC_STATUS:
-        /* xbased opens its disc at boot and has no live block-backend swap. */
-        resp.value = XGRID_DISC_FAILED;
+        resp.value = xgrid2_disc_swap_status();
         break;
     case XGRID_CMD_DISC_ERROR:
-        resp.text = "Live disc changes are not supported by the xbased core.";
+        if (xgrid2_disc_swap_error(disc_error, sizeof(disc_error)) != 0) {
+            resp.status = -1;
+        } else {
+            resp.text = disc_error;
+        }
         break;
     case XGRID_CMD_DISC_LOAD:
+        resp.status = state == 1
+                          ? xgrid2_disc_swap_request_load(req.text)
+                          : -1;
+        break;
     case XGRID_CMD_DISC_EJECT:
-        resp.status = -2;
+        resp.status = state == 1 ? xgrid2_disc_swap_request_eject() : -1;
         break;
     case XGRID_CMD_XMU_STATUS:
         resp.value = xgrid2_xmu_status();
@@ -3890,15 +3929,20 @@ static void core_apply_options(const char *load_path)
     g_ram_mb = ram != NULL && atoi(ram) == 128 ? 128 : 64;
 }
 
-static int core_open_disc_fd(void)
+static int core_open_disc_path_fd(const char *path)
 {
     char xbe[2400];
-    const char *open_path = nc_fold_xbe_path(g_disc, xbe, sizeof(xbe)) ? xbe : g_disc;
+    const char *open_path = nc_fold_xbe_path(path, xbe, sizeof(xbe)) ? xbe : path;
 #ifdef _WIN32
     return _open(open_path, _O_RDONLY | _O_BINARY);
 #else
     return open(open_path, O_RDONLY);
 #endif
+}
+
+static int core_open_disc_fd(void)
+{
+    return core_open_disc_path_fd(g_disc);
 }
 
 /* --------------------------------------------------------------- mods */
@@ -3922,19 +3966,14 @@ static bool mods_disc_read_file(void *opaque, const char *disc_path, uint8_t **d
     return true;
 }
 
-static void mods_prepare_for_disc(const char *mods_dir)
+static void mods_prepare_for_disc(const char *disc_path, Xgrid2ModsResult *result)
 {
-    if (mods_dir == NULL || mods_dir[0] == '\0' || g_mods.manifest_path != NULL ||
-        !xgrid2_mods_root_ready(mods_dir)) {
+    memset(result, 0, sizeof(*result));
+    if (disc_path == NULL || disc_path[0] == '\0' || g_mods_dir[0] == '\0' ||
+        !xgrid2_mods_root_ready(g_mods_dir)) {
         return;
     }
-    char xbe[2400];
-    const char *open_path = nc_fold_xbe_path(g_disc, xbe, sizeof(xbe)) ? xbe : g_disc;
-#ifdef _WIN32
-    const int fd = _open(open_path, _O_RDONLY | _O_BINARY);
-#else
-    const int fd = open(open_path, O_RDONLY);
-#endif
+    const int fd = core_open_disc_path_fd(disc_path);
     if (fd < 0) {
         nc_log("xgrid-mods", "cannot open the game image to resolve mods");
         return;
@@ -3960,7 +3999,8 @@ static void mods_prepare_for_disc(const char *mods_dir)
             .read_file = mods_disc_read_file,
         };
         char error[512] = "";
-        if (!xgrid2_mods_prepare(mods_dir, g_data_dir, xbe_data, xbe_len, &disc, &g_mods, error, sizeof(error))) {
+        if (!xgrid2_mods_prepare(g_mods_dir, g_data_dir, xbe_data, xbe_len,
+                                 &disc, result, error, sizeof(error))) {
             nc_log("xgrid-mods", "%s", error);
         }
         free(xbe_data);
@@ -4052,6 +4092,10 @@ static void core_teardown_run(const char *why)
 
 static bool core_restart_run(const char *load_path, char *err, size_t err_size)
 {
+    if (g_disc[0] == '\0') {
+        snprintf(err, err_size, "No disc is inserted.");
+        return false;
+    }
     const int fd = core_open_disc_fd();
     if (fd < 0) {
         snprintf(err, err_size, "Could not reopen the game image: %s",
@@ -4116,6 +4160,81 @@ static void handle_reload_work(bool *reload_boot)
         return;
     }
     *reload_boot = true;
+}
+
+static void disc_swap_failed(const char *message)
+{
+    const char *text = message != NULL && message[0] != '\0'
+                           ? message
+                           : "The disc could not be changed.";
+    xgrid2_disc_swap_complete(false, text);
+    xgrid2_event_emit(XGRID_EVENT_LOG, XGRID_EVENT_ERROR,
+                      XGRID_EVENT_CODE_DISC_INVALID, "disc",
+                      XGRID_DISC_FAILED, text);
+}
+
+static void service_disc_swap(void)
+{
+    if (snapshot_is_busy() || pthread_mutex_trylock(&g_guest_ops_lock) != 0) {
+        return;
+    }
+    char path[XGRID2_DISC_PATH_MAX] = "";
+    const int op = xgrid2_disc_swap_take(path, sizeof(path));
+    if (op == XGRID2_DISC_OP_NONE) {
+        pthread_mutex_unlock(&g_guest_ops_lock);
+        return;
+    }
+    if (atomic_load(&g_core_state) != 1) {
+        disc_swap_failed("The game is not running.");
+        pthread_mutex_unlock(&g_guest_ops_lock);
+        return;
+    }
+    if (op == XGRID2_DISC_OP_EJECT) {
+        char err[512] = "";
+        if (!nc_core_disc_swap(&g_core, -1, err, sizeof(err))) {
+            disc_swap_failed(err);
+        } else {
+            g_disc[0] = '\0';
+            nc_log("xgrid-xbased", "disc: ejected");
+            xgrid2_disc_swap_complete(true, NULL);
+        }
+        pthread_mutex_unlock(&g_guest_ops_lock);
+        return;
+    }
+    if (op != XGRID2_DISC_OP_LOAD || path[0] == '\0') {
+        disc_swap_failed("The disc request is invalid.");
+        pthread_mutex_unlock(&g_guest_ops_lock);
+        return;
+    }
+    const int fd = core_open_disc_path_fd(path);
+    if (fd < 0) {
+        char message[512];
+        snprintf(message, sizeof(message), "Could not open the disc image: %s",
+                 strerror(errno));
+        disc_swap_failed(message);
+        pthread_mutex_unlock(&g_guest_ops_lock);
+        return;
+    }
+    Xgrid2ModsResult new_mods;
+    mods_prepare_for_disc(path, &new_mods);
+    nc_mods_set_manifest(new_mods.manifest_path != NULL
+                             ? new_mods.manifest_path
+                             : "");
+    char err[512] = "";
+    if (nc_core_disc_swap(&g_core, fd, err, sizeof(err))) {
+        xgrid2_mods_free(&g_mods);
+        g_mods = new_mods;
+        snprintf(g_disc, sizeof(g_disc), "%s", path);
+        nc_log("xgrid-xbased", "disc: changed to %s", g_disc);
+        xgrid2_disc_swap_complete(true, NULL);
+    } else {
+        nc_mods_set_manifest(g_mods.manifest_path != NULL
+                                 ? g_mods.manifest_path
+                                 : "");
+        xgrid2_mods_free(&new_mods);
+        disc_swap_failed(err);
+    }
+    pthread_mutex_unlock(&g_guest_ops_lock);
 }
 
 static Xgrid2HostKey host_key_from_scancode(SDL_Scancode scancode)
@@ -4730,7 +4849,10 @@ int main(int argc, char *argv[])
                    arg->path);
         }
     }
-    mods_prepare_for_disc(mods_opt != NULL ? mods_opt : getenv("XGRID_MODS_DIR"));
+    const char *mods_dir = mods_opt != NULL ? mods_opt : getenv("XGRID_MODS_DIR");
+    snprintf(g_mods_dir, sizeof(g_mods_dir), "%s", mods_dir != NULL ? mods_dir : "");
+    mods_prepare_for_disc(g_disc, &g_mods);
+    xgrid2_disc_swap_init();
     input_open();
     input_standalone_open();
     input_hook_install();
@@ -4907,6 +5029,9 @@ int main(int argc, char *argv[])
                 }
                 nc_kernel_set_paused(&g_core.kernel, true);
             }
+        }
+        if (state == 1) {
+            service_disc_swap();
         }
 
         /* pads: the shell's section when present, else keyboard and SDL pads */

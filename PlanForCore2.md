@@ -240,14 +240,22 @@ return `ERR` with a stable status so the shell can degrade cleanly.
   worker thread while the window keeps presenting, and loads by checking
   compatibility and restarting the run with the state's XBE and `loadstate`;
   the manifest advertises `save-states`.
-- [x] Disc operations: `DISC STATUS` returns `Failed` (3) and `DISC ERROR`
-  explains that the xbased core cannot swap a disc live, while `DISC LOAD` and
-  `DISC EJECT` return `ERR -2`. The manifest does not advertise `disc-swap`, so
-  the shell disables live disc changes and eject and falls back to stopping
-  Core2 and restarting it with the selected disc, another Library game or the
-  next playlist image. A **Next disc** playlist restart preserves the playlist
-  position and play session without saving or resuming a session snapshot;
-  `Core2PlaylistShellTests` covers it.
+- [x] Disc operations: live `DISC LOAD`/`DISC EJECT` with `DISC STATUS` and
+  `DISC ERROR`. `core/xgrid2/xgrid2_disc_swap.c/.h` holds the one queued
+  request and its status/error contract; the main loop runs it serialized
+  against snapshot saves. xbased patch 0037 adds the guest-pause work
+  coordinator (`nc_pause_run_work`), `nc_core_disc_swap()` (validate the new
+  image first, quiesce devices, drain disc I/O and reader folder walks,
+  replace the disc in place, re-bind open disc files by path or end them,
+  reapply mods' file overlays, restart the disc cache, and advance
+  `HalReadSMCTrayState`'s change count) and reports SMC tray-eject writes as
+  `DiscSwapRequest` value 1. Failed loads keep the current disc and emit
+  `DISC_INVALID`. The manifest advertises `disc-swap`, so the shell's Open
+  Disc, Eject, Library disc change and playlist **Next disc** use live swaps;
+  a manifest without `disc-swap` still keeps the restart fallback
+  (`Core2PlaylistShellTests`), and the fake-core shell test covers live
+  `Next disc` insertion. `XGridCore2HostTests`, xbased host tests and the live
+  `core2-smoke.ps1` disc reload cover the path.
 - [x] Guest memory: `MEMORY SIZE/READ/WRITE/HASH` restricted to guest physical
   RAM, including the shell's hex viewer, scans, freeze writes and per-title
   patch writes; writes mark the HLE dirty tracking and the manifest advertises
@@ -609,7 +617,8 @@ return `ERR` with a stable status so the shell can degrade cleanly.
   parser/dispatcher, data-folder layout and paths, snapshot path/list handling,
   XGDI input/mouse/pad mapping, standalone input, media probe/browse, mods,
   cheats, texture-pack gating, console profile/options, presentation filters,
-  recording and frame hash; `zartest` covers the shared ZArchive reader/wrapper,
+  recording, frame hash and the live disc request slot; `zartest` covers the
+  shared ZArchive reader/wrapper,
   both archive forms and damage refusal; `texpacktest` covers the shared texture
   format decoder, FNV-1a identity, PNG/DDS replacement loader and mip chain;
   managed tests cover manifest/capability parsing, launch planning and

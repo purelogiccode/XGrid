@@ -22,8 +22,9 @@ Play history keeps individual sessions in its own file.
 
 - Dashboard-only power-on sessions. Launch a game from the Library to create a
   history entry.
-- Disc swaps during a running session, including a Core2 **Next disc** restart.
-  The session keeps the title it launched with and its timer keeps running.
+- Disc swaps during a running session, including a **Next disc** restart on a
+  core without live disc control. The session keeps the title it launched with
+  and its timer keeps running.
 - Failed power-on attempts before the core starts.
 - A session still running when XGrid itself is killed before it can stop the
   core cleanly. A normal Stop or power-off writes the row.

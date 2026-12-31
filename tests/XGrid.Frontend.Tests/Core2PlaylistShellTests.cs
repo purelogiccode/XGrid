@@ -128,6 +128,71 @@ public sealed class Core2PlaylistShellTests : IDisposable
     }
 
     [Fact]
+    public void NextDisc_InsertsLiveDiscChange_WhenTheManifestListsDiscSwap()
+    {
+        File.WriteAllText(
+            Path.Combine(_directory, "cores", CoreCapabilities.FileName),
+            """{"core":"xbased","version":"1.4.10","build":"abc123","renderers":["VULKAN"],"audioDrivers":["sdl"],"features":["playback","present","input","disc-swap"]}""");
+        string discOne = Path.Combine(_directory, "trilogy (Disc 1).iso");
+        string discTwo = Path.Combine(_directory, "trilogy (Disc 2).iso");
+        File.WriteAllBytes(discOne, [1, 2, 3]);
+        File.WriteAllBytes(discTwo, [4, 5, 6]);
+        string playlistPath = Path.Combine(_directory, "trilogy.m3u");
+        File.WriteAllLines(
+            playlistPath,
+            ["trilogy (Disc 1).iso", "trilogy (Disc 2).iso"]);
+        GameEntry playlist = Assert.IsType<GameEntry>(GameEntry.FromFile(
+            playlistPath,
+            resolveTitleId: false));
+
+        _headless.Run(() =>
+        {
+            var shell = new MainWindowViewModel();
+            try
+            {
+                string portPath = Path.Combine(_directory, "xemu", "xgrid-control.port");
+                string logPath = Path.Combine(_directory, "xemu", "xgrid.log");
+                shell.StartGameCommand.Execute(playlist);
+                WaitForDisc(
+                    portPath,
+                    logPath,
+                    discOne,
+                    "The fake Core2 did not accept the first playlist disc.");
+
+                Assert.True(shell.IsRunning);
+                Assert.True(shell.HasDiscChange);
+                Assert.Equal("Insert the next disc from the running playlist", shell.NextDiscHint);
+                Assert.True(shell.CanAdvanceDisc);
+
+                shell.NextDiscCommand.Execute(null);
+                WaitForLog(
+                    portPath,
+                    logPath,
+                    "fake-core-disc-load: " + discTwo,
+                    "The shell did not insert the second playlist disc live.");
+
+                Assert.True(shell.IsRunning);
+                Assert.Equal("Disc 2 of 2", shell.PlaylistDiscText);
+                Assert.Contains("Disc 2 of 2", shell.StatusDetail, StringComparison.Ordinal);
+                Assert.False(shell.CanAdvanceDisc);
+                string log = ReadTextOrDefault(logPath);
+                Assert.Equal(1, CountOccurrences(log, "fake-core-args:"));
+                Assert.Contains("fake-core-disc-load: " + discTwo, log, StringComparison.Ordinal);
+                Assert.DoesNotContain("fake-core-disc-load: " + discOne, log, StringComparison.Ordinal);
+                Assert.True(shell.History.HasActiveSession);
+
+                shell.StopSessionCommand.Execute(null);
+                WaitForStop(shell, "The fake Core2 did not stop.");
+                return true;
+            }
+            finally
+            {
+                shell.Dispose();
+            }
+        });
+    }
+
+    [Fact]
     public void AutomaticNextDiscPrompt_FollowsTheCoreDiscRequest()
     {
         string discOne = Path.Combine(_directory, "trilogy (Disc 1).iso");
@@ -182,6 +247,41 @@ public sealed class Core2PlaylistShellTests : IDisposable
         {
             Environment.SetEnvironmentVariable("XGRID_FAKE_EVENT_CODE", previousEvent);
         }
+    }
+
+    private static void WaitForLog(
+        string portPath,
+        string logPath,
+        string expected,
+        string message)
+    {
+        long deadline = Environment.TickCount64 + 15_000;
+        while (Environment.TickCount64 < deadline)
+        {
+            Dispatcher.UIThread.RunJobs();
+            if (!string.IsNullOrEmpty(ReadTextOrDefault(portPath))
+                && ReadTextOrDefault(logPath).Contains(expected, StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            Thread.Sleep(20);
+        }
+
+        Assert.Fail(message + " Log: " + ReadTextOrDefault(logPath));
+    }
+
+    private static int CountOccurrences(string text, string value)
+    {
+        int count = 0;
+        int index = 0;
+        while ((index = text.IndexOf(value, index, StringComparison.Ordinal)) >= 0)
+        {
+            count++;
+            index += value.Length;
+        }
+
+        return count;
     }
 
     private static void WaitForPrompt(MainWindowViewModel shell, string expected, string message)

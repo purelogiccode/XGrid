@@ -206,6 +206,8 @@ internal static class Program
                 return "ERR -2";
             case "SNAPSHOT":
                 return HandleSnapshot(parts, state);
+            case "DISC":
+                return HandleDisc(parts, state);
             case "XMU":
                 return HandleXmu(parts, state);
             default:
@@ -290,6 +292,43 @@ internal static class Program
         }
     }
 
+    private static string HandleDisc(string[] parts, FakeState state)
+    {
+        if (parts.Length < 2)
+        {
+            return "ERR -2";
+        }
+
+        switch (parts[1])
+        {
+            case "STATUS":
+                return "OK " + state.DiscStatus.ToString(CultureInfo.InvariantCulture);
+            case "ERROR":
+                return "OK " + Encode(state.DiscError);
+            case "EJECT":
+                state.DiscStatus = 2;
+                state.DiscError = string.Empty;
+                Console.Error.WriteLine("fake-core-disc-eject:");
+                Console.Error.Flush();
+                return "OK";
+            case "LOAD":
+                if (parts.Length < 3 || Decode(parts[2]) is not { Length: > 0 } discPath)
+                {
+                    state.DiscError = "The disc path is invalid.";
+                    return "ERR -2";
+                }
+
+                state.DiscStatus = 2;
+                state.DiscError = string.Empty;
+                Console.Error.WriteLine("fake-core-disc-load: " + discPath);
+                Console.Error.Flush();
+                return "OK";
+            default:
+                state.DiscError = "Unknown disc command.";
+                return "ERR -2";
+        }
+    }
+
     private static string HandleXmu(string[] parts, FakeState state)
     {
         if (parts.Length < 2)
@@ -363,6 +402,10 @@ internal static class Program
     private sealed class FakeState
     {
         public string Error { get; set; } = string.Empty;
+
+        public int DiscStatus { get; set; }
+
+        public string DiscError { get; set; } = string.Empty;
 
         public bool EventSent { get; set; }
 

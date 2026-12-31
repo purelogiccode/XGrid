@@ -51,6 +51,14 @@ void nc_core_set_hdd_xbe(const char *path);
 
 /* Runs the guest until it stops; logs its summary. */
 void nc_core_run(NcCore *c);
+/* Changes the disc of a running core: new_fd >= 0 is an Xbox image opened
+ * for it (ownership passes here; it is closed on failure) and new_fd < 0
+ * ejects the disc. The guest CPU stops at its next kernel entry, the drives'
+ * reads complete, open disc files are re-bound to the same paths on the new
+ * disc or ended, the mods' file overlays go over it again, and the tray
+ * change count moves on so the title notices. False: the old disc is still
+ * in place, why in err. */
+bool nc_core_disc_swap(NcCore *c, int new_fd, char *err, size_t err_size);
 /* Any thread: the run stops, the guest's CPU leaving at its next kernel
  * entry (why: the log's reason), so nc_core_run returns; asked before the
  * guest runs, it doesn't start. A read on the disc waiting lets go. */

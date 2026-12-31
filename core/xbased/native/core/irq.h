@@ -116,6 +116,17 @@ void nc_pause_kick(void);
 /* The guest CPU's thread, paused: whether nc_pause_kick asked since it last
  * looked. */
 bool nc_pause_cpu_work(void);
+/* A host operation on the machine (a live disc change) at the guest CPU's
+ * pause point: fn runs on the guest CPU's thread once it is paused with the
+ * device threads held still, and the machine resumes (or stays paused if the
+ * front end had paused it) when fn returns. Any thread but the guest CPU's,
+ * with no other work request under way. False: it wasn't run (timeout or a
+ * request already active); true: fn ran before it returns. */
+typedef void (*NcPauseWorkFn)(void *opaque);
+bool nc_pause_run_work(NcPauseWorkFn fn, void *opaque, uint64_t timeout_ns);
+/* The guest CPU's thread in its pause loop: take and run the waiting work
+ * request, if any. */
+void nc_pause_work_take(void);
 /* The lines' mask and levels (a savestate's), and setting them back. */
 void nc_irq_state(uint32_t *enabled, uint32_t *lines);
 void nc_irq_state_set(uint32_t enabled, uint32_t lines);

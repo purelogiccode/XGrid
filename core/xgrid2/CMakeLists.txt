@@ -26,6 +26,7 @@ add_executable(XGridCore2
   xgrid2_cli.c
   xgrid2_control.c
   xgrid2_disc_probe.c
+  xgrid2_disc_swap.c
   xgrid2_display.c
   xgrid2_events.c
   xgrid2_filter.c
@@ -106,6 +107,7 @@ add_executable(XGridCore2HostTests EXCLUDE_FROM_ALL
   xgrid2_cli.c
   xgrid2_control.c
   xgrid2_disc_probe.c
+  xgrid2_disc_swap.c
   xgrid2_display.c
   xgrid2_events.c
   xgrid2_filter.c

@@ -832,12 +832,22 @@ void nc_dpc_return(NcKernel *k);
 /* io.c: files, devices and the object namespace. */
 void nc_io_register(NcKernel *k);
 /* The host's observer for guest disc-change probes: a missing file on the
- * disc (NC_DISC_PROBE_MISS) or a read of the virtual tray state
- * (NC_DISC_PROBE_TRAY). host may be NULL to clear it. */
-enum { NC_DISC_PROBE_MISS = 0, NC_DISC_PROBE_TRAY = 1 };
+ * disc (NC_DISC_PROBE_MISS), a read of the virtual tray state
+ * (NC_DISC_PROBE_TRAY) or a write of the SMC tray-eject register
+ * (NC_DISC_PROBE_EJECT). host may be NULL to clear it. */
+enum { NC_DISC_PROBE_MISS = 0, NC_DISC_PROBE_TRAY = 1, NC_DISC_PROBE_EJECT = 2 };
 typedef void (*NcDiscProbeHook)(void *opaque, int kind, const char *path);
 void nc_io_set_disc_probe_hook(NcDiscProbeHook hook, void *opaque);
 void nc_io_note_disc_probe(int kind, const char *path);
+/* A live disc change: the drive's reads in flight complete and its folder
+ * walks are held off while the disc is replaced (nc_io_disc_swap_hold, on
+ * the guest CPU's thread with the machine paused; NULL when ready, or why
+ * not with nothing held), the guest's open disc files rebound or ended
+ * (nc_io_disc_swapped), and the drives let go on the new disc
+ * (nc_io_disc_swap_resume). */
+const char *nc_io_disc_swap_hold(NcKernel *k, uint64_t timeout_ns);
+void nc_io_disc_swap_resume(void);
+void nc_io_disc_swapped(NcKernel *k);
 /* xc.c: crypto exports. */
 void nc_xc_register(NcKernel *k);
 /* ... the kernel's public key (XePublicKeyData, 0x11C bytes), xbased's own */
@@ -886,6 +896,9 @@ void nc_io_closes_wait(int ms);
  * run's handoff (the launch page, the kept memory, the RAM) stays. */
 void nc_io_end(void);
 void nc_ex_end(bool relaunch);
+/* The tray state changed (a live disc change): HalReadSMCTrayState's change
+ * count moves on so the title notices. */
+void nc_ex_tray_changed(void);
 void nc_mm_end(bool relaunch);
 void nc_ke_end(void);
 void nc_ob_end(void);

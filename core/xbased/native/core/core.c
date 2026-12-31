@@ -8,6 +8,7 @@ void (*nc_crash_hook)(void);
 #include "native/dev/dev.h"
 #include "native/dev/usb.h"
 #include "native/hle/hle_native.h"
+#include "native/core/irq.h"
 #include "native/core/memfs.h"
 #include "native/core/mmio.h"
 #include "native/core/mods.h"
@@ -458,6 +459,99 @@ bool nc_core_boot(NcCore *c, int disc_fd)
      * app's progress on the screen meanwhile */
     nc_disc_load_ram(&c->disc);
     nc_disc_keep(&c->disc);
+    return true;
+}
+
+typedef struct DiscSwapWork {
+    NcCore *c;
+    int new_fd;
+    bool ok;
+    char err[256];
+} DiscSwapWork;
+
+static void disc_swap_work(void *opaque)
+{
+    DiscSwapWork *w = opaque;
+    NcCore *c = w->c;
+    NcKernel *k = &c->kernel;
+    const char *who = NULL;
+    if (!nc_pause_quiesce(1000000000ull, &who)) {
+        nc_log("xbased-native", "disc swap: the %s device did not stop; going on", who ? who : "?");
+    }
+    const char *held = nc_io_disc_swap_hold(k, 2000000000ull);
+    if (held) {
+        if (w->new_fd >= 0) {
+            close(w->new_fd);
+            w->new_fd = -1;
+        }
+        snprintf(w->err, sizeof(w->err), "The disc could not be changed: %s.", held);
+        return;
+    }
+    NcDisc next;
+    memset(&next, 0, sizeof(next));
+    next.fd = -1;
+    if (w->new_fd >= 0) {
+        if (!nc_disc_open(&next, w->new_fd)) {
+            close(w->new_fd);
+            w->new_fd = -1;
+            nc_io_disc_swap_resume();
+            snprintf(w->err, sizeof(w->err), "The disc image isn't an Xbox disc.");
+            return;
+        }
+        w->new_fd = -1;     /* owned by next now */
+    }
+    nc_disc_close(&c->disc);
+    if (next.fd >= 0) {
+        c->disc = next;
+        disc_as_own(&c->disc);
+        nc_mods_install_disc(&c->disc);
+        nc_disc_overlay_seal(&c->disc);
+        if (c->xbe.fd < 0) {
+            static const char cd[] = "\\Device\\CdRom0";
+            const char *path = k->image_path[0] ? k->image_path : "\\default.xbe";
+            const char *rel = !strncasecmp(path, cd, sizeof(cd) - 1) ? path + sizeof(cd) - 1 : path;
+            NcDiscFile xf;
+            if (nc_disc_find(&c->disc, rel, &xf) && !(xf.attr & 0x10)) {
+                c->xbe.file = xf;
+            }
+        }
+        nc_disc_load_ram(&c->disc);
+        nc_disc_keep(&c->disc);
+    } else {
+        memset(&c->disc, 0, sizeof(c->disc));
+        c->disc.fd = -1;
+    }
+    nc_io_disc_swapped(k);
+    nc_ex_tray_changed();
+    nc_io_disc_swap_resume();
+    nc_log("xbased-native", "disc: %s", next.fd >= 0 ? "changed live" : "ejected");
+    w->ok = true;
+}
+
+bool nc_core_disc_swap(NcCore *c, int new_fd, char *err, size_t err_size)
+{
+    if (err && err_size) {
+        err[0] = '\0';
+    }
+    DiscSwapWork w = {.c = c, .new_fd = new_fd};
+    if (!nc_pause_run_work(disc_swap_work, &w, 15000000000ull)) {
+        if (w.new_fd >= 0) {
+            close(w.new_fd);
+        }
+        if (err && err_size) {
+            snprintf(err, err_size, "The game did not stop to change the disc.");
+        }
+        return false;
+    }
+    if (w.new_fd >= 0) {
+        close(w.new_fd);    /* (safety: the work closes or takes it) */
+    }
+    if (!w.ok) {
+        if (err && err_size) {
+            snprintf(err, err_size, "%s", w.err[0] ? w.err : "The disc could not be changed.");
+        }
+        return false;
+    }
     return true;
 }
 

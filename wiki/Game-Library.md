@@ -31,8 +31,9 @@ A `.m3u` or `.m3u8` playlist is one **M3U** entry. Relative or absolute disc
 paths, comments and blank lines are accepted; discs referenced by a playlist are
 hidden from the main list. Launch boots the first disc; the game view shows
 **Disc N of M** with a **Next disc** button, and **File → Next disc** does the
-same. Cores with live disc control swap the tray; Core2 restarts with the chosen
-or next disc and keeps the playlist position and play session. When the game
+same. Cores with live disc control (primary and Core2) swap the tray; a manifest
+without it restarts the core with the chosen or next disc and keeps the playlist
+position and play session. When the game
 asks for the disc to change, XGrid shows a **Next disc** prompt naming the next
 playlist image; the manual command remains available.
 
@@ -166,10 +167,11 @@ working offline. Configure it under **Settings → Library → Cover art**.
 If the console is stopped, launching a title powers it on with that disc. If it
 is running and the core supports live disc control, XGrid inserts the disc into
 the running machine through the core control channel; **Ctrl+E** ejects and
-**F5** powers off. On Core2, which cannot swap discs live, choosing another
-disc, another Library game or the next playlist entry stops the core and starts
-it again with that image; eject stays disabled, and a **Next disc** change keeps
-the playlist position and play session.
+**F5** powers off. Core2 also swaps and ejects live when its manifest lists
+`disc-swap`. On a manifest without it, choosing another disc, another Library
+game or the next playlist entry stops the core and starts it again with that
+image; eject stays disabled, and a **Next disc** change keeps the playlist
+position and play session.
 
 Per-title overrides live under **Settings → Titles** and are keyed by title ID
 when readable, otherwise by image path. Each row has quick memory, renderer,

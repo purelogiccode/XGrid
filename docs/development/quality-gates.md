@@ -636,8 +636,9 @@ trainer parser, option application and XBE injection have the native
 decode, hash, PNG/DDS load, pack priority and dumps. The xbased HLE host tests build
 and run with `cmake`/`ctest` over `core/xbased/tests/hle`, and
 `pwsh -File scripts/core2-smoke.ps1 -Disc <bootable-disc>` performs a live
-Vulkan smoke launch (line control handshake, HTTP `/health`, `/stats`,
-`/events`, `/command` and `/config` checks including `CONFIG SET`/`RESET`
+Vulkan smoke launch (line control handshake, live `DISC LOAD` reload of the
+same disc with completed status, HTTP `/health`, `/stats`, `/events`,
+`/command` and `/config` checks including `CONFIG SET`/`RESET`
 effective-value updates, invalid-token rejection, screenshot and clean quit with
 both port files removed). The
 reference-title smoke set runs local titles through the shell's headless Core2

@@ -51,18 +51,17 @@ Launch from the Library, press `Ctrl+O` to open a disc, or use the toolbar's
   game view.
 - If the console is running and its core supports live disc control, XGrid
   inserts another disc into the running machine instead of rebooting. This is a
-  tray cycle; the game notices a disc change.
-- If the core does not support live disc control (Core2), XGrid stops the core
-  and restarts it with the chosen disc. A **Next disc** playlist change keeps the
+  tray cycle; the game notices a disc change. Both the primary core and Core2
+  (whose manifest lists `disc-swap`) support live insertion and ejection.
+- If the core manifest lacks live disc control, XGrid stops the core and
+  restarts it with the chosen disc. A **Next disc** playlist change keeps the
   same play session and playlist position.
 - Choosing the running title again returns to its picture instead of swapping
   the disc.
 
 Live disc insertion goes through the control channel. If the channel is
-unavailable, power off before changing the disc. The secondary xbased core
-(Core2) binds its disc at boot: its manifest omits `disc-swap`, so eject is
-unavailable, while changing to another disc or playlist entry restarts Core2
-with that image.
+unavailable, power off before changing the disc. A core without `disc-swap`
+restores the restart-on-change fallback.
 
 ## Play history
 
@@ -151,12 +150,13 @@ While the console runs:
   same command is in the File menu. When the game asks for the next disc, a
   **Next disc** prompt names the next playlist image.
 
-On a core with live disc control, the core changes the block medium on its own
-loop, so the guest sees a tray cycle rather than a reboot. Multi-disc games that
-ask for the next disc accept the swap directly. The separate process carries the
-request over the control channel. On Core2, choosing another disc or **Next
-disc** stops and restarts the core with the new image; a **Next disc** playlist
-restart keeps the current playlist position and play session.
+On a core with live disc control, the core changes the medium on its own loop,
+so the guest sees a tray cycle rather than a reboot. Multi-disc games that ask
+for the next disc accept the swap directly; Core2 performs the swap in place at
+the guest CPU's pause point and advances the virtual tray change count. Choosing
+another disc or **Next disc** on a core whose manifest lacks `disc-swap` stops
+and restarts the core with the new image; a **Next disc** playlist restart keeps
+the current playlist position and play session.
 
 ## Save states
 

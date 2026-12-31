@@ -161,11 +161,14 @@ if the channel is unavailable, power off before changing the disc.
 A multi-disc game that asks for the next disc accepts the swap directly. The new
 image can be ISO/XISO (optimized or Redump), CHD, CCI, ZArchive or an extracted
 game folder with `default.xbe`, and the tray cycle makes the guest notice the
-change. The secondary xbased core (Core2) cannot swap discs live; its manifest
-omits `disc-swap`, so the shell disables eject while Core2 runs and restarts
-Core2 with the chosen image when you use **Open Disc**, **Next disc** or another
-Library entry. When a running playlist has another disc and the game asks for
-it, the shell shows a **Next disc** prompt naming the next image.
+change. Core2 also supports live swap and eject: it stops the guest at a kernel
+entry, drains disc reads, replaces the disc in place, re-binds open disc files
+by path, replays mods' file overlays, restarts its disc cache and advances the
+virtual tray change count; a failed load keeps the current disc. A core whose
+manifest omits `disc-swap` keeps the restart fallback (Core2 with an older
+manifest restarts with the chosen image when you use **Open Disc**, **Next disc**
+or another Library entry). When a running playlist has another disc and the game
+asks for it, the shell shows a **Next disc** prompt naming the next image.
 
 ## Hard-disk images
 

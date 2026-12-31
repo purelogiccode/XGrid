@@ -6,6 +6,7 @@
 #include "xgrid2_cli.h"
 #include "xgrid2_control.h"
 #include "xgrid2_disc_probe.h"
+#include "xgrid2_disc_swap.h"
 #include "xgrid2_display.h"
 #include "xgrid2_events.h"
 #include "xgrid2_filter.h"
@@ -4417,6 +4418,51 @@ static void test_config_settings_compat(void)
     xgrid_setting_reset();
 }
 
+static void test_disc_swap_module(void)
+{
+    xgrid2_disc_swap_init();
+    CHECK(xgrid2_disc_swap_status() == XGRID_DISC_IDLE);
+    char error[512] = "x";
+    CHECK(xgrid2_disc_swap_error(error, sizeof(error)) == 0);
+    CHECK(error[0] == '\0');
+    CHECK(xgrid2_disc_swap_error(NULL, 0) != 0);
+    CHECK(xgrid2_disc_swap_request_load(NULL) == -2);
+    CHECK(xgrid2_disc_swap_request_load("") == -2);
+    char long_path[XGRID2_DISC_PATH_MAX + 8];
+    memset(long_path, 'a', sizeof(long_path) - 1);
+    long_path[sizeof(long_path) - 1] = '\0';
+    CHECK(xgrid2_disc_swap_request_load(long_path) == -2);
+
+    CHECK(xgrid2_disc_swap_request_load("C:\\games\\disc 2.chd") == 0);
+    CHECK(xgrid2_disc_swap_status() == XGRID_DISC_PENDING);
+    CHECK(xgrid2_disc_swap_request_eject() == -3);
+    CHECK(xgrid2_disc_swap_request_load("other.iso") == -3);
+    char path[XGRID2_DISC_PATH_MAX] = "";
+    CHECK(xgrid2_disc_swap_take(path, sizeof(path)) == XGRID2_DISC_OP_LOAD);
+    CHECK(strcmp(path, "C:\\games\\disc 2.chd") == 0);
+    CHECK(xgrid2_disc_swap_take(path, sizeof(path)) == XGRID2_DISC_OP_NONE);
+    CHECK(xgrid2_disc_swap_status() == XGRID_DISC_PENDING);
+    CHECK(xgrid2_disc_swap_request_eject() == -3);
+    xgrid2_disc_swap_complete(true, NULL);
+    CHECK(xgrid2_disc_swap_status() == XGRID_DISC_COMPLETED);
+    CHECK(xgrid2_disc_swap_error(error, sizeof(error)) == 0);
+    CHECK(error[0] == '\0');
+
+    CHECK(xgrid2_disc_swap_request_eject() == 0);
+    CHECK(xgrid2_disc_swap_status() == XGRID_DISC_PENDING);
+    CHECK(xgrid2_disc_swap_take(path, sizeof(path)) == XGRID2_DISC_OP_EJECT);
+    CHECK(path[0] == '\0');
+    xgrid2_disc_swap_complete(false, "bad disc");
+    CHECK(xgrid2_disc_swap_status() == XGRID_DISC_FAILED);
+    CHECK(xgrid2_disc_swap_error(error, sizeof(error)) == 0);
+    CHECK(strcmp(error, "bad disc") == 0);
+    xgrid2_disc_swap_complete(false, NULL);
+    CHECK(xgrid2_disc_swap_error(error, sizeof(error)) == 0);
+    CHECK(error[0] == '\0');
+    xgrid2_disc_swap_init();
+    CHECK(xgrid2_disc_swap_status() == XGRID_DISC_IDLE);
+}
+
 static void test_disc_probe_module(void)
 {
     Xgrid2DiscProbe probe;
@@ -4524,6 +4570,7 @@ int main(void)
     test_parse_simple();
     test_cli_parse();
     test_disc_parse();
+    test_disc_swap_module();
     test_xmu_parse();
     test_stats_and_events();
     test_beam_subframes();
