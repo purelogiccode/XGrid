@@ -2032,17 +2032,42 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 stored &= _core.TrySetAudioDevice(Config.Audio.Device);
             }
 
-            // WASAPI can re-resolve its endpoint without a restart; a backend
-            // or device change still needs the next launch.
-            if (string.Equals(Config.Audio.Backend, AudioBackends.Wasapi, StringComparison.OrdinalIgnoreCase))
+            bool wasapi = string.Equals(
+                Config.Audio.Backend,
+                AudioBackends.Wasapi,
+                StringComparison.OrdinalIgnoreCase);
+            bool sdlBackend = string.Equals(Config.Audio.Backend, AudioBackends.Auto, StringComparison.OrdinalIgnoreCase)
+                              || string.Equals(Config.Audio.Backend, AudioBackends.Sdl, StringComparison.OrdinalIgnoreCase);
+            bool liveCore2Device = stored
+                                   && !audioBackendChanged
+                                   && audioDeviceChanged
+                                   && Config.Audio.Device.Length > 0
+                                   && sdlBackend
+                                   && ActiveCoreFeatures.SupportsAudioDevice
+                                   && ActiveCoreFeatures.SupportsAudioReopen;
+            bool reopened = false;
+            if (wasapi || liveCore2Device)
             {
-                _ = _core.TryReopenAudio();
+                // WASAPI can re-resolve its endpoint without a restart; a
+                // backend change still needs the next launch. Core2 can rebuild
+                // its SDL stream on the newly selected device while it runs.
+                reopened = _core.TryReopenAudio();
             }
 
-            AddLog(
-                stored ? LogLevel.Info : LogLevel.Warning,
-                "The audio backend and device are stored and apply on the next launch for a running core.",
-                reportBug: false);
+            if (liveCore2Device && reopened)
+            {
+                AddLog(
+                    stored ? LogLevel.Info : LogLevel.Warning,
+                    "The audio device was switched live.",
+                    reportBug: false);
+            }
+            else
+            {
+                AddLog(
+                    stored ? LogLevel.Info : LogLevel.Warning,
+                    "The audio backend and device are stored and apply on the next launch for a running core.",
+                    reportBug: false);
+            }
         }
 
         if (IsRunning && previousFrameRateLimit != Config.Graphics.FrameRateLimit

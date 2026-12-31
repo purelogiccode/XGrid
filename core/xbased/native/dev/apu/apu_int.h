@@ -154,6 +154,8 @@ void nc_audio_record_start(const char *path);
 void nc_audio_record_stop(void);
 /* XGrid: select an SDL playback device by name (empty: the system default). */
 void nc_audio_set_device(const char *name);
+/* XGrid: rebuild the output stream on the currently selected device. */
+bool nc_audio_reopen(void);
 
 /* ---- savestates (state.c): the frame thread held off around them */
 void mcpx_apu_reset(MCPXAPUState *d);

@@ -202,7 +202,7 @@ $manifest = [ordered]@{
         'save-states', 'guest-memory', 'cheats', 'mods', 'trainers',
         'texture-packs',
         'input-recording', 'tas', 'frame-hash', 'audio-wav',
-        'audio-voice-workers', 'audio-device', 'recording',
+        'audio-voice-workers', 'audio-device', 'audio-reopen', 'recording',
         'frame-rate-limit', 'frame-skip', 'media', 'vulkan-device',
         'shader-runtime', 'present-mode-advanced', 'exclusive-fullscreen',
         'overlay-diagnostics', 'overlay-stats', 'overlay-input', 'overlay-style',

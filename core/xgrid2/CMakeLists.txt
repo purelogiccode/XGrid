@@ -23,6 +23,7 @@ add_subdirectory("${XB}/native" "${CMAKE_BINARY_DIR}/xbased")
 
 add_executable(XGridCore2
   xgrid_main.c
+  xgrid2_audio.c
   xgrid2_cli.c
   xgrid2_control.c
   xgrid2_disc_probe.c
@@ -105,6 +106,7 @@ endif()
 # `ninja -C <build> XGridCore2HostTests` (not part of the default target).
 add_executable(XGridCore2HostTests EXCLUDE_FROM_ALL
   tests/xgrid2_control_test.c
+  xgrid2_audio.c
   xgrid2_cli.c
   xgrid2_control.c
   xgrid2_disc_probe.c

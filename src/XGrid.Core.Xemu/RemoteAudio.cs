@@ -41,8 +41,9 @@ internal sealed class RemoteAudio
     }
 
     /// <summary>Reopens the running host output endpoint.</summary>
+    /// <returns>True when the core reports that the endpoint was reopened.</returns>
     public bool TryReopen()
     {
-        return _client.Send("AUDIO REOPEN").Ok;
+        return _client.TryGetInt("AUDIO REOPEN", out int result, out _) && result == 0;
     }
 }

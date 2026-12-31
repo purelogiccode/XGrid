@@ -68,8 +68,9 @@ The device row depends on the backend:
 - **WASAPI** lists the active render endpoints with a **Refresh** button.
   **System default** follows Windows. The setting stores the endpoint ID; a
   missing endpoint falls back to the default with a warning.
-- **Auto**, **Core Audio**, **SDL**, **Null** and **WAV capture** use the system
-  default and do not take a device.
+- On the primary core, **Auto**, **Core Audio**, **SDL**, **Null** and **WAV
+  capture** use the system default and do not take a device. Core2's SDL
+  backend accepts a device name (below).
 
 On a Windows host with no active render endpoint, WASAPI logs one warning and
 discards host audio instead of failing the launch. The guest still runs. WASAPI
@@ -87,19 +88,21 @@ picked up without restarting the console. The shell log states that the new
 backend applies on the next launch.
 
 With Core2 selected, **Auto**, **SDL**, **Null** and **WAV capture** are offered
-from the manifest. `AUDIO` reports `sdl`, backend and device choices are stored
-for the next launch, and `AUDIO REOPEN` reports that the SDL stream has no
-separate endpoint to reopen; SDL always uses the system default device. Core2's
-volume is the launch volume and pause follows the normal playback `PAUSE`
-control. **WAV capture** writes `audio.wav` in the Core2 data folder at 48 kHz,
-16-bit PCM, as stereo or six channels with **5.1 surround (Dolby Digital)**;
-the capture replaces the speaker output. The Activity page reports Core2's SDL
-output ring during a run: frequency, buffer frames and duration, callback
-period, queued frames and underruns. **Output device** accepts an optional
-SDL playback device name (empty uses the system default; an unknown device logs
-a warning and falls back to the default). **Voice workers** maps 1 to 16 workers
-to xbased's voice-processor worker count through the `workers=` option (0 lets
-the core choose).
+from the manifest. `AUDIO` reports `sdl`; a backend change is stored and
+applies on the next launch, while `AUDIO REOPEN` rebuilds the running SDL
+output stream on the selected device (or the system default). Core2's volume is
+the launch volume and pause follows the normal playback `PAUSE` control. **WAV
+capture** writes `audio.wav` in the Core2 data folder at 48 kHz, 16-bit PCM, as
+stereo or six channels with **5.1 surround (Dolby Digital)**; the capture
+replaces the speaker output. The Activity page reports Core2's SDL output ring
+during a run: frequency, buffer frames and duration, callback period, queued
+frames and underruns. **Output device** accepts an optional SDL playback device
+name (empty uses the system default; an unknown device logs a warning and falls
+back to the default). When the manifest lists `audio-reopen`, changing **Output
+device** while a title runs switches the stream live, and SDL device add/remove
+events reopen on the selected device. **Voice workers** maps 1 to 16 workers to
+xbased's voice-processor worker count through the `workers=` option (0 lets the
+core choose).
 
 The shared WASAPI endpoint defaults to a 50 ms buffer. A TCG guest can briefly
 hold the main loop, and the previous 20 ms buffer drained before the next mix

@@ -508,7 +508,9 @@ options (patch 0010); `audio-wav` lists Core2's `--audio-wav PATH` WAV capture
 backend (patch 0015); `audio-voice-workers` lists Core2's `--voice-workers N`
 mapping to xbased's voice-processor `workers=` option (patch 0016);
 `audio-device` lists Core2's `--audio-device NAME` SDL playback device
-selection (patch 0017); `disc-swap` lists Core2's live `DISC LOAD`/`DISC EJECT`
+selection (patch 0017); `audio-reopen` lists rebuilding the running SDL output
+stream on the selected device through `AUDIO REOPEN` and SDL device add/remove
+events (patch 0039); `disc-swap` lists Core2's live `DISC LOAD`/`DISC EJECT`
 support at the guest CPU's pause point (patch 0037), replacing the restart
 fallback when omitted; `dashboard` lists Core2's dashboard boot without a disc
 (`--dashboard none`, xbased's `dash` option) and in-process handling of guest

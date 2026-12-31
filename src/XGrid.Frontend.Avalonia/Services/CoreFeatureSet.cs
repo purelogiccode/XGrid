@@ -142,6 +142,9 @@ public static class CoreFeature
     /// <summary>Optional SDL playback device selection by name (Core2).</summary>
     public const string AudioDevice = "audio-device";
 
+    /// <summary>Live rebuild of the running audio output stream on a new device (Core2).</summary>
+    public const string AudioReopen = "audio-reopen";
+
     /// <summary>Software FPU option.</summary>
     public const string SoftFpu = "soft-fpu";
 
@@ -365,6 +368,9 @@ public sealed class CoreFeatureSet
 
     /// <summary>Gets a value indicating whether the core supports SDL playback device selection.</summary>
     public bool SupportsAudioDevice => Has(CoreFeature.AudioDevice);
+
+    /// <summary>Gets a value indicating whether the running core reopens its audio output stream.</summary>
+    public bool SupportsAudioReopen => Has(CoreFeature.AudioReopen);
 
     /// <summary>Gets a value indicating whether the core supports the software FPU option.</summary>
     public bool SupportsSoftFpu => Has(CoreFeature.SoftFpu);

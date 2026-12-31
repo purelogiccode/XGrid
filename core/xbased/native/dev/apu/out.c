@@ -817,6 +817,72 @@ int apu_out_open(int capacity_bytes, int samples, pthread_cond_t *wake)
     return samples * OUT_FRAME_BYTES;
 }
 
+/* XGrid: rebuild the process's output stream on the currently selected
+ * device (g_device, empty for the system default), keeping its shape, gain,
+ * speed and pause state. The new stream is opened paused before the old one
+ * is closed, so a failed open leaves the current output untouched. Not
+ * usable while a live run has no stream and is draining. */
+bool nc_audio_reopen(void)
+{
+#ifdef XBASED_UWP
+    return false;
+#else
+    if (!audio_up()) {
+        return false;
+    }
+    pthread_mutex_lock(&g_out.mu);
+    if (!g_sdl && (g_out.live || g_out.drain_on)) {
+        pthread_mutex_unlock(&g_out.mu);
+        return false;
+    }
+    const int channels = g_sdl ? g_out.open_channels
+                               : (g_apu_out_channels == 6 ? 6 : 2);
+    const int samples = g_sdl && g_out.open_samples > 0
+                            ? g_out.open_samples
+                            : device_samples();
+    char frames[16];
+    snprintf(frames, sizeof(frames), "%d", samples);
+    SDL_SetHint(SDL_HINT_AUDIO_DEVICE_SAMPLE_FRAMES, frames);
+    const SDL_AudioSpec spec = {SDL_AUDIO_S16LE, channels, OUT_RATE};
+    bool missing = false;
+    const SDL_AudioDeviceID dev_id = selected_device(&missing);
+    if (missing) {
+        nc_log("xbased-apu", "audio device %s not found; using the system default", g_device);
+    }
+    SDL_AudioStream *next = SDL_OpenAudioDeviceStream(dev_id, &spec, on_sdl, NULL);
+    if (next == NULL && dev_id != SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK) {
+        nc_log("xbased-apu", "audio device %s could not open (%s); using the system default",
+               g_device, SDL_GetError());
+        next = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, on_sdl, NULL);
+    }
+    if (next == NULL) {
+        nc_log("xbased-apu", "audio reopen failed (%s); keeping the current stream", SDL_GetError());
+        pthread_mutex_unlock(&g_out.mu);
+        return false;
+    }
+    SDL_AudioStream *old = g_sdl;
+    if (old != NULL) {
+        SDL_DestroyAudioStream(old);
+    }
+    g_sdl = next;
+    __atomic_store_n(&g_out.open_channels, channels, __ATOMIC_RELAXED);
+    g_out.open_samples = samples;
+    SDL_SetAudioStreamGain(next, g_volume);
+    SDL_SetAudioStreamFrequencyRatio(next, 1.0f + (float)g_out.fine / 1e6f);
+    if (g_out.live && !g_out.app_paused) {
+        SDL_ResumeAudioStreamDevice(next);
+    }
+    const SDL_AudioDeviceID dev = SDL_GetAudioStreamDevice(next);
+    const char *name = SDL_GetAudioDeviceName(dev);
+    nc_log("xbased-apu", "audio reopened on %s (%s), %d channels",
+           name != NULL ? name : "unknown",
+           SDL_GetCurrentAudioDriver() != NULL ? SDL_GetCurrentAudioDriver() : "?",
+           channels);
+    pthread_mutex_unlock(&g_out.mu);
+    return true;
+#endif
+}
+
 /* The run's end, phase 1 (apu.c nc_dev_apu_stop, the frame thread joined):
  * no fill touches the run's ring from here on, the drain thread joined, and
  * the stream (the process's) paused with what it queued dropped, so the

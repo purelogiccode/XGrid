@@ -23,14 +23,17 @@ The list is read from the core, so an uncompiled backend is not offered.
 | WAV capture | all |
 
 With Core2 selected, Auto, SDL, Null and WAV capture are offered from the
-manifest; `AUDIO` reports `sdl`, backend/device changes are stored for the next
-launch, and SDL uses the system default device with the launch volume and
-normal `PAUSE` control. WAV capture writes `<data>/xemu/audio.wav` at 48 kHz
-16-bit stereo, or six channels when **5.1 surround (Dolby Digital)** is on,
-instead of playing to speakers. **Output device** takes an optional SDL
-playback device name (empty uses the system default; a missing device falls back
-to it). **Voice workers** maps 1 to 16 workers to xbased's voice-processor
-`workers=` option; 0 lets the core choose.
+manifest; `AUDIO` reports `sdl`, a backend change is stored for the next launch,
+and `AUDIO REOPEN` rebuilds the SDL stream on the selected device (or the system
+default) with the launch volume and normal `PAUSE` control. WAV capture writes
+`<data>/xemu/audio.wav` at 48 kHz 16-bit stereo, or six channels when **5.1
+surround (Dolby Digital)** is on, instead of playing to speakers. **Output
+device** takes an optional SDL playback device name (empty uses the system
+default; a missing device falls back to it). When the manifest lists
+`audio-reopen`, changing **Output device** while a title runs switches the SDL
+stream live, and SDL device add/remove events reopen on the selected device.
+**Voice workers** maps 1 to 16 workers to xbased's voice-processor `workers=`
+option; 0 lets the core choose.
 
 Null discards host audio; headless runs use it automatically. WAV capture writes
 `<data>/xemu/audio.wav`. Neither leaks through the APU monitor's host stream,
@@ -57,7 +60,8 @@ console's stereo fold. Video recordings remain stereo.
   net.
 - PulseAudio, PipeWire, ALSA, OSS, sndio and JACK accept an optional device or
   server name.
-- Auto, Core Audio, SDL, Null and WAV use the system default.
+- On the primary core, Auto, Core Audio, SDL, Null and WAV use the system
+  default. Core2's SDL backend takes a device name (above).
 
 With Core2 selected, the Activity page reports the SDL output ring's frequency,
 buffer frames and duration, callback period, queued frames and underrun count

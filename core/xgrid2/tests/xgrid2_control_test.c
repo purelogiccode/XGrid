@@ -3,6 +3,7 @@
  *
  * Standalone test for the dependency-free line parser/response encoder.
  */
+#include "xgrid2_audio.h"
 #include "xgrid2_cli.h"
 #include "xgrid2_control.h"
 #include "xgrid2_disc_probe.h"
@@ -912,6 +913,80 @@ static void test_audio(void)
     CHECK(xgrid2_control_parse_line("AUDIO REOPEN extra", &req) != 0);
     CHECK(xgrid2_control_parse_line("AUDIO BACKEND sdl extra", &req) != 0);
     CHECK(xgrid2_control_parse_line("AUDIO UNKNOWN", &req) != 0);
+}
+
+typedef struct TestAudioHost {
+    char device[256];
+    int set_calls;
+    int reopen_calls;
+    bool reopen_result;
+} TestAudioHost;
+
+static void test_audio_host_set_device(const char *name, void *context)
+{
+    TestAudioHost *host = context;
+    host->set_calls++;
+    snprintf(host->device, sizeof(host->device), "%s", name);
+}
+
+static bool test_audio_host_reopen(void *context)
+{
+    TestAudioHost *host = context;
+    host->reopen_calls++;
+    return host->reopen_result;
+}
+
+static void test_audio_module(void)
+{
+    CHECK(!xgrid2_audio_device_valid(NULL));
+    CHECK(!xgrid2_audio_device_valid(""));
+    CHECK(!xgrid2_audio_device_valid("USB,Headset"));
+    CHECK(!xgrid2_audio_device_valid("USB\nHeadset"));
+    CHECK(!xgrid2_audio_device_valid("USB\rHeadset"));
+    char too_long[XGRID2_AUDIO_DEVICE_MAX + 2];
+    memset(too_long, 'a', sizeof(too_long) - 1u);
+    too_long[sizeof(too_long) - 1u] = '\0';
+    CHECK(!xgrid2_audio_device_valid(too_long));
+    too_long[XGRID2_AUDIO_DEVICE_MAX] = '\0';
+    CHECK(xgrid2_audio_device_valid(too_long));
+    CHECK(xgrid2_audio_device_valid("Speakers (USB Audio)"));
+
+    Xgrid2Audio audio;
+    TestAudioHost state;
+    memset(&state, 0, sizeof(state));
+    const Xgrid2AudioHost host = {
+        .set_device = test_audio_host_set_device,
+        .reopen = test_audio_host_reopen,
+        .context = &state,
+    };
+
+    xgrid2_audio_init(&audio, NULL);
+    CHECK(strcmp(xgrid2_audio_device(&audio), "") == 0);
+    CHECK(strcmp(xgrid2_audio_device(NULL), "") == 0);
+    xgrid2_audio_init(&audio, "USB Headset");
+    CHECK(strcmp(xgrid2_audio_device(&audio), "USB Headset") == 0);
+    xgrid2_audio_init(&audio, "bad,device");
+    CHECK(strcmp(xgrid2_audio_device(&audio), "") == 0);
+
+    CHECK(xgrid2_audio_set_device(&audio, "Speakers (USB Audio)", &host));
+    CHECK(strcmp(xgrid2_audio_device(&audio), "Speakers (USB Audio)") == 0);
+    CHECK(state.set_calls == 1);
+    CHECK(strcmp(state.device, "Speakers (USB Audio)") == 0);
+
+    CHECK(!xgrid2_audio_set_device(&audio, "", &host));
+    CHECK(!xgrid2_audio_set_device(&audio, "bad\nname", &host));
+    CHECK(strcmp(xgrid2_audio_device(&audio), "Speakers (USB Audio)") == 0);
+    CHECK(state.set_calls == 1);
+
+    state.reopen_result = true;
+    CHECK(xgrid2_audio_reopen(&host));
+    CHECK(state.reopen_calls == 1);
+    state.reopen_result = false;
+    CHECK(!xgrid2_audio_reopen(&host));
+    CHECK(state.reopen_calls == 2);
+    CHECK(!xgrid2_audio_reopen(NULL));
+    const Xgrid2AudioHost empty_host = {0};
+    CHECK(!xgrid2_audio_reopen(&empty_host));
 }
 
 static void test_cheat(void)
@@ -4609,6 +4684,7 @@ int main(void)
     test_snapshot();
     test_memory();
     test_audio();
+    test_audio_module();
     test_cheat();
     test_mods();
     test_pacing();

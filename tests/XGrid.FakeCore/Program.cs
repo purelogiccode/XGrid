@@ -283,6 +283,8 @@ internal static class Program
             case "DIAGNOSTICS":
                 state.Error = "Diagnostics are not implemented by the fake core.";
                 return "ERR -2";
+            case "AUDIO":
+                return HandleAudio(parts, state);
             case "SNAPSHOT":
                 return HandleSnapshot(parts, state);
             case "DISC":
@@ -291,6 +293,52 @@ internal static class Program
                 return HandleXmu(parts, state);
             default:
                 state.Error = "Unknown fake core command.";
+                return "ERR -2";
+        }
+    }
+
+    private static string HandleAudio(string[] parts, FakeState state)
+    {
+        if (parts.Length == 1)
+        {
+            return "OK " + Encode("sdl");
+        }
+
+        switch (parts[1])
+        {
+            case "BACKEND":
+                if (parts.Length != 3)
+                {
+                    state.Error = "The audio backend name is invalid.";
+                    return "ERR -2";
+                }
+
+                Console.Error.WriteLine("fake-core-audio: " + string.Join(' ', parts));
+                Console.Error.Flush();
+                return "OK 1";
+            case "DEVICE":
+                if (parts.Length < 3)
+                {
+                    state.Error = "The audio device name is invalid.";
+                    return "ERR -2";
+                }
+
+                Console.Error.WriteLine("fake-core-audio: " + string.Join(' ', parts));
+                Console.Error.Flush();
+                return "OK 1";
+            case "REOPEN":
+                if (parts.Length != 2)
+                {
+                    state.Error = "Unknown audio command.";
+                    return "ERR -2";
+                }
+
+                Console.Error.WriteLine("fake-core-audio: AUDIO REOPEN");
+                Console.Error.Flush();
+                string reopen = Environment.GetEnvironmentVariable("XGRID_FAKE_AUDIO_REOPEN") ?? "0";
+                return string.Equals(reopen, "-1", StringComparison.Ordinal) ? "OK -1" : "OK 0";
+            default:
+                state.Error = "Unknown audio command.";
                 return "ERR -2";
         }
     }

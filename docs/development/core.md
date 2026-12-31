@@ -840,6 +840,20 @@ Settings shows the free-form device field for Core2's Auto/SDL backends, and
 the launch plan clears a device that the manifest does not advertise or that
 does not apply to Null/WAV capture.
 
+Core2 rebuilds its running SDL output stream for a device change through
+`AUDIO DEVICE` and `AUDIO REOPEN` (xbased patch 0039). `core/xgrid2/xgrid2_audio.c/.h`
+owns the validated SDL device name: `AUDIO DEVICE NAME` stores it and updates
+xbased's `audio-device=` selection for later opens, while `AUDIO REOPEN` calls
+`nc_audio_reopen()`, which opens a new stream paused on the selected device (or
+the default) before destroying the old one and preserves the stream shape,
+gain, speed ratio and pause state. A failed open keeps the existing stream.
+SDL audio device add/remove events also reopen the selected device while a
+core run is live; a backend change still applies on the next launch. The
+manifest advertises `audio-reopen`, the shell switches **Output device** live
+when a Core2 manifest lists both `audio-device` and `audio-reopen`, and
+`XGridCore2HostTests` covers device validation, state changes and reopen
+callbacks.
+
 Core2's video recording lives in `core/xgrid2/xgrid2_record.c` and implements
 the primary core's `RECORD START/STOP/STATUS/ERROR/EXTENSION/ENCODER` contract
 as MJPEG AVI 1.0 with 48 kHz stereo PCM audio. The host requests game-only

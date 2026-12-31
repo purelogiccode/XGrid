@@ -8,6 +8,7 @@
  * owns the user interface and the core owns every emulated pixel.
  */
 #include "present.h"
+#include "xgrid2_audio.h"
 #include "xgrid2_cli.h"
 #include "xgrid2_control.h"
 #include "xgrid2_disc_probe.h"
@@ -101,6 +102,8 @@ void nc_audio_set_wav(const char *path);
 void nc_audio_close_wav(void);
 void nc_audio_record_start(const char *path);
 void nc_audio_record_stop(void);
+void nc_audio_set_device(const char *name);
+bool nc_audio_reopen(void);
 
 #define XGRID_INPUT_MAGIC 0x49444758u /* 'XGDI' */
 
@@ -224,8 +227,26 @@ static char g_core_build[64] = "";
 static int g_render_scale = 1;
 static int g_anisotropy_setting;
 static float g_audio_volume = 1.0f;
-static const char *g_audio_device = NULL;
+static Xgrid2Audio g_audio;
 static int g_voice_workers = -1;
+
+static void host_audio_set_device(const char *name, void *context)
+{
+    (void)context;
+    nc_audio_set_device(name);
+}
+
+static bool host_audio_reopen(void *context)
+{
+    (void)context;
+    return nc_audio_reopen();
+}
+
+static const Xgrid2AudioHost g_audio_host = {
+    .set_device = host_audio_set_device,
+    .reopen = host_audio_reopen,
+    .context = NULL,
+};
 static Xgrid2ModsResult g_mods;
 static char g_mods_dir[2048];
 /* The last run booted the Xbox dashboard from the hard disk, whether the
@@ -3172,17 +3193,22 @@ static bool control_apply_command(const char *line, char **reply, bool *close_co
             resp.text = "sdl";
             break;
         case 1:
-        case 2:
             if (req.text == NULL || req.text[0] == '\0') {
                 resp.status = -2;
             } else {
-                /* SDL audio is created at launch; choices apply next time. */
+                /* The backend is fixed at launch; choices apply next time. */
+                resp.value = 1;
+            }
+            break;
+        case 2:
+            if (!xgrid2_audio_set_device(&g_audio, req.text, &g_audio_host)) {
+                resp.status = -2;
+            } else {
                 resp.value = 1;
             }
             break;
         case 3:
-            /* The SDL stream has no separate live endpoint to reopen. */
-            resp.value = -1;
+            resp.value = xgrid2_audio_reopen(&g_audio_host) ? 0 : -1;
             break;
         default:
             resp.status = -2;
@@ -3918,9 +3944,10 @@ static void core_apply_options(const char *load_path, bool relaunch,
         snprintf(worker_option, sizeof(worker_option), "workers=%d", g_voice_workers);
         nc_option(&opt, worker_option);
     }
-    if (g_audio_device != NULL && g_audio_device[0] != '\0') {
+    const char *audio_device = xgrid2_audio_device(&g_audio);
+    if (audio_device[0] != '\0') {
         char device_option[300];
-        snprintf(device_option, sizeof(device_option), "audio-device=%s", g_audio_device);
+        snprintf(device_option, sizeof(device_option), "audio-device=%s", audio_device);
         nc_option(&opt, device_option);
     }
     if (relaunch) {
@@ -4597,12 +4624,11 @@ int main(int argc, char *argv[])
         nc_audio_set_wav(audio_wav_opt);
     }
     if (audio_device_opt != NULL) {
-        if (audio_device_opt[0] == '\0' || strlen(audio_device_opt) > 255 ||
-            strpbrk(audio_device_opt, ",\r\n") != NULL) {
+        if (!xgrid2_audio_device_valid(audio_device_opt)) {
             fprintf(stderr, "invalid --audio-device value\n");
             return 2;
         }
-        g_audio_device = audio_device_opt;
+        xgrid2_audio_init(&g_audio, audio_device_opt);
     }
     if (voice_workers_opt != NULL) {
         char *end = NULL;
@@ -4967,6 +4993,12 @@ int main(int argc, char *argv[])
             case SDL_EVENT_GAMEPAD_ADDED:
             case SDL_EVENT_GAMEPAD_REMOVED:
                 input_standalone_scan();
+                break;
+            case SDL_EVENT_AUDIO_DEVICE_ADDED:
+            case SDL_EVENT_AUDIO_DEVICE_REMOVED:
+                if (atomic_load(&g_core_state) == 1) {
+                    (void)nc_audio_reopen();
+                }
                 break;
             case SDL_EVENT_WINDOW_FOCUS_GAINED:
                 xgrid2_event_emit(XGRID_EVENT_STATE, XGRID_EVENT_INFO,
