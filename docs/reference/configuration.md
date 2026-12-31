@@ -634,7 +634,10 @@ The core writes the selected console profile into the configured 256-byte
 EEPROM image at launch. It decrypts the security block with the key version
 already used by the file, changes the profile fields, recomputes the checksums
 and re-encrypts the block. Serial number, MAC address, HDD key, online key and
-every user-section field outside the profile are preserved.
+every user-section field outside the profile are preserved. A Chihiro launch
+uses its generated `chihiro_eeprom.bin` in the data folder: it is created with
+the debug key on the first run and patched in place by later profile changes,
+so region, video and audio settings take effect on the next launch.
 
 ```toml
 [sys.eeprom]

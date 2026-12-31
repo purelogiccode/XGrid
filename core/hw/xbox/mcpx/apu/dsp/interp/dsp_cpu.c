@@ -69,9 +69,9 @@ static void dsp_compute_ssh_ssl(dsp_core_t* dsp);
 static uint16_t dsp_abs56(uint32_t *dest);
 static uint16_t dsp_asl56(uint32_t *dest, int n);
 static uint16_t dsp_asr56(uint32_t *dest, int n);
-static uint16_t dsp_add56(uint32_t *source, uint32_t *dest);
-static uint16_t dsp_sub56(uint32_t *source, uint32_t *dest);
-static void dsp_mul56(uint32_t source1, uint32_t source2, uint32_t *dest, uint8_t signe);
+static inline __attribute__((always_inline)) uint16_t dsp_add56(uint32_t *source, uint32_t *dest);
+static inline __attribute__((always_inline)) uint16_t dsp_sub56(uint32_t *source, uint32_t *dest);
+static inline __attribute__((always_inline)) void dsp_mul56(uint32_t source1, uint32_t source2, uint32_t *dest, uint8_t signe);
 static void dsp_rnd56(dsp_core_t* dsp, uint32_t *dest);
 static uint32_t dsp_signextend(int bits, uint32_t v);
 
@@ -126,6 +126,62 @@ static const int registers_mask[64] = {
     0, 16, 8, 6,
     16, 16, 16, 16
 };
+
+/* Fast paths for the DSP data spaces used by the parallel-move opcodes. */
+static inline __attribute__((always_inline)) uint32_t
+dsp_fast_read_memory(dsp_core_t *dsp, int space, uint32_t address)
+{
+    if (space == DSP_SPACE_X) {
+        if (address < DSP_XRAM_SIZE) {
+            if (address < 0xc00) {
+                return dsp->xram[address];
+            }
+            return dsp->mixbuffer[address - 0xc00];
+        }
+        if (address >= DSP_MIXBUFFER_BASE &&
+            address < DSP_MIXBUFFER_BASE + DSP_MIXBUFFER_SIZE) {
+            return dsp->mixbuffer[address - DSP_MIXBUFFER_BASE];
+        }
+        if (address >= DSP_PERIPH_BASE) {
+            return dsp->read_peripheral(dsp, address);
+        }
+    } else if (space == DSP_SPACE_Y) {
+        if (address < DSP_YRAM_SIZE) {
+            return dsp->yram[address];
+        }
+        if (address >= DSP_PERIPH_BASE) {
+            return dsp->read_peripheral(dsp, address);
+        }
+    } else if (space == DSP_SPACE_P) {
+        return read_memory_p(dsp, address);
+    }
+    return dsp56k_read_memory(dsp, space, address);
+}
+
+static inline __attribute__((always_inline)) void
+dsp_fast_write_memory(dsp_core_t *dsp, int space, uint32_t address,
+                      uint32_t value)
+{
+    if (space == DSP_SPACE_X) {
+        if (address < DSP_XRAM_SIZE) {
+            if (address < 0xc00) {
+                dsp->xram[address] = value;
+            } else {
+                dsp->mixbuffer[address - 0xc00] = value;
+            }
+            return;
+        }
+        if (address >= DSP_MIXBUFFER_BASE &&
+            address < DSP_MIXBUFFER_BASE + DSP_MIXBUFFER_SIZE) {
+            dsp->mixbuffer[address - DSP_MIXBUFFER_BASE] = value;
+            return;
+        }
+    } else if (space == DSP_SPACE_Y && address < DSP_YRAM_SIZE) {
+        dsp->yram[address] = value;
+        return;
+    }
+    dsp56k_write_memory(dsp, space, address, value);
+}
 
 #include "dsp_emu.c.inc"
 #include "dsp_dis.c.inc"
@@ -1226,7 +1282,7 @@ static uint16_t dsp_asr56(uint32_t *dest, int n)
     return (carry<<DSP_SR_C);
 }
 
-static uint16_t dsp_add56(uint32_t *source, uint32_t *dest)
+static inline __attribute__((always_inline)) uint16_t dsp_add56(uint32_t *source, uint32_t *dest)
 {
     uint16_t overflow, carry, flg_s, flg_d, flg_r;
 
@@ -1252,7 +1308,7 @@ static uint16_t dsp_add56(uint32_t *source, uint32_t *dest)
     return (overflow<<DSP_SR_L)|(overflow<<DSP_SR_V)|(carry<<DSP_SR_C);
 }
 
-static uint16_t dsp_sub56(uint32_t *source, uint32_t *dest)
+static inline __attribute__((always_inline)) uint16_t dsp_sub56(uint32_t *source, uint32_t *dest)
 {
     uint16_t overflow, carry, flg_s, flg_d, flg_r, dest_save;
 
@@ -1279,7 +1335,7 @@ static uint16_t dsp_sub56(uint32_t *source, uint32_t *dest)
     return (overflow<<DSP_SR_L)|(overflow<<DSP_SR_V)|(carry<<DSP_SR_C);
 }
 
-static void dsp_mul56(uint32_t source1, uint32_t source2, uint32_t *dest, uint8_t signe)
+static inline __attribute__((always_inline)) void dsp_mul56(uint32_t source1, uint32_t source2, uint32_t *dest, uint8_t signe)
 {
     int64_t s1 = (int64_t)source1 - (int64_t)((source1 & (1u << 23)) << 1);
     int64_t s2 = (int64_t)source2 - (int64_t)((source2 & (1u << 23)) << 1);

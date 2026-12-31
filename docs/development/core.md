@@ -1183,7 +1183,9 @@ EEPROM is generated with those fields; an existing file is patched in place by
 `xbox_eeprom_apply_profile()` in `hw/xbox/eeprom_generation.c`. That function
 detects the key version already used by the file, decrypts the security block,
 updates the profile fields, recomputes the covered checksums and re-encrypts the
-block. The serial, MAC, HDD key and online key are preserved.
+block. The serial, MAC, HDD key and online key are preserved. This includes a
+Chihiro's generated `chihiro_eeprom.bin`: it is created with the debug key and
+later launches patch it in place with that same key.
 
 Zero-valued profile fields mean "keep the existing value". Video and audio flags
 use bit masks so `auto` leaves individual bits alone while `on`/`off` set or
@@ -1230,6 +1232,12 @@ already-set bits; each APU voice worker waits on its own condition and is woken
 only when it has queued voices; and the DSP interpreter folds the current
 instruction fetch into the dispatch loop, caches resolved emulator handlers per
 PRAM address and computes the 56-bit multiply directly in 64-bit arithmetic.
+The hot interpreter arithmetic, effective-address and data-space helpers are
+inlined with fast XRAM/YRAM paths, which keeps the full 88,875-cycle GP/EP
+frame real time with the default interpreter. The DSP phase runs under its own
+mutex rather than the VP frame lock, and guest APU MMIO drops the BQL while
+waiting for an APU mutex, so heavy Dolby Digital/surround microcode cannot
+stall guest voice commands or the main loop.
 
 The core draws a speed badge in `ui/xemu-overlay.cc`: **Fast-forward xN** while
 the multiplier is above 1 (including x4 and x8) and a short **Normal speed (1x)**

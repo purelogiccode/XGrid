@@ -1,0 +1,880 @@
+diff --git a/core/hw/xbox/mcpx/apu/apu.c b/core/hw/xbox/mcpx/apu/apu.c
+index c1829b42..daf89e3a 100644
+--- a/core/hw/xbox/mcpx/apu/apu.c
++++ b/core/hw/xbox/mcpx/apu/apu.c
+@@ -260,7 +260,15 @@ static void se_frame(MCPXAPUState *d)
+     float mixbins[NUM_MIXBINS][NUM_SAMPLES_PER_FRAME] = { 0 };
+ 
+     mcpx_apu_vp_frame(d, mixbins);
++    /*
++     * The DSP phase can spend most of the frame in the C interpreter. Keep it
++     * behind its own lock so guest VP MMIO does not wait for the whole frame.
++     */
++    qemu_mutex_unlock(&d->lock);
++    qemu_mutex_lock(&d->dsp_lock);
+     mcpx_apu_dsp_frame(d, mixbins);
++    qemu_mutex_unlock(&d->dsp_lock);
++    qemu_mutex_lock(&d->lock);
+     mcpx_apu_monitor_frame(d);
+ 
+     d->ep_frame_div++;
+@@ -349,8 +357,10 @@ static void mcpx_apu_reset_locked(MCPXAPUState *d)
+     mcpx_apu_vp_reset(d);
+ 
+     // FIXME: Reset DSP state
++    qemu_mutex_lock(&d->dsp_lock);
+     dsp_invalidate_opcache(d->gp.dsp);
+     dsp_invalidate_opcache(d->ep.dsp);
++    qemu_mutex_unlock(&d->dsp_lock);
+     d->set_irq = false;
+ }
+ 
+@@ -388,22 +398,26 @@ static void mcpx_apu_vm_state_change(void *opaque, bool running, RunState state)
+         bql_unlock();
+         qemu_mutex_lock(&d->lock);
+         mcpx_apu_wait_for_idle(d);
++        qemu_mutex_lock(&d->dsp_lock);
+         if (d->gp.dsp) {
+             dsp_sync_to_vm(d->gp.dsp);
+         }
+         if (d->ep.dsp) {
+             dsp_sync_to_vm(d->ep.dsp);
+         }
++        qemu_mutex_unlock(&d->dsp_lock);
+         qemu_mutex_unlock(&d->lock);
+         bql_lock();
+     } else {
+         qemu_mutex_lock(&d->lock);
++        qemu_mutex_lock(&d->dsp_lock);
+         if (d->gp.dsp) {
+             dsp_sync_from_vm(d->gp.dsp);
+         }
+         if (d->ep.dsp) {
+             dsp_sync_from_vm(d->ep.dsp);
+         }
++        qemu_mutex_unlock(&d->dsp_lock);
+         mcpx_apu_resume(d);
+         qemu_mutex_unlock(&d->lock);
+     }
+@@ -446,6 +460,7 @@ static void mcpx_apu_realize(PCIDevice *dev, Error **errp)
+     d->is_idle = false;
+     d->pause_requested = true;
+     qemu_mutex_init(&d->lock);
++    qemu_mutex_init(&d->dsp_lock);
+     qemu_mutex_lock(&d->lock);
+     qemu_cond_init(&d->cond);
+     qemu_cond_init(&d->idle_cond);
+diff --git a/core/hw/xbox/mcpx/apu/apu_int.h b/core/hw/xbox/mcpx/apu/apu_int.h
+index 0b5e50b1..7ff325c5 100644
+--- a/core/hw/xbox/mcpx/apu/apu_int.h
++++ b/core/hw/xbox/mcpx/apu/apu_int.h
+@@ -82,6 +82,7 @@ typedef struct MCPXAPUState {
+ 
+     QemuThread apu_thread;
+     QemuMutex lock;
++    QemuMutex dsp_lock;
+     QemuCond cond;
+     QemuCond idle_cond;
+     bool pause_requested;
+@@ -141,6 +142,29 @@ extern uint64_t g_dbg_muted_voices[4];
+ void mcpx_debug_begin_frame(void);
+ void mcpx_debug_end_frame(void);
+ 
++/*
++ * Guest APU MMIO runs under the BQL and needs an APU lock. Drop the BQL while
++ * waiting for the lock so a DSP frame cannot stall the main loop.
++ */
++static inline bool mcpx_apu_mmio_lock(QemuMutex *mutex)
++{
++    bool had_bql = bql_locked();
++
++    if (had_bql) {
++        bql_unlock();
++    }
++    qemu_mutex_lock(mutex);
++    return had_bql;
++}
++
++static inline void mcpx_apu_mmio_unlock(QemuMutex *mutex, bool had_bql)
++{
++    qemu_mutex_unlock(mutex);
++    if (had_bql) {
++        bql_lock();
++    }
++}
++
+ void mcpx_apu_monitor_init(MCPXAPUState *d, Error **errp);
+ void mcpx_apu_monitor_finalize(MCPXAPUState *d);
+ void mcpx_apu_monitor_frame(MCPXAPUState *d);
+diff --git a/core/hw/xbox/mcpx/apu/dsp/gp_ep.c b/core/hw/xbox/mcpx/apu/dsp/gp_ep.c
+index 79bc7868..c84d9706 100644
+--- a/core/hw/xbox/mcpx/apu/dsp/gp_ep.c
++++ b/core/hw/xbox/mcpx/apu/dsp/gp_ep.c
+@@ -332,7 +332,7 @@ static void gp_write(void *opaque, hwaddr addr, uint64_t val, unsigned int size)
+ {
+     MCPXAPUState *d = opaque;
+ 
+-    qemu_mutex_lock(&d->lock);
++    bool had_bql = mcpx_apu_mmio_lock(&d->dsp_lock);
+ 
+     assert(size == 4);
+     assert(addr % 4 == 0);
+@@ -373,7 +373,7 @@ static void gp_write(void *opaque, hwaddr addr, uint64_t val, unsigned int size)
+         break;
+     }
+ 
+-    qemu_mutex_unlock(&d->lock);
++    mcpx_apu_mmio_unlock(&d->dsp_lock, had_bql);
+ }
+ 
+ const MemoryRegionOps gp_ops = {
+@@ -422,7 +422,7 @@ static void ep_write(void *opaque, hwaddr addr, uint64_t val, unsigned int size)
+ {
+     MCPXAPUState *d = opaque;
+ 
+-    qemu_mutex_lock(&d->lock);
++    bool had_bql = mcpx_apu_mmio_lock(&d->dsp_lock);
+ 
+     assert(size == 4);
+     assert(addr % 4 == 0);
+@@ -458,7 +458,7 @@ static void ep_write(void *opaque, hwaddr addr, uint64_t val, unsigned int size)
+         break;
+     }
+ 
+-    qemu_mutex_unlock(&d->lock);
++    mcpx_apu_mmio_unlock(&d->dsp_lock, had_bql);
+ }
+ 
+ const MemoryRegionOps ep_ops = {
+diff --git a/core/hw/xbox/mcpx/apu/dsp/interp/dsp_cpu.c b/core/hw/xbox/mcpx/apu/dsp/interp/dsp_cpu.c
+index 4bdefd6d..22e0fadf 100644
+--- a/core/hw/xbox/mcpx/apu/dsp/interp/dsp_cpu.c
++++ b/core/hw/xbox/mcpx/apu/dsp/interp/dsp_cpu.c
+@@ -69,9 +69,9 @@ static void dsp_compute_ssh_ssl(dsp_core_t* dsp);
+ static uint16_t dsp_abs56(uint32_t *dest);
+ static uint16_t dsp_asl56(uint32_t *dest, int n);
+ static uint16_t dsp_asr56(uint32_t *dest, int n);
+-static uint16_t dsp_add56(uint32_t *source, uint32_t *dest);
+-static uint16_t dsp_sub56(uint32_t *source, uint32_t *dest);
+-static void dsp_mul56(uint32_t source1, uint32_t source2, uint32_t *dest, uint8_t signe);
++static inline __attribute__((always_inline)) uint16_t dsp_add56(uint32_t *source, uint32_t *dest);
++static inline __attribute__((always_inline)) uint16_t dsp_sub56(uint32_t *source, uint32_t *dest);
++static inline __attribute__((always_inline)) void dsp_mul56(uint32_t source1, uint32_t source2, uint32_t *dest, uint8_t signe);
+ static void dsp_rnd56(dsp_core_t* dsp, uint32_t *dest);
+ static uint32_t dsp_signextend(int bits, uint32_t v);
+ 
+@@ -127,6 +127,62 @@ static const int registers_mask[64] = {
+     16, 16, 16, 16
+ };
+ 
++/* Fast paths for the DSP data spaces used by the parallel-move opcodes. */
++static inline __attribute__((always_inline)) uint32_t
++dsp_fast_read_memory(dsp_core_t *dsp, int space, uint32_t address)
++{
++    if (space == DSP_SPACE_X) {
++        if (address < DSP_XRAM_SIZE) {
++            if (address < 0xc00) {
++                return dsp->xram[address];
++            }
++            return dsp->mixbuffer[address - 0xc00];
++        }
++        if (address >= DSP_MIXBUFFER_BASE &&
++            address < DSP_MIXBUFFER_BASE + DSP_MIXBUFFER_SIZE) {
++            return dsp->mixbuffer[address - DSP_MIXBUFFER_BASE];
++        }
++        if (address >= DSP_PERIPH_BASE) {
++            return dsp->read_peripheral(dsp, address);
++        }
++    } else if (space == DSP_SPACE_Y) {
++        if (address < DSP_YRAM_SIZE) {
++            return dsp->yram[address];
++        }
++        if (address >= DSP_PERIPH_BASE) {
++            return dsp->read_peripheral(dsp, address);
++        }
++    } else if (space == DSP_SPACE_P) {
++        return read_memory_p(dsp, address);
++    }
++    return dsp56k_read_memory(dsp, space, address);
++}
++
++static inline __attribute__((always_inline)) void
++dsp_fast_write_memory(dsp_core_t *dsp, int space, uint32_t address,
++                      uint32_t value)
++{
++    if (space == DSP_SPACE_X) {
++        if (address < DSP_XRAM_SIZE) {
++            if (address < 0xc00) {
++                dsp->xram[address] = value;
++            } else {
++                dsp->mixbuffer[address - 0xc00] = value;
++            }
++            return;
++        }
++        if (address >= DSP_MIXBUFFER_BASE &&
++            address < DSP_MIXBUFFER_BASE + DSP_MIXBUFFER_SIZE) {
++            dsp->mixbuffer[address - DSP_MIXBUFFER_BASE] = value;
++            return;
++        }
++    } else if (space == DSP_SPACE_Y && address < DSP_YRAM_SIZE) {
++        dsp->yram[address] = value;
++        return;
++    }
++    dsp56k_write_memory(dsp, space, address, value);
++}
++
+ #include "dsp_emu.c.inc"
+ #include "dsp_dis.c.inc"
+ 
+@@ -1226,7 +1282,7 @@ static uint16_t dsp_asr56(uint32_t *dest, int n)
+     return (carry<<DSP_SR_C);
+ }
+ 
+-static uint16_t dsp_add56(uint32_t *source, uint32_t *dest)
++static inline __attribute__((always_inline)) uint16_t dsp_add56(uint32_t *source, uint32_t *dest)
+ {
+     uint16_t overflow, carry, flg_s, flg_d, flg_r;
+ 
+@@ -1252,7 +1308,7 @@ static uint16_t dsp_add56(uint32_t *source, uint32_t *dest)
+     return (overflow<<DSP_SR_L)|(overflow<<DSP_SR_V)|(carry<<DSP_SR_C);
+ }
+ 
+-static uint16_t dsp_sub56(uint32_t *source, uint32_t *dest)
++static inline __attribute__((always_inline)) uint16_t dsp_sub56(uint32_t *source, uint32_t *dest)
+ {
+     uint16_t overflow, carry, flg_s, flg_d, flg_r, dest_save;
+ 
+@@ -1279,7 +1335,7 @@ static uint16_t dsp_sub56(uint32_t *source, uint32_t *dest)
+     return (overflow<<DSP_SR_L)|(overflow<<DSP_SR_V)|(carry<<DSP_SR_C);
+ }
+ 
+-static void dsp_mul56(uint32_t source1, uint32_t source2, uint32_t *dest, uint8_t signe)
++static inline __attribute__((always_inline)) void dsp_mul56(uint32_t source1, uint32_t source2, uint32_t *dest, uint8_t signe)
+ {
+     int64_t s1 = (int64_t)source1 - (int64_t)((source1 & (1u << 23)) << 1);
+     int64_t s2 = (int64_t)source2 - (int64_t)((source2 & (1u << 23)) << 1);
+diff --git a/core/hw/xbox/mcpx/apu/dsp/interp/dsp_emu.c.inc b/core/hw/xbox/mcpx/apu/dsp/interp/dsp_emu.c.inc
+index 1090edcc..a0de9be2 100644
+--- a/core/hw/xbox/mcpx/apu/dsp/interp/dsp_emu.c.inc
++++ b/core/hw/xbox/mcpx/apu/dsp/interp/dsp_emu.c.inc
+@@ -125,7 +125,7 @@ static void emu_update_rn_modulo(dsp_core_t* dsp, uint32_t numreg, int16_t modif
+     dsp->registers[DSP_REG_R0+numreg] = ((uint32_t) r_reg) & BITMASK(16);
+ }
+ 
+-static void emu_update_rn(dsp_core_t* dsp, uint32_t numreg, int16_t modifier)
++static inline __attribute__((always_inline)) void emu_update_rn(dsp_core_t* dsp, uint32_t numreg, int16_t modifier)
+ {
+     int16_t value;
+     uint16_t m_reg;
+@@ -147,7 +147,7 @@ static void emu_update_rn(dsp_core_t* dsp, uint32_t numreg, int16_t modifier)
+     }
+ }
+ 
+-static int emu_calc_ea(dsp_core_t* dsp, uint32_t ea_mode, uint32_t *dst_addr)
++static inline __attribute__((always_inline)) int emu_calc_ea(dsp_core_t* dsp, uint32_t ea_mode, uint32_t *dst_addr)
+ {
+     uint32_t value, numreg, curreg;
+ 
+@@ -285,7 +285,7 @@ static int emu_calc_cc(dsp_core_t* dsp, uint32_t cc_code)
+ /* reg1 has bits 47..24 */
+ /* reg2 has bits 23..0 */
+ 
+-static void emu_ccr_update_e_u_n_z(dsp_core_t* dsp, uint32_t reg0, uint32_t reg1, uint32_t reg2)
++static inline __attribute__((always_inline)) void emu_ccr_update_e_u_n_z(dsp_core_t* dsp, uint32_t reg0, uint32_t reg1, uint32_t reg2)
+ {
+     uint32_t scaling, value_e, value_u;
+ 
+@@ -5146,7 +5146,7 @@ static void emu_pm_4x(dsp_core_t* dsp);
+ static void emu_pm_5(dsp_core_t* dsp);
+ static void emu_pm_8(dsp_core_t* dsp);
+ 
+-static int emu_pm_read_accu24(dsp_core_t* dsp, int numreg, uint32_t *dest)
++static inline __attribute__((always_inline)) int emu_pm_read_accu24(dsp_core_t* dsp, int numreg, uint32_t *dest)
+ {
+     uint32_t scaling, value, reg;
+     int got_limited = 0;
+@@ -5232,7 +5232,7 @@ static void emu_pm_0(dsp_core_t* dsp)
+     opcodes_alu[dsp->cur_inst & BITMASK(8)](dsp);
+ 
+     /* Move [A|B] to [x|y]:ea */
+-    dsp56k_write_memory(dsp, memspace, addr, save_accu);
++    dsp_fast_write_memory(dsp, memspace, addr, save_accu);
+ 
+     /* Move [x|y]0 to [A|B] */
+     dsp->registers[DSP_REG_A0+numreg] = 0;
+@@ -5279,7 +5279,7 @@ static void emu_pm_1(dsp_core_t* dsp)
+         if (retour)
+             save_1 = xy_addr;
+         else
+-            save_1 = dsp56k_read_memory(dsp, memspace, xy_addr);
++            save_1 = dsp_fast_read_memory(dsp, memspace, xy_addr);
+     } else {
+         /* Read S1 */
+         if ((numreg1==DSP_REG_A) || (numreg1==DSP_REG_B))
+@@ -5320,7 +5320,7 @@ static void emu_pm_1(dsp_core_t* dsp)
+     }       dsp->registers[numreg1] = save_1;
+     } else {
+         /* Read S1 */
+-        dsp56k_write_memory(dsp, memspace, xy_addr, save_1);
++        dsp_fast_write_memory(dsp, memspace, xy_addr, save_1);
+     }
+ 
+     /* S2 -> D2 */
+@@ -5486,8 +5486,8 @@ static void emu_pm_4x(dsp_core_t* dsp)
+ 
+     if (dsp->cur_inst & (1<<15)) {
+         /* Write D */
+-        save_lx = dsp56k_read_memory(dsp, DSP_SPACE_X,l_addr);
+-        save_ly = dsp56k_read_memory(dsp, DSP_SPACE_Y,l_addr);
++        save_lx = dsp_fast_read_memory(dsp, DSP_SPACE_X,l_addr);
++        save_ly = dsp_fast_read_memory(dsp, DSP_SPACE_Y,l_addr);
+     }
+     else {
+         /* Read S */
+@@ -5598,8 +5598,8 @@ static void emu_pm_4x(dsp_core_t* dsp)
+     }
+     else {
+         /* Read S */
+-        dsp56k_write_memory(dsp, DSP_SPACE_X, l_addr, save_lx);
+-        dsp56k_write_memory(dsp, DSP_SPACE_Y, l_addr, save_ly);
++        dsp_fast_write_memory(dsp, DSP_SPACE_X, l_addr, save_lx);
++        dsp_fast_write_memory(dsp, DSP_SPACE_Y, l_addr, save_ly);
+     }
+ }
+ 
+@@ -5637,7 +5637,7 @@ static void emu_pm_5(dsp_core_t* dsp)
+         if (retour)
+             value = xy_addr;
+         else
+-            value = dsp56k_read_memory(dsp, memspace, xy_addr);
++            value = dsp_fast_read_memory(dsp, memspace, xy_addr);
+     }
+     else {
+         /* Read S */
+@@ -5669,7 +5669,7 @@ static void emu_pm_5(dsp_core_t* dsp)
+     }
+     else {
+         /* Read S */
+-        dsp56k_write_memory(dsp, memspace, xy_addr, value);
++        dsp_fast_write_memory(dsp, memspace, xy_addr, value);
+     }
+ }
+ 
+@@ -5717,7 +5717,7 @@ static void emu_pm_8(dsp_core_t* dsp)
+ 
+     if (dsp->cur_inst & (1<<15)) {
+         /* Write D1 */
+-        save_reg1 = dsp56k_read_memory(dsp, DSP_SPACE_X, x_addr);
++        save_reg1 = dsp_fast_read_memory(dsp, DSP_SPACE_X, x_addr);
+     } else {
+         /* Read S1 */
+         if ((numreg1==DSP_REG_A) || (numreg1==DSP_REG_B))
+@@ -5728,7 +5728,7 @@ static void emu_pm_8(dsp_core_t* dsp)
+ 
+     if (dsp->cur_inst & (1<<22)) {
+         /* Write D2 */
+-        save_reg2 = dsp56k_read_memory(dsp, DSP_SPACE_Y, y_addr);
++        save_reg2 = dsp_fast_read_memory(dsp, DSP_SPACE_Y, y_addr);
+     } else {
+         /* Read S2 */
+         if ((numreg2==DSP_REG_A) || (numreg2==DSP_REG_B))
+@@ -5759,7 +5759,7 @@ static void emu_pm_8(dsp_core_t* dsp)
+         }
+     } else {
+         /* Read S1 */
+-        dsp56k_write_memory(dsp, DSP_SPACE_X, x_addr, save_reg1);
++        dsp_fast_write_memory(dsp, DSP_SPACE_X, x_addr, save_reg1);
+     }
+ 
+     /* Write second parallel move */
+@@ -5780,7 +5780,7 @@ static void emu_pm_8(dsp_core_t* dsp)
+         }
+     } else {
+         /* Read S2 */
+-        dsp56k_write_memory(dsp, DSP_SPACE_Y, y_addr, save_reg2);
++        dsp_fast_write_memory(dsp, DSP_SPACE_Y, y_addr, save_reg2);
+     }
+ }
+ 
+@@ -6050,14 +6050,14 @@ static void emu_bchg_aa(dsp_core_t* dsp)
+     numbit = dsp->cur_inst & BITMASK(5);
+ 
+     addr = value;
+-    value = dsp56k_read_memory(dsp, memspace, addr);
++    value = dsp_fast_read_memory(dsp, memspace, addr);
+     newcarry = (value>>numbit) & 1;
+     if (newcarry) {
+         value -= (1<<numbit);
+     } else {
+         value += (1<<numbit);
+     }
+-    dsp56k_write_memory(dsp, memspace, addr, value);
++    dsp_fast_write_memory(dsp, memspace, addr, value);
+ 
+     /* Set carry */
+     dsp->registers[DSP_REG_SR] &= BITMASK(16)-(1<<DSP_SR_C);
+@@ -6075,14 +6075,14 @@ static void emu_bchg_ea(dsp_core_t* dsp)
+     numbit = dsp->cur_inst & BITMASK(5);
+ 
+     emu_calc_ea(dsp, value, &addr);
+-    value = dsp56k_read_memory(dsp, memspace, addr);
++    value = dsp_fast_read_memory(dsp, memspace, addr);
+     newcarry = (value>>numbit) & 1;
+     if (newcarry) {
+         value -= (1<<numbit);
+     } else {
+         value += (1<<numbit);
+     }
+-    dsp56k_write_memory(dsp, memspace, addr, value);
++    dsp_fast_write_memory(dsp, memspace, addr, value);
+ 
+     /* Set carry */
+     dsp->registers[DSP_REG_SR] &= BITMASK(16)-(1<<DSP_SR_C);
+@@ -6100,14 +6100,14 @@ static void emu_bchg_pp(dsp_core_t* dsp)
+     numbit = dsp->cur_inst & BITMASK(5);
+ 
+     addr = 0xffffc0 + value;
+-    value = dsp56k_read_memory(dsp, memspace, addr);
++    value = dsp_fast_read_memory(dsp, memspace, addr);
+     newcarry = (value>>numbit) & 1;
+     if (newcarry) {
+         value -= (1<<numbit);
+     } else {
+         value += (1<<numbit);
+     }
+-    dsp56k_write_memory(dsp, memspace, addr, value);
++    dsp_fast_write_memory(dsp, memspace, addr, value);
+ 
+     /* Set carry */
+     dsp->registers[DSP_REG_SR] &= BITMASK(16)-(1<<DSP_SR_C);
+@@ -6153,10 +6153,10 @@ static void emu_bclr_aa(dsp_core_t* dsp)
+     addr = (dsp->cur_inst>>8) & BITMASK(6);
+     numbit = dsp->cur_inst & BITMASK(5);
+ 
+-    value = dsp56k_read_memory(dsp, memspace, addr);
++    value = dsp_fast_read_memory(dsp, memspace, addr);
+     newcarry = (value>>numbit) & 1;
+     value &= 0xffffffff-(1<<numbit);
+-    dsp56k_write_memory(dsp, memspace, addr, value);
++    dsp_fast_write_memory(dsp, memspace, addr, value);
+ 
+     /* Set carry */
+     dsp->registers[DSP_REG_SR] &= BITMASK(16)-(1<<DSP_SR_C);
+@@ -6174,10 +6174,10 @@ static void emu_bclr_ea(dsp_core_t* dsp)
+     numbit = dsp->cur_inst & BITMASK(5);
+ 
+     emu_calc_ea(dsp, value, &addr);
+-    value = dsp56k_read_memory(dsp, memspace, addr);
++    value = dsp_fast_read_memory(dsp, memspace, addr);
+     newcarry = (value>>numbit) & 1;
+     value &= 0xffffffff-(1<<numbit);
+-    dsp56k_write_memory(dsp, memspace, addr, value);
++    dsp_fast_write_memory(dsp, memspace, addr, value);
+ 
+     /* Set carry */
+     dsp->registers[DSP_REG_SR] &= BITMASK(16)-(1<<DSP_SR_C);
+@@ -6195,10 +6195,10 @@ static void emu_bclr_pp(dsp_core_t* dsp)
+     numbit = dsp->cur_inst & BITMASK(5);
+ 
+     addr = 0xffffc0 + value;
+-    value = dsp56k_read_memory(dsp, memspace, addr);
++    value = dsp_fast_read_memory(dsp, memspace, addr);
+     newcarry = (value>>numbit) & 1;
+     value &= 0xffffffff-(1<<numbit);
+-    dsp56k_write_memory(dsp, memspace, addr, value);
++    dsp_fast_write_memory(dsp, memspace, addr, value);
+ 
+     /* Set carry */
+     dsp->registers[DSP_REG_SR] &= BITMASK(16)-(1<<DSP_SR_C);
+@@ -6261,7 +6261,7 @@ static void emu_brclr_pp(dsp_core_t* dsp)
+     uint32_t value = (dsp->cur_inst>>8) & BITMASK(6);
+     uint32_t numbit = dsp->cur_inst & BITMASK(5);
+     uint32_t addr = 0xffffc0 + value;
+-    value = dsp56k_read_memory(dsp, memspace, addr);
++    value = dsp_fast_read_memory(dsp, memspace, addr);
+ 
+     dsp->instr_cycle += 4;
+ 
+@@ -6305,7 +6305,7 @@ static void emu_brset_pp(dsp_core_t* dsp)
+     uint32_t value = (dsp->cur_inst>>8) & BITMASK(6);
+     uint32_t numbit = dsp->cur_inst & BITMASK(5);
+     uint32_t addr = 0xffffc0 + value;
+-    value = dsp56k_read_memory(dsp, memspace, addr);
++    value = dsp_fast_read_memory(dsp, memspace, addr);
+ 
+     dsp->instr_cycle += 4;
+ 
+@@ -6349,10 +6349,10 @@ static void emu_bset_aa(dsp_core_t* dsp)
+     numbit = dsp->cur_inst & BITMASK(5);
+ 
+     addr = value;
+-    value = dsp56k_read_memory(dsp, memspace, addr);
++    value = dsp_fast_read_memory(dsp, memspace, addr);
+     newcarry = (value>>numbit) & 1;
+     value |= (1<<numbit);
+-    dsp56k_write_memory(dsp, memspace, addr, value);
++    dsp_fast_write_memory(dsp, memspace, addr, value);
+ 
+     /* Set carry */
+     dsp->registers[DSP_REG_SR] &= BITMASK(16)-(1<<DSP_SR_C);
+@@ -6406,10 +6406,10 @@ static void emu_bset_ea(dsp_core_t* dsp)
+     numbit = dsp->cur_inst & BITMASK(5);
+ 
+     emu_calc_ea(dsp, value, &addr);
+-    value = dsp56k_read_memory(dsp, memspace, addr);
++    value = dsp_fast_read_memory(dsp, memspace, addr);
+     newcarry = (value>>numbit) & 1;
+     value |= (1<<numbit);
+-    dsp56k_write_memory(dsp, memspace, addr, value);
++    dsp_fast_write_memory(dsp, memspace, addr, value);
+ 
+     /* Set carry */
+     dsp->registers[DSP_REG_SR] &= BITMASK(16)-(1<<DSP_SR_C);
+@@ -6426,10 +6426,10 @@ static void emu_bset_pp(dsp_core_t* dsp)
+     value = (dsp->cur_inst>>8) & BITMASK(6);
+     numbit = dsp->cur_inst & BITMASK(5);
+     addr = 0xffffc0 + value;
+-    value = dsp56k_read_memory(dsp, memspace, addr);
++    value = dsp_fast_read_memory(dsp, memspace, addr);
+     newcarry = (value>>numbit) & 1;
+     value |= (1<<numbit);
+-    dsp56k_write_memory(dsp, memspace, addr, value);
++    dsp_fast_write_memory(dsp, memspace, addr, value);
+ 
+     /* Set carry */
+     dsp->registers[DSP_REG_SR] &= BITMASK(16)-(1<<DSP_SR_C);
+@@ -6472,7 +6472,7 @@ static void emu_btst_aa(dsp_core_t* dsp)
+     numbit = dsp->cur_inst & BITMASK(5);
+ 
+     addr = value;
+-    value = dsp56k_read_memory(dsp, memspace, addr);
++    value = dsp_fast_read_memory(dsp, memspace, addr);
+     newcarry = (value>>numbit) & 1;
+ 
+     /* Set carry */
+@@ -6491,7 +6491,7 @@ static void emu_btst_ea(dsp_core_t* dsp)
+     numbit = dsp->cur_inst & BITMASK(5);
+ 
+     emu_calc_ea(dsp, value, &addr);
+-    value = dsp56k_read_memory(dsp, memspace, addr);
++    value = dsp_fast_read_memory(dsp, memspace, addr);
+     newcarry = (value>>numbit) & 1;
+ 
+     /* Set carry */
+@@ -6510,7 +6510,7 @@ static void emu_btst_pp(dsp_core_t* dsp)
+     numbit = dsp->cur_inst & BITMASK(5);
+ 
+     addr = 0xffffc0 + value;
+-    value = dsp56k_read_memory(dsp, memspace, addr);
++    value = dsp_fast_read_memory(dsp, memspace, addr);
+     newcarry = (value>>numbit) & 1;
+ 
+     /* Set carry */
+@@ -6768,7 +6768,7 @@ static void emu_do_aa(dsp_core_t* dsp)
+ 
+     memspace = (dsp->cur_inst>>6) & 1;
+     addr = (dsp->cur_inst>>8) & BITMASK(6);
+-    dsp->registers[DSP_REG_LC] = dsp56k_read_memory(dsp, memspace, addr) & BITMASK(16);
++    dsp->registers[DSP_REG_LC] = dsp_fast_read_memory(dsp, memspace, addr) & BITMASK(16);
+ 
+     dsp->instr_cycle += 4;
+ }
+@@ -6805,7 +6805,7 @@ static void emu_do_ea(dsp_core_t* dsp)
+     memspace = (dsp->cur_inst>>6) & 1;
+     ea_mode = (dsp->cur_inst>>8) & BITMASK(6);
+     emu_calc_ea(dsp, ea_mode, &addr);
+-    dsp->registers[DSP_REG_LC] = dsp56k_read_memory(dsp, memspace, addr) & BITMASK(16);
++    dsp->registers[DSP_REG_LC] = dsp_fast_read_memory(dsp, memspace, addr) & BITMASK(16);
+ 
+     dsp->instr_cycle += 4;
+ }
+@@ -7175,7 +7175,7 @@ static void emu_jclr_aa(dsp_core_t* dsp)
+     memspace = (dsp->cur_inst>>6) & 1;
+     addr = (dsp->cur_inst>>8) & BITMASK(6);
+     numbit = dsp->cur_inst & BITMASK(5);
+-    value = dsp56k_read_memory(dsp, memspace, addr);
++    value = dsp_fast_read_memory(dsp, memspace, addr);
+     newaddr = read_memory_p(dsp, dsp->pc+1);
+ 
+     dsp->instr_cycle += 4;
+@@ -7198,7 +7198,7 @@ static void emu_jclr_ea(dsp_core_t* dsp)
+     newaddr = read_memory_p(dsp, dsp->pc+1);
+ 
+     emu_calc_ea(dsp, value, &addr);
+-    value = dsp56k_read_memory(dsp, memspace, addr);
++    value = dsp_fast_read_memory(dsp, memspace, addr);
+ 
+     dsp->instr_cycle += 4;
+ 
+@@ -7218,7 +7218,7 @@ static void emu_jclr_pp(dsp_core_t* dsp)
+     value = (dsp->cur_inst>>8) & BITMASK(6);
+     numbit = dsp->cur_inst & BITMASK(5);
+     addr = 0xffffc0 + value;
+-    value = dsp56k_read_memory(dsp, memspace, addr);
++    value = dsp_fast_read_memory(dsp, memspace, addr);
+     newaddr = read_memory_p(dsp, dsp->pc+1);
+ 
+     dsp->instr_cycle += 4;
+@@ -7315,7 +7315,7 @@ static void emu_jsclr_aa(dsp_core_t* dsp)
+     memspace = (dsp->cur_inst>>6) & 1;
+     addr = (dsp->cur_inst>>8) & BITMASK(6);
+     numbit = dsp->cur_inst & BITMASK(5);
+-    value = dsp56k_read_memory(dsp, memspace, addr);
++    value = dsp_fast_read_memory(dsp, memspace, addr);
+     newaddr = read_memory_p(dsp, dsp->pc+1);
+ 
+     dsp->instr_cycle += 4;
+@@ -7338,7 +7338,7 @@ static void emu_jsclr_ea(dsp_core_t* dsp)
+     value = (dsp->cur_inst>>8) & BITMASK(6);
+     numbit = dsp->cur_inst & BITMASK(5);
+     emu_calc_ea(dsp, value, &addr);
+-    value = dsp56k_read_memory(dsp, memspace, addr);
++    value = dsp_fast_read_memory(dsp, memspace, addr);
+     newaddr = read_memory_p(dsp, dsp->pc+1);
+ 
+     dsp->instr_cycle += 4;
+@@ -7361,7 +7361,7 @@ static void emu_jsclr_pp(dsp_core_t* dsp)
+     value = (dsp->cur_inst>>8) & BITMASK(6);
+     numbit = dsp->cur_inst & BITMASK(5);
+     addr = 0xffffc0 + value;
+-    value = dsp56k_read_memory(dsp, memspace, addr);
++    value = dsp_fast_read_memory(dsp, memspace, addr);
+     newaddr = read_memory_p(dsp, dsp->pc+1);
+ 
+     dsp->instr_cycle += 4;
+@@ -7409,7 +7409,7 @@ static void emu_jset_aa(dsp_core_t* dsp)
+     memspace = (dsp->cur_inst>>6) & 1;
+     addr = (dsp->cur_inst>>8) & BITMASK(6);
+     numbit = dsp->cur_inst & BITMASK(5);
+-    value = dsp56k_read_memory(dsp, memspace, addr);
++    value = dsp_fast_read_memory(dsp, memspace, addr);
+     newaddr = read_memory_p(dsp, dsp->pc+1);
+ 
+     dsp->instr_cycle += 4;
+@@ -7431,7 +7431,7 @@ static void emu_jset_ea(dsp_core_t* dsp)
+     value = (dsp->cur_inst>>8) & BITMASK(6);
+     numbit = dsp->cur_inst & BITMASK(5);
+     emu_calc_ea(dsp, value, &addr);
+-    value = dsp56k_read_memory(dsp, memspace, addr);
++    value = dsp_fast_read_memory(dsp, memspace, addr);
+     newaddr = read_memory_p(dsp, dsp->pc+1);
+ 
+     dsp->instr_cycle += 4;
+@@ -7453,7 +7453,7 @@ static void emu_jset_pp(dsp_core_t* dsp)
+     value = (dsp->cur_inst>>8) & BITMASK(6);
+     numbit = dsp->cur_inst & BITMASK(5);
+     addr = 0xffffc0 + value;
+-    value = dsp56k_read_memory(dsp, memspace, addr);
++    value = dsp_fast_read_memory(dsp, memspace, addr);
+     newaddr = read_memory_p(dsp, dsp->pc+1);
+ 
+     dsp->instr_cycle += 4;
+@@ -7537,7 +7537,7 @@ static void emu_jsset_aa(dsp_core_t* dsp)
+     memspace = (dsp->cur_inst>>6) & 1;
+     addr = (dsp->cur_inst>>8) & BITMASK(6);
+     numbit = dsp->cur_inst & BITMASK(5);
+-    value = dsp56k_read_memory(dsp, memspace, addr);
++    value = dsp_fast_read_memory(dsp, memspace, addr);
+     newaddr = read_memory_p(dsp, dsp->pc+1);
+ 
+     dsp->instr_cycle += 4;
+@@ -7560,7 +7560,7 @@ static void emu_jsset_ea(dsp_core_t* dsp)
+     value = (dsp->cur_inst>>8) & BITMASK(6);
+     numbit = dsp->cur_inst & BITMASK(5);
+     emu_calc_ea(dsp, value, &addr);
+-    value = dsp56k_read_memory(dsp, memspace, addr);
++    value = dsp_fast_read_memory(dsp, memspace, addr);
+     newaddr = read_memory_p(dsp, dsp->pc+1);
+ 
+     dsp->instr_cycle += 4;
+@@ -7583,7 +7583,7 @@ static void emu_jsset_pp(dsp_core_t* dsp)
+     value = (dsp->cur_inst>>8) & BITMASK(6);
+     numbit = dsp->cur_inst & BITMASK(5);
+     addr = 0xffffc0 + value;
+-    value = dsp56k_read_memory(dsp, memspace, addr);
++    value = dsp_fast_read_memory(dsp, memspace, addr);
+     newaddr = read_memory_p(dsp, dsp->pc+1);
+ 
+     dsp->instr_cycle += 4;
+@@ -7727,7 +7727,7 @@ static void emu_movec_aa(dsp_core_t* dsp)
+ 
+     if (dsp->cur_inst & (1<<15)) {
+         /* Write D1 */
+-        value = dsp56k_read_memory(dsp, memspace, addr);
++        value = dsp_fast_read_memory(dsp, memspace, addr);
+         value &= BITMASK(registers_mask[numreg]);
+         dsp_write_reg(dsp, numreg, value);
+     } else {
+@@ -7738,7 +7738,7 @@ static void emu_movec_aa(dsp_core_t* dsp)
+         else {
+             value = dsp->registers[numreg];
+         }
+-        dsp56k_write_memory(dsp, memspace, addr, value);
++        dsp_fast_write_memory(dsp, memspace, addr, value);
+     }
+ }
+ 
+@@ -7774,7 +7774,7 @@ static void emu_movec_ea(dsp_core_t* dsp)
+         if (retour) {
+             value = addr;
+         } else {
+-            value = dsp56k_read_memory(dsp, memspace, addr);
++            value = dsp_fast_read_memory(dsp, memspace, addr);
+         }
+         value &= BITMASK(registers_mask[numreg]);
+         dsp_write_reg(dsp, numreg, value);
+@@ -7787,7 +7787,7 @@ static void emu_movec_ea(dsp_core_t* dsp)
+         else {
+             value = dsp->registers[numreg];
+         }
+-        dsp56k_write_memory(dsp, memspace, addr, value);
++        dsp_fast_write_memory(dsp, memspace, addr, value);
+     }
+ }
+ 
+@@ -7814,7 +7814,7 @@ static void emu_movem_aa(dsp_core_t* dsp)
+         else {
+             value = dsp->registers[numreg];
+         }
+-        dsp56k_write_memory(dsp, DSP_SPACE_P, addr, value);
++        dsp_fast_write_memory(dsp, DSP_SPACE_P, addr, value);
+     }
+ 
+     dsp->instr_cycle += 4;
+@@ -7844,7 +7844,7 @@ static void emu_movem_ea(dsp_core_t* dsp)
+         else {
+             value = dsp->registers[numreg];
+         }
+-        dsp56k_write_memory(dsp, DSP_SPACE_P, addr, value);
++        dsp_fast_write_memory(dsp, DSP_SPACE_P, addr, value);
+     }
+ 
+     dsp->instr_cycle += 4;
+@@ -7874,10 +7874,10 @@ static void emu_movep_0(dsp_core_t* dsp)
+         else {
+             value = dsp->registers[numreg];
+         }
+-        dsp56k_write_memory(dsp, memspace, addr, value);
++        dsp_fast_write_memory(dsp, memspace, addr, value);
+     } else {
+         /* Read pp */
+-        value = dsp56k_read_memory(dsp, memspace, addr);
++        value = dsp_fast_read_memory(dsp, memspace, addr);
+         value &= BITMASK(registers_mask[numreg]);
+         dsp_write_reg(dsp, numreg, value);
+     }
+@@ -7900,10 +7900,10 @@ static void emu_movep_1(dsp_core_t* dsp)
+ 
+     if (dsp->cur_inst & (1<<15)) {
+         /* Write pp */
+-        dsp56k_write_memory(dsp, memspace, xyaddr, read_memory_p(dsp, paddr));
++        dsp_fast_write_memory(dsp, memspace, xyaddr, read_memory_p(dsp, paddr));
+     } else {
+         /* Read pp */
+-        dsp56k_write_memory(dsp, DSP_SPACE_P, paddr, dsp56k_read_memory(dsp, memspace, xyaddr));
++        dsp_fast_write_memory(dsp, DSP_SPACE_P, paddr, dsp_fast_read_memory(dsp, memspace, xyaddr));
+     }
+ 
+     /* Movep is 4 cycles, but according to the motorola doc, */
+@@ -7939,13 +7939,13 @@ static void emu_movep_23(dsp_core_t* dsp)
+         /* Write pp */
+ 
+         if (retour) {
+-            dsp56k_write_memory(dsp, perspace, peraddr, addr);
++            dsp_fast_write_memory(dsp, perspace, peraddr, addr);
+         } else {
+-            dsp56k_write_memory(dsp, perspace, peraddr, dsp56k_read_memory(dsp, easpace, addr));
++            dsp_fast_write_memory(dsp, perspace, peraddr, dsp_fast_read_memory(dsp, easpace, addr));
+         }
+     } else {
+         /* Read pp */
+-        dsp56k_write_memory(dsp, easpace, addr, dsp56k_read_memory(dsp, perspace, peraddr));
++        dsp_fast_write_memory(dsp, easpace, addr, dsp_fast_read_memory(dsp, perspace, peraddr));
+     }
+ 
+     dsp->instr_cycle += 2;
+@@ -7965,15 +7965,15 @@ static void emu_movep_x_qq(dsp_core_t* dsp)
+         /* Write qq */
+ 
+         if (retour) {
+-            dsp56k_write_memory(dsp, DSP_SPACE_X, x_addr, ea_addr);
++            dsp_fast_write_memory(dsp, DSP_SPACE_X, x_addr, ea_addr);
+         } else {
+-            dsp56k_write_memory(dsp, DSP_SPACE_X, x_addr,
+-                dsp56k_read_memory(dsp, ea_space, ea_addr));
++            dsp_fast_write_memory(dsp, DSP_SPACE_X, x_addr,
++                dsp_fast_read_memory(dsp, ea_space, ea_addr));
+         }
+     } else {
+         /* Read qq */
+-        dsp56k_write_memory(dsp, ea_space, ea_addr,
+-            dsp56k_read_memory(dsp, DSP_SPACE_X, x_addr));
++        dsp_fast_write_memory(dsp, ea_space, ea_addr,
++            dsp_fast_read_memory(dsp, DSP_SPACE_X, x_addr));
+     }
+ 
+     dsp->instr_cycle += 2;
+@@ -7996,9 +7996,9 @@ static void emu_move_xy_long(dsp_core_t* dsp, int space)
+         } else {
+             value = dsp->registers[numreg];
+         }
+-        dsp56k_write_memory(dsp, space, addr, value);
++        dsp_fast_write_memory(dsp, space, addr, value);
+     } else {
+-        dsp_write_reg(dsp, numreg, dsp56k_read_memory(dsp, space, addr));
++        dsp_write_reg(dsp, numreg, dsp_fast_read_memory(dsp, space, addr));
+     }
+ 
+     dsp->instr_cycle = 3;
+@@ -8030,9 +8030,9 @@ static void emu_move_xy_imm(dsp_core_t* dsp, int space)
+         } else {
+             value = dsp->registers[numreg];
+         }
+-        dsp56k_write_memory(dsp, space, addr, value);
++        dsp_fast_write_memory(dsp, space, addr, value);
+     } else {
+-        dsp_write_reg(dsp, numreg, dsp56k_read_memory(dsp, space, addr));
++        dsp_write_reg(dsp, numreg, dsp_fast_read_memory(dsp, space, addr));
+     }
+ 
+     // TODO: cycles
+@@ -8182,7 +8182,7 @@ static void emu_rep_aa(dsp_core_t* dsp)
+     dsp->pc_on_rep = 1; /* Not decrement LC at first time */
+     dsp->loop_rep = 1;  /* We are now running rep */
+ 
+-    dsp->registers[DSP_REG_LC]=dsp56k_read_memory(dsp, (dsp->cur_inst>>6) & 1,(dsp->cur_inst>>8) & BITMASK(6));
++    dsp->registers[DSP_REG_LC]=dsp_fast_read_memory(dsp, (dsp->cur_inst>>6) & 1,(dsp->cur_inst>>8) & BITMASK(6));
+ 
+     dsp->instr_cycle += 2;
+ }
+@@ -8213,7 +8213,7 @@ static void emu_rep_ea(dsp_core_t* dsp)
+     dsp->loop_rep = 1;  /* We are now running rep */
+ 
+     emu_calc_ea(dsp, (dsp->cur_inst>>8) & BITMASK(6),&value);
+-    dsp->registers[DSP_REG_LC]= dsp56k_read_memory(dsp, (dsp->cur_inst>>6) & 1, value);
++    dsp->registers[DSP_REG_LC]= dsp_fast_read_memory(dsp, (dsp->cur_inst>>6) & 1, value);
+ 
+     dsp->instr_cycle += 2;
+ }
+diff --git a/core/hw/xbox/mcpx/apu/vp/vp.c b/core/hw/xbox/mcpx/apu/vp/vp.c
+index 96648624..c5307789 100644
+--- a/core/hw/xbox/mcpx/apu/vp/vp.c
++++ b/core/hw/xbox/mcpx/apu/vp/vp.c
+@@ -142,7 +142,7 @@ static void voice_off(MCPXAPUState *d, uint16_t v)
+ static void voice_lock(MCPXAPUState *d, uint16_t v, bool lock)
+ {
+     assert(v < MCPX_HW_MAX_VOICES);
+-    qemu_mutex_lock(&d->lock);
++    bool had_bql = mcpx_apu_mmio_lock(&d->lock);
+ 
+     uint64_t mask = 1LL << (v % 64);
+     if (lock) {
+@@ -152,7 +152,7 @@ static void voice_lock(MCPXAPUState *d, uint16_t v, bool lock)
+     }
+ 
+     qemu_cond_signal(&d->cond);
+-    qemu_mutex_unlock(&d->lock);
++    mcpx_apu_mmio_unlock(&d->lock, had_bql);
+ }
+ 
+ static bool is_voice_locked(MCPXAPUState *d, uint16_t v)

@@ -124,7 +124,9 @@ cover file.
 
 - **Free play** lets Start begin a game without inserting a coin.
 - **Region** chooses Auto, Japan, USA or Export. A game that stops with `Error
-  05` may need another region.
+  05` may need another region. The console EEPROM profile, including video and
+  audio flags such as Dolby Surround/AC-3, is applied to the generated
+  `<data>/xemu/chihiro_eeprom.bin` on each launch.
 - **DIMM size** defaults to Auto. Gundam Battle Operating Simulator needs
   1024 MB; other titles use 128 to 512 MB.
 - **Media board** defaults to Auto. Early Crazy Taxi High Roller and House of the

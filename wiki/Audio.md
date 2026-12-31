@@ -97,12 +97,17 @@ leaving disabled host devices closed and scaling enabled mono voice samples.
 | Setting | Default | Meaning |
 | --- | --- | --- |
 | Guest DSP | on | Runs the APU microcode. Required for game audio. |
-| DSP JIT | off | Native code generation for the DSP. |
+| DSP JIT | off | Optional native-code backend; the default interpreter keeps the GP/EP frame real time. |
 | HRTF | on | Head-related filtering for 3D voices. |
 | 5.1 surround (Dolby Digital) | off | Sends six speaker channels to a 5.1 host device; stereo devices receive the console's fold. Games also need Dolby Digital enabled in the EEPROM profile. |
 | Volume limit | 1.0 | Caps mixed output. |
 | Voice workers | 0 | Voice-processor workers; 0 = auto. |
 | Shared-mode latency | 50 ms | WASAPI period: 10 or 20 ms uses the low-latency engine when supported; 50 ms is the stable default. |
+
+The APU runs the GP/EP DSP frame under its own lock, so heavy Dolby
+Digital/surround microcode does not stall guest VP commands or presentation;
+the default interpreter keeps that frame real time, and DSP JIT remains optional
+for slower hosts.
 
 ## Troubleshooting
 

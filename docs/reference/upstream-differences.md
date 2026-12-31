@@ -19,7 +19,7 @@ described in the guides.
 | Recorded upstream commit | `aa54c34cae1c09410d74c69a44210a9867fe2d16` (`core/XEMU_COMMIT`) |
 | Reviewed upstream commit | `9896f073e739a46102d8f4b97c7eaa3bac54c1aa` (`core/XEMU_REVIEWED_COMMIT`) |
 | XGrid-native code | `core/xgrid-core/` |
-| Upstream edit record | `core/xemu-patches/` (retained patches through `0262`) |
+| Upstream edit record | `core/xemu-patches/` (retained patches through `0265`) |
 | Ported arcade machine | `core/hw/xbox/chihiro/` |
 | Third-party notices | `THIRD_PARTY_NOTICES.md`, `docs/legal/licensing.md` |
 
@@ -32,7 +32,7 @@ comparison, not a claim that every changed line is listed.
 | Measure | Count |
 | --- | --- |
 | Existing upstream source/build files changed | 166 |
-| Patch files in the current record | 257 |
+| Patch files in the current record | 260 |
 | New Sega Chihiro files | 34 |
 | Files under `core/xgrid-core/` (including vendored libraries and presets) | 299 |
 
@@ -288,6 +288,8 @@ read the current location from the map at the end of this page.
 | `0261-texture-packs.patch` | Add the NV2A texture-pack identity helper to the PGRAPH build and substitute replacement RGBA8 images/mip chains in the OpenGL and Vulkan texture paths, including a pack hash in the Vulkan texture key and identity view/shader component swizzles for overridden bindings; register the shared texture-pack unit test | `hw/xbox/nv2a/pgraph/gl/texture.c`, `hw/xbox/nv2a/pgraph/vk/texture.c`, `hw/xbox/nv2a/pgraph/vk/renderer.h`, `hw/xbox/nv2a/pgraph/vk/shaders.c`, `hw/xbox/nv2a/pgraph/meson.build`, `tests/unit/meson.build` |
 | `0262-chihiro-direct-disc.patch` | Mount direct Chihiro sources in the core: probe cue/bin, CHD, ZIP and XBOXOG ISO sources for DIMM sizing, decrypt or synthesize the FATX image into the DIMM, read `boot.id` from the mounted buffer and re-read the source for snapshot deltas; add the `chihiro.roms.disc_key_path` setting and register the native source-mount test | `config_spec.yml`, `hw/xbox/xbox.c`, `hw/xbox/chihiro/chihiro.c`, `hw/xbox/chihiro/chihiro.h`, `tests/unit/meson.build` |
 | `0263-apu-audio-accuracy.patch` | Keep the APU monitor's selected QEMU backend (including WAV capture and Null) feeding and pacing when no SDL playback endpoint opens, folding to stereo only when a stereo host stream actually opens; walk guest voice lists through a bounded, duplicate-free helper in the VP frame walk and multipass look-ahead and cap the voice work queue instead of asserting on malformed lists; run GP and EP through a shared bounded per-frame DSP runner (88,875 cycles per 32-sample frame) and spread EP execution across SE frames instead of one unbounded realtime loop; register the voice-list and DSP-run unit tests | `hw/xbox/mcpx/apu/monitor.c`, `hw/xbox/mcpx/apu/vp/vp.c`, `hw/xbox/mcpx/apu/dsp/gp_ep.c`, `tests/unit/meson.build` |
+| `0264-chihiro-eeprom-profile.patch` | Apply the EEPROM console profile to an existing Chihiro `chihiro_eeprom.bin` as well as the Xbox EEPROM, preserving the debug security key, identity fields and untouched bits; extend the EEPROM key-version test to apply surround/AC-3 flags | `system/vl.c`, `tests/unit/test-xgrid-eeprom.c` |
+| `0265-apu-dsp-lock-performance.patch` | Run the GP/EP DSP phase under a dedicated APU lock instead of the VP frame lock, release the BQL while guest APU MMIO waits on an APU mutex, and add inline interpreter fast paths for the hot 56-bit arithmetic, effective-address and data-space helpers so Dolby Digital/surround microcode stays real time without stalling presentation | `hw/xbox/mcpx/apu/apu.c`, `hw/xbox/mcpx/apu/apu_int.h`, `hw/xbox/mcpx/apu/vp/vp.c`, `hw/xbox/mcpx/apu/dsp/gp_ep.c`, `hw/xbox/mcpx/apu/dsp/interp/dsp_cpu.c`, `hw/xbox/mcpx/apu/dsp/interp/dsp_emu.c.inc` |
 
 Later patch records are kept in the same directory; this table is selective and
 the patch files are the authoritative provenance record.

@@ -332,7 +332,7 @@ static void gp_write(void *opaque, hwaddr addr, uint64_t val, unsigned int size)
 {
     MCPXAPUState *d = opaque;
 
-    qemu_mutex_lock(&d->lock);
+    bool had_bql = mcpx_apu_mmio_lock(&d->dsp_lock);
 
     assert(size == 4);
     assert(addr % 4 == 0);
@@ -373,7 +373,7 @@ static void gp_write(void *opaque, hwaddr addr, uint64_t val, unsigned int size)
         break;
     }
 
-    qemu_mutex_unlock(&d->lock);
+    mcpx_apu_mmio_unlock(&d->dsp_lock, had_bql);
 }
 
 const MemoryRegionOps gp_ops = {
@@ -422,7 +422,7 @@ static void ep_write(void *opaque, hwaddr addr, uint64_t val, unsigned int size)
 {
     MCPXAPUState *d = opaque;
 
-    qemu_mutex_lock(&d->lock);
+    bool had_bql = mcpx_apu_mmio_lock(&d->dsp_lock);
 
     assert(size == 4);
     assert(addr % 4 == 0);
@@ -458,7 +458,7 @@ static void ep_write(void *opaque, hwaddr addr, uint64_t val, unsigned int size)
         break;
     }
 
-    qemu_mutex_unlock(&d->lock);
+    mcpx_apu_mmio_unlock(&d->dsp_lock, had_bql);
 }
 
 const MemoryRegionOps ep_ops = {

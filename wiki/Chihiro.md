@@ -143,7 +143,8 @@ TCP 9102–9104. Save states are disabled while linked.
 - GD-ROM launch mounts the source directly in the core instead of preparing a
   cached conversion; a Redump/CHD source needs the matching MAME key ZIP.
 - Some Chihiro audio effects are still incomplete; WAV capture still receives
-  the APU mix.
+  the APU mix. The console EEPROM profile (video and audio flags such as Dolby
+  Surround/AC-3) applies to `chihiro_eeprom.bin` on each launch.
 - MJ2/MJ3 need their own network server.
 - Save states use `chihiro_snapshots.qcow2` and need the same netboot image.
 - Use the Chihiro BIOS, not a retail Xbox BIOS.

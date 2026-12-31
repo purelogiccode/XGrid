@@ -1309,6 +1309,12 @@ than by release. Effort is S (days), M (weeks) or L (months).
       - [x] Headless capture: the APU monitor keeps the selected QEMU backend
         (Null or WAV) feeding even when no SDL playback endpoint opens, folding
         to stereo only when a stereo host stream actually opens.
+      - [x] Surround profile and DSP lock: the console EEPROM profile (including
+        Dolby Surround/AC-3) applies to an existing Chihiro EEPROM; GP/EP run
+        under a dedicated DSP lock, APU MMIO releases the BQL while waiting, and
+        the interpreter's hot arithmetic/addressing/data-space helpers are
+        inline, so heavy surround microcode keeps real time without stalling
+        presentation.
       - [ ] Remaining Chihiro audio effect accuracy against hardware audio
         (surround-special effect coverage and per-title Chihiro audio checks).
 - [x] **256 MB guest RAM (S)** - optional experimental `sys.mem_limit`.

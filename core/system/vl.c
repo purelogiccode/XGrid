@@ -3149,7 +3149,7 @@ static const char *get_eeprom_path(void)
             g_free(msg);
             return NULL;
         }
-    } else if (!is_chihiro && !xbox_eeprom_apply_profile(path, &profile)) {
+    } else if (!xbox_eeprom_apply_profile(path, &profile)) {
         /*
          * Keep booting with the file's existing profile: a real EEPROM may use
          * a key layout this build cannot decrypt, and refusing to boot would be

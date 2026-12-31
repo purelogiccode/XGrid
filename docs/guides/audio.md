@@ -48,6 +48,12 @@ Games normally mix six channels only when the console reports Dolby Digital
 support, so enable **Dolby Digital (AC-3)** (and **Dolby Surround** output
 mode) in the EEPROM profile as well. See [Settings](settings.md#console-profile).
 
+The APU runs the GP/EP DSP frame under its own lock, so a heavy Dolby
+Digital/surround microcode frame does not stall guest VP commands or
+presentation. The default interpreter keeps that frame in real time; if a host
+still cannot keep up on a particular title, **DSP JIT** is the faster optional
+backend.
+
 ## Output device
 
 The device row depends on the backend:

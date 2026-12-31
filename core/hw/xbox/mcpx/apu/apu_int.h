@@ -82,6 +82,7 @@ typedef struct MCPXAPUState {
 
     QemuThread apu_thread;
     QemuMutex lock;
+    QemuMutex dsp_lock;
     QemuCond cond;
     QemuCond idle_cond;
     bool pause_requested;
@@ -140,6 +141,29 @@ extern uint64_t g_dbg_muted_voices[4];
 
 void mcpx_debug_begin_frame(void);
 void mcpx_debug_end_frame(void);
+
+/*
+ * Guest APU MMIO runs under the BQL and needs an APU lock. Drop the BQL while
+ * waiting for the lock so a DSP frame cannot stall the main loop.
+ */
+static inline bool mcpx_apu_mmio_lock(QemuMutex *mutex)
+{
+    bool had_bql = bql_locked();
+
+    if (had_bql) {
+        bql_unlock();
+    }
+    qemu_mutex_lock(mutex);
+    return had_bql;
+}
+
+static inline void mcpx_apu_mmio_unlock(QemuMutex *mutex, bool had_bql)
+{
+    qemu_mutex_unlock(mutex);
+    if (had_bql) {
+        bql_lock();
+    }
+}
 
 void mcpx_apu_monitor_init(MCPXAPUState *d, Error **errp);
 void mcpx_apu_monitor_finalize(MCPXAPUState *d);

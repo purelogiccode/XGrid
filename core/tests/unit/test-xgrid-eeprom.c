@@ -335,6 +335,10 @@ static void test_apply_every_key_version(void)
     };
     XboxEEPROMProfile update = {
         .language = XBOX_EEPROM_LANGUAGE_GERMAN,
+        .audio_flags = XBOX_EEPROM_AUDIO_MODE_SURROUND |
+                       XBOX_EEPROM_AUDIO_FLAG_AC3,
+        .audio_flags_mask = XBOX_EEPROM_AUDIO_MODE_MASK |
+                            XBOX_EEPROM_AUDIO_FLAG_AC3,
     };
 
     g_assert_nonnull(directory);
@@ -351,6 +355,9 @@ static void test_apply_every_key_version(void)
         read_eeprom(path, &after);
         g_assert_cmpuint(user_value(&after, EEPROM_USER_LANGUAGE), ==,
                          XBOX_EEPROM_LANGUAGE_GERMAN);
+        g_assert_cmpuint(user_value(&after, EEPROM_USER_AUDIO_FLAGS), ==,
+                         XBOX_EEPROM_AUDIO_MODE_SURROUND |
+                         XBOX_EEPROM_AUDIO_FLAG_AC3);
         g_assert_cmpmem(&before, 0x30, &after, 0x30);
         g_assert_cmpmem(before.serial, sizeof(before.serial), after.serial,
                         sizeof(after.serial));

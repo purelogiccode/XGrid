@@ -260,7 +260,15 @@ static void se_frame(MCPXAPUState *d)
     float mixbins[NUM_MIXBINS][NUM_SAMPLES_PER_FRAME] = { 0 };
 
     mcpx_apu_vp_frame(d, mixbins);
+    /*
+     * The DSP phase can spend most of the frame in the C interpreter. Keep it
+     * behind its own lock so guest VP MMIO does not wait for the whole frame.
+     */
+    qemu_mutex_unlock(&d->lock);
+    qemu_mutex_lock(&d->dsp_lock);
     mcpx_apu_dsp_frame(d, mixbins);
+    qemu_mutex_unlock(&d->dsp_lock);
+    qemu_mutex_lock(&d->lock);
     mcpx_apu_monitor_frame(d);
 
     d->ep_frame_div++;
@@ -349,8 +357,10 @@ static void mcpx_apu_reset_locked(MCPXAPUState *d)
     mcpx_apu_vp_reset(d);
 
     // FIXME: Reset DSP state
+    qemu_mutex_lock(&d->dsp_lock);
     dsp_invalidate_opcache(d->gp.dsp);
     dsp_invalidate_opcache(d->ep.dsp);
+    qemu_mutex_unlock(&d->dsp_lock);
     d->set_irq = false;
 }
 
@@ -388,22 +398,26 @@ static void mcpx_apu_vm_state_change(void *opaque, bool running, RunState state)
         bql_unlock();
         qemu_mutex_lock(&d->lock);
         mcpx_apu_wait_for_idle(d);
+        qemu_mutex_lock(&d->dsp_lock);
         if (d->gp.dsp) {
             dsp_sync_to_vm(d->gp.dsp);
         }
         if (d->ep.dsp) {
             dsp_sync_to_vm(d->ep.dsp);
         }
+        qemu_mutex_unlock(&d->dsp_lock);
         qemu_mutex_unlock(&d->lock);
         bql_lock();
     } else {
         qemu_mutex_lock(&d->lock);
+        qemu_mutex_lock(&d->dsp_lock);
         if (d->gp.dsp) {
             dsp_sync_from_vm(d->gp.dsp);
         }
         if (d->ep.dsp) {
             dsp_sync_from_vm(d->ep.dsp);
         }
+        qemu_mutex_unlock(&d->dsp_lock);
         mcpx_apu_resume(d);
         qemu_mutex_unlock(&d->lock);
     }
@@ -446,6 +460,7 @@ static void mcpx_apu_realize(PCIDevice *dev, Error **errp)
     d->is_idle = false;
     d->pause_requested = true;
     qemu_mutex_init(&d->lock);
+    qemu_mutex_init(&d->dsp_lock);
     qemu_mutex_lock(&d->lock);
     qemu_cond_init(&d->cond);
     qemu_cond_init(&d->idle_cond);
