@@ -29,6 +29,12 @@ public interface ICorePlayback
     /// <returns>True when the core accepted the request.</returns>
     bool TryToggleFullscreen(out string problem);
 
+    /// <summary>Sets whether future fullscreen entries use exclusive display modes.</summary>
+    /// <param name="exclusive">True to request exclusive fullscreen.</param>
+    /// <param name="problem">Why the request was refused, if it was.</param>
+    /// <returns>True when the core accepted the request.</returns>
+    bool TrySetFullscreenExclusive(bool exclusive, out string problem);
+
     /// <summary>Gets the speed multiplier the core is currently applying.</summary>
     int SpeedMultiplier { get; }
 }

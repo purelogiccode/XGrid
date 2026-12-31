@@ -304,7 +304,8 @@ These belong to the emulator and affect the picture before the final blit:
   switches to the display's largest mode whenever the core enters fullscreen
   (startup, F11, Alt+Enter or the fullscreen command) and falls back to
   borderless fullscreen if the mode is unavailable. Core2 supports it when its
-  manifest lists `exclusive-fullscreen`.
+  manifest lists `exclusive-fullscreen` and applies changes live for the next
+  fullscreen entry when it lists `exclusive-fullscreen-live`.
 - **Aspect ratio** — auto, native, 4:3 or 16:9.
 - **Fit mode** — scale, center or stretch.
 - **AV pack** — the video output reported to the guest.

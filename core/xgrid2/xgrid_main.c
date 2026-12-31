@@ -190,7 +190,7 @@ static atomic_int g_step_req;
 static atomic_int g_speed_req = 1;
 static atomic_int g_speed_cur = 1;
 static atomic_int g_fullscreen_req = -1;
-static bool g_fullscreen_exclusive;
+static atomic_int g_fullscreen_exclusive;
 static atomic_int g_media_service_only;
 static atomic_int g_overlay_fps;
 static atomic_int g_overlay_diagnostics;
@@ -3139,6 +3139,9 @@ static bool control_apply_command(const char *line, char **reply, bool *close_co
     case XGRID_CMD_WINDOW_FULLSCREEN:
         atomic_store(&g_fullscreen_req, req.args[0]);
         break;
+    case XGRID_CMD_WINDOW_EXCLUSIVE:
+        atomic_store(&g_fullscreen_exclusive, req.args[0] != 0 ? 1 : 0);
+        break;
     case XGRID_CMD_SCREENSHOT:
         resp.status = state == 1 ? screenshot_request() : -1;
         break;
@@ -4513,7 +4516,7 @@ int main(int argc, char *argv[])
     const bool dashboard_launch = cli.dashboard;
     int width = cli.width, height = cli.height;
     bool fullscreen = cli.fullscreen;
-    g_fullscreen_exclusive = cli.fullscreen_exclusive;
+    atomic_store(&g_fullscreen_exclusive, cli.fullscreen_exclusive ? 1 : 0);
     const char *data_opt = cli.data_dir;
     const char *screenshot_opt = cli.screenshot_dir;
     const char *state_opt = cli.state_dir;
@@ -4798,7 +4801,7 @@ int main(int argc, char *argv[])
         SDL_HideWindow(win);
     } else {
         if (fullscreen) {
-            apply_fullscreen(win, true, g_fullscreen_exclusive);
+            apply_fullscreen(win, true, atomic_load(&g_fullscreen_exclusive) != 0);
         }
         SDL_ShowWindow(win);
     }
@@ -5097,7 +5100,7 @@ int main(int argc, char *argv[])
             const bool current = (SDL_GetWindowFlags(win) & SDL_WINDOW_FULLSCREEN) != 0;
             const bool want = fs == 0 ? !current : fs == 1;
             if (current != want) {
-                apply_fullscreen(win, want, g_fullscreen_exclusive);
+                apply_fullscreen(win, want, atomic_load(&g_fullscreen_exclusive) != 0);
             }
         }
         apply_display_pending();

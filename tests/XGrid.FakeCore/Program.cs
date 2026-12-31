@@ -226,7 +226,10 @@ internal static class Program
             case "STEP":
             case "SCREENSHOT":
             case "STATS_SUBSCRIBE":
+                return "OK";
             case "WINDOW":
+                Console.Error.WriteLine("fake-core-window: " + line);
+                Console.Error.Flush();
                 return "OK";
             case "SPEED":
                 if (parts.Length >= 2

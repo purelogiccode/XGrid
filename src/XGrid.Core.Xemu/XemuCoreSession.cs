@@ -571,6 +571,14 @@ public sealed class XemuCoreSession : IDisposable
         return _runtime?.TrySetAspectFit(aspect, fit) == true;
     }
 
+    /// <summary>Applies the exclusive-fullscreen preference to a running core.</summary>
+    /// <param name="exclusive">True to request exclusive fullscreen.</param>
+    /// <returns>True when the running core accepted the change.</returns>
+    public bool TrySetFullscreenExclusive(bool exclusive)
+    {
+        return _runtime?.TrySetFullscreenExclusive(exclusive) == true;
+    }
+
     /// <summary>Applies per-edge cropping to a running core.</summary>
     /// <returns>True when the running core accepted the change.</returns>
     public bool TrySetCrop(int left, int right, int top, int bottom)

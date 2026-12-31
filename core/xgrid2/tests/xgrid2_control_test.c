@@ -608,6 +608,14 @@ static void test_display(void)
     CHECK(xgrid2_control_parse_line("DISPLAY FXAA 1", &req) == 0);
     CHECK(req.id == XGRID_CMD_PRESENT_FXAA && req.args[0] == 1);
     xgrid2_control_request_clear(&req);
+    CHECK(xgrid2_control_parse_line("WINDOW EXCLUSIVE 1", &req) == 0);
+    CHECK(req.id == XGRID_CMD_WINDOW_EXCLUSIVE && req.argc == 1 && req.args[0] == 1);
+    xgrid2_control_request_clear(&req);
+    CHECK(xgrid2_control_parse_line("WINDOW EXCLUSIVE 0", &req) == 0);
+    CHECK(req.id == XGRID_CMD_WINDOW_EXCLUSIVE && req.args[0] == 0);
+    xgrid2_control_request_clear(&req);
+    CHECK(xgrid2_control_parse_line("WINDOW EXCLUSIVE 2", &req) != 0);
+    CHECK(xgrid2_control_parse_line("WINDOW EXCLUSIVE", &req) != 0);
     CHECK(xgrid2_control_parse_line("DISPLAY DOWNSAMPLE 4", &req) == 0);
     CHECK(req.id == XGRID_CMD_PRESENT_DOWNSAMPLE && req.args[0] == 4);
     xgrid2_control_request_clear(&req);

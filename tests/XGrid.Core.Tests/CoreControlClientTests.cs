@@ -74,7 +74,7 @@ public sealed class CoreControlClientTests : IDisposable
             line =>
             {
                 received.Enqueue(line);
-                return string.Equals(line, "WINDOW FULLSCREEN 0", StringComparison.Ordinal)
+                return line is "WINDOW FULLSCREEN 0" or "WINDOW EXCLUSIVE 1" or "WINDOW EXCLUSIVE 0"
                     ? "OK"
                     : "ERR -2";
             });
@@ -82,7 +82,11 @@ public sealed class CoreControlClientTests : IDisposable
         var playback = new RemotePlayback(client);
 
         Assert.True(playback.TryToggleFullscreen(out string problem), problem);
-        Assert.Equal("WINDOW FULLSCREEN 0", Assert.Single(received));
+        Assert.True(playback.TrySetFullscreenExclusive(true, out problem), problem);
+        Assert.True(playback.TrySetFullscreenExclusive(false, out problem), problem);
+        Assert.Equal(
+            ["WINDOW FULLSCREEN 0", "WINDOW EXCLUSIVE 1", "WINDOW EXCLUSIVE 0"],
+            received.ToArray());
     }
 
     [Fact]

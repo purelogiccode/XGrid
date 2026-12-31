@@ -131,7 +131,8 @@ See [Network play](Network-Play).
   when it lists `shader-runtime`, NAT port forwarding when it lists
   `network-port-forward`, advanced **Presentation mode** choices when it lists
   `present-mode-advanced`, **Exclusive fullscreen** when it lists
-  `exclusive-fullscreen`, System Link rooms when it lists
+  `exclusive-fullscreen` (and live updates when it lists
+  `exclusive-fullscreen-live`), System Link rooms when it lists
   `network-system-link`, and video recording
   (MJPEG AVI with 48 kHz stereo PCM audio) when it lists `recording`.
   Core2 draws the diagnostics/stats overlays and honours overlay style when its
@@ -186,7 +187,9 @@ See [Network play](Network-Play).
   applies presentation mode, Vertical sync and HDR changes to the running core
   live through `CONFIG SET` (advanced modes need `present-mode-advanced`), and
   aspect ratio and fit changes live through `DISPLAY ASPECT` when the manifest
-  lists `present-aspect-fit`; the primary core applies them on the next launch.
+  lists `present-aspect-fit`, and exclusive-fullscreen changes live through
+  `WINDOW EXCLUSIVE` when it lists `exclusive-fullscreen-live`; the primary
+  core applies them on the next launch.
 - **Frame-rate overlay** - the core draws the presented frame rate and average
   present frame time over its picture. Applies live.
 - **Diagnostics Overlay** — the core draws the full diagnostics panel. Applies
@@ -342,9 +345,9 @@ suggestions appear as notes only and never override an explicit choice. An
 override the selected core cannot honour falls back to inherit. When Core2
 changes the running program in place (a dashboard launch or guest relaunch),
 the shell applies the matching title's live-tunable input profile and
-picture/pacing settings (including aspect ratio, fit, presentation mode,
-Vertical sync and HDR when listed) and restores the global ones on dashboard
-return; launch-only fields still need a direct launch. Editing a per-title override while that title runs applies its
+picture/pacing settings (including aspect ratio, fit, exclusive fullscreen,
+presentation mode, Vertical sync and HDR when listed) and restores the global
+ones on dashboard return; launch-only fields still need a direct launch. Editing a per-title override while that title runs applies its
 live-tunable fields immediately, and saving global settings keeps the running
 title's override in effect.
 

@@ -165,6 +165,13 @@ public interface IXemuCoreRuntime : IDisposable
     bool TrySetAspectFit(string aspect, string fit);
 
     /// <summary>
+    /// Applies the exclusive-fullscreen preference for future fullscreen entries
+    /// while the machine runs.
+    /// </summary>
+    /// <param name="exclusive">True to request exclusive fullscreen.</param>
+    bool TrySetFullscreenExclusive(bool exclusive);
+
+    /// <summary>
     /// Sets the running host audio output volume.
     /// </summary>
     /// <param name="volume">Output gain from 0 to 1.</param>

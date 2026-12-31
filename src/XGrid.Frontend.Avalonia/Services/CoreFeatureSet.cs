@@ -109,6 +109,9 @@ public static class CoreFeature
     /// <summary>Exclusive fullscreen presentation.</summary>
     public const string ExclusiveFullscreen = "exclusive-fullscreen";
 
+    /// <summary>Live exclusive fullscreen preference updates (Core2).</summary>
+    public const string ExclusiveFullscreenLive = "exclusive-fullscreen-live";
+
     /// <summary>Frame-rate limit.</summary>
     public const string FrameRateLimit = "frame-rate-limit";
 
@@ -341,6 +344,9 @@ public sealed class CoreFeatureSet
 
     /// <summary>Gets a value indicating whether the core supports exclusive fullscreen.</summary>
     public bool SupportsExclusiveFullscreen => Has(CoreFeature.ExclusiveFullscreen);
+
+    /// <summary>Gets a value indicating whether the core applies exclusive fullscreen changes live.</summary>
+    public bool SupportsExclusiveFullscreenLive => Has(CoreFeature.ExclusiveFullscreenLive);
 
     /// <summary>Gets a value indicating whether the core supports a frame-rate limit.</summary>
     public bool SupportsFrameRateLimit => Has(CoreFeature.FrameRateLimit);

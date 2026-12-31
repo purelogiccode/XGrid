@@ -400,7 +400,7 @@ public sealed class Core2PlaylistShellTests : IDisposable
         const uint titleId = 0x4D530004u;
         File.WriteAllText(
             Path.Combine(_directory, "cores", CoreCapabilities.FileName),
-            """{"core":"xbased","version":"1.4.10","build":"abc123","renderers":["VULKAN"],"audioDrivers":["sdl"],"features":["playback","present","input","dashboard","present-mode-advanced","present-aspect-fit","hdr"]}""");
+            """{"core":"xbased","version":"1.4.10","build":"abc123","renderers":["VULKAN"],"audioDrivers":["sdl"],"features":["playback","present","input","dashboard","present-mode-advanced","present-aspect-fit","exclusive-fullscreen","exclusive-fullscreen-live","hdr"]}""");
         string gamesDirectory = Path.Combine(_directory, "games");
         Directory.CreateDirectory(gamesDirectory);
         string disc = Path.Combine(gamesDirectory, "Halo.iso");
@@ -436,6 +436,7 @@ public sealed class Core2PlaylistShellTests : IDisposable
                 PresentMode = GraphicsSettings.PresentModeImmediate,
                 AspectRatio = "16x9",
                 Fit = "center",
+                FullscreenExclusive = true,
                 Hdr = true,
                 HdrFormat = GraphicsSettings.HdrFormatScRgb,
                 HdrPaperWhiteNits = 300,
@@ -497,6 +498,7 @@ public sealed class Core2PlaylistShellTests : IDisposable
                 Assert.Contains("fake-core-display: DISPLAY GEOMETRY 1 5", log, StringComparison.Ordinal);
                 Assert.Contains("fake-core-display: DISPLAY CROP 8 0 0 0", log, StringComparison.Ordinal);
                 Assert.Contains("fake-core-display: DISPLAY ASPECT 16x9 center", log, StringComparison.Ordinal);
+                Assert.Contains("fake-core-window: WINDOW EXCLUSIVE 1", log, StringComparison.Ordinal);
                 Assert.Contains("fake-core-display: DISPLAY ANISOTROPY 4", log, StringComparison.Ordinal);
                 Assert.Contains("fake-core-display: DISPLAY FXAA 1", log, StringComparison.Ordinal);
                 Assert.Contains("fake-core-display: DISPLAY DOWNSAMPLE 2", log, StringComparison.Ordinal);
@@ -538,7 +540,7 @@ public sealed class Core2PlaylistShellTests : IDisposable
         const uint titleId = 0x4D530004u;
         File.WriteAllText(
             Path.Combine(_directory, "cores", CoreCapabilities.FileName),
-            """{"core":"xbased","version":"1.4.10","build":"abc123","renderers":["VULKAN"],"audioDrivers":["sdl"],"features":["playback","present","input","dashboard","present-mode-advanced","present-aspect-fit","hdr"]}""");
+            """{"core":"xbased","version":"1.4.10","build":"abc123","renderers":["VULKAN"],"audioDrivers":["sdl"],"features":["playback","present","input","dashboard","present-mode-advanced","present-aspect-fit","exclusive-fullscreen","exclusive-fullscreen-live","hdr"]}""");
         string gamesDirectory = Path.Combine(_directory, "games");
         Directory.CreateDirectory(gamesDirectory);
         string disc = Path.Combine(gamesDirectory, "Halo.iso");
@@ -558,6 +560,7 @@ public sealed class Core2PlaylistShellTests : IDisposable
         settings.Graphics.Hdr = false;
         settings.Graphics.AspectRatio = "16x9";
         settings.Graphics.Fit = "center";
+        settings.Graphics.FullscreenExclusive = true;
         settings.Input.MouseStick = "off";
         settings.Input.SwapSticks = false;
         settings.TitleOverrides[EmulatorSettings.TitleIdKey(titleId)] = new TitleOverride
@@ -628,6 +631,7 @@ public sealed class Core2PlaylistShellTests : IDisposable
                 Assert.Contains("fake-core-display: DISPLAY FRAMESKIP 1", log, StringComparison.Ordinal);
                 Assert.Contains("fake-core-display: DISPLAY COLOR 12 5 0 100", log, StringComparison.Ordinal);
                 Assert.Contains("fake-core-display: DISPLAY ASPECT 16x9 center", log, StringComparison.Ordinal);
+                Assert.Contains("fake-core-window: WINDOW EXCLUSIVE 1", log, StringComparison.Ordinal);
                 Assert.Contains("fake-core-config: CONFIG SET present.mode=mailbox", log, StringComparison.Ordinal);
                 Assert.Contains("fake-core-config: CONFIG SET present.hdr=0", log, StringComparison.Ordinal);
                 Assert.Equal("off", shell.ActiveSessionInput.MouseStick);
@@ -947,6 +951,106 @@ public sealed class Core2PlaylistShellTests : IDisposable
                 Assert.DoesNotContain(
                     shell.LogEntries,
                     entry => entry.Message.Contains("applies on the next launch", StringComparison.Ordinal));
+
+                shell.StopSessionCommand.Execute(null);
+                WaitForStop(shell, "The fake Core2 did not stop.");
+                return true;
+            }
+            finally
+            {
+                shell.Dispose();
+            }
+        });
+    }
+
+    [Fact]
+    public void LiveFullscreenExclusiveChange_AppliesOnCore2_WhenManifestListsExclusiveFullscreenLive()
+    {
+        File.WriteAllText(
+            Path.Combine(_directory, "cores", CoreCapabilities.FileName),
+            """{"core":"xbased","version":"1.4.10","build":"abc123","renderers":["VULKAN"],"audioDrivers":["sdl"],"features":["playback","present","input","stats","exclusive-fullscreen","exclusive-fullscreen-live"]}""");
+        string disc = Path.Combine(_directory, "Halo.iso");
+        File.WriteAllBytes(disc, [1, 2, 3]);
+
+        _headless.Run(() =>
+        {
+            var shell = new MainWindowViewModel();
+            try
+            {
+                string portPath = Path.Combine(_directory, "xemu", "xgrid-control.port");
+                string logPath = Path.Combine(_directory, "xemu", "xgrid.log");
+                GameEntry game = Assert.IsType<GameEntry>(GameEntry.FromFile(disc, resolveTitleId: false));
+                shell.StartGameCommand.Execute(game);
+                WaitForLog(portPath, logPath, disc, "The fake Core2 did not receive the game disc.");
+                WaitFor(shell, static value => value.IsRunning, "The shell did not start the fake Core2.");
+
+                EmulatorSettings next = shell.Config.Clone();
+                next.Graphics.FullscreenExclusive = true;
+                Assert.True(shell.SaveSettings(next));
+                WaitForLog(
+                    portPath,
+                    logPath,
+                    "fake-core-window: WINDOW EXCLUSIVE 1",
+                    "The shell did not apply the exclusive-fullscreen preference live.");
+
+                EmulatorSettings off = shell.Config.Clone();
+                off.Graphics.FullscreenExclusive = false;
+                Assert.True(shell.SaveSettings(off));
+                WaitForLog(
+                    portPath,
+                    logPath,
+                    "fake-core-window: WINDOW EXCLUSIVE 0",
+                    "The shell did not clear the exclusive-fullscreen preference live.");
+                Assert.DoesNotContain(
+                    shell.LogEntries,
+                    entry => entry.Message.Contains(
+                        "Exclusive fullscreen applies on the next launch",
+                        StringComparison.Ordinal));
+
+                shell.StopSessionCommand.Execute(null);
+                WaitForStop(shell, "The fake Core2 did not stop.");
+                return true;
+            }
+            finally
+            {
+                shell.Dispose();
+            }
+        });
+    }
+
+    [Fact]
+    public void FullscreenExclusiveChange_SkipsLiveApply_WithoutLiveFeature()
+    {
+        File.WriteAllText(
+            Path.Combine(_directory, "cores", CoreCapabilities.FileName),
+            """{"core":"xbased","version":"1.4.10","build":"abc123","renderers":["VULKAN"],"audioDrivers":["sdl"],"features":["playback","present","input","stats","exclusive-fullscreen"]}""");
+        string disc = Path.Combine(_directory, "Halo.iso");
+        File.WriteAllBytes(disc, [1, 2, 3]);
+
+        _headless.Run(() =>
+        {
+            var shell = new MainWindowViewModel();
+            try
+            {
+                string portPath = Path.Combine(_directory, "xemu", "xgrid-control.port");
+                string logPath = Path.Combine(_directory, "xemu", "xgrid.log");
+                GameEntry game = Assert.IsType<GameEntry>(GameEntry.FromFile(disc, resolveTitleId: false));
+                shell.StartGameCommand.Execute(game);
+                WaitForLog(portPath, logPath, disc, "The fake Core2 did not receive the game disc.");
+                WaitFor(shell, static value => value.IsRunning, "The shell did not start the fake Core2.");
+
+                EmulatorSettings next = shell.Config.Clone();
+                next.Graphics.FullscreenExclusive = true;
+                Assert.True(shell.SaveSettings(next));
+
+                WaitFor(
+                    shell,
+                    static value => value.LogEntries.Any(
+                        entry => entry.Message.Contains(
+                            "Exclusive fullscreen applies on the next launch",
+                            StringComparison.Ordinal)),
+                    "The shell did not report the next-launch exclusive fullscreen change.");
+                Assert.DoesNotContain("WINDOW EXCLUSIVE", ReadTextOrDefault(logPath), StringComparison.Ordinal);
 
                 shell.StopSessionCommand.Execute(null);
                 WaitForStop(shell, "The fake Core2 did not stop.");

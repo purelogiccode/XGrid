@@ -67,7 +67,9 @@ all **Presentation mode** choices when its manifest lists
 Mailbox, Immediate and VRR choose the matching Vulkan mode with driver/surface
 fallback. Core2 supports **Exclusive fullscreen** when its manifest lists
 `exclusive-fullscreen`, switching to the display's largest mode on fullscreen
-entry and falling back to borderless fullscreen when unavailable. Core2 also
+entry and falling back to borderless fullscreen when unavailable; a change
+while a title runs applies live for the next fullscreen entry when the manifest
+lists `exclusive-fullscreen-live`. Core2 also
 supports **HDR output**, **HDR format**, **Paper white**, **Peak white** and
 **Tone-map** when its manifest lists `hdr`: it selects HDR10 or scRGB with the
 same scRGB -> HDR10 -> SDR fallback, keeps core overlays and shader presets on

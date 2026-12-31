@@ -1956,6 +1956,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         int previousCropBottom = previousEffective.Graphics.CropBottom;
         string previousAspectRatio = previousEffective.Graphics.AspectRatio;
         string previousFit = previousEffective.Graphics.Fit;
+        bool previousFullscreenExclusive = previousEffective.Graphics.FullscreenExclusive;
         int previousAnisotropy = previousEffective.Graphics.Anisotropy;
         bool previousFxaa = previousEffective.Graphics.Fxaa;
         int previousDownsample = previousEffective.Graphics.Downsample;
@@ -2174,6 +2175,25 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             else
             {
                 AddLog(LogLevel.Info, "The aspect ratio and fit mode apply on the next launch for a running core.");
+            }
+        }
+
+        if (IsRunning && previousFullscreenExclusive != liveSettings.Graphics.FullscreenExclusive)
+        {
+            if (ActiveCoreFeatures.IsSecondaryCore && ActiveCoreFeatures.SupportsExclusiveFullscreenLive)
+            {
+                if (!_core.TrySetFullscreenExclusive(liveSettings.Graphics.FullscreenExclusive))
+                {
+                    AddLog(LogLevel.Info, "Exclusive fullscreen applies on the next launch for a running core.");
+                }
+            }
+            else if (!ActiveCoreFeatures.IsSecondaryCore)
+            {
+                AddLog(LogLevel.Info, "Exclusive fullscreen applies on the next launch for a separate core process.");
+            }
+            else
+            {
+                AddLog(LogLevel.Info, "Exclusive fullscreen applies on the next launch for a running core.");
             }
         }
 
@@ -3074,6 +3094,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             if (ActiveCoreFeatures.SupportsPresentAspectFit)
             {
                 _ = _core.TrySetAspectFit(effective.Graphics.AspectRatio, effective.Graphics.Fit);
+            }
+            if (ActiveCoreFeatures.SupportsExclusiveFullscreenLive)
+            {
+                _ = _core.TrySetFullscreenExclusive(effective.Graphics.FullscreenExclusive);
             }
             string presentMode = Core2LivePresentMode(
                 effective.Graphics,

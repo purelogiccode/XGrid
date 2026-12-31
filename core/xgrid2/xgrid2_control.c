@@ -1236,6 +1236,18 @@ static int parse_command(char **parts, int count,
         request->result = XGRID2_RESULT_PLAIN;
         return 0;
     }
+    if (strcmp(parts[0], "WINDOW") == 0 && count == 3 &&
+        strcmp(parts[1], "EXCLUSIVE") == 0) {
+        int32_t mode;
+        if (!parse_i32(parts[2], 0, 1, &mode)) {
+            return -1;
+        }
+        request->id = XGRID_CMD_WINDOW_EXCLUSIVE;
+        request->argc = 1;
+        request->args[0] = mode;
+        request->result = XGRID2_RESULT_PLAIN;
+        return 0;
+    }
     if (strcmp(parts[0], "AUDIO") == 0) {
         return parse_audio(parts, count, request);
     }

@@ -197,5 +197,11 @@ public sealed class PlaybackControllerTests
             problem = Accept ? string.Empty : Refusal;
             return Accept;
         }
+
+        public bool TrySetFullscreenExclusive(bool exclusive, out string problem)
+        {
+            problem = Accept ? string.Empty : Refusal;
+            return Accept;
+        }
     }
 }

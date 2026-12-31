@@ -212,7 +212,7 @@ cat > "$output_dir/xgrid-core.json" <<EOF
     "input-recording", "tas", "frame-hash", "audio-wav",
     "audio-voice-workers", "audio-device", "audio-reopen", "audio-volume", "recording",
     "frame-rate-limit", "frame-skip", "media", "vulkan-device",
-    "shader-runtime", "present-mode-advanced", "present-aspect-fit", "exclusive-fullscreen",
+    "shader-runtime", "present-mode-advanced", "present-aspect-fit", "exclusive-fullscreen", "exclusive-fullscreen-live",
     "overlay-diagnostics", "overlay-stats", "overlay-input", "overlay-style",
     "console-profile", "hdr", "memory-units", "cpu-clock",
     "media-readahead", "disc-swap", "dashboard"

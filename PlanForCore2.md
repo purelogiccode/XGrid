@@ -466,12 +466,14 @@ return `ERR` with a stable status so the shell can degrade cleanly.
   `SDL_SetWindowFullscreenMode()` when entering fullscreen (startup, F11,
   Alt+Enter or `WINDOW FULLSCREEN`), falling back to borderless fullscreen when
   the mode or switch is unavailable; the display-refresh readout prefers the
-  active fullscreen mode. The manifest advertises `exclusive-fullscreen`,
-  Settings and per-title tuning keep **Exclusive fullscreen** for Core2 only
-  when listed, and host, launch-plan and shell tests cover parsing, argument
-  mapping and manifest gating; a live smoke verifies startup and runtime
-  fullscreen toggling, attempting the exclusive mode switch and exercising the
-  borderless fallback when the display rejects the driver's mode change.
+  active fullscreen mode. `WINDOW EXCLUSIVE 0|1` updates the preference live
+  for the next fullscreen entry; the manifest advertises
+  `exclusive-fullscreen` and `exclusive-fullscreen-live`, Settings and per-title
+  tuning keep **Exclusive fullscreen** for Core2 only when listed, and host,
+  launch-plan and shell tests cover parsing, argument mapping, live updates and
+  manifest gating; a live smoke verifies startup and runtime fullscreen
+  toggling, attempting the exclusive mode switch and exercising the borderless
+  fallback when the display rejects the driver's mode change.
 - [x] Map aspect ratio and fit mode to Core2: `--aspect` accepts `native`
   (the frame's own pixel shape), and `--fit scale|center|stretch` carries the
   shell's fit mode. Patch 0012 adds xbased's centered 1:1-pixel fit with

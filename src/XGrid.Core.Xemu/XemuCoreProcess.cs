@@ -930,6 +930,12 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
     }
 
     /// <inheritdoc />
+    public bool TrySetFullscreenExclusive(bool exclusive)
+    {
+        return Playback?.TrySetFullscreenExclusive(exclusive, out _) == true;
+    }
+
+    /// <inheritdoc />
     public bool TrySetCrop(int left, int right, int top, int bottom)
     {
         return _presentation.TrySetCrop(left, right, top, bottom);
