@@ -10,6 +10,7 @@
 #include "xgrid2_filter.h"
 #include "xgrid2_frame_hash.h"
 #include "xgrid2_hotkeys.h"
+#include "xgrid2_http.h"
 #include "xgrid2_input.h"
 #include "xgrid2_layout.h"
 #include "xgrid2_media.h"
@@ -29,26 +30,51 @@
 #include "native/cpu/cpu_pace.h"
 
 #include <dirent.h>
+#include <errno.h>
+#include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <time.h>
 
 #ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <winsock2.h>
+#include <ws2tcpip.h>
 #include <direct.h>
 #include <process.h>
 #include <windows.h>
 #define TEST_MKDIR(path) _mkdir(path)
 #define TEST_RMDIR(path) _rmdir(path)
 #define TEST_PID() ((unsigned)_getpid())
+typedef SOCKET TestSocket;
+#define TEST_INVALID_SOCKET INVALID_SOCKET
+#define test_socket_close closesocket
+#define test_socket_error() WSAGetLastError()
+#define TEST_EINTR WSAEINTR
 #else
+#include <arpa/inet.h>
 #include <fcntl.h>
+#include <netinet/in.h>
 #include <sys/mman.h>
+#include <sys/select.h>
+#include <sys/socket.h>
 #include <sys/stat.h>
 #include <unistd.h>
 #define TEST_MKDIR(path) mkdir(path, 0700)
 #define TEST_RMDIR(path) rmdir(path)
 #define TEST_PID() ((unsigned)getpid())
+typedef int TestSocket;
+#define TEST_INVALID_SOCKET (-1)
+#define test_socket_close close
+#define test_socket_error() errno
+#define TEST_EINTR EINTR
 #endif
 
 static int g_failures;
@@ -3319,6 +3345,520 @@ static void test_cpu_pace(void)
     CHECK(nc_cpu_pace_mhz() == 0);
 }
 
+typedef struct TestHttpState {
+    atomic_int calls;
+} TestHttpState;
+
+static char *test_http_ok_base64(const char *text)
+{
+    char *encoded = xgrid2_base64_encode(text, strlen(text));
+    if (encoded == NULL) {
+        return NULL;
+    }
+    const size_t size = strlen(encoded) + 5u;
+    char *line = malloc(size);
+    if (line != NULL) {
+        snprintf(line, size, "OK %s\n", encoded);
+    }
+    free(encoded);
+    return line;
+}
+
+static char *test_http_execute_line(const char *line, void *opaque)
+{
+    TestHttpState *state = opaque;
+    atomic_fetch_add_explicit(&state->calls, 1, memory_order_relaxed);
+    if (strcmp(line, "PING") == 0) {
+        return strdup("OK 1\n");
+    }
+    if (strcmp(line, "STATS") == 0) {
+        static const unsigned char binary[] = { 0xD0u, 0x00u, 0x01u };
+        char *encoded = xgrid2_base64_encode(binary, sizeof(binary));
+        if (encoded == NULL) {
+            return NULL;
+        }
+        const size_t size = strlen(encoded) + 5u;
+        char *response = malloc(size);
+        if (response != NULL) {
+            snprintf(response, size, "OK %s\n", encoded);
+        }
+        free(encoded);
+        return response;
+    }
+    if (strcmp(line, "CONFIG") == 0) {
+        return strdup("ERR -2\n");
+    }
+    if (strcmp(line, "EVENTS 0") == 0) {
+        return test_http_ok_base64("[{\"sequence\":3}]");
+    }
+    if (strcmp(line, "EVENTS 12") == 0) {
+        return test_http_ok_base64("[]");
+    }
+    if (strcmp(line, "ECHO") == 0) {
+        return test_http_ok_base64("hello world\n");
+    }
+    return strdup("ERR -2\n");
+}
+
+static void test_http_protocol(void)
+{
+    char *json = xgrid2_http_response_envelope("OK\n");
+    CHECK(json != NULL && strcmp(json, "{\"ok\":true}") == 0);
+    free(json);
+    json = xgrid2_http_response_envelope("OK");
+    CHECK(json != NULL && strcmp(json, "{\"ok\":true}") == 0);
+    free(json);
+    json = xgrid2_http_response_envelope("OK 4\n");
+    CHECK(json != NULL && strcmp(json, "{\"ok\":true,\"value\":4}") == 0);
+    free(json);
+    json = xgrid2_http_response_envelope("ERR -2\n");
+    CHECK(json != NULL && strcmp(json, "{\"ok\":false,\"status\":-2}") == 0);
+    free(json);
+    json = xgrid2_http_response_envelope("WHAT\n");
+    CHECK(json != NULL &&
+          strcmp(json, "{\"ok\":false,\"error\":\"unexpected response\"}") == 0);
+    free(json);
+    json = xgrid2_http_response_envelope(NULL);
+    CHECK(json != NULL &&
+          strcmp(json, "{\"ok\":false,\"error\":\"no response\"}") == 0);
+    free(json);
+
+    char *encoded = xgrid2_base64_encode("sdl", 3);
+    CHECK(encoded != NULL);
+    if (encoded != NULL) {
+        char line[128];
+        snprintf(line, sizeof(line), "OK %s\n", encoded);
+        json = xgrid2_http_response_envelope(line);
+        CHECK(json != NULL && strcmp(json, "{\"ok\":true,\"text\":\"sdl\"}") == 0);
+        free(json);
+        free(encoded);
+    }
+
+    const char *event_json = "[{\"sequence\":3}]";
+    encoded = xgrid2_base64_encode(event_json, strlen(event_json));
+    CHECK(encoded != NULL);
+    if (encoded != NULL) {
+        char line[256];
+        snprintf(line, sizeof(line), "OK %s\n", encoded);
+        json = xgrid2_http_response_envelope(line);
+        CHECK(json != NULL &&
+              strcmp(json, "{\"ok\":true,\"json\":[{\"sequence\":3}]}") == 0);
+        free(json);
+        size_t length = 0;
+        char *raw = xgrid2_http_response_json(line, &length);
+        CHECK(raw != NULL && length == strlen(event_json) &&
+              strcmp(raw, event_json) == 0);
+        free(raw);
+        free(encoded);
+    }
+
+    encoded = xgrid2_base64_encode("hello", 5);
+    CHECK(encoded != NULL);
+    if (encoded != NULL) {
+        char line[128];
+        snprintf(line, sizeof(line), "OK %s\n", encoded);
+        size_t length = 99;
+        char *raw = xgrid2_http_response_json(line, &length);
+        CHECK(raw == NULL && length == 0);
+        free(encoded);
+    }
+
+    const unsigned char binary[] = { 0xD0, 0x00, 0x01 };
+    encoded = xgrid2_base64_encode(binary, sizeof(binary));
+    CHECK(encoded != NULL && strcmp(encoded, "0AAB") == 0);
+    if (encoded != NULL) {
+        char line[128];
+        snprintf(line, sizeof(line), "OK %s\n", encoded);
+        json = xgrid2_http_response_envelope(line);
+        CHECK(json != NULL &&
+              strcmp(json, "{\"ok\":true,\"data\":\"0AAB\"}") == 0);
+        free(json);
+        free(encoded);
+    }
+
+    const char *escaped_text = "a\"b\nc";
+    encoded = xgrid2_base64_encode(escaped_text, strlen(escaped_text));
+    CHECK(encoded != NULL);
+    if (encoded != NULL) {
+        char line[128];
+        snprintf(line, sizeof(line), "OK %s\n", encoded);
+        json = xgrid2_http_response_envelope(line);
+        CHECK(json != NULL &&
+              strcmp(json, "{\"ok\":true,\"text\":\"a\\\"b\\nc\"}") == 0);
+        free(json);
+        free(encoded);
+    }
+
+    size_t raw_length = 99;
+    CHECK(xgrid2_http_response_json("ERR -2\n", &raw_length) == NULL);
+    CHECK(raw_length == 0);
+}
+
+static uint64_t test_http_now_us(void)
+{
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (uint64_t)ts.tv_sec * 1000000ull + (uint64_t)ts.tv_nsec / 1000ull;
+}
+
+static bool test_socket_send_all(TestSocket s, const char *data, size_t length)
+{
+    size_t sent = 0;
+    while (sent < length) {
+        int result = (int)send(s, data + sent, (int)(length - sent), 0);
+        if (result <= 0) {
+            return false;
+        }
+        sent += (size_t)result;
+    }
+    return true;
+}
+
+static char *test_http_request(int port, const char *request, int *status_out)
+{
+    if (status_out != NULL) {
+        *status_out = 0;
+    }
+    TestSocket s = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+    if (s == TEST_INVALID_SOCKET) {
+        return NULL;
+    }
+    struct sockaddr_in address;
+    memset(&address, 0, sizeof(address));
+    address.sin_family = AF_INET;
+    address.sin_port = htons((unsigned short)port);
+    address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    if (connect(s, (struct sockaddr *)&address, sizeof(address)) != 0 ||
+        !test_socket_send_all(s, request, strlen(request))) {
+        test_socket_close(s);
+        return NULL;
+    }
+    size_t capacity = 4096;
+    size_t used = 0;
+    char *response = malloc(capacity);
+    if (response == NULL) {
+        test_socket_close(s);
+        return NULL;
+    }
+    response[0] = '\0';
+    bool complete = false;
+    const uint64_t deadline = test_http_now_us() + 5000000ull;
+    while (test_http_now_us() < deadline) {
+        fd_set read_fds;
+        FD_ZERO(&read_fds);
+        FD_SET(s, &read_fds);
+        struct timeval timeout = {0, 200000};
+#ifdef _WIN32
+        int ready = select(0, &read_fds, NULL, NULL, &timeout);
+#else
+        int ready = select((int)s + 1, &read_fds, NULL, NULL, &timeout);
+#endif
+        if (ready < 0) {
+            if (test_socket_error() == TEST_EINTR) {
+                continue;
+            }
+            break;
+        }
+        if (ready == 0) {
+            continue;
+        }
+        if (used + 1u >= capacity) {
+            size_t next = capacity * 2u;
+            char *grown = realloc(response, next);
+            if (grown == NULL) {
+                break;
+            }
+            response = grown;
+            capacity = next;
+        }
+        int received =
+            (int)recv(s, response + used, (int)(capacity - used - 1u), 0);
+        if (received < 0) {
+            if (test_socket_error() == TEST_EINTR) {
+                continue;
+            }
+            break;
+        }
+        if (received == 0) {
+            complete = true;
+            break;
+        }
+        used += (size_t)received;
+        response[used] = '\0';
+    }
+    test_socket_close(s);
+    if (!complete) {
+        free(response);
+        return NULL;
+    }
+    int status = 0;
+    if (sscanf(response, "HTTP/1.1 %d", &status) == 1 &&
+        status_out != NULL) {
+        *status_out = status;
+    }
+    return response;
+}
+
+static const char *test_http_body(const char *response)
+{
+    const char *separator = strstr(response, "\r\n\r\n");
+    return separator != NULL ? separator + 4 : "";
+}
+
+static bool test_http_header_contains(const char *response, const char *needle)
+{
+    const char *separator = strstr(response, "\r\n\r\n");
+    if (separator == NULL) {
+        return false;
+    }
+    const size_t header_length = (size_t)(separator - response) + 4u;
+    const char *found = strstr(response, needle);
+    return found != NULL && (size_t)(found - response) < header_length;
+}
+
+static void test_http_listener(void)
+{
+    const char *tmp = getenv("TEMP");
+    if (tmp == NULL || tmp[0] == '\0') {
+        tmp = getenv("TMPDIR");
+    }
+    if (tmp == NULL || tmp[0] == '\0') {
+        tmp = ".";
+    }
+    char root[1024];
+    char port_file[1024];
+    char http_file[1100];
+    snprintf(root, sizeof(root), "%s/xgrid2-http-test-%u", tmp, TEST_PID());
+    test_remove_tree(root);
+    test_mkdir_p(root);
+    snprintf(port_file, sizeof(port_file), "%s/control.port", root);
+    snprintf(http_file, sizeof(http_file), "%s.http", port_file);
+    remove(http_file);
+
+#ifdef _WIN32
+    WSADATA wsa;
+    CHECK(WSAStartup(MAKEWORD(2, 2), &wsa) == 0);
+#endif
+
+    TestHttpState state;
+    atomic_init(&state.calls, 0);
+    CHECK(xgrid2_http_start(port_file, "test-token", test_http_execute_line,
+                            &state));
+
+    int port = 0;
+    FILE *file = fopen(http_file, "rb");
+    CHECK(file != NULL);
+    if (file != NULL) {
+        char text[32] = "";
+        CHECK(fgets(text, sizeof(text), file) != NULL);
+        port = atoi(text);
+        fclose(file);
+    }
+    CHECK(port > 0 && port < 65536);
+
+    if (port > 0) {
+        int status = 0;
+        char *response = test_http_request(
+            port,
+            "GET /health HTTP/1.1\r\nHost: 127.0.0.1\r\n"
+            "Authorization: Bearer test-token\r\n\r\n",
+            &status);
+        CHECK(response != NULL && status == 200 &&
+              strcmp(test_http_body(response), "{\"ok\":true}") == 0);
+        free(response);
+
+        response = test_http_request(
+            port,
+            "GET /health HTTP/1.1\r\nHost: 127.0.0.1\r\n"
+            "X-XGrid-Token: test-token\r\n\r\n",
+            &status);
+        CHECK(response != NULL && status == 200);
+        free(response);
+        CHECK(atomic_load(&state.calls) == 0);
+
+        response = test_http_request(
+            port,
+            "GET /health HTTP/1.1\r\nHost: 127.0.0.1\r\n"
+            "Authorization: Bearer wrong\r\n\r\n",
+            &status);
+        CHECK(response != NULL && status == 401 &&
+              test_http_header_contains(response, "WWW-Authenticate: Bearer") &&
+              strcmp(test_http_body(response),
+                     "{\"ok\":false,\"error\":\"missing or invalid token\"}") == 0);
+        free(response);
+        CHECK(atomic_load(&state.calls) == 0);
+
+        response = test_http_request(
+            port,
+            "GET /stats HTTP/1.1\r\nHost: 127.0.0.1\r\n"
+            "Authorization: Bearer test-token\r\n\r\n",
+            &status);
+        CHECK(response != NULL && status == 200 &&
+              strcmp(test_http_body(response),
+                     "{\"ok\":true,\"data\":\"0AAB\"}") == 0 &&
+              test_http_header_contains(response,
+                                        "Content-Type: application/json"));
+        free(response);
+        CHECK(atomic_load(&state.calls) == 1);
+
+        response = test_http_request(
+            port,
+            "GET /config HTTP/1.1\r\nHost: 127.0.0.1\r\n"
+            "Authorization: Bearer test-token\r\n\r\n",
+            &status);
+        CHECK(response != NULL && status == 200 &&
+              strcmp(test_http_body(response),
+                     "{\"ok\":false,\"status\":-2}") == 0);
+        free(response);
+
+        response = test_http_request(
+            port,
+            "GET /events?after=0 HTTP/1.1\r\nHost: 127.0.0.1\r\n"
+            "Authorization: Bearer test-token\r\n\r\n",
+            &status);
+        CHECK(response != NULL && status == 200 &&
+              strcmp(test_http_body(response), "[{\"sequence\":3}]") == 0 &&
+              test_http_header_contains(response,
+                                        "Content-Type: application/json"));
+        free(response);
+        CHECK(atomic_load(&state.calls) == 3);
+
+        response = test_http_request(
+            port,
+            "GET /events?after=12 HTTP/1.1\r\nHost: 127.0.0.1\r\n"
+            "Authorization: Bearer test-token\r\n\r\n",
+            &status);
+        CHECK(response != NULL && status == 200 &&
+              strcmp(test_http_body(response), "[]") == 0);
+        free(response);
+        CHECK(atomic_load(&state.calls) == 4);
+
+        response = test_http_request(
+            port,
+            "GET /events?after=abc HTTP/1.1\r\nHost: 127.0.0.1\r\n"
+            "Authorization: Bearer test-token\r\n\r\n",
+            &status);
+        CHECK(response != NULL && status == 400 &&
+              strcmp(test_http_body(response),
+                     "{\"ok\":false,\"error\":\"invalid after value\"}") == 0);
+        free(response);
+        CHECK(atomic_load(&state.calls) == 4);
+
+        response = test_http_request(
+            port,
+            "POST /command HTTP/1.1\r\nHost: 127.0.0.1\r\n"
+            "Authorization: Bearer test-token\r\nContent-Length: 4\r\n\r\nPING",
+            &status);
+        CHECK(response != NULL && status == 200 &&
+              strcmp(test_http_body(response),
+                     "{\"ok\":true,\"value\":1}") == 0);
+        free(response);
+        CHECK(atomic_load(&state.calls) == 5);
+
+        response = test_http_request(
+            port,
+            "POST /command HTTP/1.1\r\nHost: 127.0.0.1\r\n"
+            "Authorization: Bearer test-token\r\nContent-Length: 8\r\n\r\n  ECHO  ",
+            &status);
+        CHECK(response != NULL && status == 200 &&
+              strcmp(test_http_body(response),
+                     "{\"ok\":true,\"text\":\"hello world\"}") == 0);
+        free(response);
+        CHECK(atomic_load(&state.calls) == 6);
+
+        response = test_http_request(
+            port,
+            "POST /command HTTP/1.1\r\nHost: 127.0.0.1\r\n"
+            "Authorization: Bearer test-token\r\nContent-Length: 0\r\n\r\n",
+            &status);
+        CHECK(response != NULL && status == 400 &&
+              strcmp(test_http_body(response),
+                     "{\"ok\":false,\"error\":\"empty command body\"}") == 0);
+        free(response);
+
+        response = test_http_request(
+            port,
+            "POST /command HTTP/1.1\r\nHost: 127.0.0.1\r\n"
+            "Authorization: Bearer test-token\r\nContent-Length: 3\r\n\r\n   ",
+            &status);
+        CHECK(response != NULL && status == 400 &&
+              strcmp(test_http_body(response),
+                     "{\"ok\":false,\"error\":\"empty command body\"}") == 0);
+        free(response);
+        CHECK(atomic_load(&state.calls) == 6);
+
+        response = test_http_request(
+            port,
+            "GET /unknown HTTP/1.1\r\nHost: 127.0.0.1\r\n"
+            "Authorization: Bearer test-token\r\n\r\n",
+            &status);
+        CHECK(response != NULL && status == 404 &&
+              strcmp(test_http_body(response),
+                     "{\"ok\":false,\"error\":\"not found\"}") == 0);
+        free(response);
+
+        response = test_http_request(
+            port,
+            "GET /health HTTP/2.0\r\nHost: 127.0.0.1\r\n"
+            "Authorization: Bearer test-token\r\n\r\n",
+            &status);
+        CHECK(response != NULL && status == 400 &&
+              strcmp(test_http_body(response),
+                     "{\"ok\":false,\"error\":\"unsupported HTTP version\"}") == 0);
+        free(response);
+
+        response = test_http_request(
+            port,
+            "POST /command HTTP/1.1\r\nHost: 127.0.0.1\r\n"
+            "Authorization: Bearer test-token\r\nContent-Length: 9000\r\n\r\n",
+            &status);
+        CHECK(response != NULL && status == 400 &&
+              strcmp(test_http_body(response),
+                     "{\"ok\":false,\"error\":\"malformed HTTP request\"}") == 0);
+        free(response);
+        CHECK(atomic_load(&state.calls) == 6);
+    }
+
+    xgrid2_http_stop();
+    file = fopen(http_file, "rb");
+    CHECK(file == NULL);
+    if (file != NULL) {
+        fclose(file);
+    }
+
+    if (port > 0) {
+        CHECK(xgrid2_http_start(port_file, "test-token", test_http_execute_line,
+                                &state));
+        int new_port = 0;
+        file = fopen(http_file, "rb");
+        CHECK(file != NULL);
+        if (file != NULL) {
+            char text[32] = "";
+            if (fgets(text, sizeof(text), file) != NULL) {
+                new_port = atoi(text);
+            }
+            fclose(file);
+        }
+        CHECK(new_port > 0 && new_port < 65536);
+        if (new_port > 0) {
+            int status = 0;
+            char *response = test_http_request(
+                new_port,
+                "GET /health HTTP/1.1\r\nHost: 127.0.0.1\r\n"
+                "X-XGrid-Token: test-token\r\n\r\n",
+                &status);
+            CHECK(response != NULL && status == 200);
+            free(response);
+        }
+        xgrid2_http_stop();
+    }
+
+#ifdef _WIN32
+    WSACleanup();
+#endif
+    test_remove_tree(root);
+}
+
 static void test_format_response(void)
 {
     Xgrid2ControlRequest req;
@@ -3393,6 +3933,8 @@ int main(void)
     test_record_module();
     test_cpu_pace();
     test_format_response();
+    test_http_protocol();
+    test_http_listener();
     if (g_failures != 0) {
         fprintf(stderr, "%d control protocol check(s) failed\n", g_failures);
         return 1;

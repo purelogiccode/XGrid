@@ -572,6 +572,22 @@ Player 1's keyboard and gamepad records merge (buttons OR, each stick keeps the
 stronger deflection, triggers the stronger pull); other ports carry their
 gamepad only. `XGridCore2HostTests` covers the gamepad word mapping and merge.
 
+Core2's optional HTTP control transport lives in `core/xgrid2/xgrid2_http.c`
+and `.h`, mirroring `core/xgrid-core/control/xgrid-http.c` without GLib so the
+dependency-free host tests can link it. When `XGRID_CONTROL_FILE` and
+`XGRID_CONTROL_TOKEN` enable the line channel, it binds loopback, writes the
+port to `<control-file>.http`, and serves one request per connection with the
+same token and limits (`GET /health`, `GET /events?after=N`, `GET /stats`,
+`GET /config`, `POST /command`). Requests call the serialized line dispatcher
+in `core/xgrid2/xgrid_main.c`, so both transports share media-service gating
+and command handling. Core2 has no `CONFIG` command layer, so `/config` returns
+`{"ok":false,"status":-2}`, and its binary `STATS` payload is base64-encoded in
+the envelope's `data` field. `XGridCore2HostTests` covers the envelope and raw
+JSON conversions plus a live listener (all routes, Bearer/X-XGrid-Token auth,
+rejection, invalid requests, body/header limits and restart);
+`scripts/media-service-check.ps1` verifies HTTP in media-service mode and
+`scripts/core2-smoke.ps1` checks the live session endpoints.
+
 Core2's control channel recognises `DISC STATUS`, `DISC ERROR`, `DISC LOAD` and
 `DISC EJECT` to return a stable unsupported result instead of an unknown-command
 error: `DISC STATUS` returns `Failed` (3), `DISC ERROR` returns an explanatory

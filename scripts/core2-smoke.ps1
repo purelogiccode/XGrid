@@ -133,6 +133,45 @@ try {
     }
     if (-not $statsOk) { throw 'Timed out waiting for STATS.' }
 
+    $httpPortFile = "$portFile.http"
+    $httpDeadline = [DateTime]::UtcNow.AddSeconds(10)
+    while (-not (Test-Path -LiteralPath $httpPortFile) -and [DateTime]::UtcNow -lt $httpDeadline) {
+        Start-Sleep -Milliseconds 100
+    }
+    if (-not (Test-Path -LiteralPath $httpPortFile)) {
+        throw 'Core2 did not write the HTTP control port file.'
+    }
+    $httpPort = [int](Get-Content -LiteralPath $httpPortFile -Raw).Trim()
+    $httpBase = "http://127.0.0.1:$httpPort"
+    $httpHeaders = @{ Authorization = "Bearer $token" }
+    $httpHealth = Invoke-RestMethod -Uri "$httpBase/health" -Headers $httpHeaders
+    if ($httpHealth.ok -ne $true) { throw 'Core2 HTTP health check failed.' }
+    $httpStats = Invoke-RestMethod -Uri "$httpBase/stats" -Headers $httpHeaders
+    if ($null -eq $httpStats -or $httpStats.ok -ne $true) {
+        throw 'Core2 HTTP stats returned no payload.'
+    }
+    $httpEvents = Invoke-RestMethod -Uri "$httpBase/events?after=0" -Headers $httpHeaders
+    if ($null -eq $httpEvents) { throw 'Core2 HTTP events returned no payload.' }
+    $httpPing = Invoke-RestMethod -Uri "$httpBase/command" -Method Post `
+        -Headers $httpHeaders -ContentType 'text/plain' -Body 'PING'
+    if ($httpPing.ok -ne $true) { throw 'Core2 HTTP PING failed.' }
+    $httpConfig = Invoke-RestMethod -Uri "$httpBase/config" -Headers $httpHeaders
+    if ($httpConfig.ok -ne $false -or [int]$httpConfig.status -ne -2) {
+        throw 'Core2 HTTP CONFIG did not report the unsupported command.'
+    }
+    try {
+        Invoke-WebRequest -Uri "$httpBase/health" -Headers @{
+            Authorization = 'Bearer wrong-token'
+        } -ErrorAction Stop | Out-Null
+        throw 'Core2 HTTP accepted an invalid token.'
+    }
+    catch {
+        if ($_.Exception.Response -eq $null -or
+            [int]$_.Exception.Response.StatusCode -ne 401) {
+            throw
+        }
+    }
+
     Start-Sleep -Milliseconds 1000
     if ((Decode-ControlText (Send-Control 'RECORD EXTENSION')) -ne 'avi') {
         throw 'Core2 did not report the AVI recording extension.'
@@ -164,6 +203,9 @@ try {
     if (-not $quit.StartsWith('OK')) { throw "QUIT failed: $quit" }
     if (-not $process.WaitForExit(10000)) {
         throw 'XGridCore2 did not exit after QUIT.'
+    }
+    if (Test-Path -LiteralPath $httpPortFile) {
+        throw 'XGridCore2 did not remove its HTTP port file.'
     }
 }
 catch {

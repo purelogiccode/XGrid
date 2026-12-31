@@ -602,10 +602,12 @@ pwsh -File scripts/media-service-check.ps1
 ```
 
 It starts the core with `-media-service`, authenticates to the loopback
-channel, probes and browses a still sample, and asserts that a machine command
-such as `PAUSE` is rejected. The shell starts one such process lazily for
-library and pre-launch identity, so this gate covers the contract the shell
-depends on. Run the same gate against the fallback core with
+channel, probes and browses a still sample, asserts that a machine command such
+as `PAUSE` is rejected, and verifies the HTTP listener's `/health`,
+`POST /command` media probe, `/events` and invalid-token rejection. The shell
+starts one such process lazily for library and pre-launch identity, so this
+gate covers the contract the shell depends on. Run the same gate against the
+fallback core with
 `pwsh -File scripts/media-service-check.ps1 -Core core/dist/xgrid2/XGridCore2.exe`;
 the native `XGridCore2HostTests` target covers the Core2 `MEDIA` command
 parser, XMU memory-unit FATX validation/attach/writeback, the `--mu` CLI
@@ -632,7 +634,9 @@ trainer parser, option application and XBE injection have the native
 decode, hash, PNG/DDS load, pack priority and dumps. The xbased HLE host tests build
 and run with `cmake`/`ctest` over `core/xbased/tests/hle`, and
 `pwsh -File scripts/core2-smoke.ps1 -Disc <bootable-disc>` performs a live
-Vulkan smoke launch (control handshake, screenshot and clean quit). The
+Vulkan smoke launch (line control handshake, HTTP `/health`, `/stats`,
+`/events`, `/command` and `/config` checks, invalid-token rejection, screenshot
+and clean quit with both port files removed). The
 reference-title smoke set runs local titles through the shell's headless Core2
 path with scripted pad presses, a final core-side screenshot and WAV capture,
 checking first-frame time, frames, a non-black sample, the WAV and clean exit;

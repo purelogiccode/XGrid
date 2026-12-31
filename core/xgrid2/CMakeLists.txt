@@ -30,6 +30,7 @@ add_executable(XGridCore2
   xgrid2_filter.c
   xgrid2_frame_hash.c
   xgrid2_hotkeys.c
+  xgrid2_http.c
   xgrid2_input.c
   xgrid2_layout.c
   xgrid2_media.c
@@ -78,6 +79,7 @@ add_executable(XGridCore2HostTests EXCLUDE_FROM_ALL
   xgrid2_filter.c
   xgrid2_frame_hash.c
   xgrid2_hotkeys.c
+  xgrid2_http.c
   xgrid2_input.c
   xgrid2_layout.c
   xgrid2_media.c
@@ -102,6 +104,9 @@ target_include_directories(XGridCore2HostTests PRIVATE
 target_compile_definitions(XGridCore2HostTests PRIVATE _GNU_SOURCE)
 target_compile_options(XGridCore2HostTests PRIVATE -Wall -Wextra -Wno-unused-parameter)
 target_link_libraries(XGridCore2HostTests PRIVATE Threads::Threads)
+if(WIN32)
+  target_link_libraries(XGridCore2HostTests PRIVATE ws2_32)
+endif()
 if(UNIX AND NOT APPLE)
   target_link_libraries(XGridCore2HostTests PRIVATE rt)
 endif()

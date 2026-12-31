@@ -1,8 +1,8 @@
 # HTTP control transport
 
-The core exposes an optional HTTP listener beside the shell's loopback line
-channel. It is intended for scripts, diagnostics and external tools; the shell
-keeps using the line channel.
+Both the primary core and Core2 expose an optional HTTP listener beside the
+shell's loopback line channel. It is intended for scripts, diagnostics and
+external tools; the shell keeps using the line channel.
 
 ## Connecting
 
@@ -24,13 +24,15 @@ Authorization: Bearer <token>
 | --- | --- | --- |
 | `GET` | `/health` | `{"ok":true}`. |
 | `GET` | `/events?after=N` | Event array from sequence `N`. |
-| `GET` | `/stats` | Statistics JSON. |
-| `GET` | `/config` | Effective-settings JSON. |
+| `GET` | `/stats` | The `STATS` result: raw JSON when the command returns JSON, otherwise the envelope with base64 `data`. |
+| `GET` | `/config` | Effective-settings JSON from `CONFIG` on the primary core; Core2 has no `CONFIG` command layer and returns `{"ok":false,"status":-2}`. |
 | `POST` | `/command` | Runs one line-protocol command from the body. |
 
 `POST /command` returns an envelope with `ok` and, depending on the command,
 `value`, `json`, `text` or `data`. Paths and names use the same base64 encoding
-as the line channel.
+as the line channel. Core2 serves its supported line-command subset through
+the same route and applies the same `-media-service` gating as its line
+channel.
 
 ## Example
 

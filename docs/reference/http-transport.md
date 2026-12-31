@@ -4,6 +4,7 @@ The core normally exposes a token-authenticated line channel to the shell. An
 optional HTTP listener runs beside it for scripts, diagnostics and external
 tools. It uses the same command dispatcher, event ring and token; it never
 carries the picture or guest memory outside the validated command handlers.
+Both the primary core and Core2 expose the listener with the same contract.
 
 ## Enabling
 
@@ -34,8 +35,8 @@ returns `401` with `WWW-Authenticate: Bearer`.
 | --- | --- | --- |
 | `GET` | `/health` | `{"ok":true}` when authenticated. |
 | `GET` | `/events?after=N` | The event array from sequence `N` onward. |
-| `GET` | `/stats` | The same JSON as the `STATS` command. |
-| `GET` | `/config` | The effective-settings JSON from `CONFIG`. |
+| `GET` | `/stats` | The `STATS` result: raw JSON when the command returns JSON, otherwise the command envelope with the payload base64-encoded in `data`. |
+| `GET` | `/config` | The effective-settings JSON from `CONFIG` on the primary core. Core2 has no `CONFIG` command layer and returns `{"ok":false,"status":-2}`. |
 | `POST` | `/command` | Runs the text in the body, exactly as the line channel would. |
 
 ### POST /command
@@ -66,8 +67,13 @@ string.
 
 ### GET /stats and GET /config
 
-These are convenience aliases for the corresponding commands. They return the
-same JSON as the line channel without the base64 string wrapper.
+These are convenience aliases for the corresponding commands. Their payload is
+returned as raw JSON when the command returns a JSON document; otherwise the
+usual command envelope carries the result (for example, Core2's binary `STATS`
+snapshot is base64-encoded in `data`). Core2 serves its own line command set
+through `POST /command` and the same `-media-service` gating as the line
+channel; its `/config` route returns the unsupported-command envelope because
+Core2 has no `CONFIG` command layer.
 
 ## Examples
 

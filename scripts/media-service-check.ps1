@@ -123,9 +123,56 @@ try {
         throw 'The media service accepted a machine command; it must be media-only.'
     }
 
+    $httpPortFile = "$portFile.http"
+    $deadline = (Get-Date).AddSeconds(10)
+    while (-not (Test-Path -LiteralPath $httpPortFile) -and (Get-Date) -lt $deadline) {
+        Start-Sleep -Milliseconds 100
+    }
+    if (-not (Test-Path -LiteralPath $httpPortFile)) {
+        throw 'The media service did not write its HTTP port file.'
+    }
+    $httpPort = [int](Get-Content -LiteralPath $httpPortFile -Raw).Trim()
+    $httpBase = "http://127.0.0.1:$httpPort"
+    $httpHeaders = @{ Authorization = "Bearer $token" }
+    $httpHealth = Invoke-RestMethod -Uri "$httpBase/health" -Headers $httpHeaders
+    if ($httpHealth.ok -ne $true) {
+        throw 'The media service HTTP health check failed.'
+    }
+    $httpProbe = Invoke-RestMethod -Uri "$httpBase/command" -Method Post `
+        -Headers $httpHeaders -ContentType 'text/plain' `
+        -Body "MEDIA PROBE $(Encode $discPath)"
+    if ($httpProbe.ok -ne $true -or $null -eq $httpProbe.json -or
+        [string]$httpProbe.json.format -eq '') {
+        throw "HTTP MEDIA PROBE failed: $($httpProbe | ConvertTo-Json -Compress)"
+    }
+    $httpEvents = Invoke-RestMethod -Uri "$httpBase/events?after=0" -Headers $httpHeaders
+    if ($null -eq $httpEvents) {
+        throw 'HTTP events returned no payload.'
+    }
+    $httpPause = Invoke-RestMethod -Uri "$httpBase/command" -Method Post `
+        -Headers $httpHeaders -ContentType 'text/plain' -Body 'PAUSE 1'
+    if ($httpPause.ok -eq $true) {
+        throw 'The media service accepted a machine command over HTTP.'
+    }
+    $rejectedHttp = $false
+    try {
+        Invoke-WebRequest -Uri "$httpBase/health" -Headers @{
+            Authorization = 'Bearer wrong-token'
+        } -ErrorAction Stop | Out-Null
+    }
+    catch {
+        if ($_.Exception.Response -ne $null -and
+            [int]$_.Exception.Response.StatusCode -eq 401) {
+            $rejectedHttp = $true
+        }
+    }
+    if (-not $rejectedHttp) {
+        throw 'The HTTP listener accepted an invalid token.'
+    }
+
     Write-Output "probe:  $probeJson"
     Write-Output "browse: $browseJson"
-    Write-Output 'PASS: media service answered probe and browse and rejected machine commands'
+    Write-Output 'PASS: media service answered probe and browse over the line and HTTP channels and rejected machine commands'
 }
 finally {
     if ($null -ne $writer) {

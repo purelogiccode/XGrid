@@ -15,6 +15,7 @@
 #include "xgrid2_filter.h"
 #include "xgrid2_frame_hash.h"
 #include "xgrid2_hotkeys.h"
+#include "xgrid2_http.h"
 #include "xgrid2_input.h"
 #include "xgrid2_layout.h"
 #include "xgrid2_media_path.h"
@@ -3388,6 +3389,31 @@ static bool control_apply_command(const char *line, char **reply, bool *close_co
     return true;
 }
 
+static pthread_mutex_t g_control_command_lock = PTHREAD_MUTEX_INITIALIZER;
+
+/* Both the line connection and the HTTP listener dispatch through here so
+ * their commands are serialized and share the same media-service gating. */
+static bool control_execute_line(const char *line, char **reply,
+                                 bool *close_connection)
+{
+    pthread_mutex_lock(&g_control_command_lock);
+    const bool ok = control_apply_command(line, reply, close_connection);
+    pthread_mutex_unlock(&g_control_command_lock);
+    return ok;
+}
+
+static char *control_http_execute(const char *line, void *opaque)
+{
+    (void)opaque;
+    char *reply = NULL;
+    bool close_connection = false;
+    if (!control_execute_line(line, &reply, &close_connection)) {
+        free(reply);
+        return NULL;
+    }
+    return reply;
+}
+
 static void control_client(SOCKET c)
 {
     char buf[16384];
@@ -3436,7 +3462,7 @@ static void control_client(SOCKET c)
             } else {
                 char *reply = NULL;
                 bool close_connection = false;
-                if (!control_apply_command(start, &reply, &close_connection)) {
+                if (!control_execute_line(start, &reply, &close_connection)) {
                     return;
                 }
                 if (reply != NULL) {
@@ -3549,10 +3575,12 @@ static bool control_start(void)
     atomic_store(&g_control_ready, -1);
 #endif
     if (atomic_load(&g_media_service_only)) {
+        bool ready = false;
         for (int i = 0; i < 200; i++) {
-            const int ready = atomic_load(&g_control_ready);
-            if (ready != 0) {
-                return ready > 0;
+            const int status = atomic_load(&g_control_ready);
+            if (status != 0) {
+                ready = status > 0;
+                break;
             }
 #ifdef _WIN32
             Sleep(10);
@@ -3560,8 +3588,16 @@ static bool control_start(void)
             usleep(10000);
 #endif
         }
-        return false;
+        if (!ready) {
+            return false;
+        }
     }
+#ifdef _WIN32
+    if (!xgrid2_http_start(g_control_path, g_control_token,
+                           control_http_execute, NULL)) {
+        nc_log("xgrid-xbased", "control: the HTTP transport could not start");
+    }
+#endif
     return true;
 }
 
@@ -3570,6 +3606,7 @@ static void control_stop(void)
     if (!g_control_path[0]) {
         return;
     }
+    xgrid2_http_stop();
     atomic_store(&g_control_stop, 1);
     pthread_join(g_control_thread, NULL);
     remove(g_control_path);
