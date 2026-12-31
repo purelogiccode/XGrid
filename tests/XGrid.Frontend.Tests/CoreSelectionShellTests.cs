@@ -648,7 +648,9 @@ public sealed class CoreSelectionShellTests : IDisposable
             Assert.False(shell.Hdd.CanChooseImage);
             Assert.False(shell.Hdd.HasImage);
             Assert.Equal(shell.Hdd.Core2FolderPath, shell.Hdd.ImagePath);
-            Assert.Contains("Core2", shell.Hdd.BrowserStatus, StringComparison.Ordinal);
+            Assert.Equal("E:\\", shell.Hdd.CurrentPath);
+            Assert.Equal("This folder is empty.", shell.Hdd.BrowserStatus);
+            Assert.Equal(2, shell.Hdd.Core2Roots.Count);
             Assert.NotEmpty(shell.Hdd.Core2PageDescription);
             Assert.NotEmpty(shell.Hdd.Core2FolderSummary);
             return true;

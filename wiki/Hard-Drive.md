@@ -19,19 +19,22 @@ running console has the image mounted, the page reports **In use** and refuses
 to edit it.
 
 With the secondary xbased core (Core2) selected, the page instead shows
-Core2's folder-backed memfs hard disk, `<data>/xemu/hdd`, and an **Open HDD
-folder** button. `Partition1` holds UDATA/TDATA saves and `Partition2` the
-dashboard; copy files in or out while the console is off, or use **Import xemu
-saves...**, **Import saves folder...** and **Import downloads...** to write into
-`Partition1` with signatures rewritten for Core2's console identity. Core2's
-identity comes from `eeprom.bin` when present; before its first run the legacy
-hard-disk key is used and the console MAC is planned in `eeprom.mac` (which
-Core2 removes after creating `eeprom.bin`). Downloads are marked installed,
-unresolved saves are noted under `imported/` for Core2's kernel, and imports
-stage, verify and roll back without leaving staging files. Core2 omits
-`xemu-hdd` from its manifest, so the primary image
-editor and hard-disk path setting are unavailable until the primary core is
-selected.
+Core2's folder-backed memfs hard disk, `<data>/xemu/hdd`, and its browser for
+`Partition1` (E:) and `Partition2` (C:). Select a partition to browse folders,
+create folders, import or export individual files, rename and delete entries
+while the console is off, or use **Open HDD folder** for the host file manager.
+The browser uses FATX name validation, case-insensitive lookups, staged
+SHA-256-verified writes and rollback; symbolic links are refused, and edits are
+disabled while Core2 runs. Use **Import xemu saves...**, **Import saves
+folder...** and **Import downloads...** to write into `Partition1` with
+signatures rewritten for Core2's console identity. Core2's identity comes from
+`eeprom.bin` when present; before its first run the legacy hard-disk key is used
+and the console MAC is planned in `eeprom.mac` (which Core2 removes after
+creating `eeprom.bin`). Downloads are marked installed, unresolved saves are
+noted under `imported/` for Core2's kernel, and imports stage, verify and roll
+back without leaving staging files. Core2 omits `xemu-hdd` from its manifest, so
+the primary image editor, **Install folder...**, **Clear cache** and hard-disk
+path setting are unavailable until the primary core is selected.
 
 ## Partitions
 

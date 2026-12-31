@@ -110,8 +110,9 @@ working directory (`hdd/` with `Partition0..2`, `mu/`, `hle/`, `savestates/`
 and the preset lookup folder `shaders/`) and writes screenshots to the shared
 `screenshots/` folder; its save files and save states are not interchangeable
 with the xemu-lineage core's HDD image or snapshots. When Core2 is selected the
-shell's Hard drive page shows that folder-backed HDD, imports saves and
-downloads into it with Core2 identity re-signing, and opens it in the host file
+shell's Hard drive page shows that folder-backed HDD, browses and edits its
+Partition1/Partition2 trees through staged verified operations, imports saves
+and downloads with Core2 identity re-signing, and opens it in the host file
 manager instead of editing a raw or qcow2 image. Core2 also
 serves `MEDIA PROBE`/`MEDIA BROWSE` and the machine-less `-media-service` mode
 through xbased's own ISO/XISO, CHD, CCI, ZArchive, folder and XBE readers; its

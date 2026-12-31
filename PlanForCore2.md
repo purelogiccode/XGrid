@@ -493,9 +493,13 @@ return `ERR` with a stable status so the shell can degrade cleanly.
   `Partition1` with signatures rewritten for Core2's `eeprom.bin` identity (or
   the legacy hard-disk key and a planned `eeprom.mac` before its first run,
   retail certificate key, installed ContentMeta.xbx metadata and `imported/`
-  source-key notes), and opens it for explicit file management while Core2 is
-  selected. `XboxHddFolderImporterTests` and `Core2HddImportShellTests` cover the
-  folder importer, rollback and shell wiring.
+  source-key notes). The page also has a built-in browser and editor for
+  `Partition1` (E:) and `Partition2` (C:) with folder navigation, new folder,
+  single-file import/export, rename and delete using FATX name validation,
+  case-insensitive lookups, staged SHA-256-verified writes and rollback, while
+  still offering **Open HDD folder**. `XboxHddFolderImporterTests`,
+  `XboxHddFolderWriterTests` and `Core2HddImportShellTests` cover imports,
+  browser operations, rollback and shell wiring.
   Memory-card images live wherever `MemoryCards` points; Core2 keeps attached
   cards' extracted files under `<data>/xemu/mu/slotN` and writes them back to
   their FATX images on eject and clean shutdown, with the Memory cards page

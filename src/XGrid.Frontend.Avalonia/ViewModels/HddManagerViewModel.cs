@@ -93,15 +93,44 @@ public sealed class HddPartitionItem
     }
 }
 
+/// <summary>One browsable partition of Core2's folder-backed hard disk.</summary>
+public sealed class Core2HddRootItem
+{
+    /// <summary>Creates a Core2 partition row.</summary>
+    /// <param name="letter">Xbox drive letter, without the colon.</param>
+    /// <param name="partitionName">Folder name under <c>xemu/hdd</c>.</param>
+    /// <param name="description">Partition role description.</param>
+    public Core2HddRootItem(string letter, string partitionName, string description)
+    {
+        Letter = letter;
+        PartitionName = partitionName;
+        Description = description;
+    }
+
+    /// <summary>Gets the Xbox drive letter, without the colon.</summary>
+    public string Letter { get; }
+
+    /// <summary>Gets the drive label, such as <c>E:</c>.</summary>
+    public string DriveLabel => Letter + ":";
+
+    /// <summary>Gets the partition folder name under <c>xemu/hdd</c>.</summary>
+    public string PartitionName { get; }
+
+    /// <summary>Gets the partition role description.</summary>
+    public string Description { get; }
+}
+
 /// <summary>
 /// Offline hard-disk manager: opens the configured raw or qcow2 Xbox image,
 /// exposes its C, E, F, G, X, Y and Z partitions and edits FATX files through
-/// verified temporary copies. Editing is refused while the console runs.
+/// verified temporary copies. For Core2 it browses and edits the folder-backed
+/// <c>Partition1</c> and <c>Partition2</c> trees. Editing is refused while the
+/// console runs.
 /// </summary>
 public sealed partial class HddManagerViewModel : PageViewModel
 {
     private const string Core2BrowserStatus =
-        "Use the save and download imports or open the HDD folder to manage Core2 saves.";
+        "Browse Partition1 and Partition2, use the save imports, or open the HDD folder.";
 
     private string _browserPath = "\\";
     private string _selectedLetter = "C";
@@ -112,6 +141,9 @@ public sealed partial class HddManagerViewModel : PageViewModel
 
     [ObservableProperty]
     private HddPartitionItem? _selectedPartition;
+
+    [ObservableProperty]
+    private Core2HddRootItem? _selectedCore2Root;
 
     [ObservableProperty]
     private string _imagePath = string.Empty;
@@ -184,8 +216,13 @@ public sealed partial class HddManagerViewModel : PageViewModel
     public HddManagerViewModel(MainWindowViewModel shell)
         : base(shell)
     {
+        Core2Roots.Add(new Core2HddRootItem("E", XboxHddFolderWriter.GameDataPartition, "Game saves and data"));
+        Core2Roots.Add(new Core2HddRootItem("C", XboxHddFolderWriter.SystemPartition, "System files (dashboard)"));
         shell.PropertyChanged += OnShellPropertyChanged;
     }
+
+    /// <summary>Gets the browsable partitions of Core2's folder-backed hard disk.</summary>
+    public ObservableCollection<Core2HddRootItem> Core2Roots { get; } = [];
 
     /// <summary>Gets the partitions found in the opened image.</summary>
     public ObservableCollection<HddPartitionItem> Partitions { get; } = [];
@@ -204,14 +241,14 @@ public sealed partial class HddManagerViewModel : PageViewModel
 
     /// <summary>Gets the page introduction for the active core's hard-disk storage.</summary>
     public string Core2PageDescription { get; } =
-        "Core2 keeps its hard disk as a folder of ordinary files. Import saves, downloads and title updates with signatures rewritten for its console, or open the HDD folder to manage files directly.";
+        "Core2 keeps its hard disk as a folder of ordinary files. Browse and edit Partition1 (E:) and Partition2 (C:) while the console is off, or import saves, downloads and title updates with signatures rewritten for its console.";
 
     /// <summary>Gets the Core2 hard-disk heading.</summary>
     public string Core2FolderHeading { get; } = "Core2 hard disk";
 
     /// <summary>Gets the explanation of Core2's folder-backed hard disk.</summary>
     public string Core2FolderSummary { get; } =
-        "Core2 does not use a raw or qcow2 hard-disk image. Its memfs hard disk is the xemu/hdd folder: Partition1 holds UDATA and TDATA saves and Partition2 holds the dashboard. Saves and ContentMeta.xbx metadata imported here are re-signed for this console's eeprom.bin identity; before its first run the legacy HD key is used and the console MAC is planned in eeprom.mac. Stop Core2, import, then start it again.";
+        "Core2 does not use a raw or qcow2 hard-disk image. Its memfs hard disk is the xemu/hdd folder: Partition1 holds UDATA and TDATA saves and Partition2 holds the dashboard. Saves and ContentMeta.xbx metadata imported here are re-signed for this console's eeprom.bin identity; before its first run the legacy HD key is used and the console MAC is planned in eeprom.mac. Stop Core2 before importing or editing files, then start it again.";
 
     /// <summary>Gets the Core2 folder action label.</summary>
     public string OpenCore2FolderLabel { get; } = "Open HDD folder";
@@ -232,10 +269,18 @@ public sealed partial class HddManagerViewModel : PageViewModel
     public string Core2ImportDownloadsToolTip { get; } =
         "Import downloads or title updates into the Core2 folder and re-sign their ContentMeta.xbx metadata";
 
+    /// <summary>Gets the tooltip for the Core2 partition list.</summary>
+    public string Core2RootsToolTip { get; } =
+        "Select a Core2 partition to browse its files";
+
+    /// <summary>Gets the tooltip for refreshing the Core2 folder browser.</summary>
+    public string Core2RefreshToolTip { get; } =
+        "Re-read the Core2 hard-disk folder";
+
     /// <summary>Gets a value indicating whether another hard-disk image can be chosen.</summary>
     public bool CanChooseImage => IsImageMode && !IsBusy && !Shell.IsRunning;
 
-    /// <summary>Gets a value indicating whether the selected partition can be edited.</summary>
+    /// <summary>Gets a value indicating whether the selected image partition can be edited.</summary>
     public bool CanEditPartition =>
         IsImageMode
         && !IsBusy
@@ -243,6 +288,16 @@ public sealed partial class HddManagerViewModel : PageViewModel
         && !Shell.IsRunning
         && !_imageReadOnly
         && SelectedPartition is { IsFormatted: true, IsDamaged: false };
+
+    /// <summary>Gets a value indicating whether the selected Core2 folder can be edited.</summary>
+    public bool CanEditFolder =>
+        IsSecondaryCoreFolder
+        && !IsBusy
+        && !Shell.IsRunning
+        && SelectedCore2Root is not null;
+
+    /// <summary>Gets a value indicating whether the current browser location can be edited.</summary>
+    public bool CanEditActive => CanEditPartition || CanEditFolder;
 
     /// <summary>Gets a value indicating whether saves or content can be imported into the hard disk.</summary>
     public bool CanImport =>
@@ -305,6 +360,20 @@ public sealed partial class HddManagerViewModel : PageViewModel
             _selectedLetter = value.Partition.Letter;
         }
 
+        if (_rebuilding)
+        {
+            return;
+        }
+
+        _browserPath = "\\";
+        CloseEditors();
+        ReloadEntries();
+        NotifyCommands();
+    }
+
+    partial void OnSelectedCore2RootChanged(Core2HddRootItem? value)
+    {
+        _ = value;
         if (_rebuilding)
         {
             return;
@@ -395,10 +464,18 @@ public sealed partial class HddManagerViewModel : PageViewModel
         ReloadEntries();
     }
 
-    [RelayCommand(CanExecute = nameof(CanEditPartition))]
+    [RelayCommand(CanExecute = nameof(CanEditActive))]
     private async Task ImportFileAsync()
     {
-        if (!EnsureEditable(out string imagePath, out HddPartitionItem partition))
+        bool folderMode = IsSecondaryCoreFolder;
+        if (folderMode)
+        {
+            if (!EnsureFolderEditable(out _, out _))
+            {
+                return;
+            }
+        }
+        else if (!EnsureEditable(out _, out _))
         {
             return;
         }
@@ -409,10 +486,39 @@ public sealed partial class HddManagerViewModel : PageViewModel
             return;
         }
 
+        string name = Path.GetFileName(source);
+        if (folderMode)
+        {
+            if (!EnsureFolderEditable(out string hddFolder, out Core2HddRootItem root))
+            {
+                return;
+            }
+
+            string folderDirectory = _browserPath;
+            bool folderOverwrite = OverwriteExisting;
+            _ = await RunImageActionAsync(
+                () =>
+                {
+                    XboxHddFolderWriter.ImportFile(
+                        hddFolder,
+                        root.PartitionName,
+                        folderDirectory,
+                        source,
+                        folderOverwrite);
+                    return "Imported " + name + ".";
+                },
+                reload: true);
+            return;
+        }
+
+        if (!EnsureEditable(out string imagePath, out HddPartitionItem partition))
+        {
+            return;
+        }
+
         string directory = _browserPath;
         string letter = partition.Partition.Letter;
         bool overwrite = OverwriteExisting;
-        string name = Path.GetFileName(source);
         _ = await RunImageActionAsync(
             () =>
             {
@@ -667,10 +773,17 @@ public sealed partial class HddManagerViewModel : PageViewModel
         return extraPaths;
     }
 
-    [RelayCommand(CanExecute = nameof(CanEditPartition))]
+    [RelayCommand(CanExecute = nameof(CanEditActive))]
     private void NewFolder()
     {
-        if (!EnsureEditable(out _, out _))
+        if (IsSecondaryCoreFolder)
+        {
+            if (!EnsureFolderEditable(out _, out _))
+            {
+                return;
+            }
+        }
+        else if (!EnsureEditable(out _, out _))
         {
             return;
         }
@@ -683,7 +796,40 @@ public sealed partial class HddManagerViewModel : PageViewModel
     [RelayCommand]
     private async Task CommitNewFolderAsync()
     {
-        if (!IsNewFolderOpen || !EnsureEditable(out string imagePath, out HddPartitionItem partition))
+        if (!IsNewFolderOpen)
+        {
+            return;
+        }
+
+        if (IsSecondaryCoreFolder)
+        {
+            if (!EnsureFolderEditable(out string hddFolder, out Core2HddRootItem root))
+            {
+                return;
+            }
+
+            string folderDirectory = _browserPath;
+            string folderName = NewFolderText.Trim();
+            bool created = await RunImageActionAsync(
+                () =>
+                {
+                    XboxHddFolderWriter.CreateDirectory(
+                        hddFolder,
+                        root.PartitionName,
+                        folderDirectory,
+                        folderName);
+                    return "Folder created.";
+                },
+                reload: true);
+            if (created)
+            {
+                IsNewFolderOpen = false;
+            }
+
+            return;
+        }
+
+        if (!EnsureEditable(out string imagePath, out HddPartitionItem partition))
         {
             return;
         }
@@ -798,19 +944,54 @@ public sealed partial class HddManagerViewModel : PageViewModel
     [RelayCommand]
     private async Task CommitRenameAsync()
     {
-        if (_renameEntry is not { } entry || !EnsureEditable(out string imagePath, out HddPartitionItem partition))
+        if (_renameEntry is not { } entry)
+        {
+            return;
+        }
+
+        if (IsSecondaryCoreFolder)
+        {
+            if (!EnsureFolderEditable(out string hddFolder, out Core2HddRootItem root))
+            {
+                return;
+            }
+
+            string folderDirectory = _browserPath;
+            string replacement = RenameText.Trim();
+            bool renamed = await RunImageActionAsync(
+                () =>
+                {
+                    XboxHddFolderWriter.Rename(
+                        hddFolder,
+                        root.PartitionName,
+                        folderDirectory,
+                        entry.Name,
+                        replacement);
+                    return "Renamed to " + replacement + ".";
+                },
+                reload: true);
+            if (renamed)
+            {
+                IsRenameOpen = false;
+                _renameEntry = null;
+            }
+
+            return;
+        }
+
+        if (!EnsureEditable(out string imagePath, out HddPartitionItem partition))
         {
             return;
         }
 
         string directory = _browserPath;
         string letter = partition.Partition.Letter;
-        string replacement = RenameText.Trim();
+        string imageReplacement = RenameText.Trim();
         bool succeeded = await RunImageActionAsync(
             () =>
             {
-                XboxHddWriter.Rename(imagePath, letter, directory, entry.Name, replacement);
-                return "Renamed to " + replacement + ".";
+                XboxHddWriter.Rename(imagePath, letter, directory, entry.Name, imageReplacement);
+                return "Renamed to " + imageReplacement + ".";
             },
             reload: true);
         if (succeeded)
@@ -830,7 +1011,42 @@ public sealed partial class HddManagerViewModel : PageViewModel
     [RelayCommand]
     private async Task CommitDeleteAsync()
     {
-        if (_deleteEntry is not { } entry || !EnsureEditable(out string imagePath, out HddPartitionItem partition))
+        if (_deleteEntry is not { } entry)
+        {
+            return;
+        }
+
+        if (IsSecondaryCoreFolder)
+        {
+            if (!EnsureFolderEditable(out string hddFolder, out Core2HddRootItem root))
+            {
+                return;
+            }
+
+            string folderDirectory = _browserPath;
+            bool folderRecursive = entry.IsDirectory;
+            bool deleted = await RunImageActionAsync(
+                () =>
+                {
+                    XboxHddFolderWriter.Delete(
+                        hddFolder,
+                        root.PartitionName,
+                        folderDirectory,
+                        entry.Name,
+                        folderRecursive);
+                    return "Deleted " + entry.Name + ".";
+                },
+                reload: true);
+            if (deleted)
+            {
+                IsDeletePending = false;
+                _deleteEntry = null;
+            }
+
+            return;
+        }
+
+        if (!EnsureEditable(out string imagePath, out HddPartitionItem partition))
         {
             return;
         }
@@ -869,8 +1085,45 @@ public sealed partial class HddManagerViewModel : PageViewModel
 
     private async Task ExportAsync(MemoryCardEntryItem entry)
     {
-        if (IsBusy
-            || !HasImage
+        if (IsBusy)
+        {
+            return;
+        }
+
+        if (IsSecondaryCoreFolder)
+        {
+            if (Shell.IsRunning || SelectedCore2Root is not { } folderRoot)
+            {
+                return;
+            }
+
+            string? folderDestination = await Shell.Dialogs.PickSaveFileAsync(
+                "Export file from the hard disk",
+                entry.Name);
+            if (folderDestination is null)
+            {
+                return;
+            }
+
+            string hddFolder = Core2FolderPath;
+            string partitionName = folderRoot.PartitionName;
+            string folderFilePath = entry.Path;
+            string folderName = entry.Name;
+            _ = await RunImageActionAsync(
+                () =>
+                {
+                    XboxHddFolderWriter.ExportFile(
+                        hddFolder,
+                        partitionName,
+                        folderFilePath,
+                        folderDestination);
+                    return "Exported " + folderName + ".";
+                },
+                reload: false);
+            return;
+        }
+
+        if (!HasImage
             || string.IsNullOrWhiteSpace(ImagePath)
             || SelectedPartition is not { } partition)
         {
@@ -900,7 +1153,10 @@ public sealed partial class HddManagerViewModel : PageViewModel
 
     private Task BeginRenameAsync(MemoryCardEntryItem entry)
     {
-        if (!EnsureEditable(out _, out _))
+        bool editable = IsSecondaryCoreFolder
+            ? EnsureFolderEditable(out _, out _)
+            : EnsureEditable(out _, out _);
+        if (!editable)
         {
             return Task.CompletedTask;
         }
@@ -915,7 +1171,10 @@ public sealed partial class HddManagerViewModel : PageViewModel
 
     private Task BeginDeleteAsync(MemoryCardEntryItem entry)
     {
-        if (!EnsureEditable(out _, out _))
+        bool editable = IsSecondaryCoreFolder
+            ? EnsureFolderEditable(out _, out _)
+            : EnsureEditable(out _, out _);
+        if (!editable)
         {
             return Task.CompletedTask;
         }
@@ -948,6 +1207,10 @@ public sealed partial class HddManagerViewModel : PageViewModel
             {
                 SelectedPartition = null;
                 Partitions.Clear();
+                string? selectedPartition = SelectedCore2Root?.PartitionName;
+                SelectedCore2Root = Core2Roots.FirstOrDefault(root =>
+                        string.Equals(root.PartitionName, selectedPartition, StringComparison.OrdinalIgnoreCase))
+                    ?? Core2Roots.FirstOrDefault();
                 ImageState = Directory.Exists(ImagePath) ? "Folder" : "Not created";
                 ImageSummary = "Core2 keeps its saves and dashboard as ordinary files under Partition1 and Partition2.";
                 BrowserStatus = Core2BrowserStatus;
@@ -1058,7 +1321,7 @@ public sealed partial class HddManagerViewModel : PageViewModel
         HasEntries = false;
         if (IsSecondaryCoreFolder)
         {
-            BrowserStatus = Core2BrowserStatus;
+            ReloadCore2Entries();
             return;
         }
 
@@ -1141,6 +1404,86 @@ public sealed partial class HddManagerViewModel : PageViewModel
         {
             BrowserStatus = "The partition could not be read: " + exception.Message;
         }
+    }
+
+    private void ReloadCore2Entries()
+    {
+        Core2HddRootItem? root = SelectedCore2Root;
+        CurrentPath = root is null ? "\\" : root.DriveLabel + _browserPath;
+        if (root is null)
+        {
+            BrowserStatus = "Select a Core2 partition to browse its files.";
+            return;
+        }
+
+        try
+        {
+            IReadOnlyList<XboxHddFolderEntry> listing = XboxHddFolderWriter.ListDirectory(
+                Core2FolderPath,
+                root.PartitionName,
+                _browserPath);
+            foreach (XboxHddFolderEntry entry in listing)
+            {
+                string entryPath = string.Equals(_browserPath, "\\", StringComparison.Ordinal)
+                    ? "\\" + entry.Name
+                    : _browserPath + "\\" + entry.Name;
+                uint size = entry.Size <= 0
+                    ? 0
+                    : (uint)Math.Min(entry.Size, uint.MaxValue);
+                Entries.Add(new MemoryCardEntryItem(
+                    entry.Name,
+                    entryPath,
+                    entry.IsDirectory,
+                    size,
+                    OpenDirectoryAsync,
+                    ExportAsync,
+                    BeginRenameAsync,
+                    BeginDeleteAsync,
+                    indices: null,
+                    isReadOnly: entry.IsReadOnly));
+            }
+
+            HasEntries = Entries.Count > 0;
+            BrowserStatus = HasEntries
+                ? $"{Entries.Count} item(s)"
+                : "This folder is empty.";
+        }
+        catch (Exception exception) when (
+            exception is IOException
+                or InvalidDataException
+                or UnauthorizedAccessException
+                or ArgumentException
+                or InvalidOperationException
+                or NotSupportedException
+                or PathTooLongException)
+        {
+            BrowserStatus = "The folder could not be read: " + exception.Message;
+        }
+    }
+
+    private bool EnsureFolderEditable(out string hddFolder, out Core2HddRootItem root)
+    {
+        hddFolder = Core2FolderPath;
+        root = SelectedCore2Root!;
+        if (IsBusy)
+        {
+            return false;
+        }
+
+        if (Shell.IsRunning)
+        {
+            Report("Power off Core2 before changing its hard-disk folder.", error: true);
+            return false;
+        }
+
+        if (SelectedCore2Root is not { } selected)
+        {
+            Report("Select a Core2 partition first.", error: true);
+            return false;
+        }
+
+        root = selected;
+        return true;
     }
 
     private bool EnsureImportAvailable(out string destination)
@@ -1321,6 +1664,8 @@ public sealed partial class HddManagerViewModel : PageViewModel
         OnPropertyChanged(nameof(Core2FolderPath));
         OnPropertyChanged(nameof(CanChooseImage));
         OnPropertyChanged(nameof(CanEditPartition));
+        OnPropertyChanged(nameof(CanEditFolder));
+        OnPropertyChanged(nameof(CanEditActive));
         OnPropertyChanged(nameof(CanImport));
         OnPropertyChanged(nameof(CanImportSoundtracks));
         OnPropertyChanged(nameof(CanClearCache));

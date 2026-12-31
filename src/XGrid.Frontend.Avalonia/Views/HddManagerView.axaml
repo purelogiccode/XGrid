@@ -17,41 +17,66 @@
                  Text="{Binding Core2PageDescription}" />
     </StackPanel>
 
-    <Border Grid.Row="1" Classes="card" IsVisible="{Binding IsSecondaryCoreFolder}">
-      <StackPanel Spacing="10">
-        <TextBlock Text="{Binding Core2FolderHeading}" Classes="h3" />
-        <TextBlock Text="{Binding Core2FolderSummary}" Classes="body" TextWrapping="Wrap" />
-        <TextBlock Text="{Binding Core2FolderPath}"
-                   Classes="mono"
-                   FontSize="11"
-                   TextTrimming="CharacterEllipsis"
-                   ToolTip.Tip="{Binding Core2FolderPath}" />
-        <CheckBox Content="Overwrite existing files"
-                  IsChecked="{Binding OverwriteExisting}"
-                  ToolTip.Tip="Replace files with the same name instead of refusing an import" />
-        <TextBlock Text="Saves and downloads" Classes="h3" Margin="0,6,0,0" />
-        <Button Content="Import xemu saves..."
-                Command="{Binding ImportXemuSavesCommand}"
-                ToolTip.Tip="{Binding Core2ImportXemuToolTip}"
-                HorizontalAlignment="Left" />
-        <Button Content="Import saves folder..."
-                Command="{Binding ImportSavesFolderCommand}"
-                ToolTip.Tip="{Binding Core2ImportSavesFolderToolTip}"
-                HorizontalAlignment="Left" />
-        <Button Content="Import downloads..."
-                Command="{Binding ImportContentFolderCommand}"
-                ToolTip.Tip="{Binding Core2ImportDownloadsToolTip}"
-                HorizontalAlignment="Left" />
-        <Button Content="{Binding OpenCore2FolderLabel}"
-                Command="{Binding OpenCore2HddFolderCommand}"
-                ToolTip.Tip="{Binding OpenCore2FolderToolTip}"
-                HorizontalAlignment="Left" />
-      </StackPanel>
-    </Border>
+    <Grid Grid.Row="1" ColumnDefinitions="380,*" ColumnSpacing="14">
+      <Border Classes="card" IsVisible="{Binding IsSecondaryCoreFolder}">
+        <Grid RowDefinitions="Auto,*,Auto" RowSpacing="10">
+          <TextBlock Text="{Binding Core2FolderHeading}" Classes="h3" />
+          <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+            <StackPanel Spacing="8">
+              <TextBlock Text="{Binding Core2FolderSummary}" Classes="body" TextWrapping="Wrap" />
+              <TextBlock Text="{Binding Core2FolderPath}"
+                         Classes="mono"
+                         FontSize="11"
+                         TextTrimming="CharacterEllipsis"
+                         ToolTip.Tip="{Binding Core2FolderPath}" />
+              <CheckBox Content="Overwrite existing files"
+                        IsChecked="{Binding OverwriteExisting}"
+                        ToolTip.Tip="Replace files with the same name instead of refusing an import" />
+              <TextBlock Text="Saves and downloads" Classes="h3" Margin="0,6,0,0" />
+              <Button Content="Import xemu saves..."
+                      Command="{Binding ImportXemuSavesCommand}"
+                      ToolTip.Tip="{Binding Core2ImportXemuToolTip}"
+                      HorizontalAlignment="Stretch" />
+              <Button Content="Import saves folder..."
+                      Command="{Binding ImportSavesFolderCommand}"
+                      ToolTip.Tip="{Binding Core2ImportSavesFolderToolTip}"
+                      HorizontalAlignment="Stretch" />
+              <Button Content="Import downloads..."
+                      Command="{Binding ImportContentFolderCommand}"
+                      ToolTip.Tip="{Binding Core2ImportDownloadsToolTip}"
+                      HorizontalAlignment="Stretch" />
+              <TextBlock Text="Partitions" Classes="h3" Margin="0,6,0,0" />
+              <ListBox ItemsSource="{Binding Core2Roots}"
+                       SelectedItem="{Binding SelectedCore2Root, Mode=TwoWay}"
+                       ToolTip.Tip="{Binding Core2RootsToolTip}"
+                       MaxHeight="130">
+                <ListBox.ItemTemplate>
+                  <DataTemplate x:DataType="vm:Core2HddRootItem">
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8" Margin="0,2">
+                      <TextBlock Text="{Binding DriveLabel}"
+                                 Classes="label"
+                                 FontWeight="SemiBold" />
+                      <TextBlock Grid.Column="1"
+                                 Text="{Binding Description}"
+                                 TextTrimming="CharacterEllipsis" />
+                    </Grid>
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+            </StackPanel>
+          </ScrollViewer>
+          <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="8">
+            <Button Content="Refresh"
+                    Command="{Binding RefreshCommand}"
+                    ToolTip.Tip="{Binding Core2RefreshToolTip}" />
+            <Button Content="{Binding OpenCore2FolderLabel}"
+                    Command="{Binding OpenCore2HddFolderCommand}"
+                    ToolTip.Tip="{Binding OpenCore2FolderToolTip}" />
+          </StackPanel>
+        </Grid>
+      </Border>
 
-    <Grid Grid.Row="1" ColumnDefinitions="380,*" ColumnSpacing="14"
-          IsVisible="{Binding IsImageMode}">
-      <Border Classes="card">
+      <Border Classes="card" IsVisible="{Binding IsImageMode}">
         <Grid RowDefinitions="Auto,*,Auto" RowSpacing="10">
           <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
             <TextBlock Text="Hard-disk image" Classes="h3" VerticalAlignment="Center" />
@@ -158,6 +183,7 @@
             <Button Grid.Column="3"
                     Content="Install folder..."
                     Command="{Binding ImportFolderCommand}"
+                    IsVisible="{Binding IsImageMode}"
                     ToolTip.Tip="Copy a folder's files into the current folder" />
             <Button Grid.Column="4"
                     Content="Up"
@@ -167,6 +193,7 @@
             <Button Grid.Column="5"
                     Content="Clear cache"
                     Command="{Binding ClearCacheCommand}"
+                    IsVisible="{Binding IsImageMode}"
                     ToolTip.Tip="Format this game-cache partition (X, Y, or Z) and delete all cached data" />
           </Grid>
 

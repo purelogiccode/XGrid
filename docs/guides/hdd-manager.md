@@ -24,14 +24,23 @@ the image mounted, the page reports **In use** and refuses to browse or edit it.
 
 The secondary xbased core (Core2) does not use a raw or qcow2 hard-disk image.
 When Core2 is selected, the **Hard drive** page shows Core2's folder-backed
-memfs hard disk instead: `<data>/xemu/hdd`, with `Partition1` holding UDATA and
-TDATA saves and `Partition2` holding the dashboard. Use **Open HDD folder** to
-manage those ordinary files directly, or the same **Import xemu saves...**,
-**Import saves folder...** and **Import downloads...** actions as for an image.
-Those imports write into `Partition1` while Core2 is off and are disabled while
-it runs; the image editor remains for the primary core. Core2's manifest omits
-`xemu-hdd`, so its hard-disk path setting is hidden and the primary image
-controls are disabled while Core2 is selected.
+memfs hard disk instead: `<data>/xemu/hdd`, with `Partition1` (E:) holding UDATA
+and TDATA saves and `Partition2` (C:) holding the dashboard. The page browses
+both partitions in its built-in partition browser: select a partition, open
+folders, create folders, import or export individual files, rename and delete
+entries with the same confirmation flow as an image. **Open HDD folder** still
+opens the folder in the host file manager, and **Install folder...** and
+**Clear cache** remain image-editor actions. File edits use FATX name
+validation, case-insensitive lookups matching the console, staged temporary
+files verified with SHA-256 and rollback on failure; symbolic links are
+refused. Everything is disabled while Core2 runs; the image editor remains for
+the primary core. Core2's manifest omits `xemu-hdd`, so its hard-disk path
+setting is hidden and the primary image controls are disabled while Core2 is
+selected.
+
+The same page also offers **Import xemu saves...**, **Import saves folder...**
+and **Import downloads...** actions as for an image. Those imports write into
+`Partition1` while Core2 is off and are disabled while it runs.
 
 Core2 imports re-sign saves and `ContentMeta.xbx` metadata for the console
 identity in `<data>/xemu/hdd/eeprom.bin`. When that file exists, its decrypted
@@ -50,8 +59,10 @@ the core's retail certificate key is used for title signatures.
 A folder import stages files in a sibling `.xgrid-import-*` folder, checks for
 conflicts before changing the destination, moves existing files aside only
 while applying the import, verifies every written file, and rolls back on
-failure. A successful import leaves no staging folder or backup; direct files
-you copied into the HDD folder are never touched beyond imported titles.
+failure. Individual browser imports and exports use staged temporary files with
+the same verification and rollback. A successful operation leaves no staging
+folder or backup; direct files you copied into the HDD folder are never touched
+beyond the entries you change.
 
 ## Partitions
 

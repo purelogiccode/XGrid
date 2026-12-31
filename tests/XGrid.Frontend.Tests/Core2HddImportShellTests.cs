@@ -122,6 +122,88 @@ public sealed class Core2HddImportShellTests : IDisposable
         });
     }
 
+    [Fact]
+    public void Core2HddPage_BrowsesCore2PartitionFolders()
+    {
+        string hddPath = Path.Combine(_directory, "xemu", "hdd");
+        Directory.CreateDirectory(Path.Combine(hddPath, "Partition1", "UDATA", "4d530053", "0001"));
+        File.WriteAllBytes(
+            Path.Combine(hddPath, "Partition1", "UDATA", "4d530053", "0001", "save.dat"),
+            [1, 2, 3]);
+        Directory.CreateDirectory(Path.Combine(hddPath, "Partition2"));
+        File.WriteAllBytes(Path.Combine(hddPath, "Partition2", "xboxdash.xbe"), [4, 5]);
+
+        _headless.Run(() =>
+        {
+            using var shell = new MainWindowViewModel();
+            HddManagerViewModel hdd = shell.Hdd;
+            hdd.OnNavigatedTo();
+
+            Assert.True(hdd.IsSecondaryCoreFolder);
+            Assert.Equal(2, hdd.Core2Roots.Count);
+            Assert.Equal("E:", hdd.SelectedCore2Root?.DriveLabel);
+            Assert.Equal("E:\\", hdd.CurrentPath);
+            Assert.True(hdd.CanEditFolder);
+            Assert.True(hdd.CanEditActive);
+            Assert.True(hdd.NewFolderCommand.CanExecute(null));
+            Assert.True(hdd.ImportFileCommand.CanExecute(null));
+            Assert.False(hdd.ImportFolderCommand.CanExecute(null));
+            MemoryCardEntryItem udata = Assert.Single(
+                hdd.Entries,
+                entry => entry.Name.Equals("UDATA", StringComparison.OrdinalIgnoreCase));
+            Assert.True(udata.IsDirectory);
+            Assert.True(udata.OpenCommand.CanExecute(null));
+            Assert.False(udata.ExportCommand.CanExecute(null));
+
+            WaitForTask(udata.OpenCommand.ExecuteAsync(null));
+            Assert.Equal("E:\\UDATA", hdd.CurrentPath);
+            MemoryCardEntryItem title = Assert.Single(hdd.Entries);
+            Assert.Equal("4d530053", title.Name);
+            WaitForTask(title.OpenCommand.ExecuteAsync(null));
+            MemoryCardEntryItem save = Assert.Single(
+                hdd.Entries,
+                entry => string.Equals(entry.Name, "0001", StringComparison.Ordinal));
+            WaitForTask(save.OpenCommand.ExecuteAsync(null));
+            MemoryCardEntryItem file = Assert.Single(hdd.Entries);
+            Assert.Equal("save.dat", file.Name);
+            Assert.Equal("3 B", file.SizeLabel);
+            Assert.True(file.ExportCommand.CanExecute(null));
+
+            hdd.SelectedCore2Root = Assert.Single(
+                hdd.Core2Roots,
+                root => string.Equals(root.DriveLabel, "C:", StringComparison.Ordinal));
+            Assert.Equal("C:\\", hdd.CurrentPath);
+            MemoryCardEntryItem dash = Assert.Single(hdd.Entries);
+            Assert.Equal("xboxdash.xbe", dash.Name);
+            Assert.Equal("2 B", dash.SizeLabel);
+
+            hdd.NewFolderCommand.Execute(null);
+            Assert.True(hdd.IsNewFolderOpen);
+            hdd.NewFolderText = "Live";
+            WaitForTask(hdd.CommitNewFolderCommand.ExecuteAsync(null));
+            Assert.False(hdd.IsNewFolderOpen);
+            Assert.True(Directory.Exists(Path.Combine(hddPath, "Partition2", "Live")));
+
+            WaitForTask(dash.RenameCommand.ExecuteAsync(null));
+            Assert.True(hdd.IsRenameOpen);
+            hdd.RenameText = "dashboard.xbe";
+            WaitForTask(hdd.CommitRenameCommand.ExecuteAsync(null));
+            Assert.False(hdd.IsRenameOpen);
+            Assert.False(File.Exists(Path.Combine(hddPath, "Partition2", "xboxdash.xbe")));
+            Assert.True(File.Exists(Path.Combine(hddPath, "Partition2", "dashboard.xbe")));
+
+            MemoryCardEntryItem dashboard = Assert.Single(
+                hdd.Entries,
+                entry => string.Equals(entry.Name, "dashboard.xbe", StringComparison.Ordinal));
+            WaitForTask(dashboard.DeleteCommand.ExecuteAsync(null));
+            Assert.True(hdd.IsDeletePending);
+            WaitForTask(hdd.CommitDeleteCommand.ExecuteAsync(null));
+            Assert.False(hdd.IsDeletePending);
+            Assert.False(File.Exists(Path.Combine(hddPath, "Partition2", "dashboard.xbe")));
+            return true;
+        });
+    }
+
     private static void WaitForTask(Task task)
     {
         long deadline = Environment.TickCount64 + 15_000;
