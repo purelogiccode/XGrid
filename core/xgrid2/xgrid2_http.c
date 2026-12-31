@@ -395,7 +395,16 @@ static int http_send_bytes(http_socket_t fd, const void *data, size_t length)
     const char *bytes = data;
     size_t sent = 0;
     while (sent < length) {
-        int result = (int)send(fd, bytes + sent, (int)(length - sent), 0);
+        int result;
+#ifdef MSG_NOSIGNAL
+        result = (int)send(fd, bytes + sent, (int)(length - sent),
+                           MSG_NOSIGNAL);
+#else
+        result = (int)send(fd, bytes + sent, (int)(length - sent), 0);
+#endif
+        if (result < 0 && http_last_error() == HTTP_EINTR) {
+            continue;
+        }
         if (result <= 0) {
             return -1;
         }

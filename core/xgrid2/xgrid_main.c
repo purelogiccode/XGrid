@@ -27,6 +27,7 @@
 #include "xgrid2_pad.h"
 #include "xgrid2_preset.h"
 #include "xgrid2_record.h"
+#include "xgrid2_server.h"
 #include "xgrid2_standalone.h"
 #include "xgrid2_state.h"
 #include "xgrid2_xmu.h"
@@ -83,6 +84,7 @@
 #include <fcntl.h>
 #include <sys/mman.h>
 #include <unistd.h>
+void nc_win_thread_name(const char *name);
 #endif
 
 /* dev/apu/out.c and dev/xid.c, not in a core header */
@@ -180,10 +182,6 @@ static atomic_int g_speed_req = 1;
 static atomic_int g_speed_cur = 1;
 static atomic_int g_fullscreen_req = -1;
 static bool g_fullscreen_exclusive;
-static char g_control_path[1024];
-static char g_control_token[128];
-static atomic_int g_control_stop;
-static atomic_int g_control_ready; /* 0 starting, 1 listening, -1 failed */
 static atomic_int g_media_service_only;
 static atomic_int g_overlay_fps;
 static atomic_int g_overlay_diagnostics;
@@ -2958,23 +2956,6 @@ static int memory_hash_range(uint32_t address, uint32_t size, uint32_t *hash)
 }
 
 /* ---------------------------------------------------------------- control */
-static pthread_t g_control_thread;
-#ifdef _WIN32
-
-static int control_send_all(SOCKET c, const char *line)
-{
-    const size_t n = strlen(line);
-    size_t sent = 0;
-    while (sent < n) {
-        const int r = send(c, line + sent, (int)(n - sent), 0);
-        if (r <= 0) {
-            return -1;
-        }
-        sent += (size_t)r;
-    }
-    return 0;
-}
-
 static void control_reply_error(char **reply)
 {
     *reply = strdup("ERR -2\n");
@@ -3800,143 +3781,17 @@ static char *control_http_execute(const char *line, void *opaque)
     return reply;
 }
 
-static void control_client(SOCKET c)
+static char *control_server_execute(const char *line, bool *close_connection,
+                                    void *opaque)
 {
-    char buf[16384];
-    size_t used = 0;
-    bool hello = false;
-    for (;;) {
-        if (atomic_load(&g_control_stop)) {
-            return;
-        }
-        fd_set rfds;
-        FD_ZERO(&rfds);
-        FD_SET(c, &rfds);
-        struct timeval tv = {0, 250000};
-        const int ready = select(0, &rfds, NULL, NULL, &tv);
-        if (ready <= 0) {
-            continue;
-        }
-        const int got = recv(c, buf + used, (int)(sizeof(buf) - 1 - used), 0);
-        if (got <= 0) {
-            return;
-        }
-        used += (size_t)got;
-        buf[used] = 0;
-        char *start = buf;
-        for (;;) {
-            char *nl = strchr(start, '\n');
-            if (!nl) {
-                break;
-            }
-            *nl = 0;
-            if (nl > start && nl[-1] == '\r') {
-                nl[-1] = 0;
-            }
-            if (!hello) {
-                char expect[160];
-                snprintf(expect, sizeof(expect), "HELLO %s", g_control_token);
-                if (strcmp(start, expect) == 0) {
-                    hello = true;
-                    if (control_send_all(c, "OK\n") != 0) {
-                        return;
-                    }
-                } else {
-                    control_send_all(c, "ERR -1\n");
-                    return;
-                }
-            } else {
-                char *reply = NULL;
-                bool close_connection = false;
-                if (!control_execute_line(start, &reply, &close_connection)) {
-                    return;
-                }
-                if (reply != NULL) {
-                    const int sent = control_send_all(c, reply);
-                    free(reply);
-                    if (sent != 0) {
-                        return;
-                    }
-                }
-                if (close_connection) {
-                    return;
-                }
-                if (atomic_load(&g_quit)) {
-                    return;
-                }
-            }
-            start = nl + 1;
-        }
-        const size_t left = (size_t)(buf + used - start);
-        if (left > 0) {
-            memmove(buf, start, left);
-        }
-        used = left;
-        if (used >= sizeof(buf) - 1) {
-            return;
-        }
+    (void)opaque;
+    char *reply = NULL;
+    if (!control_execute_line(line, &reply, close_connection)) {
+        free(reply);
+        return NULL;
     }
+    return reply;
 }
-
-static void *control_thread(void *arg)
-{
-    (void)arg;
-    SOCKET s = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
-    if (s == INVALID_SOCKET) {
-        nc_log("xgrid-xbased", "control: socket failed");
-        atomic_store(&g_control_ready, -1);
-        return NULL;
-    }
-    struct sockaddr_in addr;
-    memset(&addr, 0, sizeof(addr));
-    addr.sin_family = AF_INET;
-    addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-    addr.sin_port = 0;
-    if (bind(s, (struct sockaddr *)&addr, sizeof(addr)) != 0 || listen(s, 4) != 0) {
-        nc_log("xgrid-xbased", "control: bind/listen failed");
-        closesocket(s);
-        atomic_store(&g_control_ready, -1);
-        return NULL;
-    }
-    struct sockaddr_in bound;
-    int blen = sizeof(bound);
-    if (getsockname(s, (struct sockaddr *)&bound, &blen) != 0) {
-        closesocket(s);
-        atomic_store(&g_control_ready, -1);
-        return NULL;
-    }
-    const unsigned port = ntohs(bound.sin_port);
-    FILE *f = fopen(g_control_path, "wb");
-    if (!f) {
-        closesocket(s);
-        atomic_store(&g_control_ready, -1);
-        return NULL;
-    }
-    fprintf(f, "%u\n", port);
-    fclose(f);
-    atomic_store(&g_control_ready, 1);
-    while (!atomic_load(&g_control_stop) && !atomic_load(&g_quit)) {
-        fd_set rfds;
-        FD_ZERO(&rfds);
-        FD_SET(s, &rfds);
-        struct timeval tv = {0, 500000};
-        int r = select(0, &rfds, NULL, NULL, &tv);
-        if (r <= 0) {
-            continue;
-        }
-        SOCKET c = accept(s, NULL, NULL);
-        if (c == INVALID_SOCKET) {
-            continue;
-        }
-        control_client(c);
-        closesocket(c);
-    }
-    closesocket(s);
-    return NULL;
-}
-#else
-static void *control_thread(void *arg) { (void)arg; return NULL; }
-#endif
 
 static bool control_start(void)
 {
@@ -3945,61 +3800,20 @@ static bool control_start(void)
     if (!path || !path[0] || !token || !token[0]) {
         return false;
     }
-#ifdef _WIN32
-    WSADATA wsa;
-    WSAStartup(MAKEWORD(2, 2), &wsa);
-#endif
-    snprintf(g_control_path, sizeof(g_control_path), "%s", path);
-    snprintf(g_control_token, sizeof(g_control_token), "%s", token);
-    atomic_store(&g_control_ready, 0);
-    atomic_store(&g_control_stop, 0);
-    if (pthread_create(&g_control_thread, NULL, control_thread, NULL) != 0) {
-        g_control_path[0] = '\0';
+    if (!xgrid2_server_start(path, token, control_server_execute, NULL)) {
+        nc_log("xgrid-xbased", "control: the line listener could not start");
         return false;
     }
-#ifndef _WIN32
-    atomic_store(&g_control_ready, -1);
-#endif
-    if (atomic_load(&g_media_service_only)) {
-        bool ready = false;
-        for (int i = 0; i < 200; i++) {
-            const int status = atomic_load(&g_control_ready);
-            if (status != 0) {
-                ready = status > 0;
-                break;
-            }
-#ifdef _WIN32
-            Sleep(10);
-#else
-            usleep(10000);
-#endif
-        }
-        if (!ready) {
-            return false;
-        }
-    }
-#ifdef _WIN32
-    if (!xgrid2_http_start(g_control_path, g_control_token,
-                           control_http_execute, NULL)) {
+    if (!xgrid2_http_start(path, token, control_http_execute, NULL)) {
         nc_log("xgrid-xbased", "control: the HTTP transport could not start");
     }
-#endif
     return true;
 }
 
 static void control_stop(void)
 {
-    if (!g_control_path[0]) {
-        return;
-    }
     xgrid2_http_stop();
-    atomic_store(&g_control_stop, 1);
-    pthread_join(g_control_thread, NULL);
-    remove(g_control_path);
-    g_control_path[0] = '\0';
-#ifdef _WIN32
-    WSACleanup();
-#endif
+    xgrid2_server_stop();
 }
 
 static void media_service_signal(int signal_number)
@@ -4467,6 +4281,9 @@ static int parse_controller_kinds(const char *text)
 
 int main(int argc, char *argv[])
 {
+#ifndef _WIN32
+    signal(SIGPIPE, SIG_IGN);
+#endif
 #ifdef _WIN32
     xb_aslr_check();
 #endif
@@ -4761,8 +4578,8 @@ int main(int argc, char *argv[])
         SDL_Quit();
         return 1;
     }
-    SDL_PropertiesID props = SDL_GetWindowProperties(win);
 #ifdef _WIN32
+    SDL_PropertiesID props = SDL_GetWindowProperties(win);
     g_win.hinstance = SDL_GetPointerProperty(props, SDL_PROP_WINDOW_WIN32_INSTANCE_POINTER, NULL);
     g_win.hwnd = SDL_GetPointerProperty(props, SDL_PROP_WINDOW_WIN32_HWND_POINTER, NULL);
 #else

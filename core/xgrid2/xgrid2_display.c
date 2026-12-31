@@ -29,15 +29,6 @@ static struct {
     void *view;
 } g_display;
 
-#ifndef _WIN32
-static void unlink_at_exit(void)
-{
-    if (g_display.name[0] != '\0') {
-        shm_unlink(g_display.name);
-    }
-}
-#endif
-
 bool xgrid2_display_open(const char *name)
 {
     if (g_display.ready) {

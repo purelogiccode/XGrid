@@ -1,8 +1,10 @@
 # HTTP control transport
 
 Both the primary core and Core2 expose an optional HTTP listener beside the
-shell's loopback line channel. It is intended for scripts, diagnostics and
-external tools; the shell keeps using the line channel.
+shell's loopback line channel on Windows, Linux and macOS. It is intended for
+scripts, diagnostics and external tools; the shell keeps using the line
+channel. Core2 implements both transports in `core/xgrid2/xgrid2_server.c` and
+`core/xgrid2/xgrid2_http.c`.
 
 ## Connecting
 

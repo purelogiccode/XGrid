@@ -175,6 +175,17 @@ return `ERR` with a stable status so the shell can degrade cleanly.
 
 - [x] Baseline playback: `PING`, `HELLO`, `PAUSE`, `STEP`, `SPEED`,
   `SPEED_GET`, `SPEED_SET`, `STOP`, `QUIT`, `WINDOW FULLSCREEN`.
+- [x] Cross-platform line and HTTP control transports: the loopback line
+  listener moved into `core/xgrid2/xgrid2_server.c` and the HTTP listener in
+  `xgrid2_http.c` is no longer Windows-only. `XGRID_CONTROL_FILE` and
+  `XGRID_CONTROL_TOKEN` expose the same authorized line protocol, command
+  dispatcher, media-service gating and HTTP routes on Windows, Linux and macOS;
+  `ignore SIGPIPE` and send flags keep a dropped client from ending the core.
+  `XGridCore2HostTests` covers the live line and HTTP listeners (auth, commands,
+  limits, restart and port-file cleanup), the host test target links libm on
+  POSIX, and the Linux `XGridCore2` build passes `-media-service` probe/browse
+  over both transports while rejecting machine commands. The Windows CLANG64
+  manifest and the Linux CMake build include the same sources.
 - [x] Statistics and events: `STATS`, `STATS_SUBSCRIBE`, `STATS_EXT`, `EVENTS`,
   `DIAGNOSTICS` with the shell's binary/text layouts.
 - [x] Runtime settings and `CONFIG`: Core2 compiles the shared

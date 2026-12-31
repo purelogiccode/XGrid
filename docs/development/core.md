@@ -572,21 +572,26 @@ Player 1's keyboard and gamepad records merge (buttons OR, each stick keeps the
 stronger deflection, triggers the stronger pull); other ports carry their
 gamepad only. `XGridCore2HostTests` covers the gamepad word mapping and merge.
 
-Core2's optional HTTP control transport lives in `core/xgrid2/xgrid2_http.c`
-and `.h`, mirroring `core/xgrid-core/control/xgrid-http.c` without GLib so the
-dependency-free host tests can link it. When `XGRID_CONTROL_FILE` and
-`XGRID_CONTROL_TOKEN` enable the line channel, it binds loopback, writes the
-port to `<control-file>.http`, and serves one request per connection with the
-same token and limits (`GET /health`, `GET /events?after=N`, `GET /stats`,
-`GET /config`, `POST /command`). Requests call the serialized line dispatcher
-in `core/xgrid2/xgrid_main.c`, so both transports share media-service gating
-and command handling. Core2's binary `STATS` payload is base64-encoded in the
-envelope's `data` field. `XGridCore2HostTests` covers the envelope and raw
-JSON conversions plus a live listener (all routes, Bearer/X-XGrid-Token auth,
-rejection, invalid requests, body/header limits and restart);
-`scripts/media-service-check.ps1` verifies HTTP in media-service mode and
-`scripts/core2-smoke.ps1` checks the live session endpoints, including
-`CONFIG GET/SET/RESET` through `/config` and `/command`.
+Core2's loopback line control transport lives in `core/xgrid2/xgrid2_server.c`
+and `.h`, and its optional HTTP transport lives in `core/xgrid2/xgrid2_http.c`
+and `.h`, mirroring `core/xgrid-core/control/xgrid-control.c` and
+`xgrid-http.c` without GLib so the dependency-free host tests can link them.
+Both build and run on Windows, Linux and macOS. When `XGRID_CONTROL_FILE` and
+`XGRID_CONTROL_TOKEN` are set, the line listener binds loopback, writes the
+port file before returning and accepts one authenticated connection at a time;
+the HTTP listener binds beside it, writes `<control-file>.http` and serves one
+request per connection with the same token and limits (`GET /health`,
+`GET /events?after=N`, `GET /stats`, `GET /config`, `POST /command`).
+Requests call the serialized line dispatcher in `core/xgrid2/xgrid_main.c`, so
+both transports share media-service gating and command handling. Core2's
+binary `STATS` payload is base64-encoded in the envelope's `data` field.
+`XGridCore2HostTests` covers the envelope and raw JSON conversions plus live
+line and HTTP listeners (all routes, HELLO/token auth, rejection, invalid
+requests, body/header limits and restart); `scripts/media-service-check.ps1`
+verifies line and HTTP in media-service mode and `scripts/core2-smoke.ps1`
+checks the live session endpoints, including `CONFIG GET/SET/RESET` through
+`/config` and `/command`. The POSIX build was verified with a Linux
+`XGridCore2 -media-service` run over both transports.
 
 Core2 also compiles the shared runtime settings resolver
 (`core/xgrid-core/settings/xgrid-settings.c`) into its host through the small

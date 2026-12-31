@@ -4,7 +4,9 @@ The core normally exposes a token-authenticated line channel to the shell. An
 optional HTTP listener runs beside it for scripts, diagnostics and external
 tools. It uses the same command dispatcher, event ring and token; it never
 carries the picture or guest memory outside the validated command handlers.
-Both the primary core and Core2 expose the listener with the same contract.
+Both the primary core and Core2 expose the line channel and listener with the
+same contract on Windows, Linux and macOS; Core2's line and HTTP servers live in
+`core/xgrid2/xgrid2_server.c` and `core/xgrid2/xgrid2_http.c`.
 
 ## Enabling
 

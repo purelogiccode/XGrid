@@ -22,6 +22,7 @@
 #include "xgrid2_pad.h"
 #include "xgrid2_preset.h"
 #include "xgrid2_record.h"
+#include "xgrid2_server.h"
 #include "xgrid2_standalone.h"
 #include "xgrid2_state.h"
 #include "xgrid2_xmu.h"
@@ -3860,6 +3861,209 @@ static void test_http_listener(void)
     test_remove_tree(root);
 }
 
+typedef struct TestServerState {
+    atomic_int calls;
+    char last[64];
+} TestServerState;
+
+static char *test_server_execute_line(const char *line,
+                                      bool *close_connection, void *opaque)
+{
+    TestServerState *state = opaque;
+    atomic_fetch_add_explicit(&state->calls, 1, memory_order_relaxed);
+    snprintf(state->last, sizeof(state->last), "%s", line);
+    if (strcmp(line, "PING") == 0) {
+        return strdup("OK 1\n");
+    }
+    if (strcmp(line, "ECHO") == 0) {
+        return strdup("OK c29tZXh0\n");
+    }
+    if (strcmp(line, "QUIT") == 0) {
+        *close_connection = true;
+        return strdup("OK\n");
+    }
+    return strdup("ERR -2\n");
+}
+
+static char *test_line_exchange(int port, const char *request)
+{
+    TestSocket s = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+    if (s == TEST_INVALID_SOCKET) {
+        return NULL;
+    }
+    struct sockaddr_in address;
+    memset(&address, 0, sizeof(address));
+    address.sin_family = AF_INET;
+    address.sin_port = htons((unsigned short)port);
+    address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    if (connect(s, (struct sockaddr *)&address, sizeof(address)) != 0 ||
+        !test_socket_send_all(s, request, strlen(request))) {
+        test_socket_close(s);
+        return NULL;
+    }
+    size_t capacity = 1024;
+    size_t used = 0;
+    char *response = malloc(capacity);
+    if (response == NULL) {
+        test_socket_close(s);
+        return NULL;
+    }
+    response[0] = '\0';
+    bool complete = false;
+    const uint64_t deadline = test_http_now_us() + 5000000ull;
+    while (test_http_now_us() < deadline) {
+        fd_set read_fds;
+        FD_ZERO(&read_fds);
+        FD_SET(s, &read_fds);
+        struct timeval timeout = {0, 200000};
+#ifdef _WIN32
+        int ready = select(0, &read_fds, NULL, NULL, &timeout);
+#else
+        int ready = select((int)s + 1, &read_fds, NULL, NULL, &timeout);
+#endif
+        if (ready < 0) {
+            if (test_socket_error() == TEST_EINTR) {
+                continue;
+            }
+            break;
+        }
+        if (ready == 0) {
+            continue;
+        }
+        if (used + 1u >= capacity) {
+            size_t next = capacity * 2u;
+            char *grown = realloc(response, next);
+            if (grown == NULL) {
+                break;
+            }
+            response = grown;
+            capacity = next;
+        }
+        int received =
+            (int)recv(s, response + used, (int)(capacity - used - 1u), 0);
+        if (received < 0) {
+            if (test_socket_error() == TEST_EINTR) {
+                continue;
+            }
+            break;
+        }
+        if (received == 0) {
+            complete = true;
+            break;
+        }
+        used += (size_t)received;
+        response[used] = '\0';
+    }
+    test_socket_close(s);
+    if (!complete) {
+        free(response);
+        return NULL;
+    }
+    return response;
+}
+
+static int test_read_port_file(const char *path)
+{
+    int port = 0;
+    FILE *file = fopen(path, "rb");
+    if (file != NULL) {
+        char text[32] = "";
+        if (fgets(text, sizeof(text), file) != NULL) {
+            port = atoi(text);
+        }
+        fclose(file);
+    }
+    return port;
+}
+
+static void test_server_listener(void)
+{
+    const char *tmp = getenv("TEMP");
+    if (tmp == NULL || tmp[0] == '\0') {
+        tmp = getenv("TMPDIR");
+    }
+    if (tmp == NULL || tmp[0] == '\0') {
+        tmp = ".";
+    }
+    char root[1024];
+    char port_file[1024];
+    snprintf(root, sizeof(root), "%s/xgrid2-server-test-%u", tmp, TEST_PID());
+    test_remove_tree(root);
+    test_mkdir_p(root);
+    snprintf(port_file, sizeof(port_file), "%s/control.port", root);
+    remove(port_file);
+
+#ifdef _WIN32
+    WSADATA wsa;
+    CHECK(WSAStartup(MAKEWORD(2, 2), &wsa) == 0);
+#endif
+
+    TestServerState state;
+    atomic_init(&state.calls, 0);
+    state.last[0] = '\0';
+    CHECK(!xgrid2_server_start(NULL, "test-token",
+                               test_server_execute_line, &state));
+    CHECK(!xgrid2_server_start(port_file, "",
+                               test_server_execute_line, &state));
+    char long_token[200];
+    memset(long_token, 'x', sizeof(long_token) - 1u);
+    long_token[sizeof(long_token) - 1u] = '\0';
+    CHECK(!xgrid2_server_start(port_file, long_token,
+                               test_server_execute_line, &state));
+    CHECK(!xgrid2_server_start(port_file, "test-token", NULL, &state));
+
+    CHECK(xgrid2_server_start(port_file, "test-token",
+                              test_server_execute_line, &state));
+    CHECK(xgrid2_server_start(port_file, "test-token",
+                              test_server_execute_line, &state));
+    int port = test_read_port_file(port_file);
+    CHECK(port > 0 && port < 65536);
+
+    if (port > 0) {
+        char *response = test_line_exchange(port, "HELLO wrong\r\n");
+        CHECK(response != NULL && strcmp(response, "ERR -1\n") == 0);
+        free(response);
+        CHECK(atomic_load(&state.calls) == 0);
+
+        response = test_line_exchange(
+            port, "HELLO test-token\r\nPING\r\nECHO\nBAD\r\nQUIT\r\n");
+        CHECK(response != NULL &&
+              strcmp(response, "OK\nOK 1\nOK c29tZXh0\nERR -2\nOK\n") == 0);
+        free(response);
+        CHECK(atomic_load(&state.calls) == 4);
+        CHECK(strcmp(state.last, "QUIT") == 0);
+    }
+
+    xgrid2_server_stop();
+    FILE *file = fopen(port_file, "rb");
+    CHECK(file == NULL);
+    if (file != NULL) {
+        fclose(file);
+    }
+
+    CHECK(xgrid2_server_start(port_file, "test-token",
+                              test_server_execute_line, &state));
+    int second_port = test_read_port_file(port_file);
+    CHECK(second_port > 0 && second_port < 65536);
+    if (second_port > 0) {
+        char *response =
+            test_line_exchange(second_port, "HELLO test-token\r\nPING\r\nQUIT\r\n");
+        CHECK(response != NULL && strcmp(response, "OK\nOK 1\nOK\n") == 0);
+        free(response);
+    }
+    xgrid2_server_stop();
+    file = fopen(port_file, "rb");
+    CHECK(file == NULL);
+    if (file != NULL) {
+        fclose(file);
+    }
+
+#ifdef _WIN32
+    WSACleanup();
+#endif
+    test_remove_tree(root);
+}
+
 static void test_config_parse(void)
 {
     Xgrid2ControlRequest req;
@@ -4029,6 +4233,7 @@ int main(void)
     test_config_settings_compat();
     test_http_protocol();
     test_http_listener();
+    test_server_listener();
     if (g_failures != 0) {
         fprintf(stderr, "%d control protocol check(s) failed\n", g_failures);
         return 1;

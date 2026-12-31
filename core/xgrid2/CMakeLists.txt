@@ -43,6 +43,7 @@ add_executable(XGridCore2
   xgrid2_pad.c
   xgrid2_preset.c
   xgrid2_record.c
+  xgrid2_server.c
   xgrid2_standalone.c
   xgrid2_state.c
   xgrid2_xmu.c
@@ -56,18 +57,31 @@ if(WIN32)
 endif()
 
 target_include_directories(XGridCore2 BEFORE PRIVATE
-  "${XB}/native/compat/win/include"
   "${CMAKE_CURRENT_LIST_DIR}"
   "${CMAKE_CURRENT_LIST_DIR}/xgrid-core-compat"
   "${CMAKE_CURRENT_LIST_DIR}/..")
-target_compile_definitions(XGridCore2 PRIVATE
-  _GNU_SOURCE WIN32_LEAN_AND_MEAN NOMINMAX _WIN32_WINNT=0x0A00)
+if(WIN32)
+  target_include_directories(XGridCore2 BEFORE PRIVATE
+    "${XB}/native/compat/win/include")
+endif()
+target_compile_definitions(XGridCore2 PRIVATE _GNU_SOURCE)
 target_compile_options(XGridCore2 PRIVATE
-  "SHELL:-include nc_win_posix.h"
-  -fno-delete-null-pointer-checks -g1 -msse4.1 -mpopcnt -Wall -Wno-unused-parameter)
-target_link_options(XGridCore2 PRIVATE
-  -Wl,--high-entropy-va -Wl,--dynamicbase -static)
+  -fno-delete-null-pointer-checks -g1 -Wall -Wno-unused-parameter)
+if(CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64|amd64")
+  target_compile_options(XGridCore2 PRIVATE -msse4.1 -mpopcnt)
+endif()
+if(WIN32)
+  target_compile_definitions(XGridCore2 PRIVATE
+    WIN32_LEAN_AND_MEAN NOMINMAX _WIN32_WINNT=0x0A00)
+  target_compile_options(XGridCore2 PRIVATE
+    "SHELL:-include nc_win_posix.h")
+  target_link_options(XGridCore2 PRIVATE
+    -Wl,--high-entropy-va -Wl,--dynamicbase -static)
+endif()
 target_link_libraries(XGridCore2 PRIVATE xbased_native xbased_hle SDL3::SDL3)
+if(UNIX)
+  target_link_libraries(XGridCore2 PRIVATE m)
+endif()
 if(UNIX AND NOT APPLE)
   target_link_libraries(XGridCore2 PRIVATE rt)
 endif()
@@ -95,6 +109,7 @@ add_executable(XGridCore2HostTests EXCLUDE_FROM_ALL
   xgrid2_pad.c
   xgrid2_preset.c
   xgrid2_record.c
+  xgrid2_server.c
   xgrid2_standalone.c
   xgrid2_state.c
   xgrid2_xmu.c
@@ -114,6 +129,9 @@ target_compile_options(XGridCore2HostTests PRIVATE -Wall -Wextra -Wno-unused-par
 target_link_libraries(XGridCore2HostTests PRIVATE Threads::Threads)
 if(WIN32)
   target_link_libraries(XGridCore2HostTests PRIVATE ws2_32)
+endif()
+if(UNIX)
+  target_link_libraries(XGridCore2HostTests PRIVATE m)
 endif()
 if(UNIX AND NOT APPLE)
   target_link_libraries(XGridCore2HostTests PRIVATE rt)
