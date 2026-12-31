@@ -60,3 +60,13 @@ bool xgrid2_audio_reopen(const Xgrid2AudioHost *host)
 {
     return host != NULL && host->reopen != NULL && host->reopen(host->context);
 }
+
+bool xgrid2_audio_set_volume(const Xgrid2AudioHost *host, float volume)
+{
+    if (host == NULL || host->set_volume == NULL
+        || !(volume >= 0.0f && volume <= 1.0f)) {
+        return false;
+    }
+    host->set_volume(volume, host->context);
+    return true;
+}

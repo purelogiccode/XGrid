@@ -783,6 +783,18 @@ static int parse_audio(char **parts, int count,
         request->result = XGRID2_RESULT_INT;
         return 0;
     }
+    if (count == 3 && strcmp(parts[1], "VOLUME") == 0) {
+        char *value = strdup(parts[2]);
+        if (value == NULL) {
+            return -1;
+        }
+        request->id = XGRID_CMD_AUDIO;
+        request->argc = 1;
+        request->args[0] = 4;
+        request->text = value;
+        request->result = XGRID2_RESULT_INT;
+        return 0;
+    }
     if (count == 2 && strcmp(parts[1], "DEVICE") == 0) {
         char *empty = strdup("");
         if (empty == NULL) {

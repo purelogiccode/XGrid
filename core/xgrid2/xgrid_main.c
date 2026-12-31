@@ -226,7 +226,7 @@ static char g_core_version[64] = "1.4.10";
 static char g_core_build[64] = "";
 static int g_render_scale = 1;
 static int g_anisotropy_setting;
-static float g_audio_volume = 1.0f;
+static _Atomic float g_audio_volume = 1.0f;
 static Xgrid2Audio g_audio;
 static int g_voice_workers = -1;
 
@@ -242,9 +242,17 @@ static bool host_audio_reopen(void *context)
     return nc_audio_reopen();
 }
 
+static void host_audio_set_volume(float volume, void *context)
+{
+    (void)context;
+    atomic_store_explicit(&g_audio_volume, volume, memory_order_relaxed);
+    nc_audio_set_volume(volume);
+}
+
 static const Xgrid2AudioHost g_audio_host = {
     .set_device = host_audio_set_device,
     .reopen = host_audio_reopen,
+    .set_volume = host_audio_set_volume,
     .context = NULL,
 };
 static Xgrid2ModsResult g_mods;
@@ -3216,6 +3224,19 @@ static bool control_apply_command(const char *line, char **reply, bool *close_co
         case 3:
             resp.value = xgrid2_audio_reopen(&g_audio_host) ? 0 : -1;
             break;
+        case 4: {
+            char *end = NULL;
+            errno = 0;
+            const double volume = req.text != NULL ? strtod(req.text, &end) : 0.0;
+            if (req.text == NULL || end == req.text || *end != '\0'
+                || errno != 0 || !(volume >= 0.0 && volume <= 1.0)
+                || !xgrid2_audio_set_volume(&g_audio_host, (float)volume)) {
+                resp.status = -2;
+            } else {
+                resp.value = 1;
+            }
+            break;
+        }
         default:
             resp.status = -2;
             break;
@@ -4098,7 +4119,7 @@ static bool core_launch_run(int fd, const char *load_path, bool relaunch,
     pthread_mutex_unlock(&g_cadence_lock);
     nc_hle_set_render_scale(g_render_scale);
     nc_hle_set_anisotropy(g_anisotropy_setting);
-    nc_audio_set_volume(g_audio_volume);
+    nc_audio_set_volume(atomic_load_explicit(&g_audio_volume, memory_order_relaxed));
     nc_io_set_hdd_root(g_hdd);
     xgrid2_disc_probe_init(&g_disc_probe, mono_ns());
     nc_io_set_disc_probe_hook(disc_probe_hook, NULL);
@@ -4877,7 +4898,7 @@ int main(int argc, char *argv[])
                         have_resolved_preset && preset_signal);
     nc_present_set_fxaa(setting_values[XGRID_SETTING_PRESENT_FXAA] != 0);
     nc_present_set_down(setting_values[XGRID_SETTING_PRESENT_DOWNSAMPLE]);
-    g_audio_volume = (float)volume_val;
+    atomic_store_explicit(&g_audio_volume, (float)volume_val, memory_order_relaxed);
 
     /* The hard disk folder (xbased's memfs), memory unit and cache drives. */
     nc_io_cache_drives_begin(g_hdd, false);

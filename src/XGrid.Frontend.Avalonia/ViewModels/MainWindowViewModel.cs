@@ -1941,6 +1941,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         bool previousInputOverlay = Config.ShowInputOverlay;
         string previousAudioBackend = Config.Audio.Backend;
         string previousAudioDevice = Config.Audio.Device;
+        double previousAudioVolume = Config.Audio.VolumeLimit;
         int previousFrameRateLimit = previousEffective.Graphics.FrameRateLimit;
         bool previousFrameSkip = previousEffective.Graphics.FrameSkip;
         int previousBrightness = previousEffective.Graphics.Brightness;
@@ -2081,6 +2082,25 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                     stored ? LogLevel.Info : LogLevel.Warning,
                     "The audio backend and device are stored and apply on the next launch for a running core.",
                     reportBug: false);
+            }
+        }
+
+        if (IsRunning && previousAudioVolume != Config.Audio.VolumeLimit)
+        {
+            if (ActiveCoreFeatures.IsSecondaryCore && ActiveCoreFeatures.SupportsAudioVolume)
+            {
+                if (!_core.TrySetAudioVolume(Config.Audio.VolumeLimit))
+                {
+                    AddLog(LogLevel.Info, "The audio volume applies on the next launch for a running core.");
+                }
+            }
+            else if (!ActiveCoreFeatures.IsSecondaryCore)
+            {
+                AddLog(LogLevel.Info, "The audio volume applies on the next launch for a separate core process.");
+            }
+            else
+            {
+                AddLog(LogLevel.Info, "The audio volume applies on the next launch for a running core.");
             }
         }
 

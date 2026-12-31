@@ -377,6 +377,24 @@ internal static class Program
                 Console.Error.Flush();
                 string reopen = Environment.GetEnvironmentVariable("XGRID_FAKE_AUDIO_REOPEN") ?? "0";
                 return string.Equals(reopen, "-1", StringComparison.Ordinal) ? "OK -1" : "OK 0";
+            case "VOLUME":
+                if (parts.Length != 3
+                    || !double.TryParse(
+                        parts[2],
+                        NumberStyles.Float,
+                        CultureInfo.InvariantCulture,
+                        out double volume)
+                    || !double.IsFinite(volume)
+                    || volume < 0.0
+                    || volume > 1.0)
+                {
+                    state.Error = "The audio volume is invalid.";
+                    return "ERR -2";
+                }
+
+                Console.Error.WriteLine("fake-core-audio: " + string.Join(' ', parts));
+                Console.Error.Flush();
+                return "OK 1";
             default:
                 state.Error = "Unknown audio command.";
                 return "ERR -2";

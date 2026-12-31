@@ -442,7 +442,8 @@ Shell-side feature keys that Core2 can add as support lands include
 `xemu-hdd`, `chihiro`, `hdr`, `present-mode-advanced`, `exclusive-fullscreen`,
 `frame-rate-limit`, `frame-skip`, `overlay-diagnostics`, `overlay-stats`,
 `overlay-input`, `overlay-style`, `vulkan-device`, `shader-runtime`,
-`audio-dsp-options`, `audio-voice-workers`, `audio-wav`, `audio-device`, `soft-fpu`,
+`audio-dsp-options`, `audio-voice-workers`, `audio-wav`, `audio-device`, `audio-reopen`,
+`audio-volume`, `soft-fpu`,
 `cpu-clock`, `network-lan`, `network-lan-udp`, `network-port-forward`, `network-system-link`, `gdbstub`,
 `console-profile`, `headless`, `media`, `media-readahead` and `ram-256`.
 `network-lan-udp` lists Core2's LAN profile over xbased's UDP broadcast
@@ -465,7 +466,7 @@ Core2 manifest currently advertises `playback`, `present`, `input`, `stats`,
 `network-nat`, `network-lan-udp`, `network-port-forward`, `network-system-link`, `headless`, `save-states`,
 `guest-memory`, `cheats`, `mods`, `trainers`, `texture-packs`,
 `recording`, `input-recording`, `tas`, `frame-hash`, `audio-wav`,
-`audio-voice-workers`, `audio-device`, `frame-rate-limit`, `frame-skip`,
+`audio-voice-workers`, `audio-device`, `audio-reopen`, `audio-volume`, `frame-rate-limit`, `frame-skip`,
 `media`, `vulkan-device`, `shader-runtime`, `present-mode-advanced`,
 `exclusive-fullscreen`, `overlay-diagnostics`, `overlay-stats`,
 `overlay-input`, `overlay-style`, `console-profile`, `hdr`, `memory-units`,
@@ -514,6 +515,7 @@ mapping to xbased's voice-processor `workers=` option (patch 0016);
 selection (patch 0017); `audio-reopen` lists rebuilding the running SDL output
 stream on the selected device (or clearing it back to the system default)
 through `AUDIO REOPEN` and SDL device add/remove events (patch 0039);
+`audio-volume` lists live `AUDIO VOLUME 0..1` output gain changes;
 `disc-swap` lists Core2's live `DISC LOAD`/`DISC EJECT`
 support at the guest CPU's pause point (patch 0037), replacing the restart
 fallback when omitted; `dashboard` lists Core2's dashboard boot without a disc

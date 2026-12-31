@@ -864,6 +864,12 @@ public sealed partial class XemuCoreProcess : IXemuCoreRuntime
     }
 
     /// <inheritdoc />
+    public bool TrySetAudioVolume(double volume)
+    {
+        return _audio.TrySetVolume(volume);
+    }
+
+    /// <inheritdoc />
     public bool TrySetFpsOverlay(bool enabled)
     {
         return _presentation.TrySetFpsOverlay(enabled);

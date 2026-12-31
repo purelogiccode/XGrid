@@ -152,6 +152,88 @@ public sealed class Core2AudioShellTests : IDisposable
     }
 
     [Fact]
+    public void LiveAudioVolumeChange_AppliesToTheRunningCore_WhenManifestListsAudioVolume()
+    {
+        _headless.Run(() =>
+        {
+            var shell = new MainWindowViewModel();
+            try
+            {
+                string portPath = Path.Combine(_directory, "xemu", "xgrid-control.port");
+                string logPath = Path.Combine(_directory, "xemu", "xgrid.log");
+                StartGame(shell, portPath, logPath);
+
+                EmulatorSettings next = shell.Config.Clone();
+                next.Audio.VolumeLimit = 0.5;
+                Assert.True(shell.SaveSettings(next));
+
+                WaitForLog(
+                    portPath,
+                    logPath,
+                    "fake-core-audio: AUDIO VOLUME 0.5",
+                    "The shell did not apply the audio volume to the running Core2.");
+                Assert.DoesNotContain(
+                    shell.LogEntries,
+                    entry => entry.Message.Contains(
+                        "audio volume applies on the next launch",
+                        StringComparison.Ordinal));
+
+                shell.StopSessionCommand.Execute(null);
+                WaitForStop(shell, "The fake Core2 did not stop.");
+                return true;
+            }
+            finally
+            {
+                shell.Dispose();
+            }
+        });
+    }
+
+    [Fact]
+    public void AudioVolumeChange_SkipsLiveApply_WithoutTheAudioVolumeFeature()
+    {
+        WriteManifest(
+            Path.Combine(_directory, "cores"),
+            "playback",
+            "present",
+            "input",
+            "stats",
+            "audio-device",
+            "audio-reopen");
+        _headless.Run(() =>
+        {
+            var shell = new MainWindowViewModel();
+            try
+            {
+                string portPath = Path.Combine(_directory, "xemu", "xgrid-control.port");
+                string logPath = Path.Combine(_directory, "xemu", "xgrid.log");
+                StartGame(shell, portPath, logPath);
+
+                EmulatorSettings next = shell.Config.Clone();
+                next.Audio.VolumeLimit = 0.25;
+                Assert.True(shell.SaveSettings(next));
+
+                WaitFor(
+                    shell,
+                    static value => value.LogEntries.Any(
+                        entry => entry.Message.Contains(
+                            "audio volume applies on the next launch",
+                            StringComparison.Ordinal)),
+                    "The shell did not report the next-launch audio volume.");
+                Assert.DoesNotContain("AUDIO VOLUME", ReadTextOrDefault(logPath), StringComparison.Ordinal);
+
+                shell.StopSessionCommand.Execute(null);
+                WaitForStop(shell, "The fake Core2 did not stop.");
+                return true;
+            }
+            finally
+            {
+                shell.Dispose();
+            }
+        });
+    }
+
+    [Fact]
     public void AudioDeviceChange_SkipsLiveReopen_WithoutTheAudioReopenFeature()
     {
         WriteManifest(
@@ -264,6 +346,7 @@ public sealed class Core2AudioShellTests : IDisposable
                 "stats",
                 "audio-device",
                 "audio-reopen",
+                "audio-volume",
             ];
         File.WriteAllText(
             Path.Combine(coreDirectory, CoreCapabilities.FileName),

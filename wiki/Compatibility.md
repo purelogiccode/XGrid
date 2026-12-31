@@ -107,8 +107,9 @@ Known platform limits:
   and rebuilds its running stream for a device change or SDL device add/remove
   event through `AUDIO REOPEN` (patch 0039, manifest feature `audio-reopen`);
   the shell switches the output device live from Settings when the manifest
-  lists it, including clearing it back to the system default, and a backend
-  change still applies on the next launch.
+  lists it, including clearing it back to the system default, and applies
+  **Volume limit** changes live through `AUDIO VOLUME` when the manifest lists
+  `audio-volume`; a backend change still applies on the next launch.
 - Core2 boots the Xbox dashboard from its `xemu/hdd` folder with no disc when its
   manifest lists `dashboard` (patch 0038), accepts a live-inserted disc in the
   guest dashboard, and handles guest relaunches and returns to the dashboard in

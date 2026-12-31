@@ -587,12 +587,18 @@ public sealed class CoreControlClientTests : IDisposable
         Assert.True(audio.TrySetDevice("Speakers (Realtek)"));
         Assert.True(audio.TrySetDevice(string.Empty));
         Assert.True(audio.TryReopen());
+        Assert.True(audio.TrySetVolume(0.5));
+        Assert.False(audio.TrySetVolume(1.5));
+        Assert.False(audio.TrySetVolume(double.NaN));
 
         Assert.Contains("AUDIO", received, StringComparer.Ordinal);
         Assert.Contains("AUDIO BACKEND wasapi", received, StringComparer.Ordinal);
         Assert.Contains("AUDIO DEVICE Speakers (Realtek)", received, StringComparer.Ordinal);
         Assert.Contains("AUDIO DEVICE", received, StringComparer.Ordinal);
         Assert.Contains("AUDIO REOPEN", received, StringComparer.Ordinal);
+        Assert.Contains("AUDIO VOLUME 0.5", received, StringComparer.Ordinal);
+        Assert.DoesNotContain("AUDIO VOLUME 1.5", received, StringComparer.Ordinal);
+        Assert.DoesNotContain("AUDIO VOLUME NaN", received, StringComparer.Ordinal);
     }
 
     [Fact]
@@ -611,6 +617,7 @@ public sealed class CoreControlClientTests : IDisposable
 
         Assert.False(audio.TryReopen());
         Assert.False(audio.TrySetDevice("USB Headset"));
+        Assert.False(audio.TrySetVolume(0.5));
     }
 
     [Fact]

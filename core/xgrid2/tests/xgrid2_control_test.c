@@ -914,16 +914,26 @@ static void test_audio(void)
     CHECK(req.text != NULL && strcmp(req.text, "") == 0);
     xgrid2_control_request_clear(&req);
 
+    CHECK(xgrid2_control_parse_line("AUDIO VOLUME 0.5", &req) == 0);
+    CHECK(req.id == XGRID_CMD_AUDIO && req.argc == 1 && req.args[0] == 4 &&
+          req.result == XGRID2_RESULT_INT);
+    CHECK(req.text != NULL && strcmp(req.text, "0.5") == 0);
+    xgrid2_control_request_clear(&req);
+
     CHECK(xgrid2_control_parse_line("AUDIO BACKEND", &req) != 0);
     CHECK(xgrid2_control_parse_line("AUDIO REOPEN extra", &req) != 0);
     CHECK(xgrid2_control_parse_line("AUDIO BACKEND sdl extra", &req) != 0);
+    CHECK(xgrid2_control_parse_line("AUDIO VOLUME", &req) != 0);
+    CHECK(xgrid2_control_parse_line("AUDIO VOLUME 0.5 extra", &req) != 0);
     CHECK(xgrid2_control_parse_line("AUDIO UNKNOWN", &req) != 0);
 }
 
 typedef struct TestAudioHost {
     char device[256];
+    float volume;
     int set_calls;
     int reopen_calls;
+    int set_volume_calls;
     bool reopen_result;
 } TestAudioHost;
 
@@ -939,6 +949,13 @@ static bool test_audio_host_reopen(void *context)
     TestAudioHost *host = context;
     host->reopen_calls++;
     return host->reopen_result;
+}
+
+static void test_audio_host_set_volume(float volume, void *context)
+{
+    TestAudioHost *host = context;
+    host->set_volume_calls++;
+    host->volume = volume;
 }
 
 static void test_audio_module(void)
@@ -962,6 +979,7 @@ static void test_audio_module(void)
     const Xgrid2AudioHost host = {
         .set_device = test_audio_host_set_device,
         .reopen = test_audio_host_reopen,
+        .set_volume = test_audio_host_set_volume,
         .context = &state,
     };
 
@@ -990,6 +1008,14 @@ static void test_audio_module(void)
     CHECK(xgrid2_audio_clear_device(&audio, NULL));
     CHECK(!xgrid2_audio_clear_device(NULL, &host));
 
+    CHECK(xgrid2_audio_set_volume(&host, 0.5f));
+    CHECK(state.set_volume_calls == 1);
+    CHECK(state.volume > 0.49f && state.volume < 0.51f);
+    CHECK(!xgrid2_audio_set_volume(&host, -0.1f));
+    CHECK(!xgrid2_audio_set_volume(&host, 1.1f));
+    CHECK(state.set_volume_calls == 1);
+    CHECK(!xgrid2_audio_set_volume(NULL, 0.5f));
+
     state.reopen_result = true;
     CHECK(xgrid2_audio_reopen(&host));
     CHECK(state.reopen_calls == 1);
@@ -999,6 +1025,7 @@ static void test_audio_module(void)
     CHECK(!xgrid2_audio_reopen(NULL));
     const Xgrid2AudioHost empty_host = {0};
     CHECK(!xgrid2_audio_reopen(&empty_host));
+    CHECK(!xgrid2_audio_set_volume(&empty_host, 0.5f));
 }
 
 static void test_cheat(void)

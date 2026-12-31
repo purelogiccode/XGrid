@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 
 namespace XGrid.Core.Xemu;
 
@@ -46,5 +47,19 @@ internal sealed class RemoteAudio
     public bool TryReopen()
     {
         return _client.TryGetInt("AUDIO REOPEN", out int result, out _) && result == 0;
+    }
+
+    /// <summary>Sets the running host output volume.</summary>
+    /// <param name="volume">Output gain from 0 to 1.</param>
+    /// <returns>True when the core accepted the volume.</returns>
+    public bool TrySetVolume(double volume)
+    {
+        if (!double.IsFinite(volume) || volume < 0.0 || volume > 1.0)
+        {
+            return false;
+        }
+
+        return _client.Send(
+            "AUDIO VOLUME " + volume.ToString("0.###", CultureInfo.InvariantCulture)).Ok;
     }
 }

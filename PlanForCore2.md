@@ -305,7 +305,10 @@ return `ERR` with a stable status so the shell can degrade cleanly.
   a run is live; the manifest advertises
   `audio-reopen`, so changing **Output device** while a title runs switches the
   stream live in the shell, including clearing it back to the system default.
-  Volume is the launch volume and pause uses the playback `PAUSE` command.
+  `AUDIO VOLUME 0..1` changes the running gain through
+  `nc_audio_set_volume()` and updates the launch value; the manifest advertises
+  `audio-volume`, so **Volume limit** changes apply live in the shell. Pause
+  uses the playback `PAUSE` command.
 - [x] WAV audio capture: `--audio-wav PATH` writes the mixed APU output as
   48 kHz 16-bit PCM WAV (stereo, or six-channel WAVE_FORMAT_EXTENSIBLE with
   5.1 surround) through xbased patch 0015; capture-only launches use SDL's

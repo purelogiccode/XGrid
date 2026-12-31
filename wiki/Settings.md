@@ -237,7 +237,8 @@ See [Network play](Network-Play).
   the stream live, including clearing it back to the system default.
 - **Shared-mode latency** - WASAPI only: 10 ms or 20 ms use the Windows
   low-latency engine when supported; 50 ms keeps the stable default buffer.
-- **Guest DSP**, **DSP JIT**, **HRTF**, **Volume limit**, **Voice workers**.
+- **Guest DSP**, **DSP JIT**, **HRTF**, **Volume limit** (applies live on Core2
+  when its manifest lists `audio-volume`), **Voice workers**.
 - **Xbox Live Communicator (headset)** - controller expansion slot, microphone
   and earpiece enable switches, and 0 to 200% microphone gain and earpiece
   volume. A slot holds either the headset or a memory card; applies on the next

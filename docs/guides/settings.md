@@ -224,7 +224,7 @@ implemented in the core. See [Display and filters](display.md).
 | **DSP JIT** | Native code generation for the DSP. Off keeps the interpreter. |
 | **HRTF** | Head-related filtering for 3D voices. |
 | **5.1 surround (Dolby Digital)** | Send the APU's six speaker channels to a 5.1 host output. Stereo devices receive the console's downmix; games also need Dolby Digital enabled in the EEPROM profile. |
-| **Volume limit** | Caps the mixed output; 100% is the core default. |
+| **Volume limit** | Caps the mixed output; 100% is the core default. Applies live on Core2 when its manifest lists `audio-volume`. |
 | **Voice workers** | Voice-processor worker count; 0 = auto, up to 16. |
 | **Xbox Live Communicator (headset)** | Attach the voice headset to a controller expansion slot, enable or disable its microphone and earpiece, and set each gain from 0 to 200%. A slot holds either the headset or a memory card. Applies on the next launch. |
 

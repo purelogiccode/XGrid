@@ -158,6 +158,12 @@ public interface IXemuCoreRuntime : IDisposable
     bool TryReopenAudio();
 
     /// <summary>
+    /// Sets the running host audio output volume.
+    /// </summary>
+    /// <param name="volume">Output gain from 0 to 1.</param>
+    bool TrySetAudioVolume(double volume);
+
+    /// <summary>
     /// Enables or disables the core-drawn frame-rate overlay. Returns false
     /// when the running core cannot change it while the machine runs.
     /// </summary>

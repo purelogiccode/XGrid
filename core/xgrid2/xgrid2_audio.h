@@ -24,6 +24,8 @@ typedef struct Xgrid2AudioHost {
     void (*set_device)(const char *name, void *context);
     /** Rebuilds the running output stream on the selected device. */
     bool (*reopen)(void *context);
+    /** Applies the output gain (0-1) to the running stream. */
+    void (*set_volume)(float volume, void *context);
     void *context;
 } Xgrid2AudioHost;
 
@@ -49,6 +51,9 @@ bool xgrid2_audio_clear_device(Xgrid2Audio *audio,
 
 /** Rebuilds the running output stream through the host callback. */
 bool xgrid2_audio_reopen(const Xgrid2AudioHost *host);
+
+/** Applies a validated 0-1 output gain through the host callback. */
+bool xgrid2_audio_set_volume(const Xgrid2AudioHost *host, float volume);
 
 #ifdef __cplusplus
 }

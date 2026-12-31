@@ -473,6 +473,14 @@ public sealed class XemuCoreSession : IDisposable
         return _runtime?.TryReopenAudio() == true;
     }
 
+    /// <summary>Sets the running host audio output volume.</summary>
+    /// <param name="volume">Output gain from 0 to 1.</param>
+    /// <returns>True when the running core accepted the volume.</returns>
+    public bool TrySetAudioVolume(double volume)
+    {
+        return _runtime?.TrySetAudioVolume(volume) == true;
+    }
+
     /// <summary>Turns the core-drawn frame-rate overlay on or off.</summary>
     /// <param name="enabled">True to draw the overlay.</param>
     /// <returns>True when the running core accepted the change.</returns>
