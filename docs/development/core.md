@@ -637,10 +637,11 @@ skip, overlays and style, integer scale, overscan, colour, crop, aspect ratio,
 fit, anisotropy, FXAA, downsampling, preset/parameters, presentation mode and
 HDR output; `present.sink-mode` is fixed at launch. The shell applies live
 aspect-ratio and fit changes (including per-title overrides) through `DISPLAY
-ASPECT`, gated by `present-aspect-fit`, and live presentation mode and HDR
-changes through `CONFIG SET present.mode` and `CONFIG SET present.hdr*`, gated
-by `present-mode-advanced` and `hdr`; the primary core keeps those settings
-launch-only. `XGridCore2HostTests` covers the
+ASPECT` on both cores (Core2 gates it on `present-aspect-fit`; the primary
+core reads the atomically updated config in its presenter, xemu patch 0268).
+Live presentation mode and HDR changes use `CONFIG SET present.mode` and
+`CONFIG SET present.hdr*` on Core2, gated by `present-mode-advanced` and
+`hdr`; the primary core keeps those settings launch-only. `XGridCore2HostTests` covers the
 command parser and the shared resolver compatibility path (JSON, layers,
 strings, config events); `scripts/core2-smoke.ps1` exercises `CONFIG` over both
 transports.

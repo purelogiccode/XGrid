@@ -78,7 +78,7 @@ screenshots, recordings, frame hashes and headless captures SDR-identical. Core2
 the **Aspect ratio** choices (Auto, Native, 4:3 and 16:9) and **Fit mode**
 choices (Scale, Center and Stretch), including centered 1:1-pixel presentation
 and native pixel aspect ratio; aspect ratio and fit changes apply live through
-`DISPLAY ASPECT` when its manifest lists `present-aspect-fit`.
+`DISPLAY ASPECT` on both cores (Core2 requires `present-aspect-fit`).
 
 ## Shader presets
 

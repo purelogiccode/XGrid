@@ -111,6 +111,8 @@ int xgrid_internal_xmu_path(int player, int slot, char *buffer, size_t size);
 int xgrid_internal_get_stats(XGridCoreStats *stats);
 int xgrid_internal_get_stats_ex(XGridCoreStatsEx *stats, uint32_t size);
 
+int xgrid_internal_present_aspect(int aspect, int fit);
+
 /*
  * Host audio control. Operation 0 returns the active backend name; 1 and 2
  * record a backend/device choice for the next launch; 3 reopens the running

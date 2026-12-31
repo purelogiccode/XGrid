@@ -1015,6 +1015,16 @@ static int xgrid_cmd_present_frame_skip(void *opaque,
     return XGRID_STATUS_OK;
 }
 
+static int xgrid_cmd_present_aspect(void *opaque,
+                                    const XGridCommand *command,
+                                    XGridCommandResult *result)
+{
+    (void)opaque;
+    result->value = xgrid_internal_present_aspect(command->args[0],
+                                                  command->args[1]);
+    return XGRID_STATUS_OK;
+}
+
 static int xgrid_cmd_audio(void *opaque, const XGridCommand *command,
                            XGridCommandResult *result)
 {
@@ -1310,6 +1320,10 @@ void xgrid_commands_register(XGridCommandRegistry *registry)
                                           XGRID_CMD_PRESENT_GEOMETRY,
                                           "DISPLAY", 2, 2,
                                           xgrid_cmd_present_geometry);
+    (void)xgrid_command_registry_register(registry,
+                                          XGRID_CMD_PRESENT_ASPECT,
+                                          "DISPLAY", 2, 2,
+                                          xgrid_cmd_present_aspect);
     (void)xgrid_command_registry_register(registry, XGRID_CMD_PRESENT_CROP,
                                           "DISPLAY", 4, 4,
                                           xgrid_cmd_present_crop);

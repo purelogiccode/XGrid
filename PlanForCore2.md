@@ -483,7 +483,8 @@ return `ERR` with a stable status so the shell can degrade cleanly.
   `DISPLAY ASPECT <aspect> <fit>` applies the picture shape live through the
   main-loop display pending queue, the manifest advertises
   `present-aspect-fit`, and the shell applies settings and per-title aspect/fit
-  changes live when listed.
+  changes live when listed; the primary core also handles `DISPLAY ASPECT`
+  through xemu patch 0268.
 - [x] Schedule librashader subframes for the CRT beam simulator on Core2:
   `xgrid2_preset.c` detects the beam preset path and counts the vblank's 2-8
   display refreshes per frame; while active Core2 sets xbased's subframe

@@ -189,7 +189,8 @@ See [Network play](Network-Play).
   aspect ratio and fit changes live through `DISPLAY ASPECT` when the manifest
   lists `present-aspect-fit`, and exclusive-fullscreen changes live through
   `WINDOW EXCLUSIVE` when it lists `exclusive-fullscreen-live`; the primary
-  core applies them on the next launch.
+  core applies aspect ratio and fit live too, while exclusive fullscreen is
+  launch-only there.
 - **Frame-rate overlay** - the core draws the presented frame rate and average
   present frame time over its picture. Applies live.
 - **Diagnostics Overlay** — the core draws the full diagnostics panel. Applies
@@ -219,10 +220,10 @@ See [Network play](Network-Play).
 - **Overscan** - -20% to 20%; positive crops every edge, negative adds a border.
 - **Crop left/right** - 0 to 96 console pixels per side.
 - **Crop top/bottom** - 0 to 72 console pixels per side.
-- **Aspect ratio** - Auto, Native, 4:3, 16:9; applies live on Core2 when its
-  manifest lists `present-aspect-fit`.
-- **Fit mode** - Scale, Center, Stretch; applies live on Core2 when its manifest
-  lists `present-aspect-fit`.
+- **Aspect ratio** - Auto, Native, 4:3, 16:9; applies live on both cores, with
+  Core2 requiring `present-aspect-fit` in its manifest.
+- **Fit mode** - Scale, Center, Stretch; applies live on both cores, with Core2
+  requiring `present-aspect-fit` in its manifest.
 - **AV pack** - HDTV, Composite, S-Video, SCART, VGA, RFU, None.
 - **Presentation filter** - Nearest, Bilinear, Scanlines, CRT mask, Sharp bilinear, CRT curved, Bicubic, Lanczos, Scale2x, CRT slot mask, CRT shadow mask, CAS, FSR 1.0; applied by
   the core.

@@ -2154,18 +2154,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             && (!string.Equals(previousAspectRatio, liveSettings.Graphics.AspectRatio, StringComparison.OrdinalIgnoreCase)
                 || !string.Equals(previousFit, liveSettings.Graphics.Fit, StringComparison.OrdinalIgnoreCase)))
         {
-            if (ActiveCoreFeatures.IsSecondaryCore && ActiveCoreFeatures.SupportsPresentAspectFit)
+            if (ActiveCoreFeatures.IsSecondaryCore && !ActiveCoreFeatures.SupportsPresentAspectFit)
             {
-                if (!_core.TrySetAspectFit(liveSettings.Graphics.AspectRatio, liveSettings.Graphics.Fit))
-                {
-                    AddLog(LogLevel.Info, "The aspect ratio and fit mode apply on the next launch for a running core.");
-                }
+                AddLog(LogLevel.Info, "The aspect ratio and fit mode apply on the next launch for a running core.");
             }
-            else if (!ActiveCoreFeatures.IsSecondaryCore)
-            {
-                AddLog(LogLevel.Info, "The aspect ratio and fit mode apply on the next launch for a separate core process.");
-            }
-            else
+            else if (!_core.TrySetAspectFit(liveSettings.Graphics.AspectRatio, liveSettings.Graphics.Fit))
             {
                 AddLog(LogLevel.Info, "The aspect ratio and fit mode apply on the next launch for a running core.");
             }
@@ -3082,12 +3075,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _ = _core.TrySetDownsample(effective.Graphics.Downsample);
         _ = _core.TrySetShaderPreset(effective.Graphics.ShaderPreset);
         _ = _core.TrySetShaderPresetParams(effective.Graphics.ShaderPresetParams);
+        if (ActiveCoreFeatures.SupportsPresentAspectFit)
+        {
+            _ = _core.TrySetAspectFit(effective.Graphics.AspectRatio, effective.Graphics.Fit);
+        }
         if (ActiveCoreFeatures.IsSecondaryCore)
         {
-            if (ActiveCoreFeatures.SupportsPresentAspectFit)
-            {
-                _ = _core.TrySetAspectFit(effective.Graphics.AspectRatio, effective.Graphics.Fit);
-            }
             if (ActiveCoreFeatures.SupportsExclusiveFullscreenLive)
             {
                 _ = _core.TrySetFullscreenExclusive(effective.Graphics.FullscreenExclusive);

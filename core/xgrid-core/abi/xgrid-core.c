@@ -965,6 +965,49 @@ int xgrid_internal_set_geometry(int integer_scale, int overscan)
     return xgrid_present_set_geometry(integer_scale, overscan);
 }
 
+/** Applies the aspect-ratio and fit-mode selection to the running presenter. */
+int xgrid_internal_present_aspect(int aspect, int fit)
+{
+    int aspect_value;
+    int fit_value;
+
+    switch (aspect) {
+    case 0:
+        aspect_value = CONFIG_DISPLAY_UI_ASPECT_RATIO_AUTO;
+        break;
+    case 1:
+        aspect_value = CONFIG_DISPLAY_UI_ASPECT_RATIO_NATIVE;
+        break;
+    case 2:
+        aspect_value = CONFIG_DISPLAY_UI_ASPECT_RATIO_4X3;
+        break;
+    case 3:
+        aspect_value = CONFIG_DISPLAY_UI_ASPECT_RATIO_16X9;
+        break;
+    default:
+        return -2;
+    }
+
+    switch (fit) {
+    case 0:
+        fit_value = CONFIG_DISPLAY_UI_FIT_SCALE;
+        break;
+    case 1:
+        fit_value = CONFIG_DISPLAY_UI_FIT_CENTER;
+        break;
+    case 2:
+        fit_value = CONFIG_DISPLAY_UI_FIT_STRETCH;
+        break;
+    default:
+        return -2;
+    }
+
+    __atomic_store(&g_config.display.ui.aspect_ratio, &aspect_value,
+                   __ATOMIC_RELAXED);
+    __atomic_store(&g_config.display.ui.fit, &fit_value, __ATOMIC_RELAXED);
+    return 0;
+}
+
 /** Selects per-edge picture cropping in console pixels. */
 int xgrid_internal_set_crop(int left, int right, int top, int bottom)
 {

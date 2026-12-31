@@ -111,10 +111,10 @@ Known platform limits:
   **Volume limit** changes live through `AUDIO VOLUME` when the manifest lists
   `audio-volume`; a backend change still applies on the next launch. The
   primary core also applies `AUDIO VOLUME` live.
-- Core2 applies aspect ratio and fit mode changes live through `DISPLAY ASPECT`
-  when its manifest lists `present-aspect-fit`, and exclusive-fullscreen
-  preference changes live through `WINDOW EXCLUSIVE` when it lists
-  `exclusive-fullscreen-live`.
+- Both cores apply aspect ratio and fit mode changes live through
+  `DISPLAY ASPECT` (Core2 requires `present-aspect-fit`), and Core2 applies
+  exclusive-fullscreen preference changes live through `WINDOW EXCLUSIVE` when
+  it lists `exclusive-fullscreen-live`.
 - Core2 boots the Xbox dashboard from its `xemu/hdd` folder with no disc when its
   manifest lists `dashboard` (patch 0038), accepts a live-inserted disc in the
   guest dashboard, and handles guest relaunches and returns to the dashboard in
