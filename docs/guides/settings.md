@@ -198,7 +198,7 @@ primary image editor.
 | **Crop left/right** | 0 to 96 px | Console pixels cut from each horizontal edge; the remaining picture fills its place without stretching. |
 | **Crop top/bottom** | 0 to 72 px | Console pixels cut from each vertical edge. |
 | **Start fullscreen** | on/off | The core's game window starts in its own fullscreen mode. |
-| **Exclusive fullscreen** | on/off | Uses a display-mode switch whenever the core enters fullscreen (startup, F11, Alt+Enter or the fullscreen command), falling back to borderless fullscreen if unavailable. Core2 supports it when its manifest lists `exclusive-fullscreen` and applies changes live for the next fullscreen entry when it lists `exclusive-fullscreen-live`. |
+| **Exclusive fullscreen** | on/off | Uses a display-mode switch whenever the core enters fullscreen (startup, F11, Alt+Enter or the fullscreen command), falling back to borderless fullscreen if unavailable. Applies live on both cores for the next fullscreen entry; Core2 requires `exclusive-fullscreen` and `exclusive-fullscreen-live` in its manifest. |
 | **Aspect ratio** | Auto, Native, 4:3, 16:9 | How the core fits the picture inside its window. Applies live on both cores; Core2 requires `present-aspect-fit` in its manifest. |
 | **Fit mode** | Scale, Center, Stretch | Scale preserves aspect; center uses a centered 1:1-pixel fit; stretch fills the window. Applies live on both cores; Core2 requires `present-aspect-fit` in its manifest. |
 | **AV pack** | HDTV, Composite, S-Video, SCART, VGA, RFU, None | The video output the console reports to the guest. HDTV is the default and recommended setting; some titles do not produce a picture with VGA. |

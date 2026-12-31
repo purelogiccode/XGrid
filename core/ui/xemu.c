@@ -632,7 +632,10 @@ static void set_full_screen(struct xemu_console *scon, bool set)
     if (gui_fullscreen) {
         const SDL_DisplayMode *mode = NULL;
         SDL_DisplayMode **modes = NULL;
-        if (g_config.display.window.fullscreen_exclusive) {
+        bool exclusive;
+        __atomic_load(&g_config.display.window.fullscreen_exclusive, &exclusive,
+                      __ATOMIC_RELAXED);
+        if (exclusive) {
             SDL_DisplayID display = SDL_GetDisplayForWindow(scon->real_window);
             if (display) {
                 int num_modes = 0;

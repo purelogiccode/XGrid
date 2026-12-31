@@ -472,7 +472,8 @@ return `ERR` with a stable status so the shell can degrade cleanly.
   `exclusive-fullscreen` and `exclusive-fullscreen-live`, Settings and per-title
   tuning keep **Exclusive fullscreen** for Core2 only when listed, and host,
   launch-plan and shell tests cover parsing, argument mapping, live updates and
-  manifest gating; a live smoke verifies startup and runtime fullscreen
+  manifest gating; the primary core also handles `WINDOW EXCLUSIVE` through
+  xemu patch 0269. A live smoke verifies startup and runtime fullscreen
   toggling, attempting the exclusive mode switch and exercising the borderless
   fallback when the display rejects the driver's mode change.
 - [x] Map aspect ratio and fit mode to Core2: `--aspect` accepts `native`

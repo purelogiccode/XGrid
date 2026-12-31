@@ -1211,6 +1211,21 @@ static bool control_parse_command(char **parts, int count,
         request->result = XGRID_CONTROL_RESULT_PLAIN;
         return true;
     }
+    if (strcmp(parts[0], "WINDOW") == 0 && count == 3 &&
+        strcmp(parts[1], "EXCLUSIVE") == 0) {
+        char *end = NULL;
+        long mode = g_ascii_strtoll(parts[2], &end, 10);
+
+        if (end == parts[2] || *end != '\0' || mode < 0 || mode > 1) {
+            return false;
+        }
+
+        request->id = XGRID_CMD_WINDOW_EXCLUSIVE;
+        request->argc = 1;
+        request->args[0] = (int32_t)mode;
+        request->result = XGRID_CONTROL_RESULT_PLAIN;
+        return true;
+    }
 
     return false;
 }

@@ -548,6 +548,15 @@ static int xgrid_cmd_window_fullscreen(void *opaque,
     return XGRID_STATUS_OK;
 }
 
+static int xgrid_cmd_window_exclusive(void *opaque,
+                                      const XGridCommand *command,
+                                      XGridCommandResult *result)
+{
+    (void)opaque;
+    result->value = xgrid_internal_set_fullscreen_exclusive(command->args[0]);
+    return XGRID_STATUS_OK;
+}
+
 static int xgrid_cmd_config_reset(void *opaque, const XGridCommand *command,
                                   XGridCommandResult *result)
 {
@@ -1217,6 +1226,9 @@ void xgrid_commands_register(XGridCommandRegistry *registry)
     (void)xgrid_command_registry_register(registry, XGRID_CMD_WINDOW_FULLSCREEN,
                                  "WINDOW", 1, 1,
                                  xgrid_cmd_window_fullscreen);
+    (void)xgrid_command_registry_register(registry, XGRID_CMD_WINDOW_EXCLUSIVE,
+                                 "WINDOW", 1, 1,
+                                 xgrid_cmd_window_exclusive);
 
     (void)xgrid_command_registry_register(registry, XGRID_CMD_RECORD_START,
                                           "RECORD", 2, 3,

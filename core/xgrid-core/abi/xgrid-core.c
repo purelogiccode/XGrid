@@ -1731,6 +1731,16 @@ int xgrid_internal_set_fullscreen(int mode)
     return xemu_request_fullscreen(mode) ? 0 : -1;
 }
 
+/** Updates whether future fullscreen entries use exclusive display modes. */
+int xgrid_internal_set_fullscreen_exclusive(int exclusive)
+{
+    bool value = exclusive != 0;
+
+    __atomic_store(&g_config.display.window.fullscreen_exclusive, &value,
+                   __ATOMIC_RELAXED);
+    return 0;
+}
+
 /** Queues attachment of a memory-unit image. */
 int xgrid_internal_xmu_attach(int player, int slot,
                                             const char *path)

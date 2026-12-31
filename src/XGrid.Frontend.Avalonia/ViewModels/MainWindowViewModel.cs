@@ -2166,18 +2166,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
         if (IsRunning && previousFullscreenExclusive != liveSettings.Graphics.FullscreenExclusive)
         {
-            if (ActiveCoreFeatures.IsSecondaryCore && ActiveCoreFeatures.SupportsExclusiveFullscreenLive)
+            if (ActiveCoreFeatures.IsSecondaryCore && !ActiveCoreFeatures.SupportsExclusiveFullscreenLive)
             {
-                if (!_core.TrySetFullscreenExclusive(liveSettings.Graphics.FullscreenExclusive))
-                {
-                    AddLog(LogLevel.Info, "Exclusive fullscreen applies on the next launch for a running core.");
-                }
+                AddLog(LogLevel.Info, "Exclusive fullscreen applies on the next launch for a running core.");
             }
-            else if (!ActiveCoreFeatures.IsSecondaryCore)
-            {
-                AddLog(LogLevel.Info, "Exclusive fullscreen applies on the next launch for a separate core process.");
-            }
-            else
+            else if (!_core.TrySetFullscreenExclusive(liveSettings.Graphics.FullscreenExclusive))
             {
                 AddLog(LogLevel.Info, "Exclusive fullscreen applies on the next launch for a running core.");
             }
@@ -3079,12 +3072,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         {
             _ = _core.TrySetAspectFit(effective.Graphics.AspectRatio, effective.Graphics.Fit);
         }
+        if (ActiveCoreFeatures.SupportsExclusiveFullscreenLive)
+        {
+            _ = _core.TrySetFullscreenExclusive(effective.Graphics.FullscreenExclusive);
+        }
         if (ActiveCoreFeatures.IsSecondaryCore)
         {
-            if (ActiveCoreFeatures.SupportsExclusiveFullscreenLive)
-            {
-                _ = _core.TrySetFullscreenExclusive(effective.Graphics.FullscreenExclusive);
-            }
             string presentMode = Core2LivePresentMode(
                 effective.Graphics,
                 ActiveCoreFeatures.SupportsAdvancedPresentModes);

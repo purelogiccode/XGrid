@@ -179,7 +179,9 @@ and omits the flags for a manifest without it. Core2 maps fullscreen entry to SD
 (manifest feature `exclusive-fullscreen`) selects the display's largest mode
 through `SDL_SetWindowFullscreenMode()`, falling back to borderless fullscreen
 when the mode or switch is unavailable; the same path serves startup, F11,
-Alt+Enter and `WINDOW FULLSCREEN`. Core2's brightness, contrast, saturation and gamma use the same
+Alt+Enter and `WINDOW FULLSCREEN`. Both cores accept `WINDOW EXCLUSIVE 0|1`
+for the next fullscreen entry (Core2 gates it on `exclusive-fullscreen-live`;
+the primary core applies the preference atomically, xemu patch 0269). Core2's brightness, contrast, saturation and gamma use the same
 formulas as the primary core's final-blit adjustment through xbased's
 calibration curve (patch 0013). Core2 passes the shell's aspect ratio and fit
 mode with `--aspect auto|native|4:3|16:9` and `--fit scale|center|stretch`;

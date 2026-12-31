@@ -970,7 +970,10 @@ refresh readout uses `SDL_GetWindowFullscreenMode()` while fullscreen so frame
 pacing follows the switched mode. `WINDOW EXCLUSIVE 0|1` updates that
 preference live for the next fullscreen entry through an atomic read by the
 main loop; the manifest advertises `exclusive-fullscreen-live`, and the shell
-applies settings and per-title changes live when listed. `XGridCore2HostTests`
+applies settings and per-title changes live when listed. The primary core also
+implements `WINDOW EXCLUSIVE` by atomically updating
+`g_config.display.window.fullscreen_exclusive`, read atomically in
+`set_full_screen()` (xemu patch 0269). `XGridCore2HostTests`
 covers the CLI flag and parser, the launch plan clears the option when a Core2
 manifest omits the feature, and Settings/per-title tuning keep the control only
 when the manifest lists it; a live smoke verifies startup and runtime fullscreen
