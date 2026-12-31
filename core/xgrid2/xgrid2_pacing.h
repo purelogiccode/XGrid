@@ -22,6 +22,21 @@ uint32_t xgrid2_frame_limit_resolve(int configured, uint32_t display_hz);
 uint64_t xgrid2_present_interval_ns(int configured, uint32_t display_hz,
                                     unsigned speed);
 
+/** Accumulated presentation lateness for one core run. */
+typedef struct Xgrid2PresentStats {
+    uint64_t late_count;
+    uint32_t late_max_us;
+} Xgrid2PresentStats;
+
+/** Converts a presentation lateness in nanoseconds to the wire microseconds. */
+uint32_t xgrid2_present_late_us(uint64_t late_ns);
+
+/** Clears the accumulated presentation lateness. */
+void xgrid2_present_stats_reset(Xgrid2PresentStats *stats);
+
+/** Records one late presentation; zero or sub-microsecond lateness is ignored. */
+void xgrid2_present_stats_note(Xgrid2PresentStats *stats, uint64_t late_ns);
+
 #ifdef __cplusplus
 }
 #endif

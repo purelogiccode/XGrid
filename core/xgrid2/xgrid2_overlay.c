@@ -146,6 +146,8 @@ static const char *overlay_audio_name(uint32_t mode)
         return "exclusive";
     case 3:
         return "silent";
+    case 4:
+        return "sdl";
     default:
         return "none";
     }

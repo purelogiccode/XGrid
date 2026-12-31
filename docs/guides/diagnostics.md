@@ -27,9 +27,10 @@ While a machine runs, the Activity header also shows the core's live
 diagnostics: XBE title ID, guest flip rate, last frame time, total flips, draw
 calls, emulated VRAM and the monitor refresh rate, plus the configured and
 resolved frame-rate limits. Separate lines show shader and pipeline cache hits,
-misses, last compile times and evictions, and the WASAPI audio mode, frequency,
-buffer length, engine period, queued frames and underruns. The counters come
-from the core's own profiling state;
+misses, last compile times and evictions, and the audio backend mode (WASAPI
+for the primary core, SDL for Core2), frequency, buffer length, engine or
+callback period, queued frames and underruns. The counters come from the core's
+own profiling state;
 the shell does not sample the picture. The core serves them over the control
 channel, and older core builds leave the lines hidden. A final line
 shows the shell's host-load sample: whole-host CPU, shell process CPU share,

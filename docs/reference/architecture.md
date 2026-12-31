@@ -480,7 +480,7 @@ uint32 draw_calls     draw calls in the last guest frame
 uint32 vram_bytes     emulated VRAM size
 uint32 title_id       running XBE title ID, zero before it is known
 uint32 reserved       zero
-uint32 audio_mode     WASAPI mode: 0 none, 1 shared, 2 exclusive, 3 silent
+uint32 audio_mode     0 none, 1 WASAPI shared, 2 WASAPI exclusive, 3 WASAPI silent, 4 SDL (Core2)
 uint32 audio_buffer_frames
 uint32 audio_frequency
 uint32 audio_padding_frames
@@ -502,9 +502,13 @@ input delivery latency window (sample count plus p50/p95/p99/max/last). The
 extended layout is version 11 at 264 bytes; counters wider than the wire fields
 saturate at their 32-bit maximum rather than wrapping.
 
-The counters come from the core's frame and NV2A profiling state. The shell
-reads them for the Activity page and headless reports; it
-never samples the picture. Both hosts use the same `STATS` command.
+The counters come from the core's frame, NV2A and audio profiling state. The
+shell reads them for the Activity page and headless reports; it never samples
+the picture. Both hosts use the same `STATS` command. Core2 fills its `STATS`
+snapshot from xbased's APU output ring (mode 4, SDL, with buffer, queued,
+period and underrun counters), its own presented-frame cadence window and input
+latency window, and its presentation deadline lateness; its audio line is
+labelled SDL rather than WASAPI.
 `STATS_SUBSCRIBE` selects a core-side tick interval; the shell refreshes on the
 resulting `stats tick` event instead of polling on a fixed UI timer, keeping
 only the newest tick per monitor batch for one `STATS` read and formatting the

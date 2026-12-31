@@ -18,8 +18,9 @@ runs, the header also shows the guest title ID, flip rate, frame time, flips, dr
 monitor refresh rate, the configured and resolved frame-rate limits and the
 active Vulkan presentation/HDR mode from the core's profiling state. Separate
 lines show shader and pipeline cache hits, misses, last compile time and
-evictions, plus WASAPI mode, frequency, buffer length, engine period, queued
-frames and underruns. A final line shows whole-host CPU, the shell process CPU
+evictions, plus audio backend mode (WASAPI for the primary core, SDL for
+Core2), frequency, buffer length, engine or callback period, queued frames and
+underruns. A final line shows whole-host CPU, the shell process CPU
 share, its thread count and working set. **Severity** and **category** filters narrow
 the list. **Copy selected** copies only the selected lines, **Copy all** copies
 every visible line, **Open log folder** opens the rolling logs and **Export

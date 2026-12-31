@@ -59,6 +59,10 @@ console's stereo fold. Video recordings remain stereo.
   server name.
 - Auto, Core Audio, SDL, Null and WAV use the system default.
 
+With Core2 selected, the Activity page reports the SDL output ring's frequency,
+buffer frames and duration, callback period, queued frames and underrun count
+while a game runs.
+
 The device name cannot contain a comma.
 
 ## In-game custom soundtracks

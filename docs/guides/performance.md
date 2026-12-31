@@ -16,8 +16,9 @@ Open **Activity** while the console runs. The header carries live lines:
   lateness, the monitor refresh rate, the active Vulkan presentation and HDR
   modes, draw calls, cache counters, VRAM, the renderer and audio counters.
   The cache line shows shader and pipeline hits, misses, last compile time and
-  LRU evictions; the audio line shows WASAPI mode, frequency, buffer length,
-  engine period, queued frames and underruns; the input line shows the rolling
+  LRU evictions; the audio line shows the backend mode (WASAPI on the primary
+  core, SDL on Core2), frequency, buffer length, engine or callback period,
+  queued frames and underruns; the input line shows the rolling
   shell-to-controller input delivery latency p50/p95/p99/max and sample count
   once any pad update has been polled; the primary line also shows the
   configured frame-rate limit and its resolved value when Auto is active.

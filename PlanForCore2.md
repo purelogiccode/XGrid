@@ -187,7 +187,11 @@ return `ERR` with a stable status so the shell can degrade cleanly.
   over both transports while rejecting machine commands. The Windows CLANG64
   manifest and the Linux CMake build include the same sources.
 - [x] Statistics and events: `STATS`, `STATS_SUBSCRIBE`, `STATS_EXT`, `EVENTS`,
-  `DIAGNOSTICS` with the shell's binary/text layouts.
+  `DIAGNOSTICS` with the shell's binary/text layouts. `STATS` reports Core2's
+  SDL output ring as audio mode 4 (buffer, queued, callback period and
+  underrun counters from xbased patch 0036) and counts late presentations from
+  its own pacing deadlines, so Activity, overlays and headless reports show
+  accurate Core2 audio and lateness diagnostics.
 - [x] Runtime settings and `CONFIG`: Core2 compiles the shared
   `core/xgrid-core/settings/xgrid-settings.c` resolver through the
   `core/xgrid2/xgrid-core-compat` shim (with an `xgrid_event_emit` bridge into

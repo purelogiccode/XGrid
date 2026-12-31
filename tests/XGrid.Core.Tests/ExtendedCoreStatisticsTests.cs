@@ -153,6 +153,8 @@ public sealed class ExtendedCoreStatisticsTests
         Assert.Equal("immediate", new ExtendedCoreStatistics { PresentMode = 3 }.PresentModeText);
         Assert.Equal("vrr", new ExtendedCoreStatistics { PresentMode = 4 }.PresentModeText);
         Assert.Equal(string.Empty, new ExtendedCoreStatistics().PresentModeText);
+        Assert.Equal("sdl", new ExtendedCoreStatistics { AudioMode = 4 }.AudioModeText);
+        Assert.Equal("sdl", new CoreStatistics { AudioMode = 4 }.AudioModeText);
         Assert.Equal("SDR", new ExtendedCoreStatistics().HdrModeText);
         Assert.Equal("HDR10", new ExtendedCoreStatistics { HdrMode = 1 }.HdrModeText);
         Assert.Equal("scRGB", new ExtendedCoreStatistics { HdrMode = 2 }.HdrModeText);

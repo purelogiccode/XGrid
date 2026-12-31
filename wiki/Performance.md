@@ -17,7 +17,8 @@ graph (Standard) or both a frame-time and frame-rate graph (Full) to
 diagnostics; **Overlay corner**, **scale**, **opacity**, **update interval**
 and **margin** place the panel. The same counters and host load appear in the
 Activity header, including shader and pipeline cache hits, misses, compile time
-and evictions, WASAPI buffer/period/queued/underrun counters, the rolling
+and evictions, audio buffer/period/queued/underrun counters (WASAPI on the
+primary core, SDL on Core2), the rolling
 shell-to-controller input delivery latency line and the resolved frame-rate
 limit. Input delivery latency measures the time from the shell publishing a
 changed pad record to the core polling it into the emulated controller,

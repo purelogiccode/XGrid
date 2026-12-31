@@ -47,6 +47,7 @@
 #include "native/cpu/cpu_pace.h"
 #include "native/core/vm.h"
 #include "native/core/xdvdfs.h"
+#include "native/dev/apu/out_stats.h"
 #include "native/dev/dev.h"
 #include "native/dev/usb.h"
 #include "native/hle/hle_native.h"
@@ -345,15 +346,44 @@ static void disc_probe_hook(void *opaque, int kind, const char *path)
             : "The game asked for a file that is not on this disc.");
 }
 
+static pthread_mutex_t g_present_stats_lock = PTHREAD_MUTEX_INITIALIZER;
+static Xgrid2PresentStats g_present_stats;
+
+static void present_stats_reset(void)
+{
+    pthread_mutex_lock(&g_present_stats_lock);
+    xgrid2_present_stats_reset(&g_present_stats);
+    pthread_mutex_unlock(&g_present_stats_lock);
+}
+
+static void present_stats_note(uint64_t late_ns)
+{
+    if (late_ns == 0) {
+        return;
+    }
+    pthread_mutex_lock(&g_present_stats_lock);
+    xgrid2_present_stats_note(&g_present_stats, late_ns);
+    pthread_mutex_unlock(&g_present_stats_lock);
+}
+
+static void present_stats_snapshot(Xgrid2PresentStats *out)
+{
+    pthread_mutex_lock(&g_present_stats_lock);
+    *out = g_present_stats;
+    pthread_mutex_unlock(&g_present_stats_lock);
+}
+
 static void present_pace_reset(void)
 {
     g_present_next_ns = 0;
     g_present_interval_ns = 0;
 }
 
-static bool present_pace_due(bool beam_active, uint64_t *wait_ns)
+static bool present_pace_due(bool beam_active, uint64_t *wait_ns,
+                             uint64_t *late_ns)
 {
     *wait_ns = 0;
+    *late_ns = 0;
     const int limit = beam_active ? XGRID2_FRAME_LIMIT_AUTO
                                   : atomic_load(&g_frame_rate_limit);
     const unsigned speed = beam_active ? 1u : (unsigned)atomic_load(&g_speed_cur);
@@ -375,8 +405,10 @@ static bool present_pace_due(bool beam_active, uint64_t *wait_ns)
         *wait_ns = g_present_next_ns - now;
         return false;
     }
-    if (atomic_load(&g_frame_skip) && now >= g_present_next_ns &&
-        now - g_present_next_ns >= interval) {
+    if (now > g_present_next_ns) {
+        *late_ns = now - g_present_next_ns;
+    }
+    if (atomic_load(&g_frame_skip) && now - g_present_next_ns >= interval) {
         g_present_next_ns = now;
     }
     return true;
@@ -1211,8 +1243,20 @@ static void fill_stats(XGridCoreStatsEx *stats)
     }
     stats->vram_bytes = g_ram_mb << 20;
     stats->title_id = atomic_load(&g_title_id);
-    stats->audio_mode = SDL_GetCurrentAudioDriver() != NULL ? 1u : 0u;
-    stats->audio_frequency = 48000;
+    NcAudioStats audio;
+    nc_audio_get_stats(&audio);
+    if (audio.active && SDL_GetCurrentAudioDriver() != NULL) {
+        stats->audio_mode = 4u; /* SDL output */
+        stats->audio_frequency = 48000;
+        stats->audio_buffer_frames = audio.buffer_frames;
+        stats->audio_padding_frames = audio.queued_frames;
+        stats->audio_period_frames = audio.period_frames;
+        stats->audio_underruns = audio.underruns;
+    }
+    Xgrid2PresentStats present;
+    present_stats_snapshot(&present);
+    stats->present_late_count = xgrid_stats_saturate_u32(present.late_count);
+    stats->present_late_max_us = present.late_max_us;
     stats->display_hz = atomic_load(&g_display_hz);
     stats->present_mode = hle_present_get_present_mode();
     stats->hdr_mode = hle_present_get_hdr_mode();
@@ -3937,6 +3981,7 @@ static bool core_launch_run(int fd, const char *load_path, char *err,
     atomic_store(&g_input_hook_last_ns, 0);
     input_reset_runtime();
     present_pace_reset();
+    present_stats_reset();
     nc_present_run_reload_reset();
     pthread_mutex_lock(&g_cadence_lock);
     g_cadence_count = 0;
@@ -4884,8 +4929,12 @@ int main(int argc, char *argv[])
         if (g_win.width > 0) {
             overlay_runtime_update();
             uint64_t wait_ns = 0;
-            if (present_pace_due(g_preset_subframes > 1, &wait_ns)) {
+            uint64_t late_ns = 0;
+            if (present_pace_due(g_preset_subframes > 1, &wait_ns, &late_ns)) {
                 presented = nc_present_frame(&g_win);
+                if (presented) {
+                    present_stats_note(late_ns);
+                }
                 present_pace_after(presented);
                 if (!presented) {
                     SDL_Delay(8);

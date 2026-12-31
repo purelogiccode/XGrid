@@ -97,6 +97,29 @@ public sealed class CoreStatisticsTextTests
     }
 
     [Fact]
+    public void FormatAudio_ShowsSdlBackendForCore2()
+    {
+        var stats = new ExtendedCoreStatistics
+        {
+            AudioMode = 4,
+            AudioFrequency = 48000,
+            AudioBufferFrames = 12288,
+            AudioPaddingFrames = 1024,
+            AudioPeriodFrames = 512,
+            AudioUnderruns = 3,
+        };
+
+        string text = CoreStatisticsText.FormatAudio(stats);
+
+        Assert.Contains("Audio · SDL · 48 kHz", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("WASAPI", text, StringComparison.Ordinal);
+        Assert.Contains("12288 frames (256.0 ms)", text, StringComparison.Ordinal);
+        Assert.Contains("period 10.7 ms", text, StringComparison.Ordinal);
+        Assert.Contains("1024/12288 queued", text, StringComparison.Ordinal);
+        Assert.Contains("3 underruns", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void FormatInput_ShowsDeliveryPercentilesWhenSamplesExist()
     {
         Assert.Equal(string.Empty, CoreStatisticsText.FormatInput(new ExtendedCoreStatistics()));

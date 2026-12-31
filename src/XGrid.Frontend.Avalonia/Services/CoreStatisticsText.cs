@@ -45,9 +45,9 @@ internal static class CoreStatisticsText
             $"Cache · shader {stats.ShaderCacheHits} hit / {stats.ShaderCacheMisses} miss / {stats.ShaderCompileMilliseconds:0.0} ms · pipeline {stats.PipelineCacheHits} hit / {stats.PipelineCacheMisses} miss / {stats.PipelineCompileMilliseconds:0.0} ms · evictions {stats.ShaderCacheEvictions} shader, {stats.PipelineCacheEvictions} pipeline");
     }
 
-    /// <summary>Formats the WASAPI buffer, period and underrun counters.</summary>
+    /// <summary>Formats the audio buffer, period and underrun counters.</summary>
     /// <param name="stats">Core snapshot.</param>
-    /// <returns>One compact Activity line, or an empty string when the audio backend does not report WASAPI statistics.</returns>
+    /// <returns>One compact Activity line, or an empty string when the core reports no audio statistics.</returns>
     internal static string FormatAudio(ExtendedCoreStatistics stats)
     {
         if (stats.AudioModeText.Length == 0)
@@ -63,9 +63,12 @@ internal static class CoreStatisticsText
                 CultureInfo.InvariantCulture,
                 $" · period {stats.AudioPeriodFrames * 1000.0 / stats.AudioFrequency:0.0} ms")
             : string.Empty;
+        string backend = stats.AudioMode == 4
+            ? "SDL"
+            : "WASAPI " + stats.AudioModeText;
         return string.Create(
             CultureInfo.InvariantCulture,
-            $"Audio · WASAPI {stats.AudioModeText} · {stats.AudioFrequency / 1000.0:0.#} kHz · {stats.AudioBufferFrames} frames ({bufferMs:0.0} ms){period} · {stats.AudioPaddingFrames}/{stats.AudioBufferFrames} queued · {stats.AudioUnderruns} underruns");
+            $"Audio · {backend} · {stats.AudioFrequency / 1000.0:0.#} kHz · {stats.AudioBufferFrames} frames ({bufferMs:0.0} ms){period} · {stats.AudioPaddingFrames}/{stats.AudioBufferFrames} queued · {stats.AudioUnderruns} underruns");
     }
 
     /// <summary>Formats the shell-to-controller input delivery latency window.</summary>

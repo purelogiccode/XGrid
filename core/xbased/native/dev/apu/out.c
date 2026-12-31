@@ -95,6 +95,8 @@ static struct {
     /* the stream's shape as opened (the process's, with the stream) */
     int open_channels, open_samples;
     int fine;                /* nc_speed_fine as the stream plays it */
+    bool primed;             /* a full callback has armed underrun counting */
+    uint64_t callbacks_total, short_callbacks_total;
 } g_out = { .mu = PTHREAD_MUTEX_INITIALIZER };
 
 /* SDL follows the default device itself (a headset plugged in, the default
@@ -542,6 +544,33 @@ void apu_out_stats(uint32_t *callbacks, uint32_t *short_callbacks)
     *short_callbacks = apu_xchg(&g_out.short_callbacks, 0);
 }
 
+void nc_audio_get_stats(NcAudioStats *out)
+{
+    if (out == NULL) {
+        return;
+    }
+    memset(out, 0, sizeof(*out));
+    if (!__atomic_load_n(&g_out.live, __ATOMIC_ACQUIRE) || g_out.cap == 0) {
+        return;
+    }
+    const int channels =
+        __atomic_load_n(&g_apu_out_channels, __ATOMIC_RELAXED) == 6 ? 6 : 2;
+    const uint32_t frame_bytes = (uint32_t)(2 * channels);
+    const uint32_t capacity = g_out.cap;
+    const int queued = apu_out_queued();
+    const int takes = apu_out_takes();
+    out->active = true;
+    out->channels = channels;
+    out->buffer_frames = capacity / frame_bytes;
+    out->queued_frames =
+        (uint32_t)(queued > 0 ? queued : 0) / frame_bytes;
+    out->period_frames = takes > 0
+                             ? (uint32_t)takes / frame_bytes
+                             : (uint32_t)(g_out.samples > 0 ? g_out.samples : 0);
+    out->underruns =
+        __atomic_load_n(&g_out.short_callbacks_total, __ATOMIC_RELAXED);
+}
+
 /* One callback's worth: what the ring has, the rest silence (a short
  * callback). It never waits: the callback runs on the device's real-time
  * thread, and the frame thread keeps two to four times what the device takes
@@ -563,9 +592,16 @@ static void fill(uint8_t *stream, int bytes)
     took(bytes);
     const int n = pop(stream, bytes);
     apu_inc(&g_out.callbacks);
+    __atomic_fetch_add(&g_out.callbacks_total, 1, __ATOMIC_RELAXED);
     if (n < bytes) {
         apu_inc(&g_out.short_callbacks);
+        if (__atomic_load_n(&g_out.primed, __ATOMIC_ACQUIRE)) {
+            __atomic_fetch_add(&g_out.short_callbacks_total, 1,
+                               __ATOMIC_RELAXED);
+        }
         memset(stream + n, 0, (size_t)(bytes - n));
+    } else {
+        __atomic_store_n(&g_out.primed, true, __ATOMIC_RELEASE);
     }
     wav_write(stream, bytes);
     rec_write(stream, bytes);
@@ -689,6 +725,8 @@ int apu_out_open(int capacity_bytes, int samples, pthread_cond_t *wake)
     g_out.cap = (uint32_t)capacity_bytes;
     g_out.samples = samples;
     g_out.wake = wake;
+    g_out.primed = false;
+    g_out.callbacks_total = g_out.short_callbacks_total = 0;
 
     pthread_mutex_lock(&g_out.mu);
     if (g_sdl && (g_out.open_channels != g_apu_out_channels || g_out.open_samples != samples)) {
@@ -818,6 +856,8 @@ void apu_out_end(void)
     g_out.samples = 0;
     g_out.wake = NULL;
     g_out.callbacks = g_out.short_callbacks = 0;
+    g_out.primed = false;
+    g_out.callbacks_total = g_out.short_callbacks_total = 0;
     g_out.takes = g_out.took = g_out.times = 0;
     g_out.took_us = 0;
     g_out.measured = false;

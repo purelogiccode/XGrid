@@ -29,6 +29,7 @@
 #include "native/dev/apu/fpconv.h"
 #include "native/dev/apu/vp/vp.h"
 #include "native/dev/apu/dsp/gp_ep.h"
+#include "native/dev/apu/out_stats.h"
 
 #define GET_MASK(v, mask) (((v) & (mask)) >> ctz32(mask))
 

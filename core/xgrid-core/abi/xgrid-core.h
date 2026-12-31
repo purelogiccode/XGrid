@@ -85,7 +85,7 @@ typedef struct XGridCoreStats {
     uint32_t vram_bytes;    /* emulated VRAM size */
     uint32_t title_id;      /* running XBE title ID, 0 when unknown */
     uint32_t reserved;      /* zero */
-    uint32_t audio_mode;    /* XGridAudioMode: 0 none, 1 shared, 2 exclusive, 3 silent */
+    uint32_t audio_mode;    /* 0 none, 1 WASAPI shared, 2 WASAPI exclusive, 3 WASAPI silent, 4 SDL */
     uint32_t audio_buffer_frames;
     uint32_t audio_frequency;
     uint32_t audio_padding_frames;
@@ -120,7 +120,7 @@ typedef struct XGridCoreStatsEx {
     uint32_t draw_calls;
     uint32_t vram_bytes;
     uint32_t title_id;
-    uint32_t audio_mode;
+    uint32_t audio_mode;    /* 0 none, 1 WASAPI shared, 2 WASAPI exclusive, 3 WASAPI silent, 4 SDL */
     uint32_t audio_buffer_frames;
     uint32_t audio_frequency;
     uint32_t audio_padding_frames;

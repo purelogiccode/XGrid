@@ -1089,13 +1089,15 @@ them immediately, and diagnostics export formats the stored snapshot on demand.
 Stats ticks are flow control and are not written to the rolling log.
 
 The original 56-byte snapshot carries guest flips, flip rate, last frame time,
-draw calls, VRAM size, the running XBE title ID and the WASAPI mode, buffer
-size, frequency, queued frames and underrun count. The extended snapshot keeps
+draw calls, VRAM size, the running XBE title ID and the audio mode, buffer
+size, frequency, queued frames and underrun count. Mode 4 is Core2's SDL output
+ring (xbased patch 0036 adds `nc_audio_get_stats()`); the primary core keeps
+WASAPI modes 1-3. The extended snapshot keeps
 those fields and adds p50/p95/p99/max guest frame times, a p99-derived 1% low,
 present-late count and worst lateness, the last capture path's total, readback
 and encode time, the last GL shader/program and Vulkan shader/pipeline compile
 times, shader and pipeline cache hits, misses and evictions, the recording queue
-depth and dropped frames, the negotiated WASAPI shared-mode engine period, the
+depth and dropped frames, the negotiated audio engine/callback period, the
 monitor refresh rate, the resolved Vulkan presentation mode after fallback and
 the active HDR mode, the configured frame-rate limit (`-1` Auto, `0` unlimited,
 `1..1000`) and its resolved effective limit, texture uploads,

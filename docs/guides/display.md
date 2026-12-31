@@ -483,8 +483,8 @@ the launch environment (`XGRID_*_OVERLAY`, `XGRID_OVERLAY_*`) and applies live
 - **Diagnostics Overlay** adds configured and resolved frame-rate limits, guest
   and output rates, guest frame times with p95/p99 and a 1% low, present
   lateness, draw calls, shader/pipeline cache hits, misses, compile times and
-  evictions, VRAM, the renderer, the WASAPI mode, format, buffer length, engine
-  period, queued frames and underruns, texture uploads, surface download/upload
+  evictions, VRAM, the renderer, the audio mode, format, buffer length, engine
+  or callback period, queued frames and underruns, texture uploads, surface download/upload
   traffic and surface-to-texture fallbacks.
 - **Stats Overlay** is the 5DO-style performance panel at the top left: presented
   and target rate, guest rate, display refresh and presentation/HDR mode, late

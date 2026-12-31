@@ -31,19 +31,19 @@ public struct CoreStatistics
     /// <summary>Reserved for a later layout revision; always zero.</summary>
     public uint Reserved;
 
-    /// <summary>WASAPI mode: 0 none, 1 shared, 2 exclusive, 3 silent.</summary>
+    /// <summary>Audio output mode: 0 none, 1 WASAPI shared, 2 WASAPI exclusive, 3 WASAPI silent, 4 SDL.</summary>
     public uint AudioMode;
 
-    /// <summary>WASAPI render buffer size in frames.</summary>
+    /// <summary>Audio render buffer size in frames.</summary>
     public uint AudioBufferFrames;
 
-    /// <summary>WASAPI render frequency in Hz.</summary>
+    /// <summary>Audio render frequency in Hz.</summary>
     public uint AudioFrequency;
 
-    /// <summary>Frames currently queued in the WASAPI buffer.</summary>
+    /// <summary>Frames currently queued in the audio buffer.</summary>
     public uint AudioPaddingFrames;
 
-    /// <summary>WASAPI underruns since the voice opened.</summary>
+    /// <summary>Audio underruns since the voice opened.</summary>
     public ulong AudioUnderruns;
 
     /// <summary>Gets the title ID as eight uppercase hex digits, or <c>--------</c>.</summary>
@@ -51,12 +51,13 @@ public struct CoreStatistics
         ? "--------"
         : TitleId.ToString("X8", CultureInfo.InvariantCulture);
 
-    /// <summary>Gets the WASAPI mode label, or an empty string for no audio.</summary>
+    /// <summary>Gets the audio mode label, or an empty string for no audio.</summary>
     public readonly string AudioModeText => AudioMode switch
     {
         1 => "shared",
         2 => "exclusive",
         3 => "silent",
+        4 => "sdl",
         _ => string.Empty,
     };
 

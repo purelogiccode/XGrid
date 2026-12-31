@@ -1302,6 +1302,29 @@ static void test_pacing(void)
     CHECK(xgrid2_present_interval_ns(600, 60, 4) == 1000000000ull / 1000u);
     CHECK(xgrid2_present_interval_ns(30, 60, 0) == 1000000000ull / 30u);
     CHECK(xgrid2_present_interval_ns(-1, 0, 1) == 1000000000ull / 60u);
+
+    CHECK(xgrid2_present_late_us(0) == 0u);
+    CHECK(xgrid2_present_late_us(999) == 0u);
+    CHECK(xgrid2_present_late_us(1000) == 1u);
+    CHECK(xgrid2_present_late_us(UINT64_MAX) == UINT32_MAX);
+    Xgrid2PresentStats present;
+    memset(&present, 0, sizeof(present));
+    xgrid2_present_stats_reset(&present);
+    xgrid2_present_late_us(0);
+    xgrid2_present_stats_reset(NULL);
+    xgrid2_present_stats_note(NULL, 1000000);
+    xgrid2_present_stats_note(&present, 999);
+    CHECK(present.late_count == 0 && present.late_max_us == 0);
+    xgrid2_present_stats_note(&present, 1500);
+    CHECK(present.late_count == 1 && present.late_max_us == 1);
+    xgrid2_present_stats_note(&present, 12500000);
+    CHECK(present.late_count == 2 && present.late_max_us == 12500);
+    xgrid2_present_stats_note(&present, 2000);
+    CHECK(present.late_count == 3 && present.late_max_us == 12500);
+    xgrid2_present_stats_note(&present, UINT64_MAX);
+    CHECK(present.late_count == 4 && present.late_max_us == UINT32_MAX);
+    xgrid2_present_stats_reset(&present);
+    CHECK(present.late_count == 0 && present.late_max_us == 0);
 }
 
 typedef struct TestMediaStream {
@@ -1920,7 +1943,7 @@ static void test_overlay(void)
     stats.presented_mean_us = 16700;
     stats.display_hz = 60;
     stats.present_mode = 1;
-    stats.audio_mode = 1;
+    stats.audio_mode = 4;
     stats.audio_frequency = 48000;
     stats.frame_rate_limit = -1;
     stats.effective_frame_rate_limit = 60;
@@ -1959,7 +1982,8 @@ static void test_overlay(void)
     input.diagnostics = true;
     xgrid2_overlay_format(&input, text, sizeof(text), &stats_mode);
     CHECK(!stats_mode && strstr(text, "Diagnostics") != NULL &&
-          strstr(text, "Cadence") != NULL && strstr(text, "limit") != NULL);
+          strstr(text, "Cadence") != NULL && strstr(text, "limit") != NULL &&
+          strstr(text, "Audio  sdl") != NULL);
     input.diagnostics = false;
     input.stats = true;
     xgrid2_overlay_format(&input, text, sizeof(text), &stats_mode);
