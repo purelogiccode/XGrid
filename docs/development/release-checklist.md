@@ -33,9 +33,10 @@ The Windows cores must carry the pinned `librashader.dll` beside each core
 executable (including `XGridCore2.exe` under `core/xgrid2/`); every core folder
 carries the four bundled `.slangp` presets under `presets/`.
 The same products come from the manual `native-media.yml` workflow, which builds
-them on hosted runners and uploads `xgrid-cores`, `xgrid-appimages`, `xgrid-dmg`
-and the staged `xgrid-macos-bundle`. Use it when a release host is unavailable;
-the [Releasing](releasing.md) runbook lists the dispatch and the run IDs
+them on hosted runners, stages Core2 for `win-x64` and `linux-x64` under
+`core/xgrid2/`, and uploads `xgrid-cores`, `xgrid-appimages`, `xgrid-dmg` and
+the staged `xgrid-macos-bundle`. Use it when a release host is unavailable; the
+[Releasing](releasing.md) runbook lists the dispatch and the run IDs
 `release.yml` consumes.
 
 Run the firmware-free smoke on every built core:
@@ -123,9 +124,10 @@ pwsh -File scripts/package-verify.ps1
 - [ ] Five bundles, each with the frontend, `XGrid.Cli` and the core; every
       bundle carries `core/xgrid/presets/*.slangp`, and Windows bundles carry
       `core/xgrid/librashader.dll`.
-- [ ] If Core2 was staged for a RID, that bundle carries `core/xgrid2/` with
-      its executable, `xgrid-core.json`, `COPYING`, `LICENSE`, runtime library
-      and `shaders/*.slangp`, and `package-manifest.json` records `core2`.
+- [ ] If Core2 was staged for a RID (the `native-media.yml` workflow stages
+      `win-x64` and `linux-x64`), that bundle carries `core/xgrid2/` with its
+      executable, `xgrid-core.json`, `COPYING`, `LICENSE`, runtime library and
+      `shaders/*.slangp`, and `package-manifest.json` records `core2`.
 - [ ] The macOS portable archive carries `core/xgrid/libs/*.dylib` and no
       Homebrew dependency paths.
 - [ ] Two Linux AppImages with the matching ELF machine, and a signed arm64 DMG.

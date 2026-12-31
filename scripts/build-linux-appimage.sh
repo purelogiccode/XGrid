@@ -104,6 +104,9 @@ cat > "$appdir/AppRun" <<'APPRUN'
 set -eu
 APPDIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 export XGRID_CORE="$APPDIR/usr/lib/xgrid/core/xgrid/XGridCore"
+if [ -x "$APPDIR/usr/lib/xgrid/core/xgrid2/XGridCore2" ]; then
+    export XGRID_CORE2="$APPDIR/usr/lib/xgrid/core/xgrid2/XGridCore2"
+fi
 export LD_LIBRARY_PATH="$APPDIR/usr/lib/xgrid/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 exec "$APPDIR/usr/lib/xgrid/XGrid" "$@"
 APPRUN

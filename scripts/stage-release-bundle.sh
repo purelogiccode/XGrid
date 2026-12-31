@@ -4,10 +4,12 @@
 #
 # The layout is the one scripts/package.ps1 writes before it archives a bundle:
 # the single-file frontend, XGrid.Cli, the license files, the release notes and
-# the core under core/xgrid. On macOS the core's Homebrew runtime libraries are
-# bundled under core/xgrid/libs and its install names rewritten by
-# scripts/bundle-macos-dylibs.sh. The native media workflow uses this on a Linux
-# or macOS runner, where package.ps1 would also need PowerShell.
+# the core under core/xgrid. When the staged core directory also carries an
+# xgrid2/ folder, the optional Core2 executable, manifest, licenses, runtime
+# library and shaders are copied under core/xgrid2. On macOS the core's Homebrew
+# runtime libraries are bundled under core/xgrid/libs and its install names
+# rewritten by scripts/bundle-macos-dylibs.sh. The native media workflow uses
+# this on a Linux or macOS runner, where package.ps1 would also need PowerShell.
 #
 # Usage:
 #   bash scripts/stage-release-bundle.sh \
@@ -113,6 +115,24 @@ for library in "$core"/librashader.*; do
     fi
 done
 chmod 0755 "$output/XGrid" "$output/XGrid.Cli" "$output/core/xgrid/XGridCore"
+
+if [ -d "$core/xgrid2" ]; then
+    case "$rid" in
+        linux-*) core2_library=librashader.so ;;
+        *) core2_library=librashader.dylib ;;
+    esac
+    for required in XGridCore2 xgrid-core.json COPYING LICENSE \
+        "$core2_library" shaders/stock.slang; do
+        if [ ! -f "$core/xgrid2/$required" ]; then
+            echo "the $rid Core2 directory at $core/xgrid2 is missing $required" >&2
+            exit 1
+        fi
+    done
+    mkdir -p "$output/core/xgrid2"
+    cp -R "$core/xgrid2/." "$output/core/xgrid2/"
+    chmod 0755 "$output/core/xgrid2/XGridCore2"
+    echo "staged optional Core2 ($rid)"
+fi
 
 if [ "$rid" = "osx-arm64" ]; then
     echo "bundling macOS runtime dylibs"

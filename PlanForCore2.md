@@ -554,7 +554,13 @@ return `ERR` with a stable status so the shell can degrade cleanly.
   available, signs the Windows executable and records `core2` in
   `package-manifest.json`; `scripts/package-verify.ps1` checks the file set,
   presets, manifest identity/version/build and executable architecture and
-  rejects unlisted Core2 files.
+  rejects unlisted Core2 files. `native-media.yml` builds and stages Core2 for
+  `win-x64` (CLANG64, pinned librashader release) and `linux-x64` (Ubuntu 22.04
+  via `scripts/build-native-xbased.sh` with `librashader.so` built from the
+  pinned source), merges the `core/xgrid2/` folders into `xgrid-cores`, and
+  `scripts/stage-release-bundle.sh` copies a staged `xgrid2/` folder into
+  AppImage/macOS bundle stages; the AppImage `AppRun` also exports
+  `XGRID_CORE2` when Core2 is bundled.
 - [x] Build `XGridCore2.exe` from the tracked trimmed tree with the pinned
   CLANG64 toolchain and fetched dependencies; verify `--help`, manifest and
   the trimmed core host tests.

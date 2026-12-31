@@ -53,7 +53,10 @@ and the RIDs that ship it). A bundle that ships Core2 carries `XGridCore2.exe`,
 `xgrid-core.json`, `librashader.dll` (or the platform library), `COPYING`,
 `LICENSE` and `shaders/` with the built-in presets; `package-verify.ps1` checks
 all of those, the Core2 manifest identity and the executable architecture.
-Archives without Core2 files must not be listed in `core2.rids`.
+Archives without Core2 files must not be listed in `core2.rids`. The
+`native-media.yml` workflow stages Core2 for `win-x64` and `linux-x64`
+automatically; `scripts/stage-release-bundle.sh` copies an optional staged
+`xgrid2/` folder into Linux AppImage and macOS bundle stages.
 
 The release workflow also generates `sbom-native.cdx.json` from the native
 manifest and host lock, runs `osv-scanner` against it, and attaches both files
@@ -341,10 +344,12 @@ It uploads:
 ```text
 xgrid-cores/
   win-x64/       # core/dist: XGridCore.exe, xgrid-core.json, librashader.dll, presets/, DLLs
-  win-arm64/     # same layout
+    xgrid2/      # Core2: XGridCore2.exe, xgrid-core.json, librashader.dll, COPYING, LICENSE, shaders/
+  win-arm64/     # same layout (Core2 optional)
   linux-x64/     # XGridCore, xgrid-core.json, LICENSE.txt, presets/
-  linux-arm64/   # same layout
-  osx-arm64/     # XGridCore, xgrid-core.json, LICENSE.txt, presets/
+    xgrid2/      # Core2: XGridCore2, xgrid-core.json, librashader.so, COPYING, LICENSE, shaders/
+  linux-arm64/   # same layout (Core2 optional)
+  osx-arm64/     # XGridCore, xgrid-core.json, LICENSE.txt, presets/ (Core2 optional)
 
 xgrid-appimages/
   linux-x64/XGrid-linux-x64.AppImage
@@ -358,9 +363,12 @@ xgrid-macos-bundle/
 ```
 
 The producer builds the Windows cores under MSYS2 (MINGW64 and CLANGARM64), the
-Linux cores against SDL3 3.4.x, and the macOS core with Homebrew. It runs the
-`-audio-drivers` probe on every core. Hosted runners have no OpenGL 4.0 context,
-so the null run is a GPU-host check (see
+Linux cores against SDL3 3.4.x, and the macOS core with Homebrew. It also builds
+the optional Core2 for Windows x64 under CLANG64 and Linux x64 on the Ubuntu
+22.04 baseline with its librashader runtime, running its host tests, and stages
+those folders under `cores/<rid>/xgrid2/`. It runs the `-audio-drivers` probe on
+every primary core. Hosted runners have no OpenGL 4.0 context, so the null run
+is a GPU-host check (see
 [Quality gates](quality-gates.md#native-core-smoke)). The same run ID owns all
 four artifacts.
 

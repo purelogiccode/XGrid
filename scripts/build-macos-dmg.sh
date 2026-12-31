@@ -90,6 +90,12 @@ if [ ! -f "$core_in_app/XGridCore" ]; then
 elif [ ! -f "$core_in_app/xgrid-core.json" ] && [ -n "$core_dir" ]; then
     cp "$core_dir/xgrid-core.json" "$core_in_app/xgrid-core.json"
 fi
+if [ -d "$core_dir/xgrid2" ] && [ ! -d "$source_dir/core/xgrid2" ]; then
+    core2_in_app="$app/Contents/MacOS/core/xgrid2"
+    mkdir -p "$core2_in_app"
+    cp -R "$core_dir/xgrid2/." "$core2_in_app/"
+    chmod 0755 "$core2_in_app/XGridCore2"
+fi
 if [ ! -f "$core_in_app/xgrid-core.json" ]; then
     echo "missing core metadata: $core_in_app/xgrid-core.json" >&2
     exit 1
@@ -107,9 +113,9 @@ if [ -d "$app/Contents/MacOS/licenses" ]; then
     mv "$app/Contents/MacOS/licenses" "$app/Contents/Resources/licenses"
 fi
 
-# A staged portable bundle already carries core/xgrid/libs and rewritten
-# install names. Bundle only when the app lacks them, so the DMG and portable
-# archive share one self-contained core layout.
+# A staged portable bundle already carries core/xgrid/libs, core/xgrid2 when
+# Core2 was staged, and rewritten install names. Bundle only when the app lacks
+# them, so the DMG and portable archive share one self-contained core layout.
 libs="$core_in_app/libs"
 has_bundled_libs=0
 if [ -d "$libs" ] && find "$libs" -maxdepth 1 -type f -name '*.dylib' -print -quit | grep -q .; then

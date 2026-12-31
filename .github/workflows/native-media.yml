@@ -11,7 +11,9 @@ name: Native media
 # CLANGARM64); Linux x64 cores and AppImages use the Ubuntu 22.04 baseline
 # (glibc 2.35) and Linux ARM64 uses Ubuntu 24.04 (glibc 2.39), with SDL3 3.4.x
 # built per runner OS release by the composite action; the macOS core, bundled
-# portable bundle and DMG build on Apple Silicon.
+# portable bundle and DMG build on Apple Silicon. The optional secondary xbased
+# core (Core2) is built and staged under cores/<rid>/xgrid2 for win-x64 and
+# linux-x64 (with its librashader runtime from the pinned source).
 on:
   workflow_dispatch:
     inputs:
@@ -106,6 +108,63 @@ jobs:
           retention-days: 7
 
   # ---------------------------------------------------------------------------
+  # Secondary xbased core (Core2) for Windows x64, built under MSYS2 CLANG64
+  # with the same pinned dependency checkout as the CI host-test job. The
+  # output is staged beside the primary core for packaging and AppImage/DMG
+  # staging scripts to pick up.
+  # ---------------------------------------------------------------------------
+  core2-windows:
+    name: Core2 (Windows x64)
+    runs-on: windows-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+
+      - uses: msys2/setup-msys2@v2
+        id: msys2
+        with:
+          msystem: CLANG64
+          update: false
+          install: >-
+            mingw-w64-clang-x86_64-clang
+            mingw-w64-clang-x86_64-lld
+            mingw-w64-clang-x86_64-compiler-rt
+            mingw-w64-clang-x86_64-libc++
+            mingw-w64-clang-x86_64-zlib
+            mingw-w64-clang-x86_64-winpthreads
+            mingw-w64-clang-x86_64-cmake
+            mingw-w64-clang-x86_64-ninja
+            git
+
+      - name: Export the MSYS2 root
+        shell: pwsh
+        run: |
+          $root = '${{ steps.msys2.outputs.msys2-location }}'
+          if ([string]::IsNullOrWhiteSpace($root)) {
+            throw 'The MSYS2 setup action did not report its location.'
+          }
+          "MSYS2_ROOT=$root" >> $env:GITHUB_ENV
+
+      - name: Build Core2 and run its host tests
+        shell: pwsh
+        run: pwsh -File scripts/build-native-xbased.ps1 -HostTests
+
+      - name: Stage Core2 beside the Windows x64 core
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force cores/win-x64/xgrid2 | Out-Null
+          Copy-Item core/dist/xgrid2/* cores/win-x64/xgrid2 -Recurse -Force
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: xgrid-core2-win-x64
+          path: cores
+          if-no-files-found: error
+          retention-days: 7
+
+  # ---------------------------------------------------------------------------
   # Linux cores: hosted runners, system or cached SDL3 3.4.x. Pin x64 to the
   # Ubuntu 22.04 baseline documented in docs/development/building.md and
   # release against the oldest hosted ARM64 image (Ubuntu 24.04).
@@ -160,6 +219,56 @@ jobs:
           retention-days: 7
 
   # ---------------------------------------------------------------------------
+  # Secondary xbased core (Core2) for Linux x64 on the Ubuntu 22.04 release
+  # baseline. Uses the tracked POSIX build script with the pinned dependencies
+  # and builds librashader.so from the pinned source so the packaged runtime
+  # carries the optional shader-preset library.
+  # ---------------------------------------------------------------------------
+  core2-linux:
+    name: Core2 (Linux x64)
+    runs-on: ubuntu-22.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+
+      - name: Install the Core2 build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            clang cmake ninja-build pkg-config git zlib1g-dev \
+            libasound2-dev libpulse-dev libx11-dev libxext-dev \
+            libxrandr-dev libxcursor-dev libxi-dev libxfixes-dev \
+            libxss-dev libxtst-dev libxkbcommon-dev
+
+      - name: Install current Rust for librashader
+        run: |
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
+            | sh -s -- -y --profile minimal --default-toolchain stable
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+
+      - name: Build Core2 and its librashader runtime
+        run: |
+          set -euo pipefail
+          bash scripts/build-native-xbased.sh --host-tests -j "$(nproc)"
+          test -f core/dist/xgrid2/librashader.so
+
+      - name: Stage Core2 beside the Linux x64 core
+        run: |
+          set -euo pipefail
+          mkdir -p cores/linux-x64/xgrid2
+          cp -a core/dist/xgrid2/. cores/linux-x64/xgrid2/
+          chmod 0755 cores/linux-x64/xgrid2/XGridCore2
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: xgrid-core2-linux-x64
+          path: cores
+          if-no-files-found: error
+          retention-days: 7
+
+  # ---------------------------------------------------------------------------
   # macOS core: Homebrew dependencies, Apple Silicon only.
   # ---------------------------------------------------------------------------
   core-macos:
@@ -201,13 +310,18 @@ jobs:
   # ---------------------------------------------------------------------------
   cores:
     name: Publish xgrid-cores
-    needs: [core-windows, core-linux, core-macos]
+    needs: [core-windows, core-linux, core-macos, core2-windows, core2-linux]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/download-artifact@v8
         with:
           pattern: xgrid-core-*
+          path: cores
+          merge-multiple: true
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: xgrid-core2-*
           path: cores
           merge-multiple: true
       - uses: actions/upload-artifact@v7

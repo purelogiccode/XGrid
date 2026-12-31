@@ -369,7 +369,9 @@ GPU smoke in `native-core2-windows-smoke` when `XGRID_RENDER_PARITY_DISC` is
 configured. The Linux HLE tests build on Linux with the same
 `core/xbased/tests/hle` CMake project; patch 0033 links the C math library on
 POSIX, and patch 0032 only passes the ThinLTO cache-directory option to linkers
-that support it.
+that support it. The `native-media.yml` release workflow builds and stages
+Core2 for Windows x64 and Linux x64 (including `librashader.dll`/`librashader.so`)
+beside those primary cores so the release archives include `core/xgrid2/`.
 
 ## Run the shell
 
