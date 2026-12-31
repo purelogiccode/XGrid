@@ -546,8 +546,11 @@ folder in place, and sets `nc_core_set_relaunch(true)` before the next boot. A
 `HalReturnToFirmware` without a relaunch target is distinguished from shutdown
 by xbased patch 0038 (`nc_ex_returned_to_dashboard`) and boots the dashboard
 again, attaching any live-inserted disc. `XGridCore2HostTests` covers the CLI
-and run-end decision module; the live smoke boots a dashboard HDD, inserts a
-disc live, captures a screenshot and quits cleanly.
+and run-end decision module. After a run after the first starts, the host emits
+`TitleChanged` (value = XBE title id) for a game or `DashboardShown` for the
+dashboard; the shell follows those events to update its session, play history
+and status without stopping the core. The live smoke boots a dashboard HDD,
+inserts a disc live, captures a screenshot and quits cleanly.
 
 Core2's XGDI input host lives in `core/xgrid2/xgrid2_xgdi.c` and `.h`: it opens
 the shell's 272-byte version 5 section (a Windows named mapping or the POSIX

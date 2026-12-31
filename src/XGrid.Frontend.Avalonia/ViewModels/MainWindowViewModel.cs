@@ -7057,6 +7057,15 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 return;
             }
 
+            if (coreEvent.Code == CoreEventCode.TitleChanged)
+            {
+                SyncGuestTitle(unchecked((uint)coreEvent.Value));
+            }
+            else if (coreEvent.Code == CoreEventCode.DashboardShown)
+            {
+                SyncGuestDashboard();
+            }
+
             if (coreEvent.Code == CoreEventCode.DiscSwapRequest
                 && TryPromptForNextDisc())
             {
@@ -7125,6 +7134,108 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 ShowToast(coreEvent.Message);
             }
         });
+    }
+
+    /// <summary>
+    /// Follows a program launched by the guest dashboard or a title's own
+    /// relaunch. The shell's session, history and status text switch to the
+    /// library title matching the core-reported title id when one exists.
+    /// </summary>
+    /// <param name="titleId">Running XBE title id reported by the core.</param>
+    private void SyncGuestTitle(uint titleId)
+    {
+        if (!IsRunning || titleId == 0)
+        {
+            return;
+        }
+
+        _lastTitleId = titleId;
+        Memory.OnTitleReported(titleId);
+        if (CurrentGame is { } current && current.TitleId == titleId)
+        {
+            if (!History.HasActiveSession)
+            {
+                RememberRecentGame(current);
+                if (!Library.HasActivePlaySession)
+                {
+                    Library.RecordLaunch(current);
+                }
+
+                History.BeginSession(current);
+            }
+
+            StatusText = IsPaused ? "Paused" : "Running";
+            StatusDetail = current.Title + (IsPaused ? " - paused" : string.Empty);
+            OnPropertyChanged(nameof(CurrentTitleId));
+            OnPropertyChanged(nameof(CurrentTitleName));
+            return;
+        }
+
+        GameEntry? match = Library.FindGameByTitleId(titleId);
+        if (CurrentGame is not null || _runningGame is not null || History.HasActiveSession)
+        {
+            Library.CompletePlaySession();
+            History.CompleteSession(faulted: false);
+        }
+
+        SetPlaylistContext(null, 0);
+        CurrentGame = match;
+        _runningGame = match;
+        if (match is not null)
+        {
+            RememberRecentGame(match);
+            if (!Library.HasActivePlaySession)
+            {
+                Library.RecordLaunch(match);
+            }
+
+            History.BeginSession(match);
+            StatusDetail = match.Title + (IsPaused ? " - paused" : string.Empty);
+        }
+        else
+        {
+            StatusDetail = string.Create(CultureInfo.InvariantCulture, $"Title {titleId:X8}")
+                           + (IsPaused ? " - paused" : string.Empty);
+        }
+
+        StatusText = IsPaused ? "Paused" : "Running";
+        OnPropertyChanged(nameof(CurrentGameTitle));
+        OnPropertyChanged(nameof(CurrentGameFormat));
+        OnPropertyChanged(nameof(HasCurrentGame));
+        OnPropertyChanged(nameof(GameDetail));
+        OnPropertyChanged(nameof(CurrentTitleId));
+        OnPropertyChanged(nameof(CurrentTitleName));
+    }
+
+    /// <summary>
+    /// Returns the shell session to the Xbox dashboard after the core reports
+    /// that a title returned to firmware. The core process stays running.
+    /// </summary>
+    private void SyncGuestDashboard()
+    {
+        if (!IsRunning)
+        {
+            return;
+        }
+
+        if (CurrentGame is not null || _runningGame is not null || History.HasActiveSession)
+        {
+            Library.CompletePlaySession();
+            History.CompleteSession(faulted: false);
+        }
+
+        SetPlaylistContext(null, 0);
+        CurrentGame = null;
+        _runningGame = null;
+        _lastTitleId = 0;
+        StatusText = IsPaused ? "Paused" : "Running";
+        StatusDetail = IsPaused ? "Xbox dashboard - paused" : "Xbox dashboard";
+        OnPropertyChanged(nameof(CurrentGameTitle));
+        OnPropertyChanged(nameof(CurrentGameFormat));
+        OnPropertyChanged(nameof(HasCurrentGame));
+        OnPropertyChanged(nameof(GameDetail));
+        OnPropertyChanged(nameof(CurrentTitleId));
+        OnPropertyChanged(nameof(CurrentTitleName));
     }
 
     /// <summary>

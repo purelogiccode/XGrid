@@ -123,6 +123,9 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
     /// <summary>Gets a value indicating whether at least one user collection exists.</summary>
     public bool HasCollections => Collections.Count > 0;
 
+    /// <summary>Gets a value indicating whether a library play-time session is being timed.</summary>
+    internal bool HasActivePlaySession => _playSessionKey.Length > 0;
+
     /// <summary>Gets a value indicating whether a single game is selected.</summary>
     public bool HasSelectedGame => SelectedGame is not null;
 
@@ -1603,14 +1606,22 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
             }
         }
 
-        if (entry.TitleId == 0)
+        return FindGameByTitleId(entry.TitleId);
+    }
+
+    /// <summary>Finds a library title by its XBE certificate title id.</summary>
+    /// <param name="titleId">XBE title id.</param>
+    /// <returns>The matching title, or null when it is not in the library.</returns>
+    public GameEntry? FindGameByTitleId(uint titleId)
+    {
+        if (titleId == 0)
         {
             return null;
         }
 
         foreach (GameListItem item in _all)
         {
-            if (item.Game.TitleId == entry.TitleId)
+            if (item.Game.TitleId == titleId)
             {
                 return item.Game;
             }
@@ -1621,7 +1632,7 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
             if (item.Game.TitleId == 0)
             {
                 ResolveLibraryIdentity(item);
-                if (item.Game.TitleId == entry.TitleId)
+                if (item.Game.TitleId == titleId)
                 {
                     return item.Game;
                 }

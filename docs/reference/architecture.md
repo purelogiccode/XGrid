@@ -108,7 +108,11 @@ tears the run down with xbased's relaunch handoff when one is present, boots
 the next program from the handoff, or boots the dashboard again after
 `HalReturnToFirmware` (xbased patch 0038); a disc inserted through live disc
 control supplies the next title's image. `core/xgrid2/xgrid2_session.c/.h`
-holds the run-end decision used by the host. Core2 opens the `XGRID_DISPLAY_SHM` section through `core/xgrid2/xgrid2_display.c`,
+holds the run-end decision used by the host. After an in-process relaunch or
+dashboard return Core2 emits `TitleChanged` (value is the new XBE title id) or
+`DashboardShown` state events; the shell uses them to follow the running title,
+start or finish its play-history and play-time session, and return to the
+dashboard view while the console stays powered on. Core2 opens the `XGRID_DISPLAY_SHM` section through `core/xgrid2/xgrid2_display.c`,
 keeps its `Console2` window hidden and publishes the counters-only 32-byte
 `XGDS` header and presented-frame counter for headless, benchmark and scripted
 runs; its manifest advertises `headless`, and screenshots use its own capture

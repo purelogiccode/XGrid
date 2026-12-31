@@ -87,6 +87,17 @@ typedef enum XGridEventCode {
      * shell uses it to prompt for the next playlist disc when one is running.
      */
     XGRID_EVENT_CODE_DISC_SWAP_REQUEST = 18,
+    /**
+     * The running program changed in-process (a guest relaunch, a title update
+     * or a dashboard launch). value is the running XBE's title id; message
+     * names the XBE path.
+     */
+    XGRID_EVENT_CODE_TITLE_CHANGED = 19,
+    /**
+     * The Xbox dashboard is running again after a game returned to firmware.
+     * value is the dashboard XBE's title id.
+     */
+    XGRID_EVENT_CODE_DASHBOARD_SHOWN = 20,
     XGRID_EVENT_CODE__COUNT
 } XGridEventCode;
 

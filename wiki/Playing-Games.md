@@ -87,6 +87,9 @@ multiplier.
   inserted while the dashboard runs can be launched from the guest dashboard,
   and titles returning to the dashboard or relaunching themselves stay in the
   same Core2 process with cache drives and memory-card working copies kept.
+  The shell follows the core's `TitleChanged`/`DashboardShown` events, switching
+  the session to the matching library title or back to the dashboard without
+  powering off.
 
 ## Save states and screenshots
 

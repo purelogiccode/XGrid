@@ -1,5 +1,8 @@
 using System;
+using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using Avalonia.Threading;
 using XGrid.Core.Xemu;
@@ -40,7 +43,7 @@ public sealed class Core2PlaylistShellTests : IDisposable
         CopyFakeCore(coreDirectory);
         File.WriteAllText(
             Path.Combine(coreDirectory, CoreCapabilities.FileName),
-            """{"core":"xbased","version":"1.4.10","build":"abc123","renderers":["VULKAN"],"audioDrivers":["sdl"],"features":["playback","present","input"]}""");
+            """{"core":"xbased","version":"1.4.10","build":"abc123","renderers":["VULKAN"],"audioDrivers":["sdl"],"features":["playback","present","input","dashboard"]}""");
 
         var store = new SettingsStore(_directory);
         EmulatorSettings saved = store.Load();
@@ -249,6 +252,167 @@ public sealed class Core2PlaylistShellTests : IDisposable
         }
     }
 
+    [Fact]
+    public void GuestTitleChange_FollowsADashboardLaunchedGame()
+    {
+        const uint titleId = 0x4D530004u;
+        string gamesDirectory = Path.Combine(_directory, "games");
+        Directory.CreateDirectory(gamesDirectory);
+        string disc = Path.Combine(gamesDirectory, "Halo.iso");
+        File.WriteAllBytes(disc, [1, 2, 3]);
+        var store = new SettingsStore(_directory);
+        EmulatorSettings settings = store.Load();
+        settings.LibraryFolders = [gamesDirectory];
+        settings.LibraryTitleIds[EmulatorSettings.NormalizeTitleKey(disc)] = titleId;
+        settings.ResumeStateOnStart = false;
+        settings.SaveStateOnExit = false;
+        store.Save(settings);
+
+        using var environment = new EnvironmentScope(
+            ("XGRID_FAKE_EVENT_CODE", "19"),
+            ("XGRID_FAKE_EVENT_VALUE", "0x" + titleId.ToString("X8", CultureInfo.InvariantCulture)),
+            ("XGRID_FAKE_EVENT_SUBSYSTEM", "core"),
+            ("XGRID_FAKE_EVENT_MESSAGE", "Program running: Halo"),
+            ("XGRID_FAKE_TITLE_ID", "0x" + titleId.ToString("X8", CultureInfo.InvariantCulture)));
+        _headless.Run(() =>
+        {
+            var shell = new MainWindowViewModel();
+            try
+            {
+                string portPath = Path.Combine(_directory, "xemu", "xgrid-control.port");
+                string logPath = Path.Combine(_directory, "xemu", "xgrid.log");
+                _ = shell.Library.RefreshAsync();
+                WaitFor(
+                    shell,
+                    static value => value.Library.Games.Any(item => item.Game.TitleId == titleId),
+                    "The library scan did not load the test title.");
+
+                shell.StartGameCommand.Execute(null);
+                WaitForLog(
+                    portPath,
+                    logPath,
+                    "--dashboard none",
+                    "The fake Core2 did not receive the dashboard launch arguments.");
+                WaitFor(
+                    shell,
+                    static value => value.IsRunning
+                        && value.CurrentGame?.TitleId == titleId
+                        && value.History.HasActiveSession,
+                    "The shell did not follow the guest title change.");
+
+                Assert.Equal("Halo", shell.CurrentGameTitle);
+                Assert.Equal("Halo", shell.StatusDetail);
+                Assert.Equal(titleId, shell.CurrentTitleId);
+                Assert.Equal("Halo", shell.History.ActiveSessionTitle);
+                Assert.True(shell.Library.HasActivePlaySession);
+
+                shell.StopSessionCommand.Execute(null);
+                WaitForStop(shell, "The fake Core2 did not stop.");
+                Assert.False(shell.History.HasActiveSession);
+                PlayHistoryItem entry = Assert.Single(shell.History.Sessions);
+                Assert.Equal("Halo", entry.Title);
+                return true;
+            }
+            finally
+            {
+                shell.Dispose();
+            }
+        });
+    }
+
+    [Fact]
+    public void DashboardShown_ReturnsTheShellSessionToTheDashboardInPlace()
+    {
+        const uint titleId = 0x4D530004u;
+        string gamesDirectory = Path.Combine(_directory, "games");
+        Directory.CreateDirectory(gamesDirectory);
+        string disc = Path.Combine(gamesDirectory, "Halo.iso");
+        File.WriteAllBytes(disc, [1, 2, 3]);
+        var store = new SettingsStore(_directory);
+        EmulatorSettings settings = store.Load();
+        settings.LibraryFolders = [gamesDirectory];
+        settings.LibraryTitleIds[EmulatorSettings.NormalizeTitleKey(disc)] = titleId;
+        settings.ResumeStateOnStart = false;
+        settings.SaveStateOnExit = false;
+        store.Save(settings);
+
+        using var environment = new EnvironmentScope(
+            ("XGRID_FAKE_EVENT_CODE", "20"),
+            ("XGRID_FAKE_EVENT_VALUE", "0xFFFE0001"),
+            ("XGRID_FAKE_EVENT_SUBSYSTEM", "core"),
+            ("XGRID_FAKE_EVENT_MESSAGE", "The Xbox dashboard is running"),
+            ("XGRID_FAKE_TITLE_ID", "0"));
+        _headless.Run(() =>
+        {
+            var shell = new MainWindowViewModel();
+            try
+            {
+                string portPath = Path.Combine(_directory, "xemu", "xgrid-control.port");
+                string logPath = Path.Combine(_directory, "xemu", "xgrid.log");
+                _ = shell.Library.RefreshAsync();
+                WaitFor(
+                    shell,
+                    static value => value.Library.Games.Any(item => item.Game.TitleId == titleId),
+                    "The library scan did not load the test title.");
+                GameEntry game = shell.Library.Games
+                    .Single(item => item.Game.TitleId == titleId)
+                    .Game;
+
+                shell.StartGameCommand.Execute(game);
+                WaitForLog(
+                    portPath,
+                    logPath,
+                    disc,
+                    "The fake Core2 did not receive the game disc.");
+                WaitFor(
+                    shell,
+                    static value => value.IsRunning
+                        && !value.HasCurrentGame
+                        && !value.History.HasActiveSession
+                        && value.History.Sessions.Count == 1
+                        && string.Equals(value.StatusDetail, "Xbox dashboard", StringComparison.Ordinal),
+                    "The shell did not return its session to the dashboard.");
+
+                Assert.True(shell.IsRunning);
+                Assert.False(shell.HasCurrentGame);
+                Assert.Equal("Xbox dashboard", shell.StatusDetail);
+                Assert.Equal(0u, shell.CurrentTitleId);
+                Assert.False(shell.Library.HasActivePlaySession);
+                PlayHistoryItem entry = Assert.Single(shell.History.Sessions);
+                Assert.Equal("Halo", entry.Title);
+
+                shell.StopSessionCommand.Execute(null);
+                WaitForStop(shell, "The fake Core2 did not stop.");
+                Assert.Single(shell.History.Sessions);
+                return true;
+            }
+            finally
+            {
+                shell.Dispose();
+            }
+        });
+    }
+
+    private static void WaitFor(
+        MainWindowViewModel shell,
+        Func<MainWindowViewModel, bool> condition,
+        string message)
+    {
+        long deadline = Environment.TickCount64 + 15_000;
+        while (Environment.TickCount64 < deadline)
+        {
+            Dispatcher.UIThread.RunJobs();
+            if (condition(shell))
+            {
+                return;
+            }
+
+            Thread.Sleep(20);
+        }
+
+        Assert.Fail(message);
+    }
+
     private static void WaitForLog(
         string portPath,
         string logPath,
@@ -396,6 +560,28 @@ public sealed class Core2PlaylistShellTests : IDisposable
             fileName);
         Assert.True(File.Exists(path), "The fake core was not built: " + path);
         return path;
+    }
+
+    private sealed class EnvironmentScope : IDisposable
+    {
+        private readonly List<(string Name, string? Value)> _previous = [];
+
+        public EnvironmentScope(params (string Name, string? Value)[] variables)
+        {
+            foreach ((string name, string? value) in variables)
+            {
+                _previous.Add((name, Environment.GetEnvironmentVariable(name)));
+                Environment.SetEnvironmentVariable(name, value);
+            }
+        }
+
+        public void Dispose()
+        {
+            foreach ((string name, string? value) in _previous)
+            {
+                Environment.SetEnvironmentVariable(name, value);
+            }
+        }
     }
 
     public void Dispose()

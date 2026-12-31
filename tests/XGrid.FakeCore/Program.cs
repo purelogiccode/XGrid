@@ -131,6 +131,72 @@ internal static class Program
                || string.Equals(value, "true", StringComparison.OrdinalIgnoreCase);
     }
 
+    private static uint ReadUInt(string name, uint fallback)
+    {
+        string? text = Environment.GetEnvironmentVariable(name);
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return fallback;
+        }
+
+        text = text.Trim();
+        if (text.StartsWith("0x", StringComparison.OrdinalIgnoreCase)
+            && uint.TryParse(text[2..], NumberStyles.HexNumber, CultureInfo.InvariantCulture, out uint hex))
+        {
+            return hex;
+        }
+
+        return uint.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out uint value)
+            ? value
+            : fallback;
+    }
+
+    private static string JsonString(string value)
+    {
+        var builder = new StringBuilder(value.Length + 2);
+        builder.Append('"');
+        foreach (char c in value)
+        {
+            switch (c)
+            {
+                case '"':
+                    builder.Append("\\\"");
+                    break;
+                case '\\':
+                    builder.Append("\\\\");
+                    break;
+                case '\b':
+                    builder.Append("\\b");
+                    break;
+                case '\f':
+                    builder.Append("\\f");
+                    break;
+                case '\n':
+                    builder.Append("\\n");
+                    break;
+                case '\r':
+                    builder.Append("\\r");
+                    break;
+                case '\t':
+                    builder.Append("\\t");
+                    break;
+                default:
+                    if (c < ' ')
+                    {
+                        builder.Append("\\u").Append(((int)c).ToString("x4", CultureInfo.InvariantCulture));
+                    }
+                    else
+                    {
+                        builder.Append(c);
+                    }
+
+                    break;
+            }
+        }
+
+        return builder.Append('"').ToString();
+    }
+
     private static string Handle(
         string line,
         FakeState state,
@@ -189,12 +255,25 @@ internal static class Program
                         out uint eventCode))
                 {
                     state.EventSent = true;
+                    int eventValue = unchecked((int)ReadUInt(
+                        "XGRID_FAKE_EVENT_VALUE",
+                        0));
+                    string subsystem =
+                        Environment.GetEnvironmentVariable("XGRID_FAKE_EVENT_SUBSYSTEM") ?? "disc";
+                    string message =
+                        Environment.GetEnvironmentVariable("XGRID_FAKE_EVENT_MESSAGE")
+                        ?? "The game is waiting for the next disc.";
                     string eventJson =
                         "[{\"version\":1,\"type\":1,\"level\":0,\"sequence\":1,"
-                        + "\"timestampMs\":1,\"value\":0,\"code\":"
+                        + "\"timestampMs\":1,\"value\":"
+                        + eventValue.ToString(CultureInfo.InvariantCulture)
+                        + ",\"code\":"
                         + eventCode.ToString(CultureInfo.InvariantCulture)
-                        + ",\"subsystem\":\"disc\","
-                        + "\"message\":\"The game is waiting for the next disc.\"}]";
+                        + ",\"subsystem\":"
+                        + JsonString(subsystem)
+                        + ",\"message\":"
+                        + JsonString(message)
+                        + "}]";
                     return "OK " + Encode(eventJson);
                 }
 
@@ -429,7 +508,7 @@ internal static class Program
             BinaryPrimitives.WriteUInt32LittleEndian(payload.AsSpan(20), 16667);
             BinaryPrimitives.WriteUInt32LittleEndian(payload.AsSpan(24), 42);
             BinaryPrimitives.WriteUInt32LittleEndian(payload.AsSpan(28), 64u * 1024u * 1024u);
-            BinaryPrimitives.WriteUInt32LittleEndian(payload.AsSpan(32), 0x4D530004u);
+            BinaryPrimitives.WriteUInt32LittleEndian(payload.AsSpan(32), ReadUInt("XGRID_FAKE_TITLE_ID", 0x4D530004u));
             BinaryPrimitives.WriteUInt32LittleEndian(payload.AsSpan(36), 1);
             BinaryPrimitives.WriteUInt32LittleEndian(payload.AsSpan(240), 12);
             BinaryPrimitives.WriteUInt32LittleEndian(payload.AsSpan(244), 250);

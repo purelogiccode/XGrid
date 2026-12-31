@@ -228,10 +228,12 @@ static const char *g_audio_device = NULL;
 static int g_voice_workers = -1;
 static Xgrid2ModsResult g_mods;
 static char g_mods_dir[2048];
-/* The last run booted the Xbox dashboard from the hard disk, and whether the
- * running boot's image has been classified yet. */
+/* The last run booted the Xbox dashboard from the hard disk, whether the
+ * running boot's image has been classified yet, and how many runs this
+ * process has started (the first one needs no title-change event). */
 static bool g_run_is_dashboard;
 static bool g_run_mode_seen;
+static unsigned g_run_generation;
 
 static void xmu_hook_attach(int slot, const char *folder, const char *image_path)
 {
@@ -4050,6 +4052,7 @@ static bool core_launch_run(int fd, const char *load_path, bool relaunch,
     atomic_store(&g_osd_presented, 0);
     atomic_store(&g_input_hook_last_ns, 0);
     g_run_mode_seen = false;
+    g_run_generation++;
     input_reset_runtime();
     present_pace_reset();
     present_stats_reset();
@@ -5130,6 +5133,28 @@ int main(int argc, char *argv[])
             g_run_mode_seen = true;
             g_run_is_dashboard =
                 strcmp(g_core.kernel.image_path, NC_DASHBOARD_PATH) == 0;
+            if (g_run_generation > 1) {
+                const uint32_t title_id = g_core.kernel.title_id;
+                char message[XGRID_EVENT_MESSAGE_MAX];
+                if (g_run_is_dashboard) {
+                    snprintf(message, sizeof(message),
+                             "The Xbox dashboard is running (title %08x).",
+                             title_id);
+                    xgrid2_event_emit(XGRID_EVENT_STATE, XGRID_EVENT_INFO,
+                                      XGRID_EVENT_CODE_DASHBOARD_SHOWN, "core",
+                                      (int32_t)title_id, message);
+                } else {
+                    snprintf(message, sizeof(message),
+                             "Program running: %s (title %08x).",
+                             g_core.kernel.image_path[0]
+                                 ? g_core.kernel.image_path
+                                 : "\\Device\\CdRom0\\default.xbe",
+                             title_id);
+                    xgrid2_event_emit(XGRID_EVENT_STATE, XGRID_EVENT_INFO,
+                                      XGRID_EVENT_CODE_TITLE_CHANGED, "core",
+                                      (int32_t)title_id, message);
+                }
+            }
         }
         if (state == 1 && !atomic_load(&g_title_id) && g_core.kernel.title_id != 0) {
             atomic_store(&g_title_id, g_core.kernel.title_id);

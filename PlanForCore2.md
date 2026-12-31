@@ -268,10 +268,14 @@ return `ERR` with a stable status so the shell can degrade cleanly.
   handoff and reboots with `nc_core_set_relaunch(true)`, or boots the dashboard
   again after `HalReturnToFirmware` using xbased patch 0038's
   `nc_ex_returned_to_dashboard()` flag. Live disc inserts supply a disc launched
-  from the dashboard. `XGridCore2HostTests`, the fake-core shell test and the
-  launch-plan tests cover the CLI, session decision, argument mapping,
-  validation and feature gate; a live dashboard smoke boots from a local HDD
-  folder, inserts a disc live, captures a screenshot and quits.
+  from the dashboard. In-process program changes emit `TitleChanged` (value is
+  the new XBE title id) or `DashboardShown` state events; the shell follows the
+  matching library title, starts or completes play-history and play-time
+  sessions, and restores the dashboard view without stopping the core.
+  `XGridCore2HostTests`, the fake-core shell tests and the launch-plan tests
+  cover the CLI, session decision, argument mapping, validation, feature gate
+  and shell title/dashboard following; a live dashboard smoke boots from a
+  local HDD folder, inserts a disc live, captures a screenshot and quits.
 - [x] Guest memory: `MEMORY SIZE/READ/WRITE/HASH` restricted to guest physical
   RAM, including the shell's hex viewer, scans, freeze writes and per-title
   patch writes; writes mark the HLE dirty tracking and the manifest advertises

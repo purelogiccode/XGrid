@@ -8,6 +8,9 @@ Open it from **View > Play history** or the toolbar's **History** button.
 ## What is recorded
 
 - A session starts when a game launches and the core process starts successfully.
+  With Core2, a title launched from the guest dashboard is followed by its
+  core-reported title id and starts its own session; a title returning to the
+  dashboard ends that session while the console stays powered on.
 - The session ends when the console is stopped, the guest powers off, or the
   core faults.
 - Each row shows the title, local start and end time, duration and result

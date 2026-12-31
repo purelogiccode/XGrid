@@ -85,6 +85,12 @@ public static class CoreEventCode
 
     /// <summary>The guest asked for a disc change (value 1 for an eject request, 0 for a read probe).</summary>
     public const uint DiscSwapRequest = 18;
+
+    /// <summary>The running program changed in-process; value is the new XBE title id.</summary>
+    public const uint TitleChanged = 19;
+
+    /// <summary>The Xbox dashboard is running again after a game returned to firmware.</summary>
+    public const uint DashboardShown = 20;
 }
 
 /// <summary>Action values carried by <see cref="CoreEventCode.HostShortcut"/>.</summary>

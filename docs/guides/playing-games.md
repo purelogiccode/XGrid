@@ -68,7 +68,11 @@ With Core2's `dashboard` manifest feature, a dashboard session stays in the
 same Core2 process: insert a disc while the dashboard runs and launch it from
 the guest dashboard, or let a title return to the dashboard or relaunch itself
 (title updates and quick-reboot handoffs). Core2 keeps its window, cache drives
-and memory-card working copies across that handoff.
+and memory-card working copies across that handoff. The shell follows the
+reported title id: a title launched from the guest dashboard becomes the
+session's game (with its play-history and play-time session), and a title
+returning to the dashboard ends that session and restores the dashboard view
+while the console stays powered on.
 
 ## Play history
 
