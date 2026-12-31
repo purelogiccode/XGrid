@@ -1931,36 +1931,39 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     public bool SaveSettings(EmulatorSettings settings)
     {
         ArgumentNullException.ThrowIfNull(settings);
-        string previousFilter = Config.Filter;
+        EmulatorSettings previousEffective = IsRunning
+            ? ResolveEffectiveSettings(CurrentGame, consumeRestartRenderer: false)
+            : Config;
+        string previousFilter = previousEffective.Filter;
         bool previousOverlay = Config.ShowFpsOverlay;
         bool previousDiagnosticOverlay = Config.ShowDiagnosticOverlay;
         bool previousStatsOverlay = Config.ShowStatsOverlay;
         bool previousInputOverlay = Config.ShowInputOverlay;
         string previousAudioBackend = Config.Audio.Backend;
         string previousAudioDevice = Config.Audio.Device;
-        int previousFrameRateLimit = Config.Graphics.FrameRateLimit;
-        bool previousFrameSkip = Config.Graphics.FrameSkip;
-        int previousBrightness = Config.Graphics.Brightness;
-        int previousContrast = Config.Graphics.Contrast;
-        int previousSaturation = Config.Graphics.Saturation;
-        int previousGamma = Config.Graphics.Gamma;
-        bool previousIntegerScale = Config.Graphics.IntegerScale;
-        int previousOverscan = Config.Graphics.Overscan;
-        int previousCropLeft = Config.Graphics.CropLeft;
-        int previousCropRight = Config.Graphics.CropRight;
-        int previousCropTop = Config.Graphics.CropTop;
-        int previousCropBottom = Config.Graphics.CropBottom;
-        int previousAnisotropy = Config.Graphics.Anisotropy;
-        bool previousFxaa = Config.Graphics.Fxaa;
-        int previousDownsample = Config.Graphics.Downsample;
-        string previousShaderPreset = Config.Graphics.ShaderPreset;
-        string previousShaderPresetParams = Config.Graphics.ShaderPresetParams;
-        string previousPresentMode = Config.Graphics.PresentMode;
-        bool previousHdr = Config.Graphics.Hdr;
-        string previousHdrFormat = Config.Graphics.HdrFormat;
-        int previousHdrPaperWhite = Config.Graphics.HdrPaperWhiteNits;
-        int previousHdrPeak = Config.Graphics.HdrPeakNits;
-        string previousHdrToneMap = Config.Graphics.HdrToneMap;
+        int previousFrameRateLimit = previousEffective.Graphics.FrameRateLimit;
+        bool previousFrameSkip = previousEffective.Graphics.FrameSkip;
+        int previousBrightness = previousEffective.Graphics.Brightness;
+        int previousContrast = previousEffective.Graphics.Contrast;
+        int previousSaturation = previousEffective.Graphics.Saturation;
+        int previousGamma = previousEffective.Graphics.Gamma;
+        bool previousIntegerScale = previousEffective.Graphics.IntegerScale;
+        int previousOverscan = previousEffective.Graphics.Overscan;
+        int previousCropLeft = previousEffective.Graphics.CropLeft;
+        int previousCropRight = previousEffective.Graphics.CropRight;
+        int previousCropTop = previousEffective.Graphics.CropTop;
+        int previousCropBottom = previousEffective.Graphics.CropBottom;
+        int previousAnisotropy = previousEffective.Graphics.Anisotropy;
+        bool previousFxaa = previousEffective.Graphics.Fxaa;
+        int previousDownsample = previousEffective.Graphics.Downsample;
+        string previousShaderPreset = previousEffective.Graphics.ShaderPreset;
+        string previousShaderPresetParams = previousEffective.Graphics.ShaderPresetParams;
+        string previousPresentMode = previousEffective.Graphics.PresentMode;
+        bool previousHdr = previousEffective.Graphics.Hdr;
+        string previousHdrFormat = previousEffective.Graphics.HdrFormat;
+        int previousHdrPaperWhite = previousEffective.Graphics.HdrPaperWhiteNits;
+        int previousHdrPeak = previousEffective.Graphics.HdrPeakNits;
+        string previousHdrToneMap = previousEffective.Graphics.HdrToneMap;
         string[] previousLibraryFolders = [.. Config.LibraryFolders];
         CoverSettings previousCovers = Config.Covers.Clone();
         string previousLanguage = Config.Language;
@@ -1984,9 +1987,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                                   StringComparer.OrdinalIgnoreCase)
                               || CoverSettingsChanged(previousCovers, Config.Covers);
         RefreshCoreCapabilities();
+        EmulatorSettings liveSettings = IsRunning
+            ? ResolveEffectiveSettings(CurrentGame, consumeRestartRenderer: false)
+            : Config;
         ApplySessionInput(IsRunning ? SessionInputFor(CurrentGame) : Config.Input);
-        if (IsRunning && !string.Equals(previousFilter, Config.Filter, StringComparison.Ordinal)
-            && !_core.TrySetPresentationFilter(Config.Filter))
+        if (IsRunning && !string.Equals(previousFilter, liveSettings.Filter, StringComparison.Ordinal)
+            && !_core.TrySetPresentationFilter(liveSettings.Filter))
         {
             AddLog(LogLevel.Info, "The presentation filter applies on the next launch for a separate core process.");
         }
@@ -2076,94 +2082,94 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             }
         }
 
-        if (IsRunning && previousFrameRateLimit != Config.Graphics.FrameRateLimit
-            && !_core.TrySetFrameRateLimit(Config.Graphics.FrameRateLimit))
+        if (IsRunning && previousFrameRateLimit != liveSettings.Graphics.FrameRateLimit
+            && !_core.TrySetFrameRateLimit(liveSettings.Graphics.FrameRateLimit))
         {
             AddLog(LogLevel.Info, "The frame-rate limit applies on the next launch for a separate core process.");
         }
 
-        if (IsRunning && previousFrameSkip != Config.Graphics.FrameSkip
-            && !_core.TrySetFrameSkip(Config.Graphics.FrameSkip))
+        if (IsRunning && previousFrameSkip != liveSettings.Graphics.FrameSkip
+            && !_core.TrySetFrameSkip(liveSettings.Graphics.FrameSkip))
         {
             AddLog(LogLevel.Info, "Frame skipping applies on the next launch for a separate core process.");
         }
 
         if (IsRunning
-            && (previousBrightness != Config.Graphics.Brightness
-                || previousContrast != Config.Graphics.Contrast
-                || previousSaturation != Config.Graphics.Saturation
-                || previousGamma != Config.Graphics.Gamma)
+            && (previousBrightness != liveSettings.Graphics.Brightness
+                || previousContrast != liveSettings.Graphics.Contrast
+                || previousSaturation != liveSettings.Graphics.Saturation
+                || previousGamma != liveSettings.Graphics.Gamma)
             && !_core.TrySetColorAdjust(
-                Config.Graphics.Brightness,
-                Config.Graphics.Contrast,
-                Config.Graphics.Saturation,
-                Config.Graphics.Gamma))
+                liveSettings.Graphics.Brightness,
+                liveSettings.Graphics.Contrast,
+                liveSettings.Graphics.Saturation,
+                liveSettings.Graphics.Gamma))
         {
             AddLog(LogLevel.Info, "Colour adjustments apply on the next launch for a separate core process.");
         }
 
         if (IsRunning
-            && (previousIntegerScale != Config.Graphics.IntegerScale
-                || previousOverscan != Config.Graphics.Overscan)
+            && (previousIntegerScale != liveSettings.Graphics.IntegerScale
+                || previousOverscan != liveSettings.Graphics.Overscan)
             && !_core.TrySetGeometry(
-                Config.Graphics.IntegerScale,
-                Config.Graphics.Overscan))
+                liveSettings.Graphics.IntegerScale,
+                liveSettings.Graphics.Overscan))
         {
             AddLog(LogLevel.Info, "Picture geometry applies on the next launch for a separate core process.");
         }
 
         if (IsRunning
-            && (previousCropLeft != Config.Graphics.CropLeft
-                || previousCropRight != Config.Graphics.CropRight
-                || previousCropTop != Config.Graphics.CropTop
-                || previousCropBottom != Config.Graphics.CropBottom)
+            && (previousCropLeft != liveSettings.Graphics.CropLeft
+                || previousCropRight != liveSettings.Graphics.CropRight
+                || previousCropTop != liveSettings.Graphics.CropTop
+                || previousCropBottom != liveSettings.Graphics.CropBottom)
             && !_core.TrySetCrop(
-                Config.Graphics.CropLeft,
-                Config.Graphics.CropRight,
-                Config.Graphics.CropTop,
-                Config.Graphics.CropBottom))
+                liveSettings.Graphics.CropLeft,
+                liveSettings.Graphics.CropRight,
+                liveSettings.Graphics.CropTop,
+                liveSettings.Graphics.CropBottom))
         {
             AddLog(LogLevel.Info, "Picture cropping applies on the next launch for a separate core process.");
         }
 
-        if (IsRunning && previousAnisotropy != Config.Graphics.Anisotropy
-            && !_core.TrySetAnisotropy(Config.Graphics.Anisotropy))
+        if (IsRunning && previousAnisotropy != liveSettings.Graphics.Anisotropy
+            && !_core.TrySetAnisotropy(liveSettings.Graphics.Anisotropy))
         {
             AddLog(LogLevel.Info, "Anisotropic filtering applies on the next launch for a separate core process.");
         }
 
-        if (IsRunning && previousFxaa != Config.Graphics.Fxaa
-            && !_core.TrySetFxaa(Config.Graphics.Fxaa))
+        if (IsRunning && previousFxaa != liveSettings.Graphics.Fxaa
+            && !_core.TrySetFxaa(liveSettings.Graphics.Fxaa))
         {
             AddLog(LogLevel.Info, "FXAA applies on the next launch for a separate core process.");
         }
 
-        if (IsRunning && previousDownsample != Config.Graphics.Downsample
-            && !_core.TrySetDownsample(Config.Graphics.Downsample))
+        if (IsRunning && previousDownsample != liveSettings.Graphics.Downsample
+            && !_core.TrySetDownsample(liveSettings.Graphics.Downsample))
         {
             AddLog(LogLevel.Info, "Downsampling applies on the next launch for a separate core process.");
         }
 
-        if (IsRunning && !string.Equals(previousShaderPreset, Config.Graphics.ShaderPreset, StringComparison.Ordinal)
-            && !_core.TrySetShaderPreset(Config.Graphics.ShaderPreset))
+        if (IsRunning && !string.Equals(previousShaderPreset, liveSettings.Graphics.ShaderPreset, StringComparison.Ordinal)
+            && !_core.TrySetShaderPreset(liveSettings.Graphics.ShaderPreset))
         {
             AddLog(LogLevel.Info, "The shader preset applies on the next launch for a separate core process.");
         }
 
         if (IsRunning
-            && !string.Equals(previousShaderPresetParams, Config.Graphics.ShaderPresetParams, StringComparison.Ordinal)
-            && !_core.TrySetShaderPresetParams(Config.Graphics.ShaderPresetParams))
+            && !string.Equals(previousShaderPresetParams, liveSettings.Graphics.ShaderPresetParams, StringComparison.Ordinal)
+            && !_core.TrySetShaderPresetParams(liveSettings.Graphics.ShaderPresetParams))
         {
             AddLog(LogLevel.Info, "Shader preset parameters apply on the next launch for a separate core process.");
         }
 
         if (IsRunning
-            && !string.Equals(previousPresentMode, Config.Graphics.PresentMode, StringComparison.OrdinalIgnoreCase))
+            && !string.Equals(previousPresentMode, liveSettings.Graphics.PresentMode, StringComparison.OrdinalIgnoreCase))
         {
             if (ActiveCoreFeatures.IsSecondaryCore)
             {
                 string mode = ActiveCoreFeatures.SupportsAdvancedPresentModes
-                    ? Config.Graphics.PresentMode
+                    ? liveSettings.Graphics.PresentMode
                     : GraphicsSettings.PresentModeAuto;
                 if (!_core.TrySetPresentMode(mode))
                 {
@@ -2176,23 +2182,23 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             }
         }
 
-        bool hdrChanged = previousHdr != Config.Graphics.Hdr
-                          || !string.Equals(previousHdrFormat, Config.Graphics.HdrFormat, StringComparison.OrdinalIgnoreCase)
-                          || previousHdrPaperWhite != Config.Graphics.HdrPaperWhiteNits
-                          || previousHdrPeak != Config.Graphics.HdrPeakNits
-                          || !string.Equals(previousHdrToneMap, Config.Graphics.HdrToneMap, StringComparison.OrdinalIgnoreCase);
+        bool hdrChanged = previousHdr != liveSettings.Graphics.Hdr
+                          || !string.Equals(previousHdrFormat, liveSettings.Graphics.HdrFormat, StringComparison.OrdinalIgnoreCase)
+                          || previousHdrPaperWhite != liveSettings.Graphics.HdrPaperWhiteNits
+                          || previousHdrPeak != liveSettings.Graphics.HdrPeakNits
+                          || !string.Equals(previousHdrToneMap, liveSettings.Graphics.HdrToneMap, StringComparison.OrdinalIgnoreCase);
         if (IsRunning && hdrChanged)
         {
             if (ActiveCoreFeatures.IsSecondaryCore && ActiveCoreFeatures.SupportsHdr)
             {
-                bool hdr = Config.Graphics.Hdr;
-                (int paperWhite, int peakWhite) = ResolveHdrWhitePoints(Config.Graphics, hdr);
+                bool hdr = liveSettings.Graphics.Hdr;
+                (int paperWhite, int peakWhite) = ResolveHdrWhitePoints(liveSettings.Graphics, hdr);
                 if (!_core.TrySetHdr(
                         hdr,
-                        Config.Graphics.HdrFormat,
+                        liveSettings.Graphics.HdrFormat,
                         paperWhite,
                         peakWhite,
-                        Config.Graphics.HdrToneMap))
+                        liveSettings.Graphics.HdrToneMap))
                 {
                     AddLog(LogLevel.Info, "HDR output applies on the next launch for a running core.");
                 }
@@ -2201,7 +2207,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             {
                 AddLog(LogLevel.Info, "HDR output applies on the next launch for a separate core process.");
             }
-            else if (Config.Graphics.Hdr)
+            else if (liveSettings.Graphics.Hdr)
             {
                 AddLog(LogLevel.Info, "HDR output applies on the next launch for a running core.");
             }

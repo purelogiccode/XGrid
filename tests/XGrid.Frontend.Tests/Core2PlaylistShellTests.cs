@@ -639,6 +639,103 @@ public sealed class Core2PlaylistShellTests : IDisposable
     }
 
     [Fact]
+    public void SavingPerTitleOverride_AppliesLiveAndSurvivesGlobalSaves()
+    {
+        const uint titleId = 0x4D530004u;
+        File.WriteAllText(
+            Path.Combine(_directory, "cores", CoreCapabilities.FileName),
+            """{"core":"xbased","version":"1.4.10","build":"abc123","renderers":["VULKAN"],"audioDrivers":["sdl"],"features":["playback","present","input","stats","present-mode-advanced","hdr"]}""");
+        string gamesDirectory = Path.Combine(_directory, "games");
+        Directory.CreateDirectory(gamesDirectory);
+        string disc = Path.Combine(gamesDirectory, "Halo.iso");
+        File.WriteAllBytes(disc, [1, 2, 3]);
+        var store = new SettingsStore(_directory);
+        EmulatorSettings settings = store.Load();
+        settings.LibraryFolders = [gamesDirectory];
+        settings.LibraryTitleIds[EmulatorSettings.NormalizeTitleKey(disc)] = titleId;
+        settings.ResumeStateOnStart = false;
+        settings.SaveStateOnExit = false;
+        store.Save(settings);
+
+        _headless.Run(() =>
+        {
+            var shell = new MainWindowViewModel();
+            try
+            {
+                string portPath = Path.Combine(_directory, "xemu", "xgrid-control.port");
+                string logPath = Path.Combine(_directory, "xemu", "xgrid.log");
+                _ = shell.Library.RefreshAsync();
+                WaitFor(
+                    shell,
+                    static value => value.Library.Games.Any(item => item.Game.TitleId == titleId),
+                    "The library scan did not load the test title.");
+                GameEntry game = shell.Library.Games
+                    .Single(item => item.Game.TitleId == titleId)
+                    .Game;
+                shell.StartGameCommand.Execute(game);
+                WaitForLog(portPath, logPath, disc, "The fake Core2 did not receive the game disc.");
+                WaitFor(shell, static value => value.IsRunning, "The shell did not start the fake Core2.");
+
+                EmulatorSettings withOverride = shell.Config.Clone();
+                withOverride.TitleOverrides[EmulatorSettings.TitleIdKey(titleId)] = new TitleOverride
+                {
+                    Filter = XemuPresentationFilter.Crt,
+                    Graphics = new TitleGraphicsOverride
+                    {
+                        Brightness = 25,
+                        FrameRateLimit = 30,
+                        PresentMode = GraphicsSettings.PresentModeImmediate,
+                    },
+                };
+                Assert.True(shell.SaveSettings(withOverride));
+                WaitForLog(
+                    portPath,
+                    logPath,
+                    "fake-core-config: CONFIG SET present.mode=immediate",
+                    "Saving the per-title override did not apply its live settings.");
+                string appliedLog = ReadTextOrDefault(logPath);
+                Assert.Contains(
+                    "fake-core-display: DISPLAY FILTER "
+                    + XemuPresentationFilter.ToCoreValue(XemuPresentationFilter.Crt),
+                    appliedLog,
+                    StringComparison.Ordinal);
+                Assert.Contains("fake-core-display: DISPLAY FPS 30", appliedLog, StringComparison.Ordinal);
+                Assert.Contains("fake-core-display: DISPLAY COLOR 25 0 0 100", appliedLog, StringComparison.Ordinal);
+
+                EmulatorSettings globalOnly = shell.Config.Clone();
+                globalOnly.Filter = XemuPresentationFilter.Bilinear;
+                globalOnly.Graphics.Brightness = 5;
+                globalOnly.Graphics.FrameRateLimit = 60;
+                globalOnly.Graphics.PresentMode = GraphicsSettings.PresentModeMailbox;
+                globalOnly.Graphics.ShaderPreset = "crt/crt-lottes.slangp";
+                Assert.True(shell.SaveSettings(globalOnly));
+                WaitForLog(
+                    portPath,
+                    logPath,
+                    "fake-core-display: DISPLAY PRESET ",
+                    "The global shader preset change was not applied live.");
+                string globalLog = ReadTextOrDefault(logPath);
+                Assert.DoesNotContain(
+                    "fake-core-display: DISPLAY FILTER "
+                    + XemuPresentationFilter.ToCoreValue(XemuPresentationFilter.Bilinear),
+                    globalLog,
+                    StringComparison.Ordinal);
+                Assert.DoesNotContain("fake-core-display: DISPLAY FPS 60", globalLog, StringComparison.Ordinal);
+                Assert.DoesNotContain("fake-core-display: DISPLAY COLOR 5 0 0 100", globalLog, StringComparison.Ordinal);
+                Assert.DoesNotContain("fake-core-config: CONFIG SET present.mode=mailbox", globalLog, StringComparison.Ordinal);
+
+                shell.StopSessionCommand.Execute(null);
+                WaitForStop(shell, "The fake Core2 did not stop.");
+                return true;
+            }
+            finally
+            {
+                shell.Dispose();
+            }
+        });
+    }
+
+    [Fact]
     public void GuestTitleChange_AppliesPerTitlePatches()
     {
         const uint titleId = 0x4D530004u;

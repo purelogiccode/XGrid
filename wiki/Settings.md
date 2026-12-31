@@ -340,7 +340,9 @@ changes the running program in place (a dashboard launch or guest relaunch),
 the shell applies the matching title's live-tunable input profile and
 picture/pacing settings (including presentation mode and HDR when listed) and
 restores the global ones on dashboard return; launch-only fields still need a
-direct launch.
+direct launch. Editing a per-title override while that title runs applies its
+live-tunable fields immediately, and saving global settings keeps the running
+title's override in effect.
 
 Per-title patches: **Apply patches** enables user-supplied JSON files from the
 `patches` folder, matched by XBE title ID and optional certificate version. An

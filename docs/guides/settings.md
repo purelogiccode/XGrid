@@ -389,7 +389,10 @@ When Core2 changes the running program in place (a disc launched from the guest
 dashboard or a guest relaunch), the shell also applies the matching title's
 live-tunable input profile and picture/pacing settings (including presentation
 mode and HDR when the manifest lists them) and restores the global ones on
-dashboard return; launch-only fields still need a direct launch.
+dashboard return; launch-only fields still need a direct launch. Editing a
+title's override while that title runs applies its live-tunable fields
+immediately, and saving global settings keeps the running title's override in
+effect.
 The full value set is nullable and additive, so a `settings.json` written by an
 older build continues to load: the original `Renderer` and `Filtering` fields
 are folded into the expanded graphics delta on load.
