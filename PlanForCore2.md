@@ -297,8 +297,10 @@ return `ERR` with a stable status so the shell can degrade cleanly.
   an SDL device name and updates the selected device, and `AUDIO REOPEN`
   rebuilds the running SDL output stream on the selected device (or the system
   default) through xbased patch 0039's `nc_audio_reopen()`, reporting 0 on
-  success or -1 on failure. A failed open keeps the current stream, and SDL
-  device add/remove events reopen while a run is live; the manifest advertises
+  success or -1 on failure, and switches a silently draining live run to a
+  stream once a device becomes available (patch 0040). A failed open keeps the
+  current stream or drain pacing, and SDL device add/remove events reopen while
+  a run is live; the manifest advertises
   `audio-reopen`, so changing **Output device** while a title runs switches the
   stream live in the shell. Volume is the launch volume and pause uses the
   playback `PAUSE` command.

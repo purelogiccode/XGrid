@@ -853,12 +853,15 @@ xbased's `audio-device=` selection for later opens, while `AUDIO REOPEN` calls
 `nc_audio_reopen()`, which opens a new stream paused on the selected device (or
 the default) before destroying the old one and preserves the stream shape,
 gain, speed ratio and pause state. A failed open keeps the existing stream.
-SDL audio device add/remove events also reopen the selected device while a
-core run is live; a backend change still applies on the next launch. The
-manifest advertises `audio-reopen`, the shell switches **Output device** live
-when a Core2 manifest lists both `audio-device` and `audio-reopen`, and
-`XGridCore2HostTests` covers device validation, state changes and reopen
-callbacks.
+A live run that had no stream and was draining silently switches to a stream
+when reopen succeeds, joining its drain thread first (xbased patch 0040); the
+open, stop and reopen paths share the output lock so a device event cannot race
+a run transition. SDL audio device add/remove events also reopen the selected
+device while a core run is live; a backend change still applies on the next
+launch. The manifest advertises `audio-reopen`, the shell switches **Output
+device** live when a Core2 manifest lists both `audio-device` and
+`audio-reopen`, and `XGridCore2HostTests` covers device validation, state
+changes and reopen callbacks.
 
 Core2's video recording lives in `core/xgrid2/xgrid2_record.c` and implements
 the primary core's `RECORD START/STOP/STATUS/ERROR/EXTENSION/ENCODER` contract

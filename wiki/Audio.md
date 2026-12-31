@@ -31,9 +31,10 @@ surround (Dolby Digital)** is on, instead of playing to speakers. **Output
 device** takes an optional SDL playback device name (empty uses the system
 default; a missing device falls back to it). When the manifest lists
 `audio-reopen`, changing **Output device** while a title runs switches the SDL
-stream live, and SDL device add/remove events reopen on the selected device.
-**Voice workers** maps 1 to 16 workers to xbased's voice-processor `workers=`
-option; 0 lets the core choose.
+stream live, and SDL device add/remove events reopen on the selected device; a
+run that started without an output device and is draining silently switches to
+a stream when a device becomes available. **Voice workers** maps 1 to 16
+workers to xbased's voice-processor `workers=` option; 0 lets the core choose.
 
 Null discards host audio; headless runs use it automatically. WAV capture writes
 `<data>/xemu/audio.wav`. Neither leaks through the APU monitor's host stream,

@@ -761,21 +761,22 @@ int apu_out_open(int capacity_bytes, int samples, pthread_cond_t *wake)
 #endif
     }
     play_fine();
-    pthread_mutex_unlock(&g_out.mu);
     __atomic_store_n(&g_out.live, true, __ATOMIC_SEQ_CST);
     if (!g_sdl) {
         nc_log("xbased-apu", "no output stream (SDL: %s); draining without sound", SDL_GetError());
         g_out.drain_stop = false;
         apu_thread_start(&g_out.drain, "apu.drain", drain_thread, NULL, true);
         g_out.drain_on = true;
+        pthread_mutex_unlock(&g_out.mu);
     } else {
-        pthread_mutex_lock(&g_out.mu);
         if (!g_out.app_paused) {
 #ifdef XBASED_UWP
             stream_pause(false);
+#else
+            SDL_ResumeAudioStreamDevice(g_sdl);
+#endif
         }
         SDL_SetAudioStreamGain(g_sdl, g_volume);
-        pthread_mutex_unlock(&g_out.mu);
 #ifdef XBASED_UWP
         nc_log("xbased-apu", "output stream: XAudio2, %d frames a buffer, %d channels", samples, g_apu_out_channels);
 #else
@@ -791,23 +792,7 @@ int apu_out_open(int capacity_bytes, int samples, pthread_cond_t *wake)
                SDL_GetAudioDeviceName(dev), SDL_GetCurrentAudioDriver(), samples, g_apu_out_channels, got_frames,
                got.channels, got.freq);
 #endif
-#else
-            SDL_ResumeAudioStreamDevice(g_sdl);
-        }
-        SDL_SetAudioStreamGain(g_sdl, g_volume);
         pthread_mutex_unlock(&g_out.mu);
-        /* what the device gives: PipeWire runs every client at the graph's
-         * quantum, smaller than asked when another client or the system's
-         * settings want it (128 frames, 2.7 ms, on one Linux machine) */
-        const SDL_AudioDeviceID dev = SDL_GetAudioStreamDevice(g_sdl);
-        SDL_AudioSpec got = {0};
-        int got_frames = 0;
-        SDL_GetAudioDeviceFormat(dev, &got, &got_frames);
-        nc_log("xbased-apu", "output stream: %s (%s), %d frames a callback asked, %d channels; "
-                            "the device: %d frames a period, %d channels, %d Hz",
-               SDL_GetAudioDeviceName(dev), SDL_GetCurrentAudioDriver(), samples, g_apu_out_channels, got_frames,
-               got.channels, got.freq);
-#endif
     }
 #if defined(__linux__)
     if (g_sdl && driver_is("pulseaudio")) {
@@ -820,8 +805,9 @@ int apu_out_open(int capacity_bytes, int samples, pthread_cond_t *wake)
 /* XGrid: rebuild the process's output stream on the currently selected
  * device (g_device, empty for the system default), keeping its shape, gain,
  * speed and pause state. The new stream is opened paused before the old one
- * is closed, so a failed open leaves the current output untouched. Not
- * usable while a live run has no stream and is draining. */
+ * is closed, so a failed open leaves the current output untouched. A live
+ * run draining without a stream switches to the opened stream and stops its
+ * drain thread. */
 bool nc_audio_reopen(void)
 {
 #ifdef XBASED_UWP
@@ -831,13 +817,16 @@ bool nc_audio_reopen(void)
         return false;
     }
     pthread_mutex_lock(&g_out.mu);
-    if (!g_sdl && (g_out.live || g_out.drain_on)) {
+    const bool live_drain = !g_sdl && g_out.live && g_out.drain_on;
+    if (!g_sdl && !live_drain && (g_out.live || g_out.drain_on)) {
         pthread_mutex_unlock(&g_out.mu);
         return false;
     }
-    const int channels = g_sdl ? g_out.open_channels
-                               : (g_apu_out_channels == 6 ? 6 : 2);
-    const int samples = g_sdl && g_out.open_samples > 0
+    const bool run_shape = g_sdl != NULL || g_out.live || g_out.drain_on;
+    const int channels = run_shape && g_out.open_channels > 0
+                             ? g_out.open_channels
+                             : (g_apu_out_channels == 6 ? 6 : 2);
+    const int samples = run_shape && g_out.open_samples > 0
                             ? g_out.open_samples
                             : device_samples();
     char frames[16];
@@ -856,13 +845,18 @@ bool nc_audio_reopen(void)
         next = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, on_sdl, NULL);
     }
     if (next == NULL) {
-        nc_log("xbased-apu", "audio reopen failed (%s); keeping the current stream", SDL_GetError());
+        nc_log("xbased-apu", "audio reopen failed (%s); keeping the current output", SDL_GetError());
         pthread_mutex_unlock(&g_out.mu);
         return false;
     }
     SDL_AudioStream *old = g_sdl;
     if (old != NULL) {
         SDL_DestroyAudioStream(old);
+    }
+    if (g_out.drain_on) {
+        __atomic_store_n(&g_out.drain_stop, true, __ATOMIC_RELEASE);
+        pthread_join(g_out.drain, NULL);
+        g_out.drain_on = false;
     }
     g_sdl = next;
     __atomic_store_n(&g_out.open_channels, channels, __ATOMIC_RELAXED);
@@ -893,12 +887,12 @@ void apu_out_stop(void)
     while (__atomic_load_n(&g_out.inside, __ATOMIC_SEQ_CST)) {
         usleep(100);
     }
+    pthread_mutex_lock(&g_out.mu);
     if (g_out.drain_on) {
         __atomic_store_n(&g_out.drain_stop, true, __ATOMIC_RELEASE);
         pthread_join(g_out.drain, NULL);
         g_out.drain_on = false;
     }
-    pthread_mutex_lock(&g_out.mu);
     if (g_sdl) {
 #ifdef XBASED_UWP
         stream_pause(true);
