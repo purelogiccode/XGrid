@@ -185,6 +185,12 @@ tests = {
   'test-xgrid-xblc': [
     '../../xgrid-core/audio/xgrid-xblc.c',
   ],
+  'test-xgrid-voice-list': [
+    '../../xgrid-core/audio/xgrid-voice-list.c',
+  ],
+  'test-xgrid-dsp-run': [
+    '../../xgrid-core/audio/xgrid-dsp-run.c',
+  ],
   'test-xgrid-mixeng': [
     '../../audio/mixeng.c',
   ],

@@ -51,6 +51,8 @@ tests=(
     test-xgrid-pgraph
     test-xgrid-vk-overrides
     test-xgrid-xblc
+    test-xgrid-voice-list
+    test-xgrid-dsp-run
     test-xgrid-mixeng
     test-xgrid-subframe
     test-xgrid-cheats

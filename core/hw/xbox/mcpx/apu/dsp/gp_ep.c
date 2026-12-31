@@ -20,8 +20,34 @@
  */
 
 #include "hw/xbox/mcpx/apu/apu_int.h"
+#include "xgrid-core/audio/xgrid-dsp-run.h"
 
 static const int16_t ep_silence[256][2] = { 0 };
+
+/* One 32-sample frame at 48 kHz on the 133.3 MHz DSP clock. */
+#define DSP_FRAME_CYCLES 88875u
+#define DSP_RUN_SLICE_CYCLES 1000u
+
+static void dsp_run_chunk(void *opaque)
+{
+    dsp_run(opaque, DSP_RUN_SLICE_CYCLES);
+}
+
+static bool dsp_core_halted(void *opaque)
+{
+    return dsp_get_halt_requested(opaque);
+}
+
+static uint32_t dsp_core_cycles(void *opaque)
+{
+    return dsp_get_cycle_count(opaque);
+}
+
+static const XGridDspRunOps dsp_run_ops = {
+    .run_chunk = dsp_run_chunk,
+    .is_halted = dsp_core_halted,
+    .cycles_run = dsp_core_cycles,
+};
 
 void mcpx_apu_update_dsp_preference(MCPXAPUState *d)
 {
@@ -460,9 +486,8 @@ void mcpx_apu_dsp_frame(MCPXAPUState *d, float mixbins[NUM_MIXBINS][NUM_SAMPLES_
         dsp_start_frame(d->gp.dsp);
         dsp_set_halt_requested(d->gp.dsp, false);
         dsp_set_cycle_count(d->gp.dsp, 0);
-        do {
-            dsp_run(d->gp.dsp, 1000);
-        } while (!dsp_get_halt_requested(d->gp.dsp) && d->gp.realtime);
+        xgrid_dsp_run_budgeted(&dsp_run_ops, d->gp.dsp, DSP_FRAME_CYCLES,
+                               d->gp.realtime);
         g_dbg.gp.cycles = dsp_get_cycle_count(d->gp.dsp);
 
         /*
@@ -523,16 +548,20 @@ void mcpx_apu_dsp_frame(MCPXAPUState *d, float mixbins[NUM_MIXBINS][NUM_SAMPLES_
         }
     }
 
-    /* Run EP */
+    /* Run EP. The kick frames carry the frame-start interrupt; a program
+     * that needs several frames (the surround encoder) resumes on the
+     * following frames within the same per-frame cycle budget. */
     if ((d->ep.regs[NV_PAPU_EPRST] & NV_PAPU_GPRST_GPRST) &&
         (d->ep.regs[NV_PAPU_EPRST] & NV_PAPU_GPRST_GPDSPRST)) {
-        if (d->ep_frame_div % 8 == 0) {
+        bool kick = d->ep_frame_div % 8 == 0;
+        if (kick) {
             dsp_start_frame(d->ep.dsp);
             dsp_set_halt_requested(d->ep.dsp, false);
+        }
+        if (kick || d->ep.realtime) {
             dsp_set_cycle_count(d->ep.dsp, 0);
-            do {
-                dsp_run(d->ep.dsp, 1000);
-            } while (!dsp_get_halt_requested(d->ep.dsp) && d->ep.realtime);
+            xgrid_dsp_run_budgeted(&dsp_run_ops, d->ep.dsp,
+                                   DSP_FRAME_CYCLES, d->ep.realtime);
             g_dbg.ep.cycles = dsp_get_cycle_count(d->ep.dsp);
         }
     }

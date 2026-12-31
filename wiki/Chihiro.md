@@ -140,9 +140,10 @@ TCP 9102–9104. Save states are disabled while linked.
 
 ## Limits
 
-- GD-ROM launch uses a cached conversion, not a live GD-ROM drive; the first
-  launch can take a while and needs the matching MAME key.
-- Chihiro audio is incomplete.
+- GD-ROM launch mounts the source directly in the core instead of preparing a
+  cached conversion; a Redump/CHD source needs the matching MAME key ZIP.
+- Some Chihiro audio effects are still incomplete; WAV capture still receives
+  the APU mix.
 - MJ2/MJ3 need their own network server.
 - Save states use `chihiro_snapshots.qcow2` and need the same netboot image.
 - Use the Chihiro BIOS, not a retail Xbox BIOS.

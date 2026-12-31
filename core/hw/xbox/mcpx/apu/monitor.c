@@ -145,30 +145,35 @@ void mcpx_apu_monitor_init(MCPXAPUState *d, Error **errp)
                                               channels, 48000, error,
                                               sizeof(error));
     if (d->monitor.stream == NULL && channels == 6) {
-        warn_report("APU monitor 5.1 host audio stream unavailable (%s); "
-                    "using stereo", error);
-        if (d->monitor.audio_device != NULL) {
-            xgrid_host_audio_device_set_active(d->monitor.audio_device,
-                                               false);
-            xgrid_host_audio_device_close(d->monitor.audio_device);
-            d->monitor.audio_device = NULL;
-        }
-        channels = 2;
-        d->monitor.audio_device = xgrid_host_audio_device_open(
-            "mcpx-apu", 48000, 2, monitor_audio_callback, d, error,
-            sizeof(error));
-        if (d->monitor.audio_device == NULL) {
-            warn_report("APU monitor host audio device unavailable: %s",
-                        error);
-        }
-        d->monitor.stream = xgrid_host_audio_open(
+        /*
+         * A host endpoint may accept only stereo even though the selected QEMU
+         * backend can carry 5.1. Only fold to stereo when a stereo host stream
+         * actually opens; a headless host with no SDL endpoint keeps 5.1 on the
+         * QEMU backend (for example WAV capture).
+         */
+        XGridHostAudioStream *stereo_stream = xgrid_host_audio_open(
             XGRID_HOST_AUDIO_PLAYBACK, 2, 48000, error, sizeof(error));
-    }
-    if (d->monitor.stream == NULL) {
-        if (d->monitor.audio_device != NULL) {
-            xgrid_host_audio_device_close(d->monitor.audio_device);
-            d->monitor.audio_device = NULL;
+        if (stereo_stream != NULL) {
+            warn_report("APU monitor 5.1 host audio stream unavailable; "
+                        "using stereo");
+            if (d->monitor.audio_device != NULL) {
+                xgrid_host_audio_device_set_active(d->monitor.audio_device,
+                                                   false);
+                xgrid_host_audio_device_close(d->monitor.audio_device);
+                d->monitor.audio_device = NULL;
+            }
+            channels = 2;
+            d->monitor.audio_device = xgrid_host_audio_device_open(
+                "mcpx-apu", 48000, 2, monitor_audio_callback, d, error,
+                sizeof(error));
+            if (d->monitor.audio_device == NULL) {
+                warn_report("APU monitor host audio device unavailable: %s",
+                            error);
+            }
+            d->monitor.stream = stereo_stream;
         }
+    }
+    if (d->monitor.stream == NULL && d->monitor.audio_device == NULL) {
         error_setg(errp, "%s", error);
         return;
     }
@@ -197,7 +202,9 @@ void mcpx_apu_monitor_init(MCPXAPUState *d, Error **errp)
         xgrid_host_audio_device_set_active(d->monitor.audio_device, true);
     }
 
-    xgrid_host_audio_resume(d->monitor.stream);
+    if (d->monitor.stream != NULL) {
+        xgrid_host_audio_resume(d->monitor.stream);
+    }
 }
 
 void mcpx_apu_monitor_finalize(MCPXAPUState *d)

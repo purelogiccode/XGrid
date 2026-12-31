@@ -3,7 +3,9 @@
 The core emulates the MCPX APU, voice processor and guest DSP. XGrid exposes the
 host sink, backend and output device. The APU mix feeds the selected QEMU
 backend; the monitor's host audio stream is a muted pacing clock when that voice
-opens and an audio fallback only if it cannot.
+opens and an audio fallback only if it cannot. Without a host playback endpoint,
+a selected Null or WAV backend still receives the mix: WAV captures
+`audio.wav` and the monitor paces from its internal clock.
 
 ## Backends
 
@@ -110,6 +112,6 @@ leaving disabled host devices closed and scaling enabled mono voice samples.
 - Empty WAV: guest produced no audio, or DSP is off.
 - Headset silent: check the microphone/earpiece toggles and gain, the host default audio devices, and save then relaunch.
 - Headset cannot attach: the slot already holds a memory card; choose another slot or eject the card.
-- Chihiro game silent: known upstream xemu Chihiro limitation.
+- Chihiro game silent: some upstream xemu Chihiro effects are still incomplete; WAV capture still receives the APU mix.
 
 Full guide: [Audio](https://github.com/purelogiccode/XGrid/blob/master/docs/guides/audio.md).

@@ -21,6 +21,7 @@
 
 #include "hw/xbox/mcpx/apu/apu_int.h"
 #include "adpcm.h"
+#include "xgrid-core/audio/xgrid-voice-list.h"
 
 static const struct {
     hwaddr top, current, next;
@@ -1200,32 +1201,56 @@ static int voice_resample(MCPXAPUState *d, uint16_t v, float samples[][2],
     return count;
 }
 
+struct MultipassPeek {
+    MCPXAPUState *d;
+    bool first;
+    int mp_bin;
+    uint16_t dst_voice;
+};
+
+static uint16_t multipass_peek_next(void *opaque, uint16_t v)
+{
+    struct MultipassPeek *peek = opaque;
+
+    return voice_get_mask(peek->d, v, NV_PAVS_VOICE_TAR_PITCH_LINK,
+                          NV_PAVS_VOICE_TAR_PITCH_LINK_NEXT_VOICE_HANDLE);
+}
+
+static bool multipass_peek_visit(void *opaque, uint16_t v)
+{
+    struct MultipassPeek *peek = opaque;
+
+    bool multipass = voice_get_mask(peek->d, v, NV_PAVS_VOICE_CFG_FMT,
+                                    NV_PAVS_VOICE_CFG_FMT_MULTIPASS);
+    if (multipass) {
+        if (peek->first) {
+            return false;
+        }
+
+        peek->dst_voice = v;
+        peek->mp_bin = voice_get_mask(peek->d, v, NV_PAVS_VOICE_CFG_FMT,
+                                      NV_PAVS_VOICE_CFG_FMT_MULTIPASS_BIN);
+        return false;
+    }
+
+    peek->first = false;
+    return true;
+}
+
 static int peek_ahead_multipass_bin(MCPXAPUState *d, uint16_t v,
                                     uint16_t *dst_voice)
 {
-    bool first = true;
+    struct MultipassPeek peek = {
+        .d = d,
+        .first = true,
+        .mp_bin = -1,
+        .dst_voice = 0xFFFF,
+    };
 
-    while (v != 0xFFFF) {
-        bool multipass = voice_get_mask(d, v, NV_PAVS_VOICE_CFG_FMT,
-                                        NV_PAVS_VOICE_CFG_FMT_MULTIPASS);
-        if (multipass) {
-            if (first) {
-                break;
-            }
-
-            *dst_voice = v;
-            int mp_bin = voice_get_mask(d, v, NV_PAVS_VOICE_CFG_FMT,
-                                        NV_PAVS_VOICE_CFG_FMT_MULTIPASS_BIN);
-            return mp_bin;
-        }
-
-        v = voice_get_mask(d, v, NV_PAVS_VOICE_TAR_PITCH_LINK,
-                           NV_PAVS_VOICE_TAR_PITCH_LINK_NEXT_VOICE_HANDLE);
-        first = false;
-    }
-
-    *dst_voice = 0xFFFF;
-    return -1;
+    xgrid_voice_list_walk(v, multipass_peek_next, multipass_peek_visit,
+                          &peek);
+    *dst_voice = peek.dst_voice;
+    return peek.mp_bin;
 }
 
 static void dump_multipass_unused_debug_info(MCPXAPUState *d, uint16_t v)
@@ -1701,15 +1726,18 @@ static void *voice_worker_thread(void *arg)
     return NULL;
 }
 
-static void voice_work_enqueue(MCPXAPUState *d, int v, int list)
+static bool voice_work_enqueue(MCPXAPUState *d, int v, int list)
 {
     VoiceWorkDispatch *vwd = &d->vp.voice_work_dispatch;
 
-    assert(vwd->queue_len < ARRAY_SIZE(vwd->queue));
+    if (vwd->queue_len >= ARRAY_SIZE(vwd->queue)) {
+        return false;
+    }
     vwd->queue[vwd->queue_len++] = (VoiceWorkItem){
         .voice = v,
         .list = list,
     };
+    return true;
 }
 
 static void voice_work_schedule(MCPXAPUState *d)
@@ -1878,8 +1906,45 @@ static void voice_work_finalize(MCPXAPUState *d)
     vwd->workers = NULL;
 }
 
+struct VoiceListWalk {
+    MCPXAPUState *d;
+    hwaddr current_reg;
+    hwaddr next_reg;
+    int list;
+    uint16_t next_voice;
+};
+
+static uint16_t voice_list_walk_next(void *opaque, uint16_t v)
+{
+    struct VoiceListWalk *walk = opaque;
+    uint16_t next =
+        voice_get_mask(walk->d, v, NV_PAVS_VOICE_TAR_PITCH_LINK,
+                       NV_PAVS_VOICE_TAR_PITCH_LINK_NEXT_VOICE_HANDLE);
+
+    walk->next_voice = next;
+    walk->d->regs[walk->next_reg] = next;
+    return next;
+}
+
+static bool voice_list_walk_visit(void *opaque, uint16_t v)
+{
+    struct VoiceListWalk *walk = opaque;
+    MCPXAPUState *d = walk->d;
+
+    if (!voice_get_mask(d, v, NV_PAVS_VOICE_PAR_STATE,
+                        NV_PAVS_VOICE_PAR_STATE_ACTIVE_VOICE)) {
+        fe_method(d, SE2FE_IDLE_VOICE, v);
+    } else if (!voice_work_enqueue(d, v, walk->list)) {
+        return false;
+    }
+    d->regs[walk->current_reg] = walk->next_voice;
+    return true;
+}
+
 void mcpx_apu_vp_frame(MCPXAPUState *d, float mixbins[NUM_MIXBINS][NUM_SAMPLES_PER_FRAME])
 {
+    _Static_assert(MCPX_HW_MAX_VOICES == XGRID_VOICE_LIST_MAX,
+                   "voice list walk bound must match the APU voice count");
     memset(d->vp.sample_buf, 0, sizeof(d->vp.sample_buf));
     if (g_config.audio.surround) {
         memset(d->vp.sample6, 0, sizeof(d->vp.sample6));
@@ -1887,32 +1952,22 @@ void mcpx_apu_vp_frame(MCPXAPUState *d, float mixbins[NUM_MIXBINS][NUM_SAMPLES_P
 
     /* Process all voices, mixing each into the affected MIXBINs */
     for (int list = 0; list < 3; list++) {
-        hwaddr top, current, next;
-        top = voice_list_regs[list].top;
-        current = voice_list_regs[list].current;
-        next = voice_list_regs[list].next;
+        hwaddr top = voice_list_regs[list].top;
+        hwaddr current = voice_list_regs[list].current;
+        hwaddr next = voice_list_regs[list].next;
+        struct VoiceListWalk walk = {
+            .d = d,
+            .current_reg = current,
+            .next_reg = next,
+            .list = list,
+            .next_voice = XGRID_VOICE_LIST_END,
+        };
 
         d->regs[current] = d->regs[top];
         DPRINTF("list %d current voice %d\n", list, d->regs[current]);
 
-        for (int i = 0; d->regs[current] != 0xFFFF; i++) {
-            /* Make sure not to get stuck... */
-            if (i >= MCPX_HW_MAX_VOICES) {
-                DPRINTF("Voice list contains invalid entry!\n");
-                break;
-            }
-
-            uint16_t v = d->regs[current];
-            d->regs[next] = voice_get_mask(d, v, NV_PAVS_VOICE_TAR_PITCH_LINK,
-                               NV_PAVS_VOICE_TAR_PITCH_LINK_NEXT_VOICE_HANDLE);
-            if (!voice_get_mask(d, v, NV_PAVS_VOICE_PAR_STATE,
-                                NV_PAVS_VOICE_PAR_STATE_ACTIVE_VOICE)) {
-                fe_method(d, SE2FE_IDLE_VOICE, v);
-            } else {
-                voice_work_enqueue(d, v, list);
-            }
-            d->regs[current] = d->regs[next];
-        }
+        xgrid_voice_list_walk(d->regs[current], voice_list_walk_next,
+                              voice_list_walk_visit, &walk);
     }
     voice_work_dispatch(d, mixbins);
 

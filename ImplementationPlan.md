@@ -29,8 +29,8 @@ Effort: **S** (days), **M** (weeks), **L** (months).
 > Installer signing/notarization is
 > deferred. Rewind remains deferred by product decision. Cloud save sync
 > (8.8) and core-side remote play research (8.10) are deferred by product
-> decision. Texture packs and core-native Chihiro GD-ROM wait on their
-> prerequisites.
+> decision. Texture packs and core-native Chihiro GD-ROM are delivered (see
+> §5.3 and §5.6); the remaining core-accuracy work is §5.4.
 
 ## 0. How the product is put together
 
@@ -1255,8 +1255,12 @@ than by release. Effort is S (days), M (weeks) or L (months).
 - [x] **Direct Chihiro GD-ROM launch (M)** - cue/bin, CHD, ZIP, XBOXOG ISO and
       FATX `.bin`; converts on first launch with the saved MAME key and caches
       the FATX image.
-- [ ] **Core-native Chihiro GD-ROM mount (L)** - boot and decrypt the disc in
-      the core instead of preparing a cached netboot image.
+- [x] **Core-native Chihiro GD-ROM mount (L)** - boot and decrypt the disc in
+      the core instead of preparing a cached netboot image. Cue/bin, CHD, ZIP
+      and XBOXOG ISO sources mount directly into the DIMM with no converted
+      cache; the key archive comes from `chihiro.roms.disc_key_path`, the
+      source is re-read for snapshot deltas, and `test-xgrid-chihiro-disc`
+      covers detection, decryption, CHD/ZIP sources and ISO-to-FATX synthesis.
 - [x] **Input recording and replay (M)** - four-pad `XGDI` stream with
       virtual-time offsets and guest frames in `.xgin` files.
 - [x] **Hardware encode (L)** - see §3.7.
@@ -1291,8 +1295,22 @@ than by release. Effort is S (days), M (weeks) or L (months).
         (`#1005`), class `0x19` image-blit clip rectangles (`#2408`) and
         fixed-function depth clipping against `SET_CLIP_MIN`/`MAX` (`#843`)
         (`0190`).
-- [ ] **APU and Chihiro audio (M-L)** - cyclic voice-list lockup, surround hangs
+- [~] **APU and Chihiro audio (M-L)** - cyclic voice-list lockup, surround hangs
       and missing Chihiro effects.
+      - [x] Voice lists: a bounded walk in `xgrid-core/audio/xgrid-voice-list`
+        stops at invalid handles, cycles and the 256-voice ceiling, deduplicates
+        the VP frame and multipass look-ahead walks, and caps the voice work
+        queue instead of asserting on malformed guest lists
+        (`test-xgrid-voice-list`).
+      - [x] DSP frame pacing: GP and EP run through a shared per-frame cycle
+        budget (88,875 cycles per 32-sample frame), EP work resumes across SE
+        frames instead of one unbounded realtime loop, and a no-progress guard
+        keeps one malformed core from holding the APU lock (`test-xgrid-dsp-run`).
+      - [x] Headless capture: the APU monitor keeps the selected QEMU backend
+        (Null or WAV) feeding even when no SDL playback endpoint opens, folding
+        to stereo only when a stereo host stream actually opens.
+      - [ ] Remaining Chihiro audio effect accuracy against hardware audio
+        (surround-special effect coverage and per-title Chihiro audio checks).
 - [x] **256 MB guest RAM (S)** - optional experimental `sys.mem_limit`.
 - [x] **CPU clock control (M)** - optional experimental instruction-issue cap
       (Off/uncapped, Stock Xbox 733 MHz or 1.4 GHz modded) available in Settings
@@ -1992,7 +2010,8 @@ security work.
 - **Automatic next-disc prompt** - already tracked in §4.5.
 - **Texture packs, core-native Chihiro GD-ROM** - already
   tracked in §3.7 and §5.3-§5.4.
-- **A new core-accuracy feature** - §5.4 remains first: APU/Chihiro audio is the remaining core-accuracy work.
+- **A new core-accuracy feature** - §5.4 remains first: the remaining Chihiro
+  audio effect coverage is the core-accuracy work.
 
 ### 8.12 RPCS3 0.0.44 product and UX backlog
 

@@ -1,0 +1,368 @@
+diff --git a/core/hw/xbox/mcpx/apu/dsp/gp_ep.c b/core/hw/xbox/mcpx/apu/dsp/gp_ep.c
+index 707e317e..79bc7868 100644
+--- a/core/hw/xbox/mcpx/apu/dsp/gp_ep.c
++++ b/core/hw/xbox/mcpx/apu/dsp/gp_ep.c
+@@ -20,9 +20,35 @@
+  */
+ 
+ #include "hw/xbox/mcpx/apu/apu_int.h"
++#include "xgrid-core/audio/xgrid-dsp-run.h"
+ 
+ static const int16_t ep_silence[256][2] = { 0 };
+ 
++/* One 32-sample frame at 48 kHz on the 133.3 MHz DSP clock. */
++#define DSP_FRAME_CYCLES 88875u
++#define DSP_RUN_SLICE_CYCLES 1000u
++
++static void dsp_run_chunk(void *opaque)
++{
++    dsp_run(opaque, DSP_RUN_SLICE_CYCLES);
++}
++
++static bool dsp_core_halted(void *opaque)
++{
++    return dsp_get_halt_requested(opaque);
++}
++
++static uint32_t dsp_core_cycles(void *opaque)
++{
++    return dsp_get_cycle_count(opaque);
++}
++
++static const XGridDspRunOps dsp_run_ops = {
++    .run_chunk = dsp_run_chunk,
++    .is_halted = dsp_core_halted,
++    .cycles_run = dsp_core_cycles,
++};
++
+ void mcpx_apu_update_dsp_preference(MCPXAPUState *d)
+ {
+     static int last_known_dsp_pref = -1;
+@@ -460,9 +486,8 @@ void mcpx_apu_dsp_frame(MCPXAPUState *d, float mixbins[NUM_MIXBINS][NUM_SAMPLES_
+         dsp_start_frame(d->gp.dsp);
+         dsp_set_halt_requested(d->gp.dsp, false);
+         dsp_set_cycle_count(d->gp.dsp, 0);
+-        do {
+-            dsp_run(d->gp.dsp, 1000);
+-        } while (!dsp_get_halt_requested(d->gp.dsp) && d->gp.realtime);
++        xgrid_dsp_run_budgeted(&dsp_run_ops, d->gp.dsp, DSP_FRAME_CYCLES,
++                               d->gp.realtime);
+         g_dbg.gp.cycles = dsp_get_cycle_count(d->gp.dsp);
+ 
+         /*
+@@ -523,16 +548,20 @@ void mcpx_apu_dsp_frame(MCPXAPUState *d, float mixbins[NUM_MIXBINS][NUM_SAMPLES_
+         }
+     }
+ 
+-    /* Run EP */
++    /* Run EP. The kick frames carry the frame-start interrupt; a program
++     * that needs several frames (the surround encoder) resumes on the
++     * following frames within the same per-frame cycle budget. */
+     if ((d->ep.regs[NV_PAPU_EPRST] & NV_PAPU_GPRST_GPRST) &&
+         (d->ep.regs[NV_PAPU_EPRST] & NV_PAPU_GPRST_GPDSPRST)) {
+-        if (d->ep_frame_div % 8 == 0) {
++        bool kick = d->ep_frame_div % 8 == 0;
++        if (kick) {
+             dsp_start_frame(d->ep.dsp);
+             dsp_set_halt_requested(d->ep.dsp, false);
++        }
++        if (kick || d->ep.realtime) {
+             dsp_set_cycle_count(d->ep.dsp, 0);
+-            do {
+-                dsp_run(d->ep.dsp, 1000);
+-            } while (!dsp_get_halt_requested(d->ep.dsp) && d->ep.realtime);
++            xgrid_dsp_run_budgeted(&dsp_run_ops, d->ep.dsp,
++                                   DSP_FRAME_CYCLES, d->ep.realtime);
+             g_dbg.ep.cycles = dsp_get_cycle_count(d->ep.dsp);
+         }
+     }
+diff --git a/core/hw/xbox/mcpx/apu/monitor.c b/core/hw/xbox/mcpx/apu/monitor.c
+index a242a83a..762c0677 100644
+--- a/core/hw/xbox/mcpx/apu/monitor.c
++++ b/core/hw/xbox/mcpx/apu/monitor.c
+@@ -145,30 +145,35 @@ void mcpx_apu_monitor_init(MCPXAPUState *d, Error **errp)
+                                               channels, 48000, error,
+                                               sizeof(error));
+     if (d->monitor.stream == NULL && channels == 6) {
+-        warn_report("APU monitor 5.1 host audio stream unavailable (%s); "
+-                    "using stereo", error);
+-        if (d->monitor.audio_device != NULL) {
+-            xgrid_host_audio_device_set_active(d->monitor.audio_device,
+-                                               false);
+-            xgrid_host_audio_device_close(d->monitor.audio_device);
+-            d->monitor.audio_device = NULL;
+-        }
+-        channels = 2;
+-        d->monitor.audio_device = xgrid_host_audio_device_open(
+-            "mcpx-apu", 48000, 2, monitor_audio_callback, d, error,
+-            sizeof(error));
+-        if (d->monitor.audio_device == NULL) {
+-            warn_report("APU monitor host audio device unavailable: %s",
+-                        error);
+-        }
+-        d->monitor.stream = xgrid_host_audio_open(
++        /*
++         * A host endpoint may accept only stereo even though the selected QEMU
++         * backend can carry 5.1. Only fold to stereo when a stereo host stream
++         * actually opens; a headless host with no SDL endpoint keeps 5.1 on the
++         * QEMU backend (for example WAV capture).
++         */
++        XGridHostAudioStream *stereo_stream = xgrid_host_audio_open(
+             XGRID_HOST_AUDIO_PLAYBACK, 2, 48000, error, sizeof(error));
+-    }
+-    if (d->monitor.stream == NULL) {
+-        if (d->monitor.audio_device != NULL) {
+-            xgrid_host_audio_device_close(d->monitor.audio_device);
+-            d->monitor.audio_device = NULL;
++        if (stereo_stream != NULL) {
++            warn_report("APU monitor 5.1 host audio stream unavailable; "
++                        "using stereo");
++            if (d->monitor.audio_device != NULL) {
++                xgrid_host_audio_device_set_active(d->monitor.audio_device,
++                                                   false);
++                xgrid_host_audio_device_close(d->monitor.audio_device);
++                d->monitor.audio_device = NULL;
++            }
++            channels = 2;
++            d->monitor.audio_device = xgrid_host_audio_device_open(
++                "mcpx-apu", 48000, 2, monitor_audio_callback, d, error,
++                sizeof(error));
++            if (d->monitor.audio_device == NULL) {
++                warn_report("APU monitor host audio device unavailable: %s",
++                            error);
++            }
++            d->monitor.stream = stereo_stream;
+         }
++    }
++    if (d->monitor.stream == NULL && d->monitor.audio_device == NULL) {
+         error_setg(errp, "%s", error);
+         return;
+     }
+@@ -197,7 +202,9 @@ void mcpx_apu_monitor_init(MCPXAPUState *d, Error **errp)
+         xgrid_host_audio_device_set_active(d->monitor.audio_device, true);
+     }
+ 
+-    xgrid_host_audio_resume(d->monitor.stream);
++    if (d->monitor.stream != NULL) {
++        xgrid_host_audio_resume(d->monitor.stream);
++    }
+ }
+ 
+ void mcpx_apu_monitor_finalize(MCPXAPUState *d)
+diff --git a/core/hw/xbox/mcpx/apu/vp/vp.c b/core/hw/xbox/mcpx/apu/vp/vp.c
+index e80f9028..96648624 100644
+--- a/core/hw/xbox/mcpx/apu/vp/vp.c
++++ b/core/hw/xbox/mcpx/apu/vp/vp.c
+@@ -21,6 +21,7 @@
+ 
+ #include "hw/xbox/mcpx/apu/apu_int.h"
+ #include "adpcm.h"
++#include "xgrid-core/audio/xgrid-voice-list.h"
+ 
+ static const struct {
+     hwaddr top, current, next;
+@@ -1200,32 +1201,56 @@ static int voice_resample(MCPXAPUState *d, uint16_t v, float samples[][2],
+     return count;
+ }
+ 
+-static int peek_ahead_multipass_bin(MCPXAPUState *d, uint16_t v,
+-                                    uint16_t *dst_voice)
++struct MultipassPeek {
++    MCPXAPUState *d;
++    bool first;
++    int mp_bin;
++    uint16_t dst_voice;
++};
++
++static uint16_t multipass_peek_next(void *opaque, uint16_t v)
+ {
+-    bool first = true;
++    struct MultipassPeek *peek = opaque;
+ 
+-    while (v != 0xFFFF) {
+-        bool multipass = voice_get_mask(d, v, NV_PAVS_VOICE_CFG_FMT,
+-                                        NV_PAVS_VOICE_CFG_FMT_MULTIPASS);
+-        if (multipass) {
+-            if (first) {
+-                break;
+-            }
++    return voice_get_mask(peek->d, v, NV_PAVS_VOICE_TAR_PITCH_LINK,
++                          NV_PAVS_VOICE_TAR_PITCH_LINK_NEXT_VOICE_HANDLE);
++}
++
++static bool multipass_peek_visit(void *opaque, uint16_t v)
++{
++    struct MultipassPeek *peek = opaque;
+ 
+-            *dst_voice = v;
+-            int mp_bin = voice_get_mask(d, v, NV_PAVS_VOICE_CFG_FMT,
+-                                        NV_PAVS_VOICE_CFG_FMT_MULTIPASS_BIN);
+-            return mp_bin;
++    bool multipass = voice_get_mask(peek->d, v, NV_PAVS_VOICE_CFG_FMT,
++                                    NV_PAVS_VOICE_CFG_FMT_MULTIPASS);
++    if (multipass) {
++        if (peek->first) {
++            return false;
+         }
+ 
+-        v = voice_get_mask(d, v, NV_PAVS_VOICE_TAR_PITCH_LINK,
+-                           NV_PAVS_VOICE_TAR_PITCH_LINK_NEXT_VOICE_HANDLE);
+-        first = false;
++        peek->dst_voice = v;
++        peek->mp_bin = voice_get_mask(peek->d, v, NV_PAVS_VOICE_CFG_FMT,
++                                      NV_PAVS_VOICE_CFG_FMT_MULTIPASS_BIN);
++        return false;
+     }
+ 
+-    *dst_voice = 0xFFFF;
+-    return -1;
++    peek->first = false;
++    return true;
++}
++
++static int peek_ahead_multipass_bin(MCPXAPUState *d, uint16_t v,
++                                    uint16_t *dst_voice)
++{
++    struct MultipassPeek peek = {
++        .d = d,
++        .first = true,
++        .mp_bin = -1,
++        .dst_voice = 0xFFFF,
++    };
++
++    xgrid_voice_list_walk(v, multipass_peek_next, multipass_peek_visit,
++                          &peek);
++    *dst_voice = peek.dst_voice;
++    return peek.mp_bin;
+ }
+ 
+ static void dump_multipass_unused_debug_info(MCPXAPUState *d, uint16_t v)
+@@ -1701,15 +1726,18 @@ static void *voice_worker_thread(void *arg)
+     return NULL;
+ }
+ 
+-static void voice_work_enqueue(MCPXAPUState *d, int v, int list)
++static bool voice_work_enqueue(MCPXAPUState *d, int v, int list)
+ {
+     VoiceWorkDispatch *vwd = &d->vp.voice_work_dispatch;
+ 
+-    assert(vwd->queue_len < ARRAY_SIZE(vwd->queue));
++    if (vwd->queue_len >= ARRAY_SIZE(vwd->queue)) {
++        return false;
++    }
+     vwd->queue[vwd->queue_len++] = (VoiceWorkItem){
+         .voice = v,
+         .list = list,
+     };
++    return true;
+ }
+ 
+ static void voice_work_schedule(MCPXAPUState *d)
+@@ -1878,8 +1906,45 @@ static void voice_work_finalize(MCPXAPUState *d)
+     vwd->workers = NULL;
+ }
+ 
++struct VoiceListWalk {
++    MCPXAPUState *d;
++    hwaddr current_reg;
++    hwaddr next_reg;
++    int list;
++    uint16_t next_voice;
++};
++
++static uint16_t voice_list_walk_next(void *opaque, uint16_t v)
++{
++    struct VoiceListWalk *walk = opaque;
++    uint16_t next =
++        voice_get_mask(walk->d, v, NV_PAVS_VOICE_TAR_PITCH_LINK,
++                       NV_PAVS_VOICE_TAR_PITCH_LINK_NEXT_VOICE_HANDLE);
++
++    walk->next_voice = next;
++    walk->d->regs[walk->next_reg] = next;
++    return next;
++}
++
++static bool voice_list_walk_visit(void *opaque, uint16_t v)
++{
++    struct VoiceListWalk *walk = opaque;
++    MCPXAPUState *d = walk->d;
++
++    if (!voice_get_mask(d, v, NV_PAVS_VOICE_PAR_STATE,
++                        NV_PAVS_VOICE_PAR_STATE_ACTIVE_VOICE)) {
++        fe_method(d, SE2FE_IDLE_VOICE, v);
++    } else if (!voice_work_enqueue(d, v, walk->list)) {
++        return false;
++    }
++    d->regs[walk->current_reg] = walk->next_voice;
++    return true;
++}
++
+ void mcpx_apu_vp_frame(MCPXAPUState *d, float mixbins[NUM_MIXBINS][NUM_SAMPLES_PER_FRAME])
+ {
++    _Static_assert(MCPX_HW_MAX_VOICES == XGRID_VOICE_LIST_MAX,
++                   "voice list walk bound must match the APU voice count");
+     memset(d->vp.sample_buf, 0, sizeof(d->vp.sample_buf));
+     if (g_config.audio.surround) {
+         memset(d->vp.sample6, 0, sizeof(d->vp.sample6));
+@@ -1887,32 +1952,22 @@ void mcpx_apu_vp_frame(MCPXAPUState *d, float mixbins[NUM_MIXBINS][NUM_SAMPLES_P
+ 
+     /* Process all voices, mixing each into the affected MIXBINs */
+     for (int list = 0; list < 3; list++) {
+-        hwaddr top, current, next;
+-        top = voice_list_regs[list].top;
+-        current = voice_list_regs[list].current;
+-        next = voice_list_regs[list].next;
++        hwaddr top = voice_list_regs[list].top;
++        hwaddr current = voice_list_regs[list].current;
++        hwaddr next = voice_list_regs[list].next;
++        struct VoiceListWalk walk = {
++            .d = d,
++            .current_reg = current,
++            .next_reg = next,
++            .list = list,
++            .next_voice = XGRID_VOICE_LIST_END,
++        };
+ 
+         d->regs[current] = d->regs[top];
+         DPRINTF("list %d current voice %d\n", list, d->regs[current]);
+ 
+-        for (int i = 0; d->regs[current] != 0xFFFF; i++) {
+-            /* Make sure not to get stuck... */
+-            if (i >= MCPX_HW_MAX_VOICES) {
+-                DPRINTF("Voice list contains invalid entry!\n");
+-                break;
+-            }
+-
+-            uint16_t v = d->regs[current];
+-            d->regs[next] = voice_get_mask(d, v, NV_PAVS_VOICE_TAR_PITCH_LINK,
+-                               NV_PAVS_VOICE_TAR_PITCH_LINK_NEXT_VOICE_HANDLE);
+-            if (!voice_get_mask(d, v, NV_PAVS_VOICE_PAR_STATE,
+-                                NV_PAVS_VOICE_PAR_STATE_ACTIVE_VOICE)) {
+-                fe_method(d, SE2FE_IDLE_VOICE, v);
+-            } else {
+-                voice_work_enqueue(d, v, list);
+-            }
+-            d->regs[current] = d->regs[next];
+-        }
++        xgrid_voice_list_walk(d->regs[current], voice_list_walk_next,
++                              voice_list_walk_visit, &walk);
+     }
+     voice_work_dispatch(d, mixbins);
+ 
+diff --git a/core/tests/unit/meson.build b/core/tests/unit/meson.build
+index eebca3e9..58531299 100644
+--- a/core/tests/unit/meson.build
++++ b/core/tests/unit/meson.build
+@@ -185,6 +185,12 @@ tests = {
+   'test-xgrid-xblc': [
+     '../../xgrid-core/audio/xgrid-xblc.c',
+   ],
++  'test-xgrid-voice-list': [
++    '../../xgrid-core/audio/xgrid-voice-list.c',
++  ],
++  'test-xgrid-dsp-run': [
++    '../../xgrid-core/audio/xgrid-dsp-run.c',
++  ],
+   'test-xgrid-mixeng': [
+     '../../audio/mixeng.c',
+   ],

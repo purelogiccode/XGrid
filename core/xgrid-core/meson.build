@@ -145,6 +145,8 @@ system_ss.add(files(
   'audio/xgrid-host-audio.c',
   'audio/xgrid-host-audio-device.c',
   'audio/xgrid-xblc.c',
+  'audio/xgrid-voice-list.c',
+  'audio/xgrid-dsp-run.c',
 ))
 
 # Shared OpenGL helpers: validated shader cache record encoding.

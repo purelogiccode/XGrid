@@ -5,7 +5,10 @@ microcode. XGrid exposes the host sink, backend and output device; the
 emulation itself is part of the core. The APU's mixed output is fed to the
 selected backend through QEMU's audio mixer. The monitor's host audio stream
 remains as a pacing clock and is muted whenever the backend voice opens; it is
-only an audio fallback if that voice cannot open.
+only an audio fallback if that voice cannot open. On a host with no SDL
+playback endpoint the selected QEMU backend still receives the APU mix: Null
+discards it, WAV capture writes it to `audio.wav`, and the monitor paces from
+its internal clock instead of failing the capture.
 
 ## Host audio backends
 
@@ -202,7 +205,7 @@ The file is created when the core starts with the WAV backend. The core uses
 | Headset microphone is silent | Check **Microphone** is on, gain is above 0%, the host default recording device works and the title's voice feature is enabled; save the setting and relaunch. |
 | Headset earpiece is silent | Check **Earpiece** is on, volume is above 0% and the host default playback device works; save the setting and relaunch. |
 | Headset cannot attach | A memory card may already occupy that slot; choose another slot or eject the card. The change applies on the next launch. |
-| Chihiro game is silent | Known upstream xemu Chihiro limitation; the Xbox audio path is unaffected. |
+| Chihiro game is silent | Some upstream xemu Chihiro effects are still incomplete; the Xbox audio path is unaffected, and headless WAV capture still receives the APU mix without a host playback endpoint. |
 
 The core's own log (`<data>/xemu/xgrid.log`) contains audio backend errors. See
 [Logs and diagnostics](diagnostics.md).
