@@ -57,6 +57,10 @@ data/                         local firmware/media (git-ignored)
 - `core/` — the native core tree.
 - `scripts/build-native-xemu.ps1` — core build (Windows/MSYS2).
 - `scripts/build-native-xemu.sh` — core build (Linux).
+- `scripts/build-native-xbased.ps1` — secondary xbased core (Core2) build
+  (Windows CLANG64).
+- `scripts/build-native-xbased.sh` — secondary xbased core (Core2) build
+  (Linux/macOS).
 - `scripts/xemu-upstream-audit.ps1` — classify an upstream release against
   XGrid-owned paths.
 - `scripts/xemu-owned-paths.txt` — native modules and paths the audit must

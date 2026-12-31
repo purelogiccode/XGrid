@@ -37,6 +37,11 @@ set(HLE_PURE_SOURCES
   ${NC_DEPS}/root/subprojects/nv2a_vsh_cpu/src/nv2a_vsh_disassembler.c
 )
 add_library(hle_pure STATIC ${HLE_PURE_SOURCES})
+if(NOT WIN32)
+  # fit.c and test_calib.c call the C math library, which is separate on
+  # Unix-like hosts; the Windows CRT bundles it.
+  target_link_libraries(hle_pure PUBLIC m)
+endif()
 
 function(hle_test name)
   add_executable(${name} ${name}.c)

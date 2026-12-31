@@ -309,11 +309,28 @@ pwsh -File scripts/build-native-xbased.ps1 -HostTests
 .\wt-data\xgrid-xbased-build\XGridCore2HostTests.exe
 ```
 
-On Linux x86-64 the same `core/xgrid2` CMake project builds `XGridCore2` and
-`XGridCore2HostTests` with the system CMake, Ninja and clang toolchain against
-`wt-data/xbased-deps`; the host test target links libm on POSIX and covers the
-line and HTTP control listeners, the XGDI v5 shared-input mapping and seqlock
-paths, and the media service and protocol parsers.
+On Linux x86-64 (and macOS with the same POSIX host) the fallback core builds
+with the system CMake, Ninja and clang toolchain against the same pinned
+dependency checkout:
+
+```bash
+bash scripts/build-native-xbased.sh
+bash scripts/build-native-xbased.sh --host-tests
+```
+
+The script fetches the pinned xbased third-party sources into
+`wt-data/xbased-deps`, configures `core/xgrid2` and writes
+`core/dist/xgrid2/XGridCore2` with its manifest, licenses and shader presets.
+Pass `--clean` to rebuild from scratch, `--no-lto` for a faster non-LTO build,
+`--no-librashader` to skip the optional Cargo build, `--deps DIR` for another
+dependency folder, and `--host-tests` to also build and run
+`XGridCore2HostTests`, `udptest`, `zartest`, `xcheattest` and `texpacktest`.
+The host test target links libm on POSIX and covers the line and HTTP control
+listeners, the XGDI v5 shared-input mapping and seqlock paths, and the media
+service and protocol parsers. When Cargo is available and librashader is not
+skipped, the dependency fetch also builds the optional
+`librashader.so`/`librashader.dylib` beside the core; otherwise the built-in
+presentation filters remain available.
 
 The xbased core's own HLE host tests build with the same CLANG64 toolchain and
 dependency checkout:
@@ -327,6 +344,17 @@ ninja -C wt-data/xbased-hle-tests
 ctest --test-dir wt-data/xbased-hle-tests --output-on-failure
 ```
 
+On Linux the same CMake project builds with the dependency checkout and the
+system Clang:
+
+```bash
+cmake -S core/xbased/tests/hle -B wt-data/xbased-hle-tests -G Ninja \
+  -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang \
+  "-DNC_DEPS=$PWD/wt-data/xbased-deps"
+ninja -C wt-data/xbased-hle-tests
+ctest --test-dir wt-data/xbased-hle-tests --output-on-failure -j 4
+```
+
 The GPU smoke launch starts the built core against a bootable disc, waits for
 the loopback control channel, takes a screenshot and quits cleanly:
 
@@ -335,8 +363,13 @@ pwsh -File scripts/core2-smoke.ps1 -Disc "E:\path\to\disc.iso"
 ```
 
 CI runs the Windows CLANG64 build, manifest/CLI checks and both test suites in
-`native-core2-windows` (manual and nightly dispatch), and the GPU smoke in
-`native-core2-windows-smoke` when `XGRID_RENDER_PARITY_DISC` is configured.
+`native-core2-windows`, the Linux build script, manifest/CLI checks and both
+host test suites in `native-core2-linux` (manual and nightly dispatch), and the
+GPU smoke in `native-core2-windows-smoke` when `XGRID_RENDER_PARITY_DISC` is
+configured. The Linux HLE tests build on Linux with the same
+`core/xbased/tests/hle` CMake project; patch 0033 links the C math library on
+POSIX, and patch 0032 only passes the ThinLTO cache-directory option to linkers
+that support it.
 
 ## Run the shell
 

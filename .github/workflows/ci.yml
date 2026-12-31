@@ -733,6 +733,70 @@ jobs:
           retention-days: 3
 
   # ---------------------------------------------------------------------------
+  # Secondary xbased core (Core2) on Linux x64. Builds the same CMake host
+  # with the pinned dependency fetch, runs the protocol/input/control host
+  # tests and xbased's HLE host tests, and checks the manifest and CLI.
+  # ---------------------------------------------------------------------------
+  native-core2-linux:
+    name: Core2 build (Linux x64)
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install the Core2 build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            clang cmake ninja-build git zlib1g-dev \
+            libasound2-dev libpulse-dev libx11-dev libxext-dev \
+            libxrandr-dev libxcursor-dev libxi-dev libxfixes-dev \
+            libxss-dev libxtst-dev libxkbcommon-dev
+
+      - name: Build Core2 and run its host tests
+        run: bash scripts/build-native-xbased.sh --host-tests --no-librashader -j "$(nproc)"
+
+      - name: Check the Core2 manifest and CLI
+        run: |
+          python3 - <<'PY'
+          import json
+          import pathlib
+          import subprocess
+
+          dist = pathlib.Path('core/dist/xgrid2')
+          manifest = json.loads((dist / 'xgrid-core.json').read_text())
+          assert manifest['core'] == 'xbased', manifest
+          assert manifest['version'] == '1.4.10', manifest
+          assert 'VULKAN' in manifest['renderers'], manifest
+          required = {
+              'playback', 'present', 'input', 'stats', 'diagnostics', 'events',
+              'screenshots', 'save-states', 'guest-memory', 'cheats', 'mods',
+              'recording', 'input-recording', 'tas', 'frame-hash', 'network-nat',
+              'network-lan-udp', 'network-port-forward', 'network-system-link',
+              'headless', 'console-profile', 'vulkan-device', 'shader-runtime',
+              'present-mode-advanced', 'exclusive-fullscreen', 'hdr',
+              'memory-units', 'cpu-clock', 'media-readahead',
+          }
+          missing = sorted(required - set(manifest['features']))
+          assert not missing, missing
+          for name in ('XGridCore2', 'xgrid-core.json', 'COPYING', 'LICENSE',
+                       'shaders/stock.slang'):
+              assert (dist / name).exists(), name
+          subprocess.run([str(dist / 'XGridCore2'), '--help'], check=True,
+                         stdout=subprocess.DEVNULL)
+          print('Core2 Linux manifest and CLI OK')
+          PY
+
+      - name: Build and run the xbased HLE host tests
+        run: |
+          deps="$PWD/wt-data/xbased-deps"
+          cmake -S core/xbased/tests/hle -B wt-data/xbased-hle-tests -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang "-DNC_DEPS=$deps"
+          ninja -C wt-data/xbased-hle-tests
+          ctest --test-dir wt-data/xbased-hle-tests --output-on-failure -j 4
+
+  # ---------------------------------------------------------------------------
   # Core2 GPU smoke launch on the self-hosted Windows Vulkan host. Needs a
   # bootable disc; uses the same XGRID_RENDER_PARITY_DISC variable as the
   # render-parity job and is skipped until it is configured.

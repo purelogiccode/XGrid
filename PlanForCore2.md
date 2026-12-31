@@ -568,9 +568,16 @@ return `ERR` with a stable status so the shell can degrade cleanly.
 - [x] Add a Core2 build/CI job (at least manifest inspection and a smoke launch
   where a GPU runner is available). `native-core2-windows` builds with CLANG64,
   runs `XGridCore2HostTests` and the xbased HLE tests, and checks the manifest,
-  CLI help and staged files; `native-core2-windows-smoke` runs
-  `scripts/core2-smoke.ps1` on the self-hosted GPU runner when
-  `XGRID_RENDER_PARITY_DISC` is configured.
+  CLI help and staged files; `native-core2-linux` runs
+  `scripts/build-native-xbased.sh --host-tests --no-librashader` (pinned
+  dependency fetch, `XGridCore2`, protocol/input/control host tests), checks
+  the Linux manifest and CLI, and runs the xbased HLE tests. The Linux build
+  script uses the same CMake project and writes the same manifest/layout under
+  `core/dist/xgrid2`; patches 0032 and 0033 make Release ThinLTO and the HLE
+  tests link on POSIX, and patch 0034 lets the dependency fetch skip the
+  optional Cargo librashader build for CI.
+  `native-core2-windows-smoke` runs `scripts/core2-smoke.ps1` on the
+  self-hosted GPU runner when `XGRID_RENDER_PARITY_DISC` is configured.
 - [ ] Keep `THIRD_PARTY_NOTICES.md`, licensing/source-availability/release docs
   and `core/xbased-patches/` current with every upstream edit.
 - [ ] Verify release archives carry corresponding source for Core2 and that no
@@ -591,8 +598,10 @@ return `ERR` with a stable status so the shell can degrade cleanly.
 - [x] Native `core/xbased` host tests (HLE, core, CPU, disc, USB, net, state)
   run locally against the trimmed tree.
 - [x] Run the native `core/xbased` host tests in CI. `native-core2-windows`
-  configures `core/xbased/tests/hle`, builds all 27 HLE host tests and runs
-  them with `ctest`; `test_cheats` now links `pthread` like the cheat engine.
+  and `native-core2-linux` configure `core/xbased/tests/hle`, build all 27 HLE
+  host tests and run them with `ctest`; `test_cheats` now links `pthread` like
+  the cheat engine, and patch 0033 links libm for the math-using tests on
+  POSIX.
 - [x] Shell integration tests: selecting Core2, launching, pause/step/speed,
   input, screenshot, save state, stop and error paths. `XGrid.Core.Tests`
   (`Core2ShellIntegrationTests`) runs the shell's `XemuCoreSession` and

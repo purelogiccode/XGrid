@@ -619,12 +619,13 @@ style ranges, panel text and rasteriser.
 -Disc data/test-samples/zar/hello.zar` covers Core2's ZArchive probe and browse
 when that local sample is present.
 
-For Core2 itself, `pwsh -File scripts/build-native-xbased.ps1 -HostTests`
-builds the core and runs `XGridCore2HostTests`, `udptest`, `zartest` (the
-shared ZArchive reader, xbased wrapper, entry/file-tree synthesis and damage
-refusal), `xcheattest` (Xbox `.etm`/`.xbtf` trainer parsing and option
-metadata) and `texpacktest` (the shared Xbox texture format decoder, canonical
-RGBA hash, PNG/DDS replacement loader and mip generation). xbased's host test
+For Core2 itself, `pwsh -File scripts/build-native-xbased.ps1 -HostTests` (or
+`bash scripts/build-native-xbased.sh --host-tests` on Linux) builds the core
+and runs `XGridCore2HostTests`, `udptest`, `zartest` (the shared ZArchive
+reader, xbased wrapper, entry/file-tree synthesis and damage refusal),
+`xcheattest` (Xbox `.etm`/`.xbtf` trainer parsing and option metadata) and
+`texpacktest` (the shared Xbox texture format decoder, canonical RGBA hash,
+PNG/DDS replacement loader and mip generation). xbased's host test
 suite also compiles `tests/native/core/zar_test.c` as `native/zar_test`,
 `tests/native/core/xcheat_test.c` as `native/xcheat_test` and
 `tests/native/core/texpack_test.c` as `native/texpack_test`. The primary core's
@@ -649,7 +650,6 @@ pwsh -File scripts/core2-reference-smoke.ps1 -GamesDir 'E:\Microsoft Xbox' -Work
 ```
 
 The managed `XGrid.Core.Tests` `Core2ShellIntegrationTests` launch
-managed `XGrid.Core.Tests` `Core2ShellIntegrationTests` launch
 `tests/XGrid.FakeCore` — a protocol-faithful fake Core2 process — through
 `XemuCoreSession`/`XemuCoreProcess` to cover the Core2 launch arguments
 (including `--mu` memory-unit paths) and input-sink environment,
@@ -657,9 +657,13 @@ pause/step/speed, pad writes, screenshot requests, save states, memory cards,
 statistics, refused command errors, graceful stop, graceful-stop timeout kill,
 crash log/fault reporting, restart and Windows process-job cleanup. CI runs the
 Windows CLANG64 build, manifest/CLI checks and both test suites in
-`native-core2-windows`, and the GPU smoke in `native-core2-windows-smoke` when
-`XGRID_RENDER_PARITY_DISC` is configured. On the Windows build host,
-`pwsh -File scripts/msys2-lock.ps1 -Core2` verifies the CLANG64 package lock.
+`native-core2-windows`, the Linux build script, manifest/CLI checks and both
+host test suites in `native-core2-linux`, and the GPU smoke in
+`native-core2-windows-smoke` when `XGRID_RENDER_PARITY_DISC` is configured.
+InspectCode and the managed gates cover the shell side; the Linux Core2 job
+covers the POSIX control, XGDI, media and HLE host suites. On the Windows build
+host, `pwsh -File scripts/msys2-lock.ps1 -Core2` verifies the CLANG64 package
+lock.
 
 The probe cache has its own native test:
 

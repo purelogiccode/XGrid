@@ -53,6 +53,20 @@ core/dist/LICENSE.txt
 core/dist/presets/
 ```
 
+The optional secondary xbased core (Core2) has its own build scripts:
+
+```powershell
+pwsh -File scripts/build-native-xbased.ps1 -HostTests
+```
+
+```bash
+bash scripts/build-native-xbased.sh --host-tests
+```
+
+They build `XGridCore2` into `core/dist/xgrid2/` with its manifest, licenses and
+shader presets from the tracked `core/xbased/` tree and pinned dependency
+checkout. On Linux, pass `--clean` or `--no-lto` as needed.
+
 Vulkan is built by default on Windows and Linux; pass `-NoVulkan` or
 `--no-vulkan` for an OpenGL-only core. The macOS script builds OpenGL by
 default and takes `--vulkan` when MoltenVK and the Vulkan loader are installed;

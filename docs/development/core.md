@@ -531,6 +531,12 @@ environment variables `XGRID_FPS_OVERLAY`, `XGRID_DIAGNOSTIC_OVERLAY`,
 initial state. `XGridCore2HostTests` covers the option ranges, text formatting,
 rasterisation, placement and command parsing.
 
+Core2 builds from `core/xgrid2` with `scripts/build-native-xbased.ps1` on
+Windows (CLANG64) and `scripts/build-native-xbased.sh` on Linux/macOS; both
+fetch the pinned dependency checkout, build `XGridCore2` plus the host tests,
+and write the same grouped manifest and preset layout under
+`core/dist/xgrid2`.
+
 Core2's XGDI input host lives in `core/xgrid2/xgrid2_xgdi.c` and `.h`: it opens
 the shell's 272-byte version 5 section (a Windows named mapping or the POSIX
 shared-memory file path), validates the header, reads the four pad records with

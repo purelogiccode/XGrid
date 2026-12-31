@@ -37,8 +37,10 @@ dependency fetcher remain.
 ## XGrid additions
 
 The XGrid fallback core host lives in `core/xgrid2/` and builds
-`XGridCore2.exe` by `scripts/build-native-xbased.ps1`. Any change made to a
-file under `core/xbased/` is recorded as a patch in `core/xbased-patches/`.
+`XGridCore2.exe` by `scripts/build-native-xbased.ps1` on Windows or
+`XGridCore2` by `scripts/build-native-xbased.sh` on Linux and macOS. Any change
+made to a file under `core/xbased/` is recorded as a patch in
+`core/xbased-patches/`.
 
 The core's third-party build dependencies are not committed; the build script
 fetches them at the pinned revisions in `core/xbased/tools/fetch_deps.sh`.

@@ -57,6 +57,17 @@ if(WIN32)
   target_sources(XGridCore2 PRIVATE win_aslr.c)
 endif()
 
+# xbased's libraries carry ThinLTO bitcode in Release builds. The host target
+# is defined outside that subdirectory, so it must opt into the same LTO link
+# step; otherwise a linker such as GNU ld refuses the bitcode archives.
+if(XBASED_LTO AND CMAKE_BUILD_TYPE STREQUAL "Release")
+  include(CheckIPOSupported)
+  check_ipo_supported(RESULT xgrid2_ipo LANGUAGES C CXX)
+  if(xgrid2_ipo)
+    set_property(TARGET XGridCore2 PROPERTY INTERPROCEDURAL_OPTIMIZATION TRUE)
+  endif()
+endif()
+
 target_include_directories(XGridCore2 BEFORE PRIVATE
   "${CMAKE_CURRENT_LIST_DIR}"
   "${CMAKE_CURRENT_LIST_DIR}/xgrid-core-compat"

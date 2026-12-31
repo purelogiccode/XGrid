@@ -71,7 +71,9 @@ MINGW*|MSYS*|CYGWIN*)
   fi
   ;;
 esac
-if [ -f "$LIBRA/$LIB" ] && [ -f "$LIBRA/.$LIBRA_TAG" ]; then
+if [ "${XBASED_SKIP_LIBRASHADER:-0}" = 1 ]; then
+  echo "librashader: skipped (XBASED_SKIP_LIBRASHADER=1)"
+elif [ -f "$LIBRA/$LIB" ] && [ -f "$LIBRA/.$LIBRA_TAG" ]; then
   echo "librashader: up to date"
 elif command -v cargo >/dev/null; then
   fetch librashader-src https://github.com/SnowflakePowered/librashader.git "$LIBRA_REV"
