@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.IO;
 using System.Linq;
@@ -28,12 +29,24 @@ public sealed class XboxHddFolderImportOptions
     public XboxTitleKeyCatalog? TitleKeys { get; init; }
 
     /// <summary>Gets an explicit source EEPROM path for a folder import.</summary>
+    [SuppressMessage(
+        "ReSharper",
+        "UnusedAutoPropertyAccessor.Global",
+        Justification = "Public folder import option forwarded to the save importer.")]
     public string? SourceEepromPath { get; init; }
 
     /// <summary>Gets an explicit source BIOS path for a folder import.</summary>
+    [SuppressMessage(
+        "ReSharper",
+        "UnusedAutoPropertyAccessor.Global",
+        Justification = "Public folder import option forwarded to the save importer.")]
     public string? SourceBiosPath { get; init; }
 
     /// <summary>Gets an explicit source MCPX 1.0 boot ROM path for a folder import.</summary>
+    [SuppressMessage(
+        "ReSharper",
+        "UnusedAutoPropertyAccessor.Global",
+        Justification = "Public folder import option forwarded to the save importer.")]
     public string? SourceMcpxRomPath { get; init; }
 
     /// <summary>
