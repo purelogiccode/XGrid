@@ -13,6 +13,9 @@ public static class ScreenshotNaming
     /// <summary>Folder name the captures are written to, inside the shell's data folder.</summary>
     public const string FolderName = "screenshots";
 
+    /// <summary>Search pattern matching every capture written by the shell or a core.</summary>
+    public const string FilePattern = "*.png";
+
     /// <summary>Builds the capture folder for a shell data folder.</summary>
     /// <param name="dataDirectory">The shell's per-user data folder.</param>
     /// <returns>The <c>screenshots</c> folder inside <paramref name="dataDirectory"/>.</returns>

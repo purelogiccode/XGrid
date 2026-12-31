@@ -1,6 +1,9 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Threading.Tasks;
 using XGrid.Frontend.Avalonia.Services;
+using XGrid.Frontend.Avalonia.ViewModels;
 using Xunit;
 
 namespace XGrid.Frontend.Tests;
@@ -38,6 +41,36 @@ public sealed class ScreenshotNamingTests
             string third = ScreenshotNaming.NextPath(directory, timestamp);
             Assert.Equal(Path.Combine(directory, "screenshot-20261123-194207-1.png"), second);
             Assert.Equal(Path.Combine(directory, "screenshot-20261123-194207-2.png"), third);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData("xemu-2026-12-06-21-20-06.png")]
+    [InlineData("screenshot-20260101-000000.png")]
+    public async Task WaitForNewScreenshot_AcceptsEveryCorePngName(string name)
+    {
+        string directory = Path.Combine(Path.GetTempPath(), "xgrid-shots-" + Guid.NewGuid().ToString("N"));
+        _ = Directory.CreateDirectory(directory);
+        try
+        {
+            string older = Path.Combine(directory, "xemu-2026-01-01-00-00-00.png");
+            File.WriteAllBytes(older, [1]);
+            File.SetLastWriteTimeUtc(older, DateTime.UtcNow.AddMinutes(-5));
+            string created = Path.Combine(directory, name);
+            DateTime requestedAt = DateTime.UtcNow;
+            File.WriteAllBytes(created, [1]);
+
+            string? found = await MainWindowViewModel.WaitForNewScreenshotAsync(
+                directory,
+                requestedAt,
+                new HashSet<string>(StringComparer.OrdinalIgnoreCase) { older },
+                TimeSpan.FromSeconds(2));
+
+            Assert.Equal(created, found);
         }
         finally
         {

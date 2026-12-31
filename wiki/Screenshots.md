@@ -18,10 +18,11 @@ the core is announced by the shell and appears in **Gallery** immediately. In
 fullscreen the toolbar is hidden, so the confirmation toast is not visible; the
 file is still written to the screenshots folder.
 
-The core captures its own picture and writes
+Both cores capture their own picture and write
 `xemu-YYYY-MM-DD-HH-MM-SS.png`. When no console is running, or if the core does
 not answer the request, the shell captures its own window and writes
-`screenshot-YYYYMMDD-HHMMSS.png`. Same-second captures get `-1`, `-2` and so on.
+`screenshot-YYYYMMDD-HHMMSS.png`. Core2 and shell captures get `-1`, `-2` and
+so on in the same second.
 
 The capture includes the selected presentation filter, FXAA, downsampling,
 per-edge crop, signed overscan and the colour adjustments. The core presentation overlays (frame-rate, diagnostics, stats and

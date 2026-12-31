@@ -8506,7 +8506,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         var existing = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         try
         {
-            foreach (string file in Directory.EnumerateFiles(directory, "xemu-*.png"))
+            foreach (string file in Directory.EnumerateFiles(directory, ScreenshotNaming.FilePattern))
             {
                 existing.Add(file);
             }
@@ -8581,7 +8581,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         }
     }
 
-    private static async Task<string?> WaitForNewScreenshotAsync(
+    internal static async Task<string?> WaitForNewScreenshotAsync(
         string directory,
         DateTime requestedAt,
         HashSet<string> existing,
@@ -8595,7 +8595,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             DateTime newestTime = DateTime.MinValue;
             try
             {
-                foreach (string file in Directory.EnumerateFiles(directory, "xemu-*.png"))
+                foreach (string file in Directory.EnumerateFiles(directory, ScreenshotNaming.FilePattern))
                 {
                     if (existing.Contains(file))
                     {

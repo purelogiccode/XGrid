@@ -1710,7 +1710,7 @@ static int screenshot_request(void)
     localtime_r(&now, &tmv);
 #endif
     char stem[64];
-    strftime(stem, sizeof(stem), "screenshot-%Y%m%d-%H%M%S", &tmv);
+    strftime(stem, sizeof(stem), "xemu-%Y-%m-%d-%H-%M-%S", &tmv);
     char path[2048];
     char name[256];
     snprintf(name, sizeof(name), "%s.png", stem);

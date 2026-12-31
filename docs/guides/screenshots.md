@@ -58,8 +58,9 @@ log is under `%LOCALAPPDATA%\XGrid\logs`.
 | Core picture (control channel) | `xemu-YYYY-MM-DD-HH-MM-SS.png` |
 | Shell canvas/window capture | `screenshot-YYYYMMDD-HHMMSS.png` |
 
-Two shell captures taken in the same second get `-1`, `-2` and so on. The
-patterns sort chronologically in a file browser.
+Both cores write the `xemu-` core-picture pattern; Core2 and the shell add
+`-1`, `-2` and so on when a capture lands in the same second. The patterns sort
+chronologically in a file browser.
 
 ## What is captured
 

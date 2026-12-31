@@ -618,7 +618,7 @@ or when the core does not answer the request, the shell captures its own window:
 screenshot-YYYYMMDD-HHMMSS.png
 ```
 
-Shell captures get `-1`, `-2`, and so on when two land in the same second.
+Core2 and shell captures get `-1`, `-2`, and so on when two land in the same second.
 
 ## Recording
 
