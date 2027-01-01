@@ -87,19 +87,21 @@ public sealed class RenderTestBatchRunner
             ScenarioSettings = scenario,
         };
 
+        string dashboardSignature = DashboardSignature(scenario, stored, firmware, capabilities);
         TestBatchReport? existing = request.Resume ? TestReportStore.TryLoad(reportPath) : null;
         Dictionary<string, TitleTestReport> existingBySlug = new(StringComparer.OrdinalIgnoreCase);
         if (existing is not null
             && string.Equals(existing.Scenario, scenario.Name, StringComparison.OrdinalIgnoreCase)
-            && string.Equals(existing.Core, firmware.CorePath, StringComparison.OrdinalIgnoreCase))
+            && string.Equals(existing.Core, firmware.CorePath, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(existing.CoreVersion, capabilities?.Version, StringComparison.Ordinal)
+            && string.Equals(existing.CoreBuild, capabilities?.Build, StringComparison.Ordinal)
+            && ScenarioSettingsEqual(existing.ScenarioSettings, scenario)
+            && string.Equals(existing.Dashboard.Signature, dashboardSignature, StringComparison.Ordinal))
         {
             foreach (TitleTestReport title in existing.Titles)
             {
                 existingBySlug[title.Slug] = title;
             }
-
-            report.Canceled = existing.Canceled;
-            report.StoppedEarly = existing.StoppedEarly;
         }
 
         progress?.Invoke($"output={outputDirectory}");
@@ -117,6 +119,7 @@ public sealed class RenderTestBatchRunner
             stored,
             firmware,
             scenario,
+            dashboardSignature,
             outputDirectory,
             scratchRoot,
             progress,
@@ -635,12 +638,12 @@ public sealed class RenderTestBatchRunner
         TestStoredSettings stored,
         TestFirmwareFiles firmware,
         TestScenario scenario,
+        string signature,
         string outputDirectory,
         string scratchRoot,
         Action<string>? progress,
         CancellationToken cancellationToken)
     {
-        string signature = DashboardSignature(scenario, firmware);
         string dashboardDirectory = Path.Combine(outputDirectory, "dashboard");
         string baselinePath = Path.Combine(dashboardDirectory, "baseline.json");
         if (!request.SkipDashboardBaseline && scenario.RequireRendered)
@@ -654,22 +657,25 @@ public sealed class RenderTestBatchRunner
                         CacheReadOptions);
                     if (cached is not null
                         && string.Equals(cached.Signature, signature, StringComparison.Ordinal)
-                        && cached.Captures.Count > 0)
+                        && cached.Captures is { Count: > 0 } cachedCaptures)
                     {
-                        foreach (DashboardBaselineCapture capture in cached.Captures)
+                        foreach (DashboardBaselineCapture capture in cachedCaptures)
                         {
                             capture.HashValue = ParseHash(capture.Hash);
                         }
 
                         cached.Status = "cached";
-                        progress?.Invoke($"dashboard baseline: cached ({cached.Captures.Count} captures)");
+                        progress?.Invoke($"dashboard baseline: cached ({cachedCaptures.Count} captures)");
                         return cached;
                     }
                 }
                 catch (Exception exception) when (exception is IOException
                                                       or UnauthorizedAccessException
                                                       or JsonException
-                                                      or NotSupportedException)
+                                                      or NotSupportedException
+                                                      or NullReferenceException
+                                                      or InvalidOperationException
+                                                      or ArgumentException)
                 {
                     // Regenerate below.
                 }
@@ -937,7 +943,24 @@ public sealed class RenderTestBatchRunner
         return string.Empty;
     }
 
-    private static string DashboardSignature(TestScenario scenario, TestFirmwareFiles firmware)
+    internal static bool ScenarioSettingsEqual(TestScenario? stored, TestScenario current)
+    {
+        if (stored is null)
+        {
+            return false;
+        }
+
+        return string.Equals(
+            JsonSerializer.Serialize(stored, TestReportStore.JsonOptions),
+            JsonSerializer.Serialize(current, TestReportStore.JsonOptions),
+            StringComparison.Ordinal);
+    }
+
+    internal static string DashboardSignature(
+        TestScenario scenario,
+        TestStoredSettings stored,
+        TestFirmwareFiles firmware,
+        CoreCapabilities? capabilities)
     {
         var builder = new StringBuilder(256);
         builder.Append(scenario.Renderer).Append('|')
@@ -946,6 +969,12 @@ public sealed class RenderTestBatchRunner
             .Append(scenario.PresentationFilter).Append('|')
             .Append(scenario.StartupSize).Append('|')
             .Append(scenario.MaxSeconds.ToString("R", CultureInfo.InvariantCulture)).Append('|')
+            .Append(capabilities?.Version).Append('|')
+            .Append(capabilities?.Build).Append('|')
+            .Append(stored.RamMb.ToString(CultureInfo.InvariantCulture)).Append('|')
+            .Append(stored.Eeprom.Region).Append('|')
+            .Append(stored.Eeprom.Language).Append('|')
+            .Append(stored.Eeprom.VideoStandard).Append('|')
             .Append(firmware.CorePath).Append('|')
             .Append(firmware.BiosPath).Append('|')
             .Append(firmware.McpxPath).Append('|')

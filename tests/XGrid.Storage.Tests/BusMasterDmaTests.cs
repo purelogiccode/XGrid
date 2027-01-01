@@ -317,6 +317,44 @@ public sealed class BusMasterDmaTests
     }
 
     [Fact]
+    public void WriteDmaWithShortPrdt_DoesNotCommitAPartialSector()
+    {
+        (IdeController ide, IoSpace io, SparseMemory ram) = Channel();
+        for (uint i = 0; i < 200; i++)
+        {
+            ram.WritePhysical(0x6000u + i, 0xEE);
+        }
+
+        io.Write8(Taskfile + 6, 0xA0);
+        io.Write8(Taskfile + 2, 0x01);
+        io.Write8(Taskfile + 3, 0x02);
+        io.Write8(Taskfile + 4, 0x00);
+        io.Write8(Taskfile + 5, 0x00);
+        io.Write8(Taskfile + 7, 0xCA);
+        ram.WritePrdt(0x1000, 0x6000, 200);
+        io.Write32((ushort)(BmBase + 4), 0x1000);
+        io.Write8((ushort)BmBase, 0x01);
+
+        Assert.Equal(0x06u, ide.BusMasterStatus & 0x06u);
+        io.Write8((ushort)BmBase, 0x00);
+
+        io.Write8(Taskfile + 6, 0xA0);
+        io.Write8(Taskfile + 2, 0x01);
+        io.Write8(Taskfile + 3, 0x02);
+        io.Write8(Taskfile + 4, 0x00);
+        io.Write8(Taskfile + 5, 0x00);
+        io.Write8(Taskfile + 7, 0xC8);
+        ram.WritePrdt(0x1000, 0x7000, 512);
+        io.Write32((ushort)(BmBase + 4), 0x1000);
+        io.Write8((ushort)BmBase, 0x01);
+
+        for (int i = 0; i < 512; i++)
+        {
+            Assert.Equal((byte)((2 * 512) + i + 7), ram.ReadPhysical(0x7000u + (uint)i));
+        }
+    }
+
+    [Fact]
     public void BusMasterInterruptClearsOnWrite()
     {
         (IdeController ide, IoSpace io, SparseMemory ram) = Channel();

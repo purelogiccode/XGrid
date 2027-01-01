@@ -1,0 +1,20 @@
+diff --git a/core/system/runstate.c b/core/system/runstate.c
+index 5340df68..e4942672 100644
+--- a/core/system/runstate.c
++++ b/core/system/runstate.c
+@@ -107,6 +107,7 @@ static const RunStateTransition runstate_transitions_def[] = {
+     { RUN_STATE_PAUSED, RUN_STATE_PRELAUNCH },
+     { RUN_STATE_PAUSED, RUN_STATE_COLO},
+     { RUN_STATE_PAUSED, RUN_STATE_SUSPENDED},
++    { RUN_STATE_PAUSED, RUN_STATE_RESTORE_VM },
+ 
+     { RUN_STATE_POSTMIGRATE, RUN_STATE_RUNNING },
+     { RUN_STATE_POSTMIGRATE, RUN_STATE_FINISH_MIGRATE },
+@@ -130,6 +131,7 @@ static const RunStateTransition runstate_transitions_def[] = {
+     { RUN_STATE_FINISH_MIGRATE, RUN_STATE_GUEST_PANICKED },
+ 
+     { RUN_STATE_RESTORE_VM, RUN_STATE_RUNNING },
++    { RUN_STATE_RESTORE_VM, RUN_STATE_PAUSED },
+     { RUN_STATE_RESTORE_VM, RUN_STATE_PRELAUNCH },
+     { RUN_STATE_RESTORE_VM, RUN_STATE_SUSPENDED },
+ 

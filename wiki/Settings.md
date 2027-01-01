@@ -239,7 +239,8 @@ See [Network play](Network-Play).
   native Linux/BSD backends, **Null (no output)** and **WAV capture**.
 - **Output device** - DirectSound and WASAPI list host devices; PulseAudio,
   PipeWire, ALSA, OSS, sndio and JACK accept an optional device/server name.
-  Core2 accepts an optional SDL device name when its manifest lists
+  Changing the host audio backend resets the output device to the system
+  default. Core2 accepts an optional SDL device name when its manifest lists
   `audio-device`; with `audio-reopen`, changing it while a title runs switches
   the stream live, including clearing it back to the system default.
 - **Shared-mode latency** - WASAPI only: 10 ms or 20 ms use the Windows

@@ -37,6 +37,7 @@
 #define MEDIA_MAGIC_LENGTH 20u
 #define MEDIA_TRAILING_MAGIC_OFFSET 0x7ECu
 #define MEDIA_DIRECTORY_HEADER 14u
+#define MEDIA_NO_CHILD 0xFFFFu
 #define MEDIA_ATTRIBUTE_DIRECTORY 0x10u
 #define MEDIA_MAX_DEPTH 32
 #define MEDIA_MAX_TREE_DEPTH 64u
@@ -803,6 +804,18 @@ static bool media_xdvdfs_walk_node(const MediaTable *table, uint32_t offset,
     }
     (*budget)--;
     uint16_t left = media_rd16(table->data + offset);
+    if (left == MEDIA_NO_CHILD) {
+        uint32_t padded = offset + (MEDIA_SECTOR - offset % MEDIA_SECTOR);
+        if (padded <= offset) {
+            media_set_error(error, error_size,
+                            "the XDVDFS directory table is invalid");
+            return false;
+        }
+        return media_xdvdfs_walk_node(table, padded, false, depth + 1, visit,
+                                      opaque, budget, stopped, error,
+                                      error_size);
+    }
+
     uint16_t right = media_rd16(table->data + offset + 2);
     uint8_t name_length = table->data[offset + 13];
     if (name_length > table->size - offset - MEDIA_DIRECTORY_HEADER) {

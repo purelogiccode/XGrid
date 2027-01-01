@@ -764,6 +764,12 @@ bool xgrid_input_rerecord_start(const char *old_path, const char *new_path,
     g_rerecord_active = true;
     g_rerecord_switched = false;
     g_rerecord_path = g_strdup(new_path);
+    if (g_rerecord_path == NULL) {
+        input_record_set_error("Out of memory.");
+        input_record_clear_rerecord_locked(true);
+        G_UNLOCK(g_input_record_lock);
+        return false;
+    }
     g_rerecord_title_id = title_id;
     g_rerecord_target_frame = target_frame;
     if (target_frame == 0) {

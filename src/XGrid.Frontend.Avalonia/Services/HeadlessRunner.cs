@@ -536,6 +536,7 @@ public static class HeadlessRunner
                                     out screenshotProblem))
                             {
                                 screenshotCaptured = true;
+                                screenshotPath = framePath;
                                 Log.Information(
                                     "Headless screenshot at guest frame {Requested}, captured at {Actual}.",
                                     requested,

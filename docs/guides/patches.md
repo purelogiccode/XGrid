@@ -168,7 +168,7 @@ its SHA-256. Unknown keys are ignored; upper/lower hex SHA-256 is accepted.
 | `publishedUtc` | No | ISO-8601 publication timestamp. |
 | `entries` | Yes | Catalog entries. Each entry needs `id`, `titleId`, `author` and `license`; `version` is optional (omit or `"any"` for all versions). |
 | `entry.compatibilityNotes` | No | Compatibility notes or known issues shown on the title page. |
-| `entry.recommendedSettings` | No | Per-title override delta using the same fields as `settings.json`'s `TitleOverrides` (`renderer`, `filter`, `ramMb`, `graphics`, `input`, etc.). |
+| `entry.recommendedSettings` | No | Per-title override delta using the same fields as `settings.json`'s `TitleOverrides` (`core`, `renderer`, `filter`, `ramMb`, `graphics`, `input`, etc.). |
 | `entry.patches` | No | Verified patch files, each with `file` (relative to the catalog folder), `sha256` and `signature`. An entry must supply at least one patch or recommended settings. |
 
 Verification rules:

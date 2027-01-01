@@ -779,10 +779,22 @@ public sealed partial class McpxApuDevice
                         }
                     }
 
-                    ApuVpAdpcm.Decode(
+                    int decoded = ApuVpAdpcm.Decode(
                         _vpAdpcmDecoded,
                         _vpAdpcmBlock.AsSpan(0, blockSize),
                         channels);
+                    if (decoded <= 0)
+                    {
+                        Array.Clear(_vpAdpcmDecoded);
+                    }
+                    else if (decoded * channels < _vpAdpcmDecoded.Length)
+                    {
+                        Array.Clear(
+                            _vpAdpcmDecoded,
+                            decoded * channels,
+                            _vpAdpcmDecoded.Length - (decoded * channels));
+                    }
+
                     adpcmBlockIndex = blockIndex;
                 }
 

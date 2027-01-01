@@ -69,8 +69,14 @@ public sealed class Eeprom24C02 : SmbusDevice, ISnapshotable
             throw new InvalidDataException("Truncated EEPROM snapshot.");
         }
 
+        int pointer = reader.ReadInt32();
+        if (pointer < 0 || pointer >= Size)
+        {
+            throw new InvalidDataException($"Invalid EEPROM snapshot address pointer {pointer}.");
+        }
+
         Array.Copy(data, _data, Size);
-        AddressPointer = reader.ReadInt32();
+        AddressPointer = pointer;
     }
 
     private const int SnapshotVersion = 1;

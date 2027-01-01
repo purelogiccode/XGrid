@@ -283,14 +283,24 @@ internal static class TestAttemptRunner
                 latestStats = snapshot;
             }
 
-            if (!string.Equals(stop, "core", StringComparison.Ordinal) && session.IsRunning)
+            if (!string.Equals(stop, "core", StringComparison.Ordinal))
             {
-                session.Stop();
-                if (!exitSignal.Task.Wait(TimeSpan.FromSeconds(12)))
+                if (session.IsRunning)
+                {
+                    session.Stop();
+                }
+
+                if (stopped is null && !exitSignal.Task.Wait(TimeSpan.FromSeconds(12)))
                 {
                     report.Error ??= "The emulator did not shut down in time.";
                     report.Faulted = true;
                 }
+            }
+            else if (stopped is null)
+            {
+                // The loop saw the stopped state; let the event handler publish
+                // the exit code before the report is closed.
+                _ = exitSignal.Task.Wait(TimeSpan.FromSeconds(2));
             }
 
             if (stopped is not null)
@@ -302,7 +312,7 @@ internal static class TestAttemptRunner
                     report.Error = stopped.Message;
                 }
             }
-            else if (session.IsRunning)
+            else
             {
                 report.Error ??= "The emulator did not stop cleanly.";
                 report.Faulted = true;

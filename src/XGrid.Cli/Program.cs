@@ -61,6 +61,17 @@ internal static class Program
 
     private static int Main(string[] args)
     {
+        if (args.Length > 0
+            && (string.Equals(args[0], "test", StringComparison.Ordinal)
+                || string.Equals(args[0], "record", StringComparison.Ordinal)))
+        {
+            // Keep automated runs offline and free of bug-report traffic from
+            // startup, before the diagnostics services read these switches.
+            Environment.SetEnvironmentVariable("XGRID_DISABLE_STATISTICS", "1");
+            Environment.SetEnvironmentVariable("XGRID_DISABLE_UPDATE_CHECK", "1");
+            Environment.SetEnvironmentVariable("XGRID_DISABLE_BUG_REPORTS", "1");
+        }
+
         DiagnosticsOptions diagnostics = DiagnosticsOptions.CreateDefault(Version);
         AppDiagnostics.Initialize(diagnostics, console: true);
         try

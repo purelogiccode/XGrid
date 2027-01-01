@@ -234,11 +234,6 @@ internal static class TestCommand
             return 2;
         }
 
-        // Keep automated runs offline and free of bug-report traffic.
-        Environment.SetEnvironmentVariable("XGRID_DISABLE_STATISTICS", "1");
-        Environment.SetEnvironmentVariable("XGRID_DISABLE_UPDATE_CHECK", "1");
-        Environment.SetEnvironmentVariable("XGRID_DISABLE_BUG_REPORTS", "1");
-
         var cancellation = new CancellationTokenSource();
         ConsoleCancelEventHandler cancelHandler = (_, eventArgs) =>
         {

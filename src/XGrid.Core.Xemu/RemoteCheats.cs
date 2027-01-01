@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 
 namespace XGrid.Core.Xemu;
 
@@ -51,7 +52,7 @@ internal sealed class RemoteCheats : ICoreCheats
     {
         ArgumentNullException.ThrowIfNull(line);
         string command = "CHEAT LINE "
-                         + index.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                         + index.ToString(CultureInfo.InvariantCulture)
                          + " "
                          + CoreControlClient.Encode(line);
         if (!_client.TryGetString(command, out string error, out problem))
@@ -73,18 +74,35 @@ internal sealed class RemoteCheats : ICoreCheats
     public bool TrySetEnabled(int index, bool enabled, out string problem)
     {
         string command = "CHEAT SET "
-                         + index.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                         + index.ToString(CultureInfo.InvariantCulture)
                          + " "
                          + (enabled ? "1" : "0");
-        if (!_client.TryGetInt(command, out int result, out problem))
+        ControlResponse response = _client.Send(command);
+        if (!response.Ok)
         {
+            problem = response.Problem;
             return false;
         }
 
-        if (result < 0)
+        // The primary core reports the toggle as a plain status while Core2
+        // returns the integer result (0 or a negative error), so accept both.
+        if (!string.IsNullOrEmpty(response.Payload))
         {
-            problem = "The core refused the scripted cheat toggle.";
-            return false;
+            if (!int.TryParse(
+                    response.Payload,
+                    NumberStyles.Integer,
+                    CultureInfo.InvariantCulture,
+                    out int result))
+            {
+                problem = "The core sent an invalid integer control response.";
+                return false;
+            }
+
+            if (result < 0)
+            {
+                problem = "The core refused the scripted cheat toggle.";
+                return false;
+            }
         }
 
         problem = string.Empty;

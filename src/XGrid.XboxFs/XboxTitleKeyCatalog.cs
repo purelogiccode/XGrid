@@ -37,8 +37,22 @@ public sealed class XboxTitleKeyCatalog
             return false;
         }
 
+        StringComparer comparer = OperatingSystem.IsWindows()
+            ? StringComparer.OrdinalIgnoreCase
+            : StringComparer.Ordinal;
+        return AddFromFile(path, new HashSet<string>(comparer));
+    }
+
+    private bool AddFromFile(string path, HashSet<string> visited)
+    {
         try
         {
+            path = Path.GetFullPath(path);
+            if (!visited.Add(path))
+            {
+                return false;
+            }
+
             if (Directory.Exists(path))
             {
                 string executable = Path.Combine(path, RootExecutableName);
@@ -79,7 +93,7 @@ public sealed class XboxTitleKeyCatalog
                 || extension.Equals(".m3u8", StringComparison.OrdinalIgnoreCase))
             {
                 bool found = false;
-                string directory = Path.GetDirectoryName(Path.GetFullPath(path)) ?? string.Empty;
+                string directory = Path.GetDirectoryName(path) ?? string.Empty;
                 foreach (string rawLine in File.ReadLines(path))
                 {
                     string line = rawLine.Trim();
@@ -89,7 +103,7 @@ public sealed class XboxTitleKeyCatalog
                     }
 
                     string disc = Path.IsPathRooted(line) ? line : Path.Combine(directory, line);
-                    found |= AddFromFile(disc);
+                    found |= AddFromFile(disc, visited);
                 }
 
                 return found;

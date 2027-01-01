@@ -251,6 +251,21 @@ public sealed class EmulatorSettingsTests
     }
 
     [Fact]
+    public void CloneCopiesDisplaySleepAndGameModeGuards()
+    {
+        var settings = new EmulatorSettings
+        {
+            PreventDisplaySleep = false,
+            EnableGameMode = true,
+        };
+
+        EmulatorSettings copy = settings.Clone();
+
+        Assert.False(copy.PreventDisplaySleep);
+        Assert.True(copy.EnableGameMode);
+    }
+
+    [Fact]
     public void CloneCopiesTheAudioDevice()
     {
         var settings = new EmulatorSettings();

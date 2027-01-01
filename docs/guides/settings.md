@@ -218,7 +218,7 @@ implemented in the core. See [Display and filters](display.md).
 | Setting | Meaning |
 | --- | --- |
 | **Host audio backend** | The list is read from the core and includes **Auto (recommended)**, platform backends such as **DirectSound**, **Core Audio**, **PulseAudio**, **ALSA**, **JACK**, **PipeWire**, **OSS**, **sndio** and **SDL**, plus **Null (no output)** and **WAV capture**. |
-| **Output device** | DirectSound and WASAPI show host playback devices with **Refresh**. PulseAudio, PipeWire, ALSA, OSS, sndio and JACK accept an optional device or server name. Other backends use the system default. Core2 accepts an optional SDL playback device name when its manifest lists `audio-device`; with `audio-reopen`, a device change while a title runs switches the SDL stream live, including clearing the field back to the system default. |
+| **Output device** | DirectSound and WASAPI show host playback devices with **Refresh**. PulseAudio, PipeWire, ALSA, OSS, sndio and JACK accept an optional device or server name. Other backends use the system default. Changing the host audio backend resets the output device to the system default. Core2 accepts an optional SDL playback device name when its manifest lists `audio-device`; with `audio-reopen`, a device change while a title runs switches the SDL stream live, including clearing the field back to the system default. |
 | **Shared-mode latency** | WASAPI only: 10 ms and 20 ms use the Windows low-latency engine when the endpoint supports it; 50 ms keeps the stable default buffer. |
 | **Guest DSP** | Runs the APU's GP/EP microcode. Required for game audio. |
 | **DSP JIT** | Native code generation for the DSP. Off keeps the interpreter. |

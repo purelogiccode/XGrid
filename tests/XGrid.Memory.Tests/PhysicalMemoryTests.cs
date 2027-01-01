@@ -119,6 +119,31 @@ public sealed class PhysicalMemoryTests
     }
 
     [Fact]
+    public void WriteStamp_RangeCrossingRamEndClampsToTheLastPage()
+    {
+        var memory = new PhysicalMemory(0x2000);
+        ulong before = memory.GetWriteStamp(0x1000, 0x3000);
+
+        memory.NoteDirectWrite(0x1000, 0x3000);
+        ulong after = memory.GetWriteStamp(0x1000, 0x3000);
+
+        Assert.NotEqual(before, after);
+        Assert.Equal(1uL, memory.GetWriteStamp(0x1000, 1));
+        Assert.Equal(0uL, memory.GetWriteStamp(0, 1));
+    }
+
+    [Fact]
+    public void WriteStamp_HugeLengthDoesNotOverflow()
+    {
+        var memory = new PhysicalMemory(0x4000);
+        ulong before = memory.GetWriteStamp(0x1000, uint.MaxValue);
+
+        memory.NoteDirectWrite(0x1000, uint.MaxValue);
+
+        Assert.NotEqual(before, memory.GetWriteStamp(0x1000, uint.MaxValue));
+    }
+
+    [Fact]
     public void Clear_ZeroesAllBytes()
     {
         var memory = new PhysicalMemory(16);

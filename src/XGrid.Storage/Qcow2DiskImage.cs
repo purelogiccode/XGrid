@@ -43,6 +43,7 @@ public sealed class Qcow2DiskImage : IDiskImage
     private readonly Dictionary<uint, byte[]> _l2Tables = [];
     private readonly Dictionary<ulong, byte[]> _refcountBlocks = [];
     private readonly Dictionary<ulong, ulong> _refcountTableCache = [];
+    private bool _disposed;
 
     /// <summary>Opens a qcow2 image for reading.</summary>
     public Qcow2DiskImage(string path)
@@ -429,12 +430,23 @@ public sealed class Qcow2DiskImage : IDiskImage
     /// <inheritdoc />
     public void Dispose()
     {
-        if (_writable)
+        if (_disposed)
         {
-            _stream.Flush(flushToDisk: true);
+            return;
         }
 
-        _stream.Dispose();
+        _disposed = true;
+        try
+        {
+            if (_writable)
+            {
+                _stream.Flush(flushToDisk: true);
+            }
+        }
+        finally
+        {
+            _stream.Dispose();
+        }
     }
 
     private byte[] GetL2Table(uint l1Index, ulong l2Offset)

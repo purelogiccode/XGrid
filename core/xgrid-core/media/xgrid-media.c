@@ -610,6 +610,19 @@ static bool xgrid_media_xdvdfs_walk_node(const XGridMediaTable *table,
 
     (*budget)--;
     left = xgrid_media_read_u16(table->data + offset);
+    if (left == XGRID_MEDIA_NO_CHILD) {
+        uint32_t padded = offset +
+                          (XGRID_MEDIA_SECTOR - offset % XGRID_MEDIA_SECTOR);
+        if (padded <= offset) {
+            xgrid_media_set_error(error, error_size,
+                                  "the XDVDFS directory table is invalid");
+            return false;
+        }
+        return xgrid_media_xdvdfs_walk_node(table, padded, false, depth + 1,
+                                            visit, opaque, budget, stopped,
+                                            error, error_size);
+    }
+
     right = xgrid_media_read_u16(table->data + offset + 2);
     name_length = table->data[offset + 13];
 

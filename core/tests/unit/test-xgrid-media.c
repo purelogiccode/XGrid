@@ -687,6 +687,34 @@ static void test_browse_xdvdfs_root(void)
     g_free(volume);
 }
 
+static void test_browse_xdvdfs_sector_sentinel(void)
+{
+    size_t volume_size;
+    uint8_t *volume = build_browse_volume(&volume_size);
+    uint8_t *descriptor = volume + TEST_DESCRIPTOR_SECTOR * TEST_SECTOR;
+    uint8_t *root = volume + TEST_ROOT_SECTOR * TEST_SECTOR;
+    XGridMediaListing listing;
+    TestEntries entries;
+    char error[256] = "";
+
+    memcpy(root + TEST_SECTOR, root, TEST_SECTOR);
+    memset(root, 0, TEST_SECTOR);
+    put_u16le(root, 0xFFFFu);
+    /* Child offsets are relative to the table start, now one sector later. */
+    put_u16le(root + TEST_SECTOR + 2, 512u + 5u);
+    put_u16le(root + TEST_SECTOR + 20, 512u + 12u);
+    put_u32le(descriptor + 24, TEST_SECTOR * 2);
+
+    g_assert_true(browse_volume(volume, volume_size, 0, NULL, 0, &listing,
+                                &entries, error, sizeof(error)));
+    g_assert_cmpuint(listing.count, ==, 3);
+    g_assert_cmpstr(entries.items[0].name, ==, "Media");
+    g_assert_cmpstr(entries.items[1].name, ==, "Readme.txt");
+    g_assert_cmpstr(entries.items[2].name, ==, "default.xbe");
+
+    g_free(volume);
+}
+
 static void test_browse_xdvdfs_subdirectory(void)
 {
     size_t volume_size;
@@ -1000,6 +1028,8 @@ int main(int argc, char **argv)
     g_test_add_func("/xgrid/media/missing-path", test_probe_missing_path);
     g_test_add_func("/xgrid/media/browse-xdvdfs-root",
                     test_browse_xdvdfs_root);
+    g_test_add_func("/xgrid/media/browse-xdvdfs-sector-sentinel",
+                    test_browse_xdvdfs_sector_sentinel);
     g_test_add_func("/xgrid/media/browse-xdvdfs-subdirectory",
                     test_browse_xdvdfs_subdirectory);
     g_test_add_func("/xgrid/media/browse-xdvdfs-xgd-offset",

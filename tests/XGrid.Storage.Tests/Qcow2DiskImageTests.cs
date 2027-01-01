@@ -171,6 +171,24 @@ public sealed class Qcow2DiskImageTests
     }
 
     [Fact]
+    public void WritableImage_DisposeIsIdempotent()
+    {
+        string path = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".qcow2");
+        try
+        {
+            WriteWritableTestImage(path, clusterCount: 4);
+            var image = new Qcow2DiskImage(path, writable: true);
+            image.WriteSector(10, new byte[512]);
+            image.Dispose();
+            image.Dispose();
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
     public void MisalignedClusterOffsets_AreRejected()
     {
         string path = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".qcow2");

@@ -387,11 +387,7 @@ public sealed class GameEntry
 
     private void ApplyIdentity(GameIdentity identity)
     {
-        if (TitleId == 0)
-        {
-            TitleId = identity.TitleId;
-        }
-
+        TitleId = identity.TitleId;
         GameRegion = identity.GameRegion;
         XbeVersion = identity.Version;
         XbeTimestamp = identity.ImageTimestamp;

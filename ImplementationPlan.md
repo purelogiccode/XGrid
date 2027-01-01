@@ -997,6 +997,23 @@ per-user Windows installers and the Apple Silicon DMG.
       HDR10 and scRGB swapchains reached the display on ten titles each; VRR and
       Vulkan validation are clean. Visual HDR colour calibration remains.
 
+- [x] **Codebase audit fixes (2027-01-01).** Fixed control-channel cheat/audio
+      contracts, proof-batch resume validation and YouTube mapping handling,
+      dashboard cache keys and scratch-folder collisions, ATA LBA28 high bits
+      and partial DMA commit, UDP socket cleanup and ICMP checksum bounds,
+      APU ADPCM block bounds, qcow2 idempotent dispose, SDL3 bool marshaling,
+      cyclic playlist scanning, EEPROM snapshot validation and guest write-stamp
+      clamping; fixed native XDVDFS sector-pad walks on both cores, display
+      overlay seqlock ordering, input rerecord allocation handling, Core2
+      recording path/audio-spool cleanup, AVI short-read/UNC/snapshot-list
+      edge cases and paused snapshot-restore runstate transitions, and frame
+      surface stride/size validation; fixed shell settings
+      cloning, catalog core overrides, library Folder filtering, audio-device
+      reset, cached title-id refresh, headless frame screenshot reporting,
+      patch conflict attribution, queued-update cancellation errors and cover
+      catalog refresh status. Native and managed regression tests cover the
+      new paths.
+
 #### Dashboard launch investigation (13 titles)
 
 The 13 dashboard results were not CHD corruption and were not caused by the

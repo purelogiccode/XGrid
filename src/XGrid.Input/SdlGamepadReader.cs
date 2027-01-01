@@ -650,6 +650,7 @@ public sealed class SdlGamepadReader : IHostPadReader
         }
 
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        [return: MarshalAs(UnmanagedType.U1)]
         public delegate bool InitSubSystemDelegate(uint flags);
 
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
@@ -665,6 +666,7 @@ public sealed class SdlGamepadReader : IHostPadReader
         public delegate void CloseGamepadDelegate(IntPtr gamepad);
 
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        [return: MarshalAs(UnmanagedType.U1)]
         public delegate bool GamepadConnectedDelegate(IntPtr gamepad);
 
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
@@ -680,12 +682,14 @@ public sealed class SdlGamepadReader : IHostPadReader
         public delegate void GuidToStringDelegate(SdlGuid guid, IntPtr text, int size);
 
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        [return: MarshalAs(UnmanagedType.U1)]
         public delegate bool GetGamepadButtonDelegate(IntPtr gamepad, int button);
 
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         public delegate short GetGamepadAxisDelegate(IntPtr gamepad, int axis);
 
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        [return: MarshalAs(UnmanagedType.U1)]
         public delegate bool RumbleGamepadDelegate(IntPtr gamepad, ushort left, ushort right, uint duration);
 
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]

@@ -227,6 +227,29 @@ public sealed class SocketNetworkBackendTests
     }
 
     [Fact]
+    public void IcmpEcho_WithEthernetPadding_ChecksumsOnlyTheIcmpPayload()
+    {
+        using var backend = new SocketNetworkBackend();
+        byte[] frame = BuildIcmpEcho(
+            GuestMac, GuestIp, GatewayIp, 0x1234, 0x0007, [0xDE, 0xAD, 0xBE, 0xEF]);
+        byte[] padded = new byte[60];
+        frame.CopyTo(padded, 0);
+        for (int i = frame.Length; i < padded.Length; i++)
+        {
+            padded[i] = (byte)(0xA0 + i);
+        }
+
+        backend.SendPacket(padded);
+
+        Assert.True(backend.TryReceive(out byte[]? reply));
+        Assert.NotNull(reply);
+        Assert.Equal(1, backend.IcmpReplies);
+        int total = (reply[16] << 8) | reply[17];
+        Assert.Equal(32, total);
+        Assert.Equal(0, IpChecksum(reply.AsSpan(34, total - 20)));
+    }
+
+    [Fact]
     public void UdpRelay_LoopbackRoundTrip()
     {
         using var backend = new SocketNetworkBackend();

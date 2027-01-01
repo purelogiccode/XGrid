@@ -322,6 +322,29 @@ public sealed class PatchCatalogTests : IDisposable
     }
 
     [Fact]
+    public void Enable_MergesRecommendedCoreOverride()
+    {
+        WriteSignedCatalog(recommendedSettingsJson: """{ "core": "xbased" }""");
+        var manager = new PatchCatalogManager(_directory, PublicKeyPem);
+        PatchCatalogEntry entry = Assert.Single(manager.LoadCatalog(out _).Entries);
+        EmulatorSettings settings = new();
+
+        Assert.True(manager.TryEnable(
+            entry,
+            settings,
+            updated =>
+            {
+                settings = updated;
+                return true;
+            },
+            out _,
+            out string problem), problem);
+
+        string titleKey = EmulatorSettings.TitleIdKey(entry.TitleId);
+        Assert.Equal(CoreCapabilities.CoreXBased, settings.TitleOverrides[titleKey].Core);
+    }
+
+    [Fact]
     public void Enable_MergesRecommendedShaderPresetAndPreservesExplicitDefaults()
     {
         WriteSignedCatalog(recommendedSettingsJson: """

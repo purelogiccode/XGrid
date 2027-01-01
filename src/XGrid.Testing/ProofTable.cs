@@ -43,41 +43,23 @@ internal static class ProofTable
             attempt.Recording is { Verified: true, Error: null });
     }
 
+    private enum YouTubeMappingState
+    {
+        Missing,
+        Loaded,
+        Unreadable,
+    }
+
     /// <summary>Loads the optional YouTube link mapping from the output folder.</summary>
     public static Dictionary<string, string> LoadYouTubeLinks(string outputDirectory)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(outputDirectory);
-        string path = Path.Combine(outputDirectory, YouTubeFileName);
-        var links = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        if (!File.Exists(path))
+        YouTubeMappingState state = TryLoadYouTubeLinks(outputDirectory, out Dictionary<string, string> links);
+        if (state == YouTubeMappingState.Unreadable)
         {
-            return links;
-        }
-
-        try
-        {
-            Dictionary<string, string>? loaded = JsonSerializer.Deserialize<Dictionary<string, string>>(
-                File.ReadAllText(path),
-                ReadOptions);
-            if (loaded is null)
-            {
-                return links;
-            }
-
-            foreach ((string key, string? value) in loaded)
-            {
-                if (!string.IsNullOrWhiteSpace(key))
-                {
-                    links[key.Trim()] = value?.Trim() ?? string.Empty;
-                }
-            }
-        }
-        catch (Exception exception) when (exception is IOException
-                                              or UnauthorizedAccessException
-                                              or JsonException
-                                              or NotSupportedException)
-        {
-            Log.Warning(exception, "The YouTube link mapping could not be read: {Path}", path);
+            Log.Warning(
+                "The YouTube link mapping could not be read: {Path}",
+                Path.Combine(outputDirectory, YouTubeFileName));
         }
 
         return links;
@@ -92,7 +74,13 @@ internal static class ProofTable
         ArgumentException.ThrowIfNullOrWhiteSpace(outputDirectory);
         ArgumentNullException.ThrowIfNull(titles);
         string path = Path.Combine(outputDirectory, YouTubeFileName);
-        Dictionary<string, string> links = LoadYouTubeLinks(outputDirectory);
+        YouTubeMappingState state = TryLoadYouTubeLinks(outputDirectory, out Dictionary<string, string> links);
+        if (state == YouTubeMappingState.Unreadable)
+        {
+            Log.Warning("The YouTube link template was left unchanged because the existing mapping could not be read: {Path}", path);
+            return;
+        }
+
         bool changed = false;
         foreach (TitleTestReport title in titles)
         {
@@ -108,7 +96,7 @@ internal static class ProofTable
             }
         }
 
-        if (!changed && File.Exists(path))
+        if (!changed && state == YouTubeMappingState.Loaded)
         {
             return;
         }
@@ -138,17 +126,12 @@ internal static class ProofTable
     {
         ArgumentNullException.ThrowIfNull(report);
         ArgumentNullException.ThrowIfNull(links);
-        if (links.Count == 0)
-        {
-            return;
-        }
 
         foreach (TitleTestReport title in report.Titles)
         {
-            if (TryFindLink(links, title, out string? link))
-            {
-                title.YouTubeUrl = string.IsNullOrWhiteSpace(link) ? null : link;
-            }
+            bool linked = TryFindLink(links, title, out string? link)
+                          && !string.IsNullOrWhiteSpace(link);
+            title.YouTubeUrl = linked ? link!.Trim() : null;
         }
     }
 
@@ -221,6 +204,46 @@ internal static class ProofTable
             + "title ID or disc file name) and run the same command again with `--resume` to refresh this table "
             + "without re-recording.");
         return builder.ToString();
+    }
+
+    private static YouTubeMappingState TryLoadYouTubeLinks(
+        string outputDirectory,
+        out Dictionary<string, string> links)
+    {
+        string path = Path.Combine(outputDirectory, YouTubeFileName);
+        links = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        if (!File.Exists(path))
+        {
+            return YouTubeMappingState.Missing;
+        }
+
+        try
+        {
+            Dictionary<string, string>? loaded = JsonSerializer.Deserialize<Dictionary<string, string>>(
+                File.ReadAllText(path),
+                ReadOptions);
+            if (loaded is null)
+            {
+                return YouTubeMappingState.Unreadable;
+            }
+
+            foreach ((string key, string? value) in loaded)
+            {
+                if (!string.IsNullOrWhiteSpace(key))
+                {
+                    links[key.Trim()] = value?.Trim() ?? string.Empty;
+                }
+            }
+
+            return YouTubeMappingState.Loaded;
+        }
+        catch (Exception exception) when (exception is IOException
+                                              or UnauthorizedAccessException
+                                              or JsonException
+                                              or NotSupportedException)
+        {
+            return YouTubeMappingState.Unreadable;
+        }
     }
 
     private static string FormatCore(TestRecordingReport recording)

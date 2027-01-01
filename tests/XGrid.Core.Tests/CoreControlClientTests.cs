@@ -640,10 +640,11 @@ public sealed class CoreControlClientTests : IDisposable
             token,
             line => line switch
             {
-                "CHEAT CLEAR" => "OK 0",
+                "CHEAT CLEAR" => "OK",
                 "CHEAT ADD 0 0 QW1tbw==" => "OK 3",
                 "CHEAT LINE 3 dzMyIDB4MTAwMCAx" => "OK " + CoreControlClient.Encode(string.Empty),
-                "CHEAT SET 0 1" => "OK 0",
+                "CHEAT SET 0 1" => "OK",
+                "CHEAT SET 2 1" => "OK 0",
                 "CHEAT SET 1 1" => "OK -2",
                 _ => "ERR -2",
             });
@@ -655,6 +656,7 @@ public sealed class CoreControlClientTests : IDisposable
         Assert.Equal(3, index);
         Assert.True(cheats.TryAddLine(index, "w32 0x1000 1", out problem), problem);
         Assert.True(cheats.TrySetEnabled(0, true, out problem), problem);
+        Assert.True(cheats.TrySetEnabled(2, true, out problem), problem);
         Assert.False(cheats.TrySetEnabled(1, true, out problem));
         Assert.Contains("refused", problem, StringComparison.Ordinal);
     }

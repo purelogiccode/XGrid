@@ -218,6 +218,28 @@ static void test_rgba_row_to_bgra(void)
     xgrid_frame_row_rgba8_to_bgra8(output, input, 0);
 }
 
+static void test_rejects_undersized_surfaces(void)
+{
+    uint8_t pixels[16] = { 0 };
+    uint8_t out[64] = { 0 };
+    XGridFrameSurface surface =
+        make_surface(XGRID_FRAME_FORMAT_BGRA8, 4, 1, 12, pixels);
+    surface.size = 12;
+    g_assert_null(xgrid_frame_copy_rgba8(&surface, NULL));
+    g_assert_false(xgrid_frame_convert_rgba8_to(&surface, out, sizeof(out),
+                                                NULL));
+
+    surface = make_surface(XGRID_FRAME_FORMAT_BGRA8, 2, 2, 8, pixels);
+    surface.size = 12;
+    g_assert_false(xgrid_frame_convert_rgba8_to(&surface, out, sizeof(out),
+                                                NULL));
+
+    surface = make_surface(XGRID_FRAME_FORMAT_RGB565, 3, 1, 4, pixels);
+    surface.size = 4;
+    g_assert_false(xgrid_frame_convert_rgba8_to(&surface, out, sizeof(out),
+                                                NULL));
+}
+
 static void test_unsupported(void)
 {
     uint8_t pixels[] = { 1, 2, 3, 4 };
@@ -318,6 +340,8 @@ int main(int argc, char **argv)
     g_test_add_func("/xgrid/frame/stride-padding", test_stride_padding);
     g_test_add_func("/xgrid/frame/reusable-destination",
                     test_reusable_destination);
+    g_test_add_func("/xgrid/frame/undersized-surfaces",
+                    test_rejects_undersized_surfaces);
     g_test_add_func("/xgrid/frame/unsupported", test_unsupported);
     g_test_add_func("/xgrid/frame/wide-rows", test_wide_rows);
     g_test_add_func("/xgrid/frame/rgba-row-to-bgra", test_rgba_row_to_bgra);

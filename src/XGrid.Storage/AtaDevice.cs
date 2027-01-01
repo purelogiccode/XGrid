@@ -1159,7 +1159,8 @@ public sealed class AtaDevice : ISnapshotable
         }
 
         uint count = SectorCount == 0 ? 256u : SectorCount;
-        uint lba = (uint)(LbaLow | (LbaMid << 8) | (LbaHigh << 16));
+        uint lba = (uint)(LbaLow | (LbaMid << 8) | (LbaHigh << 16)
+                          | ((DriveHead & 0x0F) << 24));
         if (lba + count > _disk.SectorCount)
         {
             Error = ErrorAbort;

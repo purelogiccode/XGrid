@@ -83,7 +83,30 @@ bool xgrid2_layout_mkdir_p(const char *path, char *error, size_t error_size)
     while (len > 1 && (tmp[len - 1] == '/' || tmp[len - 1] == '\\')) {
         tmp[--len] = '\0';
     }
-    for (char *p = tmp + 1; *p != '\0'; p++) {
+    char *p = tmp + 1;
+#ifdef _WIN32
+    if ((tmp[0] == '\\' || tmp[0] == '/') &&
+        (tmp[1] == '\\' || tmp[1] == '/')) {
+        /* UNC path: skip the \\server\share root before creating folders. */
+        char *root_end = tmp + 2;
+        while (*root_end != '\0' && *root_end != '/' && *root_end != '\\') {
+            root_end++;
+        }
+        if (*root_end != '\0') {
+            root_end++;
+        }
+        while (*root_end != '\0' && *root_end != '/' && *root_end != '\\') {
+            root_end++;
+        }
+        if (*root_end != '\0') {
+            root_end++;
+        }
+        p = root_end;
+    } else if (tmp[1] == ':') {
+        p = tmp + 2;
+    }
+#endif
+    for (; *p != '\0'; p++) {
         if (*p != '/' && *p != '\\') {
             continue;
         }

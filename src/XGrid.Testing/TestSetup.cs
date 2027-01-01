@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using XGrid.Core.Xemu;
 
@@ -470,7 +472,7 @@ internal static class TestMediaDiscovery
 
     internal static string SlugFor(string text)
     {
-        var builder = new System.Text.StringBuilder(text.Length);
+        var builder = new StringBuilder(text.Length);
         foreach (char character in text)
         {
             if (char.IsLetterOrDigit(character))
@@ -529,7 +531,11 @@ internal sealed class TestScratch : IDisposable
         string hddSource,
         bool keep)
     {
-        string directory = Path.Combine(scratchRoot, TestMediaDiscovery.SlugFor(label));
+        string labelHash = Convert.ToHexString(
+            SHA256.HashData(Encoding.UTF8.GetBytes(label)))[..8].ToLowerInvariant();
+        string directory = Path.Combine(
+            scratchRoot,
+            TestMediaDiscovery.SlugFor(label) + "-" + labelHash);
         string work = Path.Combine(directory, "xemu");
         string screenshots = Path.Combine(directory, "screenshots");
         try

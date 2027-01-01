@@ -846,7 +846,7 @@ public sealed partial class LibraryViewModel(MainWindowViewModel shell) : PageVi
             return;
         }
 
-        if (value is < 0 or > 7)
+        if (value is < 0 or > 8)
         {
             FormatFilterIndex = 0;
             return;

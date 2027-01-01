@@ -817,6 +817,10 @@ static void test_snapshot(void)
             fclose(other);
         }
 
+        char directory_state[1024];
+        snprintf(directory_state, sizeof(directory_state), "%s/c-slot.hxs", dir);
+        CHECK(TEST_MKDIR(directory_state) == 0);
+
         Xgrid2Snapshot *items = NULL;
         size_t count = 0;
         CHECK(xgrid2_snapshot_list(dir, &items, &count) == 0);
@@ -832,6 +836,7 @@ static void test_snapshot(void)
             remove(full);
         }
         remove(note);
+        TEST_RMDIR(directory_state);
         TEST_RMDIR(dir);
     }
 }
@@ -2016,6 +2021,50 @@ static void test_media(void)
             free(json);
         }
         free(image);
+    }
+
+    /* Root directory table skipping a sector pad with the 0xFFFF sentinel. */
+    {
+        const size_t sectors = 41;
+        const size_t image_size = sectors * 2048u;
+        uint8_t *sentinel_image = calloc(1, image_size);
+        CHECK(sentinel_image != NULL);
+        if (sentinel_image != NULL) {
+            uint8_t *descriptor = sentinel_image + 32u * 2048u;
+            memcpy(descriptor, "MICROSOFT*XBOX*MEDIA", 20);
+            test_put_u32(descriptor + 20, 33);
+            test_put_u32(descriptor + 24, 2048u * 2u);
+            memcpy(descriptor + 0x7EC, "MICROSOFT*XBOX*MEDIA", 20);
+            uint8_t *root = sentinel_image + 33u * 2048u;
+            test_put_u16(root, 0xFFFFu);
+            uint8_t *second = root + 2048u;
+            test_put_u32(second + 4, 36);
+            test_put_u32(second + 8, sizeof(xbe));
+            second[12] = 0;
+            second[13] = 11;
+            memcpy(second + 14, "default.xbe", 11);
+            memcpy(sentinel_image + 36u * 2048u, xbe, sizeof(xbe));
+
+            TestMediaStream iso = { .data = sentinel_image, .size = image_size };
+            json = xgrid2_media_probe_json(test_media_read, &iso, iso.size,
+                                           "iso", &length);
+            CHECK(json != NULL);
+            if (json != NULL) {
+                CHECK(strstr(json, "\"ok\":true") != NULL);
+                CHECK(strstr(json, "\"titleName\":\"Halo\"") != NULL);
+                free(json);
+            }
+            json = xgrid2_media_browse_json(test_media_read, &iso, iso.size,
+                                            "iso", NULL, 0, &length);
+            CHECK(json != NULL);
+            if (json != NULL) {
+                CHECK(strstr(json, "\"ok\":true") != NULL);
+                CHECK(strstr(json, "\"count\":1") != NULL);
+                CHECK(strstr(json, "\"name\":\"default.xbe\"") != NULL);
+                free(json);
+            }
+            free(sentinel_image);
+        }
     }
 
     /* A minimal FATX volume with a root directory and one subdirectory. */
@@ -3628,8 +3677,10 @@ static void test_record_module(void)
     }
     char path[640];
     char fail_path[640];
+    char audio_path[700];
     snprintf(path, sizeof(path), "%s/recording.avi", dir);
     snprintf(fail_path, sizeof(fail_path), "%s/failed.avi", dir);
+    snprintf(audio_path, sizeof(audio_path), "%s.audio.tmp", path);
 
     TestRecordOps state = { .width = 64, .height = 32 };
     const Xgrid2RecordCaptureOps ops = {
@@ -3648,8 +3699,19 @@ static void test_record_module(void)
     CHECK(!xgrid2_record_start(path, 10, 101, 0));
     CHECK(!xgrid2_record_start(path, 10, 75, 9));
     CHECK(!xgrid2_record_start("", 10, 75, 0));
+    char long_record_path[1100];
+    memset(long_record_path, 'a', sizeof(long_record_path) - 1);
+    long_record_path[sizeof(long_record_path) - 1] = '\0';
+    CHECK(!xgrid2_record_start(long_record_path, 10, 75, 0));
 
+    const uint8_t stale_audio[8] = { 1, 1, 1, 1, 1, 1, 1, 1 };
+    test_write_file(audio_path, stale_audio, sizeof(stale_audio));
     CHECK(xgrid2_record_start(path, 10, 75, 1));
+    FILE *stale = fopen(audio_path, "rb");
+    CHECK(stale == NULL);
+    if (stale != NULL) {
+        fclose(stale);
+    }
     CHECK(xgrid2_record_active());
     char error[256] = "used";
     xgrid2_record_error_copy(error, sizeof(error));
@@ -3745,8 +3807,6 @@ static void test_record_module(void)
     xgrid2_record_shutdown();
     remove(path);
     remove(fail_path);
-    char audio_path[700];
-    snprintf(audio_path, sizeof(audio_path), "%s.audio.tmp", path);
     remove(audio_path);
     snprintf(audio_path, sizeof(audio_path), "%s.audio.tmp", fail_path);
     remove(audio_path);

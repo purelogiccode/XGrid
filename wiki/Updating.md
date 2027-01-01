@@ -35,6 +35,8 @@ installation:
   core exit, and starts the new version;
 - **Install on restart** queues the package to install when XGrid next exits;
 - **Cancel queued install** removes the queued request in Settings → Updates;
+- If the update state cannot be saved when cancelling a queued install, XGrid
+  reports the failure and leaves the queued request in place;
 - **Open verified package** still opens the installer or folder manually.
 
 An update is never applied while a game, recording or save-state write is in

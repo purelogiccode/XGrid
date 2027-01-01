@@ -87,6 +87,30 @@ public sealed class ApuVpMixerTests
     }
 
     [Fact]
+    public void AdpcmDecode_RejectsAnOutputSmallerThanTheDecodedBlock()
+    {
+        byte[] block = new byte[36];
+        block[1] = 0x10;
+        short[] output = new short[64];
+
+        Assert.Equal(0, ApuVpAdpcm.Decode(output, block, 1));
+    }
+
+    [Fact]
+    public void Mixer_OversizedAdpcmBlockIsSilentInsteadOfOverflowing()
+    {
+        var memory = new FakeMemory();
+        McpxApuDevice apu = Create(memory);
+        // ADPCM container (2) with the maximum samples-per-block field.
+        uint fmt = (2u << 30) | (31u << 16);
+        ActivateBufferVoice(apu, 0x40, ebo: 0x1000, fmt: fmt);
+
+        apu.Advance(OneFrame);
+
+        Assert.Equal(0u, ReadMixBin(apu, 0, 0));
+    }
+
+    [Fact]
     public void Mixer_BufferVoiceLandsInTheGpMixBuffer()
     {
         var memory = new FakeMemory();

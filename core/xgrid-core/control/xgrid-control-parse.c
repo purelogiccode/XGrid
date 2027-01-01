@@ -691,7 +691,7 @@ static bool control_parse_cheat(char **parts, int count,
         request->argc = 2;
         request->args[0] = (int32_t)index;
         request->args[1] = enabled;
-        request->result = XGRID_CONTROL_RESULT_PLAIN;
+        request->result = XGRID_CONTROL_RESULT_INT;
         return true;
     }
 
@@ -735,11 +735,12 @@ static bool control_parse_audio(char **parts, int count,
         return true;
     }
 
-    if (count >= 3 && strcmp(parts[1], "DEVICE") == 0) {
+    if (count >= 2 && strcmp(parts[1], "DEVICE") == 0) {
         request->id = XGRID_CMD_AUDIO;
         request->argc = 1;
         request->args[0] = 2;
-        request->text = g_strjoinv(" ", parts + 2);
+        request->text = count == 2 ? g_strdup("")
+                                   : g_strjoinv(" ", parts + 2);
         request->result = XGRID_CONTROL_RESULT_INT;
         return true;
     }

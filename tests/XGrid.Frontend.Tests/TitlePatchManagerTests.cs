@@ -271,6 +271,40 @@ public sealed class TitlePatchManagerTests : IDisposable
     }
 
     [Fact]
+    public void Conflicts_AttachOnlyToTheMatchingPatchInstance()
+    {
+        TitlePatch conflicting = new()
+        {
+            FilePath = Path.Combine(_directory, "user", "same.json"),
+            Name = "First",
+            TitleId = 0x4D530002u,
+            Writes = [new TitlePatchWrite { Address = 0x1000, Bytes = [0x01] }],
+        };
+        TitlePatch other = new()
+        {
+            FilePath = Path.Combine(_directory, "other", "same.json"),
+            Name = "Unrelated",
+            TitleId = 0x4D530002u,
+            Writes = [new TitlePatchWrite { Address = 0x2000, Bytes = [0x02] }],
+        };
+        TitlePatch overlapping = new()
+        {
+            FilePath = Path.Combine(_directory, "catalog", "overlap.json"),
+            Name = "Second",
+            TitleId = 0x4D530002u,
+            Writes = [new TitlePatchWrite { Address = 0x1000, Bytes = [0x03] }],
+        };
+
+        TitlePatchConflictReport report =
+            TitlePatchConflictAnalyzer.Analyze([conflicting, other, overlapping]);
+
+        Assert.Single(report.Conflicts);
+        Assert.True(conflicting.HasConflicts);
+        Assert.True(overlapping.HasConflicts);
+        Assert.False(other.HasConflicts);
+    }
+
+    [Fact]
     public void Conflicts_AllowIdenticalOverlapWhenTheBytesMatch()
     {
         WritePatch(

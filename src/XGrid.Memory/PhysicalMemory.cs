@@ -303,12 +303,27 @@ public sealed unsafe class PhysicalMemory : ISnapshotable, IPresentDirtyWatch, I
     public ulong GetWriteStamp(uint address, uint length)
     {
         uint[] stamps = _writeStamp;
-        uint firstPage = address >> WriteStampPageShift;
-        uint lastPage = (address + (length == 0 ? 0u : length - 1u)) >> WriteStampPageShift;
-        if (lastPage >= (uint)stamps.Length)
+        if (stamps.Length == 0)
         {
-            lastPage = (uint)stamps.Length - 1u;
+            return 0;
         }
+
+        uint firstPage = address >> WriteStampPageShift;
+        if (firstPage >= (uint)stamps.Length)
+        {
+            return 0;
+        }
+
+        ulong lastByte = address;
+        if (length > 0)
+        {
+            lastByte += length - 1u;
+        }
+
+        ulong lastPageValue = lastByte >> WriteStampPageShift;
+        uint lastPage = lastPageValue >= (ulong)stamps.Length
+            ? (uint)stamps.Length - 1u
+            : (uint)lastPageValue;
 
         ulong sum = 0;
         for (uint page = firstPage; page <= lastPage; page++)
@@ -339,13 +354,33 @@ public sealed unsafe class PhysicalMemory : ISnapshotable, IPresentDirtyWatch, I
     private void BumpWriteStamp(uint address, uint length)
     {
         uint[] stamps = _writeStamp;
-        uint lastPage = (address + (length == 0 ? 0u : length - 1u)) >> WriteStampPageShift;
-        if (lastPage >= (uint)stamps.Length)
+        if (stamps.Length == 0)
         {
             return;
         }
 
-        for (uint page = address >> WriteStampPageShift; page <= lastPage; page++)
+        uint firstPage = address >> WriteStampPageShift;
+        if (firstPage >= (uint)stamps.Length)
+        {
+            return;
+        }
+
+        ulong lastByte = address;
+        if (length > 0)
+        {
+            lastByte += length - 1u;
+        }
+
+        ulong lastPageValue = lastByte >> WriteStampPageShift;
+        uint lastPage = lastPageValue >= (ulong)stamps.Length
+            ? (uint)stamps.Length - 1u
+            : (uint)lastPageValue;
+        if (lastPage < firstPage)
+        {
+            return;
+        }
+
+        for (uint page = firstPage; page <= lastPage; page++)
         {
             stamps[page]++;
         }

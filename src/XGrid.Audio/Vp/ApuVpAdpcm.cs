@@ -55,6 +55,14 @@ internal static class ApuVpAdpcm
             return 0;
         }
 
+        int headerBytes = channels * 4;
+        int requiredEntries =
+            (1 + ((input.Length - headerBytes) / (channels * 4)) * 8) * channels;
+        if (output.Length < requiredEntries)
+        {
+            return 0;
+        }
+
         int inbufsize = input.Length;
         int inbuf = 0;
         int o = 0;

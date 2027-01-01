@@ -31,6 +31,7 @@
 #define RECORD_PATH_MAX 2048
 #define RECORD_FRAME_PATH_MAX 512
 #define RECORD_AVI_MAX_PATH 1024
+#define RECORD_AUDIO_PATH_MAX 1024
 #define RECORD_MAX_FRAME_BYTES (64u * 1024u * 1024u)
 #define RECORD_CAPTURE_TIMEOUT_NS 5000000000ull
 #define RECORD_AVI_HASINDEX 0x00000010u
@@ -83,6 +84,7 @@ static bool g_active;
 static bool g_stopping;
 static bool g_capture_in_flight;
 static bool g_audio_started;
+static bool g_audio_captured;
 static int g_fps;
 static int g_quality;
 static char g_path[RECORD_PATH_MAX];
@@ -602,7 +604,7 @@ static bool mux_audio_locked(void)
 {
     Xgrid2Avi *avi = &g_avi;
     if (avi->file == NULL || avi->frame_count == 0 ||
-        g_audio_path[0] == '\0') {
+        g_audio_path[0] == '\0' || !g_audio_captured) {
         return true;
     }
     FILE *source = fopen(g_audio_path, "rb");
@@ -652,8 +654,10 @@ static bool mux_audio_locked(void)
                 target_frames - done > OUTPUT_BLOCK_FRAMES
                     ? OUTPUT_BLOCK_FRAMES
                     : target_frames - done;
-            if (fread(output, 4, count, source) != count) {
-                memset(output, 0, count * 4u);
+            const size_t got = fread(output, 4, count, source);
+            if (got < count) {
+                memset((uint8_t *)output + got * 4u, 0,
+                       (count - got) * 4u);
             }
             if (!avi_write_audio_locked(output, count)) {
                 ok = false;
@@ -790,6 +794,7 @@ static void finalize_locked(uint64_t now_ns)
     g_stopping = false;
     g_capture_in_flight = false;
     g_audio_started = false;
+    g_audio_captured = false;
     g_next_due_ns = 0;
     g_first_frame_ns = 0;
     g_last_tick_ns = 0;
@@ -848,9 +853,14 @@ static bool append_captured_frame_locked(void)
             return false;
         }
         if (!g_audio_started && g_ops.audio_start != NULL &&
-            g_audio_path[0] != '\0' && strlen(g_audio_path) < 1024) {
+            g_audio_path[0] != '\0') {
             g_ops.audio_start(g_audio_path, g_ops_context);
-            g_audio_started = true;
+            FILE *probe = fopen(g_audio_path, "rb");
+            if (probe != NULL) {
+                fclose(probe);
+                g_audio_started = true;
+                g_audio_captured = true;
+            }
         }
     } else if (width != g_avi.width || height != g_avi.height) {
         free(data);
@@ -917,7 +927,8 @@ bool xgrid2_record_start(const char *path, int fps, int quality,
         return false;
     }
     if (path == NULL || path[0] == '\0' ||
-        strlen(path) >= RECORD_PATH_MAX - 32) {
+        strlen(path) >= RECORD_PATH_MAX - 32 ||
+        strlen(path) + strlen(".audio.tmp") >= RECORD_AUDIO_PATH_MAX) {
         record_set_error("invalid recording path");
         pthread_mutex_unlock(&g_record_lock);
         return false;
@@ -943,6 +954,7 @@ bool xgrid2_record_start(const char *path, int fps, int quality,
     record_clear_error();
     snprintf(g_path, sizeof(g_path), "%s", path);
     snprintf(g_audio_path, sizeof(g_audio_path), "%s.audio.tmp", path);
+    remove(g_audio_path);
     build_frame_path(g_frame_path, sizeof(g_frame_path));
     g_fps = fps;
     g_quality = quality;
@@ -950,6 +962,7 @@ bool xgrid2_record_start(const char *path, int fps, int quality,
     g_stopping = false;
     g_capture_in_flight = false;
     g_audio_started = false;
+    g_audio_captured = false;
     g_capture_deadline_ns = 0;
     g_next_due_ns = 0;
     g_first_frame_ns = 0;

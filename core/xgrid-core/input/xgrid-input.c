@@ -28,18 +28,26 @@ static void input_display_update(int pad, uint32_t buttons, int32_t lx,
                                  int32_t ly, int32_t rx, int32_t ry,
                                  int32_t lt, int32_t rt, int source)
 {
-    uint32_t sequence = qatomic_read(&g_display_seq[pad]);
+    uint32_t sequence = __atomic_load_n(&g_display_seq[pad],
+                                        __ATOMIC_RELAXED);
 
-    qatomic_set(&g_display_seq[pad], sequence + 1);
-    qatomic_set(&g_display_values[pad][0], buttons);
-    qatomic_set(&g_display_values[pad][1], (uint32_t)lx);
-    qatomic_set(&g_display_values[pad][2], (uint32_t)ly);
-    qatomic_set(&g_display_values[pad][3], (uint32_t)rx);
-    qatomic_set(&g_display_values[pad][4], (uint32_t)ry);
-    qatomic_set(&g_display_values[pad][5], (uint32_t)lt);
-    qatomic_set(&g_display_values[pad][6], (uint32_t)rt);
-    qatomic_set(&g_display_source, source);
-    qatomic_set(&g_display_seq[pad], sequence + 2);
+    __atomic_store_n(&g_display_seq[pad], sequence + 1, __ATOMIC_RELAXED);
+    __atomic_store_n(&g_display_values[pad][0], buttons, __ATOMIC_RELAXED);
+    __atomic_store_n(&g_display_values[pad][1], (uint32_t)lx,
+                     __ATOMIC_RELAXED);
+    __atomic_store_n(&g_display_values[pad][2], (uint32_t)ly,
+                     __ATOMIC_RELAXED);
+    __atomic_store_n(&g_display_values[pad][3], (uint32_t)rx,
+                     __ATOMIC_RELAXED);
+    __atomic_store_n(&g_display_values[pad][4], (uint32_t)ry,
+                     __ATOMIC_RELAXED);
+    __atomic_store_n(&g_display_values[pad][5], (uint32_t)lt,
+                     __ATOMIC_RELAXED);
+    __atomic_store_n(&g_display_values[pad][6], (uint32_t)rt,
+                     __ATOMIC_RELAXED);
+    __atomic_store_n(&g_display_source, source, __ATOMIC_RELAXED);
+    __atomic_thread_fence(__ATOMIC_RELEASE);
+    __atomic_store_n(&g_display_seq[pad], sequence + 2, __ATOMIC_RELEASE);
 }
 
 void xgrid_input_display_pad(int pad, XGridInputDisplayPad *out)
@@ -60,16 +68,20 @@ void xgrid_input_display_pad(int pad, XGridInputDisplayPad *out)
     }
 
     for (int attempt = 0; attempt < 4; attempt++) {
-        uint32_t before = qatomic_read(&g_display_seq[pad]);
+        uint32_t before = __atomic_load_n(&g_display_seq[pad],
+                                          __ATOMIC_ACQUIRE);
         uint32_t values[7];
 
         if ((before & 1u) != 0) {
             continue;
         }
         for (int index = 0; index < 7; index++) {
-            values[index] = qatomic_read(&g_display_values[pad][index]);
+            values[index] = __atomic_load_n(&g_display_values[pad][index],
+                                            __ATOMIC_RELAXED);
         }
-        uint32_t after = qatomic_read(&g_display_seq[pad]);
+        __atomic_thread_fence(__ATOMIC_ACQUIRE);
+        uint32_t after = __atomic_load_n(&g_display_seq[pad],
+                                         __ATOMIC_ACQUIRE);
         if (before == after) {
             out->valid = true;
             out->buttons = values[0];

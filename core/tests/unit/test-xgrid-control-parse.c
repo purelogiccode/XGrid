@@ -86,6 +86,8 @@ static const TestCase valid_cases[] = {
       "deadbeef", XGRID_CONTROL_RESULT_PLAIN, false },
     { "AUDIO DEVICE foo bar", XGRID_CMD_AUDIO, 1, { 2 }, "foo bar",
       XGRID_CONTROL_RESULT_INT, false },
+    { "AUDIO DEVICE", XGRID_CMD_AUDIO, 1, { 2 }, "",
+      XGRID_CONTROL_RESULT_INT, false },
     { "AUDIO VOLUME 0.5", XGRID_CMD_AUDIO, 1, { 4 }, "0.5",
       XGRID_CONTROL_RESULT_INT, false },
     { "DISPLAY COLOR -1 0 1 500", XGRID_CMD_PRESENT_COLOR, 4,
@@ -153,7 +155,7 @@ static const TestCase valid_cases[] = {
     { "CHEAT LINE 3 dzMyIDB4MTAwMCAx", XGRID_CMD_CHEAT_LINE, 1, { 3 },
       "w32 0x1000 1", XGRID_CONTROL_RESULT_STRING, false },
     { "CHEAT SET 2 1", XGRID_CMD_CHEAT_SET, 2, { 2, 1 }, NULL,
-      XGRID_CONTROL_RESULT_PLAIN, false },
+      XGRID_CONTROL_RESULT_INT, false },
 };
 
 static const char *invalid_cases[] = {

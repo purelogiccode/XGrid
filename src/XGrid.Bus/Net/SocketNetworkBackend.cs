@@ -288,6 +288,14 @@ public sealed class SocketNetworkBackend : INetworkBackend, IDisposable
             return;
         }
 
+        int ipTotalLength = ReadU16Be(frame, 14 + 2);
+        int icmpLength = ipTotalLength - headerLength;
+        if (icmpLength < 8 || 14 + ipTotalLength > frame.Length)
+        {
+            DroppedPackets++;
+            return;
+        }
+
         // Echo reply: swap MACs/IPs, type 0, recomputed checksum.
         byte[] reply = frame.ToArray();
         byte[] requestorMac = frame.Slice(6, 6).ToArray();
@@ -298,7 +306,7 @@ public sealed class SocketNetworkBackend : INetworkBackend, IDisposable
         WriteU32Be(reply.AsSpan(), 14 + 16, requestorIp);
         reply[icmpOffset] = IcmpEchoReply;
         WriteU16Be(reply, icmpOffset + 2, 0);
-        WriteU16Be(reply, icmpOffset + 2, Checksum(reply.AsSpan(icmpOffset)));
+        WriteU16Be(reply, icmpOffset + 2, Checksum(reply.AsSpan(icmpOffset, icmpLength)));
         WriteU16Be(reply, 14 + 10, 0);
         WriteU16Be(reply, 14 + 10, Checksum(reply.AsSpan(14, (reply[14] & 0x0F) * 4)));
         EnqueueResponse(reply);
@@ -409,7 +417,16 @@ public sealed class SocketNetworkBackend : INetworkBackend, IDisposable
             }
         }
 
-        _udpMappings.RemoveAll(static mapping => mapping.Failed);
+        for (int index = _udpMappings.Count - 1; index >= 0; index--)
+        {
+            if (!_udpMappings[index].Failed)
+            {
+                continue;
+            }
+
+            _udpMappings[index].Socket.Dispose();
+            _udpMappings.RemoveAt(index);
+        }
     }
 
     private byte[]? BuildUdpInbound(UdpMapping mapping, IPEndPoint sender, ReadOnlySpan<byte> payload)

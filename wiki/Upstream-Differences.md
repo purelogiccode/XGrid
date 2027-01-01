@@ -67,7 +67,7 @@ Full page: [XGrid core vs upstream xemu](https://github.com/purelogiccode/XGrid/
 
 ## Upstream files changed
 
-The patch record is `core/xemu-patches/0007`-`0265`:
+The patch record is `core/xemu-patches/0007`-`0272`:
 
 | Patch | Area |
 | --- | --- |
@@ -203,8 +203,9 @@ The patch record is `core/xemu-patches/0007`-`0265`:
 | 0263 | Bound APU voice-list walks, run GP/EP through a shared per-frame DSP budget, and feed and pace the selected QEMU audio backend for headless WAV/Null capture |
 | 0264 | Apply the console EEPROM profile, including surround/AC-3 flags, to an existing Chihiro `chihiro_eeprom.bin` |
 | 0265 | Run GP/EP under a dedicated DSP lock, release the BQL while APU MMIO waits, and inline the DSP interpreter's hot arithmetic/addressing/data-space helpers so surround microcode stays real time |
+| 0272 | Allow paused/restore run-state transitions so loading a snapshot while paused notifies devices and keeps the guest paused |
 
-165 existing source/build files are changed; `ui/xemu-input.c` carries
+167 existing source/build files are changed; `ui/xemu-input.c` carries
 the largest share because of Chihiro JVS, gun, card and force-feedback input.
 
 ## What did not change

@@ -1538,11 +1538,13 @@ int xgrid_internal_audio_command(int operation, const char *value, char *name,
         }
         return 0;
     case 1:
-    case 2:
         if (value == NULL || value[0] == '\0') {
             return -2;
         }
         /* Stored by the shell's settings; the core reports the restart. */
+        return 1;
+    case 2:
+        /* An empty or missing device selects the system default. */
         return 1;
     case 3:
 #ifdef CONFIG_AUDIO_WASAPI

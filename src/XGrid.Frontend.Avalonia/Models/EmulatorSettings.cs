@@ -562,6 +562,8 @@ public sealed class EmulatorSettings
             UiScalePercent = UiScalePercent,
             PauseWhenMinimized = PauseWhenMinimized,
             PauseWhenUnfocused = PauseWhenUnfocused,
+            PreventDisplaySleep = PreventDisplaySleep,
+            EnableGameMode = EnableGameMode,
             EnableTrayIcon = EnableTrayIcon,
             MinimizeToTray = MinimizeToTray,
             CloseToTray = CloseToTray,

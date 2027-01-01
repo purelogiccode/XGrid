@@ -161,6 +161,30 @@ public sealed class TestSetupTests : IDisposable
     }
 
     [Fact]
+    public void Scratch_LongSharedPrefixLabelsGetDistinctFolders()
+    {
+        TestFirmwareFiles files = CreateFirmware();
+        string scratchRoot = Path.Combine(_root, "scratch-long");
+        string prefix = new('a', 48);
+        using TestScratch first = TestScratch.Create(
+            scratchRoot,
+            prefix + "-attempt-1",
+            files.EepromPath,
+            files.HddPath,
+            keep: true);
+        using TestScratch second = TestScratch.Create(
+            scratchRoot,
+            prefix + "-attempt-2",
+            files.EepromPath,
+            files.HddPath,
+            keep: true);
+
+        Assert.NotEqual(first.Directory, second.Directory, StringComparer.OrdinalIgnoreCase);
+        Assert.True(Directory.Exists(first.Directory));
+        Assert.True(Directory.Exists(second.Directory));
+    }
+
+    [Fact]
     public void LaunchPlanner_MapsScenarioAndFirmwareIntoCoreSettings()
     {
         TestFirmwareFiles files = CreateFirmware();

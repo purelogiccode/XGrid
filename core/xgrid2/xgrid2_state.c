@@ -80,6 +80,11 @@ static int file_size(const char *path, long long *size_out)
     if (stat(path, &st) != 0) {
         return -1;
     }
+#ifndef _WIN32
+    if (!S_ISREG(st.st_mode)) {
+        return -1;
+    }
+#endif
     *size_out = (long long)st.st_size;
     return 0;
 }

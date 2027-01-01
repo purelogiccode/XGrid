@@ -33,16 +33,16 @@ internal sealed class TitlePatchConflictReport
     /// <summary>Gets a value indicating whether any patch is conflicted.</summary>
     public bool HasConflicts => Conflicts.Count > 0;
 
-    /// <summary>Gets the conflict messages for one patch file.</summary>
-    /// <param name="fileName">Bare patch file name.</param>
-    /// <returns>The messages that mention this patch.</returns>
-    public IReadOnlyList<string> For(string fileName)
+    /// <summary>Gets the conflict messages for one loaded patch instance.</summary>
+    /// <param name="patch">Patch instance to look up.</param>
+    /// <returns>The messages that involve this patch.</returns>
+    public IReadOnlyList<string> For(TitlePatch patch)
     {
+        ArgumentNullException.ThrowIfNull(patch);
         var messages = new List<string>();
         foreach (TitlePatchConflict conflict in Conflicts)
         {
-            if (conflict.Patches.Any(patch =>
-                    string.Equals(patch.FileName, fileName, StringComparison.OrdinalIgnoreCase)))
+            if (conflict.Patches.Any(involved => ReferenceEquals(involved, patch)))
             {
                 messages.Add(conflict.Message);
             }
@@ -87,7 +87,7 @@ internal static class TitlePatchConflictAnalyzer
         var annotated = new TitlePatchConflictReport { Conflicts = conflicts };
         foreach (TitlePatch patch in patches)
         {
-            patch.Conflicts = annotated.For(patch.FileName);
+            patch.Conflicts = annotated.For(patch);
         }
 
         return annotated;

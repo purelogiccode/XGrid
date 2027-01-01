@@ -230,6 +230,20 @@ public sealed class DeviceSnapshotTests
             });
     }
 
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(256)]
+    public void Eeprom_LoadRejectsAnInvalidAddressPointer(int pointerValue)
+    {
+        var eeprom = new Eeprom24C02([0x01, 0x02, 0x03]);
+        byte[] snapshot = Save(eeprom);
+        BitConverter.TryWriteBytes(snapshot.AsSpan(snapshot.Length - 4), pointerValue);
+        using var stream = new MemoryStream(snapshot);
+        using var reader = new BinaryReader(stream);
+
+        Assert.Throws<InvalidDataException>(() => eeprom.LoadState(reader));
+    }
+
     [Fact]
     public void Encoder_RoundTrip()
     {

@@ -148,6 +148,22 @@ public sealed class GameEntryTests : IDisposable
     }
 
     [Fact]
+    public void ResolveTitleId_ReplacesAStaleCachedTitleId()
+    {
+        string path = Path.Combine(_root, "rekeyed.iso");
+        File.WriteAllBytes(path, new byte[4096]);
+        GameEntry? entry = GameEntry.FromFile(path, resolveTitleId: false);
+        Assert.NotNull(entry);
+        entry.SetTitleId(0x4D530001u);
+
+        uint id = entry.ResolveTitleId(_ =>
+            new GameIdentity(0x4D530002u, 4u, 2u, 0x11223344u, 0x200000u));
+
+        Assert.Equal(0x4D530002u, id);
+        Assert.Equal(0x4D530002u, entry.TitleId);
+    }
+
+    [Fact]
     public void ResolveTitleId_UsesAndCachesTheSuppliedProbe()
     {
         string path = Path.Combine(_root, "probe-game.iso");

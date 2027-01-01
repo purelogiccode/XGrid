@@ -24,12 +24,34 @@ static bool xgrid_frame_rgba8_size(const XGridFrameSurface *source,
         return false;
     }
 
+    uint32_t bytes_per_pixel;
     switch (source->format) {
     case XGRID_FRAME_FORMAT_BGRA8:
     case XGRID_FRAME_FORMAT_RGBA8:
+        bytes_per_pixel = 4;
+        break;
     case XGRID_FRAME_FORMAT_RGB565:
+        bytes_per_pixel = 2;
         break;
     default:
+        return false;
+    }
+
+    uint64_t row_bytes = (uint64_t)source->width * bytes_per_pixel;
+    if (source->stride < row_bytes) {
+        return false;
+    }
+
+    uint64_t last_row_end = row_bytes;
+    if (source->height > 1) {
+        if ((uint64_t)source->stride >
+            (UINT64_MAX - row_bytes) / (uint64_t)(source->height - 1)) {
+            return false;
+        }
+        last_row_end =
+            (uint64_t)(source->height - 1) * source->stride + row_bytes;
+    }
+    if (last_row_end > source->size) {
         return false;
     }
 

@@ -92,7 +92,7 @@ entries and local patches continue to work.
   `publishedUtc`, and `entries`. Each entry has `id`, `titleId`, optional
   `version`, `title`, `author`, `license`, optional `compatibilityNotes`,
   optional `recommendedSettings` (the `settings.json` per-title override
-  shape), and optional `patches`.
+  shape, including a per-title `core`), and optional `patches`.
 - `catalog.json.sig` is the base64 ECDSA P-256/SHA-256 detached signature of
   the exact manifest bytes against the embedded patch-catalog key.
 - Each `patches` item has a relative `file` path inside the catalog folder,

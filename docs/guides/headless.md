@@ -186,7 +186,8 @@ and no audio, captures at 20 s and 30 s, and retries in a fresh hidden core run
 at 45 s and 60 s when the first captures are not a render. Primary-core
 scripted runs skip the console startup animation so titles reach their menus
 sooner. The scenario compares captures with a dashboard baseline captured once per output folder
-(reused while the scenario and firmware paths are unchanged). Use
+(reused while the scenario, firmware paths, core version/build, RAM size and
+EEPROM profile are unchanged). Use
 `--no-dashboard` to capture without dashboard classification, `--no-html` to
 skip the gallery, and `--seconds <n>` to override the per-attempt wall-clock
 limit.
@@ -201,7 +202,7 @@ Batch controls:
 
 | Switch | Meaning |
 | --- | --- |
-| `--resume` | Reuse results already in `report.json`; new titles still run. |
+| `--resume` | Reuse results already in `report.json` when the scenario settings, core version/build and dashboard signature match; otherwise start fresh. New titles still run. |
 | `--rerun-failed` | With `--resume`, also retry titles that previously failed. |
 | `--fail-fast` | Stop the batch after the first failed title. |
 | `--keep-scratch` | Keep the per-attempt scratch HDD/EEPROM folders. |
@@ -366,9 +367,13 @@ Custom JSON scenarios can add a `recording` section:
 `quality` and `encoder` are validated with the rest of the scenario; omit both
 start triggers to start as soon as the core control channel is ready, and
 `enabled: false` turns the section off. `--resume` reuses completed titles and
-their videos. Fill in `youtube.json` (keyed by title slug, 8-digit title ID or
-disc file name), then run the same command with `--resume` to refresh
-`proofs.md`, `report.json` and `report.html` without re-recording.
+their videos only while the scenario settings, core version/build and dashboard
+signature still match; changed settings or a new core build rerun the titles.
+Fill in `youtube.json` (keyed by title slug, 8-digit title ID or disc file
+name), then run the same command with `--resume` to refresh `proofs.md`,
+`report.json` and `report.html` without re-recording. An unreadable
+`youtube.json` is left untouched, and removing a link clears it from the next
+report.
 
 ## Isolated run
 

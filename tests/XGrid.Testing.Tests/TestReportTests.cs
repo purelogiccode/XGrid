@@ -72,6 +72,48 @@ public sealed class TestReportTests : IDisposable
     }
 
     [Fact]
+    public void ScenarioSettingsEqual_DetectsChangedScenarioSettings()
+    {
+        TestScenario scenario = TestScenario.GameplayProof;
+        TestScenario changed = scenario with
+        {
+            Recording = scenario.Recording! with { DurationSeconds = 20 },
+        };
+
+        Assert.True(RenderTestBatchRunner.ScenarioSettingsEqual(scenario, scenario));
+        Assert.False(RenderTestBatchRunner.ScenarioSettingsEqual(scenario, changed));
+        Assert.False(RenderTestBatchRunner.ScenarioSettingsEqual(null, scenario));
+    }
+
+    [Fact]
+    public void DashboardSignature_ChangesWithStoredProfileAndRam()
+    {
+        var firmware = new TestFirmwareFiles
+        {
+            CorePath = "core.exe",
+            BiosPath = "bios.bin",
+            McpxPath = "mcpx.bin",
+            EepromPath = "eeprom.bin",
+            HddPath = "hdd.qcow2",
+        };
+        var stored = new TestStoredSettings();
+        string baseline = RenderTestBatchRunner.DashboardSignature(
+            TestScenario.GameplayProof, stored, firmware, null);
+        string moreRam = RenderTestBatchRunner.DashboardSignature(
+            TestScenario.GameplayProof,
+            new TestStoredSettings { RamMb = 128 },
+            firmware,
+            null);
+        var region = new TestStoredSettings();
+        region.Eeprom.Region = "japan";
+        string japan = RenderTestBatchRunner.DashboardSignature(
+            TestScenario.GameplayProof, region, firmware, null);
+
+        Assert.NotEqual(baseline, moreRam, StringComparer.Ordinal);
+        Assert.NotEqual(baseline, japan, StringComparer.Ordinal);
+    }
+
+    [Fact]
     public void DashboardHash_LooksUpBySecondsOrGuestFrame()
     {
         var baseline = new List<DashboardBaselineCapture>
@@ -354,6 +396,36 @@ public sealed class TestReportTests : IDisposable
 
         File.WriteAllText(Path.Combine(directory, ProofTable.YouTubeFileName), "{ broken");
         Assert.Empty(ProofTable.LoadYouTubeLinks(directory));
+        ProofTable.UpdateYouTubeTemplate(directory, report.Titles);
+        Assert.Equal(
+            "{ broken",
+            File.ReadAllText(Path.Combine(directory, ProofTable.YouTubeFileName)));
+    }
+
+    [Fact]
+    public void ProofTable_ApplyYouTubeLinks_ClearsRemovedLinks()
+    {
+        var report = new TestBatchReport
+        {
+            Titles =
+            [
+                new TitleTestReport
+                {
+                    Slug = "halo",
+                    FileName = "Halo.iso",
+                    TitleId = 0x4D530004,
+                    Status = "rendered",
+                    Passed = true,
+                    YouTubeUrl = "https://youtu.be/stale",
+                },
+            ],
+        };
+
+        ProofTable.ApplyYouTubeLinks(
+            report,
+            new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase));
+
+        Assert.Null(report.Titles[0].YouTubeUrl);
     }
 
     [Fact]

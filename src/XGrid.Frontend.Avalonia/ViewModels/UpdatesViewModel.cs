@@ -428,6 +428,16 @@ public sealed partial class UpdatesViewModel : ObservableObject
 
         var apply = new UpdateApplyService(AppDiagnostics.Options);
         UpdateApplyResult result = apply.CancelInstallOnExit();
+        if (!result.Succeeded)
+        {
+            LastError = result.Message;
+            StatusText = "The queued update install could not be cancelled.";
+            Log.Warning("The queued update install could not be cancelled: {Message}", result.Message);
+            _shell.AddLog(LogLevel.Warning, "Update install: " + result.Message, reportBug: false);
+            _shell.ShowToast("Queued update install could not be cancelled.");
+            return;
+        }
+
         LoadFromState(_service.ReloadState(), result.Message);
         _shell.ShowToast("Queued update install cancelled.");
     }

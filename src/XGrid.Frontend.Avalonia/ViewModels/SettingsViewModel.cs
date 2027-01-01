@@ -3051,8 +3051,6 @@ public sealed partial class SettingsViewModel : PageViewModel
             CoverCacheText = "Catalog refresh failed: " + (result.Error ?? "unknown error");
             Shell.ShowToast("Cover catalog refresh failed.");
         }
-
-        UpdateCoverCacheText();
     }
 
     /// <summary>Public command: clears the online cover cache.</summary>
@@ -4719,7 +4717,7 @@ public sealed partial class SettingsViewModel : PageViewModel
     private void RefreshAudioDevices()
     {
         string? backend = SelectedAudioBackend?.Key;
-        string current = SelectedAudioDevice?.Key ?? AudioDevice;
+        string current = AudioDevice;
         AudioDeviceOptions.Clear();
         AudioDeviceOptions.Add(new KeyedOption(string.Empty, "System default"));
         IReadOnlyList<AudioDeviceInfo> devices = string.Equals(

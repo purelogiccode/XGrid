@@ -303,6 +303,11 @@ public sealed class IdeController : PciDevice
                 else
                 {
                     stream.Read(drive.DmaBuffer);
+                    if (stream.Failed)
+                    {
+                        break;
+                    }
+
                     drive.CommitDmaSector();
                 }
 

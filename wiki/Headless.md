@@ -129,8 +129,10 @@ at 20s and 30s and retries at 45s/60s in a fresh hidden core run when needed.
 Primary-core scripted runs skip the console startup animation so titles reach
 their menus sooner. Each title gets an isolated scratch copy of the EEPROM and
 hard disk.
-The dashboard baseline is captured once per output folder and cached. Use
-`--resume` to reuse completed results, `--rerun-failed`, `--fail-fast`,
+The dashboard baseline is captured once per output folder and cached while the
+scenario, firmware, core version/build, RAM size and EEPROM profile are
+unchanged. Use `--resume` to reuse completed results when those settings and
+the dashboard signature match (otherwise it starts fresh), `--rerun-failed`, `--fail-fast`,
 `--no-dashboard`, `--no-html`, `--keep-scratch`, and the same `--core`,
 `--data-dir`, firmware, renderer, scale, filtering and audio overrides as a
 headless run.
@@ -171,7 +173,8 @@ Core2 records MJPEG AVI with a header rate matching the measured capture
 duration and shares one capture path with screenshots, so custom Core2
 scenarios should keep captures outside the recording window. Fill in
 `youtube.json` and run again with `--resume` to refresh the table without
-re-recording.
+re-recording. An unreadable mapping is left untouched, and removing a link
+clears it from the refreshed report.
 
 Full details: [Command line and headless](https://github.com/purelogiccode/XGrid/blob/master/docs/guides/headless.md)
 and [Video recording](https://github.com/purelogiccode/XGrid/blob/master/docs/guides/recording.md).
