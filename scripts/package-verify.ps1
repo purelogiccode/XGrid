@@ -14,7 +14,10 @@ things a GPL-2.0-or-later binary distribution can get wrong without anyone notic
      core/xgrid/ with its bundled runtime libraries (Windows DLLs and macOS
      Homebrew dylibs under core/xgrid/libs), carries no symbols or firmware/game
      data, and matches its SHA-256 sum and the package manifest. Every Unix
-     executable entry is mode 0755 so the extracted bundle can run.
+     executable entry is mode 0755 so the extracted bundle can run;
+  3. corresponding source - the release commit tracks the secondary core source
+     under core/xbased/ and its patch record under core/xbased-patches/, which
+     are the source offer for XGridCore2.
 
 It also smoke-runs the Windows CLI from its archive (`--version` must equal the
 version in the archive's VERSION file). That leg is skipped on other hosts.
@@ -214,6 +217,34 @@ try {
     if ($portedCount -eq 0) { Fail 'no ported source file was found; the notices check is meaningless' }
     Write-Host ("  notices      {0} ported files recorded" -f $portedCount)
 
+    # --- corresponding source for the secondary core --------------------------
+    # The release tag is the GPL source offer for XGridCore2 as well as the
+    # primary core. Require the verified commit to track the xbased source tree,
+    # its license notices and the patch record that accompanies it.
+    foreach ($relative in @(
+        'core/xbased/XGRID-PROVENANCE.md',
+        'core/xbased/COPYING',
+        'core/xbased/LICENSE'
+    )) {
+        if (-not (Test-Path (Join-Path $repo $relative))) {
+            Fail "secondary core source is missing $relative"
+            continue
+        }
+        $tracked = @(& git -C $repo ls-files -- $relative 2>$null)
+        if ($LASTEXITCODE -ne 0 -or $tracked.Count -eq 0) {
+            Fail "secondary core source $relative is not tracked in the release commit"
+        }
+    }
+    $trackedCore2Source = @(& git -C $repo ls-files -- 'core/xbased/native' 'core/xbased/hw' 'core/xbased/shaders' 'core/xbased/tools' 2>$null)
+    if ($LASTEXITCODE -ne 0 -or $trackedCore2Source.Count -eq 0) {
+        Fail 'the release commit does not track the secondary core source under core/xbased'
+    }
+    $trackedCore2Patches = @(& git -C $repo ls-files -- 'core/xbased-patches' 2>$null)
+    if ($LASTEXITCODE -ne 0 -or $trackedCore2Patches.Count -eq 0) {
+        Fail 'the release commit does not track the Core2 patch records under core/xbased-patches'
+    }
+    Write-Host ("  core2 source {0} tracked files, {1} patch records" -f $trackedCore2Source.Count, $trackedCore2Patches.Count)
+
     # --- dependency license texts ---------------------------------------------
     $licenseDir = Join-Path $repo 'licenses'
     if (-not (Test-Path $licenseDir)) { Fail 'licenses/ is missing from the repository' }
@@ -229,7 +260,11 @@ try {
     # --- archives -------------------------------------------------------------
     Write-Host 'PACKAGE CONTENTS'
     $required = @('COPYING', 'LICENSE', 'THIRD_PARTY_NOTICES.md', 'README.md', 'RELEASE-NOTES.md', 'VERSION')
-    $forbiddenExtension = @('.pdb', '.xml', '.iso', '.xiso', '.cso', '.img', '.qcow2', '.qcow2c', '.xbe', '.bin')
+    $forbiddenExtension = @(
+        '.pdb', '.xml', '.iso', '.xiso', '.cso', '.img', '.qcow2', '.qcow2c',
+        '.xbe', '.bin', '.chd', '.cci', '.zar', '.cue', '.nrg', '.mdf', '.mds',
+        '.ccd', '.eeprom'
+    )
     $archiveRows = [System.Collections.Generic.List[object]]::new()
 
     # Returns the entry names, the text of small entries and the first four

@@ -77,6 +77,8 @@ The corresponding source is this repository at the released tag:
 - the tracked core under `core/`;
 - XGrid's native additions under `core/xgrid-core/`;
 - the upstream edit record under `core/xemu-patches/`;
+- the secondary xbased core source under `core/xbased/` and its edit record
+  under `core/xbased-patches/`;
 - the build scripts under `scripts/`.
 
 See [Source availability](source-availability.md).
@@ -89,7 +91,11 @@ pwsh -File scripts/package-verify.ps1
 ```
 
 `package-verify.ps1` checks license completeness, archive contents, the bundled
-core, checksums and the manifest.
+core, checksums and the manifest. It also verifies that the release commit
+tracks the secondary core source (`core/xbased/`) and patch record
+(`core/xbased-patches/`), and rejects archives carrying firmware or
+disc-image files such as `.bin`, `.chd`, `.iso`, `.xiso`, `.cci`, `.zar` and
+`.qcow2`.
 
 ## What must not ship
 

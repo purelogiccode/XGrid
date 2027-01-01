@@ -3166,8 +3166,12 @@ return `ERR` with a stable status so the shell can degrade cleanly.
   self-hosted GPU runner when `XGRID_RENDER_PARITY_DISC` is configured.
 - [ ] Keep `THIRD_PARTY_NOTICES.md`, licensing/source-availability/release docs
   and `core/xbased-patches/` current with every upstream edit.
-- [ ] Verify release archives carry corresponding source for Core2 and that no
-  firmware/game data is added.
+- [x] Verify release archives carry corresponding source for Core2 and that no
+  firmware/game data is added. `scripts/package-verify.ps1` checks that the
+  release commit tracks `core/xbased/` source files, notices and
+  `core/xbased-patches/`, and rejects archives with firmware or disc-image
+  extensions (including `.bin`, `.chd`, `.iso`, `.xiso`, `.cci`, `.zar` and
+  `.qcow2`).
 
 ### 9.9 Testing and performance gates
 
