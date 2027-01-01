@@ -310,10 +310,10 @@ The 2027-01-01 follow-up below reclassifies all five cases and records the
 xbdm and NFL volume-info fixes; the counts above are the 2026-12-31 snapshot.
 The published gallery page remains the primary-core OpenGL
 record (**1,329 render / 21 not render**); this Core2 pass is separate
-evidence. The nine verified Core2 titles are in the bundled recommended-core
-catalog
-(`CoreRecommendationCatalog`) as suggestion-only Core2 recommendations; a Core2
-gallery column remains future work. Evidence (state files, logs and PNGs) is
+evidence. The nine revisit titles plus the follow-up's NBA Inside Drive 2004
+beta and NFL Fever 2004 (eleven total) are in the bundled recommended-core
+catalog (`CoreRecommendationCatalog`) as suggestion-only Core2 recommendations;
+a Core2 gallery column remains future work. Evidence (state files, logs and PNGs) is
 kept locally under the ignored `wt-data/compat-revisit/` tree.
 
 ## Core2 crash follow-up (2027-01-01)

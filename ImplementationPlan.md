@@ -913,11 +913,11 @@ per-user Windows installers and the Apple Silicon DMG.
       covers the mapping, and a live Gravity Games Bike batch passed with two
       captures. The headless guide and wiki document the Vulkan requirement.
 - [x] **Add the verified Core2 titles to the recommended-core catalog.** The
-      nine titles from the failed-title revisit are in
-      `CoreRecommendationCatalog` with title IDs, Core2 suggestions and reasons;
-      `CoreSelectionTests` pins the nine lookups, and the suggestions remain
-      non-binding. Shell launch checks are covered by the existing per-title
-      override/tuning tests.
+      nine titles from the failed-title revisit plus NBA Inside Drive 2004 beta
+      and NFL Fever 2004 from the follow-up are in `CoreRecommendationCatalog`
+      with title IDs, Core2 suggestions and reasons; `CoreSelectionTests` pins
+      all eleven lookups, and the suggestions remain non-binding. Shell launch
+      checks are covered by the existing per-title override/tuning tests.
 - [ ] **Publish Core2 gallery data.** Decide whether to publish a separate
       Core2 render column; keep the primary-core gallery counts unchanged unless
       the primary core is rescanned.
@@ -2548,7 +2548,9 @@ Rules for every step:
   with a short reason), shown as a suggestion in per-game settings and the
   game-info panel. Entries are added only after verified title checks and never
   override an explicit user or per-title choice. The 2026-12-31 failed-title
-  revisit added the nine verified Core2-rendering titles to the catalog.
+  revisit added nine verified Core2-rendering titles to the catalog, and the
+  2027-01-01 follow-up added NBA Inside Drive 2004 beta and NFL Fever 2004
+  (eleven entries).
 - [x] Gate Settings and title-override controls by the selected core's features
   (renderer, audio backend, save states, recording, cheats/mods, network,
   HDR/pacing/overlays and other primary-only controls) instead of showing
@@ -3188,14 +3190,13 @@ return `ERR` with a stable status so the shell can degrade cleanly.
   with both sets renders). Results and per-title table are in
   `docs/reference/compatibility-matrix.md`; evidence stays in the ignored
   `wt-data/compat-revisit/` tree.
-- [x] Add the nine verified Core2-rendering titles to the recommended-core
-  catalog: GTA San Andreas (Europe), GTA San Andreas (Germany Rev 1), Gravity
-  Games Bike, Lara Croft Tomb Raider - Legend, Mace Griffin (Europe), Marvel
-  vs. Capcom 2, Prince of Persia - The Sands of Time (Europe), Pro Fishing
-  Challenge and Test Equipment Boot Loader Utility. `CoreSelectionTests` pins
-  all nine title IDs and their Core2 recommendations. NBA Inside Drive 2004
-  beta and NFL Fever 2004 were added as follow-up render evidence but are not
-  in the gallery-based catalog yet.
+- [x] Add the verified Core2-rendering titles to the recommended-core catalog:
+  GTA San Andreas (Europe), GTA San Andreas (Germany Rev 1), Gravity Games Bike,
+  Lara Croft Tomb Raider - Legend, Mace Griffin (Europe), Marvel vs. Capcom 2,
+  Prince of Persia - The Sands of Time (Europe), Pro Fishing Challenge, Test
+  Equipment Boot Loader Utility, NBA Inside Drive 2004 (Beta) and NFL Fever
+  2004. `CoreSelectionTests` pins all eleven title IDs and their Core2
+  recommendations.
 - [ ] Publish a separate Core2 render gallery column; keep the published
   primary-core gallery counts unchanged unless the primary core is rescanned.
 - [x] Core2 host unit tests: `XGridCore2HostTests` covers the control

@@ -245,6 +245,8 @@ public sealed class CoreSelectionTests : IDisposable
         [
             0x54540086u,
             0x545400A5u,
+            0x4D53000Bu,
+            0x4D53004Du,
             0x4D57000Du,
             0x534300FDu,
             0x56560011u,

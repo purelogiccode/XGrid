@@ -48,6 +48,16 @@ public static class CoreRecommendationCatalog
             CoreCapabilities.CoreXBased,
             "Core2 renders the intro and gameplay; the primary core stays black in the render sweep."),
         new(
+            0x4D53000Bu,
+            "NBA Inside Drive 2004 (Beta)",
+            CoreCapabilities.CoreXBased,
+            "Core2 renders the Bink, legal and team-logo intro after the xbdm import fix; the primary core stays black in the render sweep. The beta still stops at its own 64 MiB XBE limit."),
+        new(
+            0x4D53004Du,
+            "NFL Fever 2004",
+            CoreCapabilities.CoreXBased,
+            "Core2 renders the NFL intro at ~56 fps after the SyncSets volume-info quirk; the primary core stays black in the render sweep."),
+        new(
             0x534300FDu,
             "Tomb Raider: Legend",
             CoreCapabilities.CoreXBased,
