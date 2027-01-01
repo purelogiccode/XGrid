@@ -1862,11 +1862,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     /// saves the edited override when the user applies it.
     /// </summary>
     /// <param name="game">Library entry.</param>
-    public async Task OpenPerGameSettingsAsync(GameEntry game)
+    /// <param name="owner">Dialog owner, or null to use the shell window.</param>
+    public async Task OpenPerGameSettingsAsync(GameEntry game, Window? owner = null)
     {
         ArgumentNullException.ThrowIfNull(game);
         Library.ResolveLibraryIdentity(game);
-        Window? owner = Dialogs.Window;
+        owner ??= Dialogs.Window;
         if (owner is null)
         {
             return;

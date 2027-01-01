@@ -921,9 +921,9 @@ per-user Windows installers and the Apple Silicon DMG.
       all eleven lookups, and the suggestions remain non-binding. The per-title
       tuning recommendation card has a **Use recommended core** button that
       fills the draft's Core row only when clicked, and Game info's suggestion
-      card has the same action that saves the per-title Core override directly.
-      Shell launch checks are covered by the existing per-title override/tuning
-      tests.
+      card has the same action that saves the per-title Core override directly,
+      and its header opens the per-title tuning dialog. Shell launch checks are
+      covered by the existing per-title override/tuning tests.
 - [ ] **Publish Core2 gallery data.** Decide whether to publish a separate
       Core2 render column; keep the primary-core gallery counts unchanged unless
       the primary core is rescanned.

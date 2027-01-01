@@ -89,6 +89,14 @@ public partial class GameInfoWindow : Window
         Close();
     }
 
+    private async void OnOpenPerGameSettings(object? sender, RoutedEventArgs e)
+    {
+        if (_item is not null && _shell is not null)
+        {
+            await _shell.OpenPerGameSettingsAsync(_item.Game, this);
+        }
+    }
+
     private void OnUseRecommendedCore(object? sender, RoutedEventArgs e)
     {
         if (_item is { CoreRecommendation: { } recommendation }

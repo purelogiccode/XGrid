@@ -68,13 +68,20 @@
             </Border>
           </StackPanel>
         </StackPanel>
-        <Button Grid.Column="2"
-                Classes="ghost"
-                Content="Close"
-                Click="OnClose"
-                IsCancel="True"
-                VerticalAlignment="Top"
-                ToolTip.Tip="Close the game information panel" />
+        <StackPanel Grid.Column="2"
+                    Orientation="Horizontal"
+                    Spacing="8"
+                    VerticalAlignment="Top">
+          <Button Classes="ghost"
+                  Content="Per-title settings"
+                  Click="OnOpenPerGameSettings"
+                  ToolTip.Tip="Per-title settings" />
+          <Button Classes="ghost"
+                  Content="Close"
+                  Click="OnClose"
+                  IsCancel="True"
+                  ToolTip.Tip="Close the game information panel" />
+        </StackPanel>
       </Grid>
     </Border>
 

@@ -154,8 +154,9 @@ title's shader-cache file count, size and last use, with **Refresh** and
 **Clear this title**; the global cache budget and trim remain on the Settings
 page. When the built-in curated core list has an entry for the title, the panel
 shows the suggested core and its reason with **Use recommended core**, which
-saves that per-title Core choice only when clicked. The **Texture packs** card
-lists the title's
+saves that per-title Core choice only when clicked. **Per-title settings** in the
+header opens the same tuning dialog as the library gear button. The **Texture
+packs** card lists the title's
 PNG/DDS replacement packs, saves per-pack enable toggles and the guest texture
 dump switch, and opens the pack or dump folder; see
 [Texture packs](texture-packs.md).

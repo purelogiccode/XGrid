@@ -97,7 +97,8 @@ play time, last played, date added, notes, cover provenance and render-test
 state. It also shows the selected title's shader-cache file count, size and last
 use, with **Refresh** and **Clear this title**, and any curated core suggestion
 with its reason and **Use recommended core**, which saves that per-title Core
-choice only when clicked.
+choice only when clicked. **Per-title settings** in the header opens the full
+per-title tuning dialog.
 The **Texture packs** card lists the title's PNG/DDS replacement packs, saves
 per-pack enable toggles and the guest texture dump switch, and opens the pack or
 dump folder; see [Texture packs](Texture-Packs). The global cache budget and
