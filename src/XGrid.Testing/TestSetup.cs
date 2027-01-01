@@ -614,6 +614,9 @@ internal static class TestLaunchPlanner
         return new XemuLaunchSettings
         {
             CorePath = firmware.CorePath,
+            CoreFlavor = capabilities?.IsXBased == true
+                ? XemuLaunchSettings.CoreFlavorXBased
+                : XemuLaunchSettings.CoreFlavorXGrid,
             Machine = XemuLaunchSettings.MachineXbox,
             BootRomPath = firmware.McpxPath,
             FlashRomPath = firmware.BiosPath,

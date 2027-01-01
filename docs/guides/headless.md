@@ -163,8 +163,10 @@ reports. No Avalonia window and no game window are shown; the core keeps its
 offscreen display context and its window hidden, like a `--headless` run.
 Scripted tests require a core whose manifest advertises `headless` (or the
 primary xgrid core). Core2 advertises it and runs hidden with its counters-only
-sink and core-written screenshots; an older Core2 manifest without the feature
-still fails early with exit code `2` and a clear unsupported-core message.
+sink and core-written screenshots using the Core2 launch path; pass
+`--renderer VULKAN` when selecting Core2 with `--core` because it has no
+OpenGL backend. An older Core2 manifest without the feature still fails early
+with exit code `2` and a clear unsupported-core message.
 
 Test every supported Xbox image under a folder:
 

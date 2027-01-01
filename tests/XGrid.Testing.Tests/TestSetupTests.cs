@@ -191,6 +191,7 @@ public sealed class TestSetupTests : IDisposable
             Path.Combine(_root, "shader-cache"));
 
         Assert.Equal(files.CorePath, launch.CorePath);
+        Assert.Equal(XemuLaunchSettings.CoreFlavorXGrid, launch.CoreFlavor);
         Assert.Equal(files.McpxPath, launch.BootRomPath);
         Assert.Equal(files.BiosPath, launch.FlashRomPath);
         Assert.Equal(scratch.EepromPath, launch.EepromPath);
@@ -212,6 +213,43 @@ public sealed class TestSetupTests : IDisposable
         Assert.False(launch.StatsOverlay);
         Assert.Equal(scratch.WorkDirectory, launch.WorkingDirectory);
         Assert.Equal(scratch.ScreenshotDirectory, launch.ScreenshotDirectory);
+    }
+
+    [Fact]
+    public void LaunchPlanner_UsesTheXBasedFlavorForCore2ScriptedRuns()
+    {
+        TestFirmwareFiles files = CreateFirmware();
+        File.WriteAllText(
+            Path.Combine(Path.GetDirectoryName(files.CorePath)!, CoreCapabilities.FileName),
+            """{"core":"xbased","version":"1.4.10","renderers":["VULKAN"],"features":["headless"]}""");
+        TestScenario scenario = TestScenario.RenderSmoke with { Renderer = "AUTO" };
+        using TestScratch scratch = TestScratch.Create(
+            Path.Combine(_root, "scratch-core2"),
+            "halo",
+            files.EepromPath,
+            files.HddPath,
+            keep: false);
+
+        XemuLaunchSettings launch = TestLaunchPlanner.Build(
+            new TestRunRequest(),
+            new TestStoredSettings(),
+            files,
+            scratch,
+            scenario,
+            discPath: null,
+            media: null,
+            Path.Combine(_root, "shader-cache"));
+
+        Assert.Equal(XemuLaunchSettings.CoreFlavorXBased, launch.CoreFlavor);
+        Assert.True(launch.IsXBased);
+        Assert.Equal(CoreCapabilities.RendererVulkan, launch.Renderer);
+        Assert.Empty(launch.Validate());
+        Assert.Contains(
+            XemuCoreProcess.BuildCore2Arguments(launch),
+            argument => string.Equals(argument, "--data-dir", StringComparison.Ordinal));
+        Assert.DoesNotContain(
+            XemuCoreProcess.BuildExtraArguments(launch),
+            argument => string.Equals(argument, "-config_path", StringComparison.Ordinal));
     }
 
     [Fact]

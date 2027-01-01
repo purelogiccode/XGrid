@@ -113,8 +113,10 @@ many frames or guest flips.
 core-written PNG screenshots and writes `report.json`, `report.html`, per-title
 logs and screenshots. It never opens the Avalonia shell or a game window. The
 configured core must advertise `headless` (or be the primary xgrid core). Core2
-advertises it and runs hidden with its counters-only sink; an older Core2 manifest
-without the feature is rejected with exit code `2` before any test starts.
+advertises it and runs hidden with its counters-only sink using the Core2 launch
+path; pass `--renderer VULKAN` when selecting Core2 with `--core` because it has
+no OpenGL backend. An older Core2 manifest without the feature is rejected with
+exit code `2` before any test starts.
 
 ```text
 XGrid.Cli.exe test --folder "E:\Microsoft Xbox" --out D:\XGridTests\run
