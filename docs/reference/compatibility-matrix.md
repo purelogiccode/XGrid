@@ -275,7 +275,10 @@ The old core now passes one of the 21 titles. **Pro Fishing Challenge** renders
 at 45s/60s under the gallery's non-black rule, but its frames are vertical
 gradient stripes with DSP out-of-range warnings and are not a usable game
 picture. Every other old-core title is still black, or dashboard for the two
-malformed images, through all base and extra captures.
+malformed images, through all base and extra captures. The later shell
+compatibility default for Magic - The Gathering - Battlegrounds (title ID
+`0x4947800E`, 2027-01-01) also makes that title render on the primary core when
+launched through XGrid; the revisit snapshot above was recorded before it.
 
 Core2 renders **9 of the 21** previously failed titles with real logos, title
 screens or game frames:
@@ -308,14 +311,15 @@ At the 2026-12-31 pass the remaining **12 titles** still failed on Core2:
 
 The 2027-01-01 follow-up below reclassifies all five cases and records the
 xbdm, NFL volume-info and Magic 480p fixes; the counts above are the
-2026-12-31 snapshot.
+2026-12-31 snapshot. The shell's Magic 480p default also lets the primary core
+render Magic through XGrid, so current primary output is two of the 21 while
+the Core2 count below is twelve.
 The published gallery page remains the primary-core OpenGL
 record (**1,329 render / 21 not render**); this Core2 pass is separate
 evidence. The nine revisit titles plus the follow-up's NBA Inside Drive 2004
-beta, NFL Fever 2004 and Magic - The Gathering - Battlegrounds (twelve total)
-are in the bundled recommended-core catalog (`CoreRecommendationCatalog`) as
-suggestion-only Core2 recommendations; a Core2 gallery column remains future
-work. Evidence (state files, logs and PNGs) is
+beta and NFL Fever 2004 (eleven total) are in the bundled recommended-core
+catalog (`CoreRecommendationCatalog`) as suggestion-only Core2 recommendations;
+a Core2 gallery column remains future work. Evidence (state files, logs and PNGs) is
 kept locally under the ignored `wt-data/compat-revisit/` tree.
 
 ## Core2 crash follow-up (2027-01-01)
@@ -329,7 +333,7 @@ guest causes differ.
 
 | Title | Disc/image | Core2 result | Classification |
 | --- | --- | --- | --- |
-| Magic - The Gathering - Battlegrounds (USA) (Demo) | Valid CHD and XBE | Renders the legal, publisher and intro frames after Core2's 480p compatibility quirk | Title-side progressive-mode bug; patch 0043 enables 480p on HDTV for this title; primary needs 480p or standard AV pack; not an image defect |
+| Magic - The Gathering - Battlegrounds (USA) (Demo) | Valid CHD and XBE | Renders the legal, publisher and intro frames through the 480p compatibility defaults on both cores | Title-side progressive-mode bug; patch 0043 and the shell launch default report 480p on HDTV for this title; not an image defect |
 | NBA Inside Drive 2004 (USA) (Beta) | Valid CHD; debug XBE imports `xbdm.dll` | Renders Bink, legal and team-logo intro after the xbdm fix, then exhausts its 64 MiB XBE limit loading `MEDIA\Videos\Intro.Bik` | xbased import-stub bug (patch 0041); not an image defect |
 | Monster Garage (USA) | CHD container valid; XDVDFS metadata malformed | Still crashes parsing `data/pre/qb.prx`; the directory entry points one sector before the PRE header | Bad/malformed disc image |
 | NFL Fever 2004 (USA) | Valid CHD and XBE | Boots through the NFL intro at ~56 fps after the SyncSets volume quirk | xbased volume-info compatibility quirk (patch 0042); not an image defect |
@@ -348,9 +352,12 @@ primary xemu core fails the same way under the same configuration (`eax =
 xbased kernel gap. Patch 0043 reports the 480p flag on for title ID
 `0x4947800E` when the AV pack is HDTV, so Core2's default launch creates the
 progressive 640x480 mode and renders the legal, publisher and intro frames
-through 15 s instead of crashing. The title also works with the explicit
-per-title 480p override or the standard/composite AV pack; the primary core
-still needs one of those settings. The CHD and its extracted XBE are valid.
+through 15 s instead of crashing. The shell launch planner applies the same
+title-scoped 480p default when the AV pack is HDTV, so the primary core also
+renders the intro through XGrid's default launch (487 guest frames at ~55 fps
+in 11 s; the 6 s screenshot shows the intro chamber). Direct core launches
+without the shell default still need the explicit per-title 480p override or
+the standard/composite AV pack. The CHD and its extracted XBE are valid.
 
 **NBA Inside Drive 2004 (USA) (Beta).** The debug build imports `xbdm.dll`
 ordinals 1 (`DmAllocatePool`), 9 (`DmFreePool`) and 33

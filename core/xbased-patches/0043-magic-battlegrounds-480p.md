@@ -19,5 +19,7 @@
   its legal/publisher intro and renders frames instead of crashing.
 
 The title's own bug is not emulated as a console feature: a user selecting the
-standard/composite AV pack keeps the non-progressive path, and the primary core
-still needs the explicit 480p override or standard AV pack.
+standard/composite AV pack keeps the non-progressive path. The XGrid shell
+launch planner applies the same title-scoped 480p default for title ID
+`0x4947800E` on HDTV, so the primary core also renders Magic through XGrid;
+direct launches still need the explicit 480p override or standard AV pack.

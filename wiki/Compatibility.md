@@ -35,8 +35,9 @@ cadence. The primary OpenGL core passes only Pro Fishing Challenge at 45s/60s,
 and its frames are vertical gradient stripes rather than a usable picture.
 Core2 (Vulkan) rendered 9 of the 21 with real logos, title screens or game
 frames. A 2027-01-01 follow-up added Core2's xbdm import stubs (NBA Inside
-Drive 2004 beta), an NFL Fever volume-info quirk and a Magic 480p compatibility
-quirk, bringing Core2 to **12 of the 21** rendering titles. The remaining nine
+Drive 2004 beta), an NFL Fever volume-info quirk and Magic 480p compatibility
+defaults on both cores (the shell default also lets the primary core render
+Magic through XGrid), bringing Core2 to **12 of the 21** rendering titles. The remaining nine
 are seven malformed or damaged disc/XBE images (including Monster Garage's
 malformed XDVDFS), Star Wars - The Clone Wars & Tetris Worlds's missing
 dashboard/font HDD prerequisite, and the Metal Gear Solid 2 two-disc beta's

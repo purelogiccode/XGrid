@@ -18,6 +18,8 @@ namespace XGrid.Frontend.Avalonia.Services;
 /// </summary>
 public static class XemuLaunchPlan
 {
+    private const uint MagicBattlegroundsTitleId = 0x4947800Eu;
+
     /// <summary>
     /// Builds the launch settings for a title. Firmware the user did not
     /// configure falls back to the firmware directory beside the core (the
@@ -182,6 +184,7 @@ public static class XemuLaunchPlan
         string eepromVideoStandard = ResolveEepromVideoStandard(
             settings.Eeprom.VideoStandard,
             eepromRegion);
+        string eepromVideo480p = ResolveEepromVideo480p(settings, gameTitleId);
         int hdrPaperWhiteNits = HdrPaperWhite.Resolve(
             settings.Graphics.HdrPaperWhiteNits,
             hdr
@@ -208,7 +211,7 @@ public static class XemuLaunchPlan
             EepromVideoStandard = eepromVideoStandard,
             EepromVideoStandardChoice = settings.Eeprom.VideoStandard,
             EepromVideoAspect = settings.Eeprom.VideoAspect,
-            EepromVideo480p = settings.Eeprom.Video480p,
+            EepromVideo480p = eepromVideo480p,
             EepromVideo720p = settings.Eeprom.Video720p,
             EepromVideo1080i = settings.Eeprom.Video1080i,
             EepromVideoPal60 = settings.Eeprom.VideoPal60,
@@ -554,6 +557,23 @@ public static class XemuLaunchPlan
         }
 
         return GraphicsSettings.RendererOpenGl;
+    }
+
+    /*
+     * Magic: The Gathering - Battlegrounds requests progressive 640x480
+     * whenever an HDTV/component AV pack is reported; with 480p off D3D
+     * device creation fails and the title dereferences the null device.
+     * Report 480p for it on an HDTV pack, matching Core2's kernel quirk.
+     */
+    private static string ResolveEepromVideo480p(EmulatorSettings settings, uint gameTitleId)
+    {
+        if (gameTitleId == MagicBattlegroundsTitleId
+            && string.Equals(settings.Graphics.AvPack, "hdtv", StringComparison.Ordinal))
+        {
+            return EepromSettings.FlagOn;
+        }
+
+        return settings.Eeprom.Video480p;
     }
 
     /// <summary>

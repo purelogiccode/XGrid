@@ -835,6 +835,53 @@ public sealed class XemuLaunchPlanTests : IDisposable
     }
 
     [Fact]
+    public void Create_AppliesTheMagic480pCompatibilityDefaultOnHdtv()
+    {
+        EmulatorSettings settings = Settings();
+        settings.Eeprom.Video480p = EepromSettings.FlagAuto;
+        settings.Graphics.AvPack = "hdtv";
+
+        XemuLaunchSettings magic = XemuLaunchPlan.Create(
+            settings,
+            null,
+            640,
+            480,
+            Path.Combine(_root, "work"),
+            gameTitleId: 0x4947800Eu);
+        XemuLaunchSettings other = XemuLaunchPlan.Create(
+            settings,
+            null,
+            640,
+            480,
+            Path.Combine(_root, "work"),
+            gameTitleId: 0x4D539999u);
+
+        Assert.Equal(EepromSettings.FlagOn, magic.EepromVideo480p);
+        Assert.Equal(EepromSettings.FlagAuto, other.EepromVideo480p);
+
+        settings.Graphics.AvPack = "composite";
+        XemuLaunchSettings composite = XemuLaunchPlan.Create(
+            settings,
+            null,
+            640,
+            480,
+            Path.Combine(_root, "work"),
+            gameTitleId: 0x4947800Eu);
+        Assert.Equal(EepromSettings.FlagAuto, composite.EepromVideo480p);
+
+        settings.Graphics.AvPack = "hdtv";
+        settings.Eeprom.Video480p = EepromSettings.FlagOff;
+        XemuLaunchSettings explicitOff = XemuLaunchPlan.Create(
+            settings,
+            null,
+            640,
+            480,
+            Path.Combine(_root, "work"),
+            gameTitleId: 0x4947800Eu);
+        Assert.Equal(EepromSettings.FlagOn, explicitOff.EepromVideo480p);
+    }
+
+    [Fact]
     public void Create_KeepsAnExplicitEepromProfile()
     {
         EmulatorSettings settings = Settings();
