@@ -1145,9 +1145,10 @@ portability gaps and the deterministic parity scene pass.
 
 - [x] `wasapi` driver on `IMMDeviceEnumerator`, `IAudioClient` and
       `IAudioRenderClient`, with shared and opt-in exclusive mode.
-- [~] Shared mode accepts the core's 48 kHz S16 stereo mix; exclusive falls
-      back on unsupported format or disallowed mode. Period-mismatch fallback
-      remains.
+- [x] Shared mode accepts the core's 48 kHz S16 stereo mix; exclusive falls
+      back on unsupported format, disallowed mode or a rejected buffer period
+      (`AUDCLNT_E_BUFDURATION_PERIOD_NOT_EQUAL`,
+      `AUDCLNT_E_BUFFER_SIZE_NOT_ALIGNED`, `AUDCLNT_E_INVALID_DEVICE_PERIOD`).
 - [x] Register the driver, add it to the `-audio-drivers` probe, and put it
       before DirectSound in the priority list.
 - [x] Select endpoints by endpoint ID; enumerate friendly names; refresh and

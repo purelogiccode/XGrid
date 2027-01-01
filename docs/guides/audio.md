@@ -126,8 +126,10 @@ full; the APU audio timer remains the safety net for a missed signal. When the
 endpoint or Windows version does not support the low-latency stream, the core
 logs the reason once and falls back to the 50 ms `IAudioClient` buffer, so the
 setting cannot make audio fail. The Activity page shows the negotiated engine
-period next to the buffer. Exclusive mode, DirectSound, Null, WAV and the
-non-Windows backends keep their existing buffers.
+period next to the buffer. Exclusive mode falls back to shared mode when the
+endpoint rejects the format, disallows exclusive access or rejects the requested
+buffer period; DirectSound, Null, WAV and the non-Windows backends keep their
+existing buffers.
 
 **Null (no output)** and **WAV capture** keep the APU mix out of the host
 speakers; WAV capture writes it to `audio.wav`. Neither leaks through the APU

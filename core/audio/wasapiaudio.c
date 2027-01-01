@@ -421,7 +421,10 @@ static int wasapi_initialize_client(Wasapi *s, struct audsettings *as,
                       exclusive ? "exclusive" : "shared");
         if (exclusive && (hr == AUDCLNT_E_UNSUPPORTED_FORMAT ||
                           hr == AUDCLNT_E_EXCLUSIVE_MODE_NOT_ALLOWED ||
-                          hr == AUDCLNT_E_DEVICE_INVALIDATED)) {
+                          hr == AUDCLNT_E_DEVICE_INVALIDATED ||
+                          hr == AUDCLNT_E_BUFDURATION_PERIOD_NOT_EQUAL ||
+                          hr == AUDCLNT_E_BUFFER_SIZE_NOT_ALIGNED ||
+                          hr == AUDCLNT_E_INVALID_DEVICE_PERIOD)) {
             warn_report("WASAPI exclusive mode unavailable; using shared mode");
             return wasapi_initialize_client(s, as, false, errp);
         }

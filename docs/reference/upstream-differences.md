@@ -403,7 +403,7 @@ and Vulkan) instead of maintaining a Windows-only third one; patch
 | File | Purpose |
 | --- | --- |
 | `block/blkmemory.c`, `include/block/blkmemory.h` | Memory-region-backed block driver used by the Chihiro DIMM. |
-| `audio/wasapiaudio.c` | Windows Audio Session API backend with shared/exclusive output, endpoint selection, device-loss recovery, an underrun counter and core statistics. Shared mode offers a 10/20 ms `IAudioClient3` low-latency period with an event-gated refill and a 50 ms fallback. |
+| `audio/wasapiaudio.c` | Windows Audio Session API backend with shared/exclusive output, endpoint selection, device-loss recovery, an underrun counter and core statistics. Shared mode offers a 10/20 ms `IAudioClient3` low-latency period with an event-gated refill and a 50 ms fallback; exclusive mode falls back to shared on format, access or period refusal. |
 | `ui/xemu-run.h` | Fast-forward/shutdown entry points for the embedded core. |
 | `hw/xbox/nv2a/pgraph/vk/cache.c` | Digest-checked on-disk cache for Vulkan pipelines and generated SPIR-V modules. |
 | `hw/xbox/nv2a/pgraph/glsl/interp.c`, `.h` | Generic NV2A shader interpreter config packing and GLSL generators used for the Vulkan hybrid pipeline fallback. |
