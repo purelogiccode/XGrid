@@ -58,6 +58,11 @@ public static class CoreRecommendationCatalog
             CoreCapabilities.CoreXBased,
             "Core2 renders the NFL intro at ~56 fps after the SyncSets volume-info quirk; the primary core stays black in the render sweep."),
         new(
+            0x4947800Eu,
+            "Magic: The Gathering - Battlegrounds",
+            CoreCapabilities.CoreXBased,
+            "Core2 enables 480p for the title's progressive-mode bug and renders the legal and intro frames; the primary core fails device creation on the default 480p-off profile."),
+        new(
             0x534300FDu,
             "Tomb Raider: Legend",
             CoreCapabilities.CoreXBased,

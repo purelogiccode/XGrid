@@ -584,6 +584,20 @@ static bool title_no_widescreen(uint32_t title_id)
     return title_id == 0x56550041u;     /* Crash Tag Team Racing */
 }
 
+static int av_pack(void);
+
+/* Magic: The Gathering - Battlegrounds sets X_D3DPRESENTFLAG_PROGRESSIVE
+ * whenever the SMC reports an HDTV/component AV pack (its own `or eax, 8; je`
+ * test can never take the zero branch), then asks D3D for progressive
+ * 640x480. With 480p off the XDK mode table has no such mode,
+ * Direct3DCreateDevice returns E_FAIL, and the title dereferences the null
+ * device. Report 480p for it on an HDTV pack so the mode exists; a
+ * standard/composite pack takes the non-progressive path already. */
+static bool title_needs_480p(uint32_t title_id)
+{
+    return title_id == 0x4947800Eu;     /* Magic: The Gathering - Battlegrounds */
+}
+
 /* Titles whose disc, for North America and Europe both, has German and
  * Italian on a PAL console only: they choose the languages by the video's
  * standard and not by the region, and played in English (#892). Both take
@@ -735,6 +749,12 @@ static uint8_t *eeprom(NcKernel *k)
         if (title_no_widescreen(k->title_id) && (nc_rd32(g_eeprom + 0x94) & NC_VIDEO_WIDESCREEN)) {
             nc_wr32(g_eeprom + 0x94, nc_rd32(g_eeprom + 0x94) & ~NC_VIDEO_WIDESCREEN);
             nc_log("xbased-native", "ex: widescreen off for %08x: its own 16:9 shows less of its picture",
+                   k->title_id);
+        }
+        if (title_needs_480p(k->title_id) && av_pack() == NC_AV_PACK_HDTV &&
+            !(nc_rd32(g_eeprom + 0x94) & NC_VIDEO_480P)) {
+            nc_wr32(g_eeprom + 0x94, nc_rd32(g_eeprom + 0x94) | NC_VIDEO_480P);
+            nc_log("xbased-native", "ex: 480p on for %08x: its progressive 640x480 mode needs it",
                    k->title_id);
         }
         if (g_language) {

@@ -27,14 +27,14 @@ Effort: **S** (days), **M** (weeks), **L** (months).
 > frames are visually corrupt stripes), while Core2 Vulkan renders 9 of the 21
 > with real title or game frames. The 12 Core2 failures are six malformed or
 > damaged disc/XBE images, five guest exceptions or relaunch failures, and
-> Metal Gear Solid 2 beta staying black. A 2027-01-01 follow-up fixed two of
-> the five (NBA Inside Drive 2004 beta's xbdm import stubs and NFL Fever
-> 2004's SyncSets volume-info quirk), bringing Core2 to **11 of 21** rendering
-> titles; the remaining ten are seven malformed/damaged disc or XBE images
-> (including Monster Garage), Magic's title-side progressive-mode bug (480p or
-> standard AV pack workaround), Star Wars's missing dashboard/font HDD
-> prerequisite, and the Metal Gear Solid 2 two-disc beta's Disc 1 image lacking
-> the companion `DISC2_*` data set its startup loader opens. Scripted Core2
+> Metal Gear Solid 2 beta staying black. A 2027-01-01 follow-up fixed three of
+> the five (NBA Inside Drive 2004 beta's xbdm import stubs, NFL Fever 2004's
+> SyncSets volume-info quirk and Magic's 480p compatibility quirk), bringing
+> Core2 to **12 of 21** rendering titles; the remaining nine are seven
+> malformed/damaged disc or XBE images (including Monster Garage), Star Wars's
+> missing dashboard/font HDD prerequisite, and the Metal Gear Solid 2 two-disc
+> beta's Disc 1 image lacking the companion `DISC2_*` data set its startup
+> loader opens. Scripted Core2
 > runs now use the Core2 launch path in `XGrid.Cli test` (fixed in
 > `c8dffa50`). CI now covers Linux x64,
 > Windows x64 with a GPU runner and Linux
@@ -97,7 +97,7 @@ Effort: **S** (days), **M** (weeks), **L** (months).
 | Input and audio | Four-pad shell input sink with rumble return; SDL3 on every host (including DirectInput/HID PlayStation pads) with native XInput fallback on Windows; WASAPI, DirectSound, WAV and null audio backends. WASAPI shared mode uses a 50 ms safety buffer; low latency is §3.6. |
 | Recording | Core-side H.264/AV1 MP4 with PCM audio and MJPEG AVI fallback. A runtime probe prefers NVENC, AMF, QSV and VideoToolbox hardware encoders and falls back to x264; encoding runs on one bounded worker queue over a reused capture ring (§3.7). |
 | Reliability | Windows minidumps and POSIX backtraces; crash marker and safe mode; atomic settings/card writes. Parser fuzzing, the WASAPI soak, ASan/UBSan, scoped TSan, C/C++ CodeQL, coverage, LTO and the format/tidy gates are in place. CodeQL has **0 open alerts**; the 130 non-actionable/upstream findings are dismissed with recorded reasons. |
-| Compatibility | 1350-title primary-core render gallery: **1329 render / 21 not render** (18 black, 2 dashboard, 1 no capture), 0 pending; 293 newer CHDs added 288 renders and five black results, with follow-up captures through 180s resolving 12 titles, and F1 2002 captured with Audio DSP JIT. The 954-title baseline is 952 unchanged, 2 fixes and no code regressions. The ten-title boot matrix is 10/10 on all five targets (x64 at 0.3.0; ARM64/macOS at 0.6.0). A 2026-12-31 revisit of the 21 failed titles on Core2 rendered 9 with real title/game frames (the old core renders only Pro Fishing Challenge as corrupt stripes); a 2027-01-01 follow-up fixed two more (xbdm stubs and NFL Fever's volume-info quirk), making **11 of 21**, and classified the remaining ten in §4.2 and the compatibility matrix. Render smoke test only; the 13 dashboard results are resolved and the curated playability matrix is **deferred** by product decision (§4.2). |
+| Compatibility | 1350-title primary-core render gallery: **1329 render / 21 not render** (18 black, 2 dashboard, 1 no capture), 0 pending; 293 newer CHDs added 288 renders and five black results, with follow-up captures through 180s resolving 12 titles, and F1 2002 captured with Audio DSP JIT. The 954-title baseline is 952 unchanged, 2 fixes and no code regressions. The ten-title boot matrix is 10/10 on all five targets (x64 at 0.3.0; ARM64/macOS at 0.6.0). A 2026-12-31 revisit of the 21 failed titles on Core2 rendered 9 with real title/game frames (the old core renders only Pro Fishing Challenge as corrupt stripes); a 2027-01-01 follow-up fixed three more (xbdm stubs, NFL Fever's volume-info quirk and Magic's 480p quirk), making **12 of 21**, and classified the remaining nine in §4.2 and the compatibility matrix. Render smoke test only; the 13 dashboard results are resolved and the curated playability matrix is **deferred** by product decision (§4.2). |
 | Release | Five RIDs packaged and verified, unsigned archives, SBOM and `osv-scanner`; 0.5.0 shipped. CI parity is complete (Windows/Linux GPU runners and hosted Linux ARM64); Windows signing/notarization is **deferred**. |
 
 The core is **xemu 0.8.139** (`aa54c34c`, October 2026). The xemu 0.8.140 and
@@ -887,12 +887,13 @@ per-user Windows installers and the Apple Silicon DMG.
       Inside Drive 2004 beta renders its intro before its 64 MiB XBE limit);
       patch 0042 reports 512-byte sectors for NFL Fever 2004's disc volume so
       it materializes its SyncSets `.dvd.ff` cache and renders the intro at
-      ~56 fps. Magic is a title-side progressive-mode bug (`or eax,8; je`)
-      worked around with 480p or standard AV pack, Monster Garage has
-      malformed XDVDFS metadata (payload start one sector after its directory
-      entries) and Star Wars needs HDD dashboard/font data. All five CHDs pass
-      `chdman verify`. The failed-title Core2 pass now has 11 of 21 rendering.
-      See
+      ~56 fps. Patch 0043 reports 480p on for Magic's title-side
+      progressive-mode bug (`or eax,8; je`) when the AV pack is HDTV, so Core2
+      renders the legal, publisher and intro frames by default; Monster Garage
+      has malformed XDVDFS metadata (payload start one sector after its
+      directory entries) and Star Wars needs HDD dashboard/font data. All five
+      CHDs pass `chdman verify`. The failed-title Core2 pass now has 12 of 21
+      rendering. See
       [Compatibility matrix](docs/reference/compatibility-matrix.md#core2-crash-follow-up-2027-01-01).
 - [x] **Classify the last Core2 black title: Metal Gear Solid 2 beta
       (2027-01-01).** The Disc 1 CHD passes `chdman verify`; its valid XBE
@@ -913,11 +914,12 @@ per-user Windows installers and the Apple Silicon DMG.
       covers the mapping, and a live Gravity Games Bike batch passed with two
       captures. The headless guide and wiki document the Vulkan requirement.
 - [x] **Add the verified Core2 titles to the recommended-core catalog.** The
-      nine titles from the failed-title revisit plus NBA Inside Drive 2004 beta
-      and NFL Fever 2004 from the follow-up are in `CoreRecommendationCatalog`
-      with title IDs, Core2 suggestions and reasons; `CoreSelectionTests` pins
-      all eleven lookups, and the suggestions remain non-binding. Shell launch
-      checks are covered by the existing per-title override/tuning tests.
+      nine titles from the failed-title revisit plus NBA Inside Drive 2004 beta,
+      NFL Fever 2004 and Magic - The Gathering - Battlegrounds from the
+      follow-up are in `CoreRecommendationCatalog` with title IDs, Core2
+      suggestions and reasons; `CoreSelectionTests` pins all twelve lookups,
+      and the suggestions remain non-binding. Shell launch checks are covered by
+      the existing per-title override/tuning tests.
 - [ ] **Publish Core2 gallery data.** Decide whether to publish a separate
       Core2 render column; keep the primary-core gallery counts unchanged unless
       the primary core is rescanned.
@@ -2549,8 +2551,8 @@ Rules for every step:
   game-info panel. Entries are added only after verified title checks and never
   override an explicit user or per-title choice. The 2026-12-31 failed-title
   revisit added nine verified Core2-rendering titles to the catalog, and the
-  2027-01-01 follow-up added NBA Inside Drive 2004 beta and NFL Fever 2004
-  (eleven entries).
+  2027-01-01 follow-up added NBA Inside Drive 2004 beta, NFL Fever 2004 and
+  Magic - The Gathering - Battlegrounds (twelve entries).
 - [x] Gate Settings and title-override controls by the selected core's features
   (renderer, audio backend, save states, recording, cheats/mods, network,
   HDR/pacing/overlays and other primary-only controls) instead of showing
@@ -3188,19 +3190,20 @@ return `ERR` with a stable status so the shell can degrade cleanly.
   defects (missing or unparsable `default.xbe`), five guest exceptions or
   relaunch failures (Magic demo, Monster Garage, NBA Inside Drive 2004 beta,
   NFL Fever 2004 and Star Wars - The Clone Wars & Tetris Worlds) and Metal Gear
-  Solid 2 beta staying black. The 2027-01-01 follow-up in §4.2 fixed NBA and
-  NFL, reclassified Monster, Star Wars and Magic, and classified the MGS2 beta's
+  Solid 2 beta staying black. The 2027-01-01 follow-up in §4.2 fixed NBA, NFL
+  and Magic, reclassified Monster and Star Wars, and classified the MGS2 beta's
   Disc 1 image as missing the companion `DISC2_*` data set (retail Substance
-  with both sets renders). Results and per-title table are in
+  with both sets renders), bringing the pass to 12 of 21 rendering. Results and
+  per-title table are in
   `docs/reference/compatibility-matrix.md`; evidence stays in the ignored
   `wt-data/compat-revisit/` tree.
 - [x] Add the verified Core2-rendering titles to the recommended-core catalog:
   GTA San Andreas (Europe), GTA San Andreas (Germany Rev 1), Gravity Games Bike,
   Lara Croft Tomb Raider - Legend, Mace Griffin (Europe), Marvel vs. Capcom 2,
   Prince of Persia - The Sands of Time (Europe), Pro Fishing Challenge, Test
-  Equipment Boot Loader Utility, NBA Inside Drive 2004 (Beta) and NFL Fever
-  2004. `CoreSelectionTests` pins all eleven title IDs and their Core2
-  recommendations.
+  Equipment Boot Loader Utility, NBA Inside Drive 2004 (Beta), NFL Fever 2004
+  and Magic: The Gathering - Battlegrounds. `CoreSelectionTests` pins all
+  twelve title IDs and their Core2 recommendations.
 - [ ] Publish a separate Core2 render gallery column; keep the published
   primary-core gallery counts unchanged unless the primary core is rescanned.
 - [x] Core2 host unit tests: `XGridCore2HostTests` covers the control
