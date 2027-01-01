@@ -1,3 +1,5 @@
+# Texture packs
+
 XGrid supports opt-in per-title PNG and DDS replacement texture packs on both
 cores. Open a game's **Game info** panel and use the **Texture packs** card to
 enable packs, refresh the folder scan, open the pack or dump folder, and turn on
