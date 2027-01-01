@@ -621,8 +621,10 @@ when that local sample is present.
 
 For Core2 itself, `pwsh -File scripts/build-native-xbased.ps1 -HostTests` (or
 `bash scripts/build-native-xbased.sh --host-tests` on Linux) builds the core
-and runs `XGridCore2HostTests`, `udptest`, `zartest` (the shared ZArchive
-reader, xbased wrapper, entry/file-tree synthesis and damage refusal),
+and runs `XGridCore2HostTests`, `udptest`, `xbdmtest` (the xbdm.dll pool and
+performance-counter import stubs for development builds), `zartest` (the
+shared ZArchive reader, xbased wrapper, entry/file-tree synthesis and damage
+refusal),
 `xcheattest` (Xbox `.etm`/`.xbtf` trainer parsing and option metadata) and
 `texpacktest` (the shared Xbox texture format decoder, canonical RGBA hash,
 PNG/DDS replacement loader and mip generation). xbased's host test

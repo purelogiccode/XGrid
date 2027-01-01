@@ -407,18 +407,27 @@ uint32_t nc_kernel_code_alloc(NcKernel *k, uint32_t len)
 }
 
 /* xbdm.dll's exports a development build may import, as stubs: the debug
- * monitor isn't here, and nothing ever talks to it. Each returns its value
- * and pops its stdcall arguments. Only exports whose import a title was seen
- * to make, its call read: StarCraft: Ghost's 2003 build registers an "XCAT"
- * command processor (ordinal 30, a name and a callback, the callee popping
- * them) at its first video, and called through the unresolved import it ran
- * into the kernel's header and stopped. */
+ * monitor isn't here, and nothing ever talks to it. Other entries return
+ * their value and pop their stdcall arguments; DmAllocatePool,
+ * DmAllocatePoolWithTag and DmFreePool have the same stdcall shapes as the
+ * kernel's pool calls and forward there. Only exports whose import a title
+ * was seen to make, its calls read: StarCraft: Ghost's 2003 build registers
+ * an "XCAT" command processor (ordinal 30, a name and a callback, the callee
+ * popping them) at its first video, and called through the unresolved import
+ * it ran into the kernel's header and stopped. NBA Inside Drive 2004's debug
+ * beta imports the pool calls and DmRegisterPerformanceCounter (ordinal 33:
+ * a name, a type and a handle output; the caller checks for 0x02DB0000). */
 static const struct {
     uint16_t ordinal, arg_bytes;
     uint32_t ret;
     const char *name;
+    uint16_t kernel_ordinal;    /* a kernel export with the same stdcall shape, or 0 */
 } k_xbdm[] = {
-    { 30, 8, 0x02DA0000u, "DmRegisterCommandProcessor" },   /* XBDM_NOERR */
+    { 1, 4, 0, "DmAllocatePool", 14 },
+    { 2, 8, 0, "DmAllocatePoolWithTag", 15 },
+    { 9, 4, 0, "DmFreePool", 17 },
+    { 30, 8, 0x02DA0000u, "DmRegisterCommandProcessor", 0 },   /* XBDM_NOERR */
+    { 33, 12, 0x02DB0000u, "DmRegisterPerformanceCounter", 0 },
 };
 
 uint32_t nc_kernel_xbdm_stub(NcKernel *k, unsigned ordinal, const char **name)
@@ -426,6 +435,14 @@ uint32_t nc_kernel_xbdm_stub(NcKernel *k, unsigned ordinal, const char **name)
     for (size_t i = 0; i < sizeof(k_xbdm) / sizeof(k_xbdm[0]); i++) {
         if (k_xbdm[i].ordinal != ordinal) {
             continue;
+        }
+        if (k_xbdm[i].kernel_ordinal) {
+            const uint32_t va = k->tramp_va[k_xbdm[i].kernel_ordinal];
+            if (!va) {
+                return 0;
+            }
+            *name = k_xbdm[i].name;
+            return va;
         }
         const uint32_t va = nc_kernel_code_alloc(k, 8);
         uint8_t *p = va ? nc_vm_host(k->vm, va) : NULL;

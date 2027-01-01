@@ -512,6 +512,19 @@ if(WIN32)
   target_link_libraries(udptest PRIVATE ws2_32)
 endif()
 
+#   xbdmtest: the xbdm.dll import stubs a development build gets
+#   (tests/native/kernel/xbdm_test.c)
+add_executable(xbdmtest EXCLUDE_FROM_ALL "${NC_REPO}/tests/native/kernel/xbdm_test.c")
+target_include_directories(xbdmtest PRIVATE "${NC_REPO}")
+target_link_libraries(xbdmtest PRIVATE xbased_native)
+if(WIN32)
+  nc_win_compat(xbdmtest)
+elseif(NC_LINUX)
+  nc_linux_compat(xbdmtest)
+elseif(NC_MACOS)
+  nc_macos_compat(xbdmtest)
+endif()
+
 #   xcheattest: the .etm/.xbtf trainer file loader and option metadata
 #   (tests/native/core/xcheat_test.c)
 add_executable(xcheattest EXCLUDE_FROM_ALL "${NC_REPO}/tests/native/core/xcheat_test.c" core/xcheat.c)

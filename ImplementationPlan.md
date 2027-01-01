@@ -3166,8 +3166,9 @@ return `ERR` with a stable status so the shell can degrade cleanly.
   parser/dispatcher, data-folder layout and paths, snapshot path/list handling,
   XGDI input/mouse/pad mapping, standalone input, media probe/browse, mods,
   cheats, texture-pack gating, console profile/options, presentation filters,
-  recording, frame hash and the live disc request slot; `zartest` covers the
-  shared ZArchive reader/wrapper,
+  recording, frame hash and the live disc request slot; `xbdmtest` covers the
+  xbdm.dll pool and performance-counter import stubs for development builds;
+  `zartest` covers the shared ZArchive reader/wrapper,
   both archive forms and damage refusal; `texpacktest` covers the shared texture
   format decoder, FNV-1a identity, PNG/DDS replacement loader and mip chain;
   managed tests cover manifest/capability parsing, launch planning and

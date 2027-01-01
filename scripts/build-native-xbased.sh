@@ -150,7 +150,7 @@ cmake "${cmake_args[@]}"
 
 targets=(XGridCore2)
 if [ "$host_tests" -eq 1 ]; then
-    targets+=(XGridCore2HostTests udptest zartest xcheattest texpacktest)
+    targets+=(XGridCore2HostTests udptest xbdmtest zartest xcheattest texpacktest)
 fi
 echo "Building XGridCore2..."
 cmake --build "$build_dir" --target "${targets[@]}" -j "$jobs"
@@ -173,6 +173,7 @@ if [ "$host_tests" -eq 1 ]; then
     }
     run_test XGridCore2HostTests "$build_dir/XGridCore2HostTests"
     run_test udptest "$build_dir/xbased/udptest"
+    run_test xbdmtest "$build_dir/xbased/xbdmtest"
     run_test zartest "$build_dir/xbased/zartest"
     run_test xcheattest "$build_dir/xbased/xcheattest"
     run_test texpacktest "$build_dir/xbased/texpacktest"

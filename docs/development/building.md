@@ -325,7 +325,8 @@ The script fetches the pinned xbased third-party sources into
 Pass `--clean` to rebuild from scratch, `--no-lto` for a faster non-LTO build,
 `--no-librashader` to skip the optional Cargo build, `--deps DIR` for another
 dependency folder, and `--host-tests` to also build and run
-`XGridCore2HostTests`, `udptest`, `zartest`, `xcheattest` and `texpacktest`.
+`XGridCore2HostTests`, `udptest`, `xbdmtest`, `zartest`, `xcheattest` and
+`texpacktest`.
 The host test target links libm on POSIX and covers the line and HTTP control
 listeners, the XGDI v5 shared-input mapping and seqlock paths, and the media
 service and protocol parsers. When Cargo is available and librashader is not
