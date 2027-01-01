@@ -289,16 +289,18 @@ startup animation so titles reach their menus sooner.
 ```text
 XGrid.Cli.exe record --disc "E:\Microsoft Xbox\4x4 Evo 2 (USA).chd" --out D:\XGridProofs\4x4
 XGrid.Cli.exe record --folder "E:\Microsoft Xbox" --out D:\XGridProofs\all --resume
-XGrid.Cli.exe record --disc "D:\Games\Halo.iso" --out D:\XGridProofs\halo --encoder nvenc --record-seconds 20
+XGrid.Cli.exe record --disc "D:\Games\Halo.iso" --out D:\XGridProofs\halo --encoder nvenc --record-seconds 180
 ```
 
 The built-in `gameplay-proof` scenario uses OpenGL, 1x scale, nearest filtering
 and no audio (the core still captures the APU mix for the video), drives a
-scripted button sequence, records one core-side video from 18 s to 45 s and
-captures core screenshots at 47 s and 49 s. It runs one hidden core session per
-title with an isolated scratch copy of the EEPROM and hard disk, like `test`.
-The generated table records which core produced each video:
-`Primary (XGridCore.exe)` or `Core2 (XGridCore2.exe)`.
+scripted button sequence, records one 3-minute core-side video from 18 s to
+198 s and captures core screenshots at 200 s and 202 s. It runs one hidden core
+session per title with an isolated scratch copy of the EEPROM and hard disk,
+like `test`. The generated table records which core produced each video:
+`Primary (XGridCore.exe)` or `Core2 (XGridCore2.exe)`. Each recording also
+stores the guest frames and measured FPS counted by the core between recording
+start and stop.
 
 Core2 records through the same command with its launch path and MJPEG AVI
 output:
@@ -329,6 +331,8 @@ Output:
   report.html               gallery with embedded video players and screenshots
   proofs.md                 title table linking each recording, core and encoder
   youtube.json              optional slug/title-ID -> YouTube URL mapping
+  youtube-metadata.json     upload manifest: playlist "XGrid" and per-video metadata
+  youtube-descriptions/     one plain-text YouTube description per video
   videos/<slug>.mp4|avi     proof videos written by the core
   titles/<slug>/
     attempt-1.log
@@ -350,12 +354,12 @@ Custom JSON scenarios can add a `recording` section:
 {
   "name": "halo-proof",
   "renderer": "OPENGL",
-  "maxSeconds": 75,
-  "captures": [ { "label": "47s", "atSeconds": 47 } ],
+  "maxSeconds": 240,
+  "captures": [ { "label": "200s", "atSeconds": 200 } ],
   "presses": [ { "button": "start", "atSeconds": 21 } ],
   "recording": {
     "startAtSeconds": 18,
-    "durationSeconds": 27,
+    "durationSeconds": 180,
     "fps": 60,
     "quality": 80,
     "encoder": "auto"
@@ -369,9 +373,12 @@ start triggers to start as soon as the core control channel is ready, and
 `enabled: false` turns the section off. `--resume` reuses completed titles and
 their videos only while the scenario settings, core version/build and dashboard
 signature still match; changed settings or a new core build rerun the titles.
-Fill in `youtube.json` (keyed by title slug, 8-digit title ID or disc file
-name), then run the same command with `--resume` to refresh `proofs.md`,
-`report.json` and `report.html` without re-recording. An unreadable
+`youtube-metadata.json` and `youtube-descriptions/<slug>.txt` carry the upload
+title, the `XGrid` playlist name and a description listing the core, measured
+FPS, XGrid version, renderer configuration and resolution. Fill in
+`youtube.json` (keyed by title slug, 8-digit title ID or disc file name), then
+run the same command with `--resume` to refresh `proofs.md`, `report.json`,
+`report.html` and the YouTube metadata without re-recording. An unreadable
 `youtube.json` is left untouched, and removing a link clears it from the next
 report.
 

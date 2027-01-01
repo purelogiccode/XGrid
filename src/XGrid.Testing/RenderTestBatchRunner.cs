@@ -79,6 +79,7 @@ public sealed class RenderTestBatchRunner
         var report = new TestBatchReport
         {
             GeneratedUtc = DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture),
+            XGridVersion = typeof(RenderTestBatchRunner).Assembly.GetName().Version?.ToString(3) ?? "unknown",
             Core = firmware.CorePath,
             CoreVersion = capabilities?.Version,
             CoreBuild = capabilities?.Build,
@@ -892,6 +893,7 @@ public sealed class RenderTestBatchRunner
         if (proofMode)
         {
             ProofTable.WriteMarkdown(outputDirectory, report);
+            YouTubeUploadMetadata.Write(outputDirectory, report);
         }
     }
 

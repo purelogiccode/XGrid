@@ -53,11 +53,11 @@ public sealed class TestScenarioTests : IDisposable
         Assert.Equal("gameplay-proof", scenario.Name);
         Assert.NotNull(scenario.Recording);
         Assert.Equal(18, scenario.Recording!.StartAtSeconds);
-        Assert.Equal(27, scenario.Recording.DurationSeconds);
+        Assert.Equal(180, scenario.Recording.DurationSeconds);
         Assert.Equal(60, scenario.Recording.Fps);
         Assert.Equal(80, scenario.Recording.Quality);
         Assert.Equal(RecordingEncoders.Auto, scenario.Recording.Encoder);
-        Assert.Equal(["47s", "49s"], scenario.Captures.Select(static capture => capture.Label), StringComparer.Ordinal);
+        Assert.Equal(["200s", "202s"], scenario.Captures.Select(static capture => capture.Label), StringComparer.Ordinal);
         Assert.NotEmpty(scenario.Presses);
         Assert.True(scenario.RequireRendered);
         Assert.True(scenario.StopAfterLastCapture);
@@ -182,7 +182,7 @@ public sealed class TestScenarioTests : IDisposable
         Assert.Throws<ScenarioException>(() => TestScenario.GameplayProof.WithOverrides(
             new TestRunRequest { RecordingEncoder = "bogus" }));
         Assert.Throws<ScenarioException>(() => TestScenario.GameplayProof.WithOverrides(
-            new TestRunRequest { RecordingStartSeconds = 60, RecordingDurationSeconds = 30 }));
+            new TestRunRequest { RecordingStartSeconds = 220, RecordingDurationSeconds = 30 }));
     }
 
     [Fact]

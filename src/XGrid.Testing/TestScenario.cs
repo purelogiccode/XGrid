@@ -130,17 +130,17 @@ internal sealed record TestScenario
     internal static TestScenario GameplayProof { get; } = new()
     {
         Name = GameplayProofName,
-        Description = "Gameplay proof: headless OpenGL, 1x, nearest filtering, scripted inputs, one core-encoded video from 18s to 45s, and core screenshots at 47s and 49s.",
+        Description = "Gameplay proof: headless OpenGL, 1x, nearest filtering, scripted inputs, one core-encoded 3-minute video from 18s to 198s, and core screenshots at 200s and 202s.",
         Renderer = "OPENGL",
         SurfaceScale = 1,
         Filtering = "nearest",
         PresentationFilter = XemuPresentationFilter.Nearest,
         Audio = "none",
-        MaxSeconds = 75,
+        MaxSeconds = 240,
         Captures =
         [
-            new TestCapture { Label = "47s", AtSeconds = 47 },
-            new TestCapture { Label = "49s", AtSeconds = 49 },
+            new TestCapture { Label = "200s", AtSeconds = 200 },
+            new TestCapture { Label = "202s", AtSeconds = 202 },
         ],
         Presses =
         [
@@ -157,7 +157,7 @@ internal sealed record TestScenario
         Recording = new TestRecording
         {
             StartAtSeconds = 18,
-            DurationSeconds = 27,
+            DurationSeconds = 180,
             Fps = 60,
             Quality = 80,
             Encoder = RecordingEncoders.Auto,

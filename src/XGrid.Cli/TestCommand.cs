@@ -354,7 +354,7 @@ internal static class TestCommand
         Console.WriteLine("  --record-fps <1-120>       Recording frame rate (default from the scenario: 60).");
         Console.WriteLine("  --record-quality <1-100>   Recording quality (default from the scenario: 80).");
         Console.WriteLine("  --record-start <seconds>   Recording start time (default from the scenario: 18).");
-        Console.WriteLine("  --record-seconds <n>       Recording duration in seconds (default from the scenario: 27).");
+        Console.WriteLine("  --record-seconds <n>       Recording duration in seconds (default from the scenario: 180).");
         Console.WriteLine();
         Console.WriteLine("Core and firmware:");
         Console.WriteLine("  --core <path>              Emulator binary; otherwise settings.json / XGRID_CORE / core/dist.");
@@ -374,7 +374,7 @@ internal static class TestCommand
         Console.WriteLine("For Core2 pass --renderer VULKAN; Core2 writes MJPEG AVI and the primary core writes H.264 MP4 when x264 is built in.");
         Console.WriteLine("Exit codes: 0 all passed, 1 one or more titles failed or the run was canceled, 2 invalid configuration.");
         Console.WriteLine(recording
-            ? "The built-in gameplay-proof scenario records from 18s to 45s and captures at 47s and 49s."
+            ? "The built-in gameplay-proof scenario records from 18s to 198s (3-minute video) and captures at 200s and 202s."
             : "The built-in render-smoke scenario captures at 20s and 30s, then retries at 45s/60s when needed.");
     }
 }

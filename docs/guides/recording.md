@@ -32,9 +32,13 @@ display sink, while the core encodes its own picture and audio to MP4 (x264 or
 hardware) or MJPEG AVI (Core2). A batch records one proof video per title with
 scripted input and core-written screenshots, then writes `proofs.md` with a
 title table that links each video and records the core, encoder and duration,
-plus `report.json`, `report.html` and an optional `youtube.json` link mapping.
-The JSON report records each recording's core flavor, executable name, path and
-version. See [Command line and headless](headless.md#gameplay-proof-recordings)
+plus `report.json`, `report.html`, an optional `youtube.json` link mapping and
+`youtube-metadata.json` with a plain-text description per video for the `XGrid`
+YouTube playlist. The built-in scenario records 3-minute videos; the JSON report
+records each recording's core flavor, executable name, path, version, measured
+guest FPS and frame count. The generated descriptions list the core, measured
+FPS, XGrid version, video renderer configuration and resolution. See
+[Command line and headless](headless.md#gameplay-proof-recordings)
 for the options and output layout.
 
 ## Record a video

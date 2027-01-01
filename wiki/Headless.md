@@ -152,7 +152,8 @@ invalid configuration.
 core's own recorder. No Avalonia window or visible game window is shown: the
 core runs hidden, encodes its own picture and audio, and only receives the path
 and settings. The built-in `gameplay-proof` scenario drives scripted input,
-records from 18s to 45s and captures core screenshots at 47s and 49s.
+records a 3-minute video from 18s to 198s and captures core screenshots at 200s
+and 202s.
 
 ```text
 XGrid.Cli.exe record --folder "E:\Microsoft Xbox" --out D:\XGridProofs\all --resume
@@ -165,16 +166,19 @@ Recording overrides are `--encoder`, `--record-fps`, `--record-quality`,
 `--record-start` and `--record-seconds`; inputs, batch controls, firmware and
 graphics overrides match `test`. Output adds `proofs.md` (title table with
 result, video link, duration, encoder, core and YouTube columns),
-`youtube.json` (optional slug/title-ID to URL mapping), `videos/<slug>.mp4|avi`
-and per-attempt recording metadata in `report.json` (including the core flavor,
-executable and version). A title is `Playable` when its recording is verified
-and at least one screenshot is rendered; watch the video before publishing.
-Core2 records MJPEG AVI with a header rate matching the measured capture
-duration and shares one capture path with screenshots, so custom Core2
+`youtube.json` (optional slug/title-ID to URL mapping), `youtube-metadata.json`
+and `youtube-descriptions/<slug>.txt` (upload titles, the `XGrid` playlist name
+and descriptions with core, measured FPS, XGrid version, video renderer
+configuration and resolution), `videos/<slug>.mp4|avi` and per-attempt
+recording metadata in `report.json` (including the core flavor, executable,
+version and measured guest FPS). A title is `Playable` when its recording is
+verified and at least one screenshot is rendered; watch the video before
+publishing. Core2 records MJPEG AVI with a header rate matching the measured
+capture duration and shares one capture path with screenshots, so custom Core2
 scenarios should keep captures outside the recording window. Fill in
-`youtube.json` and run again with `--resume` to refresh the table without
-re-recording. An unreadable mapping is left untouched, and removing a link
-clears it from the refreshed report.
+`youtube.json` and run again with `--resume` to refresh the table and YouTube
+metadata without re-recording. An unreadable mapping is left untouched, and
+removing a link clears it from the refreshed report.
 
 Full details: [Command line and headless](https://github.com/purelogiccode/XGrid/blob/master/docs/guides/headless.md)
 and [Video recording](https://github.com/purelogiccode/XGrid/blob/master/docs/guides/recording.md).

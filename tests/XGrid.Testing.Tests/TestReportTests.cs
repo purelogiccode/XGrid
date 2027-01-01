@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text.Json;
 using Xunit;
 
 namespace XGrid.Testing.Tests;
@@ -426,6 +427,98 @@ public sealed class TestReportTests : IDisposable
             new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase));
 
         Assert.Null(report.Titles[0].YouTubeUrl);
+    }
+
+    [Fact]
+    public void YouTubeMetadata_BuildsDescriptionsWithCoreFpsVersionRenderAndResolution()
+    {
+        string directory = Path.Combine(_root, "youtube");
+        Directory.CreateDirectory(directory);
+        var report = new TestBatchReport
+        {
+            GeneratedUtc = "2027-01-01T00:00:00Z",
+            XGridVersion = "0.10.1",
+            Scenario = "gameplay-proof",
+            ScenarioSettings = TestScenario.GameplayProof,
+            Titles =
+            [
+                new TitleTestReport
+                {
+                    Slug = "halo",
+                    Disc = @"D:\Games\Halo.iso",
+                    FileName = "Halo.iso",
+                    TitleName = "Halo",
+                    TitleId = 0x4D530004,
+                    Status = "rendered",
+                    Passed = true,
+                    Renderer = "OPENGL",
+                    SurfaceScale = 1,
+                    Filtering = "nearest",
+                    PresentationFilter = "nearest",
+                    Attempts =
+                    [
+                        new TestAttemptReport
+                        {
+                            Attempt = 1,
+                            Completed = true,
+                            Stop = "recording",
+                            Fps = 1998.7,
+                            Captures =
+                            [
+                                new TestCaptureReport
+                                {
+                                    Label = "200s",
+                                    Captured = true,
+                                    Status = "rendered",
+                                    Width = 640,
+                                    Height = 480,
+                                    Path = "titles/halo/captures/200s.png",
+                                },
+                            ],
+                            Recording = new TestRecordingReport
+                            {
+                                Path = "videos/halo.mp4",
+                                Format = "mp4",
+                                Encoder = "h264_nvenc",
+                                Core = "XGridCore.exe",
+                                CoreFlavor = "xgrid",
+                                CorePath = @"D:\core\XGridCore.exe",
+                                CoreVersion = "0.8.139",
+                                Fps = 60,
+                                DurationSeconds = 180,
+                                MeasuredGuestFrames = 22212,
+                                MeasuredFps = 123.4,
+                                Verified = true,
+                            },
+                        },
+                    ],
+                },
+            ],
+        };
+
+        YouTubeUploadMetadata.Write(directory, report);
+
+        string manifestPath = Path.Combine(directory, YouTubeUploadMetadata.FileName);
+        using JsonDocument document = JsonDocument.Parse(File.ReadAllText(manifestPath));
+        JsonElement root = document.RootElement;
+        Assert.Equal("https://www.youtube.com/@purelogiccode", root.GetProperty("channelUrl").GetString());
+        Assert.Equal("XGrid", root.GetProperty("playlistTitle").GetString());
+        JsonElement video = Assert.Single(root.GetProperty("videos").EnumerateArray());
+        Assert.Equal("Core 1", video.GetProperty("coreName").GetString());
+        Assert.Equal("640x480", video.GetProperty("resolution").GetString());
+        Assert.Equal("OPENGL", video.GetProperty("renderer").GetString());
+        Assert.Equal(123.4, video.GetProperty("fps").GetDouble(), 3);
+        Assert.Equal(1998.7, video.GetProperty("presentedFps").GetDouble(), 3);
+        string description = video.GetProperty("description").GetString()!;
+        Assert.Contains("Used core: Core 1 (XGridCore.exe, xemu 0.8.139)", description, StringComparison.Ordinal);
+        Assert.Contains("Measured FPS: 123.4 fps", description, StringComparison.Ordinal);
+        Assert.Contains("XGrid version: 0.10.1", description, StringComparison.Ordinal);
+        Assert.Contains("Video render: OPENGL, 1x scale, nearest filtering, nearest presentation", description, StringComparison.Ordinal);
+        Assert.Contains("Resolution: 640x480", description, StringComparison.Ordinal);
+        Assert.Contains("Recording: 180.0 s, 60 fps target, h264_nvenc", description, StringComparison.Ordinal);
+        Assert.Equal(
+            description + Environment.NewLine,
+            File.ReadAllText(Path.Combine(directory, YouTubeUploadMetadata.DescriptionsDirectoryName, "halo.txt")));
     }
 
     [Fact]

@@ -98,6 +98,10 @@ internal sealed class TestRecordingReport
 
     public double DurationSeconds { get; set; }
 
+    public ulong MeasuredGuestFrames { get; set; }
+
+    public double MeasuredFps { get; set; }
+
     public long Bytes { get; set; }
 
     public string? Error { get; set; }
@@ -265,6 +269,8 @@ internal sealed class TestBatchReport
     public int SchemaVersion { get; set; } = CurrentSchemaVersion;
 
     public string GeneratedUtc { get; set; } = string.Empty;
+
+    public string XGridVersion { get; set; } = string.Empty;
 
     public string Core { get; set; } = string.Empty;
 

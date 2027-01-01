@@ -614,6 +614,7 @@ internal static class TestAttemptRunner
         private double _scheduledEnd;
         private double _nextPoll;
         private double _waitingSince = -1;
+        private ulong? _guestFramesAtStart;
 
         public RecordingTracker(
             TestRecording config,
@@ -722,6 +723,9 @@ internal static class TestAttemptRunner
             Started = true;
             Report.Started = true;
             Report.StartedAtSeconds = elapsed;
+            _guestFramesAtStart = _session.TryGetExtendedCoreStatistics(out ExtendedCoreStatistics startStats)
+                ? startStats.FrameCount
+                : null;
             _scheduledEnd = elapsed + _config.DurationSeconds;
             _nextPoll = elapsed + 0.25;
             _progress?.Invoke($"recording {relativePath} at {elapsed:0.0}s (encoder {Report.Encoder})");
@@ -834,6 +838,9 @@ internal static class TestAttemptRunner
             }
 
             ICoreRecorder? recorder = _session.Recorder;
+            ulong? guestFramesAtEnd = _session.TryGetExtendedCoreStatistics(out ExtendedCoreStatistics endStats)
+                ? endStats.FrameCount
+                : null;
             if (requestStop)
             {
                 recorder?.Stop();
@@ -841,6 +848,15 @@ internal static class TestAttemptRunner
 
             Finished = true;
             Report.DurationSeconds = Math.Max(0, elapsed - Report.StartedAtSeconds);
+            if (_guestFramesAtStart is { } startFrames
+                && guestFramesAtEnd is { } endFrames
+                && endFrames >= startFrames
+                && Report.DurationSeconds > 0)
+            {
+                Report.MeasuredGuestFrames = endFrames - startFrames;
+                Report.MeasuredFps = Report.MeasuredGuestFrames / Report.DurationSeconds;
+            }
+
             if (recorder is not null)
             {
                 UpdateEncoder(recorder);
