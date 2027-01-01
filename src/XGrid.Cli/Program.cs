@@ -102,6 +102,8 @@ internal static class Program
                     return Disc(args);
                 case "test":
                     return TestCommand.Run(args);
+                case "record":
+                    return TestCommand.RunRecord(args);
                 case "update":
                     return Update(args);
                 default:
@@ -3887,6 +3889,9 @@ internal static class Program
         Console.WriteLine("  test --out <dir> (--disc <path> | --folder <dir> | --list <file>)... [options]");
         Console.WriteLine(
             "                   Run scripted headless render tests and write JSON/HTML reports + core screenshots");
+        Console.WriteLine("  record --out <dir> (--disc <path> | --folder <dir> | --list <file>)... [options]");
+        Console.WriteLine(
+            "                   Record headless gameplay proof videos with the core recorder and write proofs.md + JSON/HTML reports");
         Console.WriteLine("  update check [--channel stable|beta] [--json] [--download]");
         Console.WriteLine("                   Check the latest GitHub release and optionally download it");
         Console.WriteLine("  update download [--rid <rid>] [--json]");

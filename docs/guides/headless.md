@@ -20,17 +20,17 @@ publishes the full shared display section; Core2 publishes the same counters-onl
 header and frame counter while keeping its `Console2` window hidden, and its
 screenshots go through the core's own capture path. A core manifest without the
 `headless` feature (for example an older Core2 build) is still rejected by
-`XGrid.exe --headless`, `--benchmark` (and the switches that imply headless) and
-`XGrid.Cli test` with exit code `2` before opening a window or starting a core
-process.
+`XGrid.exe --headless`, `--benchmark` (and the switches that imply headless),
+`XGrid.Cli test` and `XGrid.Cli record` with exit code `2` before opening a
+window or starting a core process.
 
 The release bundle and installer ship two executables: `XGrid.exe` for the
 desktop shell and `XGrid.Cli.exe` for scripted work. The CLI shares the same
-core and version and exposes `test`, `boot`, `testrom`, `fatx`, `xdvdfs`,
-`xbe`, `disc title|browse`, `sector`, the Chihiro converters and the
+core and version and exposes `test`, `record`, `boot`, `testrom`, `fatx`,
+`xdvdfs`, `xbe`, `disc title|browse`, `sector`, the Chihiro converters and the
 diagnostics probes. Keep it beside `XGrid.exe`; it is the supported surface
-for automation, media identity checks, benchmarks, render-test batches and
-headless runs.
+for automation, media identity checks, benchmarks, render-test batches,
+gameplay proof recordings and headless runs.
 
 ## Quick start
 
@@ -183,11 +183,13 @@ XGrid.Cli.exe test --list games.txt --scenario render-smoke --out D:\XGridTests\
 
 The built-in `render-smoke` scenario uses OpenGL, 1x scale, nearest filtering
 and no audio, captures at 20 s and 30 s, and retries in a fresh hidden core run
-at 45 s and 60 s when the first captures are not a render. It compares captures
-with a dashboard baseline captured once per output folder (reused while the
-scenario and firmware paths are unchanged). Use `--no-dashboard` to capture
-without dashboard classification, `--no-html` to skip the gallery, and
-`--seconds <n>` to override the per-attempt wall-clock limit.
+at 45 s and 60 s when the first captures are not a render. Primary-core
+scripted runs skip the console startup animation so titles reach their menus
+sooner. The scenario compares captures with a dashboard baseline captured once per output folder
+(reused while the scenario and firmware paths are unchanged). Use
+`--no-dashboard` to capture without dashboard classification, `--no-html` to
+skip the gallery, and `--seconds <n>` to override the per-attempt wall-clock
+limit.
 
 Core, firmware and storage come from `settings.json` (`--data-dir <dir>`) or
 the usual core lookup, and can be overridden for one batch with `--core`,
@@ -232,6 +234,7 @@ Each title reports one status:
 | `black` | Captures were black or empty of visible content. |
 | `no-capture` / `timeout` | A capture point was missed or the run hit its limit. |
 | `core-error` / `canceled` | The core failed, did not start, or the batch was interrupted. |
+| `recording-failed` | A recording scenario could not start, finalize or verify the video. |
 | `captured` | The scenario set `requireRendered: false`; captures are evidence without a render verdict. |
 
 A render verdict is a smoke test, not a playability rating: a logo, menu or FMV
@@ -272,6 +275,100 @@ labels must be unique and filesystem-safe. The batch runs titles sequentially
 so GPU load and timings stay deterministic; pressing Ctrl+C stops the current
 core cleanly and writes the partial report. Classification runs after each
 core exits, so it adds no per-frame work to emulation.
+
+## Gameplay proof recordings
+
+`XGrid.Cli record` records one gameplay proof video per title headlessly
+through the core's own recorder. No Avalonia window or game window is visible:
+the core runs with the hidden counters-only sink and writes its own picture and
+audio to the video file; the CLI only sends the destination path and settings
+over the local control channel. Primary-core scripted runs skip the console
+startup animation so titles reach their menus sooner.
+
+```text
+XGrid.Cli.exe record --disc "E:\Microsoft Xbox\4x4 Evo 2 (USA).chd" --out D:\XGridProofs\4x4
+XGrid.Cli.exe record --folder "E:\Microsoft Xbox" --out D:\XGridProofs\all --resume
+XGrid.Cli.exe record --disc "D:\Games\Halo.iso" --out D:\XGridProofs\halo --encoder nvenc --record-seconds 20
+```
+
+The built-in `gameplay-proof` scenario uses OpenGL, 1x scale, nearest filtering
+and no audio (the core still captures the APU mix for the video), drives a
+scripted button sequence, records one core-side video from 18 s to 45 s and
+captures core screenshots at 47 s and 49 s. It runs one hidden core session per
+title with an isolated scratch copy of the EEPROM and hard disk, like `test`.
+The generated table records which core produced each video:
+`Primary (XGridCore.exe)` or `Core2 (XGridCore2.exe)`.
+
+Core2 records through the same command with its launch path and MJPEG AVI
+output:
+
+```text
+XGrid.Cli.exe record --disc "D:\Games\Halo.chd" --out D:\XGridProofs\core2 ^
+  --core core\dist\xgrid2\XGridCore2.exe --renderer VULKAN
+```
+
+Core2 shares one presenter capture path between screenshots, frame hashes and
+recording. The built-in scenario places its screenshots after the recording
+window; in a custom Core2 scenario keep captures outside the recording start and
+duration. Core2's AVI header rate follows the measured capture duration, so a
+slower capture does not play back faster than real time.
+
+Recording overrides are `--encoder <auto|hardware|software|x264|nvenc|amf|qsv|videotoolbox|av1>`,
+`--record-fps <1-120>`, `--record-quality <1-100>`, `--record-start <seconds>`
+and `--record-seconds <n>`. Inputs, batch switches (`--resume`, `--rerun-failed`,
+`--fail-fast`, `--keep-scratch`, `--no-dashboard`, `--no-html`,
+`--dashboard-distance`), core/firmware overrides and graphics overrides work as
+they do for `test`. Pass `--no-dashboard` to skip dashboard baseline caching.
+
+Output:
+
+```text
+<out>/
+  report.json               aggregate report with per-attempt recording metadata
+  report.html               gallery with embedded video players and screenshots
+  proofs.md                 title table linking each recording, core and encoder
+  youtube.json              optional slug/title-ID -> YouTube URL mapping
+  videos/<slug>.mp4|avi     proof videos written by the core
+  titles/<slug>/
+    attempt-1.log
+    captures/<label>.png
+  dashboard/
+  shader-cache/<slug>/
+```
+
+A title is marked `Playable` in `proofs.md` only when its recording was
+finalized and verified (container header present and the core reported no error)
+and at least one core screenshot from the run was `rendered` (not black, not the
+boot animation and not the dashboard). A verified video is still linked for a
+failed title so the evidence can be reviewed. The result is a proof-record
+workflow, not an automated review: watch each video before publishing it.
+
+Custom JSON scenarios can add a `recording` section:
+
+```json
+{
+  "name": "halo-proof",
+  "renderer": "OPENGL",
+  "maxSeconds": 75,
+  "captures": [ { "label": "47s", "atSeconds": 47 } ],
+  "presses": [ { "button": "start", "atSeconds": 21 } ],
+  "recording": {
+    "startAtSeconds": 18,
+    "durationSeconds": 27,
+    "fps": 60,
+    "quality": 80,
+    "encoder": "auto"
+  }
+}
+```
+
+`recording.startAtSeconds` (or `startAtGuestFrame`), `durationSeconds`, `fps`,
+`quality` and `encoder` are validated with the rest of the scenario; omit both
+start triggers to start as soon as the core control channel is ready, and
+`enabled: false` turns the section off. `--resume` reuses completed titles and
+their videos. Fill in `youtube.json` (keyed by title slug, 8-digit title ID or
+disc file name), then run the same command with `--resume` to refresh
+`proofs.md`, `report.json` and `report.html` without re-recording.
 
 ## Isolated run
 

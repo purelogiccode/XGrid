@@ -35,6 +35,10 @@ internal static class TestReportHtml
         .shot { width:min(360px,100%); }
         .shot img { width:100%; border-radius:8px; border:1px solid var(--line); display:block; background:#000; }
         .shot .cap { margin-top:4px; color:var(--muted); font-size:12px; }
+        .video { width:min(640px,100%); margin-top:12px; }
+        .video video { width:100%; border-radius:8px; border:1px solid var(--line); display:block; background:#000; }
+        .video a { color:var(--accent); word-break:break-all; }
+        .rec { margin-top:4px; color:var(--muted); font-size:12px; word-break:break-all; }
         .err { color:var(--bad); margin-top:6px; white-space:pre-wrap; }
         code { color:#cbd5e1; }
         </style>
@@ -42,7 +46,7 @@ internal static class TestReportHtml
         <body>
         <h1>XGrid render test report</h1>
         <p id="meta"></p>
-        <p>Render smoke tests check whether core-captured frames are non-black, non-boot and not the dashboard. They are not a playability rating.</p>
+        <p id="lead">Render smoke tests check whether core-captured frames are non-black, non-boot and not the dashboard. They are not a playability rating.</p>
         <div class="bar" id="chips"></div>
         <div class="bar"><input id="search" type="search" placeholder="Filter by title, file, ID or status"></div>
         <div id="list"></div>
@@ -74,15 +78,29 @@ internal static class TestReportHtml
           return out;
         }
 
+        function flattenRecordings(title) {
+          const out = [];
+          for (const attempt of (title.attempts || [])) {
+            if (attempt.recording) {
+              out.push(Object.assign({ attempt: attempt.attempt, kind: attempt.kind }, attempt.recording));
+            }
+          }
+          return out;
+        }
+
+        function hasVerifiedRecording(title) {
+          return flattenRecordings(title).some(recording => recording.verified && !recording.error);
+        }
+
         function slugOf(title) {
           const captures = flattenCaptures(title);
           return captures.map(c => c.status || '').join(' ');
         }
 
         function badgeClass(status) {
-          if (status === 'rendered' || status === 'captured' || status === 'completed') return 'ok';
+          if (status === 'rendered' || status === 'captured' || status === 'completed' || status === 'playable') return 'ok';
           if (status === 'black' || status === 'boot' || status === 'dashboard' || status === 'no-capture' || status === 'timeout') return 'warn';
-          if (status === 'core-error' || status === 'canceled' || status === 'pending') return 'bad';
+          if (status === 'core-error' || status === 'canceled' || status === 'pending' || status === 'recording-failed') return 'bad';
           return 'neutral';
         }
 
@@ -93,7 +111,8 @@ internal static class TestReportHtml
           if (filter === 'passed') return title.passed;
           if (filter === 'failed') return !title.passed;
           if (filter === 'rendered') return title.status === 'rendered';
-          if (filter === 'no-render') return ['black','boot','dashboard','no-capture','timeout'].indexOf(title.status) >= 0;
+          if (filter === 'recorded') return hasVerifiedRecording(title);
+          if (filter === 'no-render') return ['black','boot','dashboard','no-capture','timeout','recording-failed'].indexOf(title.status) >= 0;
           return true;
         }
 
@@ -107,14 +126,55 @@ internal static class TestReportHtml
           for (const title of titles) {
             const card = el('div', 'title');
             const head = el('div');
-            head.appendChild(el('span', 'badge ' + badgeClass(title.status), title.status));
+            const statusLabel = (title.passed && title.status === 'rendered' && hasVerifiedRecording(title)) ? 'playable' : title.status;
+            head.appendChild(el('span', 'badge ' + badgeClass(statusLabel), statusLabel));
             head.appendChild(el('h2', '', title.titleName || title.fileName));
             card.appendChild(head);
             const id = title.titleId ? ('0x' + title.titleId.toString(16).toUpperCase().padStart(8, '0')) : 'unknown title ID';
             card.appendChild(el('div', 'meta', id + ' | ' + title.fileName + ' | ' + (title.renderer || '') + ' ' + (title.surfaceScale || 1) + 'x ' + (title.presentationFilter || '') + ' | ' + Number(title.seconds || 0).toFixed(1) + 's'));
             card.appendChild(el('div', 'meta', title.disc || ''));
+            if (title.youtubeUrl) {
+              const youtube = el('div', 'meta', 'YouTube: ');
+              const youtubeLink = el('a', '', title.youtubeUrl);
+              youtubeLink.href = title.youtubeUrl;
+              youtubeLink.target = '_blank';
+              youtubeLink.rel = 'noopener';
+              youtube.appendChild(youtubeLink);
+              card.appendChild(youtube);
+            }
             if (title.error) card.appendChild(el('div', 'err', title.error));
             if (title.probeError) card.appendChild(el('div', 'err', 'probe: ' + title.probeError));
+            for (const recording of flattenRecordings(title)) {
+              const box = el('div', 'video');
+              if (recording.path) {
+                const video = el('video');
+                video.controls = true;
+                video.preload = 'metadata';
+                video.src = recording.path;
+                box.appendChild(video);
+                const link = el('a', '', recording.path);
+                link.href = recording.path;
+                link.target = '_blank';
+                link.rel = 'noopener';
+                box.appendChild(link);
+              }
+              const details = [
+                'recording',
+                recording.format || '',
+                recording.encoder || '',
+                (recording.fps || 0) + ' fps q' + (recording.quality || 0),
+                Number(recording.durationSeconds || 0).toFixed(1) + 's'
+              ];
+              if (recording.bytes) details.push((Number(recording.bytes) / 1048576).toFixed(1) + ' MiB');
+              if (recording.coreFlavor || recording.core) {
+                const coreName = recording.coreFlavor === 'xbased' ? 'Core2' : 'Primary';
+                details.push('core ' + coreName + (recording.core ? ' (' + recording.core + ')' : ''));
+              }
+              details.push(recording.verified ? 'verified' : 'unverified');
+              box.appendChild(el('div', 'rec', details.join(' | ')));
+              if (recording.error) box.appendChild(el('div', 'err', recording.error));
+              card.appendChild(box);
+            }
             const shots = el('div', 'shots');
             for (const capture of flattenCaptures(title)) {
               if (!capture.captured || !capture.path) continue;
@@ -146,7 +206,7 @@ internal static class TestReportHtml
 
         const filters = [
           ['all', 'All'], ['passed', 'Passed'], ['failed', 'Failed'],
-          ['rendered', 'Rendered'], ['no-render', 'No render']
+          ['rendered', 'Rendered'], ['recorded', 'Recorded'], ['no-render', 'No render']
         ];
         for (const [key, label] of filters) {
           const button = el('button', 'chip' + (key === filter ? ' active' : ''), label);
@@ -160,7 +220,13 @@ internal static class TestReportHtml
         }
         search.oninput = () => { query = search.value.trim().toLowerCase(); render(); };
         const totals = data.totals || {};
-        meta.textContent = 'Generated ' + (data.generatedUtc || '') + ' | scenario ' + (data.scenario || '') + ' | total ' + (totals.total || 0) + ' | passed ' + (totals.passed || 0) + ' | failed ' + (totals.failed || 0) + ' | dashboard baseline ' + ((data.dashboard && data.dashboard.status) || 'skipped');
+        const hasRecordings = (data.titles || []).some(title => flattenRecordings(title).length > 0);
+        if (hasRecordings) {
+          document.title = 'XGrid gameplay proof report';
+          document.querySelector('h1').textContent = 'XGrid gameplay proof report';
+          document.getElementById('lead').textContent = 'Gameplay proof runs record the core picture while the console runs headlessly. A verified recording plus a rendered core screenshot makes a title playable in this table; watch the videos to judge gameplay.';
+        }
+        meta.textContent = 'Generated ' + (data.generatedUtc || '') + ' | scenario ' + (data.scenario || '') + ' | total ' + (totals.total || 0) + ' | passed ' + (totals.passed || 0) + ' | failed ' + (totals.failed || 0) + ' | recorded ' + (totals.recorded || 0) + ' | dashboard baseline ' + ((data.dashboard && data.dashboard.status) || 'skipped');
         render();
         </script>
         </body>

@@ -23,7 +23,7 @@ display/input plumbing, screenshots and packaging.
 | [Display and filters](Display-and-Filters) | Game window, core filters, frame-rate limit/skip, fullscreen. |
 | [Performance and pacing](Performance) | Renderer, resolution, pacing, storage and fast-forward tuning. |
 | [Screenshots](Screenshots) | F8 captures, file names, sharing and privacy. |
-| [Video recording](Recording) | F9 MP4 recording (AVI fallback) and the recordings folder. |
+| [Video recording](Recording) | F9 MP4 recording (AVI fallback), the recordings folder and `XGrid.Cli record` proof recordings. |
 | [Input recording and replay](Input-Recording) | `.xgin` pad capture, TAS studio timeline/rerecording and deterministic frame-aligned replay over a save state. |
 | [Input](Input) | Keyboard defaults, controller players 1-4, dead zones and shell-pad rumble. |
 | [Audio](Audio) | Backends, DSP, HRTF and WAV capture. |
@@ -35,7 +35,7 @@ display/input plumbing, screenshots and packaging.
 | [Media formats](Media-Formats) | ISO, CHD, CCI, ZAR and XBE behavior. |
 | [Sega Chihiro](Chihiro) | Firmware, netboot and GD-ROM launch, linked cabinets. |
 | [Chihiro controls](Chihiro-Controls) | Cabinet keys, guns, cards and force feedback. |
-| [Headless and CLI](Headless) | Settings overrides, headless runs and JSON reports. |
+| [Headless and CLI](Headless) | Settings overrides, headless runs, scripted render tests, gameplay proof recordings and JSON reports. |
 | [Logging and diagnostics](Diagnostics) | Serilog logs, bug reports, statistics and updates. |
 | [Donations](Donations) | The donation banner, verification and privacy. |
 | [Accessibility](Accessibility) | Tooltips, keyboard navigation and screen readers. |
@@ -103,8 +103,9 @@ display/input plumbing, screenshots and packaging.
   Chihiro link uses the lobby TCP relay; an optional Xbox Live (Insignia)
   profile with a core NAT DNS override and connectivity test; a LAN adapter
   (pcap) profile; and NAT port forwarding rules.
-- **Automation:** command-line settings overrides and headless runs with JSON
-  reports.
+- **Automation:** command-line settings overrides, headless runs with JSON
+  reports, scripted render tests and `XGrid.Cli record` gameplay proof videos
+  with `proofs.md` and YouTube link mapping.
 - **Diagnostics:** Serilog rolling logs, warning/error bug reports, startup usage
   statistics and a GitHub release update check with a verified download.
 - **Donationware:** optional banner and email-based recognition; no feature

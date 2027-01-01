@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -18,6 +19,9 @@ internal static class TestAttemptRunner
         IReadOnlyList<TestCapture> captures,
         string captureDirectory,
         string captureRelativeDirectory,
+        string videoDirectory,
+        string videoRelativeDirectory,
+        string videoBaseName,
         int attemptNumber,
         string kind,
         CancellationToken cancellationToken,
@@ -26,6 +30,9 @@ internal static class TestAttemptRunner
         ArgumentNullException.ThrowIfNull(launch);
         ArgumentNullException.ThrowIfNull(scenario);
         ArgumentNullException.ThrowIfNull(captures);
+        ArgumentException.ThrowIfNullOrWhiteSpace(videoDirectory);
+        ArgumentException.ThrowIfNullOrWhiteSpace(videoRelativeDirectory);
+        ArgumentException.ThrowIfNullOrWhiteSpace(videoBaseName);
 
         var report = new TestAttemptReport
         {
@@ -48,7 +55,8 @@ internal static class TestAttemptRunner
         bool canceled = false;
         bool needGuestFrames = captures.Any(static capture => capture.AtGuestFrame is not null)
                                || scenario.Presses.Any(static press => press.AtGuestFrame is not null)
-                               || scenario.StopAtGuestFrame is not null;
+                               || scenario.StopAtGuestFrame is not null
+                               || scenario.Recording?.StartAtGuestFrame is not null;
         DateTime guestStatsDeadline = DateTime.UtcNow.AddSeconds(10);
         bool guestStatsSeen = false;
         ExtendedCoreStatistics? latestStats = null;
@@ -58,6 +66,26 @@ internal static class TestAttemptRunner
 
         using var sink = new XemuDisplaySink(launch.DisplaySinkName);
         var session = new XemuCoreSession();
+        RecordingTracker? recording = scenario.Recording is { } recordingConfig
+            ? new RecordingTracker(
+                recordingConfig,
+                session,
+                videoDirectory,
+                videoRelativeDirectory,
+                attemptNumber <= 1
+                    ? videoBaseName
+                    : videoBaseName + "-attempt-" + attemptNumber.ToString(CultureInfo.InvariantCulture),
+                progress)
+            : null;
+        if (recording is not null)
+        {
+            recording.Report.Core = Path.GetFileName(launch.CorePath);
+            recording.Report.CoreFlavor = launch.CoreFlavor;
+            recording.Report.CorePath = launch.CorePath;
+            recording.Report.CoreVersion = CoreCapabilities.Read(launch.CorePath)?.Version;
+            report.Recording = recording.Report;
+        }
+
         session.Stopped += (_, args) =>
         {
             stopped = args;
@@ -171,6 +199,20 @@ internal static class TestAttemptRunner
 
                 ApplyPadState(session, activePresses, lastPadButtons);
 
+                if (recording is not null && !recording.Started && !recording.Finished
+                    && recording.WantsStart(elapsed, guestFrame))
+                {
+                    if (!recording.TryStart(elapsed, out string? recordingProblem)
+                        && recordingProblem is not null)
+                    {
+                        report.Error = recordingProblem;
+                        stop = "recording-failed";
+                        break;
+                    }
+                }
+
+                recording?.Tick(elapsed);
+
                 for (int index = 0; index < captures.Count; index++)
                 {
                     TestCaptureReport captureReport = report.Captures[index];
@@ -215,18 +257,26 @@ internal static class TestAttemptRunner
                     break;
                 }
 
-                if (scenario.StopAfterLastCapture
-                    && captures.Count > 0
-                    && captureIndex >= captures.Count
+                bool recordingSatisfied = recording is null || recording.Finished;
+                bool stopAfterCaptures = scenario.StopAfterLastCapture
+                                         && captures.Count > 0
+                                         && captureIndex >= captures.Count;
+                bool stopAfterRecording = recording is not null
+                                          && recording.Finished
+                                          && captures.Count == 0;
+                if (recordingSatisfied
+                    && (stopAfterCaptures || stopAfterRecording)
                     && pendingPresses.Count == 0
                     && activePresses.Count == 0)
                 {
-                    stop = "captures";
+                    stop = recording is not null ? "recording" : "captures";
                     break;
                 }
 
                 Thread.Sleep(5);
             }
+
+            recording?.Complete(clock.Elapsed.TotalSeconds);
 
             if (session.TryGetExtendedCoreStatistics(out ExtendedCoreStatistics snapshot))
             {
@@ -258,12 +308,18 @@ internal static class TestAttemptRunner
                 report.Faulted = true;
             }
 
+            recording?.Verify();
+            if (recording?.Report.Error is { } recordingError && report.Error is null)
+            {
+                report.Error = recordingError;
+            }
+
             CountFrames(sink, clock, ref frames, ref lastCounter, ref firstFrameSeconds, ref lastFrameSeconds);
             report.Stop = stop;
             report.Canceled = canceled;
             report.Completed = !canceled
                                && !report.Faulted
-                               && stop is "captures" or "duration" or "guest-frames" or "core";
+                               && stop is "captures" or "duration" or "guest-frames" or "core" or "recording";
 
             for (int index = 0; index < report.Captures.Count; index++)
             {
@@ -534,6 +590,392 @@ internal static class TestAttemptRunner
     private static string CombineRelative(string directory, string fileName)
     {
         return (directory.TrimEnd('/', '\\') + "/" + fileName).Replace('\\', '/');
+    }
+
+    private sealed class RecordingTracker
+    {
+        private readonly TestRecording _config;
+        private readonly XemuCoreSession _session;
+        private readonly string _videoDirectory;
+        private readonly string _videoRelativeDirectory;
+        private readonly string _fileBaseName;
+        private readonly Action<string>? _progress;
+        private string? _fullPath;
+        private double _scheduledEnd;
+        private double _nextPoll;
+        private double _waitingSince = -1;
+
+        public RecordingTracker(
+            TestRecording config,
+            XemuCoreSession session,
+            string videoDirectory,
+            string videoRelativeDirectory,
+            string fileBaseName,
+            Action<string>? progress)
+        {
+            _config = config;
+            _session = session;
+            _videoDirectory = videoDirectory;
+            _videoRelativeDirectory = videoRelativeDirectory;
+            _fileBaseName = fileBaseName;
+            _progress = progress;
+            Report = new TestRecordingReport
+            {
+                EncoderPreference = config.Encoder,
+                Fps = config.Fps,
+                Quality = config.Quality,
+            };
+        }
+
+        public TestRecordingReport Report { get; }
+
+        public bool Started { get; private set; }
+
+        public bool Finished { get; private set; }
+
+        public bool WantsStart(double elapsed, ulong guestFrame)
+        {
+            if (_config.StartAtGuestFrame is { } frame)
+            {
+                return guestFrame != 0 && guestFrame >= (ulong)frame;
+            }
+
+            return _config.StartAtSeconds is not { } seconds || elapsed >= seconds;
+        }
+
+        public bool TryStart(double elapsed, out string? problem)
+        {
+            problem = null;
+            ICoreRecorder? recorder = _session.Recorder;
+            if (recorder is null)
+            {
+                problem = "The emulator does not expose the core recording controls.";
+                Report.Error = problem;
+                return false;
+            }
+
+            string extension = NormalizeExtension(recorder.FileExtension);
+            string fileName = _fileBaseName + "." + extension;
+            string relativePath = CombineRelative(_videoRelativeDirectory, fileName);
+            string fullPath = Path.Combine(_videoDirectory, fileName);
+            Report.Path = relativePath;
+            Report.Format = extension;
+            _fullPath = fullPath;
+            try
+            {
+                _ = Directory.CreateDirectory(_videoDirectory);
+                if (File.Exists(fullPath))
+                {
+                    File.Delete(fullPath);
+                }
+            }
+            catch (Exception exception) when (exception is IOException
+                                                  or UnauthorizedAccessException
+                                                  or NotSupportedException
+                                                  or ArgumentException)
+            {
+                problem = "Could not prepare the recording file: " + exception.Message;
+                Report.Error = problem;
+                return false;
+            }
+
+            if (!recorder.TryStart(fullPath, _config.Fps, _config.Quality, _config.Encoder, out string startProblem))
+            {
+                if (startProblem.Contains("not ready", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (_waitingSince < 0)
+                    {
+                        _waitingSince = elapsed;
+                    }
+
+                    if (elapsed - _waitingSince < 10)
+                    {
+                        Report.Path = string.Empty;
+                        Report.Format = string.Empty;
+                        _fullPath = null;
+                        return false;
+                    }
+
+                    problem = "The core control channel was not ready for recording.";
+                }
+                else
+                {
+                    problem = "Could not start recording: " + startProblem;
+                }
+
+                Report.Error = problem;
+                return false;
+            }
+
+            _waitingSince = -1;
+            UpdateEncoder(recorder);
+            Started = true;
+            Report.Started = true;
+            Report.StartedAtSeconds = elapsed;
+            _scheduledEnd = elapsed + _config.DurationSeconds;
+            _nextPoll = elapsed + 0.25;
+            _progress?.Invoke($"recording {relativePath} at {elapsed:0.0}s (encoder {Report.Encoder})");
+            return true;
+        }
+
+        public void Tick(double elapsed)
+        {
+            if (!Started || Finished)
+            {
+                return;
+            }
+
+            if (elapsed >= _scheduledEnd)
+            {
+                Complete(elapsed, requestStop: true);
+                return;
+            }
+
+            if (elapsed < _nextPoll)
+            {
+                return;
+            }
+
+            _nextPoll = elapsed + 0.25;
+            ICoreRecorder? recorder = _session.Recorder;
+            if (recorder is null)
+            {
+                Report.Error ??= "The core control channel closed during the recording.";
+                Complete(elapsed, requestStop: false);
+                return;
+            }
+
+            UpdateEncoder(recorder);
+            string coreError = recorder.Error;
+            if (!string.IsNullOrWhiteSpace(coreError))
+            {
+                Report.Error ??= "The core reported a recording error: " + coreError;
+            }
+
+            if (!recorder.IsRecording)
+            {
+                bool early = elapsed + 0.25 < _scheduledEnd;
+                Complete(elapsed, requestStop: false);
+                if (early && Report.Error is null)
+                {
+                    Report.Error = "The core stopped recording before the planned end.";
+                }
+            }
+        }
+
+        public void Complete(double elapsed)
+        {
+            if (Started && !Finished)
+            {
+                Complete(elapsed, requestStop: true);
+            }
+        }
+
+        public void Verify()
+        {
+            if (!Started)
+            {
+                Report.Error ??= "The recording did not start before the session ended.";
+                Report.Verified = false;
+                return;
+            }
+
+            if (_fullPath is null || !File.Exists(_fullPath))
+            {
+                Report.Error ??= "The core did not write a recording file.";
+                Report.Verified = false;
+                return;
+            }
+
+            try
+            {
+                long bytes = new FileInfo(_fullPath).Length;
+                Report.Bytes = bytes;
+                if (bytes == 0)
+                {
+                    Report.Error ??= "The recording file is empty.";
+                    Report.Verified = false;
+                    return;
+                }
+
+                if (!HasContainerSignature(_fullPath, Report.Format, out string signatureProblem))
+                {
+                    Report.Error ??= signatureProblem;
+                    Report.Verified = false;
+                    return;
+                }
+
+                Report.Verified = Report.Error is null;
+            }
+            catch (Exception exception) when (exception is IOException
+                                                  or UnauthorizedAccessException
+                                                  or NotSupportedException)
+            {
+                Report.Error ??= "Could not inspect the recording file: " + exception.Message;
+                Report.Verified = false;
+            }
+        }
+
+        private void Complete(double elapsed, bool requestStop)
+        {
+            if (!Started || Finished)
+            {
+                return;
+            }
+
+            ICoreRecorder? recorder = _session.Recorder;
+            if (requestStop)
+            {
+                recorder?.Stop();
+            }
+
+            Finished = true;
+            Report.DurationSeconds = Math.Max(0, elapsed - Report.StartedAtSeconds);
+            if (recorder is not null)
+            {
+                UpdateEncoder(recorder);
+                string coreError = recorder.Error;
+                if (!string.IsNullOrWhiteSpace(coreError))
+                {
+                    Report.Error ??= "The core reported a recording error: " + coreError;
+                }
+            }
+
+            if (_fullPath is not null)
+            {
+                WaitForFile(_fullPath, recorder, requestStop ? 8000 : 2000);
+            }
+
+            _progress?.Invoke(
+                $"recording stopped at {elapsed:0.0}s ({Report.DurationSeconds:0.0}s, encoder {Report.Encoder})");
+        }
+
+        private void WaitForFile(string path, ICoreRecorder? recorder, int timeoutMilliseconds)
+        {
+            DateTime deadline = DateTime.UtcNow.AddMilliseconds(timeoutMilliseconds);
+            long lastLength = -1;
+            DateTime stableSince = DateTime.UtcNow;
+            bool sawFile = false;
+            bool finalized = false;
+            while (DateTime.UtcNow < deadline)
+            {
+                string coreError = recorder?.Error ?? string.Empty;
+                if (!string.IsNullOrWhiteSpace(coreError))
+                {
+                    Report.Error ??= "The core reported a recording error: " + coreError;
+                    break;
+                }
+
+                if (File.Exists(path))
+                {
+                    long length;
+                    try
+                    {
+                        length = new FileInfo(path).Length;
+                    }
+                    catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+                    {
+                        length = -1;
+                    }
+
+                    if (length > 0)
+                    {
+                        if (!sawFile || length != lastLength)
+                        {
+                            sawFile = true;
+                            lastLength = length;
+                            stableSince = DateTime.UtcNow;
+                        }
+                        else if ((DateTime.UtcNow - stableSince).TotalMilliseconds >= 200)
+                        {
+                            finalized = true;
+                            break;
+                        }
+                    }
+                }
+
+                Thread.Sleep(50);
+            }
+
+            Report.Finalized = finalized;
+            if (!finalized && Report.Error is null)
+            {
+                Report.Error = "The core did not finalize the recording file in time.";
+            }
+        }
+
+        private void UpdateEncoder(ICoreRecorder recorder)
+        {
+            string encoder = recorder.ActiveEncoder;
+            if (!string.IsNullOrWhiteSpace(encoder)
+                && !string.Equals(encoder, "none", StringComparison.OrdinalIgnoreCase))
+            {
+                Report.Encoder = encoder;
+            }
+        }
+
+        private static string NormalizeExtension(string? extension)
+        {
+            string trimmed = (extension ?? string.Empty).Trim().TrimStart('.').ToLowerInvariant();
+            if (trimmed.Length is < 2 or > 8
+                || trimmed.Any(static character => !char.IsAsciiLetterOrDigit(character)))
+            {
+                return "avi";
+            }
+
+            return trimmed;
+        }
+
+        private static bool HasContainerSignature(string path, string format, out string problem)
+        {
+            problem = string.Empty;
+            try
+            {
+                using FileStream stream = File.OpenRead(path);
+                byte[] header = new byte[12];
+                if (stream.Read(header, 0, header.Length) != header.Length)
+                {
+                    problem = "The recording file is too short to hold a container header.";
+                    return false;
+                }
+
+                if (string.Equals(format, "mp4", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (header[4] != (byte)'f' || header[5] != (byte)'t'
+                        || header[6] != (byte)'y' || header[7] != (byte)'p')
+                    {
+                        problem = "The recording file does not start with an MP4 ftyp box.";
+                        return false;
+                    }
+
+                    return true;
+                }
+
+                if (string.Equals(format, "avi", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (header[0] != (byte)'R' || header[1] != (byte)'I'
+                        || header[2] != (byte)'F' || header[3] != (byte)'F'
+                        || header[8] != (byte)'A' || header[9] != (byte)'V'
+                        || header[10] != (byte)'I' || header[11] != (byte)' ')
+                    {
+                        problem = "The recording file does not start with a RIFF/AVI header.";
+                        return false;
+                    }
+
+                    return true;
+                }
+
+                problem = $"Unknown recording container format '{format}'.";
+                return false;
+            }
+            catch (Exception exception) when (exception is IOException
+                                                  or UnauthorizedAccessException
+                                                  or NotSupportedException)
+            {
+                problem = "Could not read the recording file: " + exception.Message;
+                return false;
+            }
+        }
     }
 
     private sealed record ActivePress(TestPress Press, double ReleaseAtSeconds);

@@ -2,19 +2,39 @@ using System;
 using System.Globalization;
 using System.Threading;
 using Serilog;
+using XGrid.Core.Xemu;
 using XGrid.Testing;
 
 namespace XGrid.Cli;
 
-/// <summary>Implements <c>xgrid test</c> for scripted headless render tests.</summary>
+/// <summary>
+/// Implements <c>xgrid test</c> for scripted headless render tests and
+/// <c>xgrid record</c> for headless gameplay-proof recordings.
+/// </summary>
 internal static class TestCommand
 {
     internal static int Run(string[] args)
     {
-        var request = new TestRunRequest();
+        return RunCommand(args, recording: false);
+    }
+
+    internal static int RunRecord(string[] args)
+    {
+        return RunCommand(args, recording: true);
+    }
+
+    private static int RunCommand(string[] args, bool recording)
+    {
+        var request = new TestRunRequest
+        {
+            Scenario = recording
+                ? TestRunRequest.GameplayProofScenario
+                : TestRunRequest.RenderSmokeScenario,
+            RequireRecording = recording,
+        };
         if (args.Length == 1)
         {
-            PrintUsage();
+            PrintUsage(recording);
             return 0;
         }
 
@@ -33,7 +53,7 @@ internal static class TestCommand
             string lower = name.ToLowerInvariant();
             if (lower is "--help" or "-h")
             {
-                PrintUsage();
+                PrintUsage(recording);
                 return 0;
             }
 
@@ -152,9 +172,52 @@ internal static class TestCommand
 
                     request.DashboardDistance = distance;
                     break;
+                case "--encoder":
+                    if (!RecordingEncoders.IsKnown(value))
+                    {
+                        Console.Error.WriteLine(
+                            "xgrid: unknown recording encoder '" + value
+                            + "'. Use auto, hardware, software, x264, nvenc, amf, qsv, videotoolbox or av1.");
+                        return 2;
+                    }
+
+                    request.RecordingEncoder = value;
+                    break;
+                case "--record-fps":
+                    if (!int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out int recordFps))
+                    {
+                        return BadValue("--record-fps", value);
+                    }
+
+                    request.RecordingFps = recordFps;
+                    break;
+                case "--record-quality":
+                    if (!int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out int recordQuality))
+                    {
+                        return BadValue("--record-quality", value);
+                    }
+
+                    request.RecordingQuality = recordQuality;
+                    break;
+                case "--record-start":
+                    if (!double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out double recordStart))
+                    {
+                        return BadValue("--record-start", value);
+                    }
+
+                    request.RecordingStartSeconds = recordStart;
+                    break;
+                case "--record-seconds":
+                    if (!double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out double recordSeconds))
+                    {
+                        return BadValue("--record-seconds", value);
+                    }
+
+                    request.RecordingDurationSeconds = recordSeconds;
+                    break;
                 default:
-                    Console.Error.WriteLine("xgrid: unknown test option: " + argument);
-                    PrintUsage();
+                    Console.Error.WriteLine("xgrid: unknown " + (recording ? "record" : "test") + " option: " + argument);
+                    PrintUsage(recording);
                     return 2;
             }
         }
@@ -247,20 +310,40 @@ internal static class TestCommand
         return 2;
     }
 
-    private static void PrintUsage()
+    private static void PrintUsage(bool recording)
     {
-        Console.WriteLine("Usage: XGrid.Cli test --out <directory> (--disc <path> | --folder <dir> | --list <file>)... [options]");
-        Console.WriteLine();
-        Console.WriteLine("Runs scripted headless render tests through the native core. No Avalonia window");
-        Console.WriteLine("or game window is shown; screenshots are written by the core and reports land");
-        Console.WriteLine("in the output directory.");
-        Console.WriteLine();
+        if (recording)
+        {
+            Console.WriteLine("Usage: XGrid.Cli record --out <directory> (--disc <path> | --folder <dir> | --list <file>)... [options]");
+            Console.WriteLine();
+            Console.WriteLine("Records gameplay proof videos through the core's own recorder while the");
+            Console.WriteLine("console runs headlessly (no Avalonia window and no visible game window).");
+            Console.WriteLine("The core encodes the video; this command only sends the path and settings.");
+            Console.WriteLine("Outputs report.json, report.html, proofs.md, youtube.json, videos/ and titles/.");
+            Console.WriteLine();
+        }
+        else
+        {
+            Console.WriteLine("Usage: XGrid.Cli test --out <directory> (--disc <path> | --folder <dir> | --list <file>)... [options]");
+            Console.WriteLine();
+            Console.WriteLine("Runs scripted headless render tests through the native core. No Avalonia window");
+            Console.WriteLine("or game window is shown; screenshots are written by the core and reports land");
+            Console.WriteLine("in the output directory.");
+            Console.WriteLine();
+        }
+
         Console.WriteLine("Inputs:");
-        Console.WriteLine("  --disc <path>              Test one disc image (repeatable).");
+        Console.WriteLine(recording
+            ? "  --disc <path>              Record one disc image (repeatable)."
+            : "  --disc <path>              Test one disc image (repeatable).");
         Console.WriteLine("  --folder <dir>             Recursively find Xbox disc images (repeatable).");
         Console.WriteLine("  --list <file>              Read disc image paths from a text file, one per line.");
-        Console.WriteLine("  --out <dir>                Output folder for report.json, report.html, titles/ and dashboard/.");
-        Console.WriteLine("  --scenario <name|file>     Built-in render-smoke (default) or a JSON scenario file.");
+        Console.WriteLine(recording
+            ? "  --out <dir>                Output folder for report.json, report.html, proofs.md, videos/ and titles/."
+            : "  --out <dir>                Output folder for report.json, report.html, titles/ and dashboard/.");
+        Console.WriteLine(recording
+            ? "  --scenario <name|file>     Built-in gameplay-proof (default) or a JSON scenario file with a recording section."
+            : "  --scenario <name|file>     Built-in render-smoke (default), gameplay-proof or a JSON scenario file.");
         Console.WriteLine();
         Console.WriteLine("Batch:");
         Console.WriteLine("  --resume                   Reuse completed results from an existing report.json.");
@@ -270,6 +353,13 @@ internal static class TestCommand
         Console.WriteLine("  --no-dashboard             Skip the dashboard baseline comparison.");
         Console.WriteLine("  --no-html                  Skip report.html.");
         Console.WriteLine("  --dashboard-distance <n>   Dashboard dHash Hamming distance 0-64 (default 8).");
+        Console.WriteLine();
+        Console.WriteLine("Recording:");
+        Console.WriteLine("  --encoder <preference>     auto, hardware, software, x264, nvenc, amf, qsv, videotoolbox or av1.");
+        Console.WriteLine("  --record-fps <1-120>       Recording frame rate (default from the scenario: 60).");
+        Console.WriteLine("  --record-quality <1-100>   Recording quality (default from the scenario: 80).");
+        Console.WriteLine("  --record-start <seconds>   Recording start time (default from the scenario: 18).");
+        Console.WriteLine("  --record-seconds <n>       Recording duration in seconds (default from the scenario: 27).");
         Console.WriteLine();
         Console.WriteLine("Core and firmware:");
         Console.WriteLine("  --core <path>              Emulator binary; otherwise settings.json / XGRID_CORE / core/dist.");
@@ -286,7 +376,10 @@ internal static class TestCommand
         Console.WriteLine("  --audio-device <id>        Backend-specific audio device.");
         Console.WriteLine("  --seconds <n>              Longest wall-clock time for one attempt.");
         Console.WriteLine();
+        Console.WriteLine("For Core2 pass --renderer VULKAN; Core2 writes MJPEG AVI and the primary core writes H.264 MP4 when x264 is built in.");
         Console.WriteLine("Exit codes: 0 all passed, 1 one or more titles failed or the run was canceled, 2 invalid configuration.");
-        Console.WriteLine("The built-in render-smoke scenario captures at 20s and 30s, then retries at 45s/60s when needed.");
+        Console.WriteLine(recording
+            ? "The built-in gameplay-proof scenario records from 18s to 45s and captures at 47s and 49s."
+            : "The built-in render-smoke scenario captures at 20s and 30s, then retries at 45s/60s when needed.");
     }
 }

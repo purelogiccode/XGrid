@@ -36,10 +36,32 @@ internal sealed record TestPress
     public int Pad { get; init; } = -1;
 }
 
+/// <summary>
+/// One core-side recording window inside a headless scenario. The core encodes
+/// the picture and audio; the runner only sends the destination path and
+/// settings over the control channel.
+/// </summary>
+internal sealed record TestRecording
+{
+    public double? StartAtSeconds { get; init; }
+
+    public long? StartAtGuestFrame { get; init; }
+
+    public double DurationSeconds { get; init; } = 20;
+
+    public int Fps { get; init; } = 60;
+
+    public int Quality { get; init; } = 80;
+
+    public string Encoder { get; init; } = RecordingEncoders.Auto;
+}
+
 /// <summary>One validated scripted test scenario.</summary>
 internal sealed record TestScenario
 {
-    internal const string BuiltInName = "render-smoke";
+    internal const string BuiltInName = TestRunRequest.RenderSmokeScenario;
+
+    internal const string GameplayProofName = TestRunRequest.GameplayProofScenario;
 
     private static readonly JsonSerializerOptions ReadOptions = new()
     {
@@ -81,6 +103,8 @@ internal sealed record TestScenario
 
     public IReadOnlyList<TestCapture> RetryCaptures { get; init; } = [];
 
+    public TestRecording? Recording { get; init; }
+
     internal static TestScenario RenderSmoke { get; } = new()
     {
         Name = BuiltInName,
@@ -103,12 +127,54 @@ internal sealed record TestScenario
         ],
     };
 
+    internal static TestScenario GameplayProof { get; } = new()
+    {
+        Name = GameplayProofName,
+        Description = "Gameplay proof: headless OpenGL, 1x, nearest filtering, scripted inputs, one core-encoded video from 18s to 45s, and core screenshots at 47s and 49s.",
+        Renderer = "OPENGL",
+        SurfaceScale = 1,
+        Filtering = "nearest",
+        PresentationFilter = XemuPresentationFilter.Nearest,
+        Audio = "none",
+        MaxSeconds = 75,
+        Captures =
+        [
+            new TestCapture { Label = "47s", AtSeconds = 47 },
+            new TestCapture { Label = "49s", AtSeconds = 49 },
+        ],
+        Presses =
+        [
+            new TestPress { Button = "start", Buttons = 1u << 9, AtSeconds = 21, HoldMilliseconds = 250 },
+            new TestPress { Button = "a", Buttons = 1u << 0, AtSeconds = 23.5, HoldMilliseconds = 200 },
+            new TestPress { Button = "a", Buttons = 1u << 0, AtSeconds = 26, HoldMilliseconds = 200 },
+            new TestPress { Button = "start", Buttons = 1u << 9, AtSeconds = 28.5, HoldMilliseconds = 250 },
+            new TestPress { Button = "a", Buttons = 1u << 0, AtSeconds = 31, HoldMilliseconds = 200 },
+            new TestPress { Button = "a", Buttons = 1u << 0, AtSeconds = 33.5, HoldMilliseconds = 200 },
+            new TestPress { Button = "dright", Buttons = 1u << 6, AtSeconds = 36, HoldMilliseconds = 250 },
+            new TestPress { Button = "a", Buttons = 1u << 0, AtSeconds = 38.5, HoldMilliseconds = 200 },
+            new TestPress { Button = "start", Buttons = 1u << 9, AtSeconds = 41, HoldMilliseconds = 250 },
+        ],
+        Recording = new TestRecording
+        {
+            StartAtSeconds = 18,
+            DurationSeconds = 27,
+            Fps = 60,
+            Quality = 80,
+            Encoder = RecordingEncoders.Auto,
+        },
+    };
+
     internal static TestScenario Load(string spec)
     {
         if (string.IsNullOrWhiteSpace(spec)
             || string.Equals(spec.Trim(), BuiltInName, StringComparison.OrdinalIgnoreCase))
         {
             return RenderSmoke;
+        }
+
+        if (string.Equals(spec.Trim(), GameplayProofName, StringComparison.OrdinalIgnoreCase))
+        {
+            return GameplayProof;
         }
 
         string path;
@@ -123,7 +189,8 @@ internal sealed record TestScenario
 
         if (!File.Exists(path))
         {
-            throw new ScenarioException($"The scenario was not found: {spec}. Use '{BuiltInName}' or a JSON scenario file.");
+            throw new ScenarioException(
+                $"The scenario was not found: {spec}. Use '{BuiltInName}', '{GameplayProofName}' or a JSON scenario file.");
         }
 
         ScenarioFile? file;
@@ -150,6 +217,24 @@ internal sealed record TestScenario
     internal TestScenario WithOverrides(TestRunRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
+        TestRecording? recording = Recording;
+        if (recording is not null)
+        {
+            recording = recording with
+            {
+                StartAtSeconds = request.RecordingStartSeconds ?? recording.StartAtSeconds,
+                StartAtGuestFrame = request.RecordingStartSeconds is not null
+                    ? null
+                    : recording.StartAtGuestFrame,
+                DurationSeconds = request.RecordingDurationSeconds ?? recording.DurationSeconds,
+                Fps = request.RecordingFps ?? recording.Fps,
+                Quality = request.RecordingQuality ?? recording.Quality,
+                Encoder = request.RecordingEncoder is { } encoder
+                    ? encoder.Trim().ToLowerInvariant()
+                    : recording.Encoder,
+            };
+        }
+
         var scenario = this with
         {
             Renderer = request.Renderer ?? Renderer,
@@ -159,6 +244,7 @@ internal sealed record TestScenario
             Audio = request.AudioBackend ?? Audio,
             AudioDevice = request.AudioDevice ?? AudioDevice,
             MaxSeconds = request.MaxSeconds ?? MaxSeconds,
+            Recording = recording,
         };
         var errors = ValidateScenario(scenario);
         if (errors.Count > 0)
@@ -189,6 +275,7 @@ internal sealed record TestScenario
             Captures = ParseCaptures(file.Captures, "captures", 0),
             Presses = ParsePresses(file.Presses),
             RetryCaptures = ParseCaptures(file.RetryCaptures, "retryCaptures", 0),
+            Recording = ParseRecording(file.Recording),
         };
 
         var errors = ValidateScenario(scenario);
@@ -270,6 +357,32 @@ internal sealed record TestScenario
         }
 
         return presses;
+    }
+
+    private static TestRecording? ParseRecording(RecordingFile? file)
+    {
+        if (file is null || file.Enabled == false)
+        {
+            return null;
+        }
+
+        if (file.StartAtSeconds is not null && file.StartAtGuestFrame is not null)
+        {
+            throw new ScenarioException(
+                "recording must use only one of startAtSeconds or startAtGuestFrame.");
+        }
+
+        return new TestRecording
+        {
+            StartAtSeconds = file.StartAtSeconds,
+            StartAtGuestFrame = file.StartAtGuestFrame,
+            DurationSeconds = file.DurationSeconds ?? 20,
+            Fps = file.Fps ?? 60,
+            Quality = file.Quality ?? 80,
+            Encoder = string.IsNullOrWhiteSpace(file.Encoder)
+                ? RecordingEncoders.Auto
+                : file.Encoder.Trim().ToLowerInvariant(),
+        };
     }
 
     private static List<string> ValidateScenario(TestScenario scenario)
@@ -371,7 +484,77 @@ internal sealed record TestScenario
                 errors);
         }
 
+        if (scenario.Recording is { } recording)
+        {
+            ValidateRecording(recording, scenario, errors);
+        }
+
         return errors;
+    }
+
+    private static void ValidateRecording(
+        TestRecording recording,
+        TestScenario scenario,
+        List<string> errors)
+    {
+        if (!RecordingEncoders.IsKnown(recording.Encoder))
+        {
+            errors.Add($"The recording encoder '{recording.Encoder}' is not a known encoder preference.");
+        }
+
+        if (recording.Fps is < 1 or > 120)
+        {
+            errors.Add("The recording fps must be between 1 and 120.");
+        }
+
+        if (recording.Quality is < 1 or > 100)
+        {
+            errors.Add("The recording quality must be between 1 and 100.");
+        }
+
+        if (double.IsNaN(recording.DurationSeconds)
+            || double.IsInfinity(recording.DurationSeconds)
+            || recording.DurationSeconds is < 0.5 or > 3600)
+        {
+            errors.Add("The recording durationSeconds must be between 0.5 and 3600.");
+        }
+
+        if (recording.StartAtSeconds is { } startSeconds)
+        {
+            if (double.IsNaN(startSeconds)
+                || double.IsInfinity(startSeconds)
+                || startSeconds <= 0
+                || startSeconds > 3600)
+            {
+                errors.Add("The recording startAtSeconds must be greater than 0 and at most 3600.");
+            }
+            else if (startSeconds + recording.DurationSeconds > scenario.MaxSeconds)
+            {
+                errors.Add(
+                    $"The recording startAtSeconds plus durationSeconds must not exceed maxSeconds ({scenario.MaxSeconds}).");
+            }
+        }
+        else if (recording.StartAtGuestFrame is { } startFrame)
+        {
+            if (startFrame <= 0)
+            {
+                errors.Add("The recording startAtGuestFrame must be a positive guest frame count.");
+            }
+
+            if (scenario.StopAtGuestFrame is { } stopFrame && startFrame > stopFrame)
+            {
+                errors.Add($"The recording startAtGuestFrame must not be after stopAtGuestFrame ({stopFrame}).");
+            }
+
+            if (recording.DurationSeconds > scenario.MaxSeconds)
+            {
+                errors.Add("The recording durationSeconds must not exceed maxSeconds.");
+            }
+        }
+        else if (recording.DurationSeconds > scenario.MaxSeconds)
+        {
+            errors.Add("The recording durationSeconds must not exceed maxSeconds.");
+        }
     }
 
     private static void ValidateTriggerBounds(
@@ -480,6 +663,25 @@ internal sealed record TestScenario
         public List<PressFile>? Presses;
 
         public List<CaptureFile>? RetryCaptures;
+
+        public RecordingFile? Recording;
+    }
+
+    private sealed class RecordingFile
+    {
+        public bool? Enabled;
+
+        public double? StartAtSeconds;
+
+        public long? StartAtGuestFrame;
+
+        public double? DurationSeconds;
+
+        public int? Fps;
+
+        public int? Quality;
+
+        public string? Encoder;
     }
 
     private sealed class CaptureFile

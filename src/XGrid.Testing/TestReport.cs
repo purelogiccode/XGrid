@@ -58,6 +58,55 @@ internal sealed class TestCaptureReport
     "ReSharper",
     "UnusedAutoPropertyAccessor.Global",
     Justification = "Properties are serialized and deserialized by System.Text.Json.")]
+internal sealed class TestRecordingReport
+{
+    /// <summary>Gets or sets the report-relative video path with forward slashes.</summary>
+    public string Path { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the container extension (<c>mp4</c> or <c>avi</c>).</summary>
+    public string Format { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the encoder preference requested by the scenario.</summary>
+    public string EncoderPreference { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the encoder the core reported as active.</summary>
+    public string Encoder { get; set; } = "none";
+
+    /// <summary>Gets or sets the core executable file name that wrote the recording.</summary>
+    public string Core { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the core flavor (<c>xgrid</c> primary or <c>xbased</c> Core2).</summary>
+    public string CoreFlavor { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the full core executable path.</summary>
+    public string CorePath { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the core version from its manifest, or null when unknown.</summary>
+    public string? CoreVersion { get; set; }
+
+    public int Fps { get; set; }
+
+    public int Quality { get; set; }
+
+    public bool Started { get; set; }
+
+    public bool Finalized { get; set; }
+
+    public bool Verified { get; set; }
+
+    public double StartedAtSeconds { get; set; }
+
+    public double DurationSeconds { get; set; }
+
+    public long Bytes { get; set; }
+
+    public string? Error { get; set; }
+}
+
+[SuppressMessage(
+    "ReSharper",
+    "UnusedAutoPropertyAccessor.Global",
+    Justification = "Properties are serialized and deserialized by System.Text.Json.")]
 internal sealed class TestAttemptReport
 {
     public int Attempt { get; set; }
@@ -100,6 +149,8 @@ internal sealed class TestAttemptReport
 
     public string? Log { get; set; }
 
+    public TestRecordingReport? Recording { get; set; }
+
     public List<TestCaptureReport> Captures { get; set; } = [];
 }
 
@@ -134,6 +185,9 @@ internal sealed class TitleTestReport
     public string Filtering { get; set; } = string.Empty;
 
     public string PresentationFilter { get; set; } = string.Empty;
+
+    [JsonPropertyName("youtubeUrl")]
+    public string? YouTubeUrl { get; set; }
 
     public double Seconds { get; set; }
 
@@ -200,6 +254,8 @@ internal sealed class BatchTotals
     public int Rendered { get; set; }
 
     public int NoRender { get; set; }
+
+    public int Recorded { get; set; }
 }
 
 internal sealed class TestBatchReport

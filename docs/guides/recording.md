@@ -17,10 +17,25 @@ shell-side capture.
 The secondary xbased core (Core2) records its own game picture as MJPEG AVI
 1.0 with 48 kHz stereo PCM audio (manifest feature `recording`). It captures
 the game-only picture through xbased's JPEG path, folds the APU mix to stereo
-and muxes both streams into one AVI. **Record Video**, F9 and the recording
-folder work the same way; the Core2 recording settings offer MJPEG AVI and keep
-the frame-rate and quality controls. Input recording, TAS studio and
-`FRAME HASH` are separate Core2 features.
+and muxes both streams into one AVI. Its AVI header rate follows the measured
+capture duration, so a slower capture still plays at real-time speed and its
+audio stays aligned. **Record Video**, F9 and the recording folder work the same
+way; the Core2 recording settings offer MJPEG AVI and keep the frame-rate and
+quality controls. Input recording, TAS studio and `FRAME HASH` are separate
+Core2 features.
+
+## Headless proof recordings
+
+`XGrid.Cli record` drives the same core recorder without showing the Avalonia
+window or the game window: the console runs hidden with the counters-only
+display sink, while the core encodes its own picture and audio to MP4 (x264 or
+hardware) or MJPEG AVI (Core2). A batch records one proof video per title with
+scripted input and core-written screenshots, then writes `proofs.md` with a
+title table that links each video and records the core, encoder and duration,
+plus `report.json`, `report.html` and an optional `youtube.json` link mapping.
+The JSON report records each recording's core flavor, executable name, path and
+version. See [Command line and headless](headless.md#gameplay-proof-recordings)
+for the options and output layout.
 
 ## Record a video
 

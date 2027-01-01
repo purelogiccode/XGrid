@@ -144,6 +144,310 @@ public sealed class TestReportTests : IDisposable
     }
 
     [Fact]
+    public void EvaluateAttempt_RequiresVerifiedRecordingForRecordingScenario()
+    {
+        TestScenario scenario = TestScenario.GameplayProof;
+
+        TestAttemptReport verified = Attempt(completed: true, stop: "recording", captures: [Capture("rendered")]);
+        verified.Recording = new TestRecordingReport { Started = true, Finalized = true, Verified = true };
+        Assert.Equal("rendered", RenderTestBatchRunner.EvaluateAttempt(verified, scenario));
+
+        TestAttemptReport missing = Attempt(completed: true, stop: "recording", captures: [Capture("rendered")]);
+        Assert.Equal("recording-failed", RenderTestBatchRunner.EvaluateAttempt(missing, scenario));
+
+        TestAttemptReport failed = Attempt(completed: true, stop: "recording", captures: [Capture("rendered")]);
+        failed.Recording = new TestRecordingReport
+        {
+            Started = true,
+            Verified = false,
+            Error = "The core did not write a recording file.",
+        };
+        Assert.Equal("recording-failed", RenderTestBatchRunner.EvaluateAttempt(failed, scenario));
+
+        TestAttemptReport startFailed = Attempt(
+            completed: false,
+            stop: "recording-failed",
+            error: "The core refused the recording request.");
+        Assert.Equal("recording-failed", RenderTestBatchRunner.EvaluateAttempt(startFailed, scenario));
+    }
+
+    [Fact]
+    public void ReportStore_RoundTripsRecordingCoreAndYouTubeLink()
+    {
+        var report = new TestBatchReport
+        {
+            Core = "XGridCore2.exe",
+            Scenario = "gameplay-proof",
+            Totals = new BatchTotals { Total = 1, Passed = 1, Rendered = 1, Recorded = 1 },
+            Titles =
+            [
+                new TitleTestReport
+                {
+                    Slug = "halo",
+                    Disc = @"D:\Games\Halo.iso",
+                    FileName = "Halo.iso",
+                    TitleId = 0x4D530004,
+                    TitleName = "Halo",
+                    Status = "rendered",
+                    Passed = true,
+                    YouTubeUrl = "https://youtu.be/halo",
+                    Attempts =
+                    [
+                        new TestAttemptReport
+                        {
+                            Attempt = 1,
+                            Kind = "primary",
+                            Completed = true,
+                            Stop = "recording",
+                            Recording = new TestRecordingReport
+                            {
+                                Path = "videos/halo.avi",
+                                Format = "avi",
+                                EncoderPreference = "auto",
+                                Encoder = "mjpeg",
+                                Core = "XGridCore2.exe",
+                                CoreFlavor = "xbased",
+                                CorePath = @"D:\core\XGridCore2.exe",
+                                CoreVersion = "1.4.10",
+                                Fps = 60,
+                                Quality = 80,
+                                Started = true,
+                                Finalized = true,
+                                Verified = true,
+                                StartedAtSeconds = 18,
+                                DurationSeconds = 27,
+                                Bytes = 4096,
+                            },
+                        },
+                    ],
+                },
+            ],
+        };
+        string path = Path.Combine(_root, "proof-report.json");
+        TestReportStore.WriteJson(path, report);
+
+        TestBatchReport? loaded = TestReportStore.TryLoad(path);
+
+        Assert.NotNull(loaded);
+        Assert.Equal(1, loaded.Totals.Recorded);
+        TitleTestReport title = Assert.Single(loaded.Titles);
+        Assert.Equal("https://youtu.be/halo", title.YouTubeUrl);
+        TestRecordingReport recording = Assert.IsType<TestRecordingReport>(title.Attempts[0].Recording);
+        Assert.Equal("videos/halo.avi", recording.Path);
+        Assert.Equal("xbased", recording.CoreFlavor);
+        Assert.Equal("XGridCore2.exe", recording.Core);
+        Assert.Equal("1.4.10", recording.CoreVersion);
+        Assert.True(recording.Verified);
+    }
+
+    [Fact]
+    public void ProofTable_BuildsPlayableTableAndAppliesYouTubeLinks()
+    {
+        var report = new TestBatchReport
+        {
+            GeneratedUtc = "2027-01-01T00:00:00Z",
+            Core = "core/XGridCore2.exe",
+            Scenario = "gameplay-proof",
+            Totals = new BatchTotals
+            {
+                Total = 2,
+                Passed = 1,
+                Failed = 1,
+                Rendered = 1,
+                NoRender = 1,
+                Recorded = 1,
+            },
+            Titles =
+            [
+                new TitleTestReport
+                {
+                    Slug = "halo",
+                    FileName = "Halo.iso",
+                    TitleName = "Halo | CE",
+                    TitleId = 0x4D530004,
+                    Status = "rendered",
+                    Passed = true,
+                    Attempts =
+                    [
+                        new TestAttemptReport
+                        {
+                            Attempt = 1,
+                            Kind = "primary",
+                            Completed = true,
+                            Stop = "recording",
+                            Recording = new TestRecordingReport
+                            {
+                                Path = "videos/halo.avi",
+                                Format = "avi",
+                                Encoder = "mjpeg",
+                                CoreFlavor = "xbased",
+                                Core = "XGridCore2.exe",
+                                CorePath = @"D:\core\XGridCore2.exe",
+                                Fps = 60,
+                                Quality = 80,
+                                Started = true,
+                                Finalized = true,
+                                Verified = true,
+                                StartedAtSeconds = 18,
+                                DurationSeconds = 27,
+                                Bytes = 4096,
+                            },
+                        },
+                    ],
+                },
+                new TitleTestReport
+                {
+                    Slug = "black-game",
+                    FileName = "Black.chd",
+                    TitleName = "Black",
+                    Status = "black",
+                    Passed = false,
+                },
+            ],
+        };
+        var links = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["4D530004"] = "https://youtu.be/halo",
+        };
+        ProofTable.ApplyYouTubeLinks(report, links);
+
+        Assert.Equal("https://youtu.be/halo", report.Titles[0].YouTubeUrl);
+        string markdown = ProofTable.BuildMarkdown(report);
+
+        Assert.Contains(
+            "| 1 | Halo \\| CE | Halo.iso | 0x4D530004 | Playable | [halo.avi](videos/halo.avi) "
+            + "| 27.0 s | mjpeg | Core2 (XGridCore2.exe) | [Watch](https://youtu.be/halo) |",
+            markdown,
+            StringComparison.Ordinal);
+        Assert.Contains(
+            "| 2 | Black | Black.chd | - | black | - | - | - | - | - |",
+            markdown,
+            StringComparison.Ordinal);
+        Assert.Contains("2 titles: 1 playable, 1 not playable, 1 recorded", markdown, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ProofTable_YouTubeTemplatePreservesLinksAndAddsNewSlugs()
+    {
+        string directory = Path.Combine(_root, "links");
+        Directory.CreateDirectory(directory);
+        File.WriteAllText(
+            Path.Combine(directory, ProofTable.YouTubeFileName),
+            """{ "halo": "https://youtu.be/keep" }""");
+        var report = new TestBatchReport
+        {
+            Titles =
+            [
+                RecordedTitle("halo"),
+                RecordedTitle("new-game"),
+                new TitleTestReport { Slug = "not-recorded", Status = "black" },
+            ],
+        };
+
+        ProofTable.UpdateYouTubeTemplate(directory, report.Titles);
+        Dictionary<string, string> links = ProofTable.LoadYouTubeLinks(directory);
+
+        Assert.Equal("https://youtu.be/keep", links["halo"]);
+        Assert.True(links.ContainsKey("new-game"));
+        Assert.Equal(string.Empty, links["new-game"]);
+        Assert.False(links.ContainsKey("not-recorded"));
+
+        File.WriteAllText(Path.Combine(directory, ProofTable.YouTubeFileName), "{ broken");
+        Assert.Empty(ProofTable.LoadYouTubeLinks(directory));
+    }
+
+    [Fact]
+    public void HtmlReport_EmbedsRecordingVideoCoreAndYouTubeLink()
+    {
+        var report = new TestBatchReport
+        {
+            Scenario = "gameplay-proof",
+            Titles =
+            [
+                new TitleTestReport
+                {
+                    Slug = "halo",
+                    FileName = "Halo.iso",
+                    TitleName = "Halo",
+                    TitleId = 0x4D530004,
+                    Status = "rendered",
+                    Passed = true,
+                    YouTubeUrl = "https://youtu.be/halo",
+                    Attempts =
+                    [
+                        new TestAttemptReport
+                        {
+                            Attempt = 1,
+                            Completed = true,
+                            Stop = "recording",
+                            Recording = new TestRecordingReport
+                            {
+                                Path = "videos/halo.avi",
+                                Format = "avi",
+                                Encoder = "mjpeg",
+                                Core = "XGridCore2.exe",
+                                CoreFlavor = "xbased",
+                                CorePath = @"D:\core\XGridCore2.exe",
+                                Fps = 60,
+                                Quality = 80,
+                                Started = true,
+                                Finalized = true,
+                                Verified = true,
+                                StartedAtSeconds = 18,
+                                DurationSeconds = 27,
+                                Bytes = 4096,
+                            },
+                        },
+                    ],
+                },
+            ],
+        };
+        string path = Path.Combine(_root, "proof-report.html");
+
+        TestReportHtml.Write(path, report);
+        string html = File.ReadAllText(path);
+
+        Assert.Contains("XGrid render test report", html, StringComparison.Ordinal);
+        Assert.Contains("\"path\": \"videos/halo.avi\"", html, StringComparison.Ordinal);
+        Assert.Contains("\"coreFlavor\": \"xbased\"", html, StringComparison.Ordinal);
+        Assert.Contains("\"youtubeUrl\": \"https://youtu.be/halo\"", html, StringComparison.Ordinal);
+        Assert.Contains("video.controls = true", html, StringComparison.Ordinal);
+        Assert.Contains("XGrid gameplay proof report", html, StringComparison.Ordinal);
+    }
+
+    private static TitleTestReport RecordedTitle(string slug)
+    {
+        return new TitleTestReport
+        {
+            Slug = slug,
+            FileName = slug + ".chd",
+            Status = "rendered",
+            Passed = true,
+            Attempts =
+            [
+                new TestAttemptReport
+                {
+                    Attempt = 1,
+                    Completed = true,
+                    Stop = "recording",
+                    Recording = new TestRecordingReport
+                    {
+                        Path = "videos/" + slug + ".mp4",
+                        Format = "mp4",
+                        Encoder = "x264",
+                        Core = "XGridCore.exe",
+                        CoreFlavor = "xgrid",
+                        CorePath = @"D:\core\XGridCore.exe",
+                        Started = true,
+                        Finalized = true,
+                        Verified = true,
+                    },
+                },
+            ],
+        };
+    }
+
+    [Fact]
     public void HtmlReport_EmbedsJsonSafelyAndListsTitles()
     {
         var report = new TestBatchReport

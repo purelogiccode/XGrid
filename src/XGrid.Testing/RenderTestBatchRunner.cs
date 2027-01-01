@@ -59,6 +59,13 @@ public sealed class RenderTestBatchRunner
             throw new TestConfigurationException(exception.Message, exception);
         }
 
+        if (request.RequireRecording && scenario.Recording is null)
+        {
+            throw new TestConfigurationException(
+                "The selected scenario does not record video. Use the built-in gameplay-proof scenario "
+                + "or a JSON scenario with a recording section.");
+        }
+
         string outputDirectory = Path.GetFullPath(request.OutputDirectory);
         string dataDirectory = TestStoredSettings.ResolveDataDirectory(request.DataDirectory);
         TestStoredSettings stored = TestStoredSettings.Load(dataDirectory);
@@ -179,11 +186,18 @@ public sealed class RenderTestBatchRunner
             report.Titles = [.. orderedTitles];
             report.GeneratedUtc = DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture);
             UpdateTotals(report);
-            WriteReports(outputDirectory, reportPath, htmlPath, request.NoHtml, report);
+            WriteReports(
+                outputDirectory,
+                reportPath,
+                htmlPath,
+                request.NoHtml,
+                report,
+                scenario.Recording is not null);
             progress?.Invoke(
                 $"[{index + 1}/{mediaFiles.Count}] {title.Slug}: {title.Status} "
                 + $"({title.Attempts.Sum(static attempt => attempt.CapturesCaptured)} captures, "
                 + $"{title.Seconds.ToString("0.0", CultureInfo.InvariantCulture)}s)"
+                + FormatRecordingSummary(title)
                 + (title.Passed ? " PASS" : " FAIL"));
 
             if (!title.Passed && request.FailFast)
@@ -197,16 +211,29 @@ public sealed class RenderTestBatchRunner
         report.Canceled = cancellationToken.IsCancellationRequested;
         report.GeneratedUtc = DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture);
         UpdateTotals(report);
-        WriteReports(outputDirectory, reportPath, htmlPath, request.NoHtml, report);
+        WriteReports(
+            outputDirectory,
+            reportPath,
+            htmlPath,
+            request.NoHtml,
+            report,
+            scenario.Recording is not null);
 
         progress?.Invoke(
             $"summary total={report.Totals.Total} passed={report.Totals.Passed} failed={report.Totals.Failed} "
-            + $"rendered={report.Totals.Rendered} noRender={report.Totals.NoRender}"
+            + $"rendered={report.Totals.Rendered} noRender={report.Totals.NoRender} "
+            + $"recorded={report.Totals.Recorded}"
             + (report.Canceled ? " canceled=true" : string.Empty));
         progress?.Invoke($"report={reportPath}");
         if (!request.NoHtml)
         {
             progress?.Invoke($"html={htmlPath}");
+        }
+
+        if (scenario.Recording is not null)
+        {
+            progress?.Invoke($"proofs={Path.Combine(outputDirectory, "proofs.md")}");
+            progress?.Invoke($"youtube={Path.Combine(outputDirectory, "youtube.json")}");
         }
 
         return report.Titles.Count > 0 && report.Titles.All(static title => title.Passed) && !report.Canceled
@@ -244,6 +271,7 @@ public sealed class RenderTestBatchRunner
         }
 
         _ = Directory.CreateDirectory(titleDirectory);
+        DeleteStaleVideos(Path.Combine(outputDirectory, "videos"), media.Slug);
         string shaderCache = Path.Combine(outputDirectory, "shader-cache", media.Slug);
         var title = new TitleTestReport
         {
@@ -280,6 +308,7 @@ public sealed class RenderTestBatchRunner
             titleDirectory,
             capturesRelative,
             shaderCache,
+            media.Slug,
             1,
             "primary",
             progress,
@@ -312,6 +341,7 @@ public sealed class RenderTestBatchRunner
                 titleDirectory,
                 capturesRelative,
                 shaderCache,
+                media.Slug,
                 2,
                 "retry",
                 progress,
@@ -351,6 +381,13 @@ public sealed class RenderTestBatchRunner
             title.Passed = title.Attempts.All(static attempt => attempt.Completed && !attempt.Faulted && attempt.Error is null);
         }
 
+        if (scenario.Recording is not null)
+        {
+            title.Passed = title.Passed
+                           && title.Attempts.Any(static attempt =>
+                               attempt.Recording is { Verified: true, Error: null });
+        }
+
         uint titleId = title.TitleId;
         if (titleId == 0)
         {
@@ -385,6 +422,7 @@ public sealed class RenderTestBatchRunner
         string titleDirectory,
         string capturesRelativeDirectory,
         string shaderCacheDirectory,
+        string mediaSlug,
         int attemptNumber,
         string kind,
         Action<string>? progress,
@@ -426,6 +464,9 @@ public sealed class RenderTestBatchRunner
             captures,
             capturesDirectory,
             capturesRelativeDirectory,
+            Path.Combine(outputDirectory, "videos"),
+            "videos",
+            mediaSlug,
             attemptNumber,
             kind,
             cancellationToken,
@@ -520,7 +561,22 @@ public sealed class RenderTestBatchRunner
             return "canceled";
         }
 
-        if (attempt.Faulted || attempt.ExitCode != 0 || attempt.Error is not null)
+        if (string.Equals(attempt.Stop, "recording-failed", StringComparison.Ordinal))
+        {
+            return "recording-failed";
+        }
+
+        if (attempt.Faulted || attempt.ExitCode != 0)
+        {
+            return string.Equals(attempt.Stop, "duration", StringComparison.Ordinal) ? "timeout" : "core-error";
+        }
+
+        if (attempt.Recording is { Error: not null })
+        {
+            return "recording-failed";
+        }
+
+        if (attempt.Error is not null)
         {
             return string.Equals(attempt.Stop, "duration", StringComparison.Ordinal) ? "timeout" : "core-error";
         }
@@ -528,6 +584,11 @@ public sealed class RenderTestBatchRunner
         if (!attempt.Completed)
         {
             return attempt.Stop is "duration" or "guest-frames" ? "timeout" : "core-error";
+        }
+
+        if (scenario.Recording is not null && attempt.Recording is not { Verified: true })
+        {
+            return "recording-failed";
         }
 
         if (!scenario.RequireRendered)
@@ -656,6 +717,7 @@ public sealed class RenderTestBatchRunner
             Captures = captures,
             Presses = [],
             RetryCaptures = [],
+            Recording = null,
         };
 
         progress?.Invoke($"dashboard baseline: capturing {captures.Count} dashboard frame(s)");
@@ -678,6 +740,7 @@ public sealed class RenderTestBatchRunner
             dashboardDirectory,
             capturesRelative,
             Path.Combine(outputDirectory, "shader-cache", "dashboard"),
+            "dashboard",
             1,
             "dashboard",
             progress,
@@ -785,23 +848,93 @@ public sealed class RenderTestBatchRunner
             {
                 totals.Rendered++;
             }
-            else if (title.Status is "black" or "boot" or "dashboard" or "no-capture" or "timeout")
+            else if (title.Status is "black" or "boot" or "dashboard" or "no-capture" or "timeout" or "recording-failed")
             {
                 totals.NoRender++;
+            }
+
+            if (title.Attempts.Any(static attempt =>
+                    attempt.Recording is { Verified: true, Error: null }))
+            {
+                totals.Recorded++;
             }
         }
 
         report.Totals = totals;
     }
 
-    private static void WriteReports(string outputDirectory, string reportPath, string htmlPath, bool noHtml, TestBatchReport report)
+    private static void WriteReports(
+        string outputDirectory,
+        string reportPath,
+        string htmlPath,
+        bool noHtml,
+        TestBatchReport report,
+        bool proofMode)
     {
-        _ = outputDirectory;
+        if (proofMode)
+        {
+            ProofTable.UpdateYouTubeTemplate(outputDirectory, report.Titles);
+            ProofTable.ApplyYouTubeLinks(report, ProofTable.LoadYouTubeLinks(outputDirectory));
+        }
+
         TestReportStore.WriteJson(reportPath, report);
         if (!noHtml)
         {
             TestReportHtml.Write(htmlPath, report);
         }
+
+        if (proofMode)
+        {
+            ProofTable.WriteMarkdown(outputDirectory, report);
+        }
+    }
+
+    private static void DeleteStaleVideos(string videoDirectory, string slug)
+    {
+        if (!Directory.Exists(videoDirectory))
+        {
+            return;
+        }
+
+        foreach (string file in Directory.EnumerateFiles(videoDirectory))
+        {
+            string name = Path.GetFileName(file);
+            if (!name.StartsWith(slug + ".", StringComparison.OrdinalIgnoreCase)
+                && !name.StartsWith(slug + "-attempt-", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            try
+            {
+                File.Delete(file);
+            }
+            catch (Exception exception) when (exception is IOException
+                                                  or UnauthorizedAccessException
+                                                  or NotSupportedException)
+            {
+                // A stale video is overwritten when the next recording starts.
+            }
+        }
+    }
+
+    private static string FormatRecordingSummary(TitleTestReport title)
+    {
+        foreach (TestAttemptReport attempt in title.Attempts)
+        {
+            if (attempt.Recording is not { Started: true } recording)
+            {
+                continue;
+            }
+
+            string size = recording.Bytes >= 1024 * 1024
+                ? (recording.Bytes / (1024.0 * 1024.0)).ToString("0.0", CultureInfo.InvariantCulture) + " MiB"
+                : (recording.Bytes / 1024.0).ToString("0.0", CultureInfo.InvariantCulture) + " KiB";
+            return $", video={recording.Path} {recording.Format}/{recording.Encoder} "
+                   + $"{recording.DurationSeconds.ToString("0.0", CultureInfo.InvariantCulture)}s {size}";
+        }
+
+        return string.Empty;
     }
 
     private static string DashboardSignature(TestScenario scenario, TestFirmwareFiles firmware)

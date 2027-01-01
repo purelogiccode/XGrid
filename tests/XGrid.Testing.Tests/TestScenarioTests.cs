@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using XGrid.Core.Xemu;
 using Xunit;
 
 namespace XGrid.Testing.Tests;
@@ -42,6 +43,146 @@ public sealed class TestScenarioTests : IDisposable
         Assert.Equal([45d, 60d], scenario.RetryCaptures.Select(static capture => capture.AtSeconds!.Value));
         Assert.True(scenario.RequireRendered);
         Assert.True(scenario.StopAfterLastCapture);
+    }
+
+    [Fact]
+    public void BuiltInGameplayProof_RecordsVideoAndScriptsInputs()
+    {
+        TestScenario scenario = TestScenario.Load("gameplay-proof");
+
+        Assert.Equal("gameplay-proof", scenario.Name);
+        Assert.NotNull(scenario.Recording);
+        Assert.Equal(18, scenario.Recording!.StartAtSeconds);
+        Assert.Equal(27, scenario.Recording.DurationSeconds);
+        Assert.Equal(60, scenario.Recording.Fps);
+        Assert.Equal(80, scenario.Recording.Quality);
+        Assert.Equal(RecordingEncoders.Auto, scenario.Recording.Encoder);
+        Assert.Equal(["47s", "49s"], scenario.Captures.Select(static capture => capture.Label), StringComparer.Ordinal);
+        Assert.NotEmpty(scenario.Presses);
+        Assert.True(scenario.RequireRendered);
+        Assert.True(scenario.StopAfterLastCapture);
+
+        TestScenario validated = scenario.WithOverrides(new TestRunRequest());
+        Assert.NotNull(validated.Recording);
+    }
+
+    [Fact]
+    public void CustomJsonScenario_ParsesRecordingSectionAndOverrides()
+    {
+        string path = Path.Combine(_root, "record.json");
+        File.WriteAllText(path, """
+            {
+              "name": "record-title",
+              "maxSeconds": 60,
+              "requireRendered": false,
+              "captures": [ { "label": "end", "atSeconds": 50 } ],
+              "recording": {
+                "startAtSeconds": 10,
+                "durationSeconds": 25,
+                "fps": 30,
+                "quality": 75,
+                "encoder": "SOFTWARE"
+              }
+            }
+            """);
+
+        TestScenario scenario = TestScenario.Load(path);
+
+        Assert.NotNull(scenario.Recording);
+        Assert.Equal(10, scenario.Recording!.StartAtSeconds);
+        Assert.Null(scenario.Recording.StartAtGuestFrame);
+        Assert.Equal(25, scenario.Recording.DurationSeconds);
+        Assert.Equal(30, scenario.Recording.Fps);
+        Assert.Equal(75, scenario.Recording.Quality);
+        Assert.Equal(RecordingEncoders.Software, scenario.Recording.Encoder);
+
+        TestScenario overridden = scenario.WithOverrides(new TestRunRequest
+        {
+            RecordingStartSeconds = 5,
+            RecordingDurationSeconds = 20,
+            RecordingFps = 24,
+            RecordingQuality = 50,
+            RecordingEncoder = "NVENC",
+        });
+
+        Assert.NotNull(overridden.Recording);
+        Assert.Equal(5, overridden.Recording!.StartAtSeconds);
+        Assert.Null(overridden.Recording.StartAtGuestFrame);
+        Assert.Equal(20, overridden.Recording.DurationSeconds);
+        Assert.Equal(24, overridden.Recording.Fps);
+        Assert.Equal(50, overridden.Recording.Quality);
+        Assert.Equal(RecordingEncoders.Nvenc, overridden.Recording.Encoder);
+    }
+
+    [Fact]
+    public void CustomJsonScenario_DisabledRecordingIsIgnored()
+    {
+        string path = Path.Combine(_root, "record-off.json");
+        File.WriteAllText(path, """
+            {
+              "name": "no-record",
+              "requireRendered": false,
+              "captures": [ { "atSeconds": 10 } ],
+              "recording": { "enabled": false, "startAtSeconds": 2 }
+            }
+            """);
+
+        TestScenario scenario = TestScenario.Load(path);
+
+        Assert.Null(scenario.Recording);
+    }
+
+    [Fact]
+    public void CustomJsonScenario_ParsesRecordingGuestFrameStart()
+    {
+        string path = Path.Combine(_root, "record-frame.json");
+        File.WriteAllText(path, """
+            {
+              "name": "frame-start",
+              "maxSeconds": 30,
+              "requireRendered": false,
+              "captures": [ { "atSeconds": 20 } ],
+              "recording": { "startAtGuestFrame": 600, "durationSeconds": 10 }
+            }
+            """);
+
+        TestScenario scenario = TestScenario.Load(path);
+
+        Assert.NotNull(scenario.Recording);
+        Assert.Null(scenario.Recording!.StartAtSeconds);
+        Assert.Equal(600, scenario.Recording.StartAtGuestFrame);
+    }
+
+    [Theory]
+    [InlineData("""{ "maxSeconds": 60, "requireRendered": false, "captures": [ { "atSeconds": 10 } ], "recording": { "startAtSeconds": 5, "durationSeconds": 30, "fps": 0 } }""")]
+    [InlineData("""{ "maxSeconds": 60, "requireRendered": false, "captures": [ { "atSeconds": 10 } ], "recording": { "startAtSeconds": 5, "durationSeconds": 30, "fps": 121 } }""")]
+    [InlineData("""{ "maxSeconds": 60, "requireRendered": false, "captures": [ { "atSeconds": 10 } ], "recording": { "startAtSeconds": 5, "durationSeconds": 30, "quality": 0 } }""")]
+    [InlineData("""{ "maxSeconds": 60, "requireRendered": false, "captures": [ { "atSeconds": 10 } ], "recording": { "startAtSeconds": 5, "durationSeconds": 30, "quality": 101 } }""")]
+    [InlineData("""{ "maxSeconds": 60, "requireRendered": false, "captures": [ { "atSeconds": 10 } ], "recording": { "startAtSeconds": 5, "durationSeconds": 30, "encoder": "bogus" } }""")]
+    [InlineData("""{ "maxSeconds": 60, "requireRendered": false, "captures": [ { "atSeconds": 10 } ], "recording": { "startAtSeconds": 5, "durationSeconds": 0.2 } }""")]
+    [InlineData("""{ "maxSeconds": 60, "requireRendered": false, "captures": [ { "atSeconds": 10 } ], "recording": { "startAtSeconds": 5, "durationSeconds": 30, "startAtGuestFrame": 100 } }""")]
+    [InlineData("""{ "maxSeconds": 60, "requireRendered": false, "captures": [ { "atSeconds": 10 } ], "recording": { "startAtSeconds": 40, "durationSeconds": 30 } }""")]
+    [InlineData("""{ "maxSeconds": 60, "requireRendered": false, "captures": [ { "atSeconds": 10 } ], "recording": { "startAtGuestFrame": 0, "durationSeconds": 10 } }""")]
+    [InlineData("""{ "maxSeconds": 20, "requireRendered": false, "captures": [ { "atSeconds": 10 } ], "recording": { "startAtGuestFrame": 100, "durationSeconds": 30 } }""")]
+    public void InvalidRecordingScenario_IsRejected(string json)
+    {
+        string path = Path.Combine(_root, "bad-record-" + Guid.NewGuid().ToString("N") + ".json");
+        File.WriteAllText(path, json);
+
+        Assert.Throws<ScenarioException>(() => TestScenario.Load(path));
+    }
+
+    [Fact]
+    public void RecordingOverrides_AreValidated()
+    {
+        Assert.Throws<ScenarioException>(() => TestScenario.GameplayProof.WithOverrides(
+            new TestRunRequest { RecordingFps = 0 }));
+        Assert.Throws<ScenarioException>(() => TestScenario.GameplayProof.WithOverrides(
+            new TestRunRequest { RecordingQuality = 101 }));
+        Assert.Throws<ScenarioException>(() => TestScenario.GameplayProof.WithOverrides(
+            new TestRunRequest { RecordingEncoder = "bogus" }));
+        Assert.Throws<ScenarioException>(() => TestScenario.GameplayProof.WithOverrides(
+            new TestRunRequest { RecordingStartSeconds = 60, RecordingDurationSeconds = 30 }));
     }
 
     [Fact]
@@ -145,6 +286,9 @@ public sealed class TestScenarioTests : IDisposable
 
         Assert.Throws<ScenarioException>(() => TestScenario.RenderSmoke.WithOverrides(new TestRunRequest { SurfaceScale = 9 }));
         Assert.Throws<ScenarioException>(() => TestScenario.RenderSmoke.WithOverrides(new TestRunRequest { MaxSeconds = 0 }));
+        ScenarioException noRecording = Assert.Throws<ScenarioException>(
+            () => TestScenario.Load("gameplay-proof").WithOverrides(new TestRunRequest { Renderer = "D3D11" }));
+        Assert.Contains("renderer", noRecording.Message, StringComparison.OrdinalIgnoreCase);
     }
 
     [Theory]

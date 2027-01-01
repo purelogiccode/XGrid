@@ -6,8 +6,9 @@ the run counts published frames for scripts and benchmarks.
 
 The portable bundle and installer include `XGrid.Cli.exe` beside `XGrid.exe`.
 It shares the same core and version and provides `test` for scripted render
-test batches plus `boot`, `disc title|browse`, `fatx`, `xdvdfs`, `xbe`,
-`sector` and the Chihiro converters for automation and media checks.
+test batches, `record` for headless gameplay proof recordings, plus `boot`,
+`disc title|browse`, `fatx`, `xdvdfs`, `xbe`, `sector` and the Chihiro
+converters for automation and media checks.
 
 Texture dumps and replacement packs work in headless runs too: when the title's
 `texture-packs/<TITLEID>/selected.json` has `"dump": true`, both cores write
@@ -19,8 +20,8 @@ Headless, benchmark and scripted runs work with either core. Core2 uses the same
 counters-only shared header and frame counter while keeping its `Console2`
 window hidden, with screenshots through its own capture path. A Core2 manifest
 without `headless` (an older build) is still rejected by
-`XGrid.exe --headless`/`--benchmark` and `XGrid.Cli test` before launch with exit
-code `2` and a clear unsupported-core message.
+`XGrid.exe --headless`/`--benchmark`, `XGrid.Cli test` and `XGrid.Cli record`
+before launch with exit code `2` and a clear unsupported-core message.
 
 ## Examples
 
@@ -125,21 +126,55 @@ XGrid.Cli.exe test --disc "D:\Games\Halo.iso" --scenario render-smoke --out D:\X
 
 The built-in `render-smoke` scenario uses OpenGL 1x nearest, no audio, captures
 at 20s and 30s and retries at 45s/60s in a fresh hidden core run when needed.
-Each title gets an isolated scratch copy of the EEPROM and hard disk. The
-dashboard baseline is captured once per output folder and cached. Use `--resume`
-to reuse completed results, `--rerun-failed`, `--fail-fast`, `--no-dashboard`,
-`--no-html`, `--keep-scratch`, and the same `--core`, `--data-dir`, firmware,
-renderer, scale, filtering and audio overrides as a headless run.
+Primary-core scripted runs skip the console startup animation so titles reach
+their menus sooner. Each title gets an isolated scratch copy of the EEPROM and
+hard disk.
+The dashboard baseline is captured once per output folder and cached. Use
+`--resume` to reuse completed results, `--rerun-failed`, `--fail-fast`,
+`--no-dashboard`, `--no-html`, `--keep-scratch`, and the same `--core`,
+`--data-dir`, firmware, renderer, scale, filtering and audio overrides as a
+headless run.
 
 Custom JSON scenarios define `captures` (`atSeconds` or `atGuestFrame`),
 `presses` (`button`, `atSeconds`/`atGuestFrame`, `holdMs`, `pad`) and
 `retryCaptures`. Statuses are `rendered`, `dashboard`, `boot`, `black`,
-`no-capture`, `timeout`, `core-error`, `canceled` or `captured`
-(`requireRendered: false`). A render pass means a core screenshot was non-black,
-not the boot animation and not the dashboard; it is not a playability rating.
-Exit codes: `0` all passed, `1` failure or canceled, `2` invalid configuration.
+`no-capture`, `timeout`, `core-error`, `recording-failed`, `canceled` or
+`captured` (`requireRendered: false`). A render pass means a core screenshot was
+non-black, not the boot animation and not the dashboard; it is not a
+playability rating. Exit codes: `0` all passed, `1` failure or canceled, `2`
+invalid configuration.
 
-Full details: [Command line and headless](https://github.com/purelogiccode/XGrid/blob/master/docs/guides/headless.md).
+## Gameplay proof recordings
+
+`XGrid.Cli record` records one proof video per title headlessly through the
+core's own recorder. No Avalonia window or visible game window is shown: the
+core runs hidden, encodes its own picture and audio, and only receives the path
+and settings. The built-in `gameplay-proof` scenario drives scripted input,
+records from 18s to 45s and captures core screenshots at 47s and 49s.
+
+```text
+XGrid.Cli.exe record --folder "E:\Microsoft Xbox" --out D:\XGridProofs\all --resume
+XGrid.Cli.exe record --disc "D:\Games\Halo.iso" --out D:\XGridProofs\halo --encoder nvenc
+XGrid.Cli.exe record --disc "D:\Games\Halo.chd" --out D:\XGridProofs\core2 ^
+  --core core\dist\xgrid2\XGridCore2.exe --renderer VULKAN
+```
+
+Recording overrides are `--encoder`, `--record-fps`, `--record-quality`,
+`--record-start` and `--record-seconds`; inputs, batch controls, firmware and
+graphics overrides match `test`. Output adds `proofs.md` (title table with
+result, video link, duration, encoder, core and YouTube columns),
+`youtube.json` (optional slug/title-ID to URL mapping), `videos/<slug>.mp4|avi`
+and per-attempt recording metadata in `report.json` (including the core flavor,
+executable and version). A title is `Playable` when its recording is verified
+and at least one screenshot is rendered; watch the video before publishing.
+Core2 records MJPEG AVI with a header rate matching the measured capture
+duration and shares one capture path with screenshots, so custom Core2
+scenarios should keep captures outside the recording window. Fill in
+`youtube.json` and run again with `--resume` to refresh the table without
+re-recording.
+
+Full details: [Command line and headless](https://github.com/purelogiccode/XGrid/blob/master/docs/guides/headless.md)
+and [Video recording](https://github.com/purelogiccode/XGrid/blob/master/docs/guides/recording.md).
 
 ## Output and exit codes
 

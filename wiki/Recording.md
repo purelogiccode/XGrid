@@ -23,10 +23,23 @@ The toolbar **Record** button changes to **Stop** while recording.
 
 The secondary xbased core (Core2) also records: it captures its game picture as
 MJPEG AVI 1.0 with 48 kHz stereo PCM audio through the same `RECORD` commands,
-and its manifest advertises `recording`. The Core2 recording settings offer
-MJPEG AVI and keep the frame-rate and quality controls; Record, F9 and the
-recordings folder work the same way. Core2 input recording, TAS studio and
-`FRAME HASH` are separate supported features.
+and its manifest advertises `recording`. Its AVI header rate follows the
+measured capture duration, so slower captures still play at real-time speed and
+stay aligned with the audio. The Core2 recording settings offer MJPEG AVI and
+keep the frame-rate and quality controls; Record, F9 and the recordings folder
+work the same way. Core2 input recording, TAS studio and `FRAME HASH` are
+separate supported features.
+
+## Headless proof recordings
+
+`XGrid.Cli record` uses the same core recorder without opening the shell or a
+visible game window. A batch records one proof video per title with scripted
+input and core-written screenshots, then writes `proofs.md` with a title table
+that links each video and records the core, encoder and duration, plus
+`report.json`, `report.html` and an optional `youtube.json` link mapping. The
+JSON report records each recording's core flavor, executable name, path and
+version. See [Headless and command line](Headless#gameplay-proof-recordings)
+for options and output layout.
 
 ## Settings
 

@@ -3705,6 +3705,26 @@ static void test_record_module(void)
         CHECK(video_chunks == 3);
         CHECK(audio_chunks >= 1);
         CHECK(test_has_bytes(data, length, "MJPG"));
+        uint32_t scale = 0;
+        uint32_t rate = 0;
+        for (size_t i = 0; i + 36 <= length; i++) {
+            if (memcmp(data + i, "strh", 4) == 0 &&
+                memcmp(data + i + 8, "vids", 4) == 0) {
+                const uint8_t *field = data + i + 28;
+                scale = (uint32_t)field[0] |
+                        ((uint32_t)field[1] << 8) |
+                        ((uint32_t)field[2] << 16) |
+                        ((uint32_t)field[3] << 24);
+                field = data + i + 32;
+                rate = (uint32_t)field[0] |
+                       ((uint32_t)field[1] << 8) |
+                       ((uint32_t)field[2] << 16) |
+                       ((uint32_t)field[3] << 24);
+                break;
+            }
+        }
+        CHECK(scale == 1000);
+        CHECK(rate >= 12047 && rate <= 12049);
         free(data);
     }
 

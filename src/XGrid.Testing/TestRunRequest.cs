@@ -8,6 +8,12 @@ namespace XGrid.Testing;
 /// </summary>
 public sealed class TestRunRequest
 {
+    /// <summary>Built-in render smoke scenario name.</summary>
+    public const string RenderSmokeScenario = "render-smoke";
+
+    /// <summary>Built-in gameplay proof recording scenario name.</summary>
+    public const string GameplayProofScenario = "gameplay-proof";
+
     /// <summary>Gets the disc images named explicitly on the command line.</summary>
     public List<string> Discs { get; } = [];
 
@@ -21,7 +27,7 @@ public sealed class TestRunRequest
     public string OutputDirectory { get; set; } = string.Empty;
 
     /// <summary>Gets or sets the scenario name (<c>render-smoke</c>) or a JSON scenario file.</summary>
-    public string Scenario { get; set; } = TestScenario.BuiltInName;
+    public string Scenario { get; set; } = RenderSmokeScenario;
 
     /// <summary>Gets or sets the shell data folder used only to read saved firmware paths.</summary>
     public string? DataDirectory { get; set; }
@@ -82,4 +88,22 @@ public sealed class TestRunRequest
 
     /// <summary>Gets or sets the dashboard perceptual-hash Hamming distance treated as the same picture.</summary>
     public int DashboardDistance { get; set; } = 8;
+
+    /// <summary>Gets or sets a value indicating whether the selected scenario must record a video.</summary>
+    public bool RequireRecording { get; set; }
+
+    /// <summary>Gets or sets a recording frame-rate override (1 to 120).</summary>
+    public int? RecordingFps { get; set; }
+
+    /// <summary>Gets or sets a recording quality override (1 to 100).</summary>
+    public int? RecordingQuality { get; set; }
+
+    /// <summary>Gets or sets a recording encoder preference override.</summary>
+    public string? RecordingEncoder { get; set; }
+
+    /// <summary>Gets or sets a recording start-time override in seconds.</summary>
+    public double? RecordingStartSeconds { get; set; }
+
+    /// <summary>Gets or sets a recording duration override in seconds.</summary>
+    public double? RecordingDurationSeconds { get; set; }
 }

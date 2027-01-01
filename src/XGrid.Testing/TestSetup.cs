@@ -661,7 +661,7 @@ internal static class TestLaunchPlanner
             AudioWavPath = string.Equals(audio, "wav", StringComparison.Ordinal)
                 ? Path.Combine(scratch.WorkDirectory, "audio.wav")
                 : string.Empty,
-            SkipBootAnimation = false,
+            SkipBootAnimation = true,
             ShowMenuBar = false,
             DisplaySinkName = XemuDisplaySink.CreateName(),
             DisplaySinkCountersOnly = true,

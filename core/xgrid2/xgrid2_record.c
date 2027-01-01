@@ -57,13 +57,17 @@ typedef struct Xgrid2Avi {
     int64_t riff_size_pos;
     int64_t movi_size_pos;
     int64_t movi_data_start;
+    int64_t avih_usec_pos;
     int64_t avih_total_frames_pos;
     int64_t avih_max_bytes_pos;
     int64_t avih_suggested_pos;
+    int64_t strh_scale_pos;
+    int64_t strh_rate_pos;
     int64_t strh_length_pos;
     int64_t strh_suggested_pos;
     int64_t audio_length_pos;
     int64_t audio_suggested_pos;
+    uint64_t duration_us;
     Xgrid2AviIndexEntry *index;
     size_t index_count;
     size_t index_capacity;
@@ -86,6 +90,8 @@ static char g_audio_path[RECORD_PATH_MAX + 32];
 static char g_frame_path[RECORD_FRAME_PATH_MAX];
 static uint64_t g_capture_deadline_ns;
 static uint64_t g_next_due_ns;
+static uint64_t g_first_frame_ns;
+static uint64_t g_last_tick_ns;
 static char g_error[512];
 static Xgrid2Avi g_avi;
 
@@ -284,6 +290,7 @@ static bool avi_open_locked(const char *path, int width, int height, int fps,
 
     avi_put_fourcc(avi, "avih");
     avi_put_u32(avi, 56);
+    avi->avih_usec_pos = avi_here(avi);
     avi_put_u32(avi, (uint32_t)(1000000 / fps));
     avi->avih_max_bytes_pos = avi_here(avi);
     avi_put_u32(avi, 0);
@@ -315,7 +322,9 @@ static bool avi_open_locked(const char *path, int width, int height, int fps,
     avi_put_u16(avi, 0);
     avi_put_u16(avi, 0);
     avi_put_u32(avi, 0);
+    avi->strh_scale_pos = avi_here(avi);
     avi_put_u32(avi, 1);
+    avi->strh_rate_pos = avi_here(avi);
     avi_put_u32(avi, (uint32_t)fps);
     avi_put_u32(avi, 0);
     avi->strh_length_pos = avi_here(avi);
@@ -542,8 +551,31 @@ static bool avi_close_locked(void)
         avi_patch_u32(avi, avi->strh_suggested_pos, avi->max_frame);
         avi_patch_u32(avi, avi->audio_length_pos, avi->audio_frames);
         avi_patch_u32(avi, avi->audio_suggested_pos, avi->audio_max_chunk);
+        double effective_fps = (double)avi->fps;
+        if (avi->duration_us > 0 && avi->frame_count > 0) {
+            const double rate_double =
+                (double)avi->frame_count * 1000000000.0 /
+                (double)avi->duration_us;
+            uint32_t rate = rate_double >= (double)UINT32_MAX
+                                ? UINT32_MAX
+                                : (uint32_t)llround(rate_double);
+            if (rate == 0) {
+                rate = 1;
+            }
+            uint32_t usec =
+                (uint32_t)((avi->duration_us + avi->frame_count / 2u) /
+                           avi->frame_count);
+            if (usec == 0) {
+                usec = 1;
+            }
+            avi_patch_u32(avi, avi->avih_usec_pos, usec);
+            avi_patch_u32(avi, avi->strh_scale_pos, 1000u);
+            avi_patch_u32(avi, avi->strh_rate_pos, rate);
+            effective_fps = (double)avi->frame_count * 1000000.0 /
+                            (double)avi->duration_us;
+        }
         const uint64_t max_bytes =
-            (uint64_t)avi->max_frame * (uint64_t)avi->fps +
+            (uint64_t)((double)avi->max_frame * effective_fps) +
             (uint64_t)XGRID2_RECORD_AUDIO_RATE * 4u;
         avi_patch_u32(avi, avi->avih_max_bytes_pos,
                       max_bytes > UINT32_MAX ? UINT32_MAX
@@ -587,10 +619,17 @@ static bool mux_audio_locked(void)
         return true;
     }
     const size_t source_frames = (size_t)(bytes / 4);
-    const uint64_t expected64 =
-        ((uint64_t)avi->frame_count * XGRID2_RECORD_AUDIO_RATE +
-         (uint64_t)avi->fps / 2u) /
-        (uint64_t)avi->fps;
+    uint64_t expected64;
+    if (avi->duration_us > 0) {
+        expected64 =
+            (avi->duration_us * XGRID2_RECORD_AUDIO_RATE + 500000u) /
+            1000000u;
+    } else {
+        expected64 =
+            ((uint64_t)avi->frame_count * XGRID2_RECORD_AUDIO_RATE +
+             (uint64_t)avi->fps / 2u) /
+            (uint64_t)avi->fps;
+    }
     if (expected64 == 0 || expected64 > UINT32_MAX) {
         fclose(source);
         return true;
@@ -728,13 +767,17 @@ static void remove_temp_files_locked(void)
     }
 }
 
-static void finalize_locked(void)
+static void finalize_locked(uint64_t now_ns)
 {
     if (g_audio_started) {
         if (g_ops.audio_stop != NULL) {
             g_ops.audio_stop(g_ops_context);
         }
         g_audio_started = false;
+    }
+    if (g_avi.frame_count > 0 && g_first_frame_ns > 0 &&
+        now_ns > g_first_frame_ns) {
+        g_avi.duration_us = (now_ns - g_first_frame_ns) / 1000u;
     }
     if (g_avi.file != NULL) {
         if (!mux_audio_locked() && g_error[0] == '\0') {
@@ -748,6 +791,8 @@ static void finalize_locked(void)
     g_capture_in_flight = false;
     g_audio_started = false;
     g_next_due_ns = 0;
+    g_first_frame_ns = 0;
+    g_last_tick_ns = 0;
     g_audio_path[0] = '\0';
 }
 
@@ -849,7 +894,7 @@ void xgrid2_record_shutdown(void)
         release_capture_locked();
     }
     if (g_stopping || g_avi.file != NULL || g_audio_started) {
-        finalize_locked();
+        finalize_locked(g_last_tick_ns);
     }
     g_path[0] = '\0';
     g_frame_path[0] = '\0';
@@ -907,6 +952,8 @@ bool xgrid2_record_start(const char *path, int fps, int quality,
     g_audio_started = false;
     g_capture_deadline_ns = 0;
     g_next_due_ns = 0;
+    g_first_frame_ns = 0;
+    g_last_tick_ns = 0;
     pthread_mutex_unlock(&g_record_lock);
     return true;
 }
@@ -956,6 +1003,7 @@ void xgrid2_record_tick(uint64_t now_ns)
         pthread_mutex_unlock(&g_record_lock);
         return;
     }
+    g_last_tick_ns = now_ns;
 
     if (g_capture_in_flight) {
         char why[160] = "";
@@ -975,11 +1023,14 @@ void xgrid2_record_tick(uint64_t now_ns)
                 return;
             }
         } else if (result > 0) {
+            const uint32_t frames_before = g_avi.frame_count;
             const bool appended = append_captured_frame_locked();
             remove(g_frame_path);
             release_capture_locked();
             if (!appended) {
                 fail_recording_locked();
+            } else if (frames_before == 0) {
+                g_first_frame_ns = now_ns;
             }
         } else {
             record_set_error("%s",
@@ -1015,7 +1066,7 @@ void xgrid2_record_tick(uint64_t now_ns)
     }
 
     if (g_stopping && !g_capture_in_flight) {
-        finalize_locked();
+        finalize_locked(now_ns);
     }
     pthread_mutex_unlock(&g_record_lock);
 }

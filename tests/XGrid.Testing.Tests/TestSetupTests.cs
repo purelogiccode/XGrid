@@ -213,6 +213,7 @@ public sealed class TestSetupTests : IDisposable
         Assert.False(launch.StatsOverlay);
         Assert.Equal(scratch.WorkDirectory, launch.WorkingDirectory);
         Assert.Equal(scratch.ScreenshotDirectory, launch.ScreenshotDirectory);
+        Assert.True(launch.SkipBootAnimation);
     }
 
     [Fact]
