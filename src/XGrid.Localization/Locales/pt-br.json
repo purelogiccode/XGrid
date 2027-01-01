@@ -2,6 +2,7 @@
   "locale": "pt-br",
   "displayName": "Português (Brasil)",
   "strings": {
+    "ui.use_recommended_core": "Usar o núcleo recomendado",
     "ui.auto_follows_the_region_ntsc_m_ntsc_j_or_pal_i_pal_m_is_available_for_brazil": "Automático segue a região (NTSC-M, NTSC-J ou PAL-I). PAL-M está disponível para o Brasil.",
     "ui.auto_follows_the_xgrid_ui_language": "Automático segue o idioma da interface do XGrid.",
     "ui.auto_reads_the_game_s_xbe_certificate_and_keeps_the_eeprom_s_existing_region": "Automático lê o certificado XBE do jogo e mantém a região existente da EEPROM quando não há um disco legível.",

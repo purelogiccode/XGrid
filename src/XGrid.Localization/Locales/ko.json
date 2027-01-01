@@ -2,6 +2,7 @@
   "locale": "ko",
   "displayName": "한국어",
   "strings": {
+    "ui.use_recommended_core": "권장 코어 사용",
     "ui.auto_follows_the_region_ntsc_m_ntsc_j_or_pal_i_pal_m_is_available_for_brazil": "자동은 지역(NTSC-M, NTSC-J 또는 PAL-I)을 따릅니다. 브라질용 PAL-M도 선택할 수 있습니다.",
     "ui.auto_follows_the_xgrid_ui_language": "자동은 XGrid UI 언어를 따릅니다.",
     "ui.auto_reads_the_game_s_xbe_certificate_and_keeps_the_eeprom_s_existing_region": "자동은 게임의 XBE 인증서를 읽고 읽을 수 있는 디스크가 없으면 EEPROM의 기존 지역을 유지합니다.",

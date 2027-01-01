@@ -2,6 +2,7 @@
   "locale": "ja",
   "displayName": "日本語",
   "strings": {
+    "ui.use_recommended_core": "推奨コアを使用",
     "ui.auto_follows_the_region_ntsc_m_ntsc_j_or_pal_i_pal_m_is_available_for_brazil": "自動では地域 (NTSC-M、NTSC-J、PAL-I) に従います。ブラジル向けに PAL-M も選択できます。",
     "ui.auto_follows_the_xgrid_ui_language": "自動では XGrid の UI 言語に従います。",
     "ui.auto_reads_the_game_s_xbe_certificate_and_keeps_the_eeprom_s_existing_region": "自動ではゲームの XBE 証明書を読み取り、読み取り可能なディスクがない場合は EEPROM の既存の地域を保持します。",

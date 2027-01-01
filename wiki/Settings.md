@@ -342,7 +342,9 @@ leaves the other flags inherited. The **Effective** tab explains the
 configuration the core receives and can compare it with the global one. An
 optional **Input profile** replaces the bindings, player assignment, dead zones,
 trigger threshold, inversion and stick swap for that title. Curated best-core
-suggestions appear as notes only and never override an explicit choice. An
+suggestions appear as notes with **Use recommended core** to select that Core
+value in the draft; the suggestion never overrides an explicit choice until you
+apply it. An
 override the selected core cannot honour falls back to inherit. When Core2
 changes the running program in place (a dashboard launch or guest relaunch),
 the shell applies the matching title's live-tunable input profile and

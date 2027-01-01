@@ -918,8 +918,10 @@ per-user Windows installers and the Apple Silicon DMG.
       nine titles from the failed-title revisit plus NBA Inside Drive 2004 beta
       and NFL Fever 2004 from the follow-up are in `CoreRecommendationCatalog`
       with title IDs, Core2 suggestions and reasons; `CoreSelectionTests` pins
-      all eleven lookups, and the suggestions remain non-binding. Shell launch
-      checks are covered by the existing per-title override/tuning tests.
+      all eleven lookups, and the suggestions remain non-binding. The per-title
+      tuning recommendation card has a **Use recommended core** button that
+      fills the draft's Core row only when clicked. Shell launch checks are
+      covered by the existing per-title override/tuning tests.
 - [ ] **Publish Core2 gallery data.** Decide whether to publish a separate
       Core2 render column; keep the primary-core gallery counts unchanged unless
       the primary core is rescanned.

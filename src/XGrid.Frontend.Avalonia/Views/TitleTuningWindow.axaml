@@ -43,6 +43,10 @@
                 <TextBlock Text="{Binding RecommendationHeading}" Classes="label" />
                 <TextBlock Text="{Binding RecommendationText}" Classes="body" TextWrapping="Wrap" />
                 <TextBlock Text="{Binding RecommendationNote}" Classes="hint" TextWrapping="Wrap" />
+                <Button Content="Use recommended core"
+                        Command="{Binding ApplyRecommendedCoreCommand}"
+                        HorizontalAlignment="Left"
+                        ToolTip.Tip="Use recommended core" />
               </StackPanel>
             </Border>
             <ItemsControl ItemsSource="{Binding Graphics.Groups}">

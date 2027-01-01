@@ -373,8 +373,9 @@ Per-title overrides:
   when the Core row changes. A saved renderer the selected core does not offer
   falls back to inherit instead of being applied.
 - When the built-in curated best-core list has a suggestion for the title, the
-  dialog shows its core and reason as a note only. The suggestion never replaces
-  an explicit Core choice or the global selection.
+  dialog shows its core and reason with **Use recommended core** to select that
+  Core value in the draft. The suggestion never replaces an explicit Core choice
+  or the global selection until you apply it.
 - **Effective** explains the configuration the core receives for the title.
   Turn on **Compare with global** to see only the changed values, and copy the
   text with **Copy effective settings**.

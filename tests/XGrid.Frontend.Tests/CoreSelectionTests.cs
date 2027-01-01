@@ -328,6 +328,44 @@ public sealed class CoreSelectionTests : IDisposable
     }
 
     [Fact]
+    public void TitleTuningAppliesTheRecommendedCoreOnlyWhenRequested()
+    {
+        var sample = new CoreRecommendation(
+            0x4D530002u,
+            "Halo",
+            CoreCapabilities.CoreXBased,
+            "Verified on the secondary core.");
+        var title = new TitleOverride();
+        var global = new EmulatorSettings { CoreSelection = EmulatorSettings.CoreSelectionPrimary };
+        var tuning = new TitleTuningViewModel(
+            "Halo",
+            "title:4D530002",
+            title,
+            global,
+            ["VULKAN"],
+            preview: null,
+            pulse: null,
+            recommendation: sample);
+        var without = new TitleTuningViewModel(
+            "Halo",
+            "title:4D530002",
+            new TitleOverride(),
+            global,
+            ["VULKAN"],
+            preview: null,
+            pulse: null);
+
+        Assert.Null(title.Core);
+        Assert.True(tuning.ApplyRecommendedCoreCommand.CanExecute(null));
+        Assert.False(without.ApplyRecommendedCoreCommand.CanExecute(null));
+
+        tuning.ApplyRecommendedCoreCommand.Execute(null);
+
+        Assert.Equal(CoreCapabilities.CoreXBased, title.Core);
+        Assert.Equal(CoreCapabilities.CoreXBased, tuning.Build().Core);
+    }
+
+    [Fact]
     public void ChangingTheCoreUpdatesRendererChoicesAndDropsUnsupportedSelections()
     {
         var title = new TitleOverride

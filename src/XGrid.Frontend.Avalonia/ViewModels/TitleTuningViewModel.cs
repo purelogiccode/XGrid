@@ -63,6 +63,9 @@ public sealed class TitleTuningViewModel : ObservableObject
         Input = new TitleInputEditorViewModel(value, global.Input);
         Test = new InputTestViewModel(preview, pulse);
         ResetAllCommand = new RelayCommand(ResetAll);
+        ApplyRecommendedCoreCommand = new RelayCommand(
+            ApplyRecommendedCore,
+            () => _recommendation is not null);
     }
 
     /// <summary>Gets the title name or file name.</summary>
@@ -82,6 +85,9 @@ public sealed class TitleTuningViewModel : ObservableObject
 
     /// <summary>Gets the command that clears every per-title override.</summary>
     public IRelayCommand ResetAllCommand { get; }
+
+    /// <summary>Gets the command that selects the curated recommended core in the draft.</summary>
+    public IRelayCommand ApplyRecommendedCoreCommand { get; }
 
     /// <summary>Gets a value indicating whether a curated core suggestion exists.</summary>
     public bool HasRecommendation => _recommendation is not null;
@@ -167,5 +173,29 @@ public sealed class TitleTuningViewModel : ObservableObject
         _value.Input = null;
         _value.Normalize();
         RefreshSummary();
+    }
+
+    private void ApplyRecommendedCore()
+    {
+        if (_recommendation is not { } recommendation)
+        {
+            return;
+        }
+
+        TitleFieldRow? core = Graphics.Find("core");
+        if (core is null)
+        {
+            return;
+        }
+
+        foreach (KeyedOption option in core.Options)
+        {
+            if (string.Equals(option.Key, recommendation.Core, StringComparison.OrdinalIgnoreCase))
+            {
+                core.SelectedOption = option;
+                RefreshSummary();
+                return;
+            }
+        }
     }
 }
