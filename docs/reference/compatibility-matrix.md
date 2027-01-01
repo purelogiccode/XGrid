@@ -350,12 +350,14 @@ clears `g_pDevice` (`0x220af8`). The title ignores the failure and calls
 primary xemu core fails the same way under the same configuration (`eax =
 0x80004005` at `0x38273` through its gdbstub), so this is a title bug, not an
 xbased kernel gap. Patch 0043 reports the 480p flag on for title ID
-`0x4947800E` when the AV pack is HDTV, so Core2's default launch creates the
-progressive 640x480 mode and renders the legal, publisher and intro frames
-through 15 s instead of crashing. The shell launch planner applies the same
-title-scoped 480p default when the AV pack is HDTV, so the primary core also
+`0x4947800E` when the AV pack is HDTV and the stored 480p flag is
+automatic/off, so Core2's default launch creates the progressive 640x480 mode
+and renders the legal, publisher and intro frames through 15 s instead of
+crashing. The shell launch planner applies the same title-scoped 480p default
+when the AV pack is HDTV and 480p is left auto, so the primary core also
 renders the intro through XGrid's default launch (487 guest frames at ~55 fps
-in 11 s; the 6 s screenshot shows the intro chamber). Direct core launches
+in 11 s; the 6 s screenshot shows the intro chamber). An explicit 480p on/off
+choice is respected by both paths. Direct core launches
 without the shell default still need the explicit per-title 480p override or
 the standard/composite AV pack. The CHD and its extracted XBE are valid.
 

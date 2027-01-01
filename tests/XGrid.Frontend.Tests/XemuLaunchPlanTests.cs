@@ -878,7 +878,17 @@ public sealed class XemuLaunchPlanTests : IDisposable
             480,
             Path.Combine(_root, "work"),
             gameTitleId: 0x4947800Eu);
-        Assert.Equal(EepromSettings.FlagOn, explicitOff.EepromVideo480p);
+        Assert.Equal(EepromSettings.FlagOff, explicitOff.EepromVideo480p);
+
+        settings.Eeprom.Video480p = EepromSettings.FlagOn;
+        XemuLaunchSettings explicitOn = XemuLaunchPlan.Create(
+            settings,
+            null,
+            640,
+            480,
+            Path.Combine(_root, "work"),
+            gameTitleId: 0x4947800Eu);
+        Assert.Equal(EepromSettings.FlagOn, explicitOn.EepromVideo480p);
     }
 
     [Fact]

@@ -12,9 +12,11 @@
 ## Change
 
 - For title ID `0x4947800E` (Magic: The Gathering - Battlegrounds demo/retail)
-  when the AV pack is HDTV and the 480p flag is off, report the 480p flag in the
-  firmware EEPROM video flags for this boot only. Other titles and other AV
-  packs are unchanged.
+  when the AV pack is HDTV, the 480p flag is automatic/off in the stored
+  EEPROM, and the launch did not explicitly set 480p (or legacy video flags),
+  report the 480p flag in the firmware EEPROM video flags for this boot only.
+  An explicit 480p on/off choice, other titles and other AV packs are
+  unchanged.
 - With the flag on, D3D exposes the progressive 640x480 mode, the title enters
   its legal/publisher intro and renders frames instead of crashing.
 

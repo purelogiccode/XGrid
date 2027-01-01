@@ -568,7 +568,8 @@ public static class XemuLaunchPlan
     private static string ResolveEepromVideo480p(EmulatorSettings settings, uint gameTitleId)
     {
         if (gameTitleId == MagicBattlegroundsTitleId
-            && string.Equals(settings.Graphics.AvPack, "hdtv", StringComparison.Ordinal))
+            && string.Equals(settings.Graphics.AvPack, "hdtv", StringComparison.Ordinal)
+            && string.Equals(settings.Eeprom.Video480p, EepromSettings.FlagAuto, StringComparison.Ordinal))
         {
             return EepromSettings.FlagOn;
         }

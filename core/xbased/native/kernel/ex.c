@@ -752,6 +752,8 @@ static uint8_t *eeprom(NcKernel *k)
                    k->title_id);
         }
         if (title_needs_480p(k->title_id) && av_pack() == NC_AV_PACK_HDTV &&
+            g_video_flags < 0 &&
+            !(g_profile.video_flags_mask & NC_CONSOLE_FLAG_480P) &&
             !(nc_rd32(g_eeprom + 0x94) & NC_VIDEO_480P)) {
             nc_wr32(g_eeprom + 0x94, nc_rd32(g_eeprom + 0x94) | NC_VIDEO_480P);
             nc_log("xbased-native", "ex: 480p on for %08x: its progressive 640x480 mode needs it",
