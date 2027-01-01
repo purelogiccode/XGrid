@@ -40,7 +40,9 @@ Drive 2004 beta) and an NFL Fever volume-info quirk, bringing Core2 to
 damaged disc/XBE images (including Monster Garage's malformed XDVDFS), Magic's
 title-side progressive-mode bug (enable 480p or use the standard AV pack),
 Star Wars - The Clone Wars & Tetris Worlds's missing dashboard/font HDD
-prerequisite, and Metal Gear Solid 2 beta staying black. The published gallery
+prerequisite, and the Metal Gear Solid 2 two-disc beta's Disc 1 image lacking
+the companion `DISC2_*` data set its startup loader opens (retail single-disc
+Substance with both sets renders on Core2). The published gallery
 remains the primary-core record; see the
 [failed-title Core2 revisit](https://github.com/purelogiccode/XGrid/blob/master/docs/reference/compatibility-matrix.md#failed-title-core2-revisit-2026-12-31)
 and

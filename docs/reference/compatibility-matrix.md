@@ -319,8 +319,9 @@ kept locally under the ignored `wt-data/compat-revisit/` tree.
 ## Core2 crash follow-up (2027-01-01)
 
 The five Core2 guest exceptions or relaunch failures from the 2026-12-31
-revisit were followed up with the diagnostic Core2 build and the current core.
-All five CHDs still pass `chdman verify` (raw and overall SHA-1) and their
+revisit were followed up with the diagnostic Core2 build and the current core;
+the persistent-black Metal Gear Solid 2 beta (Disc 1) was followed up in the
+same pass. All five CHDs pass `chdman verify` (raw and overall SHA-1) and their
 extracted XBEs parse, so none is a damaged CHD container; the payloads and
 guest causes differ.
 
@@ -408,12 +409,31 @@ and renders the CDX menu (766 frames in 15 s, no crash). This is a missing
 dashboard/font HDD prerequisite, not a disc or xbased defect; retail dashboard
 data is user-supplied and not in the repository.
 
-With the NBA xbdm fix and the NFL volume-info quirk, the failed-title Core2
-pass now has **11 of the 21** titles rendering real frames. The remaining ten
-are seven malformed/damaged disc or XBE images (the six from the original
-pass plus Monster Garage), Magic's title-side progressive-mode bug (workaround:
-enable 480p or use the standard AV pack), Star Wars's missing-dashboard/font
-HDD prerequisite, and Metal Gear Solid 2 beta staying black.
+**Metal Gear Solid 2 - Subsistence (Europe) (En,Fr,De,Es,It) (Beta)
+(2002-11-21) (Disc 1).** The CHD passes `chdman verify` (raw and overall SHA-1)
+and its XDVDFS filesystem and `default.xbe` are valid. The disc has 10 root
+entries: `default.xbe` and `disc1_0.dat` through `disc1_8.dat` (3.44 GB), with
+no `disc2_*.dat` set. The beta XBE scans both DAT groups at startup
+(`D:\DISC%d_%d.DAT` for disc 1 and 2): it opens `disc1_0.dat` through
+`disc1_8.dat`, reads the 0x800-byte table header from the first handle
+(`0x20`), then tries to open `disc2_0.dat`. That open fails and the title's
+error path reads from the uninitialized second-group handle slot (handle `0`);
+`NtReadFile` returns `STATUS_INVALID_HANDLE` (`0xc0000008`) and the title loops
+printing `Read ErrorD` with no video init, so no frame is presented. The retail
+single-disc `Metal Gear Solid 2 - Substance (USA)` image carries both the
+`disc1_*` and `disc2_*` sets; Core2 renders its Konami logo at 20 s (1,029
+guest frames, first frame at 0.95 s, 51.9 fps). The beta Disc 1 is therefore a
+valid Disc 1 image of the two-disc beta whose companion `DISC2_*` data is on
+Disc 2; it is not an xbased defect or a damaged CHD.
+
+With the NBA xbdm fix, the NFL volume-info quirk and the Metal Gear Solid 2
+beta classification, the failed-title Core2 pass now has **11 of the 21**
+titles rendering real frames. The remaining ten are seven malformed/damaged
+disc or XBE images (the six from the original pass plus Monster Garage),
+Magic's title-side progressive-mode bug (workaround: enable 480p or use the
+standard AV pack), Star Wars's missing-dashboard/font HDD prerequisite, and the
+Metal Gear Solid 2 two-disc beta's missing companion Disc 2 data (retail
+Substance with both sets renders).
 
 ## Release gate
 

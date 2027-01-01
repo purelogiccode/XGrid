@@ -33,7 +33,8 @@ Effort: **S** (days), **M** (weeks), **L** (months).
 > titles; the remaining ten are seven malformed/damaged disc or XBE images
 > (including Monster Garage), Magic's title-side progressive-mode bug (480p or
 > standard AV pack workaround), Star Wars's missing dashboard/font HDD
-> prerequisite, and Metal Gear Solid 2 beta staying black. Scripted Core2
+> prerequisite, and the Metal Gear Solid 2 two-disc beta's Disc 1 image lacking
+> the companion `DISC2_*` data set its startup loader opens. Scripted Core2
 > runs now use the Core2 launch path in `XGrid.Cli test` (fixed in
 > `c8dffa50`). CI now covers Linux x64,
 > Windows x64 with a GPU runner and Linux
@@ -889,9 +890,20 @@ per-user Windows installers and the Apple Silicon DMG.
       ~56 fps. Magic is a title-side progressive-mode bug (`or eax,8; je`)
       worked around with 480p or standard AV pack, Monster Garage has
       malformed XDVDFS metadata (payload start one sector after its directory
-      entries), Star Wars needs HDD dashboard/font data, and Metal Gear Solid
-      2 beta stays black. All five CHDs pass `chdman verify`. The failed-title
-      Core2 pass now has 11 of 21 rendering. See
+      entries) and Star Wars needs HDD dashboard/font data. All five CHDs pass
+      `chdman verify`. The failed-title Core2 pass now has 11 of 21 rendering.
+      See
+      [Compatibility matrix](docs/reference/compatibility-matrix.md#core2-crash-follow-up-2027-01-01).
+- [x] **Classify the last Core2 black title: Metal Gear Solid 2 beta
+      (2027-01-01).** The Disc 1 CHD passes `chdman verify`; its valid XBE
+      scans both `disc1_*.dat` and `disc2_*.dat` groups at startup, but the
+      Disc 1 image has only `disc1_0.dat`..`disc1_8.dat`. After
+      `disc2_0.dat`'s open fails the beta reads from the uninitialized
+      second-group handle slot (handle 0), gets `STATUS_INVALID_HANDLE` and
+      loops on `Read ErrorD`; this is a two-disc beta missing its companion
+      Disc 2 data, not xbased or CHD damage. The retail single-disc
+      `Metal Gear Solid 2 - Substance (USA)` image carries both sets and
+      renders its Konami logo on Core2 at ~52 fps. See
       [Compatibility matrix](docs/reference/compatibility-matrix.md#core2-crash-follow-up-2027-01-01).
 - [x] **Fix Core2 scripted render-test launches.** `TestLaunchPlanner` now sets
       `CoreFlavor` from the selected core manifest, so `XGrid.Cli test --core
@@ -3171,8 +3183,10 @@ return `ERR` with a stable status so the shell can degrade cleanly.
   relaunch failures (Magic demo, Monster Garage, NBA Inside Drive 2004 beta,
   NFL Fever 2004 and Star Wars - The Clone Wars & Tetris Worlds) and Metal Gear
   Solid 2 beta staying black. The 2027-01-01 follow-up in §4.2 fixed NBA and
-  NFL and reclassified Monster, Star Wars and Magic. Results and per-title table
-  are in `docs/reference/compatibility-matrix.md`; evidence stays in the ignored
+  NFL, reclassified Monster, Star Wars and Magic, and classified the MGS2 beta's
+  Disc 1 image as missing the companion `DISC2_*` data set (retail Substance
+  with both sets renders). Results and per-title table are in
+  `docs/reference/compatibility-matrix.md`; evidence stays in the ignored
   `wt-data/compat-revisit/` tree.
 - [x] Add the nine verified Core2-rendering titles to the recommended-core
   catalog: GTA San Andreas (Europe), GTA San Andreas (Germany Rev 1), Gravity
