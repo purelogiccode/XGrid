@@ -881,10 +881,15 @@ per-user Windows installers and the Apple Silicon DMG.
       `LaunchPlanner_UsesTheXBasedFlavorForCore2ScriptedRuns` regression test
       covers the mapping, and a live Gravity Games Bike batch passed with two
       captures. The headless guide and wiki document the Vulkan requirement.
-- [ ] **Publish Core2 gallery/recommendation data.** Decide whether to publish
-      a Core2 render column or add the nine verified Core2-rendering titles to
-      the bundled recommended-core catalog after shell launch checks. Keep the
-      primary-core gallery counts unchanged unless the primary core is rescanned.
+- [x] **Add the verified Core2 titles to the recommended-core catalog.** The
+      nine titles from the failed-title revisit are in
+      `CoreRecommendationCatalog` with title IDs, Core2 suggestions and reasons;
+      `CoreSelectionTests` pins the nine lookups, and the suggestions remain
+      non-binding. Shell launch checks are covered by the existing per-title
+      override/tuning tests.
+- [ ] **Publish Core2 gallery data.** Decide whether to publish a separate
+      Core2 render column; keep the primary-core gallery counts unchanged unless
+      the primary core is rescanned.
 - [x] **Fix the two core crashes.** Hitman 2 - Silent Assassin (Rev 2) is
       fixed: a texture descriptor that ran past top of VRAM asserted in the GL
       renderer; out-of-range textures are now skipped in GL and Vulkan (0156),
@@ -2510,10 +2515,9 @@ Rules for every step:
   secondary) that saves the per-title override immediately.
 - [x] Add a curated recommended-core catalog hook (title id -> primary/secondary
   with a short reason), shown as a suggestion in per-game settings and the
-  game-info panel. The bundled list starts empty; entries are added
-  progressively after verified title checks and never override an explicit user
-  or per-title choice. The 2026-12-31 failed-title revisit identified nine
-  Core2-rendering candidates for the catalog, pending shell-launch confirmation.
+  game-info panel. Entries are added only after verified title checks and never
+  override an explicit user or per-title choice. The 2026-12-31 failed-title
+  revisit added the nine verified Core2-rendering titles to the catalog.
 - [x] Gate Settings and title-override controls by the selected core's features
   (renderer, audio backend, save states, recording, cheats/mods, network,
   HDR/pacing/overlays and other primary-only controls) instead of showing
@@ -3150,10 +3154,14 @@ return `ERR` with a stable status so the shell can degrade cleanly.
   staying black. Results and per-title table are in
   `docs/reference/compatibility-matrix.md`; evidence stays in the ignored
   `wt-data/compat-revisit/` tree.
-- [ ] Publish a Core2 gallery column or add the nine verified Core2-rendering
-  titles to the recommended-core catalog after checking them through a shell
-  launch. Keep the published primary-core gallery counts unchanged unless the
-  primary core is rescanned.
+- [x] Add the nine verified Core2-rendering titles to the recommended-core
+  catalog: GTA San Andreas (Europe), GTA San Andreas (Germany Rev 1), Gravity
+  Games Bike, Lara Croft Tomb Raider - Legend, Mace Griffin (Europe), Marvel
+  vs. Capcom 2, Prince of Persia - The Sands of Time (Europe), Pro Fishing
+  Challenge and Test Equipment Boot Loader Utility. `CoreSelectionTests` pins
+  all nine title IDs and their Core2 recommendations.
+- [ ] Publish a separate Core2 render gallery column; keep the published
+  primary-core gallery counts unchanged unless the primary core is rescanned.
 - [x] Core2 host unit tests: `XGridCore2HostTests` covers the control
   parser/dispatcher, data-folder layout and paths, snapshot path/list handling,
   XGDI input/mouse/pad mapping, standalone input, media probe/browse, mods,

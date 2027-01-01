@@ -23,15 +23,61 @@ public sealed record CoreRecommendation(uint TitleId, string Title, string Core,
 
 /// <summary>
 /// Curated map from XBE title id to the core that works best for that title.
-/// The list starts empty on purpose: an entry is added only after the title has
-/// been checked on both cores and the reason is recorded. Recommendations are
-/// suggestions only; they never override a per-title Core value or the global
-/// Settings core selection.
+/// An entry is added only after the title has been checked on both cores and
+/// the reason is recorded. Recommendations are suggestions only; they never
+/// override a per-title Core value or the global Settings core selection.
 /// </summary>
 public static class CoreRecommendationCatalog
 {
     /// <summary>Gets the curated entries, in no particular order.</summary>
-    public static IReadOnlyList<CoreRecommendation> Entries { get; } = [];
+    public static IReadOnlyList<CoreRecommendation> Entries { get; } =
+    [
+        new(
+            0x54540086u,
+            "Grand Theft Auto: San Andreas (Europe)",
+            CoreCapabilities.CoreXBased,
+            "Core2 renders the Rockstar North logo and startup; the primary core stays black in the render sweep."),
+        new(
+            0x545400A5u,
+            "Grand Theft Auto: San Andreas (Germany, Rev 1)",
+            CoreCapabilities.CoreXBased,
+            "Core2 renders the Rockstar North logo and startup; the primary core stays black in the render sweep."),
+        new(
+            0x4D57000Du,
+            "Gravity Games Bike: Street Vert Dirt",
+            CoreCapabilities.CoreXBased,
+            "Core2 renders the intro and gameplay; the primary core stays black in the render sweep."),
+        new(
+            0x534300FDu,
+            "Tomb Raider: Legend",
+            CoreCapabilities.CoreXBased,
+            "Core2 renders the title screen; the primary core stays black in the render sweep."),
+        new(
+            0x56560011u,
+            "Mace Griffin: Bounty Hunter (Europe)",
+            CoreCapabilities.CoreXBased,
+            "Core2 renders a game frame; the primary core stays black in the render sweep."),
+        new(
+            0x43430007u,
+            "Marvel vs. Capcom 2: New Age of Heroes",
+            CoreCapabilities.CoreXBased,
+            "Core2 renders the title screen; the primary core stays black in the render sweep."),
+        new(
+            0x5553001Du,
+            "Prince of Persia: The Sands of Time (Europe)",
+            CoreCapabilities.CoreXBased,
+            "Core2 renders a game frame; the primary core stays black in the render sweep."),
+        new(
+            0x41540003u,
+            "Pro Fishing Challenge",
+            CoreCapabilities.CoreXBased,
+            "Core2 renders the ATLUS logo and game frame; the primary core only produces corrupt stripes."),
+        new(
+            0xFFD00001u,
+            "Test Equipment Boot Loader Utility",
+            CoreCapabilities.CoreXBased,
+            "Core2 renders the utility screen; the primary core stays black in the render sweep."),
+    ];
 
     /// <summary>Finds the suggestion for one title id.</summary>
     /// <param name="titleId">XBE certificate title id, or 0 when unknown.</param>

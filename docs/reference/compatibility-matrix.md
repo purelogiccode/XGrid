@@ -308,8 +308,9 @@ The remaining **12 titles** still fail on Core2:
 
 The published gallery page remains the primary-core OpenGL record
 (**1,329 render / 21 not render**); this Core2 pass is separate evidence. The
-nine verified Core2 titles are candidates for the recommended-core catalog and
-for a future Core2 gallery column. Evidence (state files, logs and PNGs) is
+nine verified Core2 titles are in the bundled recommended-core catalog
+(`CoreRecommendationCatalog`) as suggestion-only Core2 recommendations; a Core2
+gallery column remains future work. Evidence (state files, logs and PNGs) is
 kept locally under the ignored `wt-data/compat-revisit/` tree.
 
 ## Release gate

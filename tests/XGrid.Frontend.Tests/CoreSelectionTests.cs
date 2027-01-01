@@ -239,6 +239,38 @@ public sealed class CoreSelectionTests : IDisposable
     }
 
     [Fact]
+    public void RecommendationCatalogContainsTheVerifiedCore2Titles()
+    {
+        uint[] verified =
+        [
+            0x54540086u,
+            0x545400A5u,
+            0x4D57000Du,
+            0x534300FDu,
+            0x56560011u,
+            0x43430007u,
+            0x5553001Du,
+            0x41540003u,
+            0xFFD00001u,
+        ];
+
+        foreach (uint titleId in verified)
+        {
+            CoreRecommendation? entry = CoreRecommendationCatalog.Find(titleId);
+            Assert.NotNull(entry);
+            Assert.True(entry.RecommendsSecondary);
+            Assert.False(string.IsNullOrWhiteSpace(entry.Reason));
+        }
+
+        Assert.Contains(
+            CoreRecommendationCatalog.Entries,
+            entry => entry.TitleId == 0x4D57000Du);
+        Assert.Contains(
+            CoreRecommendationCatalog.Entries,
+            entry => entry.TitleId == 0xFFD00001u);
+    }
+
+    [Fact]
     public void RecommendationLookupMatchesTheTitleId()
     {
         var sample = new CoreRecommendation(
