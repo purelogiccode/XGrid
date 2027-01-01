@@ -50,7 +50,8 @@ Rules for every step:
   with a short reason), shown as a suggestion in per-game settings and the
   game-info panel. The bundled list starts empty; entries are added
   progressively after verified title checks and never override an explicit user
-  or per-title choice.
+  or per-title choice. The 2026-12-31 failed-title revisit identified nine
+  Core2-rendering candidates for the catalog, pending shell-launch confirmation.
 - [x] Gate Settings and title-override controls by the selected core's features
   (renderer, audio backend, save states, recording, cheats/mods, network,
   HDR/pacing/overlays and other primary-only controls) instead of showing
@@ -610,6 +611,11 @@ return `ERR` with a stable status so the shell can degrade cleanly.
   and recordings use Core2's own capture path. The manifest advertises
   `headless`, `XGridCore2HostTests` covers the shared header, and a shell
   headless smoke runs Core2 through `XGrid.exe --headless` with a JSON report.
+  `XGrid.Cli test` builds the launch with `CoreFlavor = xbased` when the
+  selected manifest says `xbased`, so `--core core/xgrid2/XGridCore2.exe
+  --renderer VULKAN` uses the Core2 argument path instead of `-config_path`
+  (fixed in c8dffa50; verified with a Gravity Games Bike render PASS and the
+  `LaunchPlanner_UsesTheXBasedFlavorForCore2ScriptedRuns` test).
   A Core2 manifest without `headless` still fails early in `HeadlessRunner` (all
   `--headless`/`--benchmark` and implied-headless switches, including per-title
   overrides) and `XGrid.Cli test` with exit code 2; the shared capability check
@@ -666,6 +672,26 @@ return `ERR` with a stable status so the shell can degrade cleanly.
 
 ## 9. Testing and performance gates
 
+- [x] Failed-title render-gallery revisit: all 21 titles that failed the
+  published 1,350-CHD primary-core gallery were retested on the primary
+  OpenGL core and Core2 Vulkan with 20s/30s captures, 45s/60s retries and the
+  25s/40s/50s/55s/60s extra pass. The primary core renders only Pro Fishing
+  Challenge at 45s/60s, as visually corrupt vertical stripes with DSP warnings;
+  Core2 renders 9 of the 21 with real title/game frames: GTA San Andreas
+  (Europe), GTA San Andreas (Germany Rev 1), Gravity Games Bike, Lara Croft
+  Tomb Raider - Legend, Mace Griffin, Marvel vs. Capcom 2, Prince of Persia -
+  The Sands of Time, Pro Fishing Challenge and Test Equipment Boot Loader
+  Utility. The 12 remaining Core2 failures are six disc/XBE defects (missing or
+  unparsable `default.xbe`), five guest exceptions or relaunch failures
+  (Magic demo, Monster Garage, NBA Inside Drive 2004 beta, NFL Fever 2004 and
+  Star Wars - The Clone Wars & Tetris Worlds) and Metal Gear Solid 2 beta
+  staying black. Results and per-title table are in
+  `docs/reference/compatibility-matrix.md`; evidence stays in the ignored
+  `wt-data/compat-revisit/` tree.
+- [ ] Publish a Core2 gallery column or add the nine verified Core2-rendering
+  titles to the recommended-core catalog after checking them through a shell
+  launch. Keep the published primary-core gallery counts unchanged unless the
+  primary core is rescanned.
 - [x] Core2 host unit tests: `XGridCore2HostTests` covers the control
   parser/dispatcher, data-folder layout and paths, snapshot path/list handling,
   XGDI input/mouse/pad mapping, standalone input, media probe/browse, mods,

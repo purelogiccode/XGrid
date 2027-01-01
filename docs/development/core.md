@@ -1113,7 +1113,9 @@ shared-memory object, keeps the `Console2` window hidden, and publishes each
 new `hle_disp_stats().presented` frame from the main loop. It is counters-only:
 headless screenshots and recordings use Core2's own capture path.
 `XGridCore2HostTests` verifies the shared header, and a shell headless smoke
-runs Core2 through `XGrid.exe --headless`.
+runs Core2 through `XGrid.exe --headless`. `XGrid.Cli test` derives the launch
+flavor from the core manifest, so `--core core/xgrid2/XGridCore2.exe
+--renderer VULKAN` uses the Core2 argument path for scripted render batches.
 
 On the Vulkan path, a display sync aborts mailbox publication when no 3D
 surface rendered or while an asynchronous VGA upload owns the shared display

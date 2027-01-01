@@ -30,6 +30,20 @@ Azkaban and Metal Arms (Beta) have no root `default.xbe` (nested ISO / malformed
 image) and remain dashboard. See the
 [compatibility matrix](https://github.com/purelogiccode/XGrid/blob/master/docs/reference/compatibility-matrix.md#dashboard-title-resolution-2026-12-20).
 
+A 2026-12-31 revisit of all 21 failed titles tested both cores with the gallery
+cadence. The primary OpenGL core now passes only Pro Fishing Challenge at
+45s/60s, and its frames are vertical gradient stripes rather than a usable
+picture. Core2 (Vulkan) renders **9 of the 21** with real logos, title screens
+or game frames: GTA San Andreas (Europe), GTA San Andreas (Germany Rev 1),
+Gravity Games Bike, Lara Croft Tomb Raider - Legend, Mace Griffin, Marvel vs.
+Capcom 2, Prince of Persia - The Sands of Time, Pro Fishing Challenge and Test
+Equipment Boot Loader Utility. The remaining 12 Core2 failures are six
+malformed or damaged XBE/disc images, five guest crashes or relaunch failures
+(including Star Wars - The Clone Wars & Tetris Worlds) and Metal Gear Solid 2
+beta staying black. The published gallery remains the primary-core record; see
+the
+[failed-title Core2 revisit](https://github.com/purelogiccode/XGrid/blob/master/docs/reference/compatibility-matrix.md#failed-title-core2-revisit-2026-12-31).
+
 The Windows tests also covered `START`/`A` input, and save-state slot 1
 save/load passed on both Windows architectures. The ARM64 and macOS runs also
 probed `START`/`A` input and saved and loaded a slot through the control

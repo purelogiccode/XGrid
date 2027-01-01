@@ -259,6 +259,59 @@ change, with unchanged 33 ms guest frame pacing on the fixed title scene.
   1-level sampling rounding on the 2D/cubemap edge probes), and
   `test-xgrid-shaders` covers the generated adjustment and blending code.
 
+## Failed-title Core2 revisit (2026-12-31)
+
+All 21 titles that did not render in the published 1,350-CHD primary-core
+gallery were retested with both cores from the 0.10.1 release bundle
+(`b921ea79`): the primary core with OpenGL and Core2 (`XGridCore2.exe`) with
+Vulkan. Each run used the gallery cadence: captures at 20s and 30s, a fresh
+retry at 45s and 60s when invalid, and the extra pass at 25s, 40s, 50s, 55s
+and 60s. Runs used 64 MB RAM, no audio, nearest filtering, 1x scale and
+isolated qcow2 overlays of the shared HDD base; Core2 started with a fresh
+folder HDD per attempt. Core2 captures were checked visually against the
+title and game frames, not only against the brightness threshold.
+
+The old core now passes one of the 21 titles. **Pro Fishing Challenge** renders
+at 45s/60s under the gallery's non-black rule, but its frames are vertical
+gradient stripes with DSP out-of-range warnings and are not a usable game
+picture. Every other old-core title is still black, or dashboard for the two
+malformed images, through all base and extra captures.
+
+Core2 renders **9 of the 21** previously failed titles with real logos, title
+screens or game frames:
+
+| Title | Old core (OpenGL) | Core2 (Vulkan) | Note |
+| --- | --- | --- | --- |
+| Grand Theft Auto - San Andreas (Europe) (En,Fr,De,Es,It) | Black | Render | Rockstar North logo |
+| Grand Theft Auto - San Andreas (Germany) (Rev 1) | Black | Render | Rockstar North logo |
+| Gravity Games Bike - Street. Vert. Dirt. (USA) | Black | Render | Legal text, then gameplay |
+| Lara Croft Tomb Raider - Legend (USA, Europe) (En,Fr,De,Es,It) | Black | Render | Title screen |
+| Mace Griffin - Bounty Hunter (Europe) (En,Fr,Es,It) | Black | Render | Game frame at 30s |
+| Marvel vs. Capcom 2 - New Age of Heroes (USA) | Black | Render | Title screen |
+| Prince of Persia - The Sands of Time (Europe) (En,Fr,De,Es,It) | Black | Render | Game frame at 30s |
+| Pro Fishing Challenge (USA) | Render (stripes) | Render | ATLUS logo at 20s, game at 30s |
+| Test Equipment Boot Loader Utility (USA) | Black | Render | Utility screen |
+
+The remaining **12 titles** still fail on Core2:
+
+- **Disc/XBE defects (6):** Harry Potter and the Prisoner of Azkaban (USA),
+  Metal Arms - Glitch in the System (USA) (Beta) and the two Re-Volt
+  (Europe/USA) betas have no root `default.xbe`; the Lamborghini Europe and USA
+  betas fail XBE parsing (`-4`).
+- **Guest crashes or relaunch failure (5):** Magic - The Gathering -
+  Battlegrounds (USA) (Demo), Monster Garage (USA), NBA Inside Drive 2004
+  (USA) (Beta) and NFL Fever 2004 (USA) stop with unhandled guest exceptions
+  (`c0000005`); Star Wars - The Clone Wars & Tetris Worlds (USA) requests a
+  relaunch to `dashupdate.xbe`, then crashes.
+- **Persistent black (1):** Metal Gear Solid 2 - Subsistence (Europe) beta
+  (Disc 1) stays black through all base and extra captures.
+
+The published gallery page remains the primary-core OpenGL record
+(**1,329 render / 21 not render**); this Core2 pass is separate evidence. The
+nine verified Core2 titles are candidates for the recommended-core catalog and
+for a future Core2 gallery column. Evidence (state files, logs and PNGs) is
+kept locally under the ignored `wt-data/compat-revisit/` tree.
+
 ## Release gate
 
 Run the matrix on every core or packaging change that can affect boot,

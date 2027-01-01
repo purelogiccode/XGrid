@@ -21,7 +21,14 @@ Effort: **S** (days), **M** (weeks), **L** (months).
 > titles. The gate also drove two DSP fixes and a headless DXGI fallback.
 > The curated playability matrix and the release-to-release gallery diff are
 > deferred by product decision; the render gallery remains the compatibility
-> gate. CI now covers Linux x64, Windows x64 with a GPU runner and Linux
+> gate. On 2026-12-31 all 21 failed gallery titles were retested on both cores:
+> the primary OpenGL core renders only Pro Fishing Challenge at 45s/60s (and its
+> frames are visually corrupt stripes), while Core2 Vulkan renders 9 of the 21
+> with real title or game frames. The 12 Core2 failures are six malformed or
+> damaged disc/XBE images, five guest exceptions or relaunch failures, and
+> Metal Gear Solid 2 beta staying black. Scripted Core2 runs now use the Core2
+> launch path in `XGrid.Cli test` (fixed in `c8dffa50`). CI now covers Linux x64,
+> Windows x64 with a GPU runner and Linux
 > ARM64. The macOS Vulkan 3D path renders the still sample and Smashing Drive,
 > so B11 is closed; B12's macOS anchor remains, while the Linux anchor is
 > recorded. The Windows 4x4
@@ -77,7 +84,7 @@ Effort: **S** (days), **M** (weeks), **L** (months).
 | Input and audio | Four-pad shell input sink with rumble return; SDL3 on every host (including DirectInput/HID PlayStation pads) with native XInput fallback on Windows; WASAPI, DirectSound, WAV and null audio backends. WASAPI shared mode uses a 50 ms safety buffer; low latency is §3.6. |
 | Recording | Core-side H.264/AV1 MP4 with PCM audio and MJPEG AVI fallback. A runtime probe prefers NVENC, AMF, QSV and VideoToolbox hardware encoders and falls back to x264; encoding runs on one bounded worker queue over a reused capture ring (§3.7). |
 | Reliability | Windows minidumps and POSIX backtraces; crash marker and safe mode; atomic settings/card writes. Parser fuzzing, the WASAPI soak, ASan/UBSan, scoped TSan, C/C++ CodeQL, coverage, LTO and the format/tidy gates are in place. CodeQL has **0 open alerts**; the 130 non-actionable/upstream findings are dismissed with recorded reasons. |
-| Compatibility | 1350-title render gallery: **1329 render / 21 not render** (18 black, 2 dashboard, 1 no capture), 0 pending; 293 newer CHDs added 288 renders and five black results, with follow-up captures through 180s resolving 12 titles, and F1 2002 captured with Audio DSP JIT. The 954-title baseline is 952 unchanged, 2 fixes and no code regressions. The ten-title boot matrix is 10/10 on all five targets (x64 at 0.3.0; ARM64/macOS at 0.6.0). Render smoke test only; the 13 dashboard results are resolved and the curated playability matrix is **deferred** by product decision (§4.2). |
+| Compatibility | 1350-title primary-core render gallery: **1329 render / 21 not render** (18 black, 2 dashboard, 1 no capture), 0 pending; 293 newer CHDs added 288 renders and five black results, with follow-up captures through 180s resolving 12 titles, and F1 2002 captured with Audio DSP JIT. The 954-title baseline is 952 unchanged, 2 fixes and no code regressions. The ten-title boot matrix is 10/10 on all five targets (x64 at 0.3.0; ARM64/macOS at 0.6.0). A 2026-12-31 revisit of the 21 failed titles on Core2 renders 9 with real title/game frames (the old core renders only Pro Fishing Challenge as corrupt stripes); the 12 Core2 failures are classified in §4.2 and the compatibility matrix. Render smoke test only; the 13 dashboard results are resolved and the curated playability matrix is **deferred** by product decision (§4.2). |
 | Release | Five RIDs packaged and verified, unsigned archives, SBOM and `osv-scanner`; 0.5.0 shipped. CI parity is complete (Windows/Linux GPU runners and hosted Linux ARM64); Windows signing/notarization is **deferred**. |
 
 The core is **xemu 0.8.139** (`aa54c34c`, October 2026). The xemu 0.8.140 and
@@ -844,6 +851,35 @@ per-user Windows installers and the Apple Silicon DMG.
       dashboard result remains for a bootable disc; see
       **Dashboard launch investigation** below and
       [Compatibility matrix](docs/reference/compatibility-matrix.md#dashboard-title-resolution-2026-12-20).
+- [x] **Revisit the 21 failed gallery titles on both cores.** On 2026-12-31 all
+      21 published not-render titles were retested with the 0.10.1 bundle
+      (primary OpenGL and Core2 Vulkan) using 20s/30s captures, 45s/60s retries
+      and the 25s/40s/50s/55s/60s extra pass over isolated HDD overlays. The
+      primary core now renders only Pro Fishing Challenge at 45s/60s, but its
+      frames are vertical gradient stripes with DSP warnings and are not a
+      usable picture. Core2 renders **9 of the 21** with real logos, title
+      screens or game frames: GTA San Andreas (Europe), GTA San Andreas
+      (Germany Rev 1), Gravity Games Bike, Lara Croft Tomb Raider - Legend,
+      Mace Griffin, Marvel vs. Capcom 2, Prince of Persia - The Sands of Time,
+      Pro Fishing Challenge and Test Equipment Boot Loader Utility. The
+      remaining 12 Core2 failures are six disc/XBE defects, five guest
+      exceptions or relaunch failures (Magic demo, Monster Garage, NBA Inside
+      Drive 2004 beta, NFL Fever 2004 and Star Wars - The Clone Wars & Tetris
+      Worlds) and Metal Gear Solid 2 beta staying black. The published gallery
+      remains the primary-core record; the per-title table is in
+      [Compatibility matrix](docs/reference/compatibility-matrix.md#failed-title-core2-revisit-2026-12-31)
+      and evidence stays under the ignored `wt-data/compat-revisit/` tree.
+- [x] **Fix Core2 scripted render-test launches.** `TestLaunchPlanner` now sets
+      `CoreFlavor` from the selected core manifest, so `XGrid.Cli test --core
+      core/xgrid2/XGridCore2.exe --renderer VULKAN` uses the Core2 argument
+      path (`--data-dir`) instead of the primary `-config_path` path. The
+      `LaunchPlanner_UsesTheXBasedFlavorForCore2ScriptedRuns` regression test
+      covers the mapping, and a live Gravity Games Bike batch passed with two
+      captures. The headless guide and wiki document the Vulkan requirement.
+- [ ] **Publish Core2 gallery/recommendation data.** Decide whether to publish
+      a Core2 render column or add the nine verified Core2-rendering titles to
+      the bundled recommended-core catalog after shell launch checks. Keep the
+      primary-core gallery counts unchanged unless the primary core is rescanned.
 - [x] **Fix the two core crashes.** Hitman 2 - Silent Assassin (Rev 2) is
       fixed: a texture descriptor that ran past top of VRAM asserted in the GL
       renderer; out-of-range textures are now skipped in GL and Vulkan (0156),
@@ -1632,6 +1668,12 @@ one logical change with tests, docs and provenance.
 34. [x] Resolve the 13 dashboard results: Xbox DVD authentication (`0182`),
     non-zero cold RAM (`0183`), and the classification of the two malformed
     disc images and the Star Wars black-after-logo result (§4.2).
+35. [x] Retest the 21 failed gallery titles on the primary and Core2 cores:
+    Core2 renders 9 with real title/game frames, the primary core renders only
+    Pro Fishing Challenge as corrupt stripes, and the 12 remaining Core2
+    failures are classified (§4.2).
+36. [x] Fix the Core2 scripted render-test launch path so `XGrid.Cli test
+    --core XGridCore2.exe --renderer VULKAN` uses Core2 arguments (§4.2).
 
 ## 8. New feature candidates
 
@@ -2431,8 +2473,8 @@ A change is done when:
   regress frame time, 1% low, first-frame time, capture or input latency; a
   baseline refresh has a reviewed measurement;
 - a rendering-affecting core change is checked against the 19 known baseline
-  render outliers (26 in the full gallery) and, for release changes, the full
-  1057-title gallery diff;
+  render outliers (26 in the full gallery), the 21-title failed-title revisit
+  set on both cores, and, for release changes, the full 1057-title gallery diff;
 - the ABI, manifest or schema baselines are updated in the same change;
 - the separate-process control channel covers any new host operation;
 - `docs/` and `wiki/` describe the behavior;
