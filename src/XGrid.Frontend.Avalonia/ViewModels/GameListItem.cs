@@ -458,6 +458,11 @@ public sealed class GameListItem : ObservableObject
                 tip += Environment.NewLine + MetadataText;
             }
 
+            if (HasCoreRecommendation)
+            {
+                tip += Environment.NewLine + CoreRecommendationHeading + ": " + CoreRecommendationReason;
+            }
+
             if (HasRenderTest)
             {
                 tip += Environment.NewLine + RenderTestDetail;

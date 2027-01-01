@@ -184,8 +184,8 @@ configuration. The **Core** row chooses Inherit, Primary core (xgrid) or
 Secondary core (xbased); the same dialog opens directly from **Game settings...**
 in the game menu, where the **Core** submenu also saves the choice immediately.
 The renderer list follows the core the title will launch with and refreshes when
-Core changes. Curated best-core suggestions appear as notes only and never
-override an explicit choice.
+Core changes. Curated best-core suggestions appear in Game info and the card
+tooltip and never override an explicit choice until applied.
 
 Screenshots moved out of the library into their own page. Use **View →
 Screenshots** to browse them; click a picture to open it, right-click for

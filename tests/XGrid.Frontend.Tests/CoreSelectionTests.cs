@@ -273,6 +273,20 @@ public sealed class CoreSelectionTests : IDisposable
     }
 
     [Fact]
+    public void LibraryItemTooltipShowsTheCoreRecommendation()
+    {
+        string path = Path.Combine(_directory, "recommended.iso");
+        File.WriteAllBytes(path, [0]);
+        GameEntry game = Assert.IsType<GameEntry>(GameEntry.FromFile(path, resolveTitleId: false));
+        game.SetTitleId(0x54540086u);
+        using var covers = new CoverArtCache();
+        var item = new GameListItem(game, static _ => { }, static _ => { }, covers);
+
+        Assert.Contains("Recommended core: Secondary (xbased)", item.Tip, StringComparison.Ordinal);
+        Assert.Contains("Rockstar North logo", item.Tip, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void RecommendationLookupMatchesTheTitleId()
     {
         var sample = new CoreRecommendation(

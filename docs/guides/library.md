@@ -169,7 +169,8 @@ dump switch, and opens the pack or dump folder; see
 - **Mark completed**, **Mark broken** and **Hide from library** toggle the three
   curation flags. The **Completed**, **Broken** and **Hidden** filters show each
   group; **Show hidden** includes hidden games in the other filters.
-- The **Game info** panel and the card tooltip show the flags and notes.
+- The **Game info** panel and the card tooltip show the flags and notes; the
+  card tooltip also includes any curated core recommendation and reason.
 
 ## Collections
 
