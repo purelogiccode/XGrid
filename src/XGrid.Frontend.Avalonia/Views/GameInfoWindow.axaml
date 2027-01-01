@@ -133,6 +133,11 @@
             <TextBlock Text="{Binding CoreRecommendationNote}"
                        Classes="hint"
                        TextWrapping="Wrap" />
+            <Button x:Name="UseRecommendedCoreButton"
+                    Content="Use recommended core"
+                    Click="OnUseRecommendedCore"
+                    HorizontalAlignment="Left"
+                    ToolTip.Tip="Use recommended core" />
           </StackPanel>
         </Border>
 

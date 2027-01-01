@@ -145,7 +145,7 @@ covers remain local or downloaded still images, never core frames.
 
 ## Game information panel
 
-**Game info…** opens a read-only panel with the title, custom title, path,
+**Game info…** opens a panel with the title, custom title, path,
 folder, format, size, disc count, title ID, XBE version, certificate region,
 regions from the file name, publisher, developer, genre, year, players, play
 time, last played, date added, notes, cover provenance and render-test state.
@@ -153,8 +153,9 @@ It never opens the game image for writing. The panel also shows the selected
 title's shader-cache file count, size and last use, with **Refresh** and
 **Clear this title**; the global cache budget and trim remain on the Settings
 page. When the built-in curated core list has an entry for the title, the panel
-shows the suggested core and its reason as a suggestion only; it never changes
-the global or per-title choice. The **Texture packs** card lists the title's
+shows the suggested core and its reason with **Use recommended core**, which
+saves that per-title Core choice only when clicked. The **Texture packs** card
+lists the title's
 PNG/DDS replacement packs, saves per-pack enable toggles and the guest texture
 dump switch, and opens the pack or dump folder; see
 [Texture packs](texture-packs.md).

@@ -14,6 +14,9 @@ namespace XGrid.Frontend.Avalonia.Views;
 /// </summary>
 public partial class GameInfoWindow : Window
 {
+    private readonly GameListItem? _item;
+    private readonly MainWindowViewModel? _shell;
+
     /// <summary>Creates the dialog. Required by the XAML loader.</summary>
     public GameInfoWindow()
     {
@@ -29,6 +32,8 @@ public partial class GameInfoWindow : Window
         ArgumentNullException.ThrowIfNull(item);
         ArgumentNullException.ThrowIfNull(shell);
         DataContext = item;
+        _item = item;
+        _shell = shell;
         Title = "Game information - " + item.Title;
         TitleCatalog = new TitlePatchCatalogViewModel(
             item.Game.TitleId,
@@ -82,5 +87,16 @@ public partial class GameInfoWindow : Window
     private void OnClose(object? sender, RoutedEventArgs e)
     {
         Close();
+    }
+
+    private void OnUseRecommendedCore(object? sender, RoutedEventArgs e)
+    {
+        if (_item is { CoreRecommendation: { } recommendation }
+            && _shell is not null
+            && _shell.SetPerGameCoreOverride(_item.Game, recommendation.Core)
+            && sender is Button button)
+        {
+            button.IsEnabled = false;
+        }
     }
 }
