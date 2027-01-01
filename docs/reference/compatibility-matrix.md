@@ -292,7 +292,7 @@ screens or game frames:
 | Pro Fishing Challenge (USA) | Render (stripes) | Render | ATLUS logo at 20s, game at 30s |
 | Test Equipment Boot Loader Utility (USA) | Black | Render | Utility screen |
 
-The remaining **12 titles** still fail on Core2:
+At the 2026-12-31 pass the remaining **12 titles** still failed on Core2:
 
 - **Disc/XBE defects (6):** Harry Potter and the Prisoner of Azkaban (USA),
   Metal Arms - Glitch in the System (USA) (Beta) and the two Re-Volt
@@ -306,12 +306,114 @@ The remaining **12 titles** still fail on Core2:
 - **Persistent black (1):** Metal Gear Solid 2 - Subsistence (Europe) beta
   (Disc 1) stays black through all base and extra captures.
 
-The published gallery page remains the primary-core OpenGL record
-(**1,329 render / 21 not render**); this Core2 pass is separate evidence. The
-nine verified Core2 titles are in the bundled recommended-core catalog
+The 2027-01-01 follow-up below reclassifies all five cases and records the
+xbdm and NFL volume-info fixes; the counts above are the 2026-12-31 snapshot.
+The published gallery page remains the primary-core OpenGL
+record (**1,329 render / 21 not render**); this Core2 pass is separate
+evidence. The nine verified Core2 titles are in the bundled recommended-core
+catalog
 (`CoreRecommendationCatalog`) as suggestion-only Core2 recommendations; a Core2
 gallery column remains future work. Evidence (state files, logs and PNGs) is
 kept locally under the ignored `wt-data/compat-revisit/` tree.
+
+## Core2 crash follow-up (2027-01-01)
+
+The five Core2 guest exceptions or relaunch failures from the 2026-12-31
+revisit were followed up with the diagnostic Core2 build and the current core.
+All five CHDs still pass `chdman verify` (raw and overall SHA-1) and their
+extracted XBEs parse, so none is a damaged CHD container; the payloads and
+guest causes differ.
+
+| Title | Disc/image | Core2 result | Classification |
+| --- | --- | --- | --- |
+| Magic - The Gathering - Battlegrounds (USA) (Demo) | Valid CHD and XBE | Crashes at `0x20541b` after `Direct3DCreateDevice` returns `E_FAIL` | Title-side progressive-mode bug; workaround is 480p on or standard AV pack; not an emulation or image defect |
+| NBA Inside Drive 2004 (USA) (Beta) | Valid CHD; debug XBE imports `xbdm.dll` | Renders Bink, legal and team-logo intro after the xbdm fix, then exhausts its 64 MiB XBE limit loading `MEDIA\Videos\Intro.Bik` | xbased import-stub bug (patch 0041); not an image defect |
+| Monster Garage (USA) | CHD container valid; XDVDFS metadata malformed | Still crashes parsing `data/pre/qb.prx`; the directory entry points one sector before the PRE header | Bad/malformed disc image |
+| NFL Fever 2004 (USA) | Valid CHD and XBE | Boots through the NFL intro at ~56 fps after the SyncSets volume quirk | xbased volume-info compatibility quirk (patch 0042); not an image defect |
+| Star Wars - The Clone Wars & Tetris Worlds (USA) | Valid multi-title disc: CDX launcher, real Dashboard Updater, `CW` and `TW` games | Launcher relaunches into the Dashboard Updater because the HDD has no dashboard; the updater dereferences a missing font | HDD/dashboard data prerequisite; not an emulation or image bug |
+
+**Magic - The Gathering - Battlegrounds (USA) (Demo).** The title's D3D setup
+has a dead-branch bug at `0x1a10e1`: `or eax, 8; je` (`83 c8 08 74 07`) can
+never take the zero branch, so it sets `X_D3DPRESENTFLAG_PROGRESSIVE` (`0x40`)
+whenever the SMC reports an HDTV/component AV pack. With the default HDTV AV
+pack and the EEPROM's 480p flag off, the XDK D3D mode table has no matching
+progressive 640x480 mode, so `Direct3DCreateDevice` returns `0x80004005` and
+clears `g_pDevice` (`0x220af8`). The title ignores the failure and calls
+`0x205410`, which dereferences `[g_pDevice + 0x19f8]` at `0x20541b`. The
+primary xemu core fails the same way under the same configuration (`eax =
+0x80004005` at `0x38273` through its gdbstub), so this is not an xbased kernel
+gap. Enabling 480p for the title (per-title video-flags override or Core2
+`p480=1`) or selecting the standard/composite AV pack makes the device creation
+succeed (119 and 103 presented frames in the two test runs). The CHD and its
+extracted XBE are valid.
+
+**NBA Inside Drive 2004 (USA) (Beta).** The debug build imports `xbdm.dll`
+ordinals 1 (`DmAllocatePool`), 9 (`DmFreePool`) and 33
+(`DmRegisterPerformanceCounter`). With the debug monitor absent the unresolved
+thunks pointed at `0x80000001`, and the first pool call ran into the debug fill
+at `0x80000000` and crashed at `0x80000006`. Patch 0041 forwards the pool calls
+to the kernel's `ExAllocatePool` / `ExAllocatePoolWithTag` / `ExFreePool`
+entries and returns `0x02DB0000` from `DmRegisterPerformanceCounter`. After the
+fix the title boots and renders its Bink, legal and team-logo intro frames
+instead of stopping. Its XBE init flags include `XBE_INIT_64M_RAM_ONLY`, so
+Core2 keeps it at 64 MiB even when 128 MiB is requested; after the intro it
+runs out of physical memory loading `MEDIA\Videos\Intro.Bik` and its own
+exception handler draws the red register dump. That later stop is a separate
+64 MiB beta limit, not the fixed xbdm crash.
+
+**Monster Garage (USA).** The CHD container passes `chdman verify`, and two
+independent CHD readers return the same sector bytes. The XDVDFS directory tree
+does not match the file payloads: all 68 `data/pre/*.prx` files have a valid PRE
+v3 header at directory start + 1 sector and none at the reported start (for
+example `fonts.prx` start 104946, header 104947; `qb.prx` start 113061, header
+113062; `skeletons.prx` start 113056, header 113057). Root XBEs, `data/fonts`
+and all 25 `data/images` files start at their reported sectors, so this is not
+a global CHD offset or sector-size error. Other directories have the same
+defect: the `data/levels/Arena` table at sector 88273 lists `arena.qb` at
+88274, but sector 88274 is an older directory table (old starts 59567/59643)
+and the actual payload begins at 88275; `data/scripts/qdir.txt` at 481116 is
+an old entry pointing at 480859 and its text starts at 481117. File tails are
+therefore truncated or replaced by the next directory entry (`qb.prx` and
+`fonts.prx` lose their final entry data, and `skeletons.prx` loses entries after
+the first 8192 bytes). xbased's XDVDFS reader follows the standard start-sector
+meaning, and a comparison title with a normal PRE container decodes exactly;
+the image itself is malformed/bad and the guest crash is downstream of it.
+
+**NFL Fever 2004 (USA).** The title's `RDiskFile::Open` failure is ignored by
+its UI loader; it calls `RFileSystem::Tell` on the unopened file and
+dereferences `[NULL + 0x34]` at `0x2f2fb5`. The open failed because the title's
+SyncSets setup chooses its cache roots by testing whether `D:\` reports
+512-byte sectors: `NtQueryVolumeInformationFile` reported 2048 for the
+emulated game disc, so the cache paths stayed on the read-only `D:\art` tree,
+the title skipped unpacking its `art\dvd\*.dvd.ff` packs, and
+`art\ui\PackageHierarchy.dat` was not there. Patch 0042 reports the disc volume
+for title ID `0x4D53004D` with 512-byte sectors and 4 sectors per allocation
+unit (same 2048-byte allocation unit and 7 GiB total). Core2 then opens the
+`.dvd.ff` packs, populates the cache partitions, and renders the intro at
+about 56 fps. The disc and XBE are valid; this is a targeted xbased volume-info
+compatibility quirk, not emulation of any other title's media.
+
+**Star Wars - The Clone Wars & Tetris Worlds (USA).** The disc is a valid
+multi-title release: root `default.xbe` is the CDX launcher, `CW/default.xbe`
+and `TW/default.xbe` are the two games, and root `dashupdate.xbe` is the genuine
+Microsoft Xbox Dashboard Updater (version `0x10027100`). The launcher compares
+the disc updater version with `y:\xboxdash.xbe`; when the HDD has no dashboard
+it calls `XLaunchNewImage` with `\Device\CdRom0;dashupdate.xbe` and launch type
+`-1`, which xbased follows correctly. The updater's font manager looks for
+`y:\fonts\*.xtf` and default `y:\HGGothicM.xtf`, finds none in the Core2 folder
+HDD (or in the EvoX qcow2 image), gets a null font object and dereferences it
+at `0x2f1cd`. With placeholder `xboxdash.xbe` / `XODash\xonlinedash.xbe`
+entries at the updater's version in the test HDD, the launcher skips the updater
+and renders the CDX menu (766 frames in 15 s, no crash). This is a missing
+dashboard/font HDD prerequisite, not a disc or xbased defect; retail dashboard
+data is user-supplied and not in the repository.
+
+With the NBA xbdm fix and the NFL volume-info quirk, the failed-title Core2
+pass now has **11 of the 21** titles rendering real frames. The remaining ten
+are seven malformed/damaged disc or XBE images (the six from the original
+pass plus Monster Garage), Magic's title-side progressive-mode bug (workaround:
+enable 480p or use the standard AV pack), Star Wars's missing-dashboard/font
+HDD prerequisite, and Metal Gear Solid 2 beta staying black.
 
 ## Release gate
 

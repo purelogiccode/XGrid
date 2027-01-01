@@ -3995,6 +3995,15 @@ static uint32_t volume_info(NcKernel *k, const NcFile *nf, uint32_t cls, uint32_
             avail = 0;
             spu = 1;
             bps = 2048;
+            /* NFL Fever 2004 picks its SyncSets cache roots by whether D:\
+             * reports 512-byte sectors; told 2048 it keeps the cache paths on
+             * the read-only disc and later crashes opening a file that exists
+             * only in its art\dvd\*.dvd.ff packs. Keep the 7 GiB volume size
+             * with 512-byte sectors for this title. */
+            if (k->title_id == 0x4D53004Du) {
+                spu = 4;
+                bps = 512;
+            }
         } else {
 #ifdef XBASED_UWP
             /* the host drive's free space caps the partition's; a drive

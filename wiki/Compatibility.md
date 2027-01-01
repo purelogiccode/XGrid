@@ -31,18 +31,20 @@ image) and remain dashboard. See the
 [compatibility matrix](https://github.com/purelogiccode/XGrid/blob/master/docs/reference/compatibility-matrix.md#dashboard-title-resolution-2026-12-20).
 
 A 2026-12-31 revisit of all 21 failed titles tested both cores with the gallery
-cadence. The primary OpenGL core now passes only Pro Fishing Challenge at
-45s/60s, and its frames are vertical gradient stripes rather than a usable
-picture. Core2 (Vulkan) renders **9 of the 21** with real logos, title screens
-or game frames: GTA San Andreas (Europe), GTA San Andreas (Germany Rev 1),
-Gravity Games Bike, Lara Croft Tomb Raider - Legend, Mace Griffin, Marvel vs.
-Capcom 2, Prince of Persia - The Sands of Time, Pro Fishing Challenge and Test
-Equipment Boot Loader Utility. The remaining 12 Core2 failures are six
-malformed or damaged XBE/disc images, five guest crashes or relaunch failures
-(including Star Wars - The Clone Wars & Tetris Worlds) and Metal Gear Solid 2
-beta staying black. The published gallery remains the primary-core record; see
-the
-[failed-title Core2 revisit](https://github.com/purelogiccode/XGrid/blob/master/docs/reference/compatibility-matrix.md#failed-title-core2-revisit-2026-12-31).
+cadence. The primary OpenGL core passes only Pro Fishing Challenge at 45s/60s,
+and its frames are vertical gradient stripes rather than a usable picture.
+Core2 (Vulkan) rendered 9 of the 21 with real logos, title screens or game
+frames. A 2027-01-01 follow-up added Core2's xbdm import stubs (NBA Inside
+Drive 2004 beta) and an NFL Fever volume-info quirk, bringing Core2 to
+**11 of the 21** rendering titles. The remaining ten are seven malformed or
+damaged disc/XBE images (including Monster Garage's malformed XDVDFS), Magic's
+title-side progressive-mode bug (enable 480p or use the standard AV pack),
+Star Wars - The Clone Wars & Tetris Worlds's missing dashboard/font HDD
+prerequisite, and Metal Gear Solid 2 beta staying black. The published gallery
+remains the primary-core record; see the
+[failed-title Core2 revisit](https://github.com/purelogiccode/XGrid/blob/master/docs/reference/compatibility-matrix.md#failed-title-core2-revisit-2026-12-31)
+and
+[crash follow-up](https://github.com/purelogiccode/XGrid/blob/master/docs/reference/compatibility-matrix.md#core2-crash-follow-up-2027-01-01).
 
 The Windows tests also covered `START`/`A` input, and save-state slot 1
 save/load passed on both Windows architectures. The ARM64 and macOS runs also
