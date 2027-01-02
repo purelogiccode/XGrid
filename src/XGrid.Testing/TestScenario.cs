@@ -158,7 +158,7 @@ internal sealed record TestScenario
         {
             StartAtSeconds = 18,
             DurationSeconds = 180,
-            Fps = 60,
+            Fps = 30,
             Quality = 80,
             Encoder = RecordingEncoders.Auto,
         },

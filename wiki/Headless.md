@@ -151,9 +151,9 @@ invalid configuration.
 `XGrid.Cli record` records one proof video per title headlessly through the
 core's own recorder. No Avalonia window or visible game window is shown: the
 core runs hidden, encodes its own picture and audio, and only receives the path
-and settings. The built-in `gameplay-proof` scenario drives scripted input,
-records a 3-minute video from 18s to 198s and captures core screenshots at 200s
-and 202s.
+and settings. Titles run sequentially, one core session at a time. The built-in
+`gameplay-proof` scenario drives scripted input, records a 3-minute video at
+30 fps from 18s to 198s and captures core screenshots at 200s and 202s.
 
 ```text
 XGrid.Cli.exe record --folder "E:\Microsoft Xbox" --out D:\XGridProofs\all --resume

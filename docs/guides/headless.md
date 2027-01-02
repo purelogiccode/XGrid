@@ -292,12 +292,14 @@ XGrid.Cli.exe record --folder "E:\Microsoft Xbox" --out D:\XGridProofs\all --res
 XGrid.Cli.exe record --disc "D:\Games\Halo.iso" --out D:\XGridProofs\halo --encoder nvenc --record-seconds 180
 ```
 
-The built-in `gameplay-proof` scenario uses OpenGL, 1x scale, nearest filtering
-and no audio (the core still captures the APU mix for the video), drives a
-scripted button sequence, records one 3-minute core-side video from 18 s to
-198 s and captures core screenshots at 200 s and 202 s. It runs one hidden core
-session per title with an isolated scratch copy of the EEPROM and hard disk,
-like `test`. The generated table records which core produced each video:
+The built-in `gameplay-proof` scenario uses OpenGL, 1x scale, nearest filtering,
+30 fps recording and no audio (the core still captures the APU mix for the
+video), drives a scripted button sequence, records one 3-minute core-side video
+from 18 s to 198 s and captures core screenshots at 200 s and 202 s. The
+30 fps capture rate leaves headroom for heavier titles so dropped GPU readbacks
+do not shorten the 3-minute video timeline. It runs one hidden core session per
+title, one title at a time, with an isolated scratch copy of the EEPROM and hard
+disk, like `test`. The generated table records which core produced each video:
 `Primary (XGridCore.exe)` or `Core2 (XGridCore2.exe)`. Each recording also
 stores the guest frames and measured FPS counted by the core between recording
 start and stop.

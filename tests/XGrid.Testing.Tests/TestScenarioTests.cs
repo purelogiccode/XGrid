@@ -54,7 +54,7 @@ public sealed class TestScenarioTests : IDisposable
         Assert.NotNull(scenario.Recording);
         Assert.Equal(18, scenario.Recording!.StartAtSeconds);
         Assert.Equal(180, scenario.Recording.DurationSeconds);
-        Assert.Equal(60, scenario.Recording.Fps);
+        Assert.Equal(30, scenario.Recording.Fps);
         Assert.Equal(80, scenario.Recording.Quality);
         Assert.Equal(RecordingEncoders.Auto, scenario.Recording.Encoder);
         Assert.Equal(["200s", "202s"], scenario.Captures.Select(static capture => capture.Label), StringComparer.Ordinal);

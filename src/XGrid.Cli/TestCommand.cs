@@ -351,7 +351,7 @@ internal static class TestCommand
         Console.WriteLine();
         Console.WriteLine("Recording:");
         Console.WriteLine("  --encoder <preference>     auto, hardware, software, x264, nvenc, amf, qsv, videotoolbox or av1.");
-        Console.WriteLine("  --record-fps <1-120>       Recording frame rate (default from the scenario: 60).");
+        Console.WriteLine("  --record-fps <1-120>       Recording frame rate (default from the scenario: 30).");
         Console.WriteLine("  --record-quality <1-100>   Recording quality (default from the scenario: 80).");
         Console.WriteLine("  --record-start <seconds>   Recording start time (default from the scenario: 18).");
         Console.WriteLine("  --record-seconds <n>       Recording duration in seconds (default from the scenario: 180).");

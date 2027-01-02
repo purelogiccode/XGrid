@@ -95,7 +95,7 @@ Effort: **S** (days), **M** (weeks), **L** (months).
 | Capture | Headless runs select the counters-only sink, so benchmarks publish only the header. The multi-slot Vulkan readback ring, the GL capture framebuffer/PBO ring, the capture timings, the benchmark script and the win-x64 reference baseline are in; screenshots and recordings use the rings. |
 | Media | ISO/XISO, CHD, CCI and ZArchive drivers in the core; `MEDIA PROBE`/`MEDIA BROWSE` return JSON. A machine-less media service supplies library and pre-launch identity, a running session probes swapped discs, the CLI's `disc title`/`disc browse` and memory-card browsing use the service; the managed readers remain the fallback, the test oracle and the memory-card write/export implementation. |
 | Input and audio | Four-pad shell input sink with rumble return; SDL3 on every host (including DirectInput/HID PlayStation pads) with native XInput fallback on Windows; WASAPI, DirectSound, WAV and null audio backends. WASAPI shared mode uses a 50 ms safety buffer; low latency is §3.6. |
-| Recording | Core-side H.264/AV1 MP4 with PCM audio and MJPEG AVI fallback, plus headless `XGrid.Cli record` gameplay proof recordings (3-minute proof videos by default, `proofs.md` table with per-recording core/encoder/YouTube columns, `youtube.json` link mapping and `youtube-metadata.json`/`youtube-descriptions/` with core, measured FPS, XGrid version, renderer and resolution for the `XGrid` playlist; primary-core scripted runs skip the startup animation and Core2 AVI timing follows the measured duration). A runtime probe prefers NVENC, AMF, QSV and VideoToolbox hardware encoders and falls back to x264; encoding runs on one bounded worker queue over a reused capture ring (§3.7). |
+| Recording | Core-side H.264/AV1 MP4 with PCM audio and MJPEG AVI fallback, plus headless `XGrid.Cli record` gameplay proof recordings (3-minute proof videos at 30 fps by default, one title at a time; `proofs.md` table with per-recording core/encoder/YouTube columns, `youtube.json` link mapping and `youtube-metadata.json`/`youtube-descriptions/` with core, measured FPS, XGrid version, renderer and resolution for optional publishing; primary-core scripted runs skip the startup animation and Core2 AVI timing follows the measured duration). A runtime probe prefers NVENC, AMF, QSV and VideoToolbox hardware encoders and falls back to x264; encoding runs on one bounded worker queue over a reused capture ring (§3.7). |
 | Reliability | Windows minidumps and POSIX backtraces; crash marker and safe mode; atomic settings/card writes. Parser fuzzing, the WASAPI soak, ASan/UBSan, scoped TSan, C/C++ CodeQL, coverage, LTO and the format/tidy gates are in place. CodeQL has **0 open alerts**; the 130 non-actionable/upstream findings are dismissed with recorded reasons. |
 | Compatibility | 1350-title primary-core render gallery: **1329 render / 21 not render** (18 black, 2 dashboard, 1 no capture), 0 pending; 293 newer CHDs added 288 renders and five black results, with follow-up captures through 180s resolving 12 titles, and F1 2002 captured with Audio DSP JIT. The 954-title baseline is 952 unchanged, 2 fixes and no code regressions. The ten-title boot matrix is 10/10 on all five targets (x64 at 0.3.0; ARM64/macOS at 0.6.0). A 2026-12-31 revisit of the 21 failed titles on Core2 rendered 9 with real title/game frames (the old core renders only Pro Fishing Challenge as corrupt stripes); a 2027-01-01 follow-up fixed three more (xbdm stubs, NFL Fever's volume-info quirk and Magic's 480p defaults), making **12 of 21**, and classified the remaining nine in §4.2 and the compatibility matrix. Render smoke test only; the 13 dashboard results are resolved and the curated playability matrix is **deferred** by product decision (§4.2). |
 | Release | Five RIDs packaged and verified, unsigned archives, SBOM and `osv-scanner`; 0.5.0 shipped. CI parity is complete (Windows/Linux GPU runners and hosted Linux ARM64); Windows signing/notarization is **deferred**. |
@@ -174,14 +174,14 @@ those reviews.
       separate-process control channel.
 - [x] Core-side recording and recording audio muxing.
 - [x] Headless gameplay proof recordings: `XGrid.Cli record` uses the core's
-      own recorder in hidden scripted sessions, drives pad input, captures
-      core screenshots, verifies the 3-minute video by default, records the core
-      flavor/name/path, version, measured guest FPS and frame count per
-      recording, and writes `proofs.md`, `report.json`, `report.html`,
-      `youtube.json`, `youtube-metadata.json` and `youtube-descriptions/` for
-      the `XGrid` YouTube playlist. Primary-core scripted runs skip the startup
-      animation; Core2's AVI header rate follows the measured capture duration
-      so slow captures stay real-time.
+      own recorder in hidden scripted sessions, one title at a time, drives pad
+      input, captures core screenshots, verifies the 3-minute video at 30 fps by
+      default, records the core flavor/name/path, version, measured guest FPS
+      and frame count per recording, and writes `proofs.md`, `report.json`,
+      `report.html`, `youtube.json`, `youtube-metadata.json` and
+      `youtube-descriptions/` for optional publishing. Primary-core scripted
+      runs skip the startup animation; Core2's AVI header rate follows the
+      measured capture duration so slow captures stay real-time.
 - [x] Input recording and replay: four-pad `XGDI` stream with virtual-time
       offsets and guest frames in `.xgin` files.
 - [x] XMU manager: attach/detach/list through a queued command, persisted
