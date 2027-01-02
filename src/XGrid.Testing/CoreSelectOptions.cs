@@ -6,8 +6,8 @@ namespace XGrid.Testing;
 /// <summary>
 /// Command-line options for one automatic core-selection batch. Every input is
 /// benchmarked headlessly on the primary core and Core2; the faster core with
-/// fewer late presentations wins, and the per-title Core override can be
-/// written to <c>settings.json</c>.
+/// fewer cadence hitches wins, and the per-title Core override can be written
+/// to <c>settings.json</c>.
 /// </summary>
 public sealed class CoreSelectOptions
 {

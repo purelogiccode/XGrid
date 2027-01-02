@@ -9,7 +9,7 @@ namespace XGrid.Testing;
 
 /// <summary>
 /// Benchmarks each supplied Xbox disc headlessly on the primary core and Core2,
-/// selects the better core from guest FPS and late-presentation ratio, and can
+/// selects the better core from guest FPS and cadence hitch ratio, and can
 /// write the winning core into each title's per-title Core override.
 /// </summary>
 public sealed class CoreSelectRunner
@@ -760,7 +760,7 @@ public sealed class CoreSelectRunner
         return run.Status
                + " guestFps=" + run.GuestFps.ToString("0.0#", CultureInfo.InvariantCulture)
                + " presentedFps=" + run.PresentedFps.ToString("0.0#", CultureInfo.InvariantCulture)
-               + " late=" + (run.LateRatio * 100.0).ToString("0.0#", CultureInfo.InvariantCulture) + "%"
+               + " hitch=" + (run.HitchRatio * 100.0).ToString("0.0#", CultureInfo.InvariantCulture) + "%"
                + " score=" + run.Score.ToString("0.0#", CultureInfo.InvariantCulture)
                + (run.Error is { Length: > 0 } error ? " error=" + error : string.Empty);
     }

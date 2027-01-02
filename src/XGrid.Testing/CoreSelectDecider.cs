@@ -11,22 +11,26 @@ internal sealed record CoreSelectDecision(string? WinnerCore, string Status, str
 
 /// <summary>
 /// Compares the two core measurements. A core is scored as
-/// <c>guestFps × (1 − lateRatio)</c>, so more guest frames per second and fewer
-/// missed presentation deadlines both raise the score. A core that did not
-/// produce a valid render cannot win. Core2 must beat the primary score by the
-/// configured gain threshold; ties and near-ties stay on the primary core.
+/// <c>guestFps × (1 − hitchRatio)</c>, where the hitch ratio is
+/// <c>max(0, presentedP99 / presentedP50 − 1)</c> from each core's presented
+/// cadence window, so more guest frames per second and fewer long-frame hitches
+/// both raise the score. A core that did not produce a valid render cannot win.
+/// Core2 must beat the primary score by the configured gain threshold; ties
+/// and near-ties stay on the primary core.
 /// </summary>
 internal static class CoreSelectDecider
 {
-    public static double ComputeLateRatio(uint lateCount, long presentedFrames)
+    public static double ComputeHitchRatio(double p50Ms, double p99Ms)
     {
-        return lateCount / (double)Math.Max(1L, Math.Max(0L, presentedFrames));
+        return p50Ms > 0 && p99Ms > 0
+            ? Math.Max(0.0, (p99Ms / p50Ms) - 1.0)
+            : 0.0;
     }
 
-    public static double ComputeScore(double guestFps, double lateRatio)
+    public static double ComputeScore(double guestFps, double hitchRatio)
     {
         double fps = Math.Max(0, guestFps);
-        double penalty = Math.Min(1.0, Math.Max(0.0, lateRatio));
+        double penalty = Math.Min(1.0, Math.Max(0.0, hitchRatio));
         return fps * (1.0 - penalty);
     }
 
@@ -140,8 +144,8 @@ internal static class CoreSelectDecider
     {
         return Format(run.GuestFps)
                + " guest fps, "
-               + Format(run.LateRatio * 100.0)
-               + "% late";
+               + Format(run.HitchRatio * 100.0)
+               + "% hitch";
     }
 
     private static string Format(double value)

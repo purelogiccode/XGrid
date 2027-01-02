@@ -401,12 +401,15 @@ Each core boots hidden for `--warmup` seconds (default 20) to reach the title
 screen, then is measured for `--seconds` (default 20) while the same scripted
 Start/A/direction presses run. The measured window records guest flips per
 second, presented frames, p50/p95/p99 guest frame times, the 1% low and the
-increase in presentation deadlines missed (`present_late_count`). A core's
-score is `guestFps × (1 − lateRatio)`, where `lateRatio` is missed
-presentations divided by presented frames: more frames per second and fewer
-dropped/late frames both raise the score. A core that produces no valid
-rendered screenshot (black, boot animation or no capture at warm-up or the end
-of the window) cannot win.
+core's rolling presented-frame cadence (samples, p50/p95/p99/max/mean interval).
+The cadence hitch ratio is `max(0, presentedP99 / presentedP50 − 1)`: a core
+whose presented frames run evenly has a ratio near zero, while a core with long
+hitches is penalized. A core's score is `guestFps × (1 − hitchRatio)`, so more
+frames per second and fewer dropped/hitched frames both raise the score. (The
+raw `present_late_count` remains in the report as a diagnostic, but it is not
+used for scoring because the two cores count pacing lateness differently.) A
+core that produces no valid rendered screenshot (black, boot animation or no
+capture at warm-up or the end of the window) cannot win.
 
 Core2 must beat the primary score by `--min-gain` percent (default 2) to
 switch; ties and near-ties stay on the primary core so results do not churn

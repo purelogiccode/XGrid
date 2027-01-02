@@ -292,7 +292,15 @@ internal static class CoreSelectAttemptRunner
                 : endStats.PresentLateCount;
             double guestFps = window > 0 ? guestDelta / window : 0;
             double presentedFps = window > 0 ? presentedDelta / window : 0;
-            double lateRatio = CoreSelectDecider.ComputeLateRatio(lateDelta, presentedDelta);
+            double presentedP50 = endStats.PresentedP50Milliseconds;
+            double presentedP99 = endStats.PresentedP99Milliseconds;
+            if (presentedP50 <= 0 || presentedP99 <= 0)
+            {
+                presentedP50 = endStats.FrameTimeP50Milliseconds;
+                presentedP99 = endStats.FrameTimeP99Milliseconds;
+            }
+
+            double hitchRatio = CoreSelectDecider.ComputeHitchRatio(presentedP50, presentedP99);
             report.PresentedFrames = presentedDelta;
             report.GuestFrames = guestDelta;
             report.GuestFramesTotal = endStats.FrameCount;
@@ -304,8 +312,14 @@ internal static class CoreSelectAttemptRunner
             report.FrameTimeP99Ms = endStats.FrameTimeP99Milliseconds;
             report.PresentLateCount = lateDelta;
             report.PresentLateMaxMs = endStats.PresentLateMaxMilliseconds;
-            report.LateRatio = lateRatio;
-            report.Score = CoreSelectDecider.ComputeScore(guestFps, lateRatio);
+            report.PresentedSamples = endStats.PresentedSamples;
+            report.PresentedP50Ms = presentedP50 > 0 ? presentedP50 : null;
+            report.PresentedP95Ms = endStats.PresentedP95Milliseconds;
+            report.PresentedP99Ms = presentedP99 > 0 ? presentedP99 : null;
+            report.PresentedMaxMs = endStats.PresentedMaxMicroseconds / 1000.0;
+            report.PresentedMeanMs = endStats.PresentedMeanMilliseconds;
+            report.HitchRatio = hitchRatio;
+            report.Score = CoreSelectDecider.ComputeScore(guestFps, hitchRatio);
         }
         else if (haveEndStats)
         {

@@ -57,22 +57,40 @@ public sealed class CoreSelectTests : IDisposable
     }
 
     [Fact]
-    public void Decide_LatePresentationsLowerTheScore()
+    public void Decide_CadenceHitchesLowerTheScore()
     {
-        CoreSelectRunReport primary = Run(guestFps: 60, presentedFrames: 600, lateCount: 0);
+        CoreSelectRunReport primary = Run(guestFps: 60, p50Ms: 16.667, p99Ms: 16.667);
         CoreSelectRunReport secondary = Run(
             guestFps: 80,
             core: CoreCapabilities.CoreXBased,
-            presentedFrames: 600,
-            lateCount: 600);
+            p50Ms: 16.667,
+            p99Ms: 33.334);
 
         Assert.True(secondary.GuestFps > primary.GuestFps);
+        Assert.True(secondary.HitchRatio > primary.HitchRatio);
         Assert.True(secondary.Score < primary.Score);
 
         CoreSelectDecision decision = CoreSelectDecider.Decide(primary, secondary, 2.0);
 
         Assert.Equal(CoreCapabilities.CoreXGrid, decision.WinnerCore);
         Assert.Equal("primary", decision.Status);
+    }
+
+    [Fact]
+    public void Decide_ASmallerHitchCanStillLoseToAStableCore()
+    {
+        CoreSelectRunReport primary = Run(guestFps: 60, p50Ms: 16.667, p99Ms: 16.667);
+        CoreSelectRunReport secondary = Run(
+            guestFps: 70,
+            core: CoreCapabilities.CoreXBased,
+            p50Ms: 16.667,
+            p99Ms: 24.0);
+
+        Assert.True(primary.Score > secondary.Score);
+
+        CoreSelectDecision decision = CoreSelectDecider.Decide(primary, secondary, 2.0);
+
+        Assert.Equal(CoreCapabilities.CoreXGrid, decision.WinnerCore);
     }
 
     [Fact]
@@ -113,15 +131,17 @@ public sealed class CoreSelectTests : IDisposable
     }
 
     [Fact]
-    public void ComputeScore_ClampsTheLatePenaltyAndNonPositiveFps()
+    public void ComputeHitchRatioAndScore_ClampThePenaltyAndNonPositiveFps()
     {
+        Assert.Equal(0.0, CoreSelectDecider.ComputeHitchRatio(16, 16), 6);
+        Assert.Equal(1.0, CoreSelectDecider.ComputeHitchRatio(16, 32), 6);
+        Assert.Equal(0.0, CoreSelectDecider.ComputeHitchRatio(0, 32), 6);
+        Assert.Equal(0.0, CoreSelectDecider.ComputeHitchRatio(16, 0), 6);
         Assert.Equal(60.0, CoreSelectDecider.ComputeScore(60, 0), 6);
         Assert.Equal(30.0, CoreSelectDecider.ComputeScore(60, 0.5), 6);
         Assert.Equal(0.0, CoreSelectDecider.ComputeScore(60, 1.0), 6);
         Assert.Equal(0.0, CoreSelectDecider.ComputeScore(60, 4.0), 6);
         Assert.Equal(0.0, CoreSelectDecider.ComputeScore(-10, 0), 6);
-        Assert.Equal(10.0, CoreSelectDecider.ComputeLateRatio(10, 0), 6);
-        Assert.Equal(0.1, CoreSelectDecider.ComputeLateRatio(10, 100), 6);
     }
 
     [Fact]
@@ -385,10 +405,12 @@ public sealed class CoreSelectTests : IDisposable
         bool valid = true,
         double guestFps = 60,
         string core = CoreCapabilities.CoreXGrid,
+        double p50Ms = 16.667,
+        double p99Ms = 16.667,
         long presentedFrames = 1200,
         uint lateCount = 0)
     {
-        double lateRatio = CoreSelectDecider.ComputeLateRatio(lateCount, presentedFrames);
+        double hitchRatio = CoreSelectDecider.ComputeHitchRatio(p50Ms, p99Ms);
         return new CoreSelectRunReport
         {
             Core = core,
@@ -402,8 +424,11 @@ public sealed class CoreSelectTests : IDisposable
             GuestFps = guestFps,
             PresentedFps = presentedFrames / 20.0,
             PresentLateCount = lateCount,
-            LateRatio = lateRatio,
-            Score = CoreSelectDecider.ComputeScore(guestFps, lateRatio),
+            PresentedSamples = 300,
+            PresentedP50Ms = p50Ms,
+            PresentedP99Ms = p99Ms,
+            HitchRatio = hitchRatio,
+            Score = CoreSelectDecider.ComputeScore(guestFps, hitchRatio),
         };
     }
 

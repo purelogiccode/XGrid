@@ -99,15 +99,28 @@ internal sealed class CoreSelectRunReport
 
     public double? FrameTimeP99Ms { get; set; }
 
-    /// <summary>Present-late events counted during the measured window.</summary>
+    /// <summary>Present-late events counted during the measured window (diagnostic only).</summary>
     public uint? PresentLateCount { get; set; }
 
     public double? PresentLateMaxMs { get; set; }
 
-    /// <summary>Late presentations divided by presented frames in the measured window.</summary>
-    public double LateRatio { get; set; }
+    /// <summary>Intervals in the core's rolling presented-frame cadence window.</summary>
+    public uint? PresentedSamples { get; set; }
 
-    /// <summary>Guest FPS penalized by the late-presentation ratio.</summary>
+    public double? PresentedP50Ms { get; set; }
+
+    public double? PresentedP95Ms { get; set; }
+
+    public double? PresentedP99Ms { get; set; }
+
+    public double? PresentedMaxMs { get; set; }
+
+    public double? PresentedMeanMs { get; set; }
+
+    /// <summary>Cadence hitch ratio: the p99 presented-frame interval divided by p50 minus one.</summary>
+    public double HitchRatio { get; set; }
+
+    /// <summary>Guest FPS penalized by the cadence hitch ratio.</summary>
     public double Score { get; set; }
 
     public bool RenderValid { get; set; }
