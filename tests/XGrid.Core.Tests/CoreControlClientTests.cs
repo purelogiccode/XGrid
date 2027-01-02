@@ -5,6 +5,7 @@ using System.IO;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 using XGrid.Core.Xemu;
 using Xunit;
@@ -60,6 +61,27 @@ public sealed class CoreControlClientTests : IDisposable
 
         Assert.True(client.TryGetString("SNAPSHOT NAME 0", out string name, out problem), problem);
         Assert.Equal("slot one", name);
+    }
+
+    [Fact]
+    public void ClientTimesOutWhenTheCoreDoesNotAnswer()
+    {
+        const string token = "0123456789abcdef";
+        string portFile = Path.Combine(_root, "slow-control.port");
+        using var server = new FakeCoreServer(
+            portFile,
+            token,
+            static line =>
+            {
+                Thread.Sleep(2500);
+                return "OK";
+            });
+        using var client = new CoreControlClient(portFile, token);
+
+        ControlResponse response = client.Send("PAUSE 1");
+
+        Assert.False(response.Ok);
+        Assert.Contains("did not respond", response.Problem, StringComparison.Ordinal);
     }
 
     [Fact]

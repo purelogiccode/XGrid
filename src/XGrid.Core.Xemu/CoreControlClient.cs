@@ -71,7 +71,7 @@ internal sealed class CoreControlClient : IDisposable
             try
             {
                 _writer!.WriteLine(command);
-                string? line = _reader!.ReadLine();
+                string? line = ReadLineWithTimeout(_reader!);
                 if (line is null)
                 {
                     CloseLocked();
@@ -117,14 +117,17 @@ internal sealed class CoreControlClient : IDisposable
             catch (Exception exception) when (exception is IOException
                                                   or SocketException
                                                   or ObjectDisposedException
-                                                  or InvalidOperationException)
+                                                  or InvalidOperationException
+                                                  or OperationCanceledException)
             {
                 CloseLocked();
                 return new ControlResponse(
                     false,
                     -1,
                     string.Empty,
-                    "The core control channel is unavailable: " + exception.Message);
+                    exception is OperationCanceledException
+                        ? "The core control channel did not respond in time."
+                        : "The core control channel is unavailable: " + exception.Message);
             }
         }
     }
@@ -343,7 +346,7 @@ internal sealed class CoreControlClient : IDisposable
             };
 
             writer.WriteLine("HELLO " + _token);
-            string? hello = reader.ReadLine();
+            string? hello = ReadLineWithTimeout(reader);
             if (!string.Equals(hello, "OK", StringComparison.Ordinal))
             {
                 reader.Dispose();
@@ -362,12 +365,21 @@ internal sealed class CoreControlClient : IDisposable
         catch (Exception exception) when (exception is IOException
                                               or SocketException
                                               or AggregateException
-                                              or InvalidOperationException)
+                                              or InvalidOperationException
+                                              or OperationCanceledException)
         {
             client.Dispose();
-            problem = "The core control channel could not connect: " + exception.Message;
+            problem = exception is OperationCanceledException
+                ? "The core control channel did not respond in time."
+                : "The core control channel could not connect: " + exception.Message;
             return false;
         }
+    }
+
+    private static string? ReadLineWithTimeout(StreamReader reader)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+        return reader.ReadLineAsync(timeout.Token).AsTask().GetAwaiter().GetResult();
     }
 
     private void CloseLocked()

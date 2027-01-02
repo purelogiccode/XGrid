@@ -118,6 +118,13 @@ internal static class CoreSelectAttemptRunner
                     break;
                 }
 
+                if (!session.IsRunning)
+                {
+                    stop = "core";
+                    report.Error ??= "The core exited before the measurement completed.";
+                    break;
+                }
+
                 if (cancellationToken.IsCancellationRequested)
                 {
                     canceled = true;
@@ -199,7 +206,8 @@ internal static class CoreSelectAttemptRunner
                 session.Stop();
             }
 
-            if (stopped is null && !exitSignal.Task.Wait(TimeSpan.FromSeconds(12), CancellationToken.None))
+            int exitWaitSeconds = session.IsRunning ? 12 : 3;
+            if (stopped is null && !exitSignal.Task.Wait(TimeSpan.FromSeconds(exitWaitSeconds), CancellationToken.None))
             {
                 report.Error ??= "The emulator did not shut down in time.";
                 report.Faulted = true;

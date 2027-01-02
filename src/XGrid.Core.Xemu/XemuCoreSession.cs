@@ -55,6 +55,7 @@ public sealed class XemuCoreSession : IDisposable
     private bool _stopDeadlineReported;
     private bool _startWaitReported;
     private uint _coreEventSequence;
+    private int _polling;
     private bool _disposed;
 
     /// <summary>Creates a session that hosts one core launch.</summary>
@@ -977,6 +978,13 @@ public sealed class XemuCoreSession : IDisposable
 
     private void Poll()
     {
+        if (Interlocked.Exchange(ref _polling, 1) != 0)
+        {
+            // A slow control request must not queue overlapping liveness
+            // callbacks; the active poll finishes and the next tick runs.
+            return;
+        }
+
         try
         {
             IXemuCoreRuntime? runtime = _runtime;
@@ -1026,6 +1034,10 @@ public sealed class XemuCoreSession : IDisposable
         catch (ObjectDisposedException exception)
         {
             Serilog.Log.Debug(exception, "The core session was disposed while the start timer was queued");
+        }
+        finally
+        {
+            Volatile.Write(ref _polling, 0);
         }
     }
 
