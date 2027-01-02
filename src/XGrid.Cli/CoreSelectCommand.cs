@@ -247,7 +247,7 @@ internal static class CoreSelectCommand
             "Usage: XGrid.Cli core-select --out <directory> (--disc <path> | --folder <dir> | --list <file>)... [options]");
         Console.WriteLine();
         Console.WriteLine("Benchmarks each title headlessly on the primary xgrid core and Core2, then picks");
-        Console.WriteLine("the better core. A core's score is guestFps x (1 - hitchRatio), where hitchRatio");
+        Console.WriteLine("the better core. A core's score is guestFps / (1 + hitchRatio), where hitchRatio");
         Console.WriteLine("is max(0, presented-frame cadence p99 / p50 - 1) from the core's own rolling");
         Console.WriteLine("presentation window. A core that does not produce a valid rendered screenshot");
         Console.WriteLine("cannot win. Core2 must beat the primary score by --min-gain percent to switch;");

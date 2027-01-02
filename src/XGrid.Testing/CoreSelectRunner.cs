@@ -137,6 +137,7 @@ public sealed class CoreSelectRunner
                 && string.Equals(previous.Disc, media.Path, StringComparison.OrdinalIgnoreCase)
                 && previous.Status is "primary" or "secondary" or "unresolved")
             {
+                RefreshDecision(previous, options.MinSecondaryGainPercent);
                 if (options.Apply
                     && previous.Status is "primary" or "secondary"
                     && !string.IsNullOrWhiteSpace(previous.WinnerCore))
@@ -474,6 +475,39 @@ public sealed class CoreSelectRunner
         }
 
         return report;
+    }
+
+    private static void RefreshDecision(CoreSelectTitleReport title, double minSecondaryGainPercent)
+    {
+        if (title.Primary is not null)
+        {
+            title.Primary.Score = CoreSelectDecider.ComputeScore(
+                title.Primary.GuestFps,
+                title.Primary.HitchRatio);
+        }
+
+        if (title.Secondary is not null)
+        {
+            title.Secondary.Score = CoreSelectDecider.ComputeScore(
+                title.Secondary.GuestFps,
+                title.Secondary.HitchRatio);
+        }
+
+        if (title.Primary is null || title.Secondary is null)
+        {
+            return;
+        }
+
+        CoreSelectDecision decision = CoreSelectDecider.Decide(
+            title.Primary,
+            title.Secondary,
+            minSecondaryGainPercent);
+        title.Status = decision.Status;
+        title.WinnerCore = decision.WinnerCore ?? string.Empty;
+        title.Reason = decision.Reason;
+        title.Error = string.Equals(decision.Status, "unresolved", StringComparison.Ordinal)
+            ? JoinErrors(title.Primary.Error, title.Secondary.Error)
+            : null;
     }
 
     private static void ApplyWinner(CoreSelectOptions options, string settingsPath, CoreSelectTitleReport title)

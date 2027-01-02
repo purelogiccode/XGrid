@@ -138,10 +138,11 @@ public sealed class CoreSelectTests : IDisposable
         Assert.Equal(0.0, CoreSelectDecider.ComputeHitchRatio(0, 32), 6);
         Assert.Equal(0.0, CoreSelectDecider.ComputeHitchRatio(16, 0), 6);
         Assert.Equal(60.0, CoreSelectDecider.ComputeScore(60, 0), 6);
-        Assert.Equal(30.0, CoreSelectDecider.ComputeScore(60, 0.5), 6);
-        Assert.Equal(0.0, CoreSelectDecider.ComputeScore(60, 1.0), 6);
-        Assert.Equal(0.0, CoreSelectDecider.ComputeScore(60, 4.0), 6);
+        Assert.Equal(40.0, CoreSelectDecider.ComputeScore(60, 0.5), 6);
+        Assert.Equal(30.0, CoreSelectDecider.ComputeScore(60, 1.0), 6);
+        Assert.Equal(12.0, CoreSelectDecider.ComputeScore(60, 4.0), 6);
         Assert.Equal(0.0, CoreSelectDecider.ComputeScore(-10, 0), 6);
+        Assert.Equal(0.0, CoreSelectDecider.ComputeScore(0, 0), 6);
     }
 
     [Fact]

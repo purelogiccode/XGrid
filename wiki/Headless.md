@@ -188,7 +188,7 @@ Core2 with the same renderer, picture options and scripted input, then picks the
 better core. After `--warmup` seconds (default 20) it measures a `--seconds`
 window (default 20): guest FPS and presented frames, guest frame-time
 percentiles and 1% low, and the rolling presented-frame cadence
-(p50/p95/p99/max interval). The score is `guestFps × (1 − hitchRatio)`, where
+(p50/p95/p99/max interval). The score is `guestFps / (1 + hitchRatio)`, where
 `hitchRatio = max(0, presentedP99 / presentedP50 − 1)`; a core without a valid
 rendered screenshot cannot win. Core2 must beat the primary score by
 `--min-gain` percent (default 2) to switch, so ties and near-ties stay on the

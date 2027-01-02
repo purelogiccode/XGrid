@@ -404,7 +404,7 @@ second, presented frames, p50/p95/p99 guest frame times, the 1% low and the
 core's rolling presented-frame cadence (samples, p50/p95/p99/max/mean interval).
 The cadence hitch ratio is `max(0, presentedP99 / presentedP50 − 1)`: a core
 whose presented frames run evenly has a ratio near zero, while a core with long
-hitches is penalized. A core's score is `guestFps × (1 − hitchRatio)`, so more
+hitches is penalized. A core's score is `guestFps / (1 + hitchRatio)`, so more
 frames per second and fewer dropped/hitched frames both raise the score. (The
 raw `present_late_count` remains in the report as a diagnostic, but it is not
 used for scoring because the two cores count pacing lateness differently.) A

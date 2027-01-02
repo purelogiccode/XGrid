@@ -120,7 +120,7 @@ internal sealed class CoreSelectRunReport
     /// <summary>Cadence hitch ratio: the p99 presented-frame interval divided by p50 minus one.</summary>
     public double HitchRatio { get; set; }
 
-    /// <summary>Guest FPS penalized by the cadence hitch ratio.</summary>
+    /// <summary>Guest FPS divided by one plus the cadence hitch ratio.</summary>
     public double Score { get; set; }
 
     public bool RenderValid { get; set; }
