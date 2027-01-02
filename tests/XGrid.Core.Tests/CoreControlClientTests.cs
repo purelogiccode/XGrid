@@ -71,7 +71,7 @@ public sealed class CoreControlClientTests : IDisposable
         using var server = new FakeCoreServer(
             portFile,
             token,
-            static line =>
+            static _ =>
             {
                 Thread.Sleep(2500);
                 return "OK";
