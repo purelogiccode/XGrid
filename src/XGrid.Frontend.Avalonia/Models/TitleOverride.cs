@@ -190,8 +190,8 @@ public sealed class TitleOverride
         if (Core is not null)
         {
             parts.Add(string.Equals(Core, CoreCapabilities.CoreXBased, StringComparison.Ordinal)
-                ? "secondary core (xbased)"
-                : "primary core (xgrid)");
+                ? EmulatorSettings.HleCoreLabel
+                : EmulatorSettings.LleCoreLabel);
         }
 
         if (RamMb is not null)

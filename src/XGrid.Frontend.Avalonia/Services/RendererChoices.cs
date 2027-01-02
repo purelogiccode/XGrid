@@ -154,7 +154,7 @@ public static class RendererChoices
 
         if (capabilities.IsXBased)
         {
-            return "The secondary xbased core renders with Vulkan.";
+            return "HLE (High Level Emulation Core) renders with Vulkan.";
         }
 
         if (!capabilities.SupportsVulkan)

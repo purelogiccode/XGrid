@@ -85,8 +85,8 @@ full controller map.
 Right-click a card, or select it and press **Shift+F10** or the Menu key, for
 the game menu: Launch/Resume, Game info, Set/Remove cover, Rename, Notes,
 Collections, completed/broken/hidden flags, Open folder, Copy title ID/path,
-Reset play time, **Game settings...**, **Core** (inherit global core, primary
-xgrid or secondary xbased), Save states (boot with the last state, choose a
+Reset play time, **Game settings...**, **Core** (inherit global core, LLE (Low
+Level Emulation Core) or HLE (High Level Emulation Core)), Save states (boot with the last state, choose a
 state, or use slots 1-4), Manage patches, Clear shader cache and shortcut
 creation. The clicked card is selected first. **Core** saves the per-title
 choice immediately without disturbing the other per-title settings.
@@ -180,8 +180,8 @@ when readable, otherwise by image path. Each row has quick memory, renderer,
 filtering, presentation-filter, shader-preset and shader-parameter selectors;
 the gear button opens the full nullable delta and an optional input profile,
 with an effective-settings view and a comparison against the global
-configuration. The **Core** row chooses Inherit, Primary core (xgrid) or
-Secondary core (xbased); the same dialog opens directly from **Game settings...**
+configuration. The **Core** row chooses Inherit, LLE (Low Level Emulation Core) or
+HLE (High Level Emulation Core); the same dialog opens directly from **Game settings...**
 in the game menu, where the **Core** submenu also saves the choice immediately.
 The renderer list follows the core the title will launch with and refreshes when
 Core changes. Curated best-core suggestions appear in Game info and the card

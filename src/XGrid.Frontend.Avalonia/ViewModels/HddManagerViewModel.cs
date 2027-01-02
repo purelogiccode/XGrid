@@ -241,41 +241,41 @@ public sealed partial class HddManagerViewModel : PageViewModel
 
     /// <summary>Gets the page introduction for the active core's hard-disk storage.</summary>
     public string Core2PageDescription { get; } =
-        "Core2 keeps its hard disk as a folder of ordinary files. Browse and edit Partition1 (E:) and Partition2 (C:) while the console is off, or import saves, downloads and title updates with signatures rewritten for its console.";
+        "HLE (High Level Emulation Core) keeps its hard disk as a folder of ordinary files. Browse and edit Partition1 (E:) and Partition2 (C:) while the console is off, or import saves, downloads and title updates with signatures rewritten for its console.";
 
-    /// <summary>Gets the Core2 hard-disk heading.</summary>
-    public string Core2FolderHeading { get; } = "Core2 hard disk";
+    /// <summary>Gets the HLE hard-disk heading.</summary>
+    public string Core2FolderHeading { get; } = "HLE (High Level Emulation Core) hard disk";
 
-    /// <summary>Gets the explanation of Core2's folder-backed hard disk.</summary>
+    /// <summary>Gets the explanation of HLE's folder-backed hard disk.</summary>
     public string Core2FolderSummary { get; } =
-        "Core2 does not use a raw or qcow2 hard-disk image. Its memfs hard disk is the xemu/hdd folder: Partition1 holds UDATA and TDATA saves and Partition2 holds the dashboard. Saves and ContentMeta.xbx metadata imported here are re-signed for this console's eeprom.bin identity; before its first run the legacy HD key is used and the console MAC is planned in eeprom.mac. Stop Core2 before importing or editing files, then start it again.";
+        "HLE (High Level Emulation Core) does not use a raw or qcow2 hard-disk image. Its memfs hard disk is the xemu/hdd folder: Partition1 holds UDATA and TDATA saves and Partition2 holds the dashboard. Saves and ContentMeta.xbx metadata imported here are re-signed for this console's eeprom.bin identity; before its first run the legacy HD key is used and the console MAC is planned in eeprom.mac. Stop HLE before importing or editing files, then start it again.";
 
-    /// <summary>Gets the Core2 folder action label.</summary>
+    /// <summary>Gets the HLE folder action label.</summary>
     public string OpenCore2FolderLabel { get; } = "Open HDD folder";
 
-    /// <summary>Gets the tooltip for the Core2 folder action.</summary>
+    /// <summary>Gets the tooltip for the HLE folder action.</summary>
     public string OpenCore2FolderToolTip { get; } =
-        "Open the Core2 folder-backed hard-disk folder in the host file manager";
+        "Open the HLE (High Level Emulation Core) folder-backed hard-disk folder in the host file manager";
 
-    /// <summary>Gets the tooltip for importing xemu saves into Core2's folder-backed hard disk.</summary>
+    /// <summary>Gets the tooltip for importing xemu saves into HLE's folder-backed hard disk.</summary>
     public string Core2ImportXemuToolTip { get; } =
-        "Import UDATA and TDATA from an xemu hard-disk image into the Core2 folder and re-sign them for this Core2 console";
+        "Import UDATA and TDATA from an xemu hard-disk image into the HLE folder and re-sign them for this HLE console";
 
-    /// <summary>Gets the tooltip for importing a saves folder into Core2's folder-backed hard disk.</summary>
+    /// <summary>Gets the tooltip for importing a saves folder into HLE's folder-backed hard disk.</summary>
     public string Core2ImportSavesFolderToolTip { get; } =
-        "Import saves from a folder and re-sign them for this Core2 console";
+        "Import saves from a folder and re-sign them for this HLE console";
 
-    /// <summary>Gets the tooltip for importing downloads into Core2's folder-backed hard disk.</summary>
+    /// <summary>Gets the tooltip for importing downloads into HLE's folder-backed hard disk.</summary>
     public string Core2ImportDownloadsToolTip { get; } =
-        "Import downloads or title updates into the Core2 folder and re-sign their ContentMeta.xbx metadata";
+        "Import downloads or title updates into the HLE folder and re-sign their ContentMeta.xbx metadata";
 
-    /// <summary>Gets the tooltip for the Core2 partition list.</summary>
+    /// <summary>Gets the tooltip for the HLE partition list.</summary>
     public string Core2RootsToolTip { get; } =
-        "Select a Core2 partition to browse its files";
+        "Select an HLE partition to browse its files";
 
-    /// <summary>Gets the tooltip for refreshing the Core2 folder browser.</summary>
+    /// <summary>Gets the tooltip for refreshing the HLE folder browser.</summary>
     public string Core2RefreshToolTip { get; } =
-        "Re-read the Core2 hard-disk folder";
+        "Re-read the HLE hard-disk folder";
 
     /// <summary>Gets a value indicating whether another hard-disk image can be chosen.</summary>
     public bool CanChooseImage => IsImageMode && !IsBusy && !Shell.IsRunning;
@@ -396,7 +396,7 @@ public sealed partial class HddManagerViewModel : PageViewModel
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            Report("The Core2 hard-disk folder could not be created: " + exception.Message, error: true);
+            Report("The HLE hard-disk folder could not be created: " + exception.Message, error: true);
             return;
         }
 
@@ -405,7 +405,7 @@ public sealed partial class HddManagerViewModel : PageViewModel
             await Shell.Dialogs.OpenFolderAsync(directory).ConfigureAwait(true);
             Shell.AddLog(
                 LogLevel.Info,
-                "Opened the Core2 hard-disk folder: " + directory,
+                "Opened the HLE hard-disk folder: " + directory,
                 category: LogCategory.HardDrive);
         }
         catch (Exception exception) when (exception is IOException
@@ -413,7 +413,7 @@ public sealed partial class HddManagerViewModel : PageViewModel
                                               or InvalidOperationException
                                               or System.ComponentModel.Win32Exception)
         {
-            Report("Could not open the Core2 hard-disk folder: " + exception.Message, error: true);
+            Report("Could not open the HLE hard-disk folder: " + exception.Message, error: true);
         }
     }
 
@@ -1212,7 +1212,7 @@ public sealed partial class HddManagerViewModel : PageViewModel
                         string.Equals(root.PartitionName, selectedPartition, StringComparison.OrdinalIgnoreCase))
                     ?? Core2Roots.FirstOrDefault();
                 ImageState = Directory.Exists(ImagePath) ? "Folder" : "Not created";
-                ImageSummary = "Core2 keeps its saves and dashboard as ordinary files under Partition1 and Partition2.";
+                ImageSummary = "HLE keeps its saves and dashboard as ordinary files under Partition1 and Partition2.";
                 BrowserStatus = Core2BrowserStatus;
             }
             finally
@@ -1412,7 +1412,7 @@ public sealed partial class HddManagerViewModel : PageViewModel
         CurrentPath = root is null ? "\\" : root.DriveLabel + _browserPath;
         if (root is null)
         {
-            BrowserStatus = "Select a Core2 partition to browse its files.";
+            BrowserStatus = "Select an HLE partition to browse its files.";
             return;
         }
 
@@ -1472,13 +1472,13 @@ public sealed partial class HddManagerViewModel : PageViewModel
 
         if (Shell.IsRunning)
         {
-            Report("Power off Core2 before changing its hard-disk folder.", error: true);
+            Report("Power off HLE before changing its hard-disk folder.", error: true);
             return false;
         }
 
         if (SelectedCore2Root is not { } selected)
         {
-            Report("Select a Core2 partition first.", error: true);
+            Report("Select an HLE partition first.", error: true);
             return false;
         }
 
@@ -1498,7 +1498,7 @@ public sealed partial class HddManagerViewModel : PageViewModel
         {
             if (Shell.IsRunning)
             {
-                Report("Power off Core2 before importing saves into its hard disk.", error: true);
+                Report("Power off HLE before importing saves into its hard disk.", error: true);
                 return false;
             }
 
@@ -1519,7 +1519,7 @@ public sealed partial class HddManagerViewModel : PageViewModel
 
         if (IsSecondaryCoreFolder)
         {
-            Report("Core2 uses the folder-backed hard disk; open its HDD folder or use its save imports instead.", error: true);
+            Report("HLE uses the folder-backed hard disk; open its HDD folder or use its save imports instead.", error: true);
             return false;
         }
 

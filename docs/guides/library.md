@@ -134,7 +134,7 @@ covers remain local or downloaded still images, never core frames.
   **Remove custom cover**, **Rename…**, **Notes…**, **Collections**,
   **Mark completed**, **Mark broken**, **Hide from library**, **Open folder**,
   **Copy title ID**, **Copy path**, **Reset play time**, **Game settings...**,
-  **Core** (inherit global core, primary xgrid or secondary xbased),
+  **Core** (inherit global core, LLE (Low Level Emulation Core) or HLE (High Level Emulation Core)),
   **Save states** (boot with last state, choose a state, slots 1-4),
   **Manage patches**, **Clear shader cache**,
   **Create desktop shortcut** and **Create Start-menu shortcut**. The **Core**
@@ -350,8 +350,8 @@ renderer, texture filtering, the presentation filter, shader preset and shader
 preset parameters. The gear button opens
 **Per-title settings**: the **CPU clock** row caps guest instruction issue for
 this title (Off, Stock Xbox 733 MHz or 1.4 GHz modded); the **Core** row can
-force the primary xgrid core or the
-secondary xbased core (Core2) for that title or inherit the global choice.
+force the LLE (Low Level Emulation Core) or the HLE (High Level Emulation Core)
+for that title or inherit the global choice.
 Every graphics field can be inherited, overridden or reset individually, the
 effective configuration can be compared with the global one and copied, and an
 optional input profile can replace the global bindings, player assignment and
@@ -360,7 +360,7 @@ launch with and refreshes when the Core row changes; a saved renderer the core
 cannot offer falls back to inherit.
 
 Right-click a library game and choose **Game settings...** to open this surface
-directly; **Core** in the same menu switches inherit/primary/secondary and saves
+directly; **Core** in the same menu switches inherit/LLE/HLE and saves
 immediately. If the curated best-core list has a suggestion for the title, the
 dialog shows it as a note only and never replaces an explicit Core choice.
 

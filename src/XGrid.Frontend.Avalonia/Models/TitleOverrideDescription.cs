@@ -567,8 +567,8 @@ public static class TitleOverrideDescription
     private static string CoreIdLabel(string core)
     {
         return string.Equals(core, CoreCapabilities.CoreXBased, StringComparison.Ordinal)
-            ? "Secondary (xbased)"
-            : "Primary (xgrid)";
+            ? EmulatorSettings.HleCoreLabel
+            : EmulatorSettings.LleCoreLabel;
     }
 
     private static string CoreKey(EmulatorSettings settings)

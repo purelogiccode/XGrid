@@ -94,7 +94,7 @@ See [Network play](Network-Play).
 
 **Emulator**
 
-- **Core** - Primary core (xgrid), Secondary core (xbased, Core2) or Explicit
+- **Core** - LLE (Low Level Emulation Core), HLE (High Level Emulation Core) or Explicit
   core binary. The diagnostic line below the selector shows the resolved binary
   and manifest version/build, or names a missing file.
 - **Explicit core binary path** - used when the core selection is Explicit core
@@ -115,7 +115,7 @@ See [Network play](Network-Play).
   machine every time, isolates a crash, and reaches pause/step, speed, save
   states, disc changes, screenshots, video/input recording and guest memory
   through the local control channel.
-- **Core2 capability gating** - with the secondary xbased core selected, a
+- **HLE capability gating** - with the HLE (High Level Emulation Core) selected, a
   notice appears at the top of System and controls for features Core2 does not
   list are hidden. Core2 supports memory cards (`memory-units`, passed as
   `--mu PLAYER:SLOT:PATH`; the card page stays disabled for a manifest without
@@ -230,7 +230,7 @@ See [Network play](Network-Play).
 - **Video recording** - recording frame rate (1-120), video quality (1-100) and
   encoder preference (Automatic, Hardware, Software x264, NVENC, AMF, QSV,
   VideoToolbox or AV1). The core encodes the picture; Core2 records MJPEG AVI
-  with 48 kHz stereo PCM audio and a single **MJPEG AVI (Core2)** encoder
+  with 48 kHz stereo PCM audio and a single **MJPEG AVI (HLE)** encoder
   option. See [Video recording](Recording).
 
 ## Audio
@@ -332,7 +332,7 @@ choose **Off** and the parameters row **Defaults** to override a global preset
 with no preset or with the preset's default parameters.
 
 The gear button opens **Per-title settings**, where the **Core** row can force
-Primary core (xgrid) or Secondary core (xbased) for the title or inherit the
+LLE (Low Level Emulation Core) or HLE (High Level Emulation Core) for the title or inherit the
 global choice, and every graphics field and the console video flags (aspect,
 480p, 720p, 1080i and PAL-60) can be inherited, overridden or reset
 individually. The renderer list follows the core the title will launch with and

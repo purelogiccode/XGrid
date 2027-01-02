@@ -63,7 +63,7 @@ public sealed class CoreSelectionShellTests : IDisposable
             Assert.Equal(EmulatorSettings.CoreSelectionExplicit, settings.SelectedCoreSelection?.Key);
             Assert.True(settings.IsExplicitCoreSelection);
             Assert.Contains(
-                "Secondary core (xbased) 1.4.10 (abc123)",
+                "HLE (High Level Emulation Core) 1.4.10 (abc123)",
                 settings.CoreAvailabilityText,
                 StringComparison.Ordinal);
             Assert.Contains(
@@ -118,11 +118,17 @@ public sealed class CoreSelectionShellTests : IDisposable
             SettingsViewModel settings = shell.Settings;
 
             Assert.True(settings.HasCoreRestrictions);
-            Assert.Contains("Core2", settings.CoreSupportNoticeText, StringComparison.Ordinal);
+            Assert.Contains(
+                "HLE (High Level Emulation Core)",
+                settings.CoreSupportNoticeText,
+                StringComparison.Ordinal);
             Assert.False(settings.ShowXemuFirmware);
             Assert.False(settings.ShowXemuHdd);
             Assert.False(settings.ShowConsoleProfile);
-            Assert.DoesNotContain("Core2 applies this profile", settings.ConsoleProfileHint, StringComparison.Ordinal);
+            Assert.DoesNotContain(
+                "HLE (High Level Emulation Core) applies this profile",
+                settings.ConsoleProfileHint,
+                StringComparison.Ordinal);
             Assert.False(settings.ShowChihiroSettings);
             Assert.False(settings.ShowSaveStateSettings);
             Assert.False(settings.ShowRecordingSettings);
@@ -183,7 +189,7 @@ public sealed class CoreSelectionShellTests : IDisposable
                 settings.NetworkProfileOptions.Select(option => option.Key).ToArray());
 
             Assert.Contains(
-                "Secondary (xbased) 1.4.10 (abc123)",
+                "HLE (High Level Emulation Core) 1.4.10 (abc123)",
                 shell.ConfiguredCoreSummary,
                 StringComparison.Ordinal);
             Assert.Equal(Path.GetFullPath(core), shell.ConfiguredCorePathText);
@@ -191,7 +197,7 @@ public sealed class CoreSelectionShellTests : IDisposable
             Assert.Equal("No active core session.", shell.ActiveCoreSummary);
             Assert.Equal(shell.ConfiguredCoreSummary, shell.About.ConfiguredCoreLine);
             Assert.Contains(
-                "Configured core: Secondary (xbased) 1.4.10 (abc123)",
+                "Configured core: HLE (High Level Emulation Core) 1.4.10 (abc123)",
                 shell.BuildDiagnosticsExport(),
                 StringComparison.Ordinal);
             Assert.Contains(
@@ -318,7 +324,10 @@ public sealed class CoreSelectionShellTests : IDisposable
 
             Assert.True(settings.ShowVulkanDeviceSettings);
             Assert.True(settings.ShowConsoleProfile);
-            Assert.Contains("Core2 applies this profile", settings.ConsoleProfileHint, StringComparison.Ordinal);
+            Assert.Contains(
+                "HLE (High Level Emulation Core) applies this profile",
+                settings.ConsoleProfileHint,
+                StringComparison.Ordinal);
             Assert.False(settings.ShowShaderRuntimeSettings);
             Assert.Equal("AMD Radeon RX 7900 XTX", settings.PreferredVulkanDevice);
 
@@ -702,7 +711,7 @@ public sealed class CoreSelectionShellTests : IDisposable
             Assert.True(settings.ShowRecordingSettings);
             KeyedOption encoder = Assert.Single(settings.RecordingEncoderOptions);
             Assert.Equal(RecordingEncoders.Auto, encoder.Key);
-            Assert.Equal("MJPEG AVI (Core2)", encoder.Label);
+            Assert.Equal("MJPEG AVI (HLE)", encoder.Label);
             Assert.Equal(RecordingEncoders.Auto, settings.SelectedRecordingEncoder?.Key);
             Assert.Equal("Video encoder", settings.RecordingEncoderHeading);
             Assert.Contains("MJPEG AVI", settings.RecordingEncoderHint, StringComparison.Ordinal);

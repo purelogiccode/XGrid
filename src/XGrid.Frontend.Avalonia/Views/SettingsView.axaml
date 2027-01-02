@@ -934,7 +934,7 @@
                 <StackPanel Spacing="7">
                   <StackPanel Spacing="2">
                     <TextBlock Text="Core" Classes="label" />
-                    <TextBlock Text="Choose the primary xemu-lineage core, the secondary xbased core (Core2), or an explicit binary path. Per-title settings can override this choice for one game."
+                    <TextBlock Text="Choose the LLE (Low Level Emulation Core) or the HLE (High Level Emulation Core), or an explicit binary path. Per-title settings can override this choice for one game."
                                Classes="hint" TextWrapping="Wrap" />
                   </StackPanel>
                   <ComboBox HorizontalAlignment="Stretch"

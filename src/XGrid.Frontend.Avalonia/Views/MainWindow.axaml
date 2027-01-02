@@ -23,7 +23,7 @@
         <MenuItem Header="Open Disc..." InputGesture="Ctrl+O" Click="OnMenuOpenDisc"
                   ToolTip.Tip="{Binding OpenDiscHint}" />
         <MenuItem Header="Open Chihiro GD-ROM..." Click="OnMenuOpenChihiroDisc"
-                  ToolTip.Tip="Launch a Chihiro cue/bin, CHD, ZIP, XBOXOG ISO or netboot image. The primary core reads the source directly into the DIMM." />
+                  ToolTip.Tip="Launch a Chihiro cue/bin, CHD, ZIP, XBOXOG ISO or netboot image. The LLE (Low Level Emulation Core) reads the source directly into the DIMM." />
         <MenuItem Header="Choose Disc Image..." Click="OnMenuChooseDisc"
                   ToolTip.Tip="Select the disc image to boot." />
         <MenuItem Header="Eject Disc" InputGesture="Ctrl+E"

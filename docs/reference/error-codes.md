@@ -23,8 +23,8 @@ Headless runs and the validation CLI use a small, stable set:
 | The settings file could not be read | The file is corrupt or unreadable. | XGrid moves it to `settings.json.bak` and uses defaults. Restore the backup if needed. |
 | The settings file uses a newer schema | A newer XGrid wrote the file. | It is moved to `settings.json.newer` and defaults are used; update XGrid to load it. |
 | The settings file is not accessible | Permissions or a locked file. | Fix the data-folder permissions; see [Data folders](data-folders.md). |
-| The emulator binary was not found | The primary core path is missing. | Set **Core** to Primary or **Explicit core binary path**, set `XGRID_CORE`, or install the packaged core. |
-| The secondary xbased core (XGridCore2) was not found | Secondary core is selected but Core2 is missing. | Build Core2, set `XGRID_CORE2`, or select another core in **Settings > Emulator**. |
+| The emulator binary was not found | The LLE core path is missing. | Set **Core** to **LLE (Low Level Emulation Core)** or **Explicit core binary path**, set `XGRID_CORE`, or install the packaged core. |
+| The HLE (High Level Emulation Core) binary (XGridCore2) was not found | HLE is selected but Core2 is missing. | Build Core2, set `XGRID_CORE2`, or select another core in **Settings > Emulator**. |
 | The configured core binary was not found | The explicit core path is empty or missing. | Choose an existing path under **Settings > Emulator > Explicit core binary path**. |
 | Choose a BIOS image first | No firmware is configured. | Set the BIOS in **Settings → System**; see [First boot](../getting-started/first-boot.md). |
 | Firmware is not configured yet | The shell can start but cannot power on. | Same as above. |

@@ -480,8 +480,8 @@ public sealed class TitleGraphicsEditor
             new(
                 string.Empty,
                 "Inherit (" + EmulatorSettings.CoreSelectionLabel(global.CoreSelection, global.XemuCorePath) + ")"),
-            new(CoreCapabilities.CoreXGrid, "Primary core (xgrid)"),
-            new(CoreCapabilities.CoreXBased, "Secondary core (xbased)"),
+            new(CoreCapabilities.CoreXGrid, EmulatorSettings.LleCoreLabel),
+            new(CoreCapabilities.CoreXBased, EmulatorSettings.HleCoreLabel),
         ];
 
         TitleFieldRow rendererRow = ChoiceRow(

@@ -64,10 +64,10 @@ public sealed class CoreSelectionTests : IDisposable
     public void CoreSelectionLabelNamesEveryChoice()
     {
         Assert.Equal(
-            "Primary (xgrid)",
+            "LLE (Low Level Emulation Core)",
             EmulatorSettings.CoreSelectionLabel(EmulatorSettings.CoreSelectionPrimary));
         Assert.Equal(
-            "Secondary (xbased)",
+            "HLE (High Level Emulation Core)",
             EmulatorSettings.CoreSelectionLabel(EmulatorSettings.CoreSelectionSecondary));
         Assert.Equal(
             "Explicit (C:\\cores\\custom.exe)",
@@ -83,7 +83,7 @@ public sealed class CoreSelectionTests : IDisposable
                 EmulatorSettings.CoreSelectionAuto,
                 @"C:\cores\legacy.exe"));
         Assert.Equal(
-            "Primary (xgrid)",
+            "LLE (Low Level Emulation Core)",
             EmulatorSettings.CoreSelectionLabel(EmulatorSettings.CoreSelectionAuto));
     }
 
@@ -109,8 +109,8 @@ public sealed class CoreSelectionTests : IDisposable
 
         Assert.False(title.IsEmpty);
         title.Normalize();
-        Assert.Equal("secondary core (xbased), 128 MB", title.Describe());
-        Assert.Equal("primary core (xgrid)", new TitleOverride { Core = "xgrid" }.Describe());
+        Assert.Equal("HLE (High Level Emulation Core), 128 MB", title.Describe());
+        Assert.Equal("LLE (Low Level Emulation Core)", new TitleOverride { Core = "xgrid" }.Describe());
     }
 
     [Fact]
@@ -154,16 +154,16 @@ public sealed class CoreSelectionTests : IDisposable
         string delta = TitleOverrideDescription.DescribeDelta(title);
 
         Assert.Contains(
-            "Core: Secondary (xbased) (global Primary (xgrid))",
+            "Core: HLE (High Level Emulation Core) (global LLE (Low Level Emulation Core))",
             changes,
             StringComparison.Ordinal);
-        Assert.Contains("Core: Secondary (xbased) (title)", effective, StringComparison.Ordinal);
-        Assert.Contains("Core: Secondary (xbased)", delta, StringComparison.Ordinal);
+        Assert.Contains("Core: HLE (High Level Emulation Core) (title)", effective, StringComparison.Ordinal);
+        Assert.Contains("Core: HLE (High Level Emulation Core)", delta, StringComparison.Ordinal);
 
         var globalSecondary = new EmulatorSettings { CoreSelection = EmulatorSettings.CoreSelectionSecondary };
         var primaryTitle = new TitleOverride { Core = CoreCapabilities.CoreXGrid };
         Assert.Contains(
-            "Core: Primary (xgrid) (global Secondary (xbased))",
+            "Core: LLE (Low Level Emulation Core) (global HLE (High Level Emulation Core))",
             TitleOverrideDescription.DescribeChanges(primaryTitle, globalSecondary),
             StringComparison.Ordinal);
     }
@@ -172,7 +172,7 @@ public sealed class CoreSelectionTests : IDisposable
     public void AvailabilityDescribesMissingAndFoundCores()
     {
         Assert.Equal(
-            "Secondary core (XGridCore2) was not found. Build it or choose another core.",
+            "The HLE (High Level Emulation Core) binary (XGridCore2) was not found. Build it or choose another core.",
             CoreSelectionAvailability.Describe(
                 null,
                 EmulatorSettings.CoreSelectionSecondary,
@@ -184,7 +184,7 @@ public sealed class CoreSelectionTests : IDisposable
                 EmulatorSettings.CoreSelectionExplicit,
                 null));
         Assert.Equal(
-            "The primary core (XGridCore) was not found.",
+            "The LLE (Low Level Emulation Core) binary (XGridCore) was not found.",
             CoreSelectionAvailability.Describe(
                 null,
                 EmulatorSettings.CoreSelectionPrimary,
@@ -209,12 +209,12 @@ public sealed class CoreSelectionTests : IDisposable
             core);
 
         Assert.Contains(
-            "Secondary core (xbased) 1.4.10 (abc123)",
+            "HLE (High Level Emulation Core) 1.4.10 (abc123)",
             found,
             StringComparison.Ordinal);
         Assert.Contains(Path.GetFullPath(core), found, StringComparison.Ordinal);
         Assert.Contains(
-            "Secondary core (xbased) (manifest not found)",
+            "HLE (High Level Emulation Core) (manifest not found)",
             withoutManifest,
             StringComparison.Ordinal);
     }
@@ -282,7 +282,7 @@ public sealed class CoreSelectionTests : IDisposable
         using var covers = new CoverArtCache();
         var item = new GameListItem(game, static _ => { }, static _ => { }, covers);
 
-        Assert.Contains("Recommended core: Secondary (xbased)", item.Tip, StringComparison.Ordinal);
+        Assert.Contains("Recommended core: HLE (High Level Emulation Core)", item.Tip, StringComparison.Ordinal);
         Assert.Contains("Rockstar North logo", item.Tip, StringComparison.Ordinal);
     }
 
@@ -300,7 +300,7 @@ public sealed class CoreSelectionTests : IDisposable
         Assert.Null(CoreRecommendationCatalog.Find(entries, 0x4D530003u));
         Assert.Null(CoreRecommendationCatalog.Find(entries, 0));
         Assert.True(sample.RecommendsSecondary);
-        Assert.Equal("Secondary (xbased)", sample.CoreLabel);
+        Assert.Equal("HLE (High Level Emulation Core)", sample.CoreLabel);
     }
 
     [Fact]
@@ -324,12 +324,12 @@ public sealed class CoreSelectionTests : IDisposable
             recommendation: sample);
 
         Assert.True(tuning.HasRecommendation);
-        Assert.Equal("Recommended core: Secondary (xbased)", tuning.RecommendationHeading);
+        Assert.Equal("Recommended core: HLE (High Level Emulation Core)", tuning.RecommendationHeading);
         Assert.Equal(sample.Reason, tuning.RecommendationText);
         Assert.Contains("still decides", tuning.RecommendationNote, StringComparison.OrdinalIgnoreCase);
 
         TitleFieldRow core = Assert.IsType<TitleFieldRow>(tuning.Graphics.Find("core"));
-        Assert.Equal("Inherit (Primary (xgrid))", core.InheritLabel);
+        Assert.Equal("Inherit (LLE (Low Level Emulation Core))", core.InheritLabel);
         Assert.False(core.IsOverridden);
         core.SelectedOption = core.Options.Single(option =>
             string.Equals(option.Key, CoreCapabilities.CoreXBased, StringComparison.Ordinal));
@@ -579,7 +579,7 @@ public sealed class CoreSelectionTests : IDisposable
             ["VULKAN"],
             titleName: "Halo");
 
-        Assert.Equal("secondary core (xbased)", item.Summary);
+        Assert.Equal("HLE (High Level Emulation Core)", item.Summary);
     }
 
     /// <inheritdoc />

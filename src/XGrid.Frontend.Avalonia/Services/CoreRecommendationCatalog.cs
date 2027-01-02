@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using XGrid.Core.Xemu;
+using XGrid.Frontend.Avalonia.Models;
 
 namespace XGrid.Frontend.Avalonia.Services;
 
@@ -13,12 +14,14 @@ namespace XGrid.Frontend.Avalonia.Services;
 /// <param name="Reason">Short explanation shown beside the suggestion.</param>
 public sealed record CoreRecommendation(uint TitleId, string Title, string Core, string Reason)
 {
-    /// <summary>Gets a value indicating whether the entry recommends Core2.</summary>
+    /// <summary>Gets a value indicating whether the entry recommends HLE.</summary>
     public bool RecommendsSecondary =>
         string.Equals(Core, CoreCapabilities.CoreXBased, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Gets the user-facing label for the recommended core.</summary>
-    public string CoreLabel => RecommendsSecondary ? "Secondary (xbased)" : "Primary (xgrid)";
+    public string CoreLabel => RecommendsSecondary
+        ? EmulatorSettings.HleCoreLabel
+        : EmulatorSettings.LleCoreLabel;
 }
 
 /// <summary>
@@ -36,57 +39,57 @@ public static class CoreRecommendationCatalog
             0x54540086u,
             "Grand Theft Auto: San Andreas (Europe)",
             CoreCapabilities.CoreXBased,
-            "Core2 renders the Rockstar North logo and startup; the primary core stays black in the render sweep."),
+            "HLE (High Level Emulation Core) renders the Rockstar North logo and startup; the LLE (Low Level Emulation Core) stays black in the render sweep."),
         new(
             0x545400A5u,
             "Grand Theft Auto: San Andreas (Germany, Rev 1)",
             CoreCapabilities.CoreXBased,
-            "Core2 renders the Rockstar North logo and startup; the primary core stays black in the render sweep."),
+            "HLE (High Level Emulation Core) renders the Rockstar North logo and startup; the LLE (Low Level Emulation Core) stays black in the render sweep."),
         new(
             0x4D57000Du,
             "Gravity Games Bike: Street Vert Dirt",
             CoreCapabilities.CoreXBased,
-            "Core2 renders the intro and gameplay; the primary core stays black in the render sweep."),
+            "HLE (High Level Emulation Core) renders the intro and gameplay; the LLE (Low Level Emulation Core) stays black in the render sweep."),
         new(
             0x4D53000Bu,
             "NBA Inside Drive 2004 (Beta)",
             CoreCapabilities.CoreXBased,
-            "Core2 renders the Bink, legal and team-logo intro after the xbdm import fix; the primary core stays black in the render sweep. The beta still stops at its own 64 MiB XBE limit."),
+            "HLE (High Level Emulation Core) renders the Bink, legal and team-logo intro after the xbdm import fix; the LLE (Low Level Emulation Core) stays black in the render sweep. The beta still stops at its own 64 MiB XBE limit."),
         new(
             0x4D53004Du,
             "NFL Fever 2004",
             CoreCapabilities.CoreXBased,
-            "Core2 renders the NFL intro at ~56 fps after the SyncSets volume-info quirk; the primary core stays black in the render sweep."),
+            "HLE (High Level Emulation Core) renders the NFL intro at ~56 fps after the SyncSets volume-info quirk; the LLE (Low Level Emulation Core) stays black in the render sweep."),
         new(
             0x534300FDu,
             "Tomb Raider: Legend",
             CoreCapabilities.CoreXBased,
-            "Core2 renders the title screen; the primary core stays black in the render sweep."),
+            "HLE (High Level Emulation Core) renders the title screen; the LLE (Low Level Emulation Core) stays black in the render sweep."),
         new(
             0x56560011u,
             "Mace Griffin: Bounty Hunter (Europe)",
             CoreCapabilities.CoreXBased,
-            "Core2 renders a game frame; the primary core stays black in the render sweep."),
+            "HLE (High Level Emulation Core) renders a game frame; the LLE (Low Level Emulation Core) stays black in the render sweep."),
         new(
             0x43430007u,
             "Marvel vs. Capcom 2: New Age of Heroes",
             CoreCapabilities.CoreXBased,
-            "Core2 renders the title screen; the primary core stays black in the render sweep."),
+            "HLE (High Level Emulation Core) renders the title screen; the LLE (Low Level Emulation Core) stays black in the render sweep."),
         new(
             0x5553001Du,
             "Prince of Persia: The Sands of Time (Europe)",
             CoreCapabilities.CoreXBased,
-            "Core2 renders a game frame; the primary core stays black in the render sweep."),
+            "HLE (High Level Emulation Core) renders a game frame; the LLE (Low Level Emulation Core) stays black in the render sweep."),
         new(
             0x41540003u,
             "Pro Fishing Challenge",
             CoreCapabilities.CoreXBased,
-            "Core2 renders the ATLUS logo and game frame; the primary core only produces corrupt stripes."),
+            "HLE (High Level Emulation Core) renders the ATLUS logo and game frame; the LLE (Low Level Emulation Core) only produces corrupt stripes."),
         new(
             0xFFD00001u,
             "Test Equipment Boot Loader Utility",
             CoreCapabilities.CoreXBased,
-            "Core2 renders the utility screen; the primary core stays black in the render sweep."),
+            "HLE (High Level Emulation Core) renders the utility screen; the LLE (Low Level Emulation Core) stays black in the render sweep."),
     ];
 
     /// <summary>Finds the suggestion for one title id.</summary>

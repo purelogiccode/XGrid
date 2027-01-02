@@ -111,9 +111,14 @@ public sealed class LibraryContextMenuTests : IDisposable
                 Assert.Equal(3, core.Items.Count);
 
                 MenuItem secondary = core.Items.OfType<MenuItem>().Single(entry =>
-                    (entry.Header as string)?.Contains("Secondary core (xbased)", StringComparison.Ordinal) == true);
+                    (entry.Header as string)?.Contains("HLE (High Level Emulation Core)", StringComparison.Ordinal) == true);
                 Assert.Same(shell.Library.SetGameCoreOverrideCommand, secondary.Command);
                 Assert.Equal("xbased", secondary.CommandParameter);
+                Assert.Contains(
+                    core.Items.OfType<MenuItem>(),
+                    entry => (entry.Header as string)?.Contains(
+                        "LLE (Low Level Emulation Core)",
+                        StringComparison.Ordinal) == true);
 
                 secondary.Command!.Execute(secondary.CommandParameter);
                 Assert.Equal("xbased", shell.Library.GetSelectedCoreOverride());

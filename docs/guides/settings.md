@@ -106,7 +106,7 @@ saving.
 
 | Setting | Meaning |
 | --- | --- |
-| **Core** | Primary xemu-lineage core (`xgrid`), secondary xbased core (Core2, `xbased`) or **Explicit core binary**. The line below shows the resolved binary and manifest version/build, or a clear missing-file diagnostic. |
+| **Core** | **LLE (Low Level Emulation Core)** (`xgrid`), **HLE (High Level Emulation Core)** (Core2, `xbased`) or **Explicit core binary**. The line below shows the resolved binary and manifest version/build, or a clear missing-file diagnostic. |
 | **Explicit core binary path** | Used when **Core** is **Explicit core binary**. Empty or missing paths report an error before launch. |
 | **Guest memory** | 64 MB (retail), 128 MB (debug kit) or 256 MB (experimental). A Chihiro launch is forced to 128 MB. |
 | **Skip startup animation** | Skips the full Xbox boot animation sequence. |
@@ -119,12 +119,12 @@ saving.
 > control channel. The core runs as a separate process on every host, with its
 > own game window.
 
-When the secondary xbased core (Core2) is selected, a notice appears at the top
-of the System tab and controls for features Core2 does not provide are hidden
+When the **HLE (High Level Emulation Core)** is selected, a notice appears at the
+top of the System tab and controls for features HLE does not provide are hidden
 instead of being offered. This includes xemu BIOS/MCPX/EEPROM and HDD files,
 save-state session switches, the audio DSP switches, Chihiro
 settings, the developer/gdbstub tab, LAN adapter (pcap) network controls and
-primary-only display controls Core2 does not list. Core2 supports **CPU clock** when its manifest lists `cpu-clock`, **Disc read-ahead** when it lists `media-readahead`, **HDR output**
+LLE-only display controls HLE does not list. HLE supports **CPU clock** when its manifest lists `cpu-clock`, **Disc read-ahead** when it lists `media-readahead`, **HDR output**
 (format, paper/peak white and tone-map) when its manifest lists `hdr`,
 **Preferred Vulkan GPU** when its manifest lists `vulkan-device`,
 **Shader runtime** when it lists `shader-runtime`, NAT port forwarding when it
@@ -357,8 +357,8 @@ Per-title overrides:
   title. Every field defaults to **Inherit**, so only the values you change are
   stored. Use a field's reset button to inherit it again, or **Reset all
   overrides** to return the whole title to the global configuration.
-- The **Core** row chooses **Inherit**, **Primary core (xgrid)** or
-  **Secondary core (xbased)** for this title without changing the global
+- The **Core** row chooses **Inherit**, **LLE (Low Level Emulation Core)** or
+  **HLE (High Level Emulation Core)** for this title without changing the global
   selection. The same choice is available directly from the Library context
   menu's **Core** submenu, which saves immediately.
 - The tuning surface covers the CPU clock cap (Off, Stock Xbox 733 MHz or

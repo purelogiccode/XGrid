@@ -28,7 +28,7 @@ per-user local application-data folder elsewhere). See
 | “The MCPX boot ROM path is not set.” or the EEPROM/hard-disk equivalent | A required firmware or storage image was not chosen and is not beside the core. | Set the missing path in **Settings → System**; the launch is refused and Settings opens. |
 | “The hard-disk image could not be opened. Close any other emulator or program using it and try again.” | Another emulator or process holds the hard-disk image open, or it is locked/read-only. | Close the other program and power on again; check the image's host permissions and read-only attribute. |
 | "The emulator binary was not found." | The packaged core is missing and no path is set. | Set **Core** to Primary or **Explicit core binary path**, set `XGRID_CORE`, or build `core/dist`. |
-| "The secondary xbased core (XGridCore2) was not found." | Secondary core is selected but no Core2 build was found. | Build Core2, set `XGRID_CORE2`, or select another core in **Settings > Emulator**. |
+| "The HLE (High Level Emulation Core) binary (XGridCore2) was not found." | HLE is selected but no Core2 build was found. | Build Core2, set `XGRID_CORE2`, or select another core in **Settings > Emulator**. |
 | "The configured core binary was not found." | The explicit core path is empty or missing. | Choose an existing binary under **Settings > Emulator > Explicit core binary path**. |
 | “Power-on failed: …” | Validation or process-start error. | Read the full message and the Activity log. |
 | The core opens its own window | The core always owns a top-level game window. | Use the game window; headless runs use the shared-memory sink instead. |

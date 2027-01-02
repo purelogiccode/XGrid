@@ -450,7 +450,8 @@ public static class XemuLaunchPlan
                 settings.CoreSelection,
                 EmulatorSettings.CoreSelectionSecondary,
                 StringComparison.Ordinal)
-                ? "The secondary xbased core (XGridCore2) was not found. Build it or select another core in Settings."
+                ? "The " + EmulatorSettings.HleCoreLabel
+                  + " binary (XGridCore2) was not found. Build it or select another core in Settings."
                 : string.Equals(
                     settings.CoreSelection,
                     EmulatorSettings.CoreSelectionExplicit,
@@ -465,7 +466,7 @@ public static class XemuLaunchPlan
                        || IsChihiroImage(discPath ?? settings.DvdPath);
         if (xbased && chihiro)
         {
-            return "The secondary xbased core does not support Sega Chihiro yet.";
+            return EmulatorSettings.HleCoreLabel + " does not support Sega Chihiro yet.";
         }
 
         if (!xbased && !chihiro && !settings.IsBiosReady)

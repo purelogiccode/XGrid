@@ -286,13 +286,19 @@ public sealed class EmulatorSettings
     /// </summary>
     public string Language { get; set; } = Localizer.SystemLocale;
 
+    /// <summary>User-facing label for the primary low-level emulation core.</summary>
+    public const string LleCoreLabel = "LLE (Low Level Emulation Core)";
+
+    /// <summary>User-facing label for the secondary high-level emulation core.</summary>
+    public const string HleCoreLabel = "HLE (High Level Emulation Core)";
+
     /// <summary>Legacy selection: explicit path when set, otherwise primary.</summary>
     public const string CoreSelectionAuto = "auto";
 
-    /// <summary>Use the primary xemu-lineage core.</summary>
+    /// <summary>Use the primary low-level emulation core (LLE).</summary>
     public const string CoreSelectionPrimary = "primary";
 
-    /// <summary>Use the secondary xbased core (Core2).</summary>
+    /// <summary>Use the secondary high-level emulation core (HLE).</summary>
     public const string CoreSelectionSecondary = "secondary";
 
     /// <summary>Use the binary in <see cref="XemuCorePath"/>.</summary>
@@ -503,7 +509,7 @@ public sealed class EmulatorSettings
         string normalized = NullSafe.Text(selection).Trim().ToLowerInvariant();
         if (string.Equals(normalized, CoreSelectionSecondary, StringComparison.Ordinal))
         {
-            return "Secondary (xbased)";
+            return HleCoreLabel;
         }
 
         if (string.Equals(normalized, CoreSelectionExplicit, StringComparison.Ordinal)
@@ -515,7 +521,7 @@ public sealed class EmulatorSettings
                 : "Explicit (" + explicitPath + ")";
         }
 
-        return "Primary (xgrid)";
+        return LleCoreLabel;
     }
 
     /// <summary>Creates an independent copy of these settings.</summary>

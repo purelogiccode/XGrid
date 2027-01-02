@@ -13,7 +13,7 @@
       <TextBlock Classes="hint"
                  TextWrapping="Wrap"
                  IsVisible="{Binding IsUnsupported}"
-                 Text="Memory units are not supported by the selected core. Select the primary core to manage cards." />
+                 Text="Memory units are not supported by the selected core. Select the LLE (Low Level Emulation Core) to manage cards." />
     </StackPanel>
 
     <Grid Grid.Row="1" ColumnDefinitions="360,*" ColumnSpacing="14">

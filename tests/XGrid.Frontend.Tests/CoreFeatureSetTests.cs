@@ -235,13 +235,15 @@ public sealed class CoreFeatureSetTests : IDisposable
         CoreCapabilities xgrid = Read(
             """{"core":"xgrid","version":"0.8.139","build":"deadbeef","features":["playback"]}""");
 
-        Assert.Equal("Secondary (xbased) 1.4.10 (abc123)", CoreIdentity.Describe(xbased));
-        Assert.Equal("Primary (xgrid) 0.8.139 (deadbeef)", CoreIdentity.Describe(xgrid));
-        Assert.Equal("Secondary (xbased)", CoreIdentity.Label(null, CoreCapabilities.CoreXBased));
-        Assert.Equal("Primary (xgrid)", CoreIdentity.Label(null, CoreCapabilities.CoreXGrid));
+        Assert.Equal("HLE (High Level Emulation Core) 1.4.10 (abc123)", CoreIdentity.Describe(xbased));
+        Assert.Equal("LLE (Low Level Emulation Core) 0.8.139 (deadbeef)", CoreIdentity.Describe(xgrid));
+        Assert.Equal("HLE (High Level Emulation Core)", CoreIdentity.Label(null, CoreCapabilities.CoreXBased));
+        Assert.Equal("LLE (Low Level Emulation Core)", CoreIdentity.Label(null, CoreCapabilities.CoreXGrid));
         Assert.Equal("Core (manifest not found)", CoreIdentity.Describe(null));
         Assert.Equal("playback, present", CoreIdentity.Features(xbased));
-        Assert.Equal("primary core defaults", CoreIdentity.Features(Read("""{"core":"xgrid"}""")));
+        Assert.Equal(
+            "LLE (Low Level Emulation Core) defaults",
+            CoreIdentity.Features(Read("""{"core":"xgrid"}""")));
     }
 
     [Fact]
@@ -263,8 +265,8 @@ public sealed class CoreFeatureSetTests : IDisposable
             coreId: CoreCapabilities.CoreXBased);
 
         Assert.NotNull(mismatch);
-        Assert.Contains("Primary (xgrid)", mismatch, StringComparison.Ordinal);
-        Assert.Contains("Secondary (xbased)", mismatch, StringComparison.Ordinal);
+        Assert.Contains("LLE (Low Level Emulation Core)", mismatch, StringComparison.Ordinal);
+        Assert.Contains("HLE (High Level Emulation Core)", mismatch, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -285,8 +287,8 @@ public sealed class CoreFeatureSetTests : IDisposable
             coreId: CoreCapabilities.CoreXBased);
 
         Assert.NotNull(mismatch);
-        Assert.Contains("Primary (xgrid)", mismatch, StringComparison.Ordinal);
-        Assert.Contains("Secondary (xbased)", mismatch, StringComparison.Ordinal);
+        Assert.Contains("LLE (Low Level Emulation Core)", mismatch, StringComparison.Ordinal);
+        Assert.Contains("HLE (High Level Emulation Core)", mismatch, StringComparison.Ordinal);
     }
 
     public void Dispose()

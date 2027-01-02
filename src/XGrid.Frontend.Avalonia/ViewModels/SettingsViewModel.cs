@@ -1109,8 +1109,8 @@ public sealed partial class SettingsViewModel : PageViewModel
     /// <summary>Gets the global core choices offered by Settings.</summary>
     public IReadOnlyList<KeyedOption> CoreSelectionOptions { get; } =
     [
-        new(EmulatorSettings.CoreSelectionPrimary, "Primary core (xgrid)"),
-        new(EmulatorSettings.CoreSelectionSecondary, "Secondary core (xbased)"),
+        new(EmulatorSettings.CoreSelectionPrimary, EmulatorSettings.LleCoreLabel),
+        new(EmulatorSettings.CoreSelectionSecondary, EmulatorSettings.HleCoreLabel),
         new(EmulatorSettings.CoreSelectionExplicit, "Explicit core binary"),
     ];
 
@@ -1464,7 +1464,7 @@ public sealed partial class SettingsViewModel : PageViewModel
 
     private static readonly KeyedOption[] Core2RecordingEncoderOptions =
     [
-        new KeyedOption(RecordingEncoders.Auto, "MJPEG AVI (Core2)"),
+        new KeyedOption(RecordingEncoders.Auto, "MJPEG AVI (HLE)"),
     ];
 
     private IReadOnlyList<KeyedOption> _recordingEncoderOptions = AllRecordingEncoderOptions;
@@ -1481,7 +1481,7 @@ public sealed partial class SettingsViewModel : PageViewModel
     /// <summary>Gets the hint under the recording encoder row.</summary>
     public string RecordingEncoderHint =>
         _coreFeatures.IsSecondaryCore && _coreFeatures.SupportsRecording
-            ? "Core2 records MJPEG AVI with 48 kHz stereo PCM audio. Frame rate and quality still apply."
+            ? "HLE (High Level Emulation Core) records MJPEG AVI with 48 kHz stereo PCM audio. Frame rate and quality still apply."
             : "Encoder preference for new recordings. Hardware falls back to software when unavailable.";
 
     /// <summary>Gets the description shown at the top of the recording card.</summary>
@@ -2132,9 +2132,10 @@ public sealed partial class SettingsViewModel : PageViewModel
     /// <summary>Gets a value indicating whether Core2 limits the available settings.</summary>
     public bool HasCoreRestrictions => _coreFeatures.IsSecondaryCore;
 
-    /// <summary>Gets the explanation shown when the selected core hides primary-only settings.</summary>
+    /// <summary>Gets the explanation shown when the selected core hides LLE-only settings.</summary>
     public string CoreSupportNoticeText => _coreFeatures.IsSecondaryCore
-        ? "Secondary xbased core (Core2) selected. Controls for features Core2 does not provide are hidden; the core manifest decides what is offered."
+        ? EmulatorSettings.HleCoreLabel
+          + " selected. Controls for features HLE does not provide are hidden; the core manifest decides what is offered."
         : string.Empty;
 
     /// <summary>Gets a value indicating whether xemu firmware images apply.</summary>
@@ -2148,7 +2149,8 @@ public sealed partial class SettingsViewModel : PageViewModel
 
     /// <summary>Gets the console profile explanation for the selected core.</summary>
     public string ConsoleProfileHint => _coreFeatures.IsSecondaryCore && _coreFeatures.SupportsConsoleProfile
-        ? "Core2 applies this profile to each launch and creates its own eeprom.bin in its data folder when none exists; the serial, MAC, HDD key and online key stay in that file."
+        ? EmulatorSettings.HleCoreLabel
+          + " applies this profile to each launch and creates its own eeprom.bin in its data folder when none exists; the serial, MAC, HDD key and online key stay in that file."
         : "Region, language, video, audio and DVD profile written into the configured eeprom.bin. XGrid updates the profile in place and keeps the serial, MAC, HDD key and online key.";
 
     /// <summary>Gets a value indicating whether Sega Chihiro settings apply.</summary>

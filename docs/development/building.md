@@ -295,7 +295,7 @@ PNG screenshots, audio query and the supported picture options; unsupported
 commands return `ERR -2`) and draws every pixel itself. The tracked
 `core/xbased/` tree has no xbased executable target or UI code; only the core
 libraries, core tests and dependency fetcher remain. Set **Settings > Emulator >
-Core** to **Secondary core (xbased)**, or choose **Explicit core binary path**
+Core** to **HLE (High Level Emulation Core)**, or choose **Explicit core binary path**
 at `XGridCore2.exe`, to launch it from the shell; its manifest
 (`core: "xbased"`) selects Core2's launch contract, which needs a disc image or
 game folder, or boots the Xbox dashboard from its own HDD folder when the

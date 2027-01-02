@@ -440,11 +440,11 @@ public partial class LibraryView : UserControl
             viewModel.SetGameCoreOverrideCommand,
             string.Empty));
         coreMenu.Items.Add(Item(
-            CoreMenuLabel("Primary core (xgrid)", string.Equals(coreOverride, "xgrid", StringComparison.OrdinalIgnoreCase)),
+            CoreMenuLabel(EmulatorSettings.LleCoreLabel, string.Equals(coreOverride, "xgrid", StringComparison.OrdinalIgnoreCase)),
             viewModel.SetGameCoreOverrideCommand,
             "xgrid"));
         coreMenu.Items.Add(Item(
-            CoreMenuLabel("Secondary core (xbased)", string.Equals(coreOverride, "xbased", StringComparison.OrdinalIgnoreCase)),
+            CoreMenuLabel(EmulatorSettings.HleCoreLabel, string.Equals(coreOverride, "xbased", StringComparison.OrdinalIgnoreCase)),
             viewModel.SetGameCoreOverrideCommand,
             "xbased"));
         menu.Items.Add(coreMenu);

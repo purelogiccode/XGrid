@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using XGrid.Core.Xemu;
+using XGrid.Frontend.Avalonia.Models;
 
 namespace XGrid.Frontend.Avalonia.Services;
 
@@ -22,7 +23,8 @@ public static class CoreSelectionAvailability
         {
             if (string.Equals(normalized, "secondary", StringComparison.Ordinal))
             {
-                return "Secondary core (XGridCore2) was not found. Build it or choose another core.";
+                return "The " + EmulatorSettings.HleCoreLabel
+                       + " binary (XGridCore2) was not found. Build it or choose another core.";
             }
 
             if (string.Equals(normalized, "explicit", StringComparison.Ordinal))
@@ -30,26 +32,26 @@ public static class CoreSelectionAvailability
                 return "The explicit core binary was not found. Choose an existing path in Settings.";
             }
 
-            return "The primary core (XGridCore) was not found.";
+            return "The " + EmulatorSettings.LleCoreLabel + " binary (XGridCore) was not found.";
         }
 
         string kind;
         if (capabilities is null)
         {
             string selectedKind = string.Equals(normalized, "secondary", StringComparison.Ordinal)
-                ? "Secondary core (xbased)"
+                ? EmulatorSettings.HleCoreLabel
                 : string.Equals(normalized, "explicit", StringComparison.Ordinal)
                     ? "Explicit core"
-                    : "Primary core (xgrid)";
+                    : EmulatorSettings.LleCoreLabel;
             kind = selectedKind + " (manifest not found)";
         }
         else if (capabilities.IsXBased)
         {
-            kind = "Secondary core (xbased)";
+            kind = EmulatorSettings.HleCoreLabel;
         }
         else if (string.Equals(capabilities.Core, CoreCapabilities.CoreXGrid, StringComparison.Ordinal))
         {
-            kind = "Primary core (xgrid)";
+            kind = EmulatorSettings.LleCoreLabel;
         }
         else
         {

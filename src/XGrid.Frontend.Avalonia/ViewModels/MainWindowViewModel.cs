@@ -1850,8 +1850,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
         ShowToast(normalized switch
         {
-            CoreCapabilities.CoreXBased => "This game now uses the secondary core (xbased).",
-            CoreCapabilities.CoreXGrid => "This game now uses the primary core (xgrid).",
+            CoreCapabilities.CoreXBased => "This game now uses " + EmulatorSettings.HleCoreLabel + ".",
+            CoreCapabilities.CoreXGrid => "This game now uses " + EmulatorSettings.LleCoreLabel + ".",
             _ => "This game now inherits the global core selection.",
         });
         return true;
@@ -5128,7 +5128,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         CoreFeatureSet features = CoreFeatureSet.Resolve(ResolveEffectiveSettings(game, consumeRestartRenderer: false));
         if (kind == NetplayKind.XboxSystemLink && !features.SupportsSystemLinkTunnel)
         {
-            ShowToast("The selected core does not support System Link network play. Select the primary core.");
+            ShowToast("The selected core does not support System Link network play. Select "
+                  + EmulatorSettings.LleCoreLabel + ".");
             return;
         }
 
