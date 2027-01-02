@@ -170,9 +170,7 @@ internal static class YouTubeUploadMetadata
                             && string.Equals(title.Status, "rendered", StringComparison.Ordinal)
                             && recordingReport.Verified
                             && recordingReport.Error is null;
-            double measuredFps = recordingReport.MeasuredFps > 0
-                ? recordingReport.MeasuredFps
-                : recordedAttempt.Fps;
+            double measuredFps = recordingReport.MeasuredFps;
             string description = BuildDescription(
                 xgridVersion,
                 title,
