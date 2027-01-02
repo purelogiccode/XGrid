@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.IO;
 using System.Linq;
@@ -11,6 +12,10 @@ using XGrid.Core.Xemu;
 namespace XGrid.Testing;
 
 /// <summary>Upload-ready metadata generated beside the proof recordings.</summary>
+[SuppressMessage(
+    "ReSharper",
+    "UnusedAutoPropertyAccessor.Global",
+    Justification = "Properties are serialized and deserialized by System.Text.Json.")]
 internal sealed class YouTubeUploadManifest
 {
     /// <summary>Gets or sets the channel URL printed in every description.</summary>
@@ -30,6 +35,10 @@ internal sealed class YouTubeUploadManifest
 }
 
 /// <summary>One YouTube upload candidate with its generated title and description.</summary>
+[SuppressMessage(
+    "ReSharper",
+    "UnusedAutoPropertyAccessor.Global",
+    Justification = "Properties are serialized and deserialized by System.Text.Json.")]
 internal sealed class YouTubeUploadVideo
 {
     public string Slug { get; set; } = string.Empty;

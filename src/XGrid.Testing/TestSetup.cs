@@ -563,6 +563,47 @@ internal sealed class TestScratch : IDisposable
         return new TestScratch(directory, work, screenshots, eeprom, hdd, keep);
     }
 
+    /// <summary>
+    /// Creates a per-title scratch folder that reuses a shared HDD image instead
+    /// of copying the (usually large) image for every title. The caller owns the
+    /// shared image and must not delete it through <see cref="Dispose"/>.
+    /// </summary>
+    public static TestScratch CreateWithSharedHdd(
+        string scratchRoot,
+        string label,
+        string eepromSource,
+        string hddPath,
+        bool keep)
+    {
+        string labelHash = Convert.ToHexString(
+            SHA256.HashData(Encoding.UTF8.GetBytes(label)))[..8].ToLowerInvariant();
+        string directory = Path.Combine(
+            scratchRoot,
+            TestMediaDiscovery.SlugFor(label) + "-" + labelHash);
+        string work = Path.Combine(directory, "xemu");
+        string screenshots = Path.Combine(directory, "screenshots");
+        try
+        {
+            if (System.IO.Directory.Exists(directory))
+            {
+                System.IO.Directory.Delete(directory, recursive: true);
+            }
+        }
+        catch (Exception exception) when (exception is IOException
+                                              or UnauthorizedAccessException
+                                              or DirectoryNotFoundException)
+        {
+            // A stale scratch folder is best-effort; files below overwrite it.
+        }
+
+        System.IO.Directory.CreateDirectory(work);
+        System.IO.Directory.CreateDirectory(screenshots);
+
+        string eeprom = Path.Combine(directory, "eeprom.bin");
+        File.Copy(eepromSource, eeprom, overwrite: true);
+        return new TestScratch(directory, work, screenshots, eeprom, hddPath, keep);
+    }
+
     public void Dispose()
     {
         if (_disposed)
@@ -616,6 +657,10 @@ internal static class TestLaunchPlanner
         bool hasPresses = scenario.Presses.Count > 0;
         string audio = string.IsNullOrWhiteSpace(scenario.Audio) ? "none" : scenario.Audio.Trim().ToLowerInvariant();
         int ram = stored.RamMb is 64 or 128 or 256 ? stored.RamMb : 64;
+        if (capabilities?.IsXBased == true && ram == 256)
+        {
+            ram = 128;
+        }
 
         return new XemuLaunchSettings
         {

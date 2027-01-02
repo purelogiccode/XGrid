@@ -112,6 +112,10 @@ The console output and JSON report are documented in
 many titles, core-captured screenshots and a gallery report, use
 `XGrid.Cli.exe test --out <dir> --folder <games>`; see the
 [scripted render tests](../guides/headless.md#scripted-render-tests) section.
+To benchmark each title on both cores and write the better core as its
+per-title default, use `XGrid.Cli.exe core-select --out <dir> --folder <games>
+--apply`; see
+[automatic core selection](../guides/headless.md#automatic-core-selection).
 Exit codes are:
 
 | Code | Meaning |

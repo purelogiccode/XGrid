@@ -26,11 +26,11 @@ window or starting a core process.
 
 The release bundle and installer ship two executables: `XGrid.exe` for the
 desktop shell and `XGrid.Cli.exe` for scripted work. The CLI shares the same
-core and version and exposes `test`, `record`, `boot`, `testrom`, `fatx`,
-`xdvdfs`, `xbe`, `disc title|browse`, `sector`, the Chihiro converters and the
-diagnostics probes. Keep it beside `XGrid.exe`; it is the supported surface
-for automation, media identity checks, benchmarks, render-test batches,
-gameplay proof recordings and headless runs.
+core and version and exposes `test`, `record`, `core-select`, `boot`, `testrom`,
+`fatx`, `xdvdfs`, `xbe`, `disc title|browse`, `sector`, the Chihiro converters
+and the diagnostics probes. Keep it beside `XGrid.exe`; it is the supported
+surface for automation, media identity checks, benchmarks, render-test batches,
+gameplay proof recordings, automatic core selection and headless runs.
 
 ## Quick start
 
@@ -383,6 +383,54 @@ run the same command with `--resume` to refresh `proofs.md`, `report.json`,
 `report.html` and the YouTube metadata without re-recording. An unreadable
 `youtube.json` is left untouched, and removing a link clears it from the next
 report.
+
+## Automatic core selection
+
+`XGrid.Cli core-select` benchmarks each supplied title on the primary xgrid
+core and Core2 under identical settings, picks the faster core with fewer
+dropped frames, and can write the winner into the title's per-title `Core`
+override in `settings.json`:
+
+```text
+XGrid.Cli.exe core-select --folder "E:\Microsoft Xbox" --out D:\XGridCoreSelect\run
+XGrid.Cli.exe core-select --list games.txt --out D:\XGridCoreSelect\run --resume
+XGrid.Cli.exe core-select --disc "D:\Games\Halo.iso" --out D:\XGridCoreSelect\halo --apply
+```
+
+Each core boots hidden for `--warmup` seconds (default 20) to reach the title
+screen, then is measured for `--seconds` (default 20) while the same scripted
+Start/A/direction presses run. The measured window records guest flips per
+second, presented frames, p50/p95/p99 guest frame times, the 1% low and the
+increase in presentation deadlines missed (`present_late_count`). A core's
+score is `guestFps × (1 − lateRatio)`, where `lateRatio` is missed
+presentations divided by presented frames: more frames per second and fewer
+dropped/late frames both raise the score. A core that produces no valid
+rendered screenshot (black, boot animation or no capture at warm-up or the end
+of the window) cannot win.
+
+Core2 must beat the primary score by `--min-gain` percent (default 2) to
+switch; ties and near-ties stay on the primary core so results do not churn
+between runs. Both cores run with the same renderer and picture options;
+`--renderer AUTO` (the default) selects Vulkan for both cores when their
+manifests list it. Core, firmware and graphics overrides match `test`
+(`--core1`, `--core2`, `--data-dir`, `--bios`, `--mcpx`, `--eeprom`, `--hdd`,
+`--renderer`, `--scale`, `--filtering`, `--filter`). The primary core uses one
+shared scratch copy of the hard-disk image for the batch instead of copying it
+for every title.
+
+`report.json` records both runs, the scores, the reason for the choice and the
+screenshot evidence under `titles/<slug>/primary` and
+`titles/<slug>/secondary`. `--resume` reuses completed titles only while the
+measurement settings and core versions/builds match, and `--shard-index` /
+`--shard-count` split a large list across hosts. With `--apply`, the winning
+core is written to `TitleOverrides` in `<data>/settings.json` as
+`title:XXXXXXXX` (or the absolute image path when no title ID is known). An
+existing per-title `Core` value is kept unless `--overwrite` is also passed.
+The result is recorded per title as `applied`, `unchanged`, `kept-existing` or
+`error`; close the shell while applying so a concurrent settings save cannot
+replace the file. Exit codes are `0` when every title resolved and any requested
+write succeeded, `1` when unresolved titles or write errors remain (or the run
+was canceled), and `2` for invalid configuration.
 
 ## Isolated run
 

@@ -6,9 +6,10 @@ the run counts published frames for scripts and benchmarks.
 
 The portable bundle and installer include `XGrid.Cli.exe` beside `XGrid.exe`.
 It shares the same core and version and provides `test` for scripted render
-test batches, `record` for headless gameplay proof recordings, plus `boot`,
-`disc title|browse`, `fatx`, `xdvdfs`, `xbe`, `sector` and the Chihiro
-converters for automation and media checks.
+test batches, `record` for headless gameplay proof recordings, `core-select`
+for automatic per-title core selection, plus `boot`, `disc title|browse`,
+`fatx`, `xdvdfs`, `xbe`, `sector` and the Chihiro converters for automation and
+media checks.
 
 Texture dumps and replacement packs work in headless runs too: when the title's
 `texture-packs/<TITLEID>/selected.json` has `"dump": true`, both cores write
@@ -179,6 +180,33 @@ scenarios should keep captures outside the recording window. Fill in
 `youtube.json` and run again with `--resume` to refresh the table and YouTube
 metadata without re-recording. An unreadable mapping is left untouched, and
 removing a link clears it from the refreshed report.
+
+## Automatic core selection
+
+`XGrid.Cli core-select` runs each title headlessly on the primary xgrid core and
+Core2 with the same renderer, picture options and scripted input, then picks the
+better core. After `--warmup` seconds (default 20) it measures a `--seconds`
+window (default 20): guest FPS and presented frames, guest frame-time
+percentiles and 1% low, and missed presentation deadlines. The score is
+`guestFps × (1 − lateRatio)`, where `lateRatio` is missed presentations divided
+by presented frames; a core without a valid rendered screenshot cannot win.
+Core2 must beat the primary score by `--min-gain` percent (default 2) to switch,
+so ties and near-ties stay on the primary core.
+
+```text
+XGrid.Cli.exe core-select --folder "E:\Microsoft Xbox" --out D:\XGridCoreSelect\run
+XGrid.Cli.exe core-select --list games.txt --out D:\XGridCoreSelect\run --resume
+XGrid.Cli.exe core-select --disc "D:\Games\Halo.iso" --out D:\XGridCoreSelect\halo --apply
+```
+
+`report.json` keeps both core measurements, scores, the reason and screenshots;
+`--resume` reuses completed titles while settings and core builds match, and
+`--shard-index`/`--shard-count` split a large list across hosts. With `--apply`
+the winner is written to the per-title `Core` override in `settings.json`
+(`title:XXXXXXXX`, or the image path when no title ID is known); existing
+overrides are kept unless `--overwrite` is passed. Close the shell while
+applying. Exit codes: `0` all resolved, `1` unresolved titles/write errors or
+canceled, `2` invalid configuration.
 
 Full details: [Command line and headless](https://github.com/purelogiccode/XGrid/blob/master/docs/guides/headless.md)
 and [Video recording](https://github.com/purelogiccode/XGrid/blob/master/docs/guides/recording.md).

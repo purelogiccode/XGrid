@@ -63,7 +63,8 @@ internal static class Program
     {
         if (args.Length > 0
             && (string.Equals(args[0], "test", StringComparison.Ordinal)
-                || string.Equals(args[0], "record", StringComparison.Ordinal)))
+                || string.Equals(args[0], "record", StringComparison.Ordinal)
+                || string.Equals(args[0], "core-select", StringComparison.Ordinal)))
         {
             // Keep automated runs offline and free of bug-report traffic from
             // startup, before the diagnostics services read these switches.
@@ -115,6 +116,8 @@ internal static class Program
                     return TestCommand.Run(args);
                 case "record":
                     return TestCommand.RunRecord(args);
+                case "core-select":
+                    return CoreSelectCommand.Run(args);
                 case "update":
                     return Update(args);
                 default:
@@ -3903,6 +3906,9 @@ internal static class Program
         Console.WriteLine("  record --out <dir> (--disc <path> | --folder <dir> | --list <file>)... [options]");
         Console.WriteLine(
             "                   Record headless gameplay proof videos with the core recorder and write proofs.md + JSON/HTML reports");
+        Console.WriteLine("  core-select --out <dir> (--disc <path> | --folder <dir> | --list <file>)... [options]");
+        Console.WriteLine(
+            "                   Benchmark each title on both cores, pick the better core and optionally apply per-title Core defaults");
         Console.WriteLine("  update check [--channel stable|beta] [--json] [--download]");
         Console.WriteLine("                   Check the latest GitHub release and optionally download it");
         Console.WriteLine("  update download [--rid <rid>] [--json]");

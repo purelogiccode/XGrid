@@ -481,7 +481,7 @@ internal static class TestAttemptRunner
         }
     }
 
-    private static bool TryCaptureScreenshot(
+    internal static bool TryCaptureScreenshot(
         XemuCoreSession session,
         XemuDisplaySink sink,
         XemuLaunchSettings launch,
